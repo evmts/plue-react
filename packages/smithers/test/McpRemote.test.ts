@@ -262,7 +262,10 @@ describe("remote MCP framing", () => {
     expect(input.listenerCount("data")).toBe(0)
     const running = serveMcpStdioBridge({ input, output, token })
     output.destroy()
-    await expect(running).rejects.toThrow("MCP stdio output closed")
+    await expect(running).rejects.toMatchObject({
+      code: "mcp_output_closed",
+      message: "MCP stdio output closed"
+    })
     expect(input.listenerCount("data")).toBe(0)
   })
 

@@ -111,7 +111,12 @@ export const forwardFrames = (
       // A normal EOF still has to flush queued requests and the final tail.
       if (!input.readableEnded) stop()
     }
-    const closed = () => fail(new Error("MCP stdio output closed"))
+    const closed = () =>
+      fail(new CliError.Refused({
+        fault: "dependency",
+        code: "mcp_output_closed",
+        message: "MCP stdio output closed"
+      }))
     sink.once("error", fail)
     sink.once("finish", stop)
     input.on("close", inputClosed)
