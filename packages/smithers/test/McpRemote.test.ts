@@ -255,6 +255,31 @@ describe("remote MCP framing", () => {
     expect(output.listenerCount("error")).toBe(0)
   })
 
+  test("skips an already cancelled bridge and stops when stdout closes", async () => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    await serveMcpStdioBridge({ input, output, token, signal: AbortSignal.abort() })
+    expect(input.listenerCount("data")).toBe(0)
+    const running = serveMcpStdioBridge({ input, output, token })
+    output.destroy()
+    await expect(running).rejects.toThrow("MCP stdio output closed")
+    expect(input.listenerCount("data")).toBe(0)
+  })
+
+  test("detaches listeners when the output throws synchronously", async () => {
+    const input = new PassThrough()
+    const output = new Writable({
+      write() {
+        throw new Error("write failed")
+      }
+    })
+    const running = serveMcpStdioBridge({ input, output, token })
+    input.write("{bad json\n")
+    await expect(running).rejects.toThrow("write failed")
+    expect(output.listenerCount("error")).toBe(0)
+    expect(input.listenerCount("data")).toBe(0)
+  })
+
   test("a failed write stops the bridge immediately and detaches stdin", async () => {
     const input = new PassThrough()
     const output = new Writable({

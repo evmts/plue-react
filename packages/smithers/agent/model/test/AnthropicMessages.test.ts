@@ -775,6 +775,16 @@ describe("AnthropicMessages streaming", () => {
     ])).toEqual([{ type: "usage" }, { type: "usage" }])
   })
 
+  it("counts output before the first input report without inventing an input count", () => {
+    expect(replay([
+      JSON.stringify({ type: "message_delta", usage: { output_tokens: 2 } }),
+      JSON.stringify({ type: "message_delta", usage: { input_tokens: 3 } })
+    ])).toEqual([
+      { type: "usage", outputTokens: 2, totalTokens: 2 },
+      { type: "usage", inputTokens: 3, outputTokens: 2, totalTokens: 5 }
+    ])
+  })
+
   it("carries a response id forward and settles a stream only once", () => {
     const events = replay([
       "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_dup\",\"usage\":{\"input_tokens\":1}}}",

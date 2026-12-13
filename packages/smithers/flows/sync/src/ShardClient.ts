@@ -267,24 +267,27 @@ export const make = <E = never, TE = never>(options: {
         const { applied, epoch } = yield* store.load
         const response = yield* transport.pull({ version: protocolVersion, shard, epoch, after: applied, limit })
         if (response.shard !== shard) return yield* wrongShard()
-        const snapshot = response._tag === "Resync" ? yield* transport.snapshot(shard) : undefined
-        if (snapshot && snapshot.position.shard !== shard) return yield* wrongShard()
+        const delivery = response._tag === "Resync"
+          ? { _tag: "Reset" as const, snapshot: yield* transport.snapshot(shard) }
+          : response
+        if (delivery._tag === "Reset" && delivery.snapshot.position.shard !== shard) return yield* wrongShard()
 
         // Leave the network outside the lock. A competing reader may have
         // advanced while either request was in flight. Re-pull from its cursor.
         const done = yield* withDeliveryLock(Effect.gen(function*() {
           const current = yield* store.load
           if (current.epoch !== epoch || current.applied !== applied) return
-          if (snapshot) {
+          if (delivery._tag === "Reset") {
+            const { snapshot } = delivery
             yield* options.apply({ _tag: "Reset", snapshot })
             yield* save((state) => ({ ...state, epoch: snapshot.position.epoch, applied: snapshot.position.seq }))
-          } else if (response._tag === "Page") {
-            const through = { shard, epoch: response.epoch, seq: response.through }
-            if (response.entries.length > 0) {
-              yield* options.apply({ _tag: "Entries", entries: response.entries, through })
+          } else {
+            const through = { shard, epoch: delivery.epoch, seq: delivery.through }
+            if (delivery.entries.length > 0) {
+              yield* options.apply({ _tag: "Entries", entries: delivery.entries, through })
             }
-            yield* save((state) => ({ ...state, applied: response.through }))
-            if (response.done) return through
+            yield* save((state) => ({ ...state, applied: delivery.through }))
+            if (delivery.done) return through
           }
         }))
         if (done) return done
