@@ -102,16 +102,24 @@ export const make = (options: Options): Core => {
     }
   }
 
-  const startRun = async (id: string, revision: number, input: unknown, wait: boolean, skill: string | null) => {
-    const runId = `${id}-${randomUUID().slice(0, 8)}`
-    // The record goes first: a crash after the engine admits the run must still leave it findable and resumable.
-    store.recordRun({ runId, scriptId: id, revision, startedAt: new Date().toISOString(), skill, retryOf: null })
+  // Recovery must be able to find a run even if admission succeeds but its response is lost.
+  const admit = async (record: Store.RunRecord, start: () => Promise<void>) => {
+    store.recordRun(record)
     try {
-      await guarded(() => engine.start(id, revision, runId, input))
+      await guarded(start)
     } catch (error) {
-      if (await engine.inspect(runId) === undefined) store.removeRun(runId)
+      // Unlike inspect, list propagates read errors. Remove an intent only on confirmed absence.
+      if ((await engine.list([record.runId])).length === 0) store.removeRun(record.runId)
       throw error
     }
+  }
+
+  const startRun = async (id: string, revision: number, input: unknown, wait: boolean, skill: string | null) => {
+    const runId = `${id}-${randomUUID().slice(0, 8)}`
+    await admit(
+      { runId, scriptId: id, revision, startedAt: new Date().toISOString(), skill, retryOf: null },
+      () => engine.start(id, revision, runId, input)
+    )
     if (wait) {
       const deadline = Date.now() + 120_000
       while (Date.now() < deadline) {
@@ -205,8 +213,11 @@ export const make = (options: Options): Core => {
       if (found.chain.length !== 1) refuse("not_a_root_run", "Retry a script's root run; its child runs replay with it")
       const view = await trace.view(run)
       const target = view?.steps.find((entry) => entry.tag === step || entry.nodeId === step) ?? refuse("step_not_found", `Run "${run}" has no step "${step}"`)
-      const runId = await guarded(() => engine.retryFrom(found.record.scriptId, found.record.revision, run, target.nodeId))
-      store.recordRun({ ...found.record, runId, startedAt: new Date().toISOString(), retryOf: run })
+      const runId = randomUUID()
+      await admit(
+        { ...found.record, runId, startedAt: new Date().toISOString(), retryOf: run },
+        () => engine.retryFrom(found.record.scriptId, found.record.revision, run, target.nodeId, runId)
+      )
       return { runId, retryOf: run, step: target.tag }
     },
 

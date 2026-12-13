@@ -402,7 +402,7 @@ describe("sending", () => {
     tab.failNext("bad_request")
     const first = asked((await tab.actions.ask("first")))
     await until(() => expect(tab.shown()).toEqual(["user unsent first"]))
-    tab.actions.editUnsent(first.questionId)
+    await tab.actions.editUnsent(first.questionId)
     expect(tab.composer()).toMatchObject({ open: true, draft: "first" })
     await until(() => expect(tab.shown()).toEqual([]))
     // A conflict: Postgres holds another question under this one's id, which shows as it is, beside this one, unsent.

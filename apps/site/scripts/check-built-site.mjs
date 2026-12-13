@@ -234,7 +234,7 @@ export function checkBuiltSite(root, requiredReferences = []) {
     }
     // These exact app-owned routes share the origin and are not docs assets.
     // Regression tests pin them to app declarations and reject unknown paths.
-    if (["/app/bugs/report", "/app/flows", "/app/settings"].includes(url.pathname) && !url.hash) return
+    if (["/app/bugs/report", "/app", "/host"].includes(url.pathname) && !url.hash) return
     let target = join(root, decodeURIComponent(url.pathname))
     if (existsSync(target) && statSync(target).isDirectory()) target = join(target, "index.html")
     if (!existsSync(target)) failures.add(`${source}: missing ${reference} (resolved to ${url.pathname})`)

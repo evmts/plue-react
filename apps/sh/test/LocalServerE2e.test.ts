@@ -90,6 +90,26 @@ describe("Local / Bare-Metal Server End-to-End (HTTP + Real Shell + Real WebSock
     driverWs.send(JSON.stringify({ type: "input", data: "echo LIVE_MARKER_42\n" }))
     await viewerSeesMarker
 
+    // Send each key separately, then observe both the local echo and shell
+    // output in the live viewer and a new viewer's retained scrollback.
+    const credential = "sh1.syntheticPayload.syntheticSignature"
+    let live = ""
+    const seen = waitForMsg(viewerWs, (message) => {
+      if (message.type === "output") live += message.data
+      return live.includes("END-OUTPUT")
+    })
+    for (const data of `echo ${credential}; printf 'END-%s\\n' OUTPUT\n`)
+      driverWs.send(JSON.stringify({ type: "input", data }))
+    await seen
+    const reconnected = new WebSocket(viewerClient.wsUrlFor(mainSb.id))
+    const replay = await waitForMsg(reconnected, (message) => message.type === "replay")
+    reconnected.close()
+    if (replay.type !== "replay") throw new Error("Missing scrollback")
+    for (const output of [live, replay.data]) {
+      expect(output).not.toMatch(/syntheticPayload|syntheticSignature/)
+      expect(output.match(/\[redacted credential\]/g)).toHaveLength(2)
+    }
+
     // Viewer attempting to type gets rejected with `not_driver`
     const viewerErr = waitForMsg(viewerWs, (m) => m.type === "error")
     viewerWs.send(JSON.stringify({ type: "input", data: "echo hacker\n" }))

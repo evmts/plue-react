@@ -1,106 +1,64 @@
 [
   {
-    "id": "quickstart-file",
+    "id": "welcome-home",
+    "path": "/",
+    "alt": "Hosted Sandbox Preview on the Smithers landing page with Open a sandbox",
     "page": "quickstart",
-    "alt": "package.json in smithersai/vibelang on smithers.sh, with the file's path at the top (1)",
-    "path": "/smithersai/vibelang/blob/main/package.json",
     "auth": "signed-out",
-    "origin": "https://smithers.sh",
-    "build": "7ad93f31b6fa10268ab0c600110cc12df76e8be9",
+    "origin": "http://localhost:5173",
+    "build": "22e35152356d4d1a9f46e8e93a26be620af7a1a6",
     "themes": {
       "light": {
-        "file": "quickstart-file.light.webp",
-        "bytes": 133234,
-        "pixelSha256": "d4514bfa597114449f7801e5bf913b348510cf72768ef67ded5f693ac302c7d1"
+        "file": "welcome-home.light.webp",
+        "bytes": 159940,
+        "pixelSha256": "c10eefce7fee41af4c82f4fb8153f6d95a7adee628bffd160fa7c2cadc431efa"
       },
       "dark": {
-        "file": "quickstart-file.dark.webp",
-        "bytes": 137652,
-        "pixelSha256": "a9924ea2212c12944ceb4a69896ce20afad94111060840c4e4bbbe94b0d402cc"
-      }
-    }
-  },
-  {
-    "id": "quickstart-issues",
-    "page": "quickstart",
-    "alt": "The Issues tab of smithersai/vibelang on smithers.sh: Issues (1) and Pull requests (2), with each issue's author hidden",
-    "path": "/smithersai/vibelang/issues",
-    "auth": "signed-out",
-    "origin": "https://smithers.sh",
-    "build": "7ad93f31b6fa10268ab0c600110cc12df76e8be9",
-    "themes": {
-      "light": {
-        "file": "quickstart-issues.light.webp",
-        "bytes": 46590,
-        "pixelSha256": "452b20a1b118be9bc17e3f7b9fabcb77cc16fc388804386e5c569db43c7890be"
-      },
-      "dark": {
-        "file": "quickstart-issues.dark.webp",
-        "bytes": 47856,
-        "pixelSha256": "3bc0e89f46194d46995be4d11bc41537989ae723ad5924fcce25e26840c111a3"
-      }
-    }
-  },
-  {
-    "id": "quickstart-repo-home",
-    "page": "quickstart",
-    "alt": "The smithersai/vibelang repository on its Home tab",
-    "path": "/smithersai/vibelang",
-    "auth": "signed-out",
-    "origin": "https://smithers.sh",
-    "build": "production capture 2026-10-26",
-    "themes": {
-      "light": {
-        "file": "quickstart-repo-home.light.webp",
-        "bytes": 133472,
-        "pixelSha256": "8e4817027ceb9183a8a5dbc0b0d768e47b93de744f89e54a0516e1aa97a817c8"
-      },
-      "dark": {
-        "file": "quickstart-repo-home.dark.webp",
-        "bytes": 137720,
-        "pixelSha256": "c92e09fd9d33cafe8b5759762d3e311bd350a915040025a12c4069659e0d762c"
+        "file": "welcome-home.dark.webp",
+        "bytes": 148348,
+        "pixelSha256": "45c3d959cef7202764c91a8be15fa87cc45f828ed265a3f5ac3e2161671655d8"
       }
     }
   },
   {
     "id": "quickstart-sign-in",
+    "path": "/app",
+    "alt": "The terminal sandbox sign-in screen",
     "page": "quickstart",
-    "alt": "GitHub's sign-in page, opened from Sign in on smithers.sh",
-    "path": "/",
     "auth": "signed-out",
-    "origin": "https://smithers.sh",
-    "build": "7ad93f31b6fa10268ab0c600110cc12df76e8be9",
+    "origin": "http://localhost:5173",
+    "build": "22e35152356d4d1a9f46e8e93a26be620af7a1a6",
     "themes": {
       "light": {
         "file": "quickstart-sign-in.light.webp",
-        "bytes": 48974,
-        "pixelSha256": "32eda98ebde8f5031f8cee683ed54f9aa4ea62d924130efb2c02927fd5928de3"
+        "bytes": 41822,
+        "pixelSha256": "e6b07babf131e7519871e79966649a8a93130b6bfb5f002f42be182a8bacdf05"
       },
       "dark": {
         "file": "quickstart-sign-in.dark.webp",
-        "bytes": 47942,
-        "pixelSha256": "0d5716bdcc0632efab07bd1d922c1cafe4aca90781bbd922bf6b530aac8f216b"
+        "bytes": 38416,
+        "pixelSha256": "e102321cfd8c0cdbf32da73cede7fba0ec7b10341c40272aefaab64dead76fb4"
       }
     }
   },
   {
-    "id": "welcome-home",
-    "page": "welcome",
-    "alt": "The smithers.sh home page with Get started for free",
-    "path": "/",
+    "id": "quickstart-request",
+    "path": "/example/project",
+    "alt": "A repository awaiting approval with Request to add repo",
+    "page": "quickstart",
     "auth": "signed-out",
-    "origin": "https://smithers.sh",
-    "build": "production capture 2026-10-26",
+    "origin": "http://localhost:5173",
+    "build": "22e35152356d4d1a9f46e8e93a26be620af7a1a6",
     "themes": {
       "light": {
-        "file": "welcome-home.light.webp",
-        "bytes": 35858,
-        "pixelSha256": "73a96225085caa40bd907ff80e5aa6dafa3997380e076128d99047d5dcdd6719"
+        "file": "quickstart-request.light.webp",
+        "bytes": 53892,
+        "pixelSha256": "c42252f0ac606c0f39f49b753d8c3f03a53e3ad589a218894115c8fcf2e93ad0"
       },
       "dark": {
-        "file": "welcome-home.dark.webp",
-        "bytes": 35462,
-        "pixelSha256": "4499ceeb2632ae185e638177ef39443725b94416901e0262263a14c5734016fe"
+        "file": "quickstart-request.dark.webp",
+        "bytes": 48948,
+        "pixelSha256": "6ca29b2db358948d6da9ee79b05f1232fe257195149ac3a466d51c33de459bc8"
       }
     }
   }

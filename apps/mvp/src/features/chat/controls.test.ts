@@ -245,7 +245,12 @@ describe("Edit on a queued question", () => {
     await until(() => expect(again.composer()).toMatchObject({ draft: "next" }))
   })
 
-  test.each([false, true])("Edit awaits a durable draft and recovers a refused save after reload (navigated: %s)", async (navigate) => {
+  test.each([
+    { status: "queued", navigate: false },
+    { status: "queued", navigate: true },
+    { status: "unsent", navigate: false },
+    { status: "unsent", navigate: true },
+  ])("Edit awaits a durable draft and recovers a refused save after reload ($status, navigated: $navigate)", async ({ status, navigate }) => {
     const { api, device, network } = await openOffline()
     let armed = false
     let refuse = false
@@ -274,19 +279,31 @@ describe("Edit on a queued question", () => {
     // Open both windows before pausing the draft's database transaction.
     await tab.run(show("other-conversation"))
     await tab.run(show(null))
-    const asked = await tab.actions.ask("recover this question")
-    if (!asked.asked) throw new Error(asked.reason)
-    await until(() => expect(tab.shown()).toEqual(["user queued recover this question"]))
+    let questionId: string
+    if (status === "unsent") {
+      questionId = crypto.randomUUID()
+      await tab.run(Effect.flatten(keepUnsent(tab.store.unsent, {
+        v: 2, id: questionId, answerId: crypto.randomUUID(), text: "recover this question",
+        queuedAt: Date.now(), homeConversationId: tab.store.home(),
+      }, "refused")))
+    } else {
+      const asked = await tab.actions.ask("recover this question")
+      if (!asked.asked) throw new Error(asked.reason)
+      questionId = asked.questionId
+    }
+    await until(() => expect(tab.shown()).toEqual([`user ${status} recover this question`]))
     armed = true
     let finished = false
-    const editing = tab.run(takeBack(asked.questionId)).then((outcome) => { finished = true; return outcome })
+    const editing = tab.run(takeBack(questionId)).then((outcome) => { finished = true; return outcome })
     try {
       await saving
-      await until(() => expect(tab.shown()).toEqual([]))
+      const unsent = status === "unsent" ? ["user unsent recover this question"] : []
+      await until(() => expect(tab.shown()).toEqual(unsent))
       expect(finished).toBe(false)
       expect(device.stored("chat-drafts")).toBe(0)
       const recovery = await tab.run(tab.store.outbox.parked)
-      expect(recovery).toMatchObject([{ reason: "withdrawn", rows: [{ text: "recover this question" }] }])
+      expect(recovery).toMatchObject(status === "unsent" ? [] : [{ reason: "withdrawn", rows: [{ text: "recover this question" }] }])
+      expect(device.stored("chat-unsent")).toBe(unsent.length)
       if (navigate) {
         await tab.run(show("other-conversation"))
         expect(tab.composer()).toMatchObject({ draft: "" })
@@ -294,14 +311,17 @@ describe("Edit on a queued question", () => {
       refuse = true
       release()
       expect(await editing).toBe("failed")
-      expect(await tab.run(tab.store.outbox.parked)).toHaveLength(1)
+      expect(await tab.run(tab.store.outbox.parked)).toHaveLength(recovery.length)
       if (navigate) expect(tab.composer()).toMatchObject({ draft: "" })
       await tab.close()
 
       // The next tab recovers only from durable storage, before the network can send anything.
       const again = await openOn(api, device)
-      await until(() => expect(again.composer()).toMatchObject({ draft: "recover this question" }))
-      expect(device.storedRows("chat-drafts")).toMatchObject([{ id: HOME_DRAFT, text: "recover this question" }])
+      await until(() => expect(again.shown()).toEqual(unsent))
+      await until(() => expect(again.composer()).toMatchObject({ draft: status === "unsent" ? "" : "recover this question" }))
+      expect([...device.storedRows("chat-drafts"), ...device.storedRows("chat-unsent")]).toMatchObject([
+        { id: status === "unsent" ? questionId : HOME_DRAFT, text: "recover this question" },
+      ])
       expect(await again.run(again.store.outbox.parked)).toEqual([])
       network.online()
       await again.run(again.store.outbox.retryNow)

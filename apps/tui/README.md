@@ -306,7 +306,10 @@ during that command stays out of it, even one that reached its file through a
 symlink. A file changed since the run, a path outside the working directory
 (directly or through a symlink), and a binary or large change are listed
 unchecked with the reason; the other files still undo.
-A deleted file comes back with its mode. **u** shows only when something can
+Undo preserves a UTF-8 byte order mark and restores permissions after deletion
+or a combined text and permission change. A later permission change blocks
+that restoration. If rollback fails, the warning names the affected files.
+**u** shows only when something can
 be undone and no turn, command, worker or flow runs. Afterwards the card reads
 `· undone`, the session records the undo, and the next turn is told. `/new`,
 `/resume` wait for it. In the Summary of the chat itself, **u**

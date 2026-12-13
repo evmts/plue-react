@@ -1,10 +1,10 @@
-import type { Collection, Outbox } from "@smthrs/effect-tanstack-db"
+import type { Outbox } from "@smthrs/effect-tanstack-db"
 import { Clock, Deferred, Effect, Metric, Option, Ref, type Types } from "effect"
 import { Clipboard } from "../../clipboard.vibe"
 import { codeOf } from "../../errorCode"
 import { FlowDispatch } from "../../flows/dispatch.vibe"
 import { MAX_QUESTION_LENGTH } from "./contract"
-import { persistDraft, saveTakenBack } from "./draftWrite"
+import { beginDraftWrite, saveTakenBack } from "./draftWrite"
 import { askFailures, composerOpens, historyLoads, questionsAsked, syncRetries, unsentActions } from "./metrics"
 import {
   type Asking,
@@ -108,22 +108,7 @@ const keepDraft = (draft: string, awaitPersistence = false) =>
     const key = (yield* placeNow) ?? HOME_DRAFT
     const revision = yield* Ref.get(draftRevision)
     const generation = (yield* composerNow).generation
-    const kept = yield* drafts.get(key)
-    let write: Collection.Transaction | undefined
-    if (Option.isSome(kept)) {
-      const unchanged = kept.value.text === draft && kept.value.generation === generation
-      if (!unchanged) {
-        if (draft === "") write = yield* drafts.delete(key)
-        else write = yield* drafts.update(key, (row) => { row.text = draft; row.generation = generation })
-      }
-    } else if (draft !== "") {
-      write = yield* drafts.insert({ id: key, text: draft, ...(generation === undefined ? {} : { generation }) })
-    }
-    if (write !== undefined) {
-      const persisted = yield* Effect.cached(persistDraft(write, key))
-      draftWrites.set(key, { generation, text: draft, persisted })
-    }
-    const receipt = draftWrites.get(key)
+    const receipt = yield* beginDraftWrite({ drafts, draftWrites }, key, draft, generation)
     yield* changeComposer((composer) => { composer.saved = receipt === undefined })
     if (receipt === undefined || receipt.text !== draft || receipt.generation !== generation) return
     const persisted = receipt.persisted.pipe(Effect.andThen(Effect.gen(function* () {
@@ -349,14 +334,35 @@ const dropUnsent = (id: string, action: "edit" | "discard" | "retry") =>
     yield* Effect.logInfo("unsent question handled").pipe(Effect.annotateLogs({ questionId: id, action }))
   })
 
-/** Edit on an unsent question: its text goes to the composer, which opens, and the question goes. */
+/** Keep the unsent row until this device has the replacement, including on a shared branch. */
 export const editUnsent = (id: string) =>
   Effect.gen(function* () {
+    const store = yield* ChatStore
     const row = yield* unsentRow(id)
-    if (Option.isNone(row)) return
-    yield* setDraft(row.value.text)
-    yield* openComposer("button")
+    if (Option.isNone(row)) return "not_found" as const
+    const { text, conversationId } = row.value
+    const revision = yield* Ref.get(store.draftRevision)
+    const generation = crypto.randomUUID()
+    const key = conversationId ?? HOME_DRAFT
+    const write = yield* Effect.result(beginDraftWrite(store, key, text, generation))
+    if (write._tag === "Failure" || !write.success) return "failed" as const
+    const receipt = write.success
+    const saved = yield* Effect.result(receipt.persisted)
+    // A newer draft owns the conversation now. Leave this question available to edit again.
+    const current = yield* store.drafts.get(key)
+    if (store.draftWrites.get(key) === receipt) store.draftWrites.delete(key)
+    if (saved._tag === "Failure" || Option.isNone(current) || current.value.generation !== generation) return "failed" as const
+    if ((yield* placeNow) === conversationId) {
+      if ((yield* Ref.get(store.draftRevision)) !== revision) return "failed" as const
+      if ((yield* placeRow).shared) yield* setDraft(text)
+      else {
+        yield* mirrorDraft(text, generation)
+        yield* changeComposer((composer) => { composer.saved = true })
+      }
+      yield* openComposer("button")
+    }
     yield* dropUnsent(id, "edit")
+    return "edited" as const
   }).pipe(Effect.annotateLogs({ feature: "chat" }))
 
 /** Discard on an unsent question: it goes. */
@@ -538,10 +544,7 @@ export const takeBack = (questionId?: string): Effect.Effect<EditAnswer["outcome
     const question = found.value
     // Postgres has it: the shape delivered its row before the outbox heard its send answered.
     if (!waiting(question.status)) return "sent"
-    if (question.status === "unsent") {
-      yield* editUnsent(question.id)
-      return "edited"
-    }
+    if (question.status === "unsent") return yield* editUnsent(question.id)
     const accept = Effect.gen(function* () {
       // Keep a private copy even on a shared prompt, whose collaboration receipt is not a device draft receipt.
       yield* saveTakenBack(store.drafts, from, question.text)

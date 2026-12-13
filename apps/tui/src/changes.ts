@@ -30,6 +30,15 @@ export interface Receipt {
 export const identity = (call: Cell.CallIdentity): string =>
   JSON.stringify([call.session, call.frame, call.cell, call.ordinal, call.declaration, call.layers])
 const maxBytes = 512_000
+/** Treat a UTF-8 BOM as file content so reversing the patch reproduces its bytes. */
+const decode = (bytes: Uint8Array): string | undefined => {
+  if (bytes.includes(0)) return undefined
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
 /** A text file's content; `null` when absent, `undefined` when unreadable, binary or large. */
 export const read = async (path: string): Promise<string | null | undefined> => {
   try {
@@ -37,9 +46,7 @@ export const read = async (path: string): Promise<string | null | undefined> => 
     try {
       const info = await file.stat()
       if (!info.isFile() || info.size > maxBytes) return undefined
-      const bytes = await file.readFile()
-      if (bytes.includes(0)) return undefined
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+      return decode(await file.readFile())
     } finally {
       await file.close()
     }
@@ -73,11 +80,7 @@ const fileState = async (path: string): Promise<FileState> => {
       if (info.size <= maxBytes) {
         const bytes = await file.readFile()
         hash.update(bytes)
-        try {
-          text = bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-        } catch {
-          text = undefined
-        }
+        text = decode(bytes)
       } else {
         for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk)
       }
@@ -107,9 +110,11 @@ export const patch = (
   path: string,
   before: string | null,
   after: string | null,
-  deletedMode?: number
+  oldMode?: number,
+  newMode?: number
 ): Patch | undefined => {
-  if (before === after) return undefined
+  const modeChange = oldMode !== undefined && newMode !== undefined && oldMode !== newMode
+  if (before === after && !modeChange) return undefined
   const body = createTwoFilesPatch(
     before === null ? "/dev/null" : `a/${path}`,
     after === null ? "/dev/null" : `b/${path}`,
@@ -120,14 +125,15 @@ export const patch = (
     { context: 3, maxEditLength }
   )
   if (body === undefined) return { path, patch: `Diff too large: ${path}` }
-  return after !== null || deletedMode === undefined
-    ? { path, patch: body }
-    : {
-      path,
-      patch: `diff --git a/${path} b/${path}\ndeleted file mode ${(0o100000 | deletedMode).toString(8)}\n${
-        body.replace(/^=+\n/, "")
-      }`
-    }
+  const mode = (bits: number) => (0o100000 | bits).toString(8)
+  const header = after === null && oldMode !== undefined
+    ? `deleted file mode ${mode(oldMode)}`
+    : modeChange
+    ? `old mode ${mode(oldMode)}\nnew mode ${mode(newMode)}`
+    : undefined
+  if (header === undefined) return { path, patch: body }
+  const hunks = before === after ? "" : body.replace(/^=+\n/, "")
+  return { path, patch: `diff --git a/${path} b/${path}\n${header}\n${hunks}` }
 }
 /**
  * The files a write flow's input names; `undefined` when it names them in a
@@ -228,14 +234,7 @@ const changedPatch = (path: string, old: FileState, next: FileState): Patch | un
     (old.digest === next.digest && old.mode === next.mode)
   ) return undefined
   if (old.text === undefined || next.text === undefined) return { path, patch: `Binary or large file: ${path}` }
-  const diff = patch(path, old.text, next.text, next.text !== null ? undefined : old.mode)
-  if (diff !== undefined) return diff
-  return {
-    path,
-    patch: `diff --git a/${path} b/${path}\nold mode ${(0o100000 | (old.mode ?? 0)).toString(8)}\nnew mode ${
-      (0o100000 | (next.mode ?? 0)).toString(8)
-    }\n`
-  }
+  return patch(path, old.text, next.text, old.mode, next.mode)
 }
 
 /**
@@ -332,12 +331,7 @@ const indexState = async (cwd: string, blob: string, before: FileStat): Promise<
     )
   )
   if (bytes === undefined) return { digest: undefined, text: undefined, mode: Number(before.mode & 0o777n) }
-  let text: string | undefined
-  try {
-    text = bytes.includes(0) ? undefined : new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-  } catch {
-    text = undefined
-  }
+  const text = decode(bytes)
   return { digest: createHash("sha256").update(bytes).digest("hex"), text, mode: Number(before.mode & 0o777n) }
 }
 

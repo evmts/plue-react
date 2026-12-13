@@ -15,21 +15,27 @@ import * as Changes from "./changes.ts"
 import * as Log from "./log.ts"
 import type * as Transcript from "./transcript.ts"
 
+interface Rollback {
+  readonly restored?: boolean
+  /** Files left alone because another writer changed them. */
+  readonly kept?: ReadonlyArray<string>
+  /** Files rollback could not restore or verify. */
+  readonly unrestored?: ReadonlyArray<string>
+}
+
 export type Failure =
   | { readonly _tag: "Busy" }
   | { readonly _tag: "NothingToUndo" }
   /** A path that reaches outside the workspace, directly or through a symlink, when writing. */
-  | { readonly _tag: "Outside"; readonly paths: ReadonlyArray<string> }
+  | ({ readonly _tag: "Outside"; readonly paths: ReadonlyArray<string> } & Rollback)
   /** The files changed between the plan and the write. */
-  | { readonly _tag: "Conflict"; readonly paths: ReadonlyArray<string> }
-  | {
+  | ({ readonly _tag: "Conflict"; readonly paths: ReadonlyArray<string> } & Rollback)
+  | ({
     readonly _tag: "WriteFailed"
     readonly path: string
     readonly message: string
     readonly restored: boolean
-    /** Files left alone because another writer changed them. */
-    readonly kept?: ReadonlyArray<string>
-  }
+  } & Rollback)
 
 /** Why a file of the run stays as it is. */
 export type Refusal = "changed" | "outside" | "unrendered" | "redacted"
@@ -56,7 +62,9 @@ export interface File {
   readonly current: string | null
   /** What undo writes; `null` removes it. */
   readonly next: string | null
-  /** Permission bits for a restored deletion, from the patch's `deleted file mode`. */
+  /** Expected permissions after the run, when the receipt recorded a mode change. */
+  readonly currentMode?: number
+  /** Permission bits to restore. */
   readonly mode?: number
 }
 
@@ -222,6 +230,7 @@ export const plan = async (
   }
   const seeded = new Map<string, string | null | undefined>()
   const state = new Map<string, string | null | undefined>()
+  const currentModes = new Map<string, number>()
   const modes = new Map<string, number>()
   const now = async (path: string) => {
     const file = resolve(cwd, path)
@@ -252,7 +261,18 @@ export const plan = async (
       refuse(path, "changed")
       continue
     }
-    if (after === undefined && parsed.oldMode !== undefined) modes.set(path, parseInt(parsed.oldMode, 8) & 0o777)
+    if (after !== undefined && parsed.newMode !== undefined) {
+      const file = resolve(cwd, after)
+      const mode = modes.get(file) ?? await Changes.mode(file)
+      if (mode !== (parseInt(parsed.newMode, 8) & 0o777)) {
+        refuse(path, "changed")
+        continue
+      }
+      if (!modes.has(file)) currentModes.set(file, mode)
+    }
+    if (before !== undefined && parsed.oldMode !== undefined) {
+      modes.set(resolve(cwd, before), parseInt(parsed.oldMode, 8) & 0o777)
+    }
     if (before === undefined) set(path, null)
     else if (before !== path) {
       if ((await now(before)) !== null) {
@@ -292,16 +312,18 @@ export const plan = async (
       kept.push({ ...shared, refused: "changed" })
       continue
     }
-    if (current === next) {
+    const currentMode = currentModes.get(resolve(cwd, path))
+    const mode = next === null ? undefined : modes.get(resolve(cwd, path))
+    if (current === next && mode === currentMode) {
       settled.push(path)
       continue
     }
-    const mode = next === null ? undefined : modes.get(path)
     ready.push({
       ...shared,
       current,
       next,
       ...(next === null ? { state: "new" as const } : current === null ? { state: "deleted" as const } : {}),
+      ...(currentMode === undefined ? {} : { currentMode }),
       ...(mode === undefined ? {} : { mode })
     })
   }
@@ -323,6 +345,7 @@ export const chosen = (plan: Plan, checked: ReadonlySet<string>): ReadonlyArray<
         path: entry.path,
         current: entry.current,
         next: entry.next,
+        ...(entry.currentMode === undefined ? {} : { currentMode: entry.currentMode }),
         ...(entry.mode === undefined ? {} : { mode: entry.mode })
       }]
   )
@@ -417,9 +440,13 @@ export const commit = async (
   const moved: Array<string> = []
   const modes = new Map<string, number | undefined>()
   for (const file of files) {
-    if ((await read(resolve(cwd, file.path))) !== file.current) moved.push(file.path)
+    const path = resolve(cwd, file.path)
     try {
-      modes.set(file.path, await modeOf(resolve(cwd, file.path)))
+      const mode = await modeOf(path)
+      if ((await read(path)) !== file.current || (file.currentMode !== undefined && mode !== file.currentMode)) {
+        moved.push(file.path)
+      }
+      modes.set(file.path, mode)
     } catch (error) {
       return {
         _tag: "WriteFailed",
@@ -433,69 +460,50 @@ export const commit = async (
   const applied: Array<File> = []
   /** Puts back what this undo wrote; `failed` is the file whose write threw, if any. */
   const rollback = async (failed: File | undefined) => {
-    let restored = true
     const kept: Array<string> = []
-    if (failed !== undefined) {
-      const path = resolve(cwd, failed.path)
+    const unrestored: Array<string> = []
+    const check = async (file: File, published: boolean) => {
+      const path = resolve(cwd, file.path)
+      const mode = modes.get(file.path)
       try {
-        if (outside(cwd, failed.path)) restored = false
-        else if ((await read(path)) !== failed.current || (await modeOf(path)) !== modes.get(failed.path)) {
-          kept.push(failed.path)
-          restored = false
-        }
-      } catch {
-        restored = false
-      }
-    }
-    for (const done of applied.toReversed()) {
-      const path = resolve(cwd, done.path)
-      const mode = modes.get(done.path)
-      try {
-        if (outside(cwd, done.path)) {
-          restored = false
-          continue
-        }
+        if (outside(cwd, file.path)) return unrestored.push(file.path)
         const now = await read(path)
-        if (now === done.current) {
-          if ((await modeOf(path)) !== mode) await write(path, done.current, mode)
-        } else if (now !== undefined && now === done.next) {
-          await write(path, done.current, mode)
-        } else {
-          // Another writer changed it after this undo did: its bytes win.
-          kept.push(done.path)
-          restored = false
-          continue
-        }
-        if ((await read(path)) !== done.current || (await modeOf(path)) !== mode) restored = false
+        const bits = await modeOf(path)
+        if (now === file.current && bits === mode) return
+        // Another writer's changes, including chmod, win over rollback.
+        const written = file.next === null ? undefined : file.mode ?? mode ?? (0o666 & ~process.umask())
+        if (!published || now !== file.next || bits !== written) return kept.push(file.path)
+        await write(path, file.current, mode)
+        if ((await read(path)) !== file.current || (await modeOf(path)) !== mode) unrestored.push(file.path)
       } catch {
-        restored = false
+        unrestored.push(file.path)
       }
     }
-    return { restored, kept: kept.sort() }
+    if (failed !== undefined) await check(failed, false)
+    for (const done of applied.toReversed()) await check(done, true)
+    return {
+      restored: kept.length === 0 && unrestored.length === 0,
+      ...(kept.length === 0 ? {} : { kept: kept.sort() }),
+      ...(unrestored.length === 0 ? {} : { unrestored: unrestored.sort() })
+    }
   }
   for (const file of files) {
     const path = resolve(cwd, file.path)
-    // Checked at publication time: a path component may have changed since the plan.
-    const escapedNow = outside(cwd, file.path)
-    const changedNow = !escapedNow && (await read(path)) !== file.current
-    if (escapedNow || changedNow) {
-      const { kept } = await rollback(undefined)
-      return escapedNow
-        ? { _tag: "Outside", paths: [file.path] }
-        : { _tag: "Conflict", paths: [...new Set([file.path, ...kept])].sort() }
-    }
     try {
+      // Recheck at publication time, including changes between two writes.
+      const escapedNow = outside(cwd, file.path)
+      if (escapedNow || (await read(path)) !== file.current || (await modeOf(path)) !== modes.get(file.path)) {
+        const result = await rollback(undefined)
+        return {
+          _tag: escapedNow ? "Outside" : "Conflict",
+          paths: [file.path],
+          ...(result.restored ? {} : result)
+        }
+      }
       await write(path, file.next, file.mode)
       applied.push(file)
     } catch (error) {
-      const { restored, kept } = await rollback(file)
-      return {
-        _tag: "WriteFailed",
-        path: file.path,
-        message: errno(error),
-        restored,
-        ...(kept.length === 0 ? {} : { kept })
-      }
+      return { _tag: "WriteFailed", path: file.path, message: errno(error), ...await rollback(file) }
     }
   }
   return undefined
@@ -527,6 +535,11 @@ export const words: Readonly<Record<Refusal, string>> = {
   redacted: "held a credential"
 }
 
+const warning = (failure: Rollback) =>
+  (failure.restored === false ? " · files partly changed" : "") +
+  (failure.unrestored === undefined ? "" : ` · still changed: ${failure.unrestored.join(", ")}`) +
+  (failure.kept === undefined || failure.kept.length === 0 ? "" : ` · kept newer edits: ${failure.kept.join(", ")}`)
+
 /** Toast text. */
 export const message = (failure: Failure): string => {
   switch (failure._tag) {
@@ -535,15 +548,15 @@ export const message = (failure: Failure): string => {
     case "NothingToUndo":
       return "Nothing to undo"
     case "Outside":
-      return `Not undone · ${words.outside}: ${failure.paths.join(", ")}`
-    case "Conflict":
-      return `Not undone · ${words.changed}: ${failure.paths.join(", ")}`
+    case "Conflict": {
+      const reason = failure._tag === "Outside" ? words.outside : words.changed
+      const status = failure.restored === false ? "Undo failed" : "Not undone"
+      return `${status} · ${reason}: ${failure.paths.join(", ")}${warning(failure)}`
+    }
     case "WriteFailed":
       return `Undo failed${failure.path === "" ? "" : ` · ${failure.path}`}: ${
         because[failure.message] ?? "could not write"
-      }${failure.restored ? "" : " · files partly changed"}${
-        failure.kept === undefined || failure.kept.length === 0 ? "" : ` · kept newer edits: ${failure.kept.join(", ")}`
-      }`
+      }${warning(failure)}`
   }
 }
 

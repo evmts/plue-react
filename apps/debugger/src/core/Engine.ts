@@ -39,7 +39,7 @@ interface ScriptFlow {
   readonly execute: (payload: unknown, options: { readonly executionId: string }) => Effect.Effect<unknown, unknown, never>
   readonly resume: (executionId: string) => Effect.Effect<void, never, never>
   readonly interrupt: (executionId: string) => Effect.Effect<void, unknown, never>
-  readonly retryFrom: (source: string, options: { readonly step: string }) => Effect.Effect<string, unknown, never>
+  readonly retryFrom: (source: string, options: { readonly step: string; readonly executionId: string }) => Effect.Effect<string, unknown, never>
 }
 
 interface Registered {
@@ -59,8 +59,8 @@ export interface Engine {
   /** Registers a revision and resumes a run a previous process left unfinished. */
   readonly recover: (scriptId: string, revision: number, runId: string) => Promise<void>
   readonly cancel: (scriptId: string, revision: number, runId: string) => Promise<void>
-  /** Runs a settled run again from one step, as a new run whose id is returned. */
-  readonly retryFrom: (scriptId: string, revision: number, runId: string, step: string) => Promise<string>
+  /** Runs a settled run again from one step, under the previously recorded id. */
+  readonly retryFrom: (scriptId: string, revision: number, runId: string, step: string, executionId: string) => Promise<void>
   readonly inspect: (runId: string) => Promise<Inspection | undefined>
   readonly list: (runIds: ReadonlyArray<string>) => Promise<ReadonlyArray<RunSummary>>
   /** Resolves when no run started here is still executing. */
@@ -234,12 +234,11 @@ export const make = (store: Store, hostId: string): Engine => {
       const exit = await runtime.runPromiseExit(Effect.provide(entry.root.interrupt(runId), entry.context))
       if (Exit.isFailure(exit)) throw new EngineError("cancel_refused", messageOf(exit.cause))
     },
-    retryFrom: async (scriptId, revision, runId, step) => {
+    retryFrom: async (scriptId, revision, runId, step, executionId) => {
       const entry = await register(scriptId, revision)
-      const exit = await runtime.runPromiseExit(Effect.provide(entry.root.retryFrom(runId, { step }), entry.context))
+      const exit = await runtime.runPromiseExit(Effect.provide(entry.root.retryFrom(runId, { step, executionId }), entry.context))
       if (Exit.isFailure(exit)) throw new EngineError("retry_refused", messageOf(exit.cause))
       watch(entry, exit.value)
-      return exit.value
     },
     inspect,
     list: async (runIds) => {

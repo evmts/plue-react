@@ -1,4 +1,4 @@
-WEB APP: PERSONAL FLOWS (/app/flows)
+WEB APP (apps/mvp): PERSONAL FLOWS (/app/flows)
   1. Draft (/flow.new name ...) -> 2. Check & Save (new revision) -> 3. Run (/flow.run name) -> Isolated browser realm
      (Runs stay pinned to the revision active when they started; flows needing a machine show Needs a sandbox.)
 

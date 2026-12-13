@@ -18,8 +18,7 @@
  *      same contract by migration-guide.mjs and checked in the built site)
  *   9. the API roster's workspace-private labels match the package manifests
  *  10. a page that imports a workspace-private package says so beside its name
- *  11. no repository request or nomination instruction (the home page
- *      registers a repository through GitHub sign-in and app installation)
+ *  11. no links to separate web app pages on the terminal host
  *  12. every package a page heads a section with, or teaches installing, is in
  *      the release roster unless the page labels it workspace-private
  *  13. every docs screenshot a page shows (/images/docs/) exists in the app's
@@ -183,13 +182,9 @@ for (const p of pages) {
   // 7. coming soon
   const soon = p.noFences.match(/coming soon|capture needed/i)
   if (soon) err(p.path, `banned phrase: ${soon[0]}`)
-  // 11. registration entry point. The home page registers a repository through
-  // GitHub sign-in plus installing the Smithers GitHub App, so no page may send
-  // readers to a repository request or nomination form on the site. An alpha
-  // access request is a different thing and stays allowed.
-  const nomination = p.noFences.match(/repository request|request(?:ing)? (?:a|another) repositor\w*|\bnominat(?:e|es|ed|ing|ion|ions)\b/i)
-  if (nomination) {
-    err(p.path, `repository registration is GitHub sign-in plus app installation, not: ${nomination[0]}`)
+  // 11. The terminal host resolves /app/:sandboxId as a sandbox.
+  if (/https?:\/\/smithers\.sh\/app\/(?:flows|settings)\b/i.test(p.noFences)) {
+    err(p.path, "use the organization's web app deployment for Flows and Settings")
   }
   // 12. publication. A heading or an install command sells a package as one
   // the reader can add to their own project; the release roster decides which

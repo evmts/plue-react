@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 304" role="img" aria-labelledby="fd-title fd-desc">
-  <title id="fd-title">Personal flows in smithers.sh and SDK file flows</title>
-  <desc id="fd-desc">Top: In smithers.sh, Members draft, edit, save, and run personal flows via /app/flows or /flow.new and /flow.run inside the browser isolated realm. Bottom: The CLI and SDK load repository file flows from .smithers/flows/. System flows remain protected actions.</desc>
+  <title id="fd-title">Personal flows in the Smithers web app and SDK file flows</title>
+  <desc id="fd-desc">Top: In the Smithers web app, Members draft, edit, save, and run personal flows via /app/flows or /flow.new and /flow.run inside the browser isolated realm. Bottom: The CLI and SDK load repository file flows from .smithers/flows/. System flows remain protected actions.</desc>
   <defs>
     <marker id="fd-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--sl-color-gray-4, #6f6e85)" />
@@ -10,7 +10,7 @@
     </marker>
   </defs>
   <rect x="16" y="14" width="748" height="148" rx="10" fill="var(--sl-color-gray-6, #f0f0f0)" stroke="var(--sl-color-accent, #3a756b)" stroke-width="1.75" />
-  <text x="32" y="36" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-accent, #3a756b)">WEB APP: PERSONAL FLOWS (/app/flows)</text>
+  <text x="32" y="36" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-accent, #3a756b)">WEB APP (apps/mvp): PERSONAL FLOWS (/app/flows)</text>
   <rect x="32" y="50" width="166" height="62" rx="8" fill="var(--sl-color-black, #fbfbfb)" stroke="var(--sl-color-gray-5, #cfcfd6)" />
   <text x="44" y="70" font-size="11.5" font-weight="700" fill="var(--sl-color-white, #211f30)">1. Draft</text>
   <text x="44" y="88" font-size="10.5" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-accent, #3a756b)">/flow.new name ...</text>

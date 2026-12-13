@@ -5,7 +5,7 @@ import { appLayer, realServices } from "../../boot"
 import { failingWorker, nodeDevice, type NodeDevice } from "../../test/chatApi"
 import { Runs } from "../runs/runs.vibe"
 import { reads } from "../runs/store.vibe"
-import { setDraft } from "./actions"
+import { editUnsent, setDraft } from "./actions"
 import { Chat } from "./chat"
 import { ChatStore } from "./store"
 
@@ -158,18 +158,23 @@ test("the outbox initializes before repository restoration and drafts save offli
   expect(host.stored("chat-drafts")).toBe(1)
 })
 
+// Delay delivery of the real SQLite transaction receipt after storage completes.
+const holdDraftReceipt = (store: ChatStore["Service"]) => {
+  const entered = Effect.runSync(Deferred.make<void>())
+  const release = Effect.runSync(Deferred.make<void>())
+  const delayed = { ...store, drafts: { ...store.drafts,
+    insert: (row: Parameters<typeof store.drafts.insert>[0]) => store.drafts.insert(row).pipe(Effect.map(tx => ({
+      ...tx, persisted: tx.persisted.pipe(Effect.andThen(Deferred.succeed(entered, undefined)), Effect.andThen(Deferred.await(release))),
+    }))),
+  } }
+  return { entered, release, delayed }
+}
+
 test.each(["same conversation", "another conversation"])("a delayed receipt cannot save equal text in %s", async (place) => {
   const tab = await open(nodeDevice())
   const store = await tab.runtime.runPromise(Effect.service(ChatStore))
-  // Delay delivery of the real SQLite transaction receipt after storage completes.
   const hold = () => {
-    const entered = Effect.runSync(Deferred.make<void>())
-    const release = Effect.runSync(Deferred.make<void>())
-    const delayed = { ...store, drafts: { ...store.drafts,
-      insert: (row: Parameters<typeof store.drafts.insert>[0]) => store.drafts.insert(row).pipe(Effect.map(tx => ({
-        ...tx, persisted: tx.persisted.pipe(Effect.andThen(Deferred.succeed(entered, undefined)), Effect.andThen(Deferred.await(release))),
-      }))),
-    } }
+    const { entered, release, delayed } = holdDraftReceipt(store)
     const write = tab.runtime.runPromise(setDraft("same", undefined, true).pipe(Effect.provideService(ChatStore, delayed)))
     return { entered: tab.runtime.runPromise(Deferred.await(entered)), finish: async () => {
       await tab.runtime.runPromise(Deferred.succeed(release, undefined))
@@ -202,4 +207,31 @@ test("a question follows a restored unsent row even when the device clock is ear
   if (!result.asked) throw new Error(result.reason)
   const restored = await next.runtime.runPromise(Effect.service(ChatStore))
   expect((restored.asking.tanstack.get(result.questionId) ?? restored.unsent.tanstack.get(result.questionId))?.queuedAt).toBe(queuedAt + 1)
+})
+
+test.each(["navigate", "type"])("an unsent edit waits for storage while I %s", async (action) => {
+  const host = nodeDevice()
+  const tab = await open(host)
+  const store = await tab.runtime.runPromise(Effect.service(ChatStore))
+  const id = crypto.randomUUID()
+  await tab.runtime.runPromise(store.unsent.insert({
+    id, answerId: crypto.randomUUID(), text: "original", queuedAt: Date.now(), reason: "refused", conversationId: "branch-draft",
+  }).pipe(Effect.flatMap(tx => tx.persisted)))
+  const { entered, release, delayed } = holdDraftReceipt(store)
+  const editing = tab.runtime.runPromise(editUnsent(id).pipe(Effect.provideService(ChatStore, delayed)))
+  try {
+    await tab.runtime.runPromise(Deferred.await(entered))
+    expect(host.stored("chat-unsent")).toBe(1)
+    if (action === "navigate") await tab.chat.actions.show(null)
+    await tab.runtime.runPromise(setDraft("newer", undefined, true))
+  } finally {
+    await tab.runtime.runPromise(Deferred.succeed(release, undefined))
+  }
+  expect(await editing).toBe(action === "navigate" ? "edited" : "failed")
+  expect(tab.composer()).toMatchObject({ draft: "newer", saved: true })
+  expect(store.draftWrites.has("branch-draft")).toBe(false)
+  await vi.waitFor(() => expect(host.stored("chat-unsent")).toBe(action === "navigate" ? 0 : 1))
+  await tab.runtime.dispose()
+  const again = await open(host)
+  expect(again.composer()).toMatchObject({ draft: action === "navigate" ? "original" : "newer" })
 })

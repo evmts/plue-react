@@ -11,7 +11,7 @@ head:
       href: /docs/commands.md
 ---
 
-In Chat, type `/` to list commands available to you. Type to filter; Tab completes a row; Enter runs a complete command. Missing arguments stay in the composer. The last text argument takes the rest of the line. Brackets below mean optional arguments.
+Open **Chat** on your organization's Smithers web app deployment (`apps/mvp`). In Chat, type `/` to list commands available to you. Type to filter; Tab completes a row; Enter runs a complete command. Missing arguments stay in the composer. The last text argument takes the rest of the line. Brackets below mean optional arguments.
 
 The composer is available to Members and above. Minimum roles below describe each command's permission; they do not give Guests a composer. Commands operate in the current conversation unless they ask for a repository.
 

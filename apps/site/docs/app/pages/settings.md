@@ -3,7 +3,7 @@ title: "Settings"
 summary: "Choose your models, alert destinations and sandbox limits."
 ---
 
-Open [Settings](https://smithers.sh/app/settings). Your model is personal; deployment controls appear for an Admin.
+In the separate Smithers web app (`apps/mvp`), open **Settings** at `/app/settings` on your organization's deployment. Your model is personal; deployment controls appear for an Admin.
 
 ## Your model
 

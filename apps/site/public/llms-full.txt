@@ -232,12 +232,12 @@ Replace `/path/to/your/origin.git` with your repository's remote URL, and push t
 # Welcome to Smithers
 https://smithers.sh/docs/
 
-Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](https://smithers.sh/docs/local-quickstart/)). You can also measure syscall-verified CI caching on your own Git history with `bunx smithers-ci@1.0.0-rc.23` ([ci.smithers.sh](https://ci.smithers.sh), Linux 5.19+ for `smthrs-observe`, 0 mismatches across all measured replays), browse public repositories at [smithers.sh](https://smithers.sh), or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](https://smithers.sh/docs/local-quickstart/)). You can also measure syscall-verified CI caching on your own Git history with `bunx smithers-ci@1.0.0-rc.23` ([ci.smithers.sh](https://ci.smithers.sh), Linux 5.19+ for `smthrs-observe`, 0 mismatches across all measured replays), [open a hosted terminal](https://smithers.sh/docs/quickstart/), or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
 
 ```text
 +-----------------------+    reads    +-------------------------------+    +-----------------------------------+
 | GitHub (Truth)        | ----------> | Smithers Engine               | -> | Hosted: smithers.sh               |
-| - main (append-only)  |             | .smithers/flows/<name>/flow.ts |    | Browse repos, sign in with GitHub |
+| - main (append-only)  |             | .smithers/flows/<name>/flow.ts|    | Terminal with GitHub sign-in      |
 | - Issues & PRs        | <---------- | [Button] [/cmd] [Agent]       |    +-----------------------------------+
 | - People merge        |   draft PR  | All run the same typed flow   | -> | Local: smthrs CLI                 |
 +-----------------------+             | with durable SQLite journal   |    | Runs on your Mac & subscription   |
@@ -254,19 +254,19 @@ _How Smithers sits beside GitHub, runs typed flows through three doors, and keep
 2. **People merge; agents propose.** An agent writes code, runs tests, and attaches evidence. A person approves and merges every change to `main`. System flows are protected actions and cannot be replaced by personal revisions.
 3. **Every action is a durable flow.** A UI button, a chat `/` command, and an agent tool call all invoke the same typed program. Every step is journaled to SQLite, so a crash resumes rather than starts over.
 
-![The smithers.sh home page with Get started for free](https://smithers.sh/images/docs/welcome-home.light.webp)
+The Hosted Sandbox Preview at [smithers.sh](https://smithers.sh) opens a terminal. For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
 
 ## Pick your starting point
 
 | If you want to... | Run on | Sign-in required | Start with |
 | --- | --- | --- | --- |
-| Explore a repo, sign in with GitHub, add your model, and ask Smithers | Hosted at `smithers.sh` | Optional to read; GitHub to act | [Quickstart](https://smithers.sh/docs/quickstart/) |
-| Configure personal model keys, spend alerts, or sandbox limits | Hosted at `smithers.sh` | Member / Admin | [Settings](https://smithers.sh/docs/settings/) |
+| Open a terminal or request a repository | Hosted at `smithers.sh` | GitHub to open a terminal | [Quickstart](https://smithers.sh/docs/quickstart/) |
+| Configure personal model keys, spend alerts, or sandbox limits | Web app (`apps/mvp`) | Member / Admin | [Settings](https://smithers.sh/docs/settings/) |
 | Have a coding agent edit a local project on your Codex subscription | Your Mac (`smthrs` CLI) | Local Codex login only | [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/) |
 | Understand why flows plan before running and survive crashes | Concepts | None | [How durable flows work](https://smithers.sh/docs/durable-flows/) |
 | Create and run personal flows or author SDK file flows | Web app & `.smithers/flows/` | Member (web) / None (CLI) | [Flows reference](https://smithers.sh/docs/flows/) |
-| Look up every chat `/` command and minimum role | Hosted at `smithers.sh` | Varies by command | [Chat commands](https://smithers.sh/docs/commands/) |
-| Configure Cloudflare deployment model and sandbox limits | Operators | Admin / Operator | [Operator configuration](https://smithers.sh/docs/operator/) |
+| Look up every chat `/` command and minimum role | Web app (`apps/mvp`) | Varies by command | [Chat commands](https://smithers.sh/docs/commands/) |
+| Configure Cloudflare deployment model and sandbox limits | Web app (`apps/mvp`) | Admin / Operator | [Operator configuration](https://smithers.sh/docs/operator/) |
 | See how Smithers composes with VibeLang, Smithers CI, Action, Hub, zmux, claude-p, Dub, and ghostty-effect | Ecosystem | None | [The Smithers ecosystem](https://smithers.sh/docs/ecosystem/) |
 | Install the CLI or read the planned Mac host setup | Local or LAN Mac | None | [Install Smithers](https://smithers.sh/docs/installation/) |
 
@@ -275,99 +275,51 @@ _How Smithers sits beside GitHub, runs typed flows through three doors, and keep
 # Quickstart
 https://smithers.sh/docs/quickstart/
 
-You do not need an account, a config file, or a local install to explore Smithers. In the next five minutes you will open a live repository on `smithers.sh`, browse its code and issues, sign in with GitHub, connect your model, and ask your first question.
+You need a browser and a GitHub account to open a terminal on [smithers.sh](https://smithers.sh). You can start with an empty sandbox while you wait for repository access.
 
-```text
-URL trick: https://github.com/smithersai/vibelang  -->  https://smithers.sh/smithersai/vibelang
+## Open a terminal
 
-[Signed-out read]                                         [Signed-in contribute]
-1. Home (smithers.sh) -> 2. Repo tree -> 3. Read file -> 4. Issues & PRs --> 5. Sign in with GitHub
+Under **Hosted Sandbox Preview**, choose [Open a sandbox](https://smithers.sh/app).
+
+![Hosted Sandbox Preview on the Smithers landing page with Open a sandbox](https://smithers.sh/images/docs/welcome-home.light.webp)
+
+Choose **Sign in with GitHub** and complete sign-in. You'll return to the sandbox.
+
+![The terminal sandbox sign-in screen](https://smithers.sh/images/docs/quickstart-sign-in.light.webp)
+
+In the sidebar, check **Control**. When the connection is **live**, choose **Drive** if available. Once you see **Driving**, click the terminal and run:
+
+```sh
+pwd
+ls -a
 ```
 
-_The five-minute tour: swap github.com for smithers.sh to read any public repository, then sign in with GitHub to contribute_
+The first command prints your working directory. The second lists its contents, including hidden files. Only one person can type at a time. Choose **Release** to let someone else drive.
 
-**What you need:** a browser and a GitHub account to sign in at Step 5. To open a private repository, you need read access to it on GitHub; to ask Smithers inside a repository, you need write access or higher.
+## Open a repository
 
-## Step 1. Land on smithers.sh
+The preview supports public GitHub repositories under 100 files and 4 MiB. For larger projects, [run Smithers locally](https://smithers.sh/docs/local-quickstart/).
 
-Open [smithers.sh](https://smithers.sh). Choose **Get started for free** to sign in with GitHub, or open an admitted public repository such as `smithersai/vibelang` in Step 2.
+Choose [Host a repo](https://smithers.sh/host), enter `owner/repo` or a GitHub repository URL, then choose **Continue**. Smithers checks whether a hosting operator has approved that repository.
 
-![The smithers.sh home page with Get started for free](https://smithers.sh/images/docs/welcome-home.light.webp)
+- **Request to add repo** submits a repository request. A **Requested** message with a number confirms your place in the queue. Return to the same repository address later to check access.
+- **Awaiting setup** means an operator still needs to choose **Add repo**. During import, use **Refresh** to check progress.
+- When the repository is ready, sign in if prompted. In the terminal, the source files are under `/s/owner/repo`. Replace `owner/repo` with your repository name.
 
-## Step 2. Swap the hostname to open a repository
+![A repository awaiting approval with Request to add repo](https://smithers.sh/images/docs/quickstart-request.light.webp)
 
-Smithers mirrors GitHub's URL path layout 1-to-1. Replace `github.com` with `smithers.sh` in a repository address:
+Only maintainers can drive the repository's main sandbox. Choose **Fork** under **Sandboxes** to work in a separate copy, then check **Control** before typing.
 
-```text
-https://github.com/smithersai/vibelang
-                   |
-                   v
-https://smithers.sh/smithersai/vibelang
-```
+## Where to go next
 
-Open `https://smithers.sh/smithersai/vibelang`. The repository opens on **Home**; choose **Code** to browse the file tree and switch branches.
-
-![The smithersai/vibelang repository on its Home tab](https://smithers.sh/images/docs/quickstart-repo-home.light.webp)
-
-:::note[There are no dumb questions]
-**Q: What happens if a repository has never been opened on smithers.sh?**
-A: Smithers tells you plainly what is true. A repository not yet cloned offers **Sign in to clone**. A missing or inaccessible repository shows **Not found**; a failed lookup shows an error.
-
-**Q: Does browsing a public repo touch GitHub?**
-A: No. Signed-out views are strictly read-only. Nothing writes to GitHub until a signed-in person explicitly acts or merges a pull request.
-:::
-
-## Step 3. Drill into a file and jump back
-
-Choose **Code**, then click a folder or file. The breadcrumb path stays pinned at the top of the viewer; click the repository name in that path to jump back to the root tree.
-
-![package.json in smithersai/vibelang on smithers.sh, with the file's path at the top (1)](https://smithers.sh/images/docs/quickstart-file.light.webp)
-
-## Step 4. Switch to Issues and Pull requests
-
-Choose **Issues** to list open and closed issues, or **Pull requests** to inspect open PRs. Click any issue to read its full body and comments.
-
-![The Issues tab of smithersai/vibelang on smithers.sh: Issues (1) and Pull requests (2), with each issue's author hidden](https://smithers.sh/images/docs/quickstart-issues.light.webp)
-
-## Step 5. Sign in with GitHub
-
-From the home page, choose **Get started for free**. Before your first conversation, the app shows a compact setup checklist above the chat: **Sign in**, **Add your model**, and **Ask Smithers** (or **Open your repository**), checking each step off as you finish.
-
-Choose **Sign in with GitHub**. GitHub authenticates you and asks you to authorize Smithers to read your account, email address, and repository access.
-
-![GitHub's sign-in page, opened from Sign in on smithers.sh](https://smithers.sh/images/docs/quickstart-sign-in.light.webp)
-
-## Step 6. Add your model and ask
-
-Smithers answers with your own model key (see [Settings](https://smithers.sh/docs/settings/) for tier details):
-
-1. On **Add your model**, choose **Open settings**, enter your provider's **Base URL**, **Key**, and model under **Your model**, and choose **Save**.
-2. Return to chat. If you have write access to the current repository, choose **Chat** on **Ask Smithers**, type a question, and press Enter.
-3. If the current repository is read-only for you (it shows **Members can ask Smithers.**), choose **Install** on **Open your repository** to add the Smithers GitHub App to a repository of yours, enter `owner/name`, choose **Open**, then **Clone**. Open any file or folder to chat beside it.
-
-Once you ask your first question, the onboarding checklist disappears.
-
-## What you just unlocked
-
-| Signed out | Signed in with GitHub + your model |
-| --- | --- |
-| Read files and folders on public repos | Open private repositories you can read on GitHub |
-| Browse open and closed issues and PRs | Clone your repositories and chat with Smithers |
-| Explore `smithers.sh` with zero setup | Create personal flows, run `/` commands, and review changes |
-
-## Next steps
-
-- Configure personal model tiers, spend alerts, and sandbox limits: [Settings](https://smithers.sh/docs/settings/).
-- Run a coding agent locally on your own Codex subscription: [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/).
-- Understand why flows plan first and survive crashes: [How durable flows work](https://smithers.sh/docs/durable-flows/).
-- Build personal flows and explore chat commands: [Flows reference](https://smithers.sh/docs/flows/) and [Chat commands](https://smithers.sh/docs/commands/).
+For local workflows, see [How durable flows work](https://smithers.sh/docs/durable-flows/). If your organization runs the separate Smithers web app (`apps/mvp`), use that deployment's address for [Settings](https://smithers.sh/docs/settings/), [personal flows](https://smithers.sh/docs/flows/), and [Chat commands](https://smithers.sh/docs/commands/).
 
 ---
 
 # Settings
 https://smithers.sh/docs/settings/
 
-Open [Settings](https://smithers.sh/app/settings). Your model is personal; deployment controls appear for an Admin.
+In the separate Smithers web app (`apps/mvp`), open **Settings** at `/app/settings` on your organization's deployment. Your model is personal; deployment controls appear for an Admin.
 
 ## Your model
 
@@ -940,10 +892,10 @@ In an unattended host, any capability not explicitly granted is denied with `per
 # Flows reference
 https://smithers.sh/docs/flows/
 
-Every action in Smithers runs as a typed, durable **flow**. On `smithers.sh`, Members and above manage personal flows at [Flows](https://smithers.sh/app/flows). Locally, the CLI and SDK load committed file flows from `.smithers/flows/<name>/flow.ts`.
+Every action in Smithers runs as a typed, durable **flow**. In the separate Smithers web app (`apps/mvp`), Members and above manage personal flows at `/app/flows` on their organization's deployment. Locally, the CLI and SDK load committed file flows from `.smithers/flows/<name>/flow.ts`.
 
 ```text
-WEB APP: PERSONAL FLOWS (/app/flows)
+WEB APP (apps/mvp): PERSONAL FLOWS (/app/flows)
   1. Draft (/flow.new name ...) -> 2. Check & Save (new revision) -> 3. Run (/flow.run name) -> Isolated browser realm
      (Runs stay pinned to the revision active when they started; flows needing a machine show Needs a sandbox.)
 
@@ -952,11 +904,11 @@ CLI & SDK: FILE FLOWS + PROTECTED SYSTEM FLOWS
   - System flows are protected actions; personal revisions never replace them.
 ```
 
-_Personal flow lifecycle in smithers.sh (/app/flows, /flow.new, /flow.run) alongside CLI/SDK file flows and protected system flows_
+_Personal flow lifecycle in the Smithers web app (/app/flows, /flow.new, /flow.run) alongside CLI/SDK file flows and protected system flows_
 
 ## Create a personal flow
 
-Open [Flows](https://smithers.sh/app/flows), choose **New flow**, enter a name and what the flow should do, and submit. In Chat, `/flow.new greet Return a greeting` opens the exact same draft (see [Chat commands](https://smithers.sh/docs/commands/) for all `/` commands).
+Open **Flows**, choose **New flow**, enter a name and what the flow should do, and submit. In Chat, `/flow.new greet Return a greeting` opens the exact same draft (see [Chat commands](https://smithers.sh/docs/commands/) for all `/` commands).
 
 | Draft stage | What happens |
 | --- | --- |
@@ -967,7 +919,7 @@ Open [Flows](https://smithers.sh/app/flows), choose **New flow**, enter a name a
 
 ## Edit, inspect, and delete
 
-On [Flows](https://smithers.sh/app/flows):
+On **Flows**:
 
 - **Edit:** starts a new draft from the saved flow's latest source; describe your change, check the diff and checks, then **Save**.
 - **Code:** opens the saved source for direct editing; saving appends a new revision.
@@ -975,7 +927,7 @@ On [Flows](https://smithers.sh/app/flows):
 
 ## Run a personal flow
 
-Choose **Run** on [Flows](https://smithers.sh/app/flows), or invoke `/flow.run greet` in Chat. Pass optional input after the name: `/flow.run greet Hello`.
+Choose **Run** on **Flows**, or invoke `/flow.run greet` in Chat. Pass optional input after the name: `/flow.run greet Hello`.
 
 - **Pinned revision:** a run executes the saved revision selected at launch; later edits create newer revisions without mutating active runs.
 - **Execution realm:** personal code runs inside the browser's isolated realm. A flow that requires a remote machine shows **Needs a sandbox** and cannot run in the browser realm yet.
@@ -1015,7 +967,7 @@ The app's Flows page manages personal flows; repository file-flow overrides and 
 # Chat commands
 https://smithers.sh/docs/commands/
 
-In Chat, type `/` to list commands available to you. Type to filter; Tab completes a row; Enter runs a complete command. Missing arguments stay in the composer. The last text argument takes the rest of the line. Brackets below mean optional arguments.
+Open **Chat** on your organization's Smithers web app deployment (`apps/mvp`). In Chat, type `/` to list commands available to you. Type to filter; Tab completes a row; Enter runs a complete command. Missing arguments stay in the composer. The last text argument takes the rest of the line. Brackets below mean optional arguments.
 
 The composer is available to Members and above. Minimum roles below describe each command's permission; they do not give Guests a composer. Commands operate in the current conversation unless they ask for a repository.
 
@@ -1086,7 +1038,7 @@ Shared writes are checked again by the server. Requested work continues in the b
 # Operator configuration
 https://smithers.sh/docs/operator/
 
-These settings apply to the hosted Workers stack deployed with Alchemy. Supply them through the deployment's Effect configuration and layers. Changes read at startup require a redeploy; [Settings](https://smithers.sh/docs/settings/) exposes the controls an Admin can change live. The planned Mac self-host setup is separate.
+These settings apply to the Smithers web app (`apps/mvp`) Workers stack deployed with Alchemy. Supply them through the deployment's Effect configuration and layers. Changes read at startup require a redeploy; [Settings](https://smithers.sh/docs/settings/) exposes the controls an Admin can change live. The planned Mac self-host setup is separate.
 
 ## Model limits
 

@@ -22,6 +22,13 @@ import { TerminalMount, TerminalMountEvent } from "./TerminalMount.ts"
 
 const PairingCopyTarget = Schema.Literals(["token", "command"])
 
+const attempt = { routeVersion: Schema.Number, attemptId: Schema.String }
+const failedAttempt = { ...attempt, message: Schema.String }
+const idleRequests = {
+  creatingChangeset: null, createRequest: null, mergingChangesets: [],
+  mintAttempt: null, copyAttempt: null,
+}
+
 const AppModel = Schema.Struct({
   route: AppRoute,
   loading: Schema.Boolean,
@@ -48,9 +55,11 @@ const AppModel = Schema.Struct({
   terminalAttachment: Schema.Number,
   sidebarOpen: Schema.Boolean,
   changesetTitle: Schema.String,
-  creatingChangeset: Schema.Boolean,
+  creatingChangeset: Schema.NullOr(Schema.Struct({ attemptId: Schema.String, submittedTitle: Schema.NullOr(Schema.String) })),
+  mintAttempt: Schema.NullOr(Schema.String),
+  copyAttempt: Schema.NullOr(Schema.String),
   createRequest: Schema.NullOr(Schema.Struct({ userId: Schema.String, requestId: Schema.String, sandboxId: Schema.String, title: Schema.String })),
-  mergingChangesets: Schema.Array(Schema.String),
+  mergingChangesets: Schema.Array(Schema.Struct({ changesetId: Schema.String, attemptId: Schema.String })),
   stopRequests: Schema.Array(Schema.String),
   // Where to connect, never the credential: `PairingCredential` holds that outside the model.
   pairing: Schema.NullOr(Schema.Struct({ mcpUrl: Schema.String, cliCommand: Schema.String })),
@@ -101,22 +110,26 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   SandboxRecoveryRequired: { routeVersion: Schema.Number, sandbox: Sandbox, quota: QuotaUsage },
   SandboxStopFailed: { routeVersion: Schema.Number, sandboxId: Schema.String, sandbox: Schema.NullOr(Sandbox), message: Schema.String },
+  CreateFailed: failedAttempt,
+  MergeFailed: failedAttempt,
+  MintFailed: failedAttempt,
+  CopyFailed: failedAttempt,
   ChangesetCreated: {
-    routeVersion: Schema.Number,
+    ...attempt,
     changeset: Changeset,
   },
   ChangesetMerged: {
-    routeVersion: Schema.Number,
+    ...attempt,
     changeset: Changeset,
     mainSandbox: Sandbox,
   },
   McpTokenMinted: {
-    routeVersion: Schema.Number,
+    ...attempt,
     mcpUrl: Schema.String,
     cliCommand: Schema.String,
   },
   PairingCopied: {
-    routeVersion: Schema.Number,
+    ...attempt,
     target: PairingCopyTarget,
   },
   RequestFailed: {
@@ -329,18 +342,18 @@ export class StopSandboxCmd extends Command.Service<StopSandboxCmd>()("sh/StopSa
 export class CreateChangesetCmd extends Command.Service<CreateChangesetCmd>()(
   "sh/CreateChangeset",
   {
-    args: { sandboxId: Schema.String, title: Schema.String, requestId: Schema.String, parentChangesetId: Schema.optional(Schema.NullOr(Schema.String)), routeVersion: Schema.Number },
+    args: { sandboxId: Schema.String, title: Schema.String, requestId: Schema.String, parentChangesetId: Schema.optional(Schema.NullOr(Schema.String)), ...attempt },
     success: AppMessage,
   },
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const hub = yield* HubClient
-      return ({ sandboxId, title, requestId, parentChangesetId, routeVersion }) =>
+      return ({ sandboxId, title, requestId, parentChangesetId, routeVersion, attemptId }) =>
         hub.createChangeset({ sandboxId, title, requestId, ...(parentChangesetId !== undefined ? { parentChangesetId } : {}) }).pipe(
           Effect.match({
-            onSuccess: (changeset) => AppMessage.ChangesetCreated({ changeset, routeVersion }),
-            onFailure: (err) => AppMessage.ScopedRequestFailed({ routeVersion, message: err.message }),
+            onSuccess: (changeset) => AppMessage.ChangesetCreated({ changeset, routeVersion, attemptId }),
+            onFailure: (err) => AppMessage.CreateFailed({ routeVersion, attemptId, message: err.message }),
           }),
         )
     }),
@@ -350,19 +363,19 @@ export class CreateChangesetCmd extends Command.Service<CreateChangesetCmd>()(
 export class MergeChangesetCmd extends Command.Service<MergeChangesetCmd>()(
   "sh/MergeChangeset",
   {
-    args: { changesetId: Schema.String, routeVersion: Schema.Number },
+    args: { changesetId: Schema.String, ...attempt },
     success: AppMessage,
   },
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const hub = yield* HubClient
-      return ({ changesetId, routeVersion }) =>
+      return ({ changesetId, routeVersion, attemptId }) =>
         hub.mergeChangeset(changesetId).pipe(
           Effect.match({
             onSuccess: ({ changeset, mainSandbox }) =>
-              AppMessage.ChangesetMerged({ changeset, mainSandbox, routeVersion }),
-            onFailure: (err) => AppMessage.ScopedRequestFailed({ routeVersion, message: err.message }),
+              AppMessage.ChangesetMerged({ changeset, mainSandbox, routeVersion, attemptId }),
+            onFailure: (err) => AppMessage.MergeFailed({ routeVersion, attemptId, message: err.message }),
           }),
         )
     }),
@@ -370,17 +383,17 @@ export class MergeChangesetCmd extends Command.Service<MergeChangesetCmd>()(
 }
 
 export class MintMcpTokenCmd extends Command.Service<MintMcpTokenCmd>()("sh/MintMcpToken", {
-  args: { routeVersion: Schema.Number, userId: Schema.String },
+  args: { ...attempt, userId: Schema.String },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const pairing = yield* PairingCredential
-      return ({ routeVersion, userId }) =>
+      return ({ routeVersion, attemptId, userId }) =>
         pairing.mint(userId).pipe(
           Effect.match({
-            onSuccess: (info) => AppMessage.McpTokenMinted({ routeVersion, ...info }),
-            onFailure: (err) => AppMessage.ScopedRequestFailed({ routeVersion, message: err.message }),
+            onSuccess: (info) => AppMessage.McpTokenMinted({ routeVersion, attemptId, ...info }),
+            onFailure: (err) => AppMessage.MintFailed({ routeVersion, attemptId, message: err.message }),
           }),
         )
     }),
@@ -388,17 +401,17 @@ export class MintMcpTokenCmd extends Command.Service<MintMcpTokenCmd>()("sh/Mint
 }
 
 export class CopyPairingCmd extends Command.Service<CopyPairingCmd>()("sh/CopyPairing", {
-  args: { routeVersion: Schema.Number, userId: Schema.String, target: PairingCopyTarget },
+  args: { ...attempt, userId: Schema.String, target: PairingCopyTarget },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const pairing = yield* PairingCredential
-      return ({ routeVersion, userId, target }) =>
+      return ({ routeVersion, attemptId, userId, target }) =>
         pairing.copy(userId, target).pipe(
           Effect.match({
-            onSuccess: () => AppMessage.PairingCopied({ routeVersion, target }),
-            onFailure: (err) => AppMessage.ScopedRequestFailed({ routeVersion, message: err.message }),
+            onSuccess: () => AppMessage.PairingCopied({ routeVersion, attemptId, target }),
+            onFailure: (err) => AppMessage.CopyFailed({ routeVersion, attemptId, message: err.message }),
           }),
         )
     }),
@@ -483,7 +496,7 @@ export const App = Html.component({
       connected: false, terminalConnecting: true, terminalAttachment: 0,
       sidebarOpen: cached.sidebarOpen,
       changesetTitle: "",
-      creatingChangeset: false, createRequest: null, mergingChangesets: [], stopRequests: [],
+      ...idleRequests, stopRequests: [],
       pairing: null,
       pairingCopied: null,
       driverCommandSeq: 0,
@@ -511,7 +524,7 @@ export const App = Html.component({
         sandboxes: [], activeSandboxId: null, changesets: [],
         connected: false, youAreDriver: false, canDrive: false, terminalConnecting: true, terminalAttachment: $.model.terminalAttachment + 1,
         pairing: null, pairingCopied: null, changesetTitle: "", driverCommand: null,
-        creatingChangeset: false, createRequest: null, mergingChangesets: [], stopRequests: [],
+        ...idleRequests, stopRequests: [],
       })
       if (isRepositoryRoute(route)) return step.run(CheckRepositoryAdmission.make({ ...route.params, routeVersion }))
       return !$.model.loading && $.model.authenticated && isScratchRoute(route)
@@ -522,7 +535,7 @@ export const App = Html.component({
       const accountChanged = ($.model.user !== null || !$.model.loading) && $.model.user?.id !== info.user?.id
       const version = $.model.routeVersion + (accountChanged ? 1 : 0)
       const step = $.evolve({
-        ...(accountChanged ? { admission: isRepositoryRoute($.model.route) ? "checking" as const : "none" as const, routeVersion: version, requestStatus: "idle" as const, requestPosition: null, source: null, sourceBusy: false, sourceWorkspace: false, sourceError: null, sandboxes: [], activeSandboxId: null, changesets: [], connected: false, youAreDriver: false, canDrive: false, driverCommand: null, stopRequests: [], pairing: null, pairingCopied: null, terminalConnecting: true, terminalAttachment: $.model.terminalAttachment + 1 } : {}),
+        ...(accountChanged ? { admission: isRepositoryRoute($.model.route) ? "checking" as const : "none" as const, routeVersion: version, requestStatus: "idle" as const, requestPosition: null, source: null, sourceBusy: false, sourceWorkspace: false, sourceError: null, sandboxes: [], activeSandboxId: null, changesets: [], connected: false, youAreDriver: false, canDrive: false, driverCommand: null, ...idleRequests, changesetTitle: "", stopRequests: [], pairing: null, pairingCopied: null, terminalConnecting: true, terminalAttachment: $.model.terminalAttachment + 1 } : {}),
         loading: false,
         authenticated: info.authenticated,
         authMode: info.authMode,
@@ -599,7 +612,7 @@ export const App = Html.component({
     RepositoryRequestFailed: ($, { routeVersion, checkAccount }) => routeVersion === $.model.routeVersion
       ? $.evolve({ requestStatus: checkAccount ? "account-error" : "error" }) : $.model,
     ScopedRequestFailed: ($, { routeVersion, message }) => routeVersion === $.model.routeVersion
-      ? $.evolve({ loading: false, error: message, creatingChangeset: false, mergingChangesets: [] }) : $.model,
+      ? $.evolve({ loading: false, error: message }) : $.model,
     ClickedRetryWorkspace: ($) => $.model.authenticated &&
       (isScratchRoute($.model.route) || (isRepositoryRoute($.model.route) && $.model.admission === "approved" && $.model.sourceWorkspace))
       ? $.evolve({ error: null }).run(OpenWorkspaceForRoute.make({
@@ -672,18 +685,37 @@ export const App = Html.component({
       })
     },
 
-    ChangesetCreated: ($, { changeset, routeVersion }) => {
-      if (routeVersion !== $.model.routeVersion) return $.model
+    CreateFailed: ($, { routeVersion, attemptId, message }) =>
+      routeVersion !== $.model.routeVersion || $.model.creatingChangeset?.attemptId !== attemptId
+        ? $.model : $.evolve({ creatingChangeset: null, error: message }),
+
+    MergeFailed: ($, { routeVersion, attemptId, message }) =>
+      routeVersion !== $.model.routeVersion || !$.model.mergingChangesets.some(m => m.attemptId === attemptId)
+        ? $.model : $.evolve({ mergingChangesets: $.model.mergingChangesets.filter(m => m.attemptId !== attemptId), error: message }),
+
+    MintFailed: ($, { routeVersion, attemptId, message }) =>
+      routeVersion !== $.model.routeVersion || $.model.mintAttempt !== attemptId
+        ? $.model : $.evolve({ mintAttempt: null, error: message }),
+
+    CopyFailed: ($, { routeVersion, attemptId, message }) =>
+      routeVersion !== $.model.routeVersion || $.model.copyAttempt !== attemptId
+        ? $.model : $.evolve({ copyAttempt: null, error: message }),
+
+    ChangesetCreated: ($, { changeset, routeVersion, attemptId }) => {
+      const pending = $.model.creatingChangeset
+      if (routeVersion !== $.model.routeVersion || pending?.attemptId !== attemptId) return $.model
       if (changeset.storageSnapshot) settleChangesetRequest(changeset.authorId, changeset.sandboxId, changeset.title)
       return $.evolve({
         changesets: [...$.model.changesets.filter((entry) => entry.id !== changeset.id), changeset],
-        changesetTitle: "", creatingChangeset: false, createRequest: null, error: null,
+        changesetTitle: $.model.changesetTitle === pending.submittedTitle ? "" : $.model.changesetTitle,
+        creatingChangeset: null, createRequest: null,
       })
     },
 
-    ChangesetMerged: ($, { changeset, mainSandbox, routeVersion }) =>
-      routeVersion !== $.model.routeVersion ? $.model : $.evolve({
-        mergingChangesets: $.model.mergingChangesets.filter((id) => id !== changeset.id),
+    ChangesetMerged: ($, { changeset, mainSandbox, routeVersion, attemptId }) =>
+      routeVersion !== $.model.routeVersion || !$.model.mergingChangesets.some(m => m.attemptId === attemptId && m.changesetId === changeset.id)
+        ? $.model : $.evolve({
+        mergingChangesets: $.model.mergingChangesets.filter(m => m.attemptId !== attemptId),
         changesets: $.model.changesets.map((c) =>
           c.id === changeset.id
             ? changeset
@@ -692,16 +724,16 @@ export const App = Html.component({
               : c,
         ),
         sandboxes: $.model.sandboxes.map((s) => (s.id === mainSandbox.id ? mainSandbox : s)),
-        error: null,
       }),
 
-    McpTokenMinted: ($, { mcpUrl, cliCommand, routeVersion }) =>
-      routeVersion !== $.model.routeVersion
+    McpTokenMinted: ($, { mcpUrl, cliCommand, routeVersion, attemptId }) =>
+      routeVersion !== $.model.routeVersion || $.model.mintAttempt !== attemptId
         ? $.model
-        : $.evolve({ pairing: { mcpUrl, cliCommand }, pairingCopied: null }),
+        : $.evolve({ mintAttempt: null, pairing: { mcpUrl, cliCommand }, pairingCopied: null }),
 
-    PairingCopied: ($, { target, routeVersion }) =>
-      routeVersion !== $.model.routeVersion ? $.model : $.evolve({ pairingCopied: target }),
+    PairingCopied: ($, { target, routeVersion, attemptId }) =>
+      routeVersion !== $.model.routeVersion || $.model.copyAttempt !== attemptId
+        ? $.model : $.evolve({ copyAttempt: null, pairingCopied: target }),
 
     RequestFailed: ($, { message }) => $.evolve({ loading: false, error: message }),
 
@@ -735,19 +767,25 @@ export const App = Html.component({
       if (!active || !sandboxIsRunnable(active) || active.isMain || !active.repo || !$.model.user || $.model.creatingChangeset) return $.model
       const title = $.model.changesetTitle.trim() || active.branch
       const request = pendingChangesetRequest($.model.user.id, active.id, title, $.model.createRequest)
-      return $.evolve({ creatingChangeset: true, createRequest: request }).run(CreateChangesetCmd.make({ ...request, routeVersion: $.model.routeVersion }))
+      const attemptId = crypto.randomUUID()
+      return $.evolve({ creatingChangeset: { attemptId, submittedTitle: $.model.changesetTitle }, createRequest: request, error: null })
+        .run(CreateChangesetCmd.make({ ...request, attemptId, routeVersion: $.model.routeVersion }))
     },
 
     ClickedRetryChangesetCapture: ($, { changesetId }) => {
       const cs = $.model.changesets.find((entry) => entry.id === changesetId)
       if (!cs || cs.status !== "capturing" || cs.authorId !== $.model.user?.id || $.model.creatingChangeset) return $.model
       const request = { userId: cs.authorId, requestId: cs.id.slice(3), sandboxId: cs.sandboxId, title: cs.title, parentChangesetId: cs.requestParentChangesetId ?? null }
-      return $.evolve({ creatingChangeset: true, createRequest: request }).run(CreateChangesetCmd.make({ ...request, routeVersion: $.model.routeVersion }))
+      const attemptId = crypto.randomUUID()
+      return $.evolve({ creatingChangeset: { attemptId, submittedTitle: null }, createRequest: request, error: null })
+        .run(CreateChangesetCmd.make({ ...request, attemptId, routeVersion: $.model.routeVersion }))
     },
 
     ClickedMergeChangeset: ($, { changesetId }) => {
-      if ($.model.mergingChangesets.includes(changesetId)) return $.model
-      return $.evolve({ mergingChangesets: [...$.model.mergingChangesets, changesetId] }).run(MergeChangesetCmd.make({ changesetId, routeVersion: $.model.routeVersion }))
+      if ($.model.mergingChangesets.some(m => m.changesetId === changesetId)) return $.model
+      const request = { changesetId, attemptId: crypto.randomUUID() }
+      return $.evolve({ mergingChangesets: [...$.model.mergingChangesets, request], error: null })
+        .run(MergeChangesetCmd.make({ ...request, routeVersion: $.model.routeVersion }))
     },
 
     ClickedReconnect: ($) => sandboxIsRunnable(activeSandboxOf($.model)) && !$.model.stopRequests.includes($.model.activeSandboxId!) && !$.model.connected && !$.model.terminalConnecting
@@ -765,15 +803,19 @@ export const App = Html.component({
         driverCommand: "release_driver",
       }),
 
-    ClickedMintMcp: ($) =>
-      $.model.user
-        ? $.run(MintMcpTokenCmd.make({ routeVersion: $.model.routeVersion, userId: $.model.user.id }))
-        : $.model,
+    ClickedMintMcp: ($) => {
+      if (!$.model.user || $.model.mintAttempt || $.model.copyAttempt) return $.model
+      const attemptId = crypto.randomUUID()
+      return $.evolve({ mintAttempt: attemptId, error: null })
+        .run(MintMcpTokenCmd.make({ routeVersion: $.model.routeVersion, attemptId, userId: $.model.user.id }))
+    },
 
-    ClickedCopyPairing: ($, { target }) =>
-      $.model.user
-        ? $.run(CopyPairingCmd.make({ routeVersion: $.model.routeVersion, userId: $.model.user.id, target }))
-        : $.model,
+    ClickedCopyPairing: ($, { target }) => {
+      if (!$.model.user || $.model.mintAttempt || $.model.copyAttempt) return $.model
+      const attemptId = crypto.randomUUID()
+      return $.evolve({ copyAttempt: attemptId, pairingCopied: null, error: null })
+        .run(CopyPairingCmd.make({ routeVersion: $.model.routeVersion, attemptId, userId: $.model.user.id, target }))
+    },
 
     ClickedDismissError: ($) => $.evolve({ error: null }),
 
@@ -1075,7 +1117,7 @@ export const App = Html.component({
                           cs.status === "open" && cs.storageSnapshot && isMaintainer
                             ? h.button
                                 .class("sh-btn primary")
-                                .attr("disabled", model.mergingChangesets.includes(cs.id) ? "" : undefined)
+                                .attr("disabled", model.mergingChangesets.some(m => m.changesetId === cs.id) ? "" : undefined)
                                 .on(
                                   "click",
                                   AppMessage.ClickedMergeChangeset({ changesetId: cs.id }),
@@ -1106,6 +1148,7 @@ export const App = Html.component({
               h.div.class("sh-row").children(
                 h.button
                   .class("sh-btn")
+                  .attr("disabled", model.mintAttempt || model.copyAttempt ? "" : undefined)
                   .on("click", AppMessage.ClickedMintMcp())
                   .children("MCP / CLI"),
                 h.a
@@ -1123,10 +1166,12 @@ export const App = Html.component({
                 ? h.div.class("sh-row").children(
                     h.button
                       .class("sh-btn")
+                      .attr("disabled", model.mintAttempt || model.copyAttempt ? "" : undefined)
                       .on("click", AppMessage.ClickedCopyPairing({ target: "token" }))
                       .children(model.pairingCopied === "token" ? "Copied token" : "Copy token"),
                     h.button
                       .class("sh-btn")
+                      .attr("disabled", model.mintAttempt || model.copyAttempt ? "" : undefined)
                       .on("click", AppMessage.ClickedCopyPairing({ target: "command" }))
                       .children(
                         model.pairingCopied === "command" ? "Copied command" : "Copy command",

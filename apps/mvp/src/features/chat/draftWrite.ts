@@ -3,6 +3,7 @@ import { Effect, Metric, Option } from "effect"
 import { codeOf } from "../../errorCode"
 import { draftWrites } from "./metrics"
 import { type ChatDraft, HOME_DRAFT } from "./schema"
+import type { ChatStore } from "./store"
 
 // A draft whose save is still pending must be distinguishable from a failed device write. The transaction id joins
 // its stages; records contain neither draft text nor a storage error's message.
@@ -30,6 +31,32 @@ export const persistDraft = (write: Collection.Transaction, key: string) => {
     Effect.flatMap((outcome) => outcome._tag === "Success" ? Effect.void : Effect.fail(outcome.failure)),
   )
 }
+
+/** Typing and Edit share one receipt per conversation. A later write supersedes the earlier receipt. */
+export const beginDraftWrite = (
+  { drafts, draftWrites }: Pick<ChatStore["Service"], "drafts" | "draftWrites">,
+  key: string,
+  draft: string,
+  generation: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const kept = yield* drafts.get(key)
+    let write: Collection.Transaction | undefined
+    if (Option.isSome(kept)) {
+      const unchanged = kept.value.text === draft && kept.value.generation === generation
+      if (!unchanged) {
+        if (draft === "") write = yield* drafts.delete(key)
+        else write = yield* drafts.update(key, (row) => { row.text = draft; row.generation = generation })
+      }
+    } else if (draft !== "") {
+      write = yield* drafts.insert({ id: key, text: draft, ...(generation === undefined ? {} : { generation }) })
+    }
+    if (write !== undefined) {
+      const persisted = yield* Effect.cached(persistDraft(write, key))
+      draftWrites.set(key, { generation, text: draft, persisted })
+    }
+    return draftWrites.get(key)
+  })
 
 /**
  * Keeps a question taken back as the draft of conversation `key`, the one it was asked in, and succeeds once the device

@@ -221,7 +221,7 @@ export class Chat extends Context.Service<Chat, { readonly queries: ChatQueries;
           showMessage: (id) => run(showMessage(id)),
           retry: () => run(retry("button")),
           retryAnswer: (answerId) => runAsync(retryAnswer(answerId)),
-          editUnsent: (id) => runAsync(editUnsent(id)),
+          editUnsent: (id) => runAsync(Effect.asVoid(editUnsent(id))),
           discardUnsent: (id) => run(discardUnsent(id)),
           resendUnsent: (id) => runAsync(resendUnsent(id)),
           copy: (messageId) =>

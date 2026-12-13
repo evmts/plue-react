@@ -2,7 +2,7 @@
 
 > Generic model and sandbox limits for a Cloudflare deployment.
 
-These settings apply to the hosted Workers stack deployed with Alchemy. Supply them through the deployment's Effect configuration and layers. Changes read at startup require a redeploy; [Settings](https://smithers.sh/docs/settings/) exposes the controls an Admin can change live. The planned Mac self-host setup is separate.
+These settings apply to the Smithers web app (`apps/mvp`) Workers stack deployed with Alchemy. Supply them through the deployment's Effect configuration and layers. Changes read at startup require a redeploy; [Settings](https://smithers.sh/docs/settings/) exposes the controls an Admin can change live. The planned Mac self-host setup is separate.
 
 ## Model limits
 

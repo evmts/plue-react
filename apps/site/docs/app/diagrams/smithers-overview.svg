@@ -41,7 +41,7 @@
   <rect x="574" y="18" width="262" height="82" rx="10" fill="var(--sl-color-gray-6, #f0f0f0)" stroke="var(--sl-color-blue, #4876d6)" stroke-width="1.5" />
   <text x="591" y="40" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-blue, #4876d6)">HOSTED WEB APP</text>
   <text x="591" y="61" font-size="14" font-weight="700" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">smithers.sh</text>
-  <text x="591" y="81" font-size="11.5" fill="var(--sl-color-gray-3, #5c5b71)">Browse repos, sign in with GitHub</text>
+  <text x="591" y="81" font-size="11.5" fill="var(--sl-color-gray-3, #5c5b71)">Terminal with GitHub sign-in</text>
   <rect x="574" y="112" width="262" height="82" rx="10" fill="var(--sl-color-gray-6, #f0f0f0)" stroke="var(--sl-color-orange, #826601)" stroke-width="1.5" />
   <text x="591" y="134" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-orange, #826601)">LOCAL CLI</text>
   <text x="591" y="155" font-size="14" font-weight="700" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">smthrs</text>

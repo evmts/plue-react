@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import test from "node:test"
-import { ROUTE_PATHS } from "../../mvp/src/routePaths.ts"
 import {
   ASSET_HEADERS,
   checkAssetHeaders,
@@ -297,17 +296,13 @@ test("the bug door can link to the app-owned report route, but unknown app paths
   assert.equal(checkBuiltSite(root, ["/app/bugs/report#missing"]).failures.length, 1)
 })
 
-test("personal-flow and settings guides can link to declared app routes without allowing unknown routes", (t) => {
+test("only terminal entry points can be linked as hosted onboarding pages", (t) => {
   const root = fixture(t, {
     "docs/guide/index.html":
-      "<a href=\"https://smithers.sh/app/flows\">Flows</a><a href=\"https://smithers.sh/app/settings\">Settings</a>"
+      '<a href="https://smithers.sh/app">Open a sandbox</a><a href="https://smithers.sh/host">Host a repo</a>'
   })
-  const router = readFileSync(new URL("../../mvp/src/router.tsx", import.meta.url), "utf8")
-  for (const [name, path] of [["flows", "/app/flows"], ["settings", "/app/settings"]]) {
-    assert.equal(ROUTE_PATHS[name], path)
-    assert.ok(router.includes(`path: ROUTE_PATHS.${name}`), path)
-    assert.equal(checkBuiltSite(root, [`${path}#missing`]).failures.length, 1)
-    assert.equal(checkBuiltSite(root, [`${path}/missing`]).failures.length, 1)
-  }
   assert.deepEqual(checkBuiltSite(root).failures, [])
+  for (const path of ["/app/flows", "/app/settings", "/app#missing", "/host/missing"]) {
+    assert.equal(checkBuiltSite(root, [path]).failures.length, 1, path)
+  }
 })

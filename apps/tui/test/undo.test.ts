@@ -134,6 +134,55 @@ const forged = (flow: string, ...patches: ReadonlyArray<Changes.Patch>): Transcr
 })
 
 describe("undo", () => {
+  for (const flow of ["write", "bash"]) {
+    it(`restores the UTF-8 BOM and executable mode from a ${flow} receipt`, async () => {
+      const cwd = gitRepo()
+      const path = join(cwd, "run.sh")
+      const original = Buffer.from("\uFEFFold")
+      writeFileSync(path, original)
+      chmodSync(path, 0o755)
+      if (flow === "bash") gitCommit(cwd)
+      const r = recorder(cwd)
+      r.prompt("edit script")
+      r.cell()
+      await r.call(flow, flow === "write" ? { path: "run.sh" } : { command: "update" }, () => {
+        writeFileSync(path, "new")
+        chmodSync(path, 0o644)
+      })
+      r.settle()
+      const result = await undo(cwd, r.transcript(), r.transcript().items[0]!.id)
+      expect(entries(result)).toEqual([{ path: "run.sh", refused: undefined }])
+      expect(readFileSync(path)).toEqual(original)
+      expect(statSync(path).mode & 0o777).toBe(0o755)
+    })
+  }
+
+  it("checks the last recorded mode when planning and publishing chained edits", async () => {
+    const cwd = scratch()
+    const path = join(cwd, "run.sh")
+    put(cwd, "run.sh", "original")
+    chmodSync(path, 0o755)
+    const r = recorder(cwd)
+    r.prompt("edit script twice")
+    r.cell()
+    for (const mode of [0o640, 0o644]) {
+      await r.call("write", { path: "run.sh" }, () => {
+        writeFileSync(path, mode === 0o640 ? "middle" : "\uFEFFnew")
+        chmodSync(path, mode)
+      })
+    }
+    r.settle()
+    const cells = Undo.run(r.transcript())
+    const plan = await Undo.plan(cwd, cells) as Undo.Plan
+    const files = Undo.chosen(plan, Undo.ready(plan))
+    expect(files).toMatchObject([{ currentMode: 0o644, mode: 0o755, next: "original" }])
+    chmodSync(path, 0o600)
+    expect(entries(await Undo.plan(cwd, cells))).toEqual([{ path: "run.sh", refused: "changed" }])
+    expect(await Undo.commit(cwd, files)).toEqual({ _tag: "Conflict", paths: ["run.sh"] })
+    expect(readFileSync(path)).toEqual(Buffer.from("\uFEFFnew"))
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
   it("rollback restores bytes and original mode after a later write fails", async () => {
     const cwd = scratch()
     put(cwd, "secret", "secret\n")
@@ -1368,6 +1417,27 @@ describe("undo commit containment", () => {
 })
 
 describe("undo commit against intervening writers", () => {
+  for (const reason of ["Conflict", "Outside", "WriteFailed"]) {
+    it(`names the file rollback could not restore after ${reason}`, async () => {
+      const cwd = scratch()
+      put(cwd, "a", "after")
+      put(cwd, "b", "after")
+      const files = ["a", "b"].map((path) => ({ path, current: "after", next: "before" }))
+      const result = await Undo.commit(cwd, files, undefined, async (path, content, mode) => {
+        if (content === "after" || path === join(cwd, "b")) throw Object.assign(new Error(), { code: "ENOSPC" })
+        await Undo.put(path, content, mode)
+        if (reason === "Conflict") put(cwd, "b", "newer")
+        if (reason === "Outside") {
+          unlinkSync(join(cwd, "b"))
+          symlinkSync(scratch(), join(cwd, "b"))
+        }
+      })
+      expect(result).toMatchObject({ _tag: reason, restored: false, unrestored: ["a"] })
+      expect(Undo.message(result!)).toContain("files partly changed · still changed: a")
+      expect(get(cwd, "a")).toBe("before")
+    })
+  }
+
   it("stops with a conflict and keeps a second writer's edit made between two publications", async () => {
     const cwd = scratch()
     put(cwd, "a.ts", "after a\n")

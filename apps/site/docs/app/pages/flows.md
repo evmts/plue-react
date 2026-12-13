@@ -1,15 +1,15 @@
 ---
 title: "Flows reference"
-summary: "Create, edit, and run personal flows in smithers.sh, or author file flows for the CLI and SDK."
+summary: "Create, edit, and run personal flows in the Smithers web app, or author file flows for the CLI and SDK."
 ---
 
-Every action in Smithers runs as a typed, durable **flow**. On `smithers.sh`, Members and above manage personal flows at [Flows](https://smithers.sh/app/flows). Locally, the CLI and SDK load committed file flows from `.smithers/flows/<name>/flow.ts`.
+Every action in Smithers runs as a typed, durable **flow**. In the separate Smithers web app (`apps/mvp`), Members and above manage personal flows at `/app/flows` on their organization's deployment. Locally, the CLI and SDK load committed file flows from `.smithers/flows/<name>/flow.ts`.
 
-![Personal flow lifecycle in smithers.sh (/app/flows, /flow.new, /flow.run) alongside CLI/SDK file flows and protected system flows](diagrams/flow-doors-and-pins.svg)
+![Personal flow lifecycle in the Smithers web app (/app/flows, /flow.new, /flow.run) alongside CLI/SDK file flows and protected system flows](diagrams/flow-doors-and-pins.svg)
 
 ## Create a personal flow
 
-Open [Flows](https://smithers.sh/app/flows), choose **New flow**, enter a name and what the flow should do, and submit. In Chat, `/flow.new greet Return a greeting` opens the exact same draft (see [Chat commands](commands.md) for all `/` commands).
+Open **Flows**, choose **New flow**, enter a name and what the flow should do, and submit. In Chat, `/flow.new greet Return a greeting` opens the exact same draft (see [Chat commands](commands.md) for all `/` commands).
 
 | Draft stage | What happens |
 | --- | --- |
@@ -20,7 +20,7 @@ Open [Flows](https://smithers.sh/app/flows), choose **New flow**, enter a name a
 
 ## Edit, inspect, and delete
 
-On [Flows](https://smithers.sh/app/flows):
+On **Flows**:
 
 - **Edit:** starts a new draft from the saved flow's latest source; describe your change, check the diff and checks, then **Save**.
 - **Code:** opens the saved source for direct editing; saving appends a new revision.
@@ -28,7 +28,7 @@ On [Flows](https://smithers.sh/app/flows):
 
 ## Run a personal flow
 
-Choose **Run** on [Flows](https://smithers.sh/app/flows), or invoke `/flow.run greet` in Chat. Pass optional input after the name: `/flow.run greet Hello`.
+Choose **Run** on **Flows**, or invoke `/flow.run greet` in Chat. Pass optional input after the name: `/flow.run greet Hello`.
 
 - **Pinned revision:** a run executes the saved revision selected at launch; later edits create newer revisions without mutating active runs.
 - **Execution realm:** personal code runs inside the browser's isolated realm. A flow that requires a remote machine shows **Needs a sandbox** and cannot run in the browser realm yet.

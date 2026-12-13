@@ -11,7 +11,7 @@ head:
       href: /docs/index.md
 ---
 
-Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](/docs/local-quickstart/)). You can also measure syscall-verified CI caching on your own Git history with `bunx smithers-ci@1.0.0-rc.23` ([ci.smithers.sh](https://ci.smithers.sh), Linux 5.19+ for `smthrs-observe`, 0 mismatches across all measured replays), browse public repositories at [smithers.sh](https://smithers.sh), or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](/docs/local-quickstart/)). You can also measure syscall-verified CI caching on your own Git history with `bunx smithers-ci@1.0.0-rc.23` ([ci.smithers.sh](https://ci.smithers.sh), Linux 5.19+ for `smthrs-observe`, 0 mismatches across all measured replays), [open a hosted terminal](/docs/quickstart/), or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
 
 <figure class="docs-diagram not-content">
 <div class="diagram-canvas">
@@ -58,7 +58,7 @@ Automate maintaining your codebase with durable flows beside your code. Start by
   <rect x="574" y="18" width="262" height="82" rx="10" fill="var(--sl-color-gray-6, #f0f0f0)" stroke="var(--sl-color-blue, #4876d6)" stroke-width="1.5" />
   <text x="591" y="40" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-blue, #4876d6)">HOSTED WEB APP</text>
   <text x="591" y="61" font-size="14" font-weight="700" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">smithers.sh</text>
-  <text x="591" y="81" font-size="11.5" fill="var(--sl-color-gray-3, #5c5b71)">Browse repos, sign in with GitHub</text>
+  <text x="591" y="81" font-size="11.5" fill="var(--sl-color-gray-3, #5c5b71)">Terminal with GitHub sign-in</text>
   <rect x="574" y="112" width="262" height="82" rx="10" fill="var(--sl-color-gray-6, #f0f0f0)" stroke="var(--sl-color-orange, #826601)" stroke-width="1.5" />
   <text x="591" y="134" font-size="10.5" font-weight="700" letter-spacing="0.08em" fill="var(--sl-color-orange, #826601)">LOCAL CLI</text>
   <text x="591" y="155" font-size="14" font-weight="700" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">smthrs</text>
@@ -78,21 +78,18 @@ Automate maintaining your codebase with durable flows beside your code. Start by
 2. **People merge; agents propose.** An agent writes code, runs tests, and attaches evidence. A person approves and merges every change to `main`. System flows are protected actions and cannot be replaced by personal revisions.
 3. **Every action is a durable flow.** A UI button, a chat `/` command, and an agent tool call all invoke the same typed program. Every step is journaled to SQLite, so a crash resumes rather than starts over.
 
-<figure class="docs-shot">
-<img src="/images/docs/welcome-home.light.webp" alt="The smithers.sh home page with Get started for free" width="1440" height="900" loading="lazy" decoding="async" class="dark:sl-hidden" />
-<img src="/images/docs/welcome-home.dark.webp" alt="The smithers.sh home page with Get started for free" width="1440" height="900" loading="lazy" decoding="async" class="light:sl-hidden" />
-</figure>
+The Hosted Sandbox Preview at [smithers.sh](https://smithers.sh) opens a terminal. For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
 
 ## Pick your starting point
 
 | If you want to... | Run on | Sign-in required | Start with |
 | --- | --- | --- | --- |
-| Explore a repo, sign in with GitHub, add your model, and ask Smithers | Hosted at `smithers.sh` | Optional to read; GitHub to act | [Quickstart](/docs/quickstart/) |
-| Configure personal model keys, spend alerts, or sandbox limits | Hosted at `smithers.sh` | Member / Admin | [Settings](/docs/settings/) |
+| Open a terminal or request a repository | Hosted at `smithers.sh` | GitHub to open a terminal | [Quickstart](/docs/quickstart/) |
+| Configure personal model keys, spend alerts, or sandbox limits | Web app (`apps/mvp`) | Member / Admin | [Settings](/docs/settings/) |
 | Have a coding agent edit a local project on your Codex subscription | Your Mac (`smthrs` CLI) | Local Codex login only | [Run agents on your Mac](/docs/local-quickstart/) |
 | Understand why flows plan before running and survive crashes | Concepts | None | [How durable flows work](/docs/durable-flows/) |
 | Create and run personal flows or author SDK file flows | Web app & `.smithers/flows/` | Member (web) / None (CLI) | [Flows reference](/docs/flows/) |
-| Look up every chat `/` command and minimum role | Hosted at `smithers.sh` | Varies by command | [Chat commands](/docs/commands/) |
-| Configure Cloudflare deployment model and sandbox limits | Operators | Admin / Operator | [Operator configuration](/docs/operator/) |
+| Look up every chat `/` command and minimum role | Web app (`apps/mvp`) | Varies by command | [Chat commands](/docs/commands/) |
+| Configure Cloudflare deployment model and sandbox limits | Web app (`apps/mvp`) | Admin / Operator | [Operator configuration](/docs/operator/) |
 | See how Smithers composes with VibeLang, Smithers CI, Action, Hub, zmux, claude-p, Dub, and ghostty-effect | Ecosystem | None | [The Smithers ecosystem](/docs/ecosystem/) |
 | Install the CLI or read the planned Mac host setup | Local or LAN Mac | None | [Install Smithers](https://smithers.sh/docs/installation/) |
