@@ -14133,6 +14133,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/test/claude-sync.test.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/test/host-registries.test.ts"
       },
       {
@@ -14203,6 +14207,14 @@
       {
         "kind": "file",
         "path": "pnpm-workspace.yaml"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/claude-sync/flow.vibe"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/claude-sync/tsconfig.json"
       },
       {
         "kind": "file",

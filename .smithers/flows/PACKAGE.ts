@@ -46,6 +46,7 @@ const check = Smithers.Typecheck({
 const suite = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//.smithers/flows/test/content.test.ts"),
+    Smithers.file("//.smithers/flows/test/claude-sync.test.ts"),
     Smithers.file("//.smithers/flows/test/host-registries.test.ts"),
     Smithers.file("//.smithers/flows/test/release-redaction.test.ts"),
     Smithers.file("//.smithers/flows/test/release-io.test.ts"),
@@ -66,6 +67,8 @@ const suite = Smithers.NodeTest({
   srcs: [
     sources,
     Smithers.file("//pnpm-workspace.yaml"),
+    Smithers.file("//.smithers/flows/claude-sync/flow.vibe"),
+    Smithers.file("//.smithers/flows/claude-sync/tsconfig.json"),
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
     Smithers.file("//apps/bug-worker/package.json")
   ],
