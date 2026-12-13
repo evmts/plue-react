@@ -2457,6 +2457,7 @@
         "cli/HistoryCommands.d.ts": "a7c456fbd641fe2a7b148d154cf4b3a9f7c6f35153f0aa3d1eb367fe9e0a139a",
         "cli/LegacyBin.d.ts": "2fb76067d62dc48fa0cdebdd65ea9540a7465cf9c40f3057050250a0d67df89b",
         "cli/McpRemote.d.ts": "1b2e46890c60b92b282bb3ab5aa7b256fc486132e77bb49b1e2ddbe5863ed2db",
+        "cli/McpRemoteStdio.d.ts": "d6bb2684d7d712d95885474b378ca7364ec96868deba55d8f30afeb7c1e23c9d",
         "cli/McpStdio.d.ts": "aa0a098723d5ec7ddbc3431a0ea91a03d2a639f6f2551ec262c42fad51545544",
         "cli/OperatorTokenFile.d.ts": "6aee6628521d043a3cec0dc6d6ffa5aec1e7b6e5a50d50fd4fcf1ef738acb686",
         "cli/Presentation.d.ts": "36b40daae3a4e78b0eedfd7147b618f65a94f5b1ba75d108352e83186a53d185",
@@ -7647,7 +7648,7 @@
         }
       },
       "declarations": {
-        "AnthropicMessages.d.ts": "69836066b74e68e55b47ddac345ff00fcefd1816ca764a637c8c76ae51af5de7",
+        "AnthropicMessages.d.ts": "0d7af5ad54d894023d74a022abd7918ff705fdb6a65a6d915fa107dcaf88ca1b",
         "Auth.d.ts": "9a0372f6f03b3c2dd4506eb97195a175b7b71c18357fb789c6cea90d9b18c97d",
         "CanonicalJson.d.ts": "d42a24b3e04d4ef6fed7ce05240da3748a4f4b145b0bafbb90dc53c8a61779cd",
         "Classifier.d.ts": "8d3c096f8399fb597257d477aaa656ba5fe3488a762a844cef4bdf5e9bcdd445",
@@ -11089,9 +11090,9 @@
         "BranchShare.d.ts": "dcd80b20c6d1549d538396287dbc3d648fe36e5d516d9ec192173752b5828bfc",
         "PresenceProtocol.d.ts": "f7e4c50678acc36689c65ef23f725f7a4d8775ec11eb18683631719c36b4f608",
         "PresenceRoom.d.ts": "b6fd8ae4c64053db252e51f6d76803fb8971b38763fca7bea14ee8754c138a31",
-        "PresenceSocket.d.ts": "339e440e1725b53293b98004ac6289f9158881f4a6c1896f80757ee5ccc415fd",
+        "PresenceSocket.d.ts": "55ab816d7ccfa22965a5ab40462816060c7a766e654a8b8cac907e307087ddca",
         "RunCatalog.d.ts": "0891642cb8bbecaf75b3820dbd74d1cf6d0e8380f7754cccb1656226875588e3",
-        "ShardClient.d.ts": "e08a47f38e8f8b366dc3fe2aa2ccdfd3b44883ca2f29b01858cb6fbb4363fed6",
+        "ShardClient.d.ts": "c46f814b23c0bb1ce34eb2882a52dffeb208d1ce313066e17216f18b4ea923da",
         "ShardProtocol.d.ts": "d44fb999667c2b4e7b3ded612440fbc327f642cce5b77199799e07f7891953c3",
         "ShardServer.d.ts": "b39cf80d0311f5367d38ec2bf9b9767fbdc50e435b21f76bd873cc4b3930521a",
         "SharedText.d.ts": "31666c0348a0379073c7c39a43f8a296fdd04d5e2744e30224976181defae86b",
