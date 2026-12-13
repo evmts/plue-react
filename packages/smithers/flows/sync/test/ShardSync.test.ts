@@ -29,6 +29,20 @@ const submit = (server: ShardServer.ShardServer, cmd: ShardProtocol.Command, epo
 const pull = (server: ShardServer.ShardServer, after: number, limit = 100, epoch = 0) =>
   server.pull({ version: 2, shard, epoch, after, limit })
 
+/** A store that keeps references to the committed state, like NodeServe. */
+const referenceStore = (): ShardClient.ClientStore => {
+  let state = ShardClient.initialState
+  return {
+    load: Effect.sync(() => state),
+    modify: (f) =>
+      Effect.sync(() => {
+        const [result, next] = f(state)
+        state = next
+        return result
+      })
+  }
+}
+
 /** A projection that records what it was handed, as a node's local SQLite would apply it. */
 const projection = () => {
   const deliveries: Array<ShardClient.Delivery> = []
@@ -246,34 +260,51 @@ describe("ShardClient", () => {
       expect(yield* nodeA.state).toEqual({ epoch: 0, applied: 3, nextCommand: 2, outbox: [] })
     }))
 
-  it.effect("retries a command whose answer was lost, without a second entry", () =>
-    Effect.gen(function*() {
-      const server = ShardServer.make({ shard })
-      let drop = true
-      const lossy: ShardClient.Transport = {
-        ...server,
-        // The shard sequences the command; its answer never arrives.
-        submit: (request) =>
-          Effect.flatMap(server.submit(request), (answer) => {
-            if (!drop) return Effect.succeed(answer)
-            drop = false
-            return Effect.die("connection reset")
-          })
-      }
-      const store = ShardClient.memoryStore()
-      const node = yield* ShardClient.make({ shard, node: "a", transport: lossy, store, apply: () => Effect.void })
-      yield* node.enqueue(stream, "once")
-      expect(Exit.isFailure(yield* Effect.exit(node.push))).toBe(true)
-      expect((yield* store.load).outbox).toHaveLength(1)
-      // The node restarts with its disk intact and pushes again.
-      const restarted = yield* ShardClient.make({ shard, node: "a", transport: lossy, store, apply: () => Effect.void })
-      expect(yield* restarted.push).toEqual([{
-        _tag: "Duplicate",
-        key: ["a", "0"],
-        position: { shard, epoch: 0, seq: 1 }
-      }])
-      expect(yield* server.head).toMatchObject({ seq: 1 })
-    }))
+  for (const makeStore of [ShardClient.memoryStore, referenceStore]) {
+    it.effect(`retries the original command after a lost answer with ${makeStore.name}`, () =>
+      Effect.gen(function*() {
+        const server = ShardServer.make({ shard })
+        let drop = true
+        const lossy: ShardClient.Transport = {
+          ...server,
+          // The shard sequences the command; its answer never arrives.
+          submit: (request) =>
+            Effect.flatMap(server.submit(request), (answer) => {
+              if (!drop) return Effect.succeed(answer)
+              drop = false
+              return Effect.die("connection reset")
+            })
+        }
+        const store = makeStore()
+        const node = yield* ShardClient.make({ shard, node: "a", transport: lossy, store, apply: () => Effect.void })
+        const payload = { nested: [1] }
+        const queued = yield* node.enqueue(stream, payload)
+        payload.nested[0] = 42
+        expect(queued.payload).toEqual({ nested: [1] })
+        const returned = queued.payload as typeof payload
+        returned.nested[0] = 43
+        expect((yield* node.state).outbox[0]?.payload).toEqual({ nested: [1] })
+        expect(Exit.isFailure(yield* Effect.exit(node.push))).toBe(true)
+        const snapshot = yield* node.state
+        const exposed = snapshot.outbox[0]?.payload as typeof payload
+        exposed.nested[0] = 44
+        expect((yield* store.load).outbox[0]?.payload).toEqual({ nested: [1] })
+        // The node restarts with its disk intact and pushes again.
+        const restarted = yield* ShardClient.make({
+          shard,
+          node: "a",
+          transport: lossy,
+          store,
+          apply: () => Effect.void
+        })
+        expect(yield* restarted.push).toEqual([{
+          _tag: "Duplicate",
+          key: ["a", "0"],
+          position: { shard, epoch: 0, seq: 1 }
+        }])
+        expect(yield* server.head).toMatchObject({ seq: 1 })
+      }))
+  }
 
   it.effect("resubmits under the shard's new epoch and resyncs from its snapshot", () =>
     Effect.gen(function*() {
@@ -373,6 +404,78 @@ describe("ShardClient", () => {
 
 // Regressions for the Codex Astra review of W2-C: each test fails on the code the review read.
 describe("ShardClient review regressions", () => {
+  for (const delayed of ["Page", "Reset"] as const) {
+    it.effect(`discards a delayed ${delayed} after another reader advances the shared projection`, () =>
+      Effect.gen(function*() {
+        const server = ShardServer.make({ shard })
+        const store = ShardClient.memoryStore()
+        const view = projection()
+        const ready = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        const hold = Effect.andThen(Deferred.succeed(ready, void 0), Deferred.await(release))
+        const transport: ShardClient.Transport = {
+          ...server,
+          pull: (request) => Effect.tap(server.pull(request), () => delayed === "Page" ? hold : Effect.void),
+          snapshot: (id) => Effect.tap(server.snapshot(id), () => hold)
+        }
+        const options = { shard, node: "reader", store, apply: view.apply }
+        const slow = yield* ShardClient.make({ ...options, transport })
+        const fast = yield* ShardClient.make({ ...options, transport: server })
+        yield* submit(server, command("a", "1", "one"))
+        if (delayed === "Reset") yield* server.compact(1, ["one"])
+        const pulling = yield* Effect.forkChild(slow.pull)
+        yield* Deferred.await(ready)
+        yield* submit(server, command("a", "2", "two"))
+        if (delayed === "Reset") yield* server.compact(2, ["one", "two"])
+        const head = yield* fast.pull
+        yield* Deferred.succeed(release, void 0)
+        expect(yield* Fiber.join(pulling)).toEqual(head)
+        expect((yield* store.load).applied).toBe(2)
+        expect(view.deliveries).toHaveLength(1)
+        expect(view.rows()).toEqual(["one", "two"])
+      }))
+  }
+
+  it.effect("holds the shared delivery lock until apply and cursor advancement finish", () =>
+    Effect.gen(function*() {
+      const server = ShardServer.make({ shard })
+      const store = referenceStore()
+      const view = projection()
+      const applying = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const fetched = yield* Deferred.make<void>()
+      const options = { shard, node: "reader", store }
+      const first = yield* ShardClient.make({
+        ...options,
+        transport: server,
+        apply: (delivery) =>
+          Effect.gen(function*() {
+            yield* Deferred.succeed(applying, void 0)
+            yield* Deferred.await(release)
+            yield* view.apply(delivery)
+          })
+      })
+      const second = yield* ShardClient.make({
+        ...options,
+        transport: {
+          ...server,
+          pull: (request) => Effect.tap(server.pull(request), () => Deferred.succeed(fetched, void 0))
+        },
+        apply: view.apply
+      })
+      yield* submit(server, command("a", "1", "one"))
+      const one = yield* Effect.forkChild(first.pull)
+      yield* Deferred.await(applying)
+      yield* submit(server, command("a", "2", "two"))
+      const two = yield* Effect.forkChild(second.pull)
+      yield* Deferred.await(fetched)
+      expect(view.deliveries).toHaveLength(0)
+      yield* Deferred.succeed(release, void 0)
+      expect((yield* Fiber.join(one)).seq).toBe(1)
+      expect((yield* Fiber.join(two)).seq).toBe(2)
+      expect(view.rows()).toEqual(["one", "two"])
+    }))
+
   it.effect("H2: an enqueue interrupted after its durable write never reuses its command id", () =>
     Effect.gen(function*() {
       const disk = ShardClient.memoryStore()

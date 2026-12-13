@@ -116,10 +116,11 @@ hit. It matters because mtime is the age evidence a retention sweep fences its
 deletions on. Re-publishing old bytes has to read as a recent reference, or the
 grace period cannot protect the cache entry recorded moments later.
 
-The freshen is best effort. On a host with no `utimes`, a failure over a blob
-that still exists keeps the dedupe skip and accepts git's own
-freshen-versus-prune race. A failure over a blob that vanished, because a sweep
-won, falls through to the atomic rewrite instead.
+With the default `required` durability, a failed `utimes` triggers atomic
+republication with a new modification time. If republication fails, the put
+fails. With `best-effort` durability, hosts without `utimes` can skip the
+rewrite and risk deletion by a concurrent sweep. Both modes republish a blob
+that disappeared during the refresh.
 
 ## What an address does not tell you
 

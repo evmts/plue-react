@@ -11,6 +11,7 @@ import * as PlatformError from "effect/PlatformError"
 import { TestClock } from "effect/testing"
 import * as ArtifactStore from "../src/ArtifactStore.ts"
 import * as ArtifactStoreMetrics from "../src/ArtifactStoreMetrics.ts"
+import * as ArtifactSweep from "../src/ArtifactSweep.ts"
 import * as CombinedArtifacts from "../src/CombinedArtifacts.ts"
 import { bytes, text, withCrypto } from "./Crypto.ts"
 import { hostPath } from "./HostPath.ts"
@@ -191,6 +192,22 @@ describe("artifact publication races", () => {
         })).pipe(Effect.provide(NodeFileSystem.layer), withCrypto))
     }
   }
+
+  it.live("protects a required put from an earlier sweep when utimes fails", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const required = { directory, coordination: "process", durability: "required" } as const
+      const store = ArtifactStore.makeFileSystem({ ...fs, utimes: () => Effect.fail(refusal()) }, hostPath, required)
+      const digest = yield* store.put(payload)
+      const target = `${directory}/${digest.slice(0, 2)}/${digest}`
+      yield* fs.utimes(target, new Date(0), new Date(0))
+      const sweep = ArtifactSweep.makeFileSystem(fs, required)
+      expect(yield* sweep.inventory).toMatchObject([{ digest }])
+      expect(yield* store.put(payload)).toBe(digest)
+      expect(yield* sweep.remove(digest, { ifUnmodifiedSinceMs: 1 })).toBe(false)
+      expect([...(yield* store.get(digest))]).toEqual([...payload])
+    })).pipe(Effect.provide(NodeFileSystem.layer), withCrypto))
 
   it.effect("counts every failed freshen and rate-limits sanitized warnings", () =>
     Effect.gen(function*() {

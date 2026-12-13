@@ -203,9 +203,9 @@ See [Coordination between processes](./concepts/coordination.md).
 ## A deduplicated put did not freshen the blob
 
 **What happened.** The host refused `utimes` while the blob still existed, or
-its existence could not be checked. The put still succeeds without rewriting,
-but the old modification time cannot protect a new reference from a concurrent
-collector. Every such failure increments `flows_artifact_freshen_failures`.
+its existence could not be checked. Required durability republishes the bytes
+atomically or fails the put. Best-effort durability skips the rewrite, so a
+concurrent collector may delete the blob. Every such refusal increments `flows_artifact_freshen_failures`.
 `Artifact freshen failed` warns at most once per minute per store, with the
 digest and platform reason tag; host error details are omitted.
 

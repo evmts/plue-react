@@ -110,7 +110,8 @@ opened handle through writing and syncing. Cleanup is registered atomically
 with exclusive creation, so a failed or interrupted inspection, write, or sync
 removes the scratch file if its path and parent identities still match. Both
 durability modes require exclusive writable handles and symlink inspection. `best-effort` tolerates
-sync refusals only. Hosts without those capabilities fail as `unavailable`;
+sync refusals and can skip a failed timestamp refresh on an existing blob.
+Hosts without exclusive writable handles or symlink inspection fail as `unavailable`;
 use the memory or remote tier until the host supplies them.
 
 Publication and sweep removal reject detected symlinks at the objects root,

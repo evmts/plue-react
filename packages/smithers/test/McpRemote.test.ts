@@ -2,8 +2,8 @@ import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { PassThrough } from "node:stream"
-import { describe, expect, test } from "vitest"
+import { PassThrough, Writable } from "node:stream"
+import { describe, expect, test, vi } from "vitest"
 import {
   loginMcpRemote,
   mcpEndpointUrl,
@@ -156,5 +156,153 @@ describe("McpRemote", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe("remote MCP framing", () => {
+  const token = `sma_${"a".repeat(64)}`
+  const ping = (id: number) => JSON.stringify({ jsonrpc: "2.0", id, method: "ping" })
+  const limit = 10 * 1024 * 1024
+
+  test("a dropped response fails only its request while stdin stays open", async () => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const replies: Array<unknown> = []
+    output.on("data", (chunk: Buffer) => replies.push(JSON.parse(chunk.toString())))
+    let requests = 0
+    const running = serveMcpStdioBridge({
+      input,
+      output,
+      token,
+      fetchImpl: async () => {
+        if (++requests === 3) return Response.json({ jsonrpc: "2.0", id: 2, result: {} })
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("dropped body"))
+            }
+          })
+        )
+      }
+    })
+    input.write(`${ping(0)}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n${ping(2)}\n`)
+    try {
+      await vi.waitFor(() =>
+        expect(replies).toMatchObject([
+          { id: 0, error: { code: -32000 } },
+          { id: 2, result: {} }
+        ])
+      )
+    } finally {
+      input.end()
+      await running
+    }
+  })
+
+  test.each(["abort", "close"])("stops without late writes during a pending request (%s)", async (mode) => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const host = new AbortController()
+    const started = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    const fetchImpl = vi.fn(async () => {
+      if (mode === "abort") {
+        started.resolve()
+        await gate.promise
+        throw new Error("aborted")
+      }
+      return new Response(
+        new ReadableStream({
+          async pull(controller) {
+            started.resolve()
+            await gate.promise
+            controller.enqueue(new TextEncoder().encode("{}"))
+            controller.close()
+          }
+        })
+      )
+    })
+    const running = serveMcpStdioBridge({ input, output, token, signal: host.signal, fetchImpl })
+    input.write(`${ping(1)}\n${ping(2)}\n`)
+    await started.promise
+    if (mode === "abort") host.abort()
+    else input.destroy()
+    await running
+    gate.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(output.readableLength).toBe(0)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(input.listenerCount("data")).toBe(0)
+    expect(output.listenerCount("error")).toBe(0)
+  })
+
+  test("observes an outstanding write failure after cancellation", async () => {
+    const input = new PassThrough()
+    const host = new AbortController()
+    const pending = Promise.withResolvers<(error: Error) => void>()
+    const output = new Writable({
+      write(_chunk, _encoding, done) {
+        pending.resolve(done)
+      }
+    })
+    const running = serveMcpStdioBridge({ input, output, token, signal: host.signal })
+    input.write("{bad json\n")
+    const finish = await pending.promise
+    host.abort()
+    await running
+    finish(new Error("late broken pipe"))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(output.listenerCount("error")).toBe(0)
+  })
+
+  test("a failed write stops the bridge immediately and detaches stdin", async () => {
+    const input = new PassThrough()
+    const output = new Writable({
+      write(_chunk, _encoding, done) {
+        done(new Error("broken pipe"))
+      }
+    })
+    const fetchImpl = vi.fn(async () => Response.json({ result: {} }))
+    const running = serveMcpStdioBridge({ input, output, token, fetchImpl })
+    input.write(`${ping(1)}\n${ping(2)}\n`)
+    await expect(running).rejects.toThrow("broken pipe")
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    for (const event of ["data", "end", "error"]) expect(input.listenerCount(event)).toBe(0)
+  })
+
+  test.each(["batch", "split"])("bounds each line independently and pauses a slow endpoint (%s)", async (mode) => {
+    const input = new PassThrough()
+    const gate = Promise.withResolvers<void>()
+    const ids: Array<number> = []
+    const running = serveMcpStdioBridge({
+      input,
+      output: new PassThrough(),
+      token,
+      fetchImpl: async (_, init) => {
+        ids.push(JSON.parse(String(init?.body)).id)
+        await gate.promise
+        return new Response(null, { status: 202 })
+      }
+    })
+    const batch = Buffer.from(`${ping(1).padEnd(limit)}\n${ping(2)}\n${ping(3)}`)
+    if (mode === "split") {
+      input.write(batch.subarray(0, 12))
+      input.write(batch.subarray(12))
+    } else input.write(batch)
+    await vi.waitFor(() => expect(ids).toEqual([1]))
+    expect(input.isPaused()).toBe(true)
+    gate.resolve()
+    input.end()
+    await running
+    expect(ids).toEqual([1, 2, 3])
+  })
+
+  test.each(["", "\n"])("rejects an oversized line across reads with suffix %j", async (suffix) => {
+    const input = new PassThrough()
+    const running = serveMcpStdioBridge({ input, output: new PassThrough(), token })
+    input.write("a")
+    input.write("b".repeat(limit) + suffix)
+    await expect(running).rejects.toMatchObject({ code: "mcp_input_too_large" })
+    expect(input.listenerCount("data")).toBe(0)
   })
 })

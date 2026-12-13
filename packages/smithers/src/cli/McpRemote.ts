@@ -14,11 +14,11 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Readable, Writable } from "node:stream"
 import * as CliError from "../CliError.ts"
+import { forwardFrames, writeLine } from "./McpRemoteStdio.ts"
 
 const DEFAULT_ORIGIN = "https://smithers.sh"
 const DEFAULT_SCOPE = "mcp:read mcp:write"
 const DEFAULT_CLIENT_NAME = "smithers-cli"
-const MAX_FRAME_BYTES = 10 * 1024 * 1024
 const REPO_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})\/[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/
 const TOKEN_PATTERN = /^sma_[0-9a-f]{64}$/
 
@@ -510,12 +510,6 @@ export interface McpServeOptions {
   readonly signal?: AbortSignal | undefined
 }
 
-const writeLine = (output: Writable, line: string): Promise<void> =>
-  new Promise((resolve, reject) => {
-    if (output.write(`${line}\n`, (err) => (err ? reject(err) : resolve()))) return
-    output.once("drain", resolve)
-  })
-
 /**
  * Bridges newline-delimited JSON-RPC 2.0 on `stdin`/`stdout` to a remote Smithers Streamable HTTP MCP endpoint.
  *
@@ -540,8 +534,7 @@ export const serveMcpStdioBridge = async (options: McpServeOptions = {}): Promis
     return readStoredToken(filePath, origin, repo)?.token
   }
 
-  let pending = Buffer.alloc(0)
-  const handleFrame = async (raw: string): Promise<void> => {
+  const handleFrame = async (raw: string, signal: AbortSignal): Promise<void> => {
     const trimmed = raw.trim()
     if (trimmed === "") return
     let parsed: { readonly id?: unknown }
@@ -562,116 +555,37 @@ export const serveMcpStdioBridge = async (options: McpServeOptions = {}): Promis
     const token = resolveToken()
     if (token !== undefined) headers["authorization"] = `Bearer ${token}`
 
-    let response: Response
+    const replyError = async (code: number, message: string, data?: { code: string }) => {
+      if (signal.aborted || parsed?.id === undefined) return
+      await writeLine(output, JSON.stringify({ jsonrpc: "2.0", id: parsed.id, error: { code, message, data } }))
+    }
+    let text: string | undefined
     try {
-      response = await fetchImpl(endpoint, {
+      const response = await fetchImpl(endpoint, {
         method: "POST",
         ...(options.agentGrant === undefined ? {} : { redirect: "error" as const }),
         headers,
         body: trimmed,
-        ...(options.signal === undefined ? {} : { signal: options.signal })
+        signal
       })
+      if (signal.aborted || response.status === 202) return
+      if (response.status !== 401) text = (await response.text()).trim()
     } catch {
-      if (parsed.id !== undefined) {
-        await writeLine(
-          output,
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: parsed.id ?? null,
-            error: { code: -32000, message: `Could not reach Smithers MCP endpoint at ${endpoint}` }
-          })
-        )
-      }
-      return
+      return replyError(-32000, `Could not reach Smithers MCP endpoint at ${endpoint}`)
     }
 
-    if (response.status === 202) return
-    if (response.status === 401 && options.agentGrant !== undefined) {
-      if (parsed.id !== undefined) {
-        await writeLine(
-          output,
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: parsed.id ?? null,
-            error: { code: -32001, message: "Agent grant refused" }
-          })
-        )
-      }
+    if (signal.aborted) return
+    if (text !== undefined) {
+      if (text !== "") await writeLine(output, text)
       return
     }
-    if (response.status === 401 && options.agentGrant === undefined) {
-      const hint = repo === undefined
-        ? `smthrs mcp login --origin ${origin}`
-        : `smthrs mcp login --origin ${origin} --repo ${repo}`
-      stderr.write(`Smithers MCP authentication required. Run: ${hint}\n`)
-      if (parsed.id !== undefined) {
-        await writeLine(
-          output,
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: parsed.id ?? null,
-            error: {
-              code: -32001,
-              message: `Authentication required. Run "${hint}" to sign in.`,
-              data: { code: "authentication" }
-            }
-          })
-        )
-      }
-      return
-    }
-    const text = (await response.text()).trim()
-    if (text !== "") await writeLine(output, text)
+    if (options.agentGrant !== undefined) return replyError(-32001, "Agent grant refused")
+    const hint = repo === undefined
+      ? `smthrs mcp login --origin ${origin}`
+      : `smthrs mcp login --origin ${origin} --repo ${repo}`
+    stderr.write(`Smithers MCP authentication required. Run: ${hint}\n`)
+    return replyError(-32001, `Authentication required. Run "${hint}" to sign in.`, { code: "authentication" })
   }
 
-  await new Promise<void>((resolve, reject) => {
-    let queue = Promise.resolve()
-    const onAbort = () => {
-      input.off("data", onData)
-      input.off("end", onEnd)
-      input.off("error", onError)
-      resolve()
-    }
-    const onData = (chunk: Buffer | string) => {
-      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk
-      if (pending.length + buf.length > MAX_FRAME_BYTES) {
-        reject(
-          new CliError.Refused({
-            fault: "user",
-            code: "mcp_input_too_large",
-            message: "MCP stdio input exceeds 10 MiB buffer limit"
-          })
-        )
-        return
-      }
-      const combined = Buffer.concat([pending, buf])
-      let start = 0
-      const frames: Array<string> = []
-      for (;;) {
-        const nl = combined.indexOf(10, start)
-        if (nl < 0) break
-        frames.push(combined.subarray(start, nl).toString("utf8"))
-        start = nl + 1
-      }
-      pending = combined.subarray(start)
-      for (const frame of frames) {
-        queue = queue.then(() => handleFrame(frame))
-      }
-    }
-    const onEnd = () => {
-      const tail = pending.toString("utf8")
-      pending = Buffer.alloc(0)
-      queue = queue.then(() => handleFrame(tail)).then(() => resolve(), reject)
-    }
-    const onError = (err: Error) => reject(err)
-
-    if (options.signal?.aborted) {
-      onAbort()
-      return
-    }
-    options.signal?.addEventListener("abort", onAbort, { once: true })
-    input.on("data", onData)
-    input.on("end", onEnd)
-    input.on("error", onError)
-  })
+  await forwardFrames(input, output, handleFrame, options.signal)
 }

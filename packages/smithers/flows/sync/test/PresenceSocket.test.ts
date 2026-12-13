@@ -186,6 +186,25 @@ describe("PresenceSocket", () => {
       expect(socket.states()).toEqual(["a", "b49", "d"])
     }).pipe(Effect.scoped))
 
+  it.effect("keeps the last valid state when JSON escaping would overflow the room frame", () =>
+    Effect.gen(function*() {
+      const { dials, layer } = yield* fake
+      const connection = yield* PresenceSocket.connect(url).pipe(Effect.provide(layer))
+      const socket = yield* Queue.take(dials)
+      const boundary = "\"".repeat(1010) + "x"
+      expect(PresenceProtocol.encodeClientFrame({ type: "state", state: boundary })).toHaveLength(
+        PresenceProtocol.maxFrameBytes
+      )
+      yield* connection.set(boundary)
+      for (const state of [boundary + "x", "\"".repeat(1024), "\u0000".repeat(1024)]) {
+        const exit = yield* Effect.exit(connection.set(state))
+        expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
+      }
+      socket.roster("me", [participant("me")])
+      yield* reach(connection, "Open")
+      expect(socket.states()).toEqual([boundary])
+    }).pipe(Effect.scoped))
+
   it.effect("dies on a state over 1024 bytes of UTF-8", () =>
     Effect.gen(function*() {
       const { layer } = yield* fake

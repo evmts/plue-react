@@ -573,14 +573,14 @@ export const registerNode = (
         ...(transport === undefined ? {} : { hub: transport })
       })
       const abort = new AbortController()
+      const stopped = new Promise<void>((resolve) =>
+        abort.signal.addEventListener("abort", () => resolve(), { once: true })
+      )
       const stop = () => abort.abort()
       process.once("SIGINT", stop)
       process.once("SIGTERM", stop)
       host.signal?.addEventListener("abort", stop, { once: true })
       if (host.signal?.aborted) stop()
-      const stopped = new Promise<void>((resolve) =>
-        abort.signal.addEventListener("abort", () => resolve(), { once: true })
-      )
       const input = host.input ?? process.stdin
       try {
         process.stderr.write(`Smithers node listening on ${node.origin}\n`)

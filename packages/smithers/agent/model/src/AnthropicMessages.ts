@@ -251,7 +251,7 @@ type Block =
 interface State {
   readonly blocks: ReadonlyArray<Block>
   readonly tools: ToolStream.State
-  readonly usage: Usage | undefined
+  readonly usage: AnthropicUsage | undefined
   readonly stopReason: StopReason | undefined
   readonly settled: boolean
   readonly responseId: string | undefined
@@ -648,8 +648,23 @@ const mapStopReason = (reason: string | null | undefined): StopReason => {
 const totalTokens = (inputTokens: number | undefined, outputTokens: number | undefined): number | undefined =>
   inputTokens === undefined && outputTokens === undefined ? undefined : (inputTokens ?? 0) + (outputTokens ?? 0)
 
-const mapUsage = (usage: AnthropicUsage | undefined): Usage | undefined => {
-  if (usage === undefined) return undefined
+// Each update supplies cumulative counters independently. Null cache counts
+// carry no information, while an explicit zero replaces the previous count.
+const mergeUsage = (
+  left: AnthropicUsage | undefined,
+  right: AnthropicUsage | undefined
+): AnthropicUsage | undefined => {
+  if (left === undefined) return right
+  if (right === undefined) return left
+  return {
+    input_tokens: right.input_tokens ?? left.input_tokens,
+    output_tokens: right.output_tokens ?? left.output_tokens,
+    cache_read_input_tokens: right.cache_read_input_tokens ?? left.cache_read_input_tokens,
+    cache_creation_input_tokens: right.cache_creation_input_tokens ?? left.cache_creation_input_tokens
+  }
+}
+
+const mapUsage = (usage: AnthropicUsage): Usage => {
   const cachedInputTokens = usage.cache_read_input_tokens ?? undefined
   const cacheWriteTokens = usage.cache_creation_input_tokens ?? undefined
   const hasInput = usage.input_tokens !== undefined || cachedInputTokens !== undefined || cacheWriteTokens !== undefined
@@ -657,26 +672,6 @@ const mapUsage = (usage: AnthropicUsage | undefined): Usage | undefined => {
     ? (usage.input_tokens ?? 0) + (cachedInputTokens ?? 0) + (cacheWriteTokens ?? 0)
     : undefined
   const outputTokens = usage.output_tokens
-  return {
-    ...(inputTokens === undefined ? {} : { inputTokens }),
-    ...(outputTokens === undefined ? {} : { outputTokens }),
-    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
-    ...(cacheWriteTokens === undefined ? {} : { cacheWriteTokens }),
-    ...(totalTokens(inputTokens, outputTokens) === undefined
-      ? {}
-      : { totalTokens: totalTokens(inputTokens, outputTokens) })
-  }
-}
-
-const mergeUsage = (left: Usage | undefined, right: Usage | undefined): Usage | undefined => {
-  if (left === undefined) return right
-  if (right === undefined) return left
-  const inputTokens = right.inputTokens ?? left.inputTokens
-  const outputTokens = right.outputTokens ?? left.outputTokens
-  // Anthropic reports no reasoning-token count on this wire, so there is
-  // nothing to merge; `mapUsage` is the only producer of both operands.
-  const cachedInputTokens = right.cachedInputTokens ?? left.cachedInputTokens
-  const cacheWriteTokens = right.cacheWriteTokens ?? left.cacheWriteTokens
   const total = totalTokens(inputTokens, outputTokens)
   return {
     ...(inputTokens === undefined ? {} : { inputTokens }),
@@ -688,7 +683,7 @@ const mergeUsage = (left: Usage | undefined, right: Usage | undefined): Usage | 
 }
 
 const onMessageStart = (state: State, event: AnthropicEvent): StepResult => {
-  const usage = mergeUsage(state.usage, mapUsage(event.message?.usage))
+  const usage = mergeUsage(state.usage, event.message?.usage)
   return {
     state: {
       ...state,
@@ -699,7 +694,7 @@ const onMessageStart = (state: State, event: AnthropicEvent): StepResult => {
     // The input and cache counts are billed from here, so a call cut short
     // before `message_delta` still reports them. `message_delta` reports the
     // merged counts again with the output tokens.
-    events: event.message?.usage === undefined || usage === undefined ? [] : [ModelEvent.Usage(usage)]
+    events: event.message?.usage === undefined || usage === undefined ? [] : [ModelEvent.Usage(mapUsage(usage))]
   }
 }
 
@@ -927,7 +922,7 @@ const onContentBlockStop = (
 }
 
 const onMessageDelta = (state: State, event: AnthropicEvent): StepResult => {
-  const usage = mergeUsage(state.usage, mapUsage(event.usage))
+  const usage = mergeUsage(state.usage, event.usage)
   const hasUsage = event.usage !== undefined && usage !== undefined
   return {
     state: {
@@ -938,7 +933,7 @@ const onMessageDelta = (state: State, event: AnthropicEvent): StepResult => {
         ? state.stopReason
         : mapStopReason(event.delta.stop_reason)
     },
-    events: hasUsage ? [ModelEvent.Usage(usage)] : []
+    events: hasUsage ? [ModelEvent.Usage(mapUsage(usage))] : []
   }
 }
 

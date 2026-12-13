@@ -717,6 +717,30 @@ describe("AnthropicMessages streaming", () => {
     }
   )
 
+  it("merges partial input counters before totaling and honors explicit zeroes", () => {
+    expect(replay([
+      JSON.stringify({ type: "message_start", message: { usage: { input_tokens: 10, cache_read_input_tokens: 90 } } }),
+      JSON.stringify({ type: "message_delta", usage: { input_tokens: 10, output_tokens: 2 } }),
+      JSON.stringify({
+        type: "message_delta",
+        usage: { cache_creation_input_tokens: 5, cache_read_input_tokens: null }
+      }),
+      JSON.stringify({ type: "message_delta", usage: { cache_read_input_tokens: 0 } })
+    ])).toEqual([
+      { type: "usage", inputTokens: 100, cachedInputTokens: 90, totalTokens: 100 },
+      { type: "usage", inputTokens: 100, cachedInputTokens: 90, outputTokens: 2, totalTokens: 102 },
+      {
+        type: "usage",
+        inputTokens: 105,
+        cachedInputTokens: 90,
+        cacheWriteTokens: 5,
+        outputTokens: 2,
+        totalTokens: 107
+      },
+      { type: "usage", inputTokens: 15, cachedInputTokens: 0, cacheWriteTokens: 5, outputTokens: 2, totalTokens: 17 }
+    ])
+  })
+
   it("keeps partial usage reports and their totals independent", () => {
     expect(replay([
       "{\"type\":\"message_start\",\"message\":{\"usage\":{}}}",

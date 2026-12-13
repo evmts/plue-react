@@ -55,6 +55,7 @@ const memoryFs = (options: {
   const files = new Map<string, Uint8Array>(
     Object.entries(options.seed ?? {}).map(([path, content]) => [path, bytes(content)])
   )
+  const mtimes = new Map(Object.entries(options.mtimes ?? {}))
   const directories = new Set<string>([".", "/"])
   const createDirectories = (path: string): void => {
     if (directories.has(path)) return
@@ -126,6 +127,12 @@ const memoryFs = (options: {
           )
         ])
       })) as never,
+    utimes: (path, _atime, mtime) =>
+      files.has(path)
+        ? Effect.sync(() => {
+          mtimes.set(path, new Date(mtime).getTime())
+        })
+        : Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "test", method: "utimes" })),
     stat: ((path: string) =>
       Effect.suspend(() => {
         const directory = directories.has(path) || [...files.keys()].some((file) => file.startsWith(`${path}/`))
@@ -134,7 +141,7 @@ const memoryFs = (options: {
             type: directory ? "Directory" : "File",
             dev: 1n,
             ino: Option.some(1n),
-            mtime: Option.fromUndefinedOr(options.mtimes?.[path]).pipe(Option.map((ms) => new Date(ms)))
+            mtime: Option.fromUndefinedOr(mtimes.get(path)).pipe(Option.map((ms) => new Date(ms)))
           })
           : Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "test", method: "stat" }))
       })) as never,

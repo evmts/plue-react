@@ -155,8 +155,9 @@ export const follow = Effect.gen(function*() {
   opens and again after every reconnect, because a fresh connection joins with
   a `null` state. A state the room already holds is not sent again. At most
   one state goes out per `stateIntervalMs`; a state set sooner waits, and
-  only the latest by then is sent. A state over `maxStateBytes` is the caller's bug and dies with a `PlatformError`
-  whose reason is `BadArgument`.
+  only the latest by then is sent. If the state exceeds `maxStateBytes` or JSON
+  escaping makes its frame exceed `maxFrameBytes`, `set` dies with a `PlatformError`
+  whose reason is `BadArgument`. The previous state remains in effect.
 - **Scope.** Closing the scope closes the socket with 1000 and stops
   redialing.
 

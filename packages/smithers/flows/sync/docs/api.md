@@ -344,11 +344,11 @@ gone. `Identity.data` over `maxDataBytes`, or joining one socket twice, dies.
 `PresenceSocket.connect(url)` needs `Scope` and Effect's
 `Socket.WebSocketConstructor`, and answers a `Connection`:
 
-| Member       | Type                                 | Behavior                                                                                             |
-| ------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `set(state)` | `Effect<void>`                       | Keeps the latest state and sends it while open and after every reconnect. Over `maxStateBytes` dies. |
-| `roster`     | `Stream<ReadonlyArray<Participant>>` | The current roster, then every change; empty while not open.                                         |
-| `status`     | `Stream<Status>`                     | `Connecting`, `Open { self }`, `Offline { attempt, code }`, `Closed { code }`.                       |
+| Member       | Type                                 | Behavior                                                                                                                             |
+| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `set(state)` | `Effect<void>`                       | Keeps the latest state and sends it while open and after every reconnect. Exceeding `maxStateBytes` or encoded `maxFrameBytes` dies. |
+| `roster`     | `Stream<ReadonlyArray<Participant>>` | The current roster, then every change; empty while not open.                                                                         |
+| `status`     | `Stream<Status>`                     | `Connecting`, `Open { self }`, `Offline { attempt, code }`, `Closed { code }`.                                                       |
 
 ## Shared text
 

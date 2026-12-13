@@ -336,30 +336,25 @@ export const makeFileSystem = (
                   // cache hit. The mtime is the age evidence a mark/sweep collector
                   // fences its deletions on (`ArtifactSweep`), so a re-publication of
                   // old bytes must read as a recent reference or the grace period
-                  // cannot protect the entry recorded moments later. Best-effort on
-                  // hosts without `utimes` (the browser filesystem): a failed freshen
-                  // over a blob that still exists keeps the dedupe skip and accepts
-                  // git's freshen-versus-prune race; a failed freshen over a blob that
-                  // VANISHED — a sweep won it — falls through to the atomic rewrite
-                  // below, healing the address.
+                  // cannot protect the entry recorded moments later.
+                  // Required durability republishes on a failed touch. Only
+                  // best-effort hosts without utimes may retain the old mtime,
+                  // and even then a vanished blob needs an atomic rewrite.
                   const now = yield* Clock.currentTimeMillis
                   const timestamp = new Date(now)
                   yield* checkRoot.pipe(Effect.mapError(hostFailure))
                   yield* checkParent.pipe(Effect.mapError(hostFailure))
                   yield* checkBlob.pipe(Effect.mapError(hostFailure))
-                  const alive = yield* fs.utimes(blob.path, timestamp, timestamp).pipe(
+                  verified = yield* fs.utimes(blob.path, timestamp, timestamp).pipe(
                     Effect.as(true),
                     Effect.catch((cause) =>
                       Effect.gen(function*() {
                         const present = yield* fs.exists(blob.path).pipe(Effect.catch(() => Effect.succeed(true)))
                         if (present) yield* freshenFailed(digest, cause)
-                        return present
+                        return present && durability === "best-effort"
                       })
                     )
                   )
-                  if (!alive) {
-                    verified = false
-                  }
                   if (verified) {
                     yield* syncPath(blob.path, "r+")
                     yield* syncPath(blob.parent, "r")
@@ -370,8 +365,7 @@ export const makeFileSystem = (
                   // observed — or survive a crash — as a partial file that every later
                   // read of this digest would trust. The payload lands at a temp path in
                   // the same fanout directory (so the rename never crosses a filesystem)
-                  // and is renamed into place; an existing blob is rewritten only when
-                  // its bytes no longer match its address.
+                  // and is renamed into place, giving even identical bytes a new mtime.
                   yield* sweepOrphanedTemps
                   yield* Effect.scoped(Effect.gen(function*() {
                     for (let attempt = 0; attempt < 16; attempt++) {

@@ -39,6 +39,7 @@ import {
   decodeServerFrame,
   encodeClientFrame,
   isFinal,
+  maxFrameBytes,
   maxStateBytes,
   type Participant,
   reconnectDelay,
@@ -77,7 +78,8 @@ export interface Connection {
    * Keeps `state` as this participant's latest; sends it when open, no sooner
    * than `PresenceProtocol.stateIntervalMs` after the last state sent, and
    * again after every reconnect. Only the latest is ever sent. A state over
-   * `PresenceProtocol.maxStateBytes` is the caller's bug and dies.
+   * `PresenceProtocol.maxStateBytes` or an encoded frame over
+   * `PresenceProtocol.maxFrameBytes` dies before changing the latest state.
    */
   readonly set: (state: string | null) => Effect.Effect<void>
   /** The current roster, then every change, until the scope closes; empty while not open. */
@@ -119,13 +121,14 @@ export const connect = (url: string): Effect.Effect<Connection, never, Scope.Sco
       SubscriptionRef.make(empty),
       (ref) => PubSub.shutdown(ref.pubsub)
     )
+    const emptyFrame = encodeClientFrame({ type: "state", state: null })
     const live: {
       socket: Socket.WebSocketLike | undefined
       open: boolean
-      state: string | null
-      sent: string | null
+      frame: string
+      sent: string
       sentAt: number
-    } = { socket: undefined, open: false, state: null, sent: null, sentAt: Number.NEGATIVE_INFINITY }
+    } = { socket: undefined, open: false, frame: emptyFrame, sent: emptyFrame, sentAt: Number.NEGATIVE_INFINITY }
 
     /** Wakes the pacer: a state is waiting for its interval to pass. */
     const pending = yield* Queue.sliding<void>(1)
@@ -135,16 +138,16 @@ export const connect = (url: string): Effect.Effect<Connection, never, Scope.Sco
      * due before `stateIntervalMs` has passed waits for the pacer instead.
      */
     const writeState = Effect.gen(function*() {
-      const { open, sent, socket, state } = live
-      if (socket === undefined || !open || state === sent) return
+      const { frame, open, sent, socket } = live
+      if (socket === undefined || !open || frame === sent) return
       const now = yield* Clock.currentTimeMillis
       if (now < live.sentAt + stateIntervalMs) {
         Queue.offerUnsafe(pending, undefined)
         return
       }
-      live.sent = state
+      live.sent = frame
       live.sentAt = now
-      socket.send(encodeClientFrame({ type: "state", state }))
+      socket.send(frame)
     })
 
     /** Sends a waiting state once its interval has passed. */
@@ -186,7 +189,7 @@ export const connect = (url: string): Effect.Effect<Connection, never, Scope.Sco
       socket.addEventListener("close", onClose)
       live.socket = socket
       // A fresh connection joins with no state.
-      live.sent = null
+      live.sent = emptyFrame
       return () => {
         socket.removeEventListener("message", onMessage)
         socket.removeEventListener("error", onError)
@@ -234,20 +237,17 @@ export const connect = (url: string): Effect.Effect<Connection, never, Scope.Sco
 
     return {
       set: (state) =>
-        state !== null && !fits(state, maxStateBytes)
-          ? Effect.die(
-            PlatformError.badArgument({
-              module: "PresenceSocket",
-              method: "set",
-              description: `state over ${maxStateBytes} bytes`
-            })
-          )
-          : Effect.andThen(
-            Effect.sync(() => {
-              live.state = state
-            }),
-            writeState
-          ),
+        Effect.gen(function*() {
+          const invalid = (description: string) =>
+            Effect.die(PlatformError.badArgument({ module: "PresenceSocket", method: "set", description }))
+          if (state !== null && !fits(state, maxStateBytes)) return yield* invalid(`state over ${maxStateBytes} bytes`)
+          const frame = encodeClientFrame({ type: "state", state })
+          if (!fits(frame, maxFrameBytes)) {
+            return yield* invalid(`encoded frame over ${maxFrameBytes} bytes`)
+          }
+          live.frame = frame
+          yield* writeState
+        }),
       roster: SubscriptionRef.changes(roster),
       status: SubscriptionRef.changes(status)
     }

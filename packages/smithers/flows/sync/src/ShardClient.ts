@@ -71,13 +71,20 @@ export type TerminalFailure =
   | Omit<Extract<SubmitResponse, { readonly _tag: "IdempotencyConflict" }>, "shard">
 
 /**
- * Where a client persists its state: the node's local SQLite in production.
+ * Where a client persists its state for a single node and shard.
  *
  * @category models
  * @since 1.0.0-rc.18
  */
 export interface ClientStore {
   readonly load: Effect.Effect<ClientState>
+  /**
+   * Required when different store handles or processes share a projection.
+   * Run the cursor check, projection apply and cursor write under one exclusive
+   * transaction or lock across all readers. For one store object in one process
+   * the client supplies a shared semaphore by default.
+   */
+  readonly withDeliveryLock?: <A, E>(delivery: Effect.Effect<A, E>) => Effect.Effect<A, E>
   /**
    * Reads the state, and saves the state `f` makes from it, as one
    * transaction: no other `modify` on the store runs in between.
@@ -147,9 +154,11 @@ export const initialState: ClientState = { epoch: 0, applied: 0, nextCommand: 0,
  * @since 1.0.0-rc.18
  */
 export const memoryStore = (): ClientStore => {
-  let state = initialState
+  let state = structuredClone(initialState)
+  const delivery = Semaphore.makeUnsafe(1)
   return {
-    load: Effect.sync(() => state),
+    withDeliveryLock: (effect) => delivery.withPermit(effect),
+    load: Effect.sync(() => structuredClone(state)),
     modify: (f) =>
       Effect.sync(() => {
         const [result, next] = f(state)
@@ -157,6 +166,15 @@ export const memoryStore = (): ClientStore => {
         return result
       })
   }
+}
+
+const deliveryLocks = new WeakMap<ClientStore, Semaphore.Semaphore>()
+
+const deliveryLock = (store: ClientStore): NonNullable<ClientStore["withDeliveryLock"]> => {
+  if (store.withDeliveryLock) return store.withDeliveryLock.bind(store)
+  const lock = deliveryLocks.get(store) ?? Semaphore.makeUnsafe(1)
+  deliveryLocks.set(store, lock)
+  return (effect) => lock.withPermit(effect)
 }
 
 const keyText = (message: Pick<Command, "key">) => JSON.stringify(message.key)
@@ -184,6 +202,7 @@ export const make = <E = never, TE = never>(options: {
       return yield* Effect.die(new RangeError(`ShardClient limit must be a positive safe integer, not ${limit}`))
     }
     const lock = yield* Semaphore.make(1)
+    const withDeliveryLock = deliveryLock(store)
     const modify = <A>(f: (state: ClientState) => readonly [A, ClientState]) => Effect.uninterruptible(store.modify(f))
     const save = (f: (state: ClientState) => ClientState) => modify((state) => [undefined, f(state)] as const)
 
@@ -203,7 +222,7 @@ export const make = <E = never, TE = never>(options: {
     }
 
     const submit = (command: Command, epoch: number): Effect.Effect<SubmitResponse, ShardError | TE> =>
-      transport.submit({ version: protocolVersion, shard, epoch, command }).pipe(
+      transport.submit({ version: protocolVersion, shard, epoch, command: structuredClone(command) }).pipe(
         // The shard names its epoch; the command is idempotent, so resubmitting under it is safe.
         Effect.flatMap((response) => {
           if (!matchesShard(response)) return Effect.fail(wrongShard())
@@ -232,7 +251,7 @@ export const make = <E = never, TE = never>(options: {
             return []
           }
           const { shard: _, ...failure } = answer
-          return [failure]
+          return [structuredClone(failure)]
         })
         return {
           ...state,
@@ -248,25 +267,39 @@ export const make = <E = never, TE = never>(options: {
         const { applied, epoch } = yield* store.load
         const response = yield* transport.pull({ version: protocolVersion, shard, epoch, after: applied, limit })
         if (response.shard !== shard) return yield* wrongShard()
-        if (response._tag === "Resync") {
-          const snapshot = yield* transport.snapshot(shard)
-          if (snapshot.position.shard !== shard) return yield* wrongShard()
-          yield* options.apply({ _tag: "Reset", snapshot })
-          yield* save((state) => ({ ...state, epoch: snapshot.position.epoch, applied: snapshot.position.seq }))
-          continue
-        }
-        const through = { shard, epoch: response.epoch, seq: response.through }
-        if (response.entries.length > 0) yield* options.apply({ _tag: "Entries", entries: response.entries, through })
-        yield* save((state) => ({ ...state, applied: response.through }))
-        if (response.done) return through
+        const snapshot = response._tag === "Resync" ? yield* transport.snapshot(shard) : undefined
+        if (snapshot && snapshot.position.shard !== shard) return yield* wrongShard()
+
+        // Leave the network outside the lock. A competing reader may have
+        // advanced while either request was in flight. Re-pull from its cursor.
+        const done = yield* withDeliveryLock(Effect.gen(function*() {
+          const current = yield* store.load
+          if (current.epoch !== epoch || current.applied !== applied) return
+          if (snapshot) {
+            yield* options.apply({ _tag: "Reset", snapshot })
+            yield* save((state) => ({ ...state, epoch: snapshot.position.epoch, applied: snapshot.position.seq }))
+          } else if (response._tag === "Page") {
+            const through = { shard, epoch: response.epoch, seq: response.through }
+            if (response.entries.length > 0) {
+              yield* options.apply({ _tag: "Entries", entries: response.entries, through })
+            }
+            yield* save((state) => ({ ...state, applied: response.through }))
+            if (response.done) return through
+          }
+        }))
+        if (done) return done
       }
     })
 
     return {
       enqueue: (stream, payload) =>
         lock.withPermit(modify((state) => {
-          const command: Command = { key: [options.node, String(state.nextCommand)], stream, payload }
-          return [command, {
+          const command: Command = {
+            key: [options.node, String(state.nextCommand)],
+            stream,
+            payload: structuredClone(payload)
+          }
+          return [structuredClone(command), {
             ...state,
             nextCommand: state.nextCommand + 1,
             outbox: [...state.outbox, command]
@@ -275,6 +308,6 @@ export const make = <E = never, TE = never>(options: {
       push: lock.withPermit(push),
       pull: lock.withPermit(pull),
       sync: lock.withPermit(Effect.andThen(push, pull)),
-      state: store.load
+      state: Effect.map(store.load, (state) => structuredClone(state))
     }
   })
