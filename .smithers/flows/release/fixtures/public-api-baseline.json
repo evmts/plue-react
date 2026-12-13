@@ -2457,7 +2457,7 @@
         "cli/HistoryCommands.d.ts": "a7c456fbd641fe2a7b148d154cf4b3a9f7c6f35153f0aa3d1eb367fe9e0a139a",
         "cli/LegacyBin.d.ts": "2fb76067d62dc48fa0cdebdd65ea9540a7465cf9c40f3057050250a0d67df89b",
         "cli/McpRemote.d.ts": "1b2e46890c60b92b282bb3ab5aa7b256fc486132e77bb49b1e2ddbe5863ed2db",
-        "cli/McpRemoteStdio.d.ts": "d6bb2684d7d712d95885474b378ca7364ec96868deba55d8f30afeb7c1e23c9d",
+        "cli/McpRemoteStdio.d.ts": "8643fb7845fc833d4ab900966fc09611bf91eb96d4cbfd3e5cac93cb750faa0e",
         "cli/McpStdio.d.ts": "aa0a098723d5ec7ddbc3431a0ea91a03d2a639f6f2551ec262c42fad51545544",
         "cli/OperatorTokenFile.d.ts": "6aee6628521d043a3cec0dc6d6ffa5aec1e7b6e5a50d50fd4fcf1ef738acb686",
         "cli/Presentation.d.ts": "36b40daae3a4e78b0eedfd7147b618f65a94f5b1ba75d108352e83186a53d185",

@@ -8,7 +8,8 @@ import * as CliError from "../CliError.ts"
 const MAX_FRAME_BYTES = 10 * 1024 * 1024
 
 /** Wait for the actual write, including any failure after backpressure.
- * @internal
+ * @since 1.0.0
+ * @category utilities
  */
 export const writeLine = (output: Writable, line: string): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -32,7 +33,8 @@ export const writeLine = (output: Writable, line: string): Promise<void> =>
   })
 
 /** Process one frame at a time without taking ownership of the host's streams.
- * @internal
+ * @since 1.0.0
+ * @category utilities
  */
 export const forwardFrames = (
   input: Readable,
