@@ -1,0 +1,48 @@
+import { Action, Flow, Interpreter } from "@smthrs/flows"
+import { NodeRuntime } from "@smthrs/platform-node"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as References from "effect/References"
+import * as Schema from "effect/Schema"
+import type { Counts } from "./client.ts"
+
+const payload = { scan: Schema.String }
+schema Summary {
+  files: Schema.Number,
+  eligible: Schema.Number,
+  withheld: Schema.Number,
+  invalid: Schema.Number,
+  delivered: Schema.Number
+}
+const version = "claude-sync-v1"
+const Scan = Action.make("claude-sync/Scan", {
+  payload, success: Summary, error: Schema.String, implementationVersion: version,
+  idempotencyKey: ({ scan }) => scan
+})
+
+const Sync = Flow.make("claude-sync", {
+  description: "Copy eligible Claude Code messages from one explicitly shared project.",
+  capabilities: ["fs:read:**", "fs:write:**", "net:post:**"],
+  effects: { reads: ["**"], writes: ["**"], mode: "expected", onConflict: "serialize", tier: "sealed" },
+  modelInvocable: false,
+  payload, success: Summary, error: Schema.String,
+  body: input => Scan.call(input)
+})
+export default Sync
+
+/** Keep credentials, paths and transcripts entirely outside the engine journal. */
+export function run(scan: string, filename: string, workspaceRoot: string, transfer: () => Promise<Counts>) {
+  const flows = Interpreter.layer(Sync).pipe(
+    Layer.provideMerge(Scan.toLayer(() => Effect.tryPromise({
+      try: transfer,
+      catch: () => "Sync failed. Re-run with the same destination to resume."
+    }), { implementationVersion: version })),
+    Layer.provideMerge(Action.layerImplementations),
+    Layer.provideMerge(Action.layerCacheEnvironment({ layers: [version], capabilities: {} }))
+  )
+  const host = NodeRuntime.layerHost({ filename, workspaceRoot, owner: { hostId: "claude-sync" } }, flows)
+  const main = effect {
+    return try Sync.execute({ scan }, { executionId: "claude-sync-" + scan })
+  }
+  return main.pipe(Effect.provide(host), Effect.provideService(References.MinimumLogLevel, "Warning"), Effect.scoped)
+}

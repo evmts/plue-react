@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["*.ts", "*.vibe", "../test/claude-sync.test.ts"]
+}

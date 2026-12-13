@@ -256,3 +256,37 @@ A question refused 401 while a confirming session reread still names its owner
 stays in the durable outbox. Every tab offers sign-in until the question is
 delivered; reloading preserves the hold and automatic continuation. Other final
 refusals still keep the question as Not sent.
+
+## Share one Claude Code project
+
+On a trusted checkout with workspace dependencies and Node 24, preview the
+project first. Set `PROJECT` to one absolute directory directly inside
+`~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+
+```sh
+node --import=vibelang/register .smithers/flows/claude-sync/run.mjs --project "$PROJECT" --dry-run
+```
+
+The preview prints counts without saving or transmitting messages. Replace
+`--dry-run` with `--folder /absolute/private/directory` for an inspectable local
+copy. To share, supply `--url https://host/endpoint` and set
+`SMITHERS_SYNC_TOKEN` in the environment. Only choose a trusted receiver.
+Each invocation scans once. Nothing runs at startup by default.
+
+The client reads complete JSONL lines from top-level session files. It keeps
+user and assistant text, skips tools and hidden reasoning, withholds known
+credential patterns and masks long opaque strings. Filtering cannot identify
+every secret. Review the local copy before granting access. Large messages
+split into parts of at most 16,000 UTF-16 units. Review the invalid and
+withheld counts when checking coverage.
+
+The Smithers Node host runs the transfer as a durable flow. Each project and
+destination has an independent SQLite checkpoint under
+`~/.smithers/claude-sync` (override with `--state`). Pending text remains
+there until acknowledged. Keep state and output directories private (0700).
+Rerun with the same settings to retry pending deliveries. Each POST carries
+`{ messages: [{ id, thread, role, text, at }] }`. The receiver must deduplicate
+by ID and respond with HTTP 200 and `{"ok":true}` after storing the entire
+batch. Source deletions and edits are not propagated. Stop invoking the
+client and revoke its token to disconnect. Removing local state will cause
+the next scan to replay earlier messages.
