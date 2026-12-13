@@ -1,18 +1,33 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { promisify } from "node:util"
-import { parseEvent, type Message } from "../claude-sync/transcript.ts"
+import { type Message, parseEvent } from "../claude-sync/transcript.ts"
 
 const session = randomUUID()
-const line = (content: unknown, role = "user") => JSON.stringify({
-  sessionId: session, uuid: randomUUID(), type: role, message: { role, content }, timestamp: new Date().toISOString()
-}) + "\n"
+const line = (content: unknown, role = "user") =>
+  JSON.stringify({
+    sessionId: session,
+    uuid: randomUUID(),
+    type: role,
+    message: { role, content },
+    timestamp: new Date().toISOString()
+  }) + "\n"
 
 test("Claude text projection drops sensitive events and bounds even multi-part Unicode", () => {
   assert.equal(parseEvent(line("password: fakeCredential"), session), "withheld")
@@ -28,11 +43,11 @@ test("Claude text projection drops sensitive events and bounds even multi-part U
   assert.ok(Array.isArray(parts))
   assert.equal(parts.length, 2)
   assert.notEqual(parts[0]?.id, parts[1]?.id)
-  assert.equal(parts.map(p => p.text).join(""), text)
+  assert.equal(parts.map((p) => p.text).join(""), text)
   assert.equal(parts[0]?.text.length, 15999)
 })
 
-test("one project through the Smithers host, restart after lost ack and independent destinations", async t => {
+test("one project through the Smithers host, restart after lost ack and independent destinations", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "claude-sync-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const project = join(root, "projects", "demo")
@@ -40,15 +55,24 @@ test("one project through the Smithers host, restart after lost ack and independ
   const state = join(root, "state")
   const file = join(project, session + ".jsonl")
   mkdirSync(project, { recursive: true })
-  writeFileSync(file, line("question") + line([
-    { type: "text", text: "answer" }, { type: "thinking", thinking: "private" },
-    { type: "tool_use", input: "private" }
-  ], "assistant") + line("token=fakeCredential") + line("partial").trimEnd())
+  writeFileSync(
+    file,
+    line("question") + line([
+      { type: "text", text: "answer" },
+      { type: "thinking", thinking: "private" },
+      { type: "tool_use", input: "private" }
+    ], "assistant") + line("token=fakeCredential") + line("partial").trimEnd()
+  )
   symlinkSync(file, join(project, randomUUID() + ".jsonl"))
   const run = async (...args: string[]) => {
     const { stdout } = await promisify(execFile)(process.execPath, [
-      "--import=vibelang/register", join(import.meta.dirname, "../claude-sync/run.mjs"),
-      "--project", project, "--state", state, ...args
+      "--import=vibelang/register",
+      join(import.meta.dirname, "../claude-sync/run.mjs"),
+      "--project",
+      project,
+      "--state",
+      state,
+      ...args
     ], { env: { ...process.env, CLAUDE_CONFIG_DIR: root, SMITHERS_SYNC_TOKEN: "test-only" } })
     return JSON.parse(stdout)
   }
@@ -66,7 +90,7 @@ test("one project through the Smithers host, restart after lost ack and independ
     bodies.push(batch)
     res.end(JSON.stringify({ ok: bodies.length !== 1 }))
   })
-  await new Promise<void>(done => server.listen(0, "127.0.0.1", done))
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
   t.after(() => server.close())
   const address = server.address()
   assert.ok(address && typeof address === "object")
@@ -75,7 +99,7 @@ test("one project through the Smithers host, restart after lost ack and independ
   writeFileSync(file, "")
   assert.equal((await send()).delivered, 2)
   assert.deepEqual(bodies[0], bodies[1])
-  assert.deepEqual(bodies[0]!.map(m => m.text), ["question", "answer"])
+  assert.deepEqual(bodies[0]!.map((m) => m.text), ["question", "answer"])
   assert.equal(readdirSync(folder).length, 2)
   for (const m of bodies[0]!) {
     assert.deepEqual(JSON.parse(readFileSync(join(folder, m.id + ".json"), "utf8")), m)

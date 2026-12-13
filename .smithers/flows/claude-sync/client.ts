@@ -3,11 +3,11 @@ import { open } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { digest, parseEvent, type Message } from "./transcript.ts"
+import { digest, type Message, parseEvent } from "./transcript.ts"
 
-type Sink = { folder: string } | { url: string, token: string }
-export type Options = { project: string, state: string, sink?: Sink }
-export type Counts = { files: number, eligible: number, withheld: number, invalid: number, delivered: number }
+type Sink = { folder: string } | { url: string; token: string }
+export type Options = { project: string; state: string; sink?: Sink }
+export type Counts = { files: number; eligible: number; withheld: number; invalid: number; delivered: number }
 
 function directory(path: string, create: boolean) {
   if (!isAbsolute(path) || /eliza/i.test(path)) throw Error("Invalid directory")
@@ -30,8 +30,10 @@ export function prepare(options: Options) {
     target = directory(sink.folder, true)
   } else {
     const url = new URL(sink.url)
-    if (!sink.token || url.username || url.password || url.search || url.hash ||
-      (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1"))) {
+    if (
+      !sink.token || url.username || url.password || url.search || url.hash ||
+      (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1"))
+    ) {
       throw Error("Use an HTTPS endpoint and a sync credential")
     }
     target = url.href
@@ -45,7 +47,7 @@ function resolveAbsolute(path: string) {
   return resolve(path)
 }
 
-async function deliver(sink: Sink, batch: Message[]) {
+async function deliver(sink: Sink, batch: Array<Message>) {
   if ("folder" in sink) {
     for (const message of batch) {
       const file = join(sink.folder, message.id + ".json")
@@ -56,7 +58,9 @@ async function deliver(sink: Sink, batch: Message[]) {
     return
   }
   const response = await fetch(sink.url, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(30000),
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(30000),
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + sink.token },
     body: JSON.stringify({ messages: batch })
   })
@@ -68,7 +72,9 @@ export async function sync({ project, state, sink }: ReturnType<typeof prepare>)
   const counts: Counts = { files: 0, eligible: 0, withheld: 0, invalid: 0, delivered: 0 }
   const db = state ? new DatabaseSync(join(state, "messages.sqlite")) : undefined
   try {
-    db?.exec("PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, payload TEXT)")
+    db?.exec(
+      "PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, payload TEXT)"
+    )
     const save = db?.prepare("INSERT OR IGNORE INTO messages VALUES (?, ?)")
     for (const name of readdirSync(project).sort()) {
       if (!/^[\da-f-]{36}\.jsonl$/i.test(name)) continue
@@ -88,10 +94,10 @@ export async function sync({ project, state, sink }: ReturnType<typeof prepare>)
           for (const line of lines) {
             const result = parseEvent(line, basename(name, ".jsonl"))
             if (typeof result === "string") counts[result]++
-            else for (const message of result) {
-              counts.eligible++
-              save?.run(message.id, JSON.stringify(message))
-            }
+            else {for (const message of result) {
+                counts.eligible++
+                save?.run(message.id, JSON.stringify(message))
+              }}
           }
           db?.exec("COMMIT")
         }
@@ -104,7 +110,7 @@ export async function sync({ project, state, sink }: ReturnType<typeof prepare>)
       const pending = db.prepare("SELECT payload FROM messages WHERE payload IS NOT NULL ORDER BY rowid LIMIT 20")
       const checkpoint = db.prepare("UPDATE messages SET payload = NULL WHERE id = ?")
       for (;;) {
-        const batch: Message[] = []
+        const batch: Array<Message> = []
         let bytes = 16
         for (const { payload } of pending.all()) {
           if (typeof payload !== "string") throw Error("Malformed outbox")
