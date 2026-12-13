@@ -112,11 +112,13 @@ export const forwardFrames = (
       if (!input.readableEnded) stop()
     }
     const closed = () =>
-      fail(new CliError.Refused({
-        fault: "dependency",
-        code: "mcp_output_closed",
-        message: "MCP stdio output closed"
-      }))
+      fail(
+        new CliError.Refused({
+          fault: "dependency",
+          code: "mcp_output_closed",
+          message: "MCP stdio output closed"
+        })
+      )
     sink.once("error", fail)
     sink.once("finish", stop)
     input.on("close", inputClosed)
