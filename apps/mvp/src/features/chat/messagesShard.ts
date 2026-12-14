@@ -303,7 +303,23 @@ const commandsOf = (
 export const make = Effect.fnUntraced(function* (options: ReplicaOptions) {
   const shard = shardOf(options.conversationId)
   const stream = Schema.decodeUnknownSync(ShardProtocol.StreamId)(shard)
-  const store = options.store ?? ShardClient.memoryStore()
+  // The command counter, outbox and refusals survive a reopen. The chat
+  // projection does not. Each replica reads from its own cursor, even when
+  // another reader on the same store is still catching up.
+  const shared = options.store ?? ShardClient.memoryStore()
+  let applied = 0
+  let epoch = 0
+  const local = (state: ShardClient.ClientState) => ({ ...state, applied, epoch })
+  const store: ShardClient.ClientStore = {
+    load: Effect.map(shared.load, local),
+    modify: (change) =>
+      shared.modify((state) => {
+        const [result, next] = change(local(state))
+        applied = next.applied
+        epoch = next.epoch
+        return [result, next]
+      }),
+  }
   const retry = options.retry ?? Schedule.spaced("1 second")
 
   // The projection: what every applied delivery folds to, and the batch each one publishes. `hidden` while ChatApi

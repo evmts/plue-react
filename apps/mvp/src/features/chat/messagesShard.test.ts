@@ -245,13 +245,13 @@ test("after compaction a device with a cursor pulls on, and a new or lost one re
     const store = ShardClient.memoryStore()
     yield* store.modify((state) => [undefined, { ...state, epoch: 7, applied: 9 }])
     const restored = yield* open(host, ada, nodeOf(ADA, "restored"), { store })
-    // Its write is told the shard's epoch and resubmitted under it; its read is rebuilt from the snapshot.
+    // The new projection starts from zero and rebuilds from the compacted snapshot.
     yield* post(restored, ADA, ["m5"])
     expect(yield* restored.state).toMatchObject({ epoch: 0, applied: 5, outbox: [] })
     expect(yield* rowsOf(restored)).toEqual((yield* host.state(conversation)).chat.messages)
   })))
 
-test("a cursor outside a shard that never compacted rebuilds from the empty snapshot", () =>
+test("a new projection ignores a stale cursor and pulls uncompressed history from zero", () =>
   run(Effect.gen(function* () {
     const host = yield* shardHost()
     yield* post(yield* open(host, ada, nodeOf(ADA, "laptop")), ADA, ["m1"])
@@ -260,7 +260,7 @@ test("a cursor outside a shard that never compacted rebuilds from the empty snap
     const lost = yield* open(host, ada, nodeOf(ADA, "lost"), { store })
     host.requests.length = 0
     expect(yield* lost.resume).toEqual({ shard, epoch: 0, seq: 1 })
-    expect(host.requests).toEqual([pullLine(9), snapshotLine, pullLine(0)])
+    expect(host.requests).toEqual([pullLine(0)])
     yield* lost.messages.awaitRow((message) => message.id === "m1", "2 seconds")
     expect(yield* rowsOf(lost)).toEqual([{ ...row("m1", ADA), hubSeq: 1 }])
   })))
@@ -1010,4 +1010,20 @@ test("a streamed answer extends its body, then its metadata, then its status, ea
     ])
     expect(canonicalHash(yield* phone.chat)).toBe((yield* host.state(conversation)).hash)
     expect(canonicalHash(yield* laptop.chat)).toBe((yield* host.state(conversation)).hash)
+  })))
+
+test("reopening a stored node rebuilds its in-memory projection and retains command identities", () =>
+  run(Effect.gen(function* () {
+    const host = yield* shardHost()
+    const store = ShardClient.memoryStore()
+    const node = nodeOf(ADA, "reopened")
+    const first = yield* open(host, ada, node, { store })
+    yield* post(first, ADA, ["m1"])
+    const second = yield* open(host, ada, node, { store })
+    expect(yield* second.resume).toEqual({ shard, epoch: 0, seq: 1 })
+    expect(yield* second.chat).toEqual(yield* first.chat)
+    yield* post(second, ADA, ["m2"])
+    expect(yield* second.state).toMatchObject({ applied: 2, nextCommand: 2, outbox: [] })
+    yield* first.resume
+    expect(yield* first.chat).toEqual(yield* second.chat)
   })))
