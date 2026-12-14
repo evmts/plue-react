@@ -6,10 +6,10 @@ description: "Run smithers-ci in a repository: what it reads, what it prints, an
 ## Start with your agent
 
 Paste this into a coding agent in a trusted checkout. The benchmark runs the
-repository’s scripts, which may download dependencies. Review them before you
-approve. The CLI runs locally without a Smithers account.
+repository’s scripts in an isolated local environment and may download dependencies.
+No Smithers account is required.
 
-> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows propose a Linux VM or runner. Show checks, downloads and missing tools. Ask before running scripts, installing tools or transferring code. Wait for approval. Keep my checkout unchanged. Never share secrets. Once approved run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
+> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
 Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
 whether the two runs agreed before comparing times. A match can mean that
@@ -393,7 +393,7 @@ the job summary available. No report includes raw logs or command output.
 
 If Smithers crashes or gives a different verdict on the same checks, first rule
 out missing tools and flaky tests. Show the user the exact report and destination.
-Benchmark approval does not authorize a report. Wait for separate permission.
+Only send a report with the user’s explicit permission.
 
 Send one JSON object to `POST https://bugs.smithers.sh/api/bugs` with
 `Content-Type: application/json`. Only a short, nonempty `summary` is required

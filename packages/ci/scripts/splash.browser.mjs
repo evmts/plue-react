@@ -61,7 +61,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await cta.hover()
   assert.equal(await preview.isVisible(), true)
   assert.match(await preview.innerText(), /--commits 3/)
-  assert.match(await preview.innerText(), /ask before running/i)
+  assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
+  assert.match(await preview.innerText(), /proceed directly to the benchmark/)
   const instructions = await preview.textContent()
   for (const part of ["reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
     "Only with separate approval", "https://bugs.smithers.sh/api/bugs", "Omit code, paths, logs and private data"]) {
