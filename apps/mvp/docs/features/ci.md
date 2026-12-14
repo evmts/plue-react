@@ -67,6 +67,41 @@ box request (props)      ─┘                         anything else  ─▶ Sa
 - **Pricing.** Each machine records the instance type it starts on in the sandbox ledger, so its awake time is priced at that type ([sandbox budgets](sandbox-budgets.md)).
 - **Off by default.** A deployment without `GATE_IMAGE` declares no `GateMachine`, `GateObject` or artifacts bucket, and production is unchanged until the gate is turned on.
 
+### Optional Boat compute
+
+Cloudflare remains the default for every job. An operator can opt one reviewed public job into Boat in
+the `ChatApi` Worker's `FlowExecution` host ([decision 0181](../decisions/0181-ci-compute-placement.md)).
+Repository configuration, commands and GitHub checks stay the same.
+
+1. Review the full commit, job, scripts and dependencies. Only `smithersai/smithers` or `smithersai/vibelang`
+   at `refs/heads/main` with the default machine qualify. Choose a standalone job compatible with Boat's Linux
+   tools. Exclude private code, secrets, artifact transfers, named images and any Eliza or elizaOS code or dependency.
+   Pull request heads, forks and every other repository keep their Cloudflare machines.
+2. Check [network controls](https://docs.boat.dev/network-policy) on the deployment's Boat account. A trial
+   without those controls cannot run this integration. Bind a scoped server secret `CI_COMPUTE_API_KEY` with
+   [actions](https://docs.boat.dev/api-keys/scopes) `sandbox.create`, `sandbox.read`, `sandbox.delete-own`,
+   `network.write` and `exec`. No key goes into the checkout.
+3. Set `CI_COMPUTE_PROVIDER=boat` and `CI_COMPUTE_PIN` to the lowercase SHA-256 hex digest produced by
+   `computePin(target, job)` in `worker/flows/CiJobIdentity.ts`. The input is UTF-8
+   `JSON.stringify([repo, sha, ref, job.name, null, job.steps.map(s => [s.name, s.run, s.timeoutSeconds ?? null])])`.
+   Compute it independently from the reviewed plan. A new commit, different inputs or a changed command requires
+   a new approval. Removing the pin stops new placements. Keep the key bound until active jobs finish.
+
+The [Boat v1 API](https://docs.boat.dev/api/v1) gets an idempotent request for one private, snapshot-free
+machine with `noEnv`, inbound access limited to Boat and the registry host allowlist. The host checks enforcement
+before checkout and each command. It fetches the exact commit anonymously, runs steps as an unprivileged
+`ci` user, and requests deletion at release or cancellation. Auto-stop covers the declared step timeouts plus
+three minutes for setup. Smithers reserves the budget slot before dispatch. If the create response is lost,
+settlement looks up the exact job label and retains the slot until deletion is accepted or the reservation expires.
+Capacity and readiness use the existing durable retries. A refused policy or ambiguous
+command response cannot move a running job to another machine.
+
+The existing deployment-funded budget ledger counts the slot as `boat`. Its operational spend estimate uses
+the ledger's conservative unknown-instance rate, independent of Boat's invoice. The Worker emits `ci.compute`
+and `smithers_ci_compute_calls` by operation and outcome without commands, output or credentials.
+`worker/flows/CiCompute.test.ts` drives the durable interpreter and Postgres against scripted HTTP responses
+to avoid allocating paid machines. Live verification requires an authorized account with network controls.
+
 ## Artifacts
 
 A job box reads and writes its run's artifacts at `http://artifacts.smithers.internal/<name>` ([decision 0145](../decisions/0145-gates-on-cloudflare-job-machines.md#artifacts)). The host is an intercept, like the forge proxy's; the box's own object answers it (`worker/branch/Artifacts.vibe`) from the `CiArtifacts` R2 bucket (`infra/GateMachine.ts`), declared with the gate machine. No credential enters the box.

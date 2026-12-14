@@ -318,6 +318,8 @@ A local `.env` that raises a limit for development, such as `MODEL_DAILY_TOKEN_B
 | `GITHUB_REPOSITORY`, `SESSION_MAX_AGE_DAYS`, `ROLE_RECHECK_MINUTES` | no | ChatApi | [sign-in.md](features/sign-in.md#configuration) |
 | `GITHUB_ALLOWED_REPOSITORIES` | no | ChatApi | [issues.md](features/issues.md#configuration) |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | for issues | ChatApi, FlowExecution | the Smithers GitHub App's ID and private key; without them nothing syncs or writes to GitHub ([issues.md](features/issues.md#configuration)) |
+| `CI_COMPUTE_PROVIDER`, `CI_COMPUTE_PIN` | no | FlowExecution | Optional [CI job placement](features/ci.md#optional-boat-compute). Cloudflare by default. |
+| `CI_COMPUTE_API_KEY` | no | FlowExecution | Server-only redacted compute credential. Bind only for approved CI jobs. |
 | `FLOW_EXECUTION_LOCATION` | no | ChatApi, FlowExecution | the Durable Object location hint new remote flow executions are created at, such as `enam` beside a database in us-east-1; unset, near their first caller ([Placement](#placement)) |
 | `CHATAPI_PLACEMENT_REGION` | no | ChatApi (the stack) | the cloud region ChatApi's requests run beside, such as `aws:us-east-1` with the database; unset, near whoever sent each request ([Placement](#placement)) |
 | `REPO_FLOWS` | no | ChatApi | `true` lets GitHub's pushes and pull requests start repositories' own flows, each job on its own machine ([ci.md](features/ci.md#triggers)); off unless set |

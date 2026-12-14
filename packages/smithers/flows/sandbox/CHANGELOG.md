@@ -4,6 +4,10 @@
 
 ### Added
 
+- The CI checkout action passes the validated plan as an optional third argument to
+  `CiJob.Machine.checkout`. A host can check commands against an operator approval before
+  allocating a machine. Existing two-argument implementations keep working.
+
 - `SandboxTools`' `read` takes `encoding: "base64"` and answers the file's
   exact bytes as base64. A text read decodes the bytes as UTF-8, so an image,
   a font, an archive or text in another encoding came back with its invalid

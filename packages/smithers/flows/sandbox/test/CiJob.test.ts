@@ -39,16 +39,18 @@ const machine = (
     readonly checkoutRefused?: CiJob.CheckoutRefused
   } = {}
 ) => {
+  const plans: Array<CiJob.Job | undefined> = []
   const asked: Asked = { checkouts: [], runs: [], released: [], events: [], machines: {} }
   const layer = Layer.succeed(
     CiJob.Machine,
     CiJob.Machine.of({
-      checkout: (at, job) =>
+      checkout: (at, job, plan) =>
         options.unavailable === true
           ? Effect.fail(new CiJob.MachineUnavailable())
           : options.checkoutRefused !== undefined
           ? Effect.fail(options.checkoutRefused)
           : Effect.sync(() => {
+            plans.push(plan)
             asked.events.push(`checkout:${job.name}`)
             asked.machines[job.name] = job.machine ?? "default"
             asked.checkouts.push(`${at.run}:${job.name}@${at.sha}`)
@@ -71,7 +73,7 @@ const machine = (
         })
     })
   )
-  return { asked, layer }
+  return { asked, layer, plans }
 }
 
 const host = <ROut>(machineLayer: Layer.Layer<CiJob.Machine>, ...flows: ReadonlyArray<Flow.Any>) =>
@@ -106,6 +108,7 @@ describe("ci/job", () => {
           { name: "step-1", outcome: "passed", exitCode: 0 }
         ]
       }))
+      expect(box.plans).toEqual([job("build", "node --version", "pnpm --version")])
       expect(box.asked).toEqual({
         checkouts: [`ci:delivery-1:build@${"a".repeat(40)}`],
         runs: ["ci:delivery-1:build#0:node --version", "ci:delivery-1:build#1:pnpm --version"],

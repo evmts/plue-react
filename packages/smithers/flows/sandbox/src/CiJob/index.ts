@@ -468,7 +468,12 @@ export class MachineUnavailable extends Schema.TaggedError<MachineUnavailable>()
 export class Machine extends Context.Service<
   Machine,
   {
-    readonly checkout: (target: Target, job: JobRef) => Effect.Effect<boolean, MachineUnavailable | CheckoutRefused>
+    /** The action supplies the validated plan so a host can authorize placement before allocating compute. */
+    readonly checkout: (
+      target: Target,
+      job: JobRef,
+      plan?: Job
+    ) => Effect.Effect<boolean, MachineUnavailable | CheckoutRefused>
     readonly run: (
       target: Target,
       job: JobRef,
@@ -623,7 +628,7 @@ const machine = Effect.gen(function*() {
  */
 export const layer = Layer.mergeAll(
   Checkout.toLayer(({ job, target }) =>
-    Effect.flatMap(machine, (m) => m.checkout(target, refOf(job))).pipe(
+    Effect.flatMap(machine, (m) => m.checkout(target, refOf(job), job)).pipe(
       Effect.map((exact): Result => {
         const outcome = exact ? "passed" : "failed"
         return { outcome, steps: [{ name: CHECKOUT, outcome, exitCode: null }] }

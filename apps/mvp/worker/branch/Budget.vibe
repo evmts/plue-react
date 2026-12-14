@@ -230,6 +230,28 @@ export const recorded = effect <R>(storage: Pick<Store<R>, "get" | "put">, machi
   try storage.put(LEDGER_KEY, machine.generation)
 }
 
+/**
+ * A disposable CI machine with a provider-enforced lifetime needs no keep-alive flow. Claim or extend only a
+ * live admission. Serialize with new admissions and record the generation and deadline in the same write, so a
+ * retry can neither resurrect an expired slot nor shorten a previous hold if interrupted. Release closes it early.
+ */
+export const reserveJob = effect (branchId: string, instance: string, lifetimeSeconds: number) => {
+  const sql = try SqlClient.SqlClient
+  return try sql.withTransaction(effect {
+    try sql`SELECT pg_advisory_xact_lock(hashtextextended('sandbox_budget', 0))`
+    const rows = try sql`
+      UPDATE sandbox_generations
+      SET generation = 1, instance = ${instance},
+          started_at = CASE WHEN generation IS NULL THEN now() ELSE started_at END,
+          seen_at = GREATEST(seen_at, clock_timestamp() + make_interval(secs => ${Math.max(0, lifetimeSeconds - LEASE_SECONDS)}))
+      WHERE branch_id = ${branchId} AND kind = 'job' AND person_id IS NULL AND ended_at IS NULL
+        AND (generation IS NULL OR (generation = 1 AND instance = ${instance}))
+        AND seen_at > clock_timestamp() - make_interval(secs => ${LEASE_SECONDS})
+      RETURNING id`
+    return rows.length === 1
+  })
+}
+
 /** Closes the branch's slot if no machine ever started on it: a wake that failed gives it back. */
 export const release = effect (branchId: string) => {
   const sql = try SqlClient.SqlClient

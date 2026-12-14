@@ -248,11 +248,12 @@ export const withSandboxTools = <ROut, E, R, DE, DR, ME, MR>(
 export const withCiJobs = <ROut, E, R, ME, MR>(
   flows: Flows<ROut, E, R>,
   machines: Layer.Layer<Machines, ME, MR>,
+  compute?: Layer.Layer<CiJob.Machine, never, CiJob.Machine | MR>,
 ) => ({
   flows: [...flows.flows, CiJob.CiJob, CiJob.Graph],
   registration: Layer.mergeAll(
     flows.registration,
-    CiJobMachine.registration(machines),
+    CiJobMachine.registration(machines, compute),
   ),
 })
 

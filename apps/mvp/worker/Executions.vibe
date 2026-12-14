@@ -27,6 +27,8 @@ import { recorded } from "./DurableObjectFailure.vibe"
 import { codeOf } from "./ErrorCode.ts"
 import * as ExecutionHost from "./ExecutionHost.vibe"
 import * as Flows from "./Flows.vibe"
+import * as CiCompute from "./flows/CiCompute.vibe"
+import type { Store } from "./branch/Machine.vibe"
 import * as DatabaseLoad from "./flows/DatabaseLoad.vibe"
 import * as FleetAlert from "./flows/FleetAlert.vibe"
 import { recheckExecutionId, RecheckRole } from "./flows/RecheckRole.vibe"
@@ -203,6 +205,14 @@ const object = <E, R>(
       const signIn = try SignIn.configured().pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
       const roleFreshMs = try SessionStore.roleFreshMs.pipe(Effect.orDie)
       const appDatabase = Database.layer(hyperdrive.connectionString)
+      const compute = try CiCompute.settings.pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+      const ledger = CiCompute.budget(appDatabase)
+      const handles: Store<RuntimeContext> = {
+        get: (key) => state.storage.get(key),
+        put: (key, value) => state.storage.put(key, value),
+        delete: (key) => state.storage.delete(key),
+        list: (prefix) => state.storage.list({ prefix })
+      }
       // The schedules' trigger store, in its own schema on the same Postgres (docs/features/ci.md#schedules).
       const triggerStore = Cron.storeOn(Layer.unwrap(Effect.map(
         hyperdrive.connectionString,
@@ -367,7 +377,7 @@ const object = <E, R>(
                     )
                   )
                 )
-              ]).pipe(Effect.flatMap(([repo]) => repo))
+              ]).pipe(Effect.flatMap(([repo]) => repo), Effect.andThen(CiCompute.settle(handles, ledger, compute)))
           })
         // Each wake of a branch's machine starts that generation's `sandbox/Keep` on its own object, once
         // (docs/features/sandbox-tools.md#sleep-and-wake); a job machine's keep names it, so it asks that machine.
@@ -419,7 +429,8 @@ const object = <E, R>(
                   appDatabase,
                   Layer.succeed(DomainProvider, domains)
                 ),
-                BranchSandboxes.machinesLayer(machineObjects, keep)
+                BranchSandboxes.machinesLayer(machineObjects, keep),
+                CiCompute.layer(handles, ledger, compute)
               ),
               appDatabase
             ),

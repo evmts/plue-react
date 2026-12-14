@@ -43648,9 +43648,13 @@ CiJob.Graph.child({ target, jobs: [build.job, lint.job, unit.job] })
 | `Target`                                  | `{ run, repo, sha, ref }`: the run it belongs to, `owner/name`, the 40-hex commit, the ref                                                                    |
 | `Job`, `Step`                             | a job's name, 1 to 32 steps, `machine?` (a `Name` the host declared) and `needs?` (job names); a step's name, `run` (a `sh -c` command) and `timeoutSeconds?` |
 | `Result`, `Outcome`                       | the job's outcome, then the `checkout` and each step's outcome and exit code                                                                                  |
-| `Machine`, `JobRef`                       | the host's service: `checkout(target, job)`, `run(target, job, index, step)`, `release(target, job)`; `job` is a `JobRef`, `{ name, machine? }`               |
+| `Machine`, `JobRef`                       | the host's service: `checkout(target, job, plan?)`, `run(target, job, index, step)`, `release(target, job)`; `job` is a `JobRef`, `{ name, machine? }`        |
 | `layer`                                   | the actions `ci/job/Checkout`, `ci/job/Step` and `ci/job/Release` over `Machine`                                                                              |
 | `MachineUnavailable`                      | the machine couldn't start or answer; retried 1 s doubling to a minute for 30 minutes, then the job fails                                                     |
+
+The checkout action supplies the validated `Job` as the optional third argument to `Machine.checkout`. A host
+can check the entire plan against an operator approval before allocating a machine. Keep commands out of logs
+and require a complete plan for any placement that depends on it.
 
 `CheckoutFailure` enumerates the bounded stage names, `CheckoutTransportCause` enumerates the bounded machine-side transport causes (`http_status`, `dns`, `missing_object`, `pack_storage`, `interrupted`, `unknown`), `CheckoutHttpStatus` bounds an HTTP status code (`100` to `599`), `CheckoutForgeReceipt` (built from `CheckoutForgeRouting`, `CheckoutForgeUpstream`, `CheckoutForgeStageReceipt`, and `CheckoutForgeStageOutcome`) captures bounded host-side git forge routing and per-stage (`info-refs`, `upload-pack`, `refused`) statuses, and a host can fail its boolean checkout with `CheckoutRefused`. A checkout receipt can include `checkoutFailure`, its numeric `exitCode`, `checkoutTransportCause` (with `checkoutHttpStatus` only for `http_status`), and `checkoutForge`. Recording `unknown` and `checkoutForge.routing` distinguishes unclassified or pre-machine live failures from omitted fields on historical receipts. Hosts returning a boolean and historical receipts keep their original shape. Raw checkout output, URLs, paths, and credentials are never recorded.
 

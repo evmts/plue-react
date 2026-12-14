@@ -1,0 +1,150 @@
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { HOSTS } from "../branch/RegistryEgress.vibe"
+
+// Boat v1 (https://docs.boat.dev/api/v1). Keep the billing credential on this fixed origin. Neither
+// HTTP failures nor provider error bodies may cross the durable action boundary.
+const base = "https://boat.dev/api/v1/sandboxes"
+const idPattern = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/
+const Created = Schema.Struct({
+  ok: Schema.Literal(true),
+  type: Schema.Literal("sandbox.created"),
+  sandbox: Schema.Struct({ id: Schema.String.check(Schema.isPattern(idPattern)) }),
+})
+const Listed = Schema.Struct({
+  ok: Schema.Literal(true),
+  type: Schema.Literal("sandbox.list"),
+  sandboxes: Schema.Array(Schema.Struct({
+    id: Schema.String.check(Schema.isPattern(idPattern)),
+    labels: Schema.Struct({ smithersJob: Schema.String }),
+  })),
+})
+const Info = Schema.Struct({
+  ok: Schema.Literal(true),
+  sandbox: Schema.Struct({
+    id: Schema.String,
+    state: Schema.String,
+    environment: Schema.Null,
+    visibility: Schema.NullOr(Schema.Literal("private")),
+    snapshots: Schema.Literal(false),
+    network: Schema.Struct({
+      mode: Schema.Literal("allow"),
+      status: Schema.String,
+      allow: Schema.Array(Schema.String),
+      inbound: Schema.Literal("boat-only"),
+      apiBound: Schema.NullOr(Schema.Boolean),
+    }),
+  }),
+})
+const Finished = Schema.Struct({
+  ok: Schema.Literal(true),
+  type: Schema.Literal("command.finished"),
+  success: Schema.Boolean,
+  exitCode: Schema.NullOr(Schema.Int),
+  stdout: Schema.String,
+  stderr: Schema.String,
+  stdoutTruncated: Schema.optional(Schema.Boolean),
+  stderrTruncated: Schema.optional(Schema.Boolean),
+  timedOut: Schema.Boolean,
+})
+
+export error Refused { reason: "unavailable" | "policy" | "invalid" | "denied" | "capacity" }
+
+const requests = Metric.counter("smithers_ci_compute_calls", { incremental: true })
+const counted = (operation: string, outcome: string) =>
+  Metric.update(Metric.withAttributes(requests, { provider: "boat", operation, outcome }), 1)
+    |> andThen(%, logWithLevel(outcome === "ok" ? "Info" : "Warn")("ci.compute")
+      |> annotateLogs(%, { provider: "boat", operation, outcome }))
+
+export const make = effect (key: Redacted.Redacted<string>) => {
+  const http = try HttpClient.HttpClient
+  const request = (
+    operation: "create" | "inspect" | "command" | "delete" | "lookup",
+    id: string | undefined,
+    body?: unknown,
+    headers?: Record<string, string>,
+    seconds = 30,
+    query = "",
+  ) => effect {
+    if (id !== undefined && !idPattern.test(id)) throw new Refused({ reason: "invalid" })
+    const req = try sync(() => {
+      const url = id === undefined ? base + query : base + "/" + id + (operation === "command" ? "/commands" : "")
+      const method = operation === "inspect" || operation === "lookup" ? "GET" : operation === "delete" ? "DELETE" : "POST"
+      const initial = HttpClientRequest.make(method)(url, { headers })
+        |> HttpClientRequest.bearerToken(%, Redacted.value(key))
+      return body === undefined ? initial : HttpClientRequest.bodyJsonUnsafe(initial, body)
+    })
+    const response = http.execute(req) catch effect () => { throw new Refused({ reason: "unavailable" }) }
+    const status = response.status
+    if (operation === "delete" && (status === 202 || status === 404)) return undefined
+    if (operation === "create" && status === 429) throw new Refused({ reason: "capacity" })
+    if (status === 429 || status === 408 || status >= 500 || (operation === "create" && status === 409)) {
+      throw new Refused({ reason: "unavailable" })
+    }
+    if (operation === "create" && status < 300 && status !== 202) throw new Refused({ reason: "invalid" })
+    if (status !== (operation === "create" ? 202 : 200)) throw new Refused({ reason: "denied" })
+    return response.json catch effect () => { throw new Refused({ reason: "invalid" }) }
+  }
+    |> provideService(%, FetchHttpClient.RequestInit, { redirect: "manual" })
+    |> timeoutOrElse(%, { duration: Duration.seconds(seconds), orElse: () => fail(new Refused({ reason: "unavailable" })) })
+    |> tap(%, () => counted(operation, "ok"))
+    |> tapError(%, (failure) => counted(operation, failure.reason))
+    |> withSpan(%, "ci.compute." + operation)
+
+  return {
+    effect create(identity: string, ttlSeconds: number) {
+      const body = try request("create", undefined, {
+        ttlSeconds, noEnv: true, snapshots: false, visibility: "private", labels: { smithersJob: identity },
+        network: { mode: "allow", allow: HOSTS, inbound: "boat-only", inboundAllow: [] },
+      }, { "Idempotency-Key": identity })
+      const result = Schema.decodeUnknownEffect(Created)(body) catch effect () => {
+        throw new Refused({ reason: "invalid" })
+      }
+      return result.sandbox.id
+    },
+    // A lost create response must never cause another create during cancellation.
+    effect lookup(identity: string) {
+      const body = try request("lookup", undefined, undefined, undefined, 30, "?label=smithersJob%3D" + identity)
+      const result = Schema.decodeUnknownEffect(Listed)(body) catch effect () => {
+        throw new Refused({ reason: "invalid" })
+      }
+      const [box] = result.sandboxes
+      if (result.sandboxes.length > 1 || (box !== undefined && box.labels.smithersJob !== identity)) {
+        throw new Refused({ reason: "invalid" })
+      }
+      return box?.id
+    },
+    effect verify(id: string) {
+      const body = try request("inspect", id)
+      const info = Schema.decodeUnknownEffect(Info)(body) catch effect () => {
+        throw new Refused({ reason: "policy" })
+      }
+      const { state, network } = info.sandbox
+      if (id !== info.sandbox.id || network.allow.length !== HOSTS.length ||
+          !HOSTS.every((host) => network.allow.includes(host))) throw new Refused({ reason: "policy" })
+      if (["init", "provisioning", "provisioned", "cloning"].includes(state) || network.status === "pending") {
+        throw new Refused({ reason: "unavailable" })
+      }
+      if (!["ready", "idle", "running"].includes(state) || network.status !== "enforced" || network.apiBound !== true) {
+        throw new Refused({ reason: "policy" })
+      }
+    },
+    effect command(id: string, command: string, timeoutSeconds: number, stdin = "") {
+      const body = try request("command", id, { command, user: "root", stdin, timeoutSeconds }, undefined, timeoutSeconds + 20)
+      const result = Schema.decodeUnknownEffect(Finished)(body) catch effect () => {
+        throw new Refused({ reason: "invalid" })
+      }
+      return {
+        exitCode: !result.success && result.exitCode === 0 ? -1 : result.exitCode ?? -1,
+        timedOut: result.timedOut,
+        output: {
+          stdout: result.stdout,
+          stderr: result.stderr,
+          truncated: result.stdoutTruncated === true || result.stderrTruncated === true,
+        },
+      }
+    },
+    remove: (id: string) => asVoid(request("delete", id, undefined, { "X-Ascii-Confirm-Delete": id })),
+  }
+}
+
+export type Client = Effect.Success<ReturnType<typeof make>>

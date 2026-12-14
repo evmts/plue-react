@@ -1,0 +1,193 @@
+import { CiJob } from "@smthrs/sandbox"
+import type { SqlClient } from "effect/sql"
+import * as Budget from "../branch/Budget.vibe"
+import type { Store } from "../branch/Machine.vibe"
+import * as Boat from "./BoatApi.vibe"
+import { approved, boatCheckout, boatStep, commandDigest, eligible, machineOf } from "./CiJobIdentity.ts"
+import { LOST_EXIT_CODE } from "./CiJobMachine.vibe"
+
+// Read all three bindings while Alchemy plans the Worker. Removing the pin stops new placements. Keep the
+// credential until active jobs drain so even a cancelled job can still release its machine.
+export const settings = effect {
+  const provider = try Config.withDefault(Config.String("CI_COMPUTE_PROVIDER"), "cloudflare")
+  const pin = try Config.withDefault(Config.String("CI_COMPUTE_PIN"), "")
+  const key = try Config.option(Config.Redacted("CI_COMPUTE_API_KEY"))
+  const client = Option.isSome(key) && Redacted.value(key.value).trim() !== "" ? try Boat.make(key.value) : undefined
+  return { client, pin: provider === "boat" && client !== undefined ? pin : "" }
+}
+
+type Settings = Effect.Success<typeof settings>
+type Handle = {
+  readonly branchId: string
+  readonly pin: string
+  readonly commands: ReadonlyArray<string>
+  readonly ttl: number
+} & (
+  | { readonly state: "admission" }
+  | { readonly state: "allocating"; readonly expires: number }
+  | { readonly state: "ready"; readonly id: string }
+)
+const prefix = "ci-compute:"
+const finished = "ci-released:"
+const unavailable = () => new CiJob.MachineUnavailable()
+const lost = { exitCode: LOST_EXIT_CODE, timedOut: false }
+const refused = (failure: Boat.Refused) => (failure.reason === "unavailable" || failure.reason === "capacity")
+  ? unavailable()
+  : new CiJob.CheckoutRefused({ checkoutFailure: "other", exitCode: null })
+
+/** The sandbox generation and admission remain in the same deployment-funded CI ledger as the default host. */
+export const budget = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => ({
+  admit: (branchId: string) =>
+    Budget.observedAdmit({ branchId, personId: null, kind: "job" }, database)
+      |> filterOrFail(%, (result) => result._tag === "Admitted", unavailable)
+      |> mapError(%, unavailable),
+  started: (branchId: string, ttl: number) =>
+    Budget.reserveJob(branchId, "boat", ttl)
+      |> filterOrFail(%, (held) => held, unavailable)
+      |> asVoid(%)
+      |> Effect.provide(%, database)
+      |> mapError(%, unavailable),
+  end: (branchId: string) =>
+    andThen(Budget.ended(branchId, 1), asVoid(Budget.release(branchId)))
+      |> Effect.provide(%, database)
+      |> mapError(%, unavailable),
+})
+
+type Ledger<R = never> = ReturnType<typeof budget<never, R>>
+
+/** A handle belongs to one durable job, never a process-local map. A release never creates or resumes a machine. */
+type Records<R> = Pick<Store<R>, "get" | "put" | "delete">
+const close = effect <R>(store: Records<R>, ledger: Ledger<R>, client: Boat.Client | undefined, handle: Handle) => {
+  if (handle.state !== "admission") {
+    if (client === undefined) throw unavailable()
+    if (handle.state === "ready") {
+      try mapError(client.remove(handle.id), unavailable)
+    } else if ((try Clock.currentTimeMillis) < handle.expires) {
+      // An accepted VM may take time to appear in the list. Keep the reservation and let settlement retry.
+      const id = try mapError(client.lookup(handle.branchId), unavailable)
+      if (id === undefined) throw unavailable()
+      try mapError(client.remove(id), unavailable)
+    }
+  }
+  try ledger.end(handle.branchId)
+  // A replay of Release after deleting the handle must never wake a Cloudflare machine.
+  try store.put(finished + handle.branchId, true)
+  try store.delete(prefix + handle.branchId)
+}
+
+// A cancelled flow can bypass ci/job/Release. Settlement is already durable and retries a failed cleanup.
+export const settle = effect <R>(store: Store<R>, ledger: Ledger<R>, config: Settings) => {
+  if (config.client === undefined) return
+  for (const handle of (try store.list<Handle>(prefix)).values()) {
+    try close(store, ledger, config.client, handle)
+  }
+}
+
+export const routed = (
+  fallback: CiJob.Machine["Service"], store: Records<never>, ledger: Ledger, config: Settings,
+): CiJob.Machine["Service"] => {
+  const { client, pin } = config
+  const read = effect (target: CiJob.Target, job: CiJob.JobRef) => {
+    if (!(try sync(() => eligible(target, job)))) return undefined
+    const branchId = try sync(() => machineOf(target, job).branchId)
+    const handle = try store.get<Handle>(prefix + branchId)
+    if (handle !== undefined) return handle
+    return (try store.get<boolean>(finished + branchId)) ? null : undefined
+  }
+  return CiJob.Machine.of({
+    effect checkout(target, job, plan) {
+      const existing = try read(target, job)
+      const allowed = try sync(() => approved(target, job, plan, pin))
+      if (existing === undefined && !allowed) return try fallback.checkout(target, job, plan)
+      if (!allowed || existing === null || client === undefined || plan === undefined ||
+          (existing !== undefined && existing.pin !== pin)) {
+        throw new CiJob.CheckoutRefused({ checkoutFailure: "other", exitCode: null })
+      }
+      const branchId = try sync(() => machineOf(target, job).branchId)
+      // Reserve setup time plus each declared deadline. No snapshot survives a failed or interrupted cleanup.
+      const ttl = existing?.ttl ?? 180 + plan.steps.reduce((sum, step) =>
+        sum + (step.timeoutSeconds ?? CiJob.limits.defaultTimeoutSeconds), 0)
+      const commands = existing?.commands ?? (try sync(() => plan.steps.map(commandDigest)))
+      const reserved = { branchId, ttl, pin, commands }
+      const key = prefix + branchId
+      let id: string
+      if (existing?.state === "ready") {
+        id = existing.id
+      } else {
+        if (existing?.state === "allocating") {
+          if ((try Clock.currentTimeMillis) >= existing.expires) {
+            throw new CiJob.CheckoutRefused({ checkoutFailure: "other", exitCode: null })
+          }
+        } else {
+          try store.put(key, { ...reserved, state: "admission" })
+          try ledger.admit(branchId)
+        }
+        // Hold the slot before dispatch, including one HTTP deadline and time for provider provisioning.
+        // Persist the uncertainty before the first byte goes out, even if the action is then cancelled.
+        const reservation = ttl + 90
+        try ledger.started(branchId, reservation)
+        const expires = (try Clock.currentTimeMillis) + reservation * 1000
+        try store.put(key, { ...reserved, state: "allocating", expires })
+        id = client.create(branchId, ttl) catch effect (failure) => {
+          // Only a definitive rejection of the first attempt proves there is no earlier machine.
+          if (existing?.state !== "allocating" && (failure.reason === "denied" || failure.reason === "capacity")) {
+            try store.put(key, { ...reserved, state: "admission" })
+            try ledger.end(branchId)
+          }
+          throw refused(failure)
+        }
+        try store.put(key, { ...reserved, state: "ready", id })
+      }
+      try mapError(client.verify(id), refused)
+      const checkout = try sync(() => boatCheckout(target))
+      const result = try mapError(client.command(id, checkout, 90), refused)
+      if (result.timedOut || result.exitCode !== 0) {
+        throw new CiJob.CheckoutRefused({
+          checkoutFailure: result.timedOut ? "timed_out" : "verify", exitCode: result.exitCode,
+        })
+      }
+      return true
+    },
+    effect run(target, job, index, step) {
+      const handle = try read(target, job)
+      if (handle === undefined) return try fallback.run(target, job, index, step)
+      if (handle === null || client === undefined || handle.state !== "ready" ||
+          handle.commands[index] !== (try sync(() => commandDigest(step)))) return lost
+      const verified = as(client.verify(handle.id), true) catch effect (failure) => {
+        if (failure.reason === "unavailable") throw unavailable()
+        return false
+      }
+      if (!verified) return lost
+      // A failed POST can already have launched the process. Never retry it, or switch providers mid-job.
+      const command = try sync(() => boatStep(index))
+      const result = client.command(handle.id, command, step.timeoutSeconds ?? CiJob.limits.defaultTimeoutSeconds, step.run)
+        catch () => undefined
+      if (result === undefined) return lost
+      const { exitCode, timedOut, output } = result
+      return output.stdout === "" && output.stderr === "" && !output.truncated ? { exitCode, timedOut } : result
+    },
+    effect release(target, job) {
+      const handle = try read(target, job)
+      if (handle === undefined) return try fallback.release(target, job)
+      if (handle !== null) try ignore(close(store, ledger, client, handle))
+    },
+  })
+}
+
+/** Capture the execution's storage context at layer construction, as the branch machine layer does. */
+export const layer = <R>(store: Store<R>, ledger: Ledger<R>, config: Settings) => Layer.effect(
+  CiJob.Machine,
+  effect {
+    const fallback = try CiJob.Machine
+    const services = try context<R>()
+    return routed(fallback, {
+      get: <A>(key: string) => Effect.provide(store.get<A>(key), services),
+      put: (key, value) => Effect.provide(store.put(key, value), services),
+      delete: (key) => Effect.provide(store.delete(key), services),
+    }, {
+      admit: (branchId) => Effect.provide(ledger.admit(branchId), services),
+      started: (branchId, ttl) => Effect.provide(ledger.started(branchId, ttl), services),
+      end: (branchId) => Effect.provide(ledger.end(branchId), services),
+    }, config)
+  },
+)

@@ -166,9 +166,12 @@ export const layer = Layer.effect(
 )
 
 /** Registers `ci/job`, and `ci/graph` which runs many as children, over the host's `machines`. */
-export const registration = <E, R>(machines: Layer.Layer<Machines, E, R>) =>
+export const registration = <E, R>(
+  machines: Layer.Layer<Machines, E, R>,
+  compute?: Layer.Layer<CiJob.Machine, never, CiJob.Machine | R>,
+) =>
   Layer.merge(Interpreter.layerWithImplementations(CiJob.CiJob, CiJob.layer), Interpreter.layer(CiJob.Graph)).pipe(
     Layer.provideMerge(Action.layerImplementations),
-    Layer.provide(layer),
+    Layer.provide(compute === undefined ? layer : compute.pipe(Layer.provide(layer))),
     Layer.provide(machines),
   )
