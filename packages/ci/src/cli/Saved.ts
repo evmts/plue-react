@@ -199,7 +199,9 @@ const inspect = (base: string, id: string) => {
     elapsedMs: Math.max(0, Math.round((end?.at ?? (running ? now : last)) - started)),
     code: end?.code ?? null,
     progress: progress ?? null,
-    reason: lines.some((line) => line.includes("SMITHERS_CI_ALLOW_UNCONFINED"))
+    reason: lines.includes("Strict replay requires Linux namespaces. Run on a supported Linux host.")
+      ? "Strict replay requires Linux namespaces. Run on a supported Linux host."
+      : lines.some((line) => line.includes("SMITHERS_CI_ALLOW_UNCONFINED"))
       ? "Local confinement unavailable. Use a supported Linux host, or explicitly opt in only for a trusted repository."
       : state === "stale"
       ? conflict
@@ -271,7 +273,11 @@ const worker = async (id: string, attempt: string, plan: string) => {
   try {
     process.umask(0o077)
     pulse()
-    if (!existsSync(stop) && valid()) {
+    // Linux namespace isolation is mandatory in strict mode. On macOS
+    // reject before importing the flow or evaluating any repository inputs.
+    if (process.platform === "darwin" && process.env["SMITHERS_CI_REQUIRE_JAIL"] === "1") {
+      errorLine("Strict replay requires Linux namespaces. Run on a supported Linux host.")
+    } else if (!existsSync(stop) && valid()) {
       const flow = await api()
       let pairs = 0
       code = await flow.execute(

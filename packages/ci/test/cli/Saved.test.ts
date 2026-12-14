@@ -89,7 +89,8 @@ describe("private saved benchmarks", () => {
         await wait(250)
         status = await run("status", id)
       }
-      expect(status).toMatchObject({ code: 4, completedPairs: 0 })
+      expect(status).toMatchObject({ code: 4, completedPairs: 0, state: "failed" })
+      expect(status.reason).toContain("Strict replay requires Linux")
       expect((await spawn(bin, ["resume", id], root, env)).code).toBe(2)
     },
     90000
