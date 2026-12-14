@@ -46,6 +46,7 @@ import * as DeferredPersistence from "./internal/DeferredPersistence.ts"
 import * as DriveBudget from "./internal/DriveBudget.ts"
 import * as EngineJj from "./internal/EngineJj.ts"
 import * as NodeJournal from "./internal/NodeJournal.ts"
+import * as ReplayOutputs from "./internal/ReplayOutputs.ts"
 import * as ReplaySeed from "./internal/ReplaySeed.ts"
 import * as RunDriver from "./internal/RunDriver.ts"
 import * as OwnerIdentity from "./OwnerIdentity.ts"
@@ -1032,6 +1033,7 @@ const persistAction = (
       : input.key,
     admission: store.admission,
     cacheAgeVerdict,
+    outputOwners: seed.outputOwners,
     recorded: (id) => seed.take(id.stepKeyDigest, id.attempt),
     replayOnly: store.replayOnly,
     // A step a budgeted drive starts; an action a running step calls is part
@@ -1270,7 +1272,14 @@ const readSeed = (store: Store, runId: string): Effect.Effect<ReplaySeed.Seed> =
       store.journal.recall?.(runId as JournalEvent.RunId) ?? Effect.void
     ])
   ).pipe(
-    Effect.map(([rows]) => ReplaySeed.make(rows)),
+    Effect.flatMap(([rows]) =>
+      rows === undefined
+        ? Effect.succeed(ReplaySeed.make(undefined))
+        : Effect.map(
+          Effect.cached(ReplayOutputs.index(rows, store.journal, store.runStore, runId)),
+          (owners) => ReplaySeed.make(rows, owners)
+        )
+    ),
     Effect.tap((seed) =>
       Effect.andThen(
         Effect.annotateCurrentSpan({ runId, attempts: seed.size }),

@@ -224,14 +224,18 @@ export const foldWhole = (records: Iterable<Observed>): Seed => seedBefore(facts
 const pageSize = 1_000
 
 /** Reads every record the fold needs from `runId`'s journal, a page at a time. */
-const read = (journal: Journal.Service, runId: string): Effect.Effect<Array<Observed>, Journal.JournalError> =>
+const read = (
+  journal: Journal.Service,
+  runId: string,
+  types: ReadonlyArray<string> = eventTypes
+): Effect.Effect<Array<Observed>, Journal.JournalError> =>
   Effect.gen(function*() {
     const records: Array<Observed> = []
     let after: JournalEvent.Seq | undefined
     while (true) {
       const page = yield* journal.entries({
         runId: JournalEvent.RunId.make(runId),
-        eventTypes: [...eventTypes],
+        eventTypes: [...types],
         limit: pageSize,
         ...(after === undefined ? {} : { after })
       })
@@ -243,6 +247,14 @@ const read = (journal: Journal.Service, runId: string): Effect.Effect<Array<Obse
       after = last.seq
     }
   })
+
+/**
+ * The attempts in first-finish order, without reading node and effect payloads.
+ * @since 1.0.0
+ * @category accessors
+ */
+export const finishedAttempts = (journal: Journal.Service, runId: string) =>
+  Effect.map(read(journal, runId, [EventTypes.attemptFinished]), (records) => foldWhole(records).attempts)
 
 /**
  * Reads the source execution's journal and folds what a retry from `step`

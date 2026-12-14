@@ -595,8 +595,12 @@ reproduces the recorded post-state: it overwrites a recorded output whose
 content differs, removes each recorded removal, and prunes unrecorded files
 under a recorded tree. A cache hit uses it. `"missing"` writes a recorded
 output only where its path is absent and removes nothing. A replay of an
-attempt the run already settled uses it, so a wake never undoes what a later
-step or a person did to those paths.
+attempt the run already settled uses it. When multiple successful attempts
+record the same path, only the last writer in journal completion order may
+restore it. A later removal or a later tree snapshot that omits a file keeps
+it absent. This also applies to attempts served from cache. If the order of
+competing writes cannot be recovered, replay leaves that path alone. Existing
+files, including edits made while the run was parked, are preserved.
 
 ### FileSystemOptions
 

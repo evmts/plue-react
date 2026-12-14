@@ -10,7 +10,12 @@ import * as FileSet from "@smthrs/plan/FileSet"
 import * as Schema from "effect/Schema"
 import type * as StepBoundary from "../StepBoundary.ts"
 
-const Outputs = Schema.Struct({
+/**
+ * Materialized output paths, including tombstones and complete trees.
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Outputs = Schema.Struct({
   outputs: Schema.Array(Schema.Struct({ path: Schema.String, digest: Schema.NullOr(ArtifactStore.Digest) })),
   trees: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String, identity: Schema.String })))
 })

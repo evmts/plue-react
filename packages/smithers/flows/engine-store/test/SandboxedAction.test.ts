@@ -15,7 +15,7 @@ import { opaqueHandlerBody } from "./fixtures/OpaqueHandlerBody.ts"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { describe, expect, it } from "@effect/vitest"
 import * as ArtifactStore from "@smthrs/artifacts/ArtifactStore"
-import { Action, Flow } from "@smthrs/flow"
+import { Action, DurableDeferred, Flow } from "@smthrs/flow"
 import { Jj } from "@smthrs/kernel"
 import * as KernelFileSystem from "@smthrs/kernel/FileSystem"
 import * as GrantStore from "@smthrs/kernel/GrantStore"
@@ -25,6 +25,7 @@ import * as AtomicFileSystem from "@smthrs/platform-node/AtomicFileSystem"
 import { AttemptStore, type Ownership, RunStore } from "@smthrs/run-store"
 import { CacheStore } from "@smthrs/step-cache"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -41,6 +42,7 @@ import * as SandboxedExecution from "../src/internal/SandboxedExecution.ts"
 import * as StepBoundary from "../src/StepBoundary.ts"
 import * as TestStores from "../src/test/TestStores.ts"
 import * as WorkspaceSandbox from "../src/WorkspaceSandbox.ts"
+import { executeUntilParked } from "./ExecuteUntilParked.ts"
 import { sha256, withCrypto } from "./Sha256.ts"
 
 const owner: Ownership.OwnerId = { hostId: "sandbox-host", pid: 77, nonce: "sandbox-process" }
@@ -580,6 +582,77 @@ describe("EngineStore composition", () => {
     body: opaqueHandlerBody
   })
 
+  it.effect("reopens the database and respects a later tree that omitted an earlier output", () =>
+    Effect.gen(function*() {
+      const root = workspace()
+      const database = join(workspace(), "store.sqlite")
+      const executionId = "sandbox-restart"
+      const gate = DurableDeferred.make("after-output", { success: Schema.String })
+      let executions = 0
+      const step = (name: string, writeSet: ActionPersistence.BoundaryMetadata["writeSet"], run: Effect.Effect<void>) =>
+        Action.make({
+          name,
+          success: Schema.String,
+          tier: "sealed",
+          idempotencyKey: name,
+          metadata: { readSet: [], writeSet, boundaryMode: "hard" },
+          execute: Effect.gen(function*() {
+            executions++
+            yield* run
+            return name
+          })
+        })
+      const first = step("create", ["gen/old", "out"], seed(root, { "gen/old": "old", out: "one" }))
+      const last = step(
+        "replace",
+        [{ _tag: "TreeArtifact", path: "gen" }, "out"],
+        Effect.gen(function*() {
+          rmSync(join(root, "gen/old"))
+          yield* seed(root, { "gen/new": "new", out: "two" })
+        })
+      )
+      const drive = (restart: boolean) =>
+        withCrypto(
+          Effect.scoped(Effect.gen(function*() {
+            const engine = yield* EngineStore.make({
+              owner: { hostId: "sandbox-restart" },
+              journalSource: "sandbox-restart",
+              isAlive: () => Effect.succeed(false)
+            })
+            yield* engine.register(SandboxFlow, () =>
+              Effect.gen(function*() {
+                yield* first
+                yield* last
+                return yield* DurableDeferred.await(gate)
+              }))
+            if (restart) {
+              yield* engine.deferredDone(gate, {
+                flowName: SandboxFlow._tag,
+                executionId,
+                deferredName: gate.name,
+                exit: Exit.succeed("done")
+              })
+            }
+            yield* executeUntilParked(
+              engine,
+              SandboxFlow,
+              { executionId, payload: {}, discard: true },
+              restart ? ["completed", "failed"] : undefined
+            )
+            const runs = yield* RunStore.RunStore
+            expect((yield* runs.get(executionId)).status).toBe(restart ? "completed" : "suspended")
+          })).pipe(Effect.provide(Layer.merge(TestStores.layerAt(database), production(root, false))))
+        )
+      yield* drive(false)
+      rmSync(join(root, "gen"), { recursive: true })
+      rmSync(join(root, "out"))
+      yield* drive(true)
+      expect(executions).toBe(2)
+      expect(yield* hostText(root, "out")).toBe("two")
+      expect(yield* hostText(root, "gen/new")).toBe("new")
+      expect(yield* hostText(root, "gen/old")).toBeUndefined()
+    }))
+
   it.effect("carries the sandbox and the dispatch stage onto the engine's own fiber", () =>
     Effect.gen(function*() {
       const delivered: Array<string> = []
@@ -881,6 +954,72 @@ describe("succeeded-attempt replay under the production composition", () => {
       const replayed = yield* drive
       return { executions, first, replayed }
     }).pipe(Effect.provide(TestStores.layer()))
+
+  it.effect("restores only the last settled writer across tied timestamps, removals and cache hits", () =>
+    Effect.gen(function*() {
+      const root = workspace()
+      const write: ActionPersistence.BoundaryMetadata = {
+        readSet: [],
+        writeSet: ["changed", "removed", "edited", "untouched"],
+        boundaryMode: "hard"
+      }
+      const replace: ActionPersistence.BoundaryMetadata = {
+        readSet: [],
+        writeSet: ["changed", "edited"],
+        removes: ["removed"],
+        boundaryMode: "hard"
+      }
+      let executions = 0
+      const drive = (runId: string) =>
+        Effect.gen(function*() {
+          const first = yield* dispatch(runId, "output/first", write, () =>
+            body(
+              Effect.gen(function*() {
+                executions++
+                const fs = yield* FileSystem.FileSystem
+                for (const path of ["changed", "removed", "edited", "untouched"]) {
+                  yield* fs.writeFileString(path, "first")
+                }
+                return 1
+              }).pipe(Effect.orDie)
+            ))
+          const last = yield* dispatch(runId, "output/last", replace, () =>
+            body(
+              Effect.gen(function*() {
+                executions++
+                const fs = yield* FileSystem.FileSystem
+                yield* fs.writeFileString("changed", "last")
+                yield* fs.writeFileString("edited", "last")
+                yield* fs.remove("removed")
+                return 2
+              }).pipe(Effect.orDie)
+            ))
+          expect([first, last]).toEqual([1, 2])
+        }).pipe(Effect.provide(production(root, true)))
+      yield* withCrypto(
+        Effect.gen(function*() {
+          const attempts = yield* AttemptStore.AttemptStore
+          for (const runId of ["producer", "cache-reader"]) {
+            yield* activate(runId)
+            yield* drive(runId)
+            const rows = yield* attempts.listRun!(runId)
+            expect(rows).toHaveLength(2)
+            expect(rows[0]!.finishedAtMs).toBe(rows[1]!.finishedAtMs)
+            expect(yield* hostText(root, "changed")).toBe("last")
+            expect(yield* hostText(root, "removed")).toBeUndefined()
+            rmSync(join(root, "changed"))
+            rmSync(join(root, "untouched"))
+            yield* seed(root, { edited: "manual" })
+            yield* drive(runId)
+            expect(yield* hostText(root, "changed")).toBe("last")
+            expect(yield* hostText(root, "removed")).toBeUndefined()
+            expect(yield* hostText(root, "edited")).toBe("manual")
+            expect(yield* hostText(root, "untouched")).toBe("first")
+            expect(executions).toBe(2)
+          }
+        }).pipe(Effect.provide(TestStores.layer()))
+      )
+    }))
 
   it.effect("keeps what a later step or a person changed in its outputs (issue #4762)", () =>
     Effect.gen(function*() {

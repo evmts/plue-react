@@ -28,6 +28,7 @@ import * as Option from "effect/Option"
 import * as Semaphore from "effect/Semaphore"
 import type * as DurableEngineState from "../DurableEngineState.ts"
 import * as AttemptProbe from "./AttemptProbe.ts"
+import type * as ReplayOutputs from "./ReplayOutputs.ts"
 
 /**
  * One round's seed.
@@ -48,6 +49,8 @@ export interface Seed {
    * `undefined` when the store must answer.
    */
   readonly take: (stepKeyDigest: string, attempt: number) => Option.Option<AttemptStore.Attempt> | undefined
+  /** The last writer of each shared path, resolved lazily once per round. */
+  readonly outputOwners?: Effect.Effect<ReplayOutputs.Owners> | undefined
   /** How many attempt rows the seed was read with. */
   readonly size: number
 }
@@ -59,7 +62,10 @@ export interface Seed {
  * @since 1.0.0
  * @category constructors
  */
-export const make = (rows: ReadonlyArray<AttemptStore.Attempt> | undefined): Seed => {
+export const make = (
+  rows: ReadonlyArray<AttemptStore.Attempt> | undefined,
+  outputOwners?: Effect.Effect<ReplayOutputs.Owners>
+): Seed => {
   if (rows === undefined) return { survivors: () => undefined, take: () => undefined, size: 0 }
   const byKey = new Map<string, Array<AttemptStore.Attempt>>()
   for (const row of rows) {
@@ -81,6 +87,7 @@ export const make = (rows: ReadonlyArray<AttemptStore.Attempt> | undefined): See
       byKey.delete(stepKeyDigest)
       return Option.fromUndefinedOr(row)
     },
+    outputOwners,
     size: rows.length
   }
 }

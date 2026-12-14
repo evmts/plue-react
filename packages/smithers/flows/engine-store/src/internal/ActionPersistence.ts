@@ -45,6 +45,7 @@ import * as FailureDiagnostic from "./FailureDiagnostic.ts"
 import * as HostReflection from "./HostReflection.ts"
 import * as JournalRecords from "./JournalRecords.ts"
 import * as ProvenanceSlot from "./ProvenanceSlot.ts"
+import * as ReplayOutputs from "./ReplayOutputs.ts"
 import * as SandboxedExecution from "./SandboxedExecution.ts"
 import * as StepFacts from "./StepFacts.ts"
 import * as StepLogCapture from "./StepLogCapture.ts"
@@ -341,6 +342,8 @@ export interface Dependencies {
    * dispatch reads the store.
    */
   readonly recorded?: ((id: AttemptStore.AttemptId) => Option.Option<AttemptStore.Attempt> | undefined) | undefined
+  /** Shared by the dispatches of a seeded round. */
+  readonly outputOwners?: Effect.Effect<ReplayOutputs.Owners> | undefined
   /**
    * Wraps admitting and running an attempt no record answered: a fresh one,
    * or an orphaned one this dispatch adopts. A hosted drive's budget holds
@@ -2517,7 +2520,10 @@ const replaySucceeded = (dispatch: Dispatch, row: AttemptStore.Attempt) =>
 const replayAttemptOutputs = (dispatch: Dispatch, meta: AttemptMeta, evidence: StepBoundary.BoundaryEvidence) =>
   Effect.gen(function*() {
     const boundary = yield* StepBoundary.StepBoundary
-    const materialized = yield* materialize(boundary, evidence, { restore: "missing" })
+    const owners = yield* (dispatch.deps.outputOwners ??
+      ReplayOutputs.read(dispatch.attempts, dispatch.journal, dispatch.runs, dispatch.deps.runId))
+    const selected = ReplayOutputs.select(owners, dispatch.attemptId, evidence)
+    const materialized = yield* materialize(boundary, selected, { restore: "missing" })
     if (Exit.isSuccess(materialized)) {
       return false
     }
