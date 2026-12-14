@@ -4,12 +4,13 @@
  * @since 1.0.0-rc.24
  */
 
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer } from "effect"
 import { Runtime } from "zembed"
 import * as Cell from "./Cell.ts"
 import * as bytes from "./internal/bytes.ts"
 import * as printChannel from "./internal/printChannel.ts"
 import * as protocol from "./internal/realmProtocol.ts"
+import * as bridge from "./internal/zembedBridge.ts"
 import * as Sandbox from "./Sandbox.ts"
 import * as VariablesPanel from "./VariablesPanel.ts"
 
@@ -53,26 +54,6 @@ const bootstrap = (options: Sandbox.RealmOptions, key: string) => `
   const probe = ${protocol.panelProbe("JSON.stringify(Object.getOwnPropertyNames(globalThis))")}
 })(${key}, tools.flow, tools.checkpoint, text, JSON.stringify)`
 
-const request = Schema.decodeUnknownSync(Schema.Tuple([Schema.String, Schema.String, Schema.String, Schema.String]))
-const json = Schema.decodeUnknownSync(Schema.Json)
-const invocation = (event: Extract<Runtime.Call, { type: "tool" }>) => {
-  if (event.name === "checkpoint") return { kind: "checkpoint" as const, flow: protocol.checkpointFlow, input: null }
-  if (event.name !== "flow" || typeof event.input !== "string") throw new Error("Unexpected zembed request")
-  const [flow, input, at, declared] = request(JSON.parse(event.input))
-  if (
-    flow.length > protocol.callFlowUnits || input.length > protocol.callInputUnits || at.length > protocol.callAtUnits
-  ) {
-    throw new Error("Oversized zembed request")
-  }
-  return {
-    kind: "call" as const,
-    flow,
-    input: json(JSON.parse(input)),
-    at: protocol.decodedAt(at),
-    declared: declared === "declared"
-  }
-}
-
 const envelope = (result: Cell.CallResult) =>
   JSON.stringify(
     result.outcome === "success"
@@ -97,15 +78,16 @@ const guestFailure = (message: string): Cell.Outcome => {
 
 const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
   Effect.gen(function*() {
-    const defaults = options.limits ?? Sandbox.defaultLimits
-    const memoryBytes = defaults.memoryBytes ?? Sandbox.defaultLimits.memoryBytes
+    // Sandbox.make validates and fills every supported limit before opening.
+    const defaults = options.limits!
+    const memoryBytes = defaults.memoryBytes!
     const config = { limits: { memoryBytes } }
     let session = yield* Effect.try({ try: () => runtime.sessions.open(config), catch: failure })
     yield* Effect.addFinalizer(() => Effect.sync(() => session.close()))
     const key = JSON.stringify(crypto.randomUUID())
     const control = (source: string) => {
       const state = session.spawn({ source }).state
-      if (state.status !== "done") throw new Error(state.error?.message ?? "Session control did not finish")
+      if (state.status !== "done") throw new Error("Session control did not finish", { cause: state.error })
       return state.events[0]
     }
     yield* Effect.try({
@@ -122,8 +104,8 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
         const source = evaluation.program ?? Sandbox.compile(evaluation.cell)
         if (refused) return { bindings, prints: "", outcome: refused }
         if (source instanceof Cell.Rejected) return { bindings, prints: "", outcome: source }
-        const total = limits.totalMs ?? Sandbox.defaultLimits.totalMs
-        const compute = limits.timeMs ?? Sandbox.defaultLimits.timeMs
+        const total = limits.totalMs!
+        const compute = limits.timeMs!
         const start = performance.now()
         let boundary: typeof Sandbox.FrameBoundary.Type = { terminal: "timeout", dispatched: -1, settled: -1 }
         let excluded = 0
@@ -158,29 +140,6 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
           let deferred: Array<Sandbox.PendingCall> = []
           let stopped: Cell.Outcome | undefined
           let turn: Runtime.Cell
-          const output = (text: string) => {
-            const at = text.indexOf(":")
-            const kind = text.slice(0, at)
-            const encoded = text.slice(at + 1)
-            if (kind === "print") {
-              if (!encoded || retained >= Sandbox.printRetainedBytes || encoded.length > Sandbox.printRetainedBytes) {
-                unread++
-                return
-              }
-              const line = protocol.printed(encoded)
-              retained += bytes.size(line.text) + 1
-              lines.push(line)
-              return
-            }
-            if (encoded.length > protocol.intentPayloadUnits) throw new Error("Oversized intent")
-            const value = json(JSON.parse(encoded))
-            if (kind === "done") recorded = { kind, output: Cell.renderText(value), value }
-            else if (kind === "park") {
-              const park = protocol.parkPayload(value)
-              recorded = { kind, reason: park.reason, message: Cell.renderText(park.message) }
-            } else if (kind === "justify") justification = Cell.renderText(value)
-            else throw new Error("Unexpected zembed output")
-          }
           const advance = (step: () => Runtime.State) => {
             const before = performance.now()
             const state = step()
@@ -197,17 +156,32 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
             pending.push(...deferred)
             deferred = []
             for (const event of state.events) {
-              if (event.type === "text") output(event.text)
-              else if (event.type === "tool" && !recorded) {
+              const report = bridge.decode(event, recorded !== undefined)
+              const { kind } = report
+              if (kind === "request") {
                 pending.push({
-                  ...invocation(event),
+                  ...report.call,
                   ordinal: ordinal++,
                   abort: (message) => {
                     stopped = limit(message)
                   },
-                  settle: (result) => advance(() => turn.resolve({ id: event.id, value: envelope(result) }))
+                  settle: (result) => advance(() => turn.resolve({ id: report.id, value: envelope(result) }))
                 })
-              } else throw new Error("Unexpected zembed event")
+              } else if (kind === "print") {
+                const { encoded } = report
+                if (!encoded || retained >= Sandbox.printRetainedBytes || encoded.length > Sandbox.printRetainedBytes) {
+                  unread++
+                  continue
+                }
+                const line = protocol.printed(encoded)
+                retained += bytes.size(line.text) + 1
+                lines.push(line)
+              } else if (kind === "done") {
+                recorded = { kind, output: Cell.renderText(report.value), value: report.value }
+              } else if (kind === "park") {
+                const park = protocol.parkPayload(report.value)
+                recorded = { kind, reason: park.reason, message: Cell.renderText(park.message) }
+              } else justification = Cell.renderText(report.value)
             }
             if (state.status === "failed") {
               stopped = guestFailure(state.error.message)
@@ -217,7 +191,7 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
           }
           advance(() => {
             // One Smithers step is an interpreter poll, not one instruction.
-            const maxChecks = limits.steps ?? Sandbox.defaultLimits.steps
+            const maxChecks = limits.steps!
             turn = session.spawn({ source, limits: { maxChecks, slice: 50000 } })
             return turn.state
           })
@@ -260,22 +234,18 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
           }
           if (outcome._tag === "rejected") return { bindings, prints: printChannel.buffer(lines, unread), outcome }
           const reading = control(`__smithersFrame(${key},"probe")`)
-          if (reading?.type !== "text" || reading.text.length > protocol.probeUnits) {
-            refused = protocol.tooLargeToWeigh(0, memoryBytes, "unknown", 0)
-          } else {
-            const measured = protocol.decodeProbe(JSON.parse(reading.text))
-            bindings = measured.names.map(({ name, type, size }) => new VariablesPanel.Binding({ name, type, size }))
-            if (measured.partial) {
-              refused = protocol.tooLargeToWeigh(
-                measured.bytes,
-                memoryBytes,
-                measured.partialRoot,
-                measured.partialBytes,
-                "memory"
-              )
-            } else if (measured.bytes > memoryBytes) {
-              refused = protocol.overBudget(measured.bytes, memoryBytes, measured.names)
-            }
+          const measured = bridge.measure(reading)
+          bindings = measured.names.map(({ name, type, size }) => new VariablesPanel.Binding({ name, type, size }))
+          if (measured.partial) {
+            refused = protocol.tooLargeToWeigh(
+              measured.bytes,
+              memoryBytes,
+              measured.partialRoot,
+              measured.partialBytes,
+              "memory"
+            )
+          } else if (measured.bytes > memoryBytes) {
+            refused = protocol.overBudget(measured.bytes, memoryBytes, measured.names)
           }
           commit = true
           return { bindings, outcome, prints: printChannel.buffer(lines, unread) }
@@ -306,19 +276,25 @@ export const makeWithModule = (module?: WebAssembly.Module): Effect.Effect<Sandb
  * @category constructors
  * @since 1.0.0-rc.24
  */
-export const make = Effect.suspend(() => {
+export const makeFromAsset = (url = new URL("zembed/zembed-cell.wasm", import.meta.url)) => {
   // Vite can only discover a static asset URL. Node loads the npm image
   // through the SDK, and workerd uses its compiled-module layer instead.
-  if (typeof window === "undefined" && typeof self === "undefined") return makeWithModule()
+  if (url.protocol === "file:") return makeWithModule()
   return Effect.tryPromise({
     try: async () => {
-      const response = await fetch(new URL("zembed/zembed-cell.wasm", import.meta.url))
+      const response = await fetch(url)
       if (!response.ok) throw new Error("Could not load zembed WASM")
       return WebAssembly.compile(await response.arrayBuffer())
     },
     catch: failure
   }).pipe(Effect.flatMap(makeWithModule))
-})
+}
+
+/** Load the image only when a host selects the default engine.
+ * @category constructors
+ * @since 1.0.0-rc.24
+ */
+export const make = Effect.suspend(() => makeFromAsset())
 
 /**
  * Provide zembed for every realm in this scope.

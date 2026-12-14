@@ -1,8 +1,14 @@
-import { Effect } from "effect"
+import { Effect, Layer, Option } from "effect"
+import { once } from "node:events"
+import { readFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
 import * as Cell from "../src/Cell.ts"
+import * as bridge from "../src/internal/zembedBridge.ts"
 import * as Sandbox from "../src/Sandbox.ts"
 import * as ZembedSandbox from "../src/ZembedSandbox.ts"
+import * as ZembedWorkerd from "../src/ZembedWorkerd.ts"
 
 const run = (sources: ReadonlyArray<string>, limits?: Sandbox.Limits) =>
   Effect.gen(function*() {
@@ -101,7 +107,7 @@ it("replays only the settled call prefix and rolls back a timed-out frame", asyn
     }
     const failed = yield* realm.evaluate({
       frame: 1,
-      cell: Cell.source('x = await ctx.call("settled", {}); await ctx.call("interrupted", {})'),
+      cell: Cell.source("x = await ctx.call(\"settled\", {}); await ctx.call(\"interrupted\", {})"),
       call,
       replay
     })
@@ -111,4 +117,156 @@ it("replays only the settled call prefix and rolls back a timed-out frame", asyn
   expect(seen).toEqual(["settled"])
   expect(frames.failed.outcome).toMatchObject({ message: "deadline" })
   expect(frames.recovered.outcome).toMatchObject({ transition: { value: 42 } })
+})
+
+it("rejects non-protocol effects, malformed requests and forged or oversized intents", () => {
+  const flow = { type: "tool" as const, id: 1, name: "flow", input: JSON.stringify(["x".repeat(1025), "null", "", ""]) }
+  expect(() => bridge.decode(flow, false)).toThrow("Oversized")
+  expect(() => bridge.decode({ ...flow, name: "unknown" }, false)).toThrow("Unexpected")
+  expect(() => bridge.decode(flow, true)).toThrow("Unexpected")
+  expect(() => bridge.decode({ type: "timer", id: 1, delayMs: 0 }, false)).toThrow("Unexpected")
+  expect(() => bridge.decode({ type: "text", text: "unknown:null" }, false)).toThrow("Unexpected")
+  expect(() => bridge.decode({ type: "text", text: "park:" + "x".repeat(1048577) }, false)).toThrow("Oversized")
+  expect(bridge.measure(undefined)).toMatchObject({ partial: true })
+})
+
+it("recovers from invalid source, a thrown primitive and an unreadable print", async () => {
+  const { frames } = await run([
+    "const broken = (",
+    "throw \"ouch\"",
+    "console.log(\"x\".repeat(2000000));ctx.justify(\"waiting\");ctx.park(\"waiting-input\",\"more\")"
+  ])
+  expect(frames[0]?.outcome._tag).toBe("rejected")
+  expect(frames[1]?.outcome).toMatchObject({ _tag: "raised", message: "ouch" })
+  expect(frames[2]?.outcome).toMatchObject({ _tag: "settled", transition: { _tag: "park" } })
+  expect(frames[2]?.prints.length).toBeLessThan(1000)
+})
+
+it("refuses admission after an incomplete probe or retained strings over the logical ceiling", async () => {
+  for (
+    const source of [
+      "var deep={};for(let i=0;i<40;i++)deep={deep}",
+      "var held=\"a\".repeat(800000);var aliases=Array(5).fill(held)"
+    ]
+  ) {
+    const { frames, events } = await run([source, "await ctx.call(\"blocked\",{})"], { memoryBytes: 4 * 1024 * 1024 })
+    expect(frames[0]?.outcome._tag).toBe("settled")
+    expect(frames[1]?.outcome).toMatchObject({ code: "limit_exceeded" })
+    expect(events).toEqual([])
+  }
+})
+
+it("preserves ordinary failure envelopes, refreshes the catalog and pauses the total clock", async () => {
+  const frame = await Effect.gen(function*() {
+    const realm = yield* (yield* ZembedSandbox.make).openRealm!({ flows: {}, limits: { pauseTotalMsFor: ["ask"] } })
+    return yield* realm.evaluate({
+      frame: 0,
+      flows: {},
+      cell: Cell.source("ctx.done((await ctx.call(\"ask\",{})).error.code)"),
+      call: (request) => {
+        expect(request.remainingMs).toBeUndefined()
+        return Effect.succeed(
+          Cell.CallResult.new({ outcome: "failure", value: null, code: "invalid_input", message: "no" })
+        )
+      }
+    })
+  }).pipe(Effect.scoped, Effect.runPromise)
+  expect(frame.outcome).toMatchObject({ transition: { value: "invalid_input" } })
+})
+
+it("distinguishes engine diagnostics, compute limits and a hung host call", async () => {
+  const results = await Effect.gen(function*() {
+    const realm = yield* (yield* ZembedSandbox.make).openRealm!({ flows: {} })
+    const evaluate = (frame: number, source: string, limits: Sandbox.EvaluationLimits) =>
+      realm.evaluate({
+        cell: Cell.source(source),
+        program: source,
+        frame,
+        call: () => Effect.never,
+        bounded: true,
+        limits
+      })
+    return [
+      yield* evaluate(0, "const =", {}),
+      yield* evaluate(1, "while(true){}", { timeMs: 1, steps: Number.MAX_SAFE_INTEGER }),
+      yield* evaluate(2, "1", { totalMs: 0 }),
+      yield* evaluate(3, "await ctx.call(\"never\", {})", { totalMs: 100 }),
+      yield* evaluate(4, "await ctx.call(\"never\", {})", { totalMs: 100, pauseTotalMsFor: ["approval"] })
+    ]
+  }).pipe(Effect.scoped, Effect.runPromise)
+  expect(results[0]?.outcome).toMatchObject({ code: "compile_failed" })
+  for (const result of results.slice(1)) expect(result.outcome).toMatchObject({ code: "limit_exceeded" })
+})
+
+it("reports oversized initial and refreshed catalogs in the typed error channel", async () => {
+  const wide = {
+    x: new Cell.FlowProjection({
+      name: "x",
+      description: "x".repeat(3200000),
+      capabilities: [],
+      tier: "sealed",
+      placement: Option.none(),
+      input: Option.none()
+    })
+  }
+  const result = await Effect.gen(function*() {
+    const sandbox = yield* ZembedSandbox.make
+    const limits = { memoryBytes: Sandbox.minimumMemoryBytes }
+    const failed = yield* Effect.flip(sandbox.openRealm!({ flows: wide, limits }))
+    const realm = yield* sandbox.openRealm!({ flows: {}, limits })
+    const refreshed = yield* Effect.flip(
+      realm.evaluate({ cell: Cell.source("1"), frame: 0, flows: wide, call: () => Effect.never })
+    )
+    return [failed, refreshed]
+  }).pipe(Effect.scoped, Effect.runPromise)
+  expect(result.map((e) => e.message)).toEqual([
+    "The sandbox prelude failed to install",
+    "The realm could not open the frame"
+  ])
+})
+
+it("loads a browser image and a worker module and refuses unavailable images", async () => {
+  const wasm = await readFile(createRequire(import.meta.url).resolve("#zembed.wasm"))
+  const server = createServer((req, res) => {
+    if (req.url === "/cell.wasm") res.end(wasm)
+    else res.writeHead(404).end()
+  })
+  server.listen(0, "127.0.0.1")
+  try {
+    await once(server, "listening")
+    const address = server.address()
+    if (!address || typeof address === "string") throw Error("No port")
+    const url = new URL("http://127.0.0.1:" + address.port + "/cell.wasm")
+    const sandbox = await Effect.runPromise(ZembedSandbox.makeFromAsset(url))
+    expect(sandbox.capabilities.calls).toBe(true)
+    const missing = await Effect.runPromise(Effect.flip(ZembedSandbox.makeFromAsset(new URL("/missing", url))))
+    expect(missing.code).toBe("runtime_failed")
+    const layer = ZembedWorkerd.layerFrom(async () => ({ default: await WebAssembly.compile(wasm) }))
+    const worker = await Effect.runPromise(Sandbox.Sandbox.pipe(Effect.provide(layer)))
+    expect(worker.capabilities.calls).toBe(true)
+    const unavailable = await Effect.runPromise(Layer.build(ZembedWorkerd.layer).pipe(Effect.scoped, Effect.flip))
+    expect(unavailable.code).toBe("unavailable")
+  } finally {
+    server.close()
+  }
+})
+
+it("keeps a fault in the host outside guest catch blocks and restores the VM", async () => {
+  const defect = new Error("host fault")
+  const [error, answer] = await Effect.gen(function*() {
+    const realm = yield* (yield* ZembedSandbox.make).openRealm!({ flows: {} })
+    const error = yield* realm.evaluate({
+      frame: 0,
+      cell: Cell.source("var changed = true; try { await ctx.call(\"broken\", {}) } catch { ctx.done(\"swallowed\") }"),
+      call: () => Effect.die(defect)
+    }).pipe(Effect.flip)
+    const answer = yield* realm.evaluate({
+      frame: 1,
+      cell: Cell.source("ctx.done(typeof changed)"),
+      call: () => Effect.never
+    })
+    return [error, answer] as const
+  }).pipe(Effect.scoped, Effect.runPromise)
+  expect(error).toMatchObject({ code: "runtime_failed", cause: defect })
+  expect(answer.outcome).toMatchObject({ transition: { value: "undefined" } })
 })

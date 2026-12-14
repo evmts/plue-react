@@ -1291,3 +1291,43 @@ it.each([
     transition: { _tag: "complete", output: "2" }
   })
 })
+
+it("reports one heap refusal when the VM cannot queue either settlement", async () => {
+  // Fail only the reactions after the host starts answering. Calling undefined
+  // yields a real QuickJS exception handle and exercises its disposal.
+  const base = singlefile as unknown as QuickJSSyncVariant
+  let remaining = 0
+  const variant = QuickJSVariant.layerVariant({
+    ...base,
+    importFFI: async () => {
+      const FFI = await base.importFFI()
+      return class extends FFI {
+        constructor(...args: ConstructorParameters<typeof FFI>) {
+          super(...args)
+          const invoke = this.QTS_Call
+          this.QTS_Call = (ctx, fn, receiver, count, args) => {
+            if (remaining > 0 && count === 1) {
+              remaining--
+              return invoke(ctx, receiver, receiver, count, args)
+            }
+            return invoke(ctx, fn, receiver, count, args)
+          }
+        }
+      }
+    }
+  })
+  const frame = await Effect.gen(function*() {
+    const sandbox = yield* QuickJSSandbox.makeWithVariant
+    const realm = yield* sandbox.openRealm!({ flows })
+    return yield* realm.evaluate({
+      frame: 0,
+      cell: Cell.source("await Promise.all([ctx.call(\"fs/list\", {}),ctx.call(\"fs/list\", {})])"),
+      call: (request) => {
+        if (request.ordinal === 0) remaining = 2
+        return succeeds(request)
+      }
+    })
+  }).pipe(Effect.scoped, Effect.provide(variant), Effect.provide(QuickJSSandbox.layerClockLive), Effect.runPromise)
+  expect(remaining).toBe(0)
+  expect(frame.outcome).toMatchObject({ _tag: "rejected", code: "limit_exceeded", reason: "heap" })
+})

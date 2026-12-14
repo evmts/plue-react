@@ -33,8 +33,8 @@ and prints the outcome. It runs on Node with no other setup.
 
 ```ts
 import * as Cell from "@smthrs/harness/Cell"
-import * as ZembedSandbox from "@smthrs/harness/ZembedSandbox"
 import * as Sandbox from "@smthrs/harness/Sandbox"
+import * as ZembedSandbox from "@smthrs/harness/ZembedSandbox"
 import { Effect } from "effect"
 
 const call: Sandbox.Handler = () => Effect.succeed(new Cell.CallResult({ outcome: "success", value: null }))

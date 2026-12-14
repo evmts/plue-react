@@ -327,6 +327,7 @@ const principal: ControlSchema.Principal = { id: "operator", kind: "test", stamp
 const steerBody = "steer: mention the weather"
 
 interface StackOptions {
+  readonly codeModeEngine?: AgentSession.Options["codeModeEngine"]
   readonly wrapEngineState?: ((state: EngineStateService) => EngineStateService) | undefined
   readonly reenterModules?: ReadonlyArray<string>
   readonly reentryCheckpoint?: AgentSession.Options["reentryCheckpoint"]
@@ -425,6 +426,7 @@ const stack = (options: StackOptions) => {
     })
   ])
   const registration = AgentSession.layer({
+    codeModeEngine: options.codeModeEngine,
     reenterModules: options.reenterModules,
     reentryCheckpoint: options.reentryCheckpoint,
     quotaPolicy: Safety.quotaPolicy,
@@ -959,7 +961,13 @@ describe("AgentSession", () => {
     })
   })
 
-  it.each([false, true])("settles a bounded run with markdown child=%s", async (child) => {
+  it.each(
+    [
+      [false, "zembed"],
+      [true, "zembed"],
+      [true, "quickjs"]
+    ] as const
+  )("settles a bounded run with markdown child=%s on %s", async (child, codeModeEngine) => {
     const rendered: Array<string> = []
     const childDescriptor = new Descriptor.FlowDescriptor({
       ...agentDescriptor,
@@ -1022,6 +1030,7 @@ describe("AgentSession", () => {
           gate,
           bare: true,
           maxFrames: 1,
+          codeModeEngine,
           registry: childRegistry,
           promptRunner: ({ text }) =>
             Effect.sync(() => {

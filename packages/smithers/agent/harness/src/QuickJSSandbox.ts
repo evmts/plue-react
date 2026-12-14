@@ -524,7 +524,6 @@ const openRuntime = (
       const settle = (value: QuickJSHandle): void => {
         const settled = context.callFunction(resolve, context.undefined, value)
         if (settled.error === undefined) settled.value.dispose()
-        /* v8 ignore next 4 -- resolving with a primitive runs no cell code, so it fails only when queueing the reaction job itself runs out of heap */
         else {
           settled.error.dispose()
           exhausted = exhausted ?? heapRefusal("Materializing the flow result exceeded the realm's limits.")
