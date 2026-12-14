@@ -18,7 +18,8 @@ const under = (directory: string): ReadonlyArray<string> =>
 const internal = /\b(?:judge[sd]?|judging|jev|scorer|scored|rows?)\b/i
 
 /** A page as a person reads it: its code is the program's own spelling, such as the file `rows.jsonl`. */
-const prose = (page: string): string => page.replace(/^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/`[^`\n]*`/g, "")
+const prose = (page: string): string =>
+  page.replace(/<th scope="row">/g, "<th>").replace(/^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/`[^`\n]*`/g, "")
 
 /** The README without "Contract changes", the record of what the contracts were called when they changed. */
 const readme = (text: string): string => text.replace(/^## Contract changes\n[\s\S]*?(?=^## )/m, "")

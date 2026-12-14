@@ -1,4 +1,4 @@
-// node --test packages/ci/scripts/splash.test.mjs
+// node --test packages/ci/scripts/splash.browser.mjs
 // Set CHROMIUM_EXECUTABLE_PATH to use an existing browser instead of Playwright's bundled Chromium.
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"

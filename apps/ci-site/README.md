@@ -8,7 +8,7 @@ Run from the repository root with workspace dependencies installed.
 
 ```sh
 node packages/ci/scripts/site/build.mjs
-node --test packages/ci/scripts/splash.test.mjs apps/site/scripts/deployment.test.mjs
+node --test packages/ci/scripts/splash.browser.mjs apps/site/scripts/deployment.test.mjs
 ```
 
 The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
