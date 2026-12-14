@@ -9,8 +9,8 @@ const read = path => readFileSync(join(root, path), "utf8")
 const repo = "https://github.com/smithersai/smithers"
 const quickstart = read("docs/getting-started/quickstart.md")
 const benchmark = quickstart.match(/^> (Benchmark .+)$/m)[1]
-const command = quickstart.match(/^npx smithers-ci@.+$/m)[0]
 const prompts = [
+  ["worktree", "Try local worktrees", "Check whether this repo and installed Smithers version support local worktrees. Confirm APFS or Linux reflink support. Ask before creating one for my next task. If unsupported, stop."],
   ["setup", "Add to GitHub Actions", "Check this version supports smithers-ci check. Preview one step after install on my GitHub pull requests. Reuse .smithers and PACKAGE.ts. Keep current checks required. Show the diff before editing. Do not grant write permissions."],
   ["activate", "Switch after comparison", "Check that Smithers and the original checks agree on this pull request. If they do, show me the activation diff and rollback. Wait for approval before editing."],
   ["affected", "Run affected checks", "Use the existing Smithers workspace to list checks affected by my changes. Show me the plan and ask before running them with configured workers. Explain what ran and why."],
@@ -19,54 +19,27 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-function copyPrompt(h, id, message) {
+function copyPrompt(h, id, message, label = "Copy prompt") {
   return h.div.class("prompt").children(
     h.p.attr("id", "prompt-" + id).children(message),
     h.button.attr("type", "button").attr("aria-describedby", "prompt-" + id).attr("hidden", "")
-      .children("{{copy}}", h.span.attr("aria-live", "polite").children("Copy prompt"))
+      .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
   )
 }
 
 function landing(h) {
-  const prompt = (id, message) => copyPrompt(h, id, message)
-  const row = (name, ...values) => h.tr.children(h.th.attr("scope", "row").children(name), ...values.map(value => h.td.children(value)))
-  return h.main.children(
-    h.section.children(
-      h.h1.children("Faster CI for coding agents."),
-      h.p.class("lead").children("Smithers gives your agents CI backpressure up to ", h.a.attr("href", "#benchmarks").children("74% faster"), " than traditional CI in our benchmarks."),
-      h.p.class("run").children("Paste this into your coding agent."),
-      prompt("benchmark", benchmark),
-      h.p.class("small").children("Free. No account. Use a trusted pnpm workspace on Linux with bubblewrap."),
-      h.details.attr("id", "commands").children(
-        h.summary.children("Run it yourself"),
-        h.p.children("Allow a few minutes. Review your scripts first. The benchmark runs them in a copy of your repo and may download dependencies."),
-        h.p.children(h.code.children(command)),
-        h.p.class("small").children("Use Git, Node.js 22.19+ and your usual CI tools. ", h.a.attr("href", "/docs/getting-started/quickstart").children("Quickstart"))
-      )
-    ),
-    h.section.attr("id", "benchmarks").children(
-      h.h2.children("Measured results"),
-      h.p.children("We replayed the same commits with and without Smithers. Both runs returned the same pass or fail result on every commit."),
-      h.table.attr("aria-label", "Total CI time over four commits per repository").children(
-        h.thead.children(h.tr.children(...["Repository", "Baseline", "Smithers", "Time saved"].map(title => h.th.attr("scope", "col").children(title)))),
-        h.tbody.children(row("commander.js", "434 s", "250 s", "42%"), row("needlefish", "128.8 min", "99.8 min", "23%"))
-      ),
-      h.p.class("small").children("Four commits each. Commander.js ran at 1.74× the speed on a four-core Linux sandbox. Short jobs can get slower. Click ran at 0.84× its usual speed. ", h.a.attr("href", "/docs/about/benchmarks").children("Benchmark details")),
-      h.details.attr("id", "how").children(h.summary.children("Requirements and limits"),
-        h.p.children("Smithers replays committed changes only. Review skipped jobs and platform differences before switching. The default replay needs Linux with bubblewrap. On macOS, use a Linux VM or runner.")),
-      h.details.attr("id", "modes").children(h.summary.children("Predictive test selection"),
-        h.p.children("Experimental Fast replay can skip checks that would fail. Compare it with normal CI using ", h.code.children("--mode both"), " and a configured model. Keep full verification before release."))
-    ),
-    h.section.attr("id", "worktrees").children(
-      h.div.children(h.h2.children("Run more agents with less disk space."),
-        h.p.children("Give each agent its own local worktree. Share the base files and keep edits separate on supported systems."),
-        h.details.children(h.summary.children("Try local worktrees"),
-          prompt("worktree", "Check whether this repo and installed Smithers version support local worktrees. Confirm APFS or Linux reflink support. Ask before creating one for my next task. If unsupported, stop."))),
-      "{{worktrees}}"
-    ),
-    h.section.attr("id", "prompts").children(h.h2.children("Keep working with your agent"),
-      ...prompts.map(([id, title, message]) => h.details.children(h.summary.children(title), prompt(id, message))),
-      h.p.class("small").children(h.a.attr("href", "/docs/getting-started/quickstart#report-a-live-check-on-github").children("GitHub setup and PR reports")))
+  const lane = (name, time) => h.div.class("lane").children(
+    h.span.children(name), h.div.class("track").children(h.div.class("bar").children(h.b.children("✓"))), h.strong.children(time)
+  )
+  return h.main.class("hero").children(
+    h.h1.children("Faster CI for coding agents."),
+    h.p.class("lead").children("Smithers gives your agents CI backpressure up to ",
+      h.a.attr("href", "/docs/about/benchmarks").children("74% faster"), " than traditional CI in our benchmarks."),
+    copyPrompt(h, "benchmark", benchmark, "Copy prompt to try for free"),
+    h.figure.class("race").attr("aria-label", "Commander.js, four commits. Traditional CI took 434 seconds. Smithers took 250 seconds.").children(
+      lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s"),
+      h.figcaption.children("Commander.js · 4 commits")
+    )
   )
 }
 
@@ -81,12 +54,12 @@ async function render(title, description, path, content) {
         h.nav.attr("aria-label", "Resources").children(h.a.attr("href", "/docs").children("Docs ↗"), h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗"))
       ),
       content(h),
-      h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
+      path === "/" ? "" : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     )
   })
   const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}, { static: true }))
   if (!html.includes("<main")) throw new Error("Failed to render " + path)
-  const body = html.replace(/{{(mark|worktrees|copy)}}/g, (_, name) => asset(name + ".svg"))
+  const body = html.replace(/{{(mark|copy)}}/g, (_, name) => asset(name + ".svg"))
   return `<!doctype html>
 <!-- Generated by packages/ci/scripts/site/build.mjs -->
 <html lang="en">
@@ -135,7 +108,11 @@ function article(file, md) {
           repo + "/blob/main/" + posix.join("packages/ci", path)
         return h.a.attr("href", to + (hash ? "#" + hash : "")).children(children)
       }
-    } })
+    } }),
+    ...(file === "docs/getting-started/quickstart.md" ? [
+      h.h2.attr("id", "prompts").children("More agent prompts"),
+      ...prompts.map(([id, title, message]) => h.details.children(h.summary.children(title), copyPrompt(h, id, message)))
+    ] : [])
   ))
 }
 

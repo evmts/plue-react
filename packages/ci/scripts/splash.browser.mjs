@@ -51,22 +51,33 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.goto(origin)
   assert.equal(await page.locator("h1").innerText(), "Faster CI for coding agents.")
   assert.equal(await page.locator("button:visible").count(), 1)
-  assert.match(await page.locator("#prompt-benchmark").innerText(), /--commits 3/)
-  assert.match(await page.locator("#prompt-benchmark").innerText(), /ask before running/i)
-  assert.match(await page.locator("#benchmarks").innerText(), /0\.84×/)
-  assert.equal(await page.locator("#worktrees svg.fan").isVisible(), true)
+  const preview = page.locator("#prompt-benchmark")
+  const cta = page.getByRole("button", { name: "Copy prompt to try for free" })
+  assert.equal(await preview.isVisible(), false)
+  assert.equal(await page.locator("#benchmarks, #worktrees, details, footer").count(), 0)
+  assert.deepEqual(await page.locator(".race strong").allTextContents(), ["7m 14s", "4m 10s"])
+  await cta.hover()
+  assert.equal(await preview.isVisible(), true)
+  assert.match(await preview.innerText(), /--commits 3/)
+  assert.match(await preview.innerText(), /ask before running/i)
+  await page.mouse.move(0, 0)
+  assert.equal(await preview.isVisible(), false)
+  await cta.focus()
+  assert.equal(await preview.isVisible(), true)
+  await page.keyboard.press("Escape")
+  assert.equal(await preview.isVisible(), false)
+  await cta.blur()
+  await cta.focus()
   const prompts = page.locator(".prompt")
-  assert.equal(await prompts.count(), 8)
-  for (const summary of await page.locator("summary").all()) {
-    await summary.focus()
-    await page.keyboard.press("Enter")
-  }
+  assert.equal(await prompts.count(), 1)
   for (const width of [320, 390, 900, 1440]) {
     await page.setViewportSize({ width, height: 860 })
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".prompt, table, button")].every(
+      const box = await preview.boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= width)
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".race, button")].every(
         (element) => element.scrollWidth <= element.clientWidth
       )), true)
     }
@@ -89,6 +100,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
     }
   }
+  await page.goto(origin + "/docs/getting-started/quickstart")
+  assert.equal(await page.locator(".prompt").count(), 8)
+  await page.locator("summary").first().click()
+  assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")
   await page.getByRole("button", { name: "Copy prompt" }).click()
   await page.getByText("Selected · copy manually").waitFor({ timeout: 2000 })
@@ -99,6 +114,5 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.goto(origin)
   assert.equal(await plain.locator("button:visible").count(), 0)
   assert.equal(await plain.locator("#prompt-benchmark").isVisible(), true)
-  await plain.locator("#commands summary").click()
-  assert.match(await plain.locator("#commands code").innerText(), /^npx smithers-ci@\S+ --commits 3$/)
+  assert.equal(await plain.locator(".race").isVisible(), true)
 })

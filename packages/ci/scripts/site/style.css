@@ -46,9 +46,6 @@
   h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 12px }
   p { margin: 0; max-width: 680px }
   .lead { font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -.015em; color: var(--lead) }
-  section { padding: 36px 0; border-bottom: 1px solid var(--line) }
-  section:first-child { padding: 65px 0 48px }
-  .run { margin-top: 35px; font-weight: 500 }
   .prompt {
     display: grid;
     gap: 15px;
@@ -84,8 +81,6 @@
   tbody th { font-size: inherit; color: inherit }
   th:first-child { text-align: left }
   td:last-child { font-weight: bold }
-  #worktrees { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 18px }
-  .fan { display: block; width: 100% }
   footer { padding: 24px 0 40px }
   details { margin-top: 12px }
   summary { cursor: pointer; padding: 8px 0 }
@@ -97,11 +92,7 @@
     .logo svg { width: 95px }
     .logo b { padding-left: 8px }
     nav { gap: 12px; font-size: 14px }
-    section { padding: 28px 0 }
-    section:first-child { padding: 40px 0 34px }
     table, th { font-size: 13px }
-    .run { font-size: 16px }
-    #worktrees { grid-template-columns: 1fr }
   }
   .docs { margin: 40px 0; overflow-wrap: anywhere }
   .docs h1 { font-size: clamp(30px, 5vw, 46px) }
@@ -120,3 +111,62 @@
   .docs table { display: block; overflow: auto; font-size: 15px }
   .docs td, .docs th { text-align: left; vertical-align: top; padding-right: 14px; font-weight: 400 }
   .docs th { font-weight: 600 }
+  .hero { text-align: center; padding: clamp(50px, 11vh, 135px) 0 32px }
+  .hero h1 { font-size: clamp(42px, 6.7vw, 66px); letter-spacing: -.055em }
+  .hero .lead { margin: auto; max-width: 610px; text-wrap: balance }
+  .hero .prompt {
+    position: relative; width: fit-content; margin: 32px auto 0;
+    padding: 0; background: transparent; z-index: 1;
+  }
+  .hero button {
+    background: var(--green); color: var(--paper); padding: 17px 23px; gap: 11px;
+    font: 600 16px/1.2 "Helvetica Neue", Arial, sans-serif; border-radius: 6px;
+  }
+  .hero button:hover { filter: brightness(1.09) }
+  .hero .prompt p {
+    padding: 16px 19px; border-radius: 8px; text-align: left;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+    width: min(440px, 88vw); box-shadow: 0 10px 34px #0002; font-size: 15px;
+  }
+  .hero .prompt:has(button:not([hidden])) p {
+    position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%);
+
+    visibility: hidden;
+  }
+  .hero .prompt::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px }
+  .hero .prompt:has(button:not([hidden])):is(:hover,:focus-within) p:not(.dismissed),
+  .hero .prompt:has(button:not([hidden])) p.manual { visibility: visible }
+  .race {
+    max-width: 650px; margin: clamp(62px, 10vh, 112px) auto 0;
+    font: 14px/1.4 Menlo, monospace; color: var(--muted);
+    display: grid; grid-template-columns: auto 1fr auto;
+    align-items: center; gap: 22px 20px;
+  }
+  .lane { display: contents }
+  .lane span { text-align: left }
+  .lane:nth-child(2) { color: var(--green); font-weight: 700 }
+  .track { height: 26px; display: flex; align-items: center; background: repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12.5%) }
+  .bar {
+    position: relative; width: 100%; height: 14px;
+    background: repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);
+    transform-origin: left;
+  }
+  .lane:nth-child(2) .bar { width: 57.6037% }
+  .bar b {
+    position: absolute; right: 0; top: -6px; width: 26px; height: 26px; line-height: 26px;
+    background: var(--muted); color: var(--paper); box-shadow: 0 0 0 4px var(--paper);
+    border-radius: 50%; font-size: 17px;
+  }
+  .lane:nth-child(2) b { background: var(--green) }
+  .race figcaption { grid-column: 1 / -1; font-size: 12px }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar { animation: run 1.74s linear both }
+    .lane:nth-child(2) .bar { animation-duration: 1s }
+    @keyframes run { from { clip-path: inset(-6px 100% -6px 0) } to { clip-path: inset(-6px -6px -6px 0) } }
+  }
+  @media (max-width: 600px) {
+    .hero .prompt:is(:hover,:focus-within):not(:has(.dismissed)) + .race { visibility: hidden }
+    .race { font-size: 12px; gap: 18px 10px }
+    .hero .lead { font-size: 18px }
+    .hero button { font-size: 15px; padding: 16px }
+  }

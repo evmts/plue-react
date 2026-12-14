@@ -15,7 +15,7 @@ Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
 whether the two runs agreed before comparing times. A match can mean that
 both runs failed. For more history, repeat with `--commits 20`.
 
-[More prompts for GitHub, worktrees and troubleshooting](https://ci.smithers.sh/#prompts).
+[More prompts for GitHub, worktrees and troubleshooting](#prompts).
 
 ## Run it
 
