@@ -359,10 +359,10 @@
       },
       "declarations": {
         "Acp.d.ts": "057adf2a706bcf30e7e68a87df7c67ff0c2171f4b40c42f563e1aa7b1835b393",
-        "Agent.d.ts": "b74936a83c025d55cead58ea5dc5595698fea93846d602359cf10e46d4407364",
+        "Agent.d.ts": "51b048c5f980cbc08841cb4b04c5683d8d305b41c6818ef3f0c4bd59435acb21",
         "AgentAction.d.ts": "bfbe21b7fa83dfed6e76e33c5233c4f8119df228f78c47289557214ef016526d",
         "AgentRunner.d.ts": "a3fe795551f96192cd9b59cd398a35de2f4f29aab05683418e8f2fcae49758f1",
-        "AgentSession.d.ts": "9bd84f83baeee5c9fd4d0929e584330f0533c67902afab050413827e09434302",
+        "AgentSession.d.ts": "9ceff20298fb2eed732c3cbba1120f9beea728ae89adf7f42b74329c662c9bab",
         "Budget.d.ts": "6133c9cb1b5e51d6bd485404fa92593aa0480bb049b216112e1a35dbe7b6593b",
         "CellPlugin.d.ts": "318db00f2f1d0034818f1c3abe9544a2905f6bafa10d7afbd88c378c80c62ce6",
         "Checkpointed.d.ts": "dd5b48ea7c34ca25c275e1eabed14ce9c2bfb5dd4efbcfb8f37f96d09eda72f2",
@@ -5397,7 +5397,27 @@
             "default": "./dist/cjs/index.js"
           }
         },
-        "./VacuousVerification": null
+        "./VacuousVerification": null,
+        "./ZembedSandbox": {
+          "import": {
+            "types": "./dist/esm/ZembedSandbox.d.ts",
+            "default": "./dist/esm/ZembedSandbox.js"
+          },
+          "require": {
+            "types": "./dist/cjs/ZembedSandbox.d.ts",
+            "default": "./dist/cjs/ZembedSandbox.js"
+          }
+        },
+        "./ZembedWorkerd": {
+          "import": {
+            "types": "./dist/esm/ZembedWorkerd.d.ts",
+            "default": "./dist/esm/ZembedWorkerd.js"
+          },
+          "require": {
+            "types": "./dist/cjs/ZembedWorkerd.d.ts",
+            "default": "./dist/cjs/ZembedWorkerd.js"
+          }
+        }
       },
       "declarations": {
         "AgentEvent.d.ts": "7e8716e457affa9338025b4c923bb2f0951d2a7358a37a59d94a08b765f30d64",
@@ -5423,12 +5443,12 @@
         "Notifications.d.ts": "1daeddb1b5ea3bd1f3dc7a86185c105e154314b8e2f19597a3c3c817b0f90ff3",
         "Plan.d.ts": "882a2175ab9c42157624aff3f997654921bcd49bb120635aeac41d993434bff5",
         "QuickJSLifecycle.d.ts": "2fabf3d53b501332aa6cf6e1f111b0882eb5637342136152cdb419a1709682a8",
-        "QuickJSSandbox.d.ts": "47b33589ef4a1185ba0ba00acd381888f8134ddf632f03f38246aecb3fdc56f7",
+        "QuickJSSandbox.d.ts": "882d309966f68fff9d5dde00646582c937a0aac9318338d33e2d500776849148",
         "QuickJSVariant.d.ts": "dddf0cea8a7189e6b873868c9894172b7982c622bbcb9a7146eabb0843c7d341",
         "QuickJSWorkerd.d.ts": "c8e09a037a28de9ec36b5ddacd7eca2a9411dffedd97cd6c7f4dcc84ca88ea5f",
         "RealmFlow.d.ts": "eb916a998727d93d9b134966049b1b40f427f1895362f26d44600a2cec7dc618",
         "Relevance.d.ts": "7b3484fc96bf34d93876549a41786836bc8fd541b3be6300aabb12be57ac3df7",
-        "Sandbox.d.ts": "023efe3a3fb427a2e49c4d29704530cbc8008fc7ff070da5e9640a9cfad8cea0",
+        "Sandbox.d.ts": "0eee1bffad940c69197782a0b76de88f96fe87870683724674cb7528335ff2a2",
         "Steering.d.ts": "953005e87aadc2b6776c788795b3e1d503ab6466788fba6ad676c1df1809055c",
         "StructuredOutput.d.ts": "09623b2e84dc180fcc373b0b3ee79e918f852ac6732387372285484c4f8bd6b1",
         "Sufficiency.d.ts": "89a913aa2cc64d9921e93855e7d91085d482ce7f29d64a79552f38a1edc75d9d",
@@ -5439,6 +5459,8 @@
         "UnmovedTree.d.ts": "35430c4490ac6ffabfd2049b14e7d777ea2ef36725de46ab3293522ca79036bc",
         "UnresolvedFailure.d.ts": "64538246e2ac2e6782a8fb506976ca35ff44be8ead0c12a6240b8028e63e7f23",
         "VariablesPanel.d.ts": "2566cbfeeb5d8eb424a9a532efbc44841bbc66fbb7e67a6027b351b868d865ee",
+        "ZembedSandbox.d.ts": "a4276103a8e45815bfe014ce2506e9354523dd24924a0a039fa83a2861b2d29c",
+        "ZembedWorkerd.d.ts": "e59b460a67a1e0f830f314e44edc570b6ae4f4dde61ac5c9a0c1fd77f3da4a83",
         "index.d.ts": "572cc06d72e0ae4c44b5303fc7d8d06cae8957e305647333448224497289404c",
         "internal/RealmFlowBundle.d.ts": "cb9b1d8655b8c23db9e9b0da0dd34134122b6d2c6ed3d6f3901e197ce6268784",
         "internal/bytes.d.ts": "f793204413d35e3b53c0eaa985f3108b1e8db876faa076dd5547683ad2b3c26e",
@@ -5456,12 +5478,14 @@
         "internal/printChannel.d.ts": "a62a8683612fa5aea2fa634ae854faa7fa33548d54675a2a53f5a06d02f2f7af",
         "internal/printsObservation.d.ts": "aa145614ff028a116652d08ce8b26f206d0417b43e719294b793661b47b85b56",
         "internal/quickjsWasm.d.ts": "dccf3e083272f9cee92e8f033d3477f9c1780b74854b04e2f604105074c188f6",
+        "internal/realmProtocol.d.ts": "eb5f18fc974de7e06a8968abe61d743847ebae9bc5c7da1ae3c8caed7c8489ac",
         "internal/refusal.d.ts": "7352a932f99f9978171344415972254cd4809ee38c419863e28b8cf632b512b9",
         "internal/schemaSignature.d.ts": "fb141ac81b9b99e79941452afa0b1485cceaa5675e3334e8ef03172814a83069",
         "internal/supervision.d.ts": "75e4ce5da6077334da8f81ac3bc91ac84aab66bfd501c09d53bf635c2de7989e",
         "internal/unfinishedWork.d.ts": "4c828c61aed1ff315335df26abe922c5d3658982530e00ac93447f9aee35d62e",
         "internal/unobservedCall.d.ts": "e3fdc529f2414906af1d34643e5e5597c959860e1ffe8526ca34a2c0d77c6264",
-        "internal/untrustedData.d.ts": "5abb1bc43dc1176046c165b1a9763b1c33e9ca6c2361d40cbfadafea0d409718"
+        "internal/untrustedData.d.ts": "5abb1bc43dc1176046c165b1a9763b1c33e9ca6c2361d40cbfadafea0d409718",
+        "internal/zembedBridge.d.ts": "92ba8d03509dcdf65b7058d7bf7e5e1c61b57b8ac9c5729afba945a54f2686dc"
       }
     },
     "@smthrs/integrations": {
