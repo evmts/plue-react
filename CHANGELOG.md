@@ -9,10 +9,21 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-127 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+174 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
+- **ci:** preview comparison PRs and verify online WhatsABI test parity ([0c04be053a](https://github.com/smithersai/smithers/commit/0c04be053aeca03c4c7a81f0d5fcc4c7e396cc12))
+- **ci:** guide agents through replay setup, consent and troubleshooting ([382b005315](https://github.com/smithersai/smithers/commit/382b005315a9014187e80d51ffb357c648ae4da6))
+- **ci:** add opt-in Boat compute for approved Cloud CI jobs ([845e48aac5](https://github.com/smithersai/smithers/commit/845e48aac5210083d88837047571c348154424c8))
+- **ci:** focus the homepage on one copyable benchmark prompt ([8744d45440](https://github.com/smithersai/smithers/commit/8744d45440a25e15089366435d577f406f4d756b))
+- **ci:** stream early failures, reject stale results and recover saved benchmarks safely ([d4c73960a7](https://github.com/smithersai/smithers/commit/d4c73960a766ae8c25853c7dc962486bbd7d647d))
+- **agent:** add opt-in workspace-v1 VibeLang cells with journaled replay and documentation ([d8b7514990](https://github.com/smithersai/smithers/commit/d8b75149909e89bdd2281d3726a571e1876f4df1))
+- **ci:** deliver local benchmark, isolated worktrees, code mode and verified GitHub checks ([ebc03fadae](https://github.com/smithersai/smithers/commit/ebc03fadaeef3f232bb7a3737c613f3c522304ae))
+- **build:** prioritize ready checks without relaxing dependency or exclusive barriers ([fad3b3ccbd](https://github.com/smithersai/smithers/commit/fad3b3ccbd3a68777e1f1dc4d93616a6d92f5ae0))
+- **ci:** start with an agent prompt and a free local benchmark ([1b355b40a0](https://github.com/smithersai/smithers/commit/1b355b40a0c969d5c0f33b843d74b52e97e03ae7))
+- **agent:** default Code Mode to persistent zembed sessions and retain QuickJS ([692ac6d226](https://github.com/smithersai/smithers/commit/692ac6d226aacbf32a19273d3042db5e7da141a8))
+- **flows:** sync one explicitly shared Claude Code project from a local Smithers host ([1a189dc5da](https://github.com/smithersai/smithers/commit/1a189dc5da90f2aecbe2bbd312ebc115348248ee))
 - **release:** widen Effect peer range to ^4.1.1 across published packages (#4238) ([2fbd5e9d6b](https://github.com/smithersai/smithers/commit/2fbd5e9d6bbe6f073cfb181f8dc531899096153d))
 - **platform-node:** make vibelang-unplugin an optional peer ([f6c0d91d9e](https://github.com/smithersai/smithers/commit/f6c0d91d9eb58d2ad50fd2a696da690248cb21fa))
 - **factory:** add daily gardening and docs-freshness Smithers Cloud crons ([374b5a41e4](https://github.com/smithersai/smithers/commit/374b5a41e4cb1ad5c9d79e258177ba7a6ad09d8f))
@@ -35,6 +46,20 @@ the release notes at
 
 ### 🐛 Bug fixes
 
+- **ci:** block partial API-key replays and guide agents through WhatsABI setup ([6ea9adb794](https://github.com/smithersai/smithers/commit/6ea9adb79490e86b3706c42db2d1fd9c17c47ff5))
+- **ci:** go directly from local preflight to benchmark ([5fdafabba4](https://github.com/smithersai/smithers/commit/5fdafabba45e57093cdfc4b33e76cca7864272e2))
+- **ci:** resolve native replay directories and exercise the isolated macOS planner ([248d08ce1d](https://github.com/smithersai/smithers/commit/248d08ce1df3369b120839faac30bb9955bf5054))
+- **ci:** separate Node browser checks from Vitest and preserve accessible table headers ([285ba092c0](https://github.com/smithersai/smithers/commit/285ba092c0d5dc35e35559ef2480a8e68ab51161))
+- **ci:** verify public client compatibility and refresh reviewed declarations ([d4a3d6a9e1](https://github.com/smithersai/smithers/commit/d4a3d6a9e1ae3705ad3785205045c9dd46d0cfe1))
+- **ci:** reject unavailable strict isolation before starting a saved replay ([ab09c4a7e7](https://github.com/smithersai/smithers/commit/ab09c4a7e7c35ad6774ec403e71510301b707b62))
+- **harness:** use the npm zembed image on Bun even when self exists ([3004b5f5de](https://github.com/smithersai/smithers/commit/3004b5f5dec9d1d082652eddb26fc495cb58ec25))
+- **harness:** load the Node zembed image without evaluating a browser URL in CommonJS ([452310cad7](https://github.com/smithersai/smithers/commit/452310cad746af031db3323abf0099b353d51c9a))
+- **cli:** report closed MCP output as a typed refusal and refresh package reference versions ([12fa593cfd](https://github.com/smithersai/smithers/commit/12fa593cfdf6d794a49e7e8e0c64c05340ec70bb))
+- **apps:** preserve chat edits and retries, protect terminal output and make undo reliable ([27b05282c3](https://github.com/smithersai/smithers/commit/27b05282c3f6d65ccba29c329114db6174720854))
+- **packages:** fence sync delivery, protect artifact writes and recover MCP streams ([3d79ed910a](https://github.com/smithersai/smithers/commit/3d79ed910a39883ffa04272aec0b82672a31e3ff))
+- **release:** run the packaged quickstart against verified candidate tarballs ([22e3515235](https://github.com/smithersai/smithers/commit/22e35152356d4d1a9f46e8e93a26be620af7a1a6))
+- **release:** accept matched optional Vibe toolchains on supported Effect versions ([1993801beb](https://github.com/smithersai/smithers/commit/1993801beb9ac73f3328a99909fda2a9bdb23635))
+- **release:** publish npm-installed optional dependencies first ([ff600db3c2](https://github.com/smithersai/smithers/commit/ff600db3c2d99817cbdcbc55fc665e12480fbdb2))
 - **release:** apply agent review to Smithers npm releases ([202942a09b](https://github.com/smithersai/smithers/commit/202942a09b48c94c634e5ce2b55f53148caa010f))
 - **build:** load pinned dprint plugins from files the build verified ([96b074f942](https://github.com/smithersai/smithers/commit/96b074f9422765106fddf94ad845743047b3ffca))
 - **ci,drift,reliability:** green Drift gates, Effect ^4.1.1 peer tests, app-core/app-state 100% coverage, macOS confinement, and ASAN nightly pin ([7a07a1ad08](https://github.com/smithersai/smithers/commit/7a07a1ad08a057161d7507795fa1d720111cc61d))
@@ -95,8 +120,14 @@ the release notes at
 - **chat:** pair a conversation agent from the branch and report pending answers honestly ([2618e9da5d](https://github.com/smithersai/smithers/commit/2618e9da5d6cf61e24688d162e5e98677af19913))
 - **mvp:** write exact-length byte bodies to the shared R2 object store ([d8ee2e59c1](https://github.com/smithersai/smithers/commit/d8ee2e59c174ba79004c0ab273741b51aac04ea7))
 
+### ♻️ Refactors
+
+- **ci:** run live checks, MCP, worktrees and saved benchmarks with VibeLang Effect ([0a23b8ce6d](https://github.com/smithersai/smithers/commit/0a23b8ce6dc4589c94c1424d3625f61025ce4309))
+
 ### 📝 Documentation
 
+- **ci:** include consent-based bug reporting in the agent prompt ([4efb2e063f](https://github.com/smithersai/smithers/commit/4efb2e063f4c3141b876bfe0de9e1f9c56c7a35e))
+- **packages:** annotate MCP stream helpers and regenerate sync API reference ([43cffca2a4](https://github.com/smithersai/smithers/commit/43cffca2a4ed5aba9857f04dfc490229a6107f51))
 - **ci:** pin quickstarts to the published Smithers CI release candidate ([e3753be89a](https://github.com/smithersai/smithers/commit/e3753be89a4f4d02f4dd9a32c7adec60e7d036f0))
 - **marketing:** address Round 4 Fable and Astra copy findings ([fd5b7e3c38](https://github.com/smithersai/smithers/commit/fd5b7e3c3888175bd3c232d82d406b5d2f905c9a))
 - **marketing:** infuse /docs ideas and unify outbound 1.0 copy ([91020ee1ed](https://github.com/smithersai/smithers/commit/91020ee1ed7df49918be9d0144aa68e8568761bc))
@@ -118,11 +149,30 @@ the release notes at
 
 ### 🧹 Chores
 
+- **agent:** record zembed declarations and regenerate the target index ([df24b36b1f](https://github.com/smithersai/smithers/commit/df24b36b1ff52c4ccd991377e2d1b971a75c3298))
+- **packages:** format MCP refusal and refresh combined package reference ([cd98a7064d](https://github.com/smithersai/smithers/commit/cd98a7064dd6916066cbea265b108a828350f9e0))
+- **packages:** refresh declaration baseline, target index and generated CLI version ([aa4e14838a](https://github.com/smithersai/smithers/commit/aa4e14838a114083e9536044fe73e88c896e7814))
 - **repo:** record reviewed declarations for Bun suite data and pinned dprint plugins ([cc3aea40a4](https://github.com/smithersai/smithers/commit/cc3aea40a40eec9e64323d86191837797eb23946))
 - **repo:** regenerate target-index and record reviewed public API declaration baseline ([e4deb8797b](https://github.com/smithersai/smithers/commit/e4deb8797bc517d54838a6718bfb2f1c05b02cd7))
 
 ### 📦 Other changes
 
+- Publish the engine replay and completion filter reference ([630babf587](https://github.com/smithersai/smithers/commit/630babf587faf3b0d022d091679d97e9fb2c2c03))
+- **style(ci):** remove the caption below the timing bars ([93a82d641b](https://github.com/smithersai/smithers/commit/93a82d641bee15e0d08f76aa277128883fe72244))
+- Synchronize the engine declaration baseline and target index and format regression fixes ([00ad37a41e](https://github.com/smithersai/smithers/commit/00ad37a41e6ee6e4be4a4389ff32f8f83a5c4f94))
+- Restore only the final recorded writer of each missing output on replay ([cb033d2f84](https://github.com/smithersai/smithers/commit/cb033d2f840dfa6b79bc19add28e98d9965c2c8a))
+- Retain hit output evidence for durable replay without granting cache publication ([58fa78b314](https://github.com/smithersai/smithers/commit/58fa78b314c21f93c7809a481cbca7ccebe970ba))
+- Verify all replay artifacts before mutating the workspace ([5820c8080f](https://github.com/smithersai/smithers/commit/5820c8080f486b27d6c937e8b8e5ab6be62fd7d0))
+- Recover parked event waits with committed, unconsumed completions on heartbeat ([1ccde5ecc0](https://github.com/smithersai/smithers/commit/1ccde5ecc0813ccc20fe621d5ebe4869f51f7d83))
+- Reject inconsistent shard pages before applying entries or moving the cursor ([e8c5dc8aea](https://github.com/smithersai/smithers/commit/e8c5dc8aea9269fe9f952e6eccb3a98cf0ed05ec))
+- Bound dense cron lookups across daylight saving changes ([d657cc93f4](https://github.com/smithersai/smithers/commit/d657cc93f4959b8ce71c8e21f394f1715ef59ac5))
+- Hold paid usage against the daily cap until its ledger write succeeds ([cb01e17590](https://github.com/smithersai/smithers/commit/cb01e175900d8720498f69016c67231d9a320534))
+- Keep each in-memory chat projection on its own cursor when revisiting a shard ([96f357dae5](https://github.com/smithersai/smithers/commit/96f357dae534875f624c51415d25971623432066))
+- **test(agent):** cover both Code Mode engines, bridge validation and recovery ([635e65c475](https://github.com/smithersai/smithers/commit/635e65c475504186430ee4e064c98e82097bdc7d))
+- **test(flows):** register Claude sync in the Smithers test suite and target index ([d32adc33d5](https://github.com/smithersai/smithers/commit/d32adc33d5c8e569bc13e6d469c8bf882b28127a))
+- **style(flows):** apply Smithers formatting and array lint to Claude sync ([5ff2616146](https://github.com/smithersai/smithers/commit/5ff26161465c68696a0498b660e1a4ba108a6f39))
+- **test(packages):** cover partial usage and stream shutdown, simplify sync delivery branches ([179b43e4ab](https://github.com/smithersai/smithers/commit/179b43e4ab1e068d3320ec16a9f52e14e69da411))
+- **test(release):** exercise installed shell and Bun prerequisites accurately ([e21f71e870](https://github.com/smithersai/smithers/commit/e21f71e870477061739f39b60ad3c6b4e58bc49b))
 - **build:** give Bun suites what the Node suite reads ([d56d820f9c](https://github.com/smithersai/smithers/commit/d56d820f9ccc369d7af8c63466fdda4f84d68103))
 - **build:** declare the package files suites and checks read ([9679c929dd](https://github.com/smithersai/smithers/commit/9679c929dd3652c4e8583506eb0b2df6ead5be0c))
 - **build:** declare the programs suites start ([0347a72166](https://github.com/smithersai/smithers/commit/0347a72166d42c30c6bb60ef4d948e5cba978496))
