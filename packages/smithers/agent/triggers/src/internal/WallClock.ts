@@ -173,6 +173,23 @@ const resolve = (cron: WallCron, wall: number): ReadonlyArray<number> => {
   return cron.everyHour ? valid : valid.slice(0, 1)
 }
 
+// Each nearby offset gives a bound on how close a matching instant
+// could be. If the closest bound itself resolves, no intervening match
+// is possible. Keep the general search for gaps and restricted folds.
+const closest = (cron: WallCron, start: number, offsets: ReadonlyArray<number>, forward: boolean) => {
+  const candidates = offsets.map((offset) => {
+    const wall = forward
+      ? EffectCron.next(cron.wall, start + offset).getTime()
+      : EffectCron.prev(cron.wall, start + offset + second).getTime()
+    return { wall, instant: wall - offset }
+  })
+  const bound = (forward ? Math.min : Math.max)(...candidates.map((candidate) => candidate.instant))
+  if (Math.abs(bound - start) > day / 2) return undefined
+  return candidates.some(({ wall, instant }) => instant === bound && resolve(cron, wall).includes(bound))
+    ? bound
+    : undefined
+}
+
 /**
  * The first occurrence strictly after `from`. Throws when the wall-clock search
  * is exhausted.
@@ -183,7 +200,12 @@ const resolve = (cron: WallCron, wall: number): ReadonlyArray<number> => {
 export const next = (cron: WallCron, from: number): number => {
   // Every wall time that can fire after `from` lies after `from` plus the
   // smallest nearby offset.
-  let wall = from + Math.min(...near(cron, from))
+  const offsets = [...new Set(near(cron, from))]
+  if (offsets.length > 1) {
+    const match = closest(cron, from, offsets, true)
+    if (match !== undefined) return match
+  }
+  let wall = from + Math.min(...offsets)
   let best = Number.POSITIVE_INFINITY
   for (;;) {
     wall = EffectCron.next(cron.wall, wall).getTime()
@@ -203,7 +225,12 @@ export const previousAtOrBefore = (cron: WallCron, at: number): number => {
   const until = Math.floor(at / second) * second
   // Every wall time that can fire at or before `until` lies at or before
   // `until` plus the largest nearby offset.
-  let wall = until + Math.max(...near(cron, until)) + second
+  const offsets = [...new Set(near(cron, until))]
+  if (offsets.length > 1) {
+    const match = closest(cron, until, offsets, false)
+    if (match !== undefined) return match
+  }
+  let wall = until + Math.max(...offsets) + second
   let best = Number.NEGATIVE_INFINITY
   for (;;) {
     wall = EffectCron.prev(cron.wall, wall).getTime()
