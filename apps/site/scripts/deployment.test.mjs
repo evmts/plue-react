@@ -17,6 +17,7 @@ const root = resolve(import.meta.dirname, "../../..")
 const apps = join(root, "apps")
 const bugEntry = join(apps, "bug-worker/alchemy.run.ts")
 const bazelEntry = join(apps, "bazel-site/alchemy.run.ts")
+const ciEntry = join(apps, "ci-site/alchemy.run.ts")
 const patternsEntry = join(apps, "patterns-site/alchemy.run.ts")
 const redirectEntry = join(apps, "site/docs-redirect/alchemy.run.ts")
 // Production stacks can live in an app or one of its deployment directories.
@@ -43,6 +44,13 @@ const resolveDeployment = (effect, env) =>
   Effect.runSync(effect.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env)))))
 
 test("site stacks default to generic installations and preserve static assets and redirect policy", async () => {
+  const ci = await import(pathToFileURL(ciEntry).href)
+  const ciBase = resolveDeployment(ci.deployment, {})
+  assert.equal(ciBase.name, "smithers-ci-site")
+  assert.equal(ciBase.domain, undefined)
+  assert.equal(ciBase.workersDev, true)
+  assert.equal(ciBase.assets.directory, "dist")
+  assert.equal(ciBase.observability.enabled, true)
   const bazel = await import(pathToFileURL(bazelEntry).href)
   const patterns = await import(pathToFileURL(patternsEntry).href)
   const redirect = await import(pathToFileURL(redirectEntry).href)
@@ -70,6 +78,7 @@ test("site stacks default to generic installations and preserve static assets an
   assert.equal(base.observability.enabled, true)
   assert.equal(base.compatibility.date, "2026-07-02")
   for (const [program, name, key] of [
+    [ci.deployment, "CI_SITE_WORKER_NAME", "CI_SITE_DOMAIN"],
     [bazel.deployment, "BAZEL_SITE_WORKER_NAME", "BAZEL_SITE_DOMAIN"],
     [patterns.deployment, "PATTERNS_SITE_WORKER_NAME", "PATTERNS_SITE_DOMAIN"],
     [redirect.deployment, "DOCS_REDIRECT_WORKER_NAME", "DOCS_REDIRECT_ZONE"]
@@ -80,7 +89,7 @@ test("site stacks default to generic installations and preserve static assets an
 })
 
 test("all deployment entry points import as Alchemy 2 stack effects", async () => {
-  for (const path of [bugEntry, bazelEntry, patternsEntry, redirectEntry]) assert.ok(appEntries.includes(path), path)
+  for (const path of [bugEntry, ciEntry, bazelEntry, patternsEntry, redirectEntry]) assert.ok(appEntries.includes(path), path)
   for (const path of appEntries) {
     const module = await import(pathToFileURL(path).href)
     assert.ok(Effect.isEffect(module.default), `${path}: the CLI needs a default-exported stack effect`)
@@ -334,6 +343,10 @@ test("each hostname and route has one owning Worker in this repository", async (
     [join(root, "apps/sh/alchemy.run.ts"), join(root, "apps/sh/infra/Domain.ts")],
     [join(root, "apps/bug-worker/alchemy.run.ts"), join(root, "apps/bug-worker/infra/Deployment.ts")]
   ])
+  const ci = resolveDeployment((await import(pathToFileURL(ciEntry).href)).deployment, {
+    CI_SITE_DOMAIN: "ci.smithers.sh"
+  })
+  claim({ host: ci.domain, owner: ci.name, kind: "domain", path: "/*" })
   const bazel = resolveDeployment((await import(pathToFileURL(bazelEntry).href)).deployment, {
     BAZEL_SITE_DOMAIN: "bazel.smithers.sh"
   })
@@ -350,10 +363,11 @@ test("each hostname and route has one owning Worker in this repository", async (
     claim({ host: pattern.slice(0, slash), owner: redirect.name, kind: "route", path: pattern.slice(slash) })
   }
   for (const stackPath of stackPaths) {
-    if (stackPath !== bazelEntry && stackPath !== patternsEntry && stackPath !== redirectEntry) {
+    if (stackPath !== ciEntry && stackPath !== bazelEntry && stackPath !== patternsEntry && stackPath !== redirectEntry) {
       for (const entry of stackHostnames(stackPath, bindings, bindingModules)) claim(entry)
     }
   }
+  assert.deepEqual([...owners.get("ci.smithers.sh") ?? []], ["smithers-ci-site"])
   assert.deepEqual([...owners.get("bazel.smithers.sh") ?? []], ["bazel-site"])
   assert.deepEqual([...owners.get("patterns.smithers.sh") ?? []], ["patterns-site"])
   // An empty static read must not pass for "no conflicts": it sees bug-worker's configured domain.

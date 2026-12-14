@@ -19,7 +19,7 @@ both runs failed. For more history, repeat with `--commits 20`.
 
 ## Run it
 
-Syscall-verified read recording (`smthrs-observe`) requires **Linux 5.19 or newer** on x86_64 or aarch64. `smithers-ci` also runs on older Linux (with `strace`) and on macOS (without kernel read recording; undeclared steps rerun on every commit).
+The default replay uses Linux with bubblewrap. On macOS, use a Linux VM or runner with bubblewrap. For file recording, use **Linux 5.19 or newer** on x86_64 or aarch64, or install `strace` on older Linux.
 
 Run the published release candidate from any directory of a Git repository:
 
@@ -39,11 +39,11 @@ With these options, `smithers-ci` does four things:
 
 Smithers CI records the files each CI command reads, so a command runs again
 only when one of them changes. On x86_64 or aarch64 Linux 5.19 or newer it
-needs nothing more. In a Docker container, run it with `--cap-add SYS_PTRACE`:
+needs no additional file recorder. In a Docker container, run it with `--cap-add SYS_PTRACE`:
 Docker's default profile refuses the recorder a call it needs without that
 capability. On other Linux hosts, or in a container you cannot change, install
 `strace` first (`sudo apt-get install strace`). Where nothing can record, on
-macOS or on Linux without `strace`, a command that names no inputs runs on
+an older Linux system without `strace`, a command that names no inputs runs on
 every commit, and the replay says so on standard error, and why.
 
 Your CI starts each run with the caches the run before it left, and so does the
@@ -333,6 +333,49 @@ bunx smithers-ci@1.0.0-rc.23 --no-apply-check
 
 No tool reads the cache: it is never in your checkout
 (see [Where the cache is on a machine](../concepts/cache.md#where-the-cache-is-on-a-machine)).
+
+## Report a live check on GitHub
+
+Confirm that `smithers-ci check --help` works first. The pinned replay above predates
+this command. For a trusted pnpm workspace with Smithers CI installed as a
+development dependency, add one step after checkout and installation.
+
+```yaml
+- name: Smithers CI
+  run: pnpm exec smithers-ci check --fast
+```
+
+Keep the original checks required while comparing results. To roll back,
+remove this step. Smithers uses the existing target graph in `.smithers/`
+and `PACKAGE.ts`. On GitHub, set `fetch-depth: 0` on checkout so it can
+compare the PR merge commit to its first parent. Without that history it
+runs the full graph. A clean local checkout runs the full graph too. Local
+edits trigger affected checks against HEAD.
+
+| Option          | Effect                                                                       |
+| --------------- | ---------------------------------------------------------------------------- |
+| `--base REF`    | Check changes since the merge base with REF.                                 |
+| `--fast`        | Prioritize recent failures. All required checks still run.                   |
+| `--jobs N`      | Limit parallel jobs.                                                         |
+| `--remote POOL` | Use an already configured worker pool. Review what leaves the machine first. |
+| `--no-cache`    | Run without cached results.                                                  |
+| `--json`        | Emit a machine-readable report.                                              |
+
+Live checks append a Markdown table to the GitHub Actions job summary. It
+shows the tested revision, elapsed time and counts for passed, reused, failed
+and incomplete checks. A replay only measures earlier changes. It cannot
+approve a pull request.
+
+A maintainer can enable a single updatable pull request comment on a trusted
+same-repository workflow. Grant the Actions bot pull request write access
+and bind its job token to `SMITHERS_PR_TOKEN` only for the trusted reporting
+step. Never give a write token to untrusted scripts or fork workflows. Use
+one reporter per pull request and serialize competing runs.
+
+The reporter checks that both revisions, the one that triggered the job and
+the one tested, still match the open pull request's head or merge commit. A
+fork, a stale revision, a missing token or insufficient permission leaves
+the job summary available. No report includes raw logs or command output.
 
 ## Next
 

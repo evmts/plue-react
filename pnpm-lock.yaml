@@ -1330,6 +1330,12 @@ importers:
       '@smthrs/flow':
         specifier: 1.0.0-rc.24
         version: link:../smithers/flows/flow
+      '@smthrs/harness':
+        specifier: workspace:*
+        version: link:../smithers/agent/harness
+      '@smthrs/integrations':
+        specifier: 1.0.0-rc.24
+        version: link:../smithers/agent/integrations
       '@smthrs/model':
         specifier: 1.0.0-rc.24
         version: link:../smithers/agent/model
@@ -1382,6 +1388,9 @@ importers:
       '@effect/platform-node-shared':
         specifier: 4.1.1
         version: 4.1.1(patch_hash=21c06b332692c5aea98bdcd551543bb183c283ae475ecc685b56ef18744866aa)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@effect/vitest':
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(vitest@5.0.0)

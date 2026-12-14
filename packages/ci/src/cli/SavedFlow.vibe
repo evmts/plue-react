@@ -1,0 +1,87 @@
+/**
+ * One durable action per benchmark attempt. The replay owns its cache,
+ * confinement, cancellation and cleanup. A retry of an interrupted attempt
+ * starts with a new cache rather than claiming unverified cache hits.
+ *
+ * @since 1.0.0
+ */
+
+import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
+import { NodeRuntime } from "@smthrs/platform-node"
+import { type ReplayCommit, ReplayReport } from "../contract/ReplayReport.vibe"
+import { text } from "../report/index.vibe"
+import { run } from "./main.vibe"
+import { Progress } from "../replay/index.vibe"
+import { parts } from "./parts.vibe"
+import type { Listen } from "./Signals.ts"
+
+const payload = { digest: Schema.String, commits: Schema.Number }
+const version = "ci/replay/v1"
+const Replay = Action.make("ci/saved/Replay", {
+  payload,
+  success: Schema.Number,
+  implementationVersion: version,
+  nondeterministic: true,
+  retryPolicy: RetryPolicy.make({ initialMs: 1, factor: 1, maxMs: 1, maxAttempts: 1 })
+})
+const Saved = Flow.make("ci/saved/Benchmark", {
+  payload,
+  success: Schema.Number,
+  body: Node.capture({ action: Replay.name }, (plan) => Replay.call(plan))
+})
+
+/**
+ * Persist only the plan digest, commit count and outcome to the local journal.
+ * The environment never enters the journal.
+ *
+ * @category running
+ * @since 1.0.0
+ */
+export async function execute(
+  directory: string,
+  digest: string,
+  commits: number,
+  root: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  listen: Listen,
+  validate: () => boolean,
+  checkpoint: (pair: ReplayCommit) => void
+): Promise<number> {
+  const implementation = Replay.toLayer(effect (plan) => {
+    if (!validate()) return 4
+    return try promise(() => run(["replay", "--commits", String(plan.commits), "--json"], root, environment, {
+      ...parts,
+      run: (request, services) => effect {
+        const progress = try Progress
+        provide Progress = {
+          say: progress.say,
+          completed: (pair: ReplayCommit) => sync(() => checkpoint(pair))
+        } {
+          return try parts.run(request, services)
+        }
+      }
+    }, listen))
+  }, { implementationVersion: version })
+  const host = NodeRuntime.layerHost({
+    filename: `${directory}/journal.sqlite`,
+    workspaceRoot: directory,
+    owner: { hostId: `ci-${digest}` }
+  }, Interpreter.layerWithImplementations(Saved, implementation))
+  return await runPromise(effect {
+    provide References.MinimumLogLevel = "None" {
+      return try scoped(Effect.provide(Saved.execute({ digest, commits }, { executionId: digest }), host))
+    }
+  })
+}
+
+/**
+ * Apply the same report decoder and terminal escaping on every read.
+ *
+ * @category rendering
+ * @since 1.0.0
+ */
+export function render(raw: unknown): string | undefined {
+  const report = Schema.decodeUnknownOption(ReplayReport)(raw)
+  return Option.isSome(report) ? text(report.value) : undefined
+}

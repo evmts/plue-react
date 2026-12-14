@@ -46,12 +46,12 @@ const codeOf = (markdown: string): ReadonlyArray<string> => {
 }
 
 /** Each `smithers-ci` invocation in a line of code: its command and its flags. */
-const invocations = (line: string): ReadonlyArray<{ command: string; flags: ReadonlyArray<string> }> =>
+const invocations = (line: string): ReadonlyArray<{ command: string; flags: ReadonlyArray<string>; pinned: boolean }> =>
   [...line.matchAll(/smithers-ci(?:@\d+\.\d+\.\d+(?:-[\w.-]+)?)?((?: +[^\s|`]+)*)/g)].map((match) => {
     const words = match[1]!.trim().split(/ +/).filter((word) => word !== "")
     const command = words[0] !== undefined && !words[0].startsWith("-") && !words[0].startsWith("[") ? words[0] : ""
     const flags = words.filter((word) => word.startsWith("--")).map((word) => word.split("=")[0]!)
-    return { command, flags }
+    return { command, flags, pinned: match[0].startsWith("smithers-ci@") }
   })
 
 /** The commands, flags and exit codes a command reference documents, in contract 7's shape. */
@@ -136,7 +136,20 @@ const anchors = (markdown: string): ReadonlyArray<string> =>
     match[1]!.toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-")
   )
 
-/** Commands and flags a page uses that contract 7 lacks, or does not allow together. */
+// The executable dispatches these before entering the versioned replay parser.
+// A pinned registry example still has to match contract 7.
+const executableFlags: Readonly<Record<string, ReadonlyArray<string>>> = {
+  check: ["base", "jobs", "fast", "remote", "no-cache", "json", "help"],
+  status: ["json"],
+  report: ["json"],
+  stop: ["json"],
+  resume: ["json"],
+  worktree: ["from", "out", "dry-run", "help"],
+  sandbox: ["local", "workers", "help"],
+  mcp: ["help"]
+}
+
+/** Validate the replay contract and the extra commands accepted by the executable. */
 const surfaceProblems = (page: string, text: string) => {
   const flags: Record<string, { readonly on: ReadonlyArray<string> }> = Command.flags
   const lines = page.endsWith(".html")
@@ -144,14 +157,26 @@ const surfaceProblems = (page: string, text: string) => {
     : codeOf(text)
   const problems: Array<string> = []
   const uses: Array<string> = []
-  for (const { command, flags: named } of lines.flatMap(invocations)) {
+  for (const { command, flags: named, pinned } of lines.flatMap(invocations)) {
     const shown = command === "" ? "smithers-ci" : `smithers-ci ${command}`
-    if (!Object.hasOwn(Command.commands, command)) problems.push(`${page}: unknown command \`${shown}\``)
+    const saved = command === "bench" && named.includes("--background")
+    const extra = pinned ? undefined : saved ?
+      ["background", "commits", "json"] :
+      Object.hasOwn(executableFlags, command)
+      ? executableFlags[command]
+      : undefined
+    const parser = !pinned && command === "bench" ? "replay" : command
+    if (!extra && !Object.hasOwn(Command.commands, parser)) problems.push(`${page}: unknown command \`${shown}\``)
     uses.push(command)
     for (const flag of named) {
+      if (extra) {
+        if (!extra.includes(flag.slice(2))) problems.push(`${page}: \`${shown}\` does not accept \`${flag}\``)
+        uses.push(flag)
+        continue
+      }
       const entry = Object.hasOwn(flags, flag.slice(2)) ? flags[flag.slice(2)] : undefined
       if (entry === undefined) problems.push(`${page}: unknown flag \`${flag}\``)
-      else if (!entry.on.includes(command)) problems.push(`${page}: \`${shown}\` does not accept \`${flag}\``)
+      else if (!entry.on.includes(parser)) problems.push(`${page}: \`${shown}\` does not accept \`${flag}\``)
       uses.push(flag)
     }
   }
@@ -186,7 +211,19 @@ describe("every docs page", () => {
     ])
   })
 
-  it("uses only commands and flags contract 7 has, on commands that accept them", () => {
+  it("checks executable examples separately from pinned replay commands", () => {
+    const problems = (line: string) => surfaceProblems("guide.md", "`smithers-ci" + line + "`").problems
+    expect(problems(" check --base HEAD --jobs 4 --fast --remote workers --no-cache --json")).toEqual([])
+    expect(problems(" bench --commits 3 --background --json")).toEqual([])
+    expect(problems(" bench --mode both")).toEqual([])
+    expect(problems(" resume ID --json")).toEqual([])
+    expect(problems(" check --commits 3")).toHaveLength(1)
+    expect(problems(" bench --background --mode both")).toHaveLength(1)
+    expect(problems(" stop ID --fast")).toHaveLength(1)
+    expect(problems("@1.0.0-rc.23 check --fast")).toHaveLength(2)
+  })
+
+  it("uses commands and flags accepted by the corresponding parser", () => {
     const found = [...pages, "docs/splash/index.html"].map((page) => surfaceProblems(page, read(page)))
     expect(found.flatMap((result) => result.problems)).toEqual([])
     const uses = found.flatMap((result) => result.uses)

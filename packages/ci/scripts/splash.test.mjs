@@ -5,13 +5,36 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { test } from "node:test"
 import { chromium } from "playwright"
+import { build } from "./site/build.mjs"
+
+test("Effect UI renders the public docs, matching copy and reachable local links", async () => {
+  const pages = await build()
+  const page = pages.get("index.html")
+  assert.equal(page, await readFile(new URL("../docs/splash/index.html", import.meta.url), "utf8"))
+  assert.equal(pages.has("docs/internal/contracts.html"), false)
+  const prompt = page.match(/<p id="prompt-benchmark">(.+?)<\/p>/)[1]
+  for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
+    assert.ok(pages.get(path).includes(prompt))
+  }
+  const guide = pages.get("docs/getting-started/quickstart.html")
+  for (const option of ["--base", "--jobs", "--fast", "--remote", "--no-cache", "--json", "SMITHERS_PR_TOKEN"]) {
+    assert.ok(guide.includes(option), option)
+  }
+  for (const [name, html] of pages) {
+    for (const [, path, id] of html.matchAll(/href="(\/[^"#]*|)(?:#([^"]+))?"/g)) {
+      const target = !path ? name : path === "/" ? "index.html" : path.slice(1) + ".html"
+      assert.ok(pages.has(target), name + " → " + target)
+      if (id) assert.ok(pages.get(target).includes('id="' + id + '"'), name + " → " + target + "#" + id)
+    }
+  }
+})
 
 test("Smithers CI landing page works with a keyboard, denied clipboard access and no scripts", async (t) => {
-  const html = await readFile(new URL("../docs/splash/index.html", import.meta.url))
+  const pages = await build()
   const server = createServer((request, response) => {
     if (request.url === "/manual") response.setHeader("Permissions-Policy", "clipboard-write=()")
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-    response.end(html)
+    response.end(pages.get(request.url.slice(1) + ".html") ?? pages.get("index.html"))
   })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
   t.after(() => server.close())
@@ -54,6 +77,17 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     await page.keyboard.press("Enter")
     await button.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await prompt.locator("p").textContent())
+  }
+  await page.setViewportSize({ width: 320, height: 860 })
+  for (const path of pages.keys()) {
+    if (path === "index.html") continue
+    await page.goto(origin + "/" + path.slice(0, -5))
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, path)
+    if (path === "docs.html" || path === "docs/getting-started/quickstart.html") {
+      await page.getByRole("button", { name: "Copy prompt" }).click()
+      await page.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
+    }
   }
   await page.goto(origin + "/manual")
   await page.getByRole("button", { name: "Copy prompt" }).click()

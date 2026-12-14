@@ -370,6 +370,37 @@ A replay the disk stops at its first commit or before it, or whose recorder
 stops at its first commit, still prints its report: it holds no commit, and its
 first line is the line that says where it stopped, why, and what to do.
 
+## Saved benchmarks
+
+These shortcuts belong to this build's executable. Check the installed
+program's help before using them with an older registry version. Each command
+below follows `smithers-ci`.
+
+1. Use `bench` for three commits in the foreground. To leave and come back,
+   use `bench --background`. Save the ID it prints. For a shorter preview or
+   a larger sample, add `--commits N` (1–100 in the background). Only run a
+   repository whose scripts you trust. The normal replay protections apply.
+2. Check `status ID` for elapsed time, progress and completed pairs. An
+   unknown health state means the worker missed its heartbeat. Wait and
+   check again before starting another benchmark.
+3. Use `report ID` for a completed comparison, or `report list` to find IDs
+   in this checkout. Reports describe the saved revision. Compare its hash
+   with your current checkout before drawing conclusions. A mismatch keeps
+   its report and returns exit code 1.
+4. Use `stop ID` to request cancellation. If cleanup is still in progress
+   after 15 seconds, check status again. Stopping twice is safe. Use
+   `resume ID` after a stop or interruption. Smithers verifies the revision,
+   commit count, runner code, platform, Node version, search path and
+   confinement choice. Changes require a new run. Each attempt keeps its
+   completed pairs, but begins the comparison again with a fresh cache.
+   Mixing partial runs would distort the speedup.
+
+Add `--json` for machine-readable output. Background runs save the plan,
+per-attempt journal, progress log, completed pairs and report under
+`$XDG_STATE_HOME/smithers-ci/runs` (default `~/.local/state/smithers-ci/runs`),
+grouped by checkout and run ID. Keep this directory outside the repository.
+Logs may include project output. Keep them private.
+
 ## Output
 
 The report goes to standard output. While a replay runs, standard error gets one line as each mode of each commit starts:
@@ -378,6 +409,24 @@ The report goes to standard output. While a replay runs, standard error gets one
 smithers-ci: 2/5 3f2a1c9 baseline
 smithers-ci: 2/5 3f2a1c9 normal
 ```
+
+Every ten seconds during replay, standard error shows the current phase and
+elapsed time. After a full commit, Smithers estimates the remaining time from
+the pace of completed commits. A skip, retry or overrun can make the estimate
+unavailable. The next update still arrives in ten seconds.
+
+Read **Median CI time** first. Each bar compares the same set of passing
+commits, once with the existing checks (baseline) and once with Smithers
+(normal). The mean, slowest normal run, number of normal runs within five
+seconds and number of slowdowns show what the median hides. The commit table
+shows both verdicts and times. Its bars share one scale across all changes.
+A mismatch, an early stop or no passing comparison suppresses the median.
+
+`--json` puts these figures in `comparison` (`null` when suppressed).
+`commits`, `slower` and `withinFiveSeconds` are counts. `baselineMedianMs`,
+`normalMedianMs`, `baselineMeanMs`, `normalMeanMs` and `normalSlowestMs` are
+durations. The separate `replayElapsedMs` measures the whole replay, including
+preparation and verification. It excludes CLI startup and inventory.
 
 A replay runs commits. When the working tree has changes that are not
 committed, standard error says first that they are not replayed. When this

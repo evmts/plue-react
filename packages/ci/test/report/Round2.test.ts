@@ -6,7 +6,7 @@
 import * as Schema from "effect/Schema"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { type ReplayCommit, ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { comparisonOf, type ReplayCommit, ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { failedSteps } from "../../src/report/Format.vibe"
 import { html, text } from "../../src/report/index.vibe"
 
@@ -100,5 +100,75 @@ describe("the failed steps of a commit", () => {
       [["normal"], "wait", 1],
       [["normal"], "build", 2]
     ])
+  })
+})
+
+describe("paired timing summaries", () => {
+  const pair = (baseline: number, normal: number): ReplayCommit => ({
+    ...green,
+    baseline: { ...green.baseline, wallMs: baseline },
+    normal: { ...green.normal, wallMs: normal }
+  })
+  const report = {
+    ...none,
+    commits: [pair(32000, 33000), pair(24000, 4000), pair(24000, 3000)],
+    baselineWallMs: 80000,
+    normalWallMs: 40000,
+    speedup: 2
+  }
+
+  it("puts the median before the total and shows the slow change on the same scale", () => {
+    const sample = comparisonOf(report)
+    expect(sample).toMatchObject({
+      commits: 3,
+      baselineMedianMs: 24000,
+      normalMedianMs: 4000,
+      normalSlowestMs: 33000,
+      withinFiveSeconds: 2,
+      slower: 1
+    })
+    expect(sample?.normalMeanMs).toBeCloseTo(40000 / 3)
+    expect(sample?.baselineMeanMs).toBeCloseTo(80000 / 3)
+    const written = text(report)
+    expect(written.startsWith("Median CI time · 3 passing commits")).toBe(true)
+    expect(written).toContain("Mean 26.7s → 13.3s · slowest normal 33.0s")
+    expect(written).toContain("2 of 3 within 5s · 1 slower")
+    expect(written).toMatch(/pass 32\.0s +pass 33\.0s .*█+.*██████████/)
+    const page = html(report)
+    expect(page).toContain("Median CI time · 3 passing commits")
+    expect(page.match(/class="pair"/g)).toHaveLength(3)
+    expect(page).toContain("class=\"fill normal\" style=\"width:12.12%\"")
+    expect(page.indexOf("Median CI time")).toBeLessThan(page.indexOf("Total CI time"))
+  })
+
+  it("averages both middle values, excludes failed baselines and includes five seconds", () => {
+    const failed = { ...green.baseline, ok: false }
+    expect(comparisonOf({
+      ...none,
+      commits: [pair(5000, 5000), { ...green, baseline: failed, normal: failed }, pair(10000, 5001)]
+    })).toMatchObject({
+      commits: 2,
+      normalMedianMs: 5000.5,
+      baselineMedianMs: 7500,
+      withinFiveSeconds: 1,
+      slower: 0
+    })
+  })
+
+  it("does not promote a partial, empty, or inconsistent result", () => {
+    for (
+      const result of [
+        none,
+        { ...report, stopped: "low disk" },
+        { ...report, mismatches: 1 },
+        { ...report, speedupCommits: 0 },
+        { ...report, commits: [{ ...green, normal: { ...green.normal, ok: false } }] },
+        { ...example, mismatches: 0 }
+      ]
+    ) {
+      expect(comparisonOf(result)).toBeNull()
+      expect(text(result)).not.toContain("Median CI time")
+      expect(html(result)).not.toContain("Median CI time")
+    }
   })
 })

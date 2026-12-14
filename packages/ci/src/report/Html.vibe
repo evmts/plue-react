@@ -10,6 +10,7 @@
  */
 
 import type { NotReplayed, ToolVersion, Unsupported } from "../contract/Inventory.vibe"
+import { comparisonOf } from "../contract/ReplayReport.vibe"
 import type { RenderReport } from "../contract/Parts.vibe"
 import type {
   Mismatch,
@@ -97,6 +98,8 @@ h2{margin:2rem 0 .5rem;font-size:1rem;font-weight:600}
 .hero{margin:.5rem 0 1.25rem;font-size:3rem;font-weight:600;line-height:1.1}
 .bars{display:grid;grid-template-columns:auto 1fr auto auto;gap:2px .75rem;align-items:center}
 .track{height:1.25rem}
+.pair{display:block;width:7ch;max-width:100%}
+.pair .fill{height:4px;margin-top:2px}
 .fill{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0}
 .baseline{background:var(--baseline)}.normal{background:var(--normal)}.fast{background:var(--fast)}
 .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
@@ -222,9 +225,15 @@ const failureItem = ({ failure, ways }: FailedStep): string =>
  * A commit's times on one row, and its mismatches and failed steps on a
  * full-width row under it, so a narrow screen never scrolls them out of sight.
  */
-const commitRows = (commit: ReplayCommit, withFast: boolean): string => {
+const commitRows = (commit: ReplayCommit, withFast: boolean, scale: number): string => {
+  const band = (mode: "baseline" | "normal"): string => {
+    const ms = commit[mode].wallMs
+    if (ms === 0) return ""
+    return `<span class="fill ${mode}" style="width:${(ms / scale * 100).toFixed(2)}%"></span>`
+  }
+  const pair = scale > 0 ? `<span class="pair">${band("baseline")}${band("normal")}</span>` : ""
   const cells = [
-    `<td><code title="${escape(commit.commit)}">${escape(shortCommit(commit.commit))}</code></td>`,
+    `<td><code title="${escape(commit.commit)}">${escape(shortCommit(commit.commit))}</code>${pair}</td>`,
     time(commit.baseline),
     time(commit.normal),
     withFast ? time(commit.fast) : ""
@@ -302,7 +311,8 @@ const toolVersionsTable = (entries: ReadonlyArray<ToolVersion>): string =>
     "</table></div>"
   ].join("\n")
 
-const commitTable = (commits: ReadonlyArray<ReplayCommit>): string => {
+const commitTable = (commits: ReadonlyArray<ReplayCommit>, compare: boolean): string => {
+  const scale = compare ? commits.reduce((top, pair) => Math.max(top, pair.baseline.wallMs, pair.normal.wallMs), 0) : 0
   const withFast = commits.some((commit) => commit.fast !== undefined)
   return [
     "<h2>Commits</h2>",
@@ -310,7 +320,7 @@ const commitTable = (commits: ReadonlyArray<ReplayCommit>): string => {
     `<thead><tr><th>commit</th><th class="num">baseline</th><th class="num">normal</th>${
       withFast ? "<th class=\"num\">fast</th>" : ""
     }</tr></thead>`,
-    `<tbody>\n${commits.map((commit) => commitRows(commit, withFast)).join("\n")}\n</tbody>`,
+    `<tbody>\n${commits.map((commit) => commitRows(commit, withFast, scale)).join("\n")}\n</tbody>`,
     "</table></div>"
   ].join("\n")
 }
@@ -352,9 +362,19 @@ export const html: RenderReport = (report) => {
     if (report.targets !== undefined) {
       body.push(`<p class="summary"><code>${escape(ownTargets(report.targets))}</code></p>`)
     }
+    const sample = comparisonOf(report)
     if (speedupCommits(report) === 0) {
       body.push(`<p class="alert" role="alert">${normalDiffers(report) ? noSpeedupMismatch : noSpeedup}</p>`)
     } else {
+      if (sample !== null) {
+        body.push(`<h2>Median CI time · ${count(sample.commits, "passing commit")}${jobsCount(report)}</h2>`)
+        body.push(bars([
+          { name: "baseline", ms: sample.baselineMedianMs, ratio: undefined },
+          { name: "normal", ms: sample.normalMedianMs, ratio: undefined }
+        ]))
+        body.push(`<p class="summary">Mean ${duration(sample.baselineMeanMs)} → ${duration(sample.normalMeanMs)} · slowest normal ${duration(sample.normalSlowestMs)}<br>${sample.withinFiveSeconds} of ${sample.commits} within 5s · ${sample.slower} slower</p>`)
+        body.push("<h2>Total CI time</h2>")
+      }
       body.push(`<p class="hero">${speedup(report.speedup)}</p>`)
       if (coverage(report) !== "") body.push(`<p class="summary">${coverage(report)}</p>`)
       body.push(bars(modes))
@@ -381,7 +401,7 @@ export const html: RenderReport = (report) => {
     if (report.reruns !== undefined) body.push(`<p class="summary">${rerunTime(report.reruns)}</p>`)
     if (report.diskHeldBytes !== undefined) body.push(`<p class="summary">${diskHeld(report.diskHeldBytes)}</p>`)
     if (report.selection !== undefined) body.push(selection(report))
-    body.push(commitTable(report.commits))
+    body.push(commitTable(report.commits, sample !== null))
     const again = notReused(report)
     if (again.length > 0) body.push(notReusedTable(again, report.commits.length))
     const skips = skipGroups(report.commits)

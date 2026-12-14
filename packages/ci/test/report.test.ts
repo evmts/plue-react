@@ -158,24 +158,32 @@ describe("text", () => {
       "a1b2c3d      1  fail 22m 00s  fail 4m 00s",
       "a1b2c3d     22  fail 22m 00s  fail 4m 00s"
     ])
-    expect(text(normalOnly()).split("\n").at(-1)).toBe("a1b2c3d      3  pass 22m 00s  pass 4m 00s")
+    expect(text(normalOnly()).split("\n").at(-1)).toBe("a1b2c3d      3  pass 22m 00s  pass 4m 00s  ██████████  █▉")
     // A commit fast mode did not run has an empty cell.
     const { fast: _fast, model: _model, skipped: _skipped, ...plain } = red
     const unnamed = { ...plain, baseline: { ...green.baseline, ...counted }, normal: { ...green.normal, ...counted } }
     expect(text({ ...clean, commits: [green, { ...unnamed, mismatches: [] }] }).split("\n")).toContain(
-      "0000000      1  fail 22m 00s  fail 4m 00s"
+      "0000000      1  fail 22m 00s  fail 4m 00s               ██████████  █▉"
     )
   })
 
-  it("leads with the speedup when nothing mismatched", () => {
+  it("leads with the median when nothing mismatched", () => {
     const lines = text(clean).split("\n")
-    expect(lines[0]).toBe("5.5× faster over 1 of 2 commits")
+    expect(lines[0]).toBe("Median CI time · 1 passing commit")
+    expect(lines).toContain("5.5× faster over 1 of 2 commits")
     expect(lines).toContain("2 commits · 0 mismatches")
     expect(text(clean)).not.toContain("✗")
   })
 
   it("draws no fast bar without fast mode", () => {
     expect(text(normalOnly())).toBe([
+      "Median CI time · 1 passing commit",
+      "baseline  ████████████████████████  22m 00s",
+      "normal    ████▍                     4m 00s",
+      "Mean 22m 00s → 4m 00s · slowest normal 4m 00s",
+      "0 of 1 within 5s · 0 slower",
+      "",
+      "Total CI time",
       "5.5× faster",
       "",
       "baseline  ████████████████████████  22m 00s",
@@ -183,8 +191,8 @@ describe("text", () => {
       "",
       "1 commit · 0 mismatches",
       "",
-      "commit   files  baseline      normal",
-      "a1b2c3d      3  pass 22m 00s  pass 4m 00s"
+      "commit   files  baseline      normal       baseline    normal",
+      "a1b2c3d      3  pass 22m 00s  pass 4m 00s  ██████████  █▉"
     ].join("\n"))
   })
 
@@ -210,10 +218,10 @@ describe("text", () => {
 
   it("says slower when normal mode took longer than the baseline", () => {
     const slow = { ...normalOnly(), normalWallMs: 1_650_000, speedup: 0.8 }
-    expect(text(slow).split("\n")[0]).toBe("1.3× slower")
+    expect(text(slow).split("\n")).toContain("1.3× slower")
     // Much slower: the row's ratio agrees with the headline; it read `0.0×` under "26.1× slower".
     const slower = { ...normalOnly(), baselineWallMs: 1000, normalWallMs: 26_100, speedup: 1000 / 26_100 }
-    expect(text(slower).split("\n").slice(0, 4)).toEqual([
+    expect(text(slower).split("Total CI time\n")[1]!.split("\n").slice(0, 4)).toEqual([
       "26.1× slower",
       "",
       "baseline  ▉                          1.0s",
@@ -242,7 +250,8 @@ describe("a repository's own targets", () => {
   it("stand above the speedup in the text and in the page", () => {
     const lines = text(own(["//packages/ci/..."])).split("\n")
     expect(lines[0]).toBe("own targets  //packages/ci/...")
-    expect(lines[2]).toBe("5.5× faster")
+    expect(lines[2]).toBe("Median CI time · 1 passing commit")
+    expect(lines).toContain("5.5× faster")
     const page = html(own(["//packages/ci/..."]))
     expect(page).toContain("<p class=\"summary\"><code>own targets  //packages/ci/...</code></p>")
     expect(page.indexOf("own targets")).toBeLessThan(page.indexOf("class=\"hero\""))

@@ -88,7 +88,7 @@ import {
   stepEnvironment,
   thisHost
 } from "./Environment.ts"
-import { type Probe, probeWith } from "./Jail.ts"
+import { type Probe, probeWith, replayRoot } from "./Jail.ts"
 import {
   commandLine,
   failedAsBefore,
@@ -284,6 +284,7 @@ export service Options {
  * @since 0.1.0
  */
 export service Progress {
+  readonly completed?: (pair: ReplayCommit) => void!!
   readonly say: (line: string) => void!!
   static readonly defaultValue = () => ({
     say: (_line: string): void!! => Effect.void
@@ -661,7 +662,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     const path = try Path.Path
     const options = try Options
     const progress = try Progress
-    const workName = try orFail(fs.makeTempDirectory({ prefix: "smithers-ci-replay-" }), "could not make a directory")
+    const workName = try orFail(fs.makeTempDirectory(replayRoot), "could not make a directory")
     try addFinalizer(() => discard(workName, progress.say))
     try (try WorkDirectory).at(workName)
     // Every checkout of the replay is in this directory. Under one Biome skips, a lint the CI passes would fail here.
@@ -972,7 +973,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     const startEnv = (site: Site) => ({
       ...stepEnvironment({ ...software, ...site.place.daemon }, site.place),
       ...jobHomes(site.place),
-      [machinesVariable]: machines,
+      [machinesVariable]: site.place.mac === undefined ? machines : plannerMachines,
       // What a step leaves where nothing keeps it ends with the step, as in the baseline.
       [leftEndsVariable]: "step",
       // The recorder the person chose, which Smithers build reads itself.
@@ -1757,6 +1758,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           ],
           ...fastPart
         })
+        if (progress.completed !== undefined) try progress.completed(commitsDone[commitsDone.length - 1]!)
         index += 1
       }
       return true

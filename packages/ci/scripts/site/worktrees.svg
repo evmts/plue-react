@@ -1,0 +1,12 @@
+<svg class="fan" viewBox="0 0 640 364" role="img" aria-label="Five separate worktrees fan out from one shared folder.">
+<defs>
+<linearGradient id="paper" x2="0.9" y2="1"><stop stop-color="#fffef6"/><stop offset="1" stop-color="#bdd9c5"/></linearGradient>
+<linearGradient id="folder" x2=".14" y2="1"><stop stop-color="#249879"/><stop offset="1" stop-color="#075542"/></linearGradient>
+<filter id="shade" x="-45%" y="-45%" width="190%" height="210%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#08382d" flood-opacity=".19"/></filter>
+<g id="sheet"><path d="M-74 0H49L80 31V215H-80V6Q-80 0-74 0Z" fill="url(#paper)" stroke="#9dbcab"/><path d="M49 0V25Q49 31 55 31H80" fill="#9bc5af"/><g fill="currentColor"><rect x="-58" y="26" width="32" height="9" rx="2"/><rect x="-58" y="56" width="94" height="6" rx="2"/><rect x="-43" y="71" width="75" height="6" rx="2"/><rect x="-43" y="86" width="102" height="6" rx="2"/><rect x="-58" y="101" width="55" height="6" rx="2"/></g></g></defs>
+<ellipse cx="320" cy="330" rx="200" ry="9" fill="#164737" opacity=".09"/>
+<path d="M146 306V162Q146 147 161 147H268L293 169H481Q495 169 495 183V306Z" fill="#073f34"/>
+<g transform="rotate(-43 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#548371"/></g><g transform="rotate(-22 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#31705f"/></g><g transform="rotate(0 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#33866c"/></g><g transform="rotate(22 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#508371"/></g><g transform="rotate(43 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#106655"/></g>
+<path d="M130 199Q127 185 142 185H278L294 169H496Q510 169 508 183L490 312Q488 325 472 325H168Q151 325 149 310Z" fill="url(#folder)" filter="url(#shade)"/>
+<path d="M138 188H279L295 172H499" fill="none" stroke="#83c9a4" stroke-width="2"/>
+<g transform="translate(320 250)" fill="#ddf9e4"><path d="M-23-16h46v8h-36v5h36v19h-46V8h36V4h-36z"/></g></svg>

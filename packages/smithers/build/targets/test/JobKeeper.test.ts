@@ -11,6 +11,10 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import * as JobKeeper from "../src/JobKeeper.ts"
 
+it("returns an empty process list when the host refuses spawn synchronously", async () => {
+  expect((await JobKeeper.processes("invalid\0program")).size).toBe(0)
+})
+
 const made: Array<string> = []
 const keepers: Array<ChildProcess> = []
 afterAll(() => {

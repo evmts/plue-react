@@ -246,6 +246,8 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const report = decode(ReplayReport, outcome.stdout)
       expect(report.commits).toHaveLength(2)
       expect(report.fastWallMs).toBe(100)
+      expect(report.comparison).toMatchObject({ commits: 2, baselineMedianMs: 1000 })
+      expect(report.replayElapsedMs).toBeGreaterThanOrEqual(0)
       expect(read(page)).toContain("<!doctype html>")
       expect(outcome.stderr).toContain(`smithers-ci: wrote ${page}`)
       expect(changed(before, snapshot(root))).toEqual([])
@@ -285,6 +287,7 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const outcome = await exec(["replay", "--json"], repo(["only [mismatch]"]))
       expect(outcome.code).toBe(exitCodes.mismatch)
       expect(decode(ReplayReport, outcome.stdout).mismatches).toBe(1)
+      expect(decode(ReplayReport, outcome.stdout).comparison).toBeNull()
     })
   })
 
@@ -516,7 +519,7 @@ describe.concurrent("smithers-ci on main's parts, as the installed program", () 
     // What the replay did, in order. A host with no jail or no recorder adds a line that says so, which is not this
     // case's subject.
     const progress = outcome.stderr.trim().split("\n").filter((line) =>
-      !hostNotes.some((note) => line.startsWith(note))
+      !/^smithers-ci: \d+s elapsed ·/.test(line) && !hostNotes.some((note) => line.startsWith(note))
     )
     expect(progress).toEqual([
       `smithers-ci: checking which jobs pass on this machine at ${head(root).slice(0, 7)}`,
@@ -532,6 +535,8 @@ describe.concurrent("smithers-ci on main's parts, as the installed program", () 
     expect(report.commits[0]!.baseline.ok).toBe(true)
     expect(report.commits[0]!.normal.ok).toBe(true)
     expect(report.speedupCommits).toBe(1)
+    expect(report.comparison?.baselineMedianMs).toBe(report.commits[0]!.baseline.wallMs)
+    expect(report.comparison?.normalMedianMs).toBe(report.commits[0]!.normal.wallMs)
     expect(report.mismatches).toBe(0)
     expect(report.notReplayed).toBeUndefined()
     expect(await main(["apply", "--commits", "1"], root, environment)).toBe(exitCodes.usage)

@@ -19,10 +19,45 @@ const at = (file) => new URL(checkout ? `../src/cli/${file}` : `../dist/esm/cli/
 const run = async () => {
   const { own } = await import(at(checkout ? "Restart.ts" : "Restart.js"))
   const environment = await own(process)
+  if (process.argv[2] === "worktree" || process.argv[2] === "sandbox") {
+    const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.ts" : "../worktree/Command.js"))
+    return await runWorkspaceCommand(process.argv.slice(2), process.cwd(), environment)
+  }
+  const args = process.argv.slice(2)
+  if (args.length === 1 && args[0] === "--help") {
+    process.stdout.write(`Local tools
+  bench               Compare the last three commits
+  status, report      Inspect a saved benchmark by ID
+  stop, resume        Control a saved benchmark by ID
+  check               Run the workspace graph locally or on configured workers
+  worktree, sandbox   Manage isolated local workspaces
+  mcp                 Start a read-only code mode server on stdio
+
+`)
+  }
+  if (["status", "report", "resume", "stop"].includes(args[0]) || (args[0] === "bench" && args.includes("--background"))) {
+    const { runSaved } = await import(at(checkout ? "Saved.ts" : "Saved.js"))
+    return await runSaved(args, process.cwd(), environment)
+  }
   if (checkout) await import("vibelang/register")
+  if (args[0] === "check") {
+    const { check } = await import(at(checkout ? "../live/Check.ts" : "../live/Check.js"))
+    return await check(args.slice(1), process.cwd(), environment)
+  }
+  if (args[0] === "bench") {
+    args[0] = "replay"
+    if (!args.some((arg) => arg === "--commits" || arg.startsWith("--commits="))) args.push("--commits", "3")
+  }
+  if (process.argv[2] === "mcp") {
+    const { serve } = await import(at(checkout ? "../mcp/Server.ts" : "../mcp/Server.js"))
+    return await serve(process.argv.slice(3), process.cwd(), process.argv[1], {
+      state: environment.XDG_STATE_HOME,
+      strict: environment.SMITHERS_CI_REQUIRE_JAIL === "1"
+    })
+  }
   const { main } = await import(at(checkout ? "main.vibe" : "main.js"))
   const { listenTo } = await import(at(checkout ? "Signals.ts" : "Signals.js"))
-  return await main(process.argv.slice(2), process.cwd(), environment, listenTo(process))
+  return await main(args, process.cwd(), environment, listenTo(process))
 }
 process.exitCode = await run().catch((cause) => {
   const reason = cause instanceof Error ? cause.message : String(cause)

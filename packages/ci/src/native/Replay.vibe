@@ -915,6 +915,7 @@ const replayIn = <R>(
         mismatches: [...mismatchesOf("normal", baseRecord, normalRecord), ...fastMismatches],
         ...fastPart
       })
+      if (progress.completed !== undefined) try progress.completed(replayed[replayed.length - 1]!)
       const completed = gather()
       checkpoint((reason, held) => makeReport(completed, reason, held))
     }

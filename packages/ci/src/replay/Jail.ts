@@ -104,7 +104,12 @@ export type Probe =
     readonly tools: Tools
     readonly scope?: string | undefined
   }
-  | { readonly refusal: string; readonly homes?: ReadonlyArray<Link> | undefined; readonly trustedRepository?: boolean }
+  | {
+    readonly refusal: string
+    readonly mac?: boolean
+    readonly homes?: ReadonlyArray<Link> | undefined
+    readonly trustedRepository?: boolean
+  }
 
 /**
  * A link: where it is and what it names.
@@ -334,7 +339,10 @@ export const probe = (
  * @since 0.1.0
  */
 export const probeWith = (environment: Readonly<Record<string, string | undefined>>): Probe =>
-  answer(ExecSandbox.host(), ExecSandbox.writeProtectionRefusal, environment, scopes)
+  process.platform === "darwin" && environment["SMITHERS_CI_REQUIRE_JAIL"] !== "1" &&
+    environment["SMITHERS_CI_ALLOW_UNCONFINED"] !== "1"
+    ? { refusal: "Linux namespaces unavailable", mac: true }
+    : answer(ExecSandbox.host(), ExecSandbox.writeProtectionRefusal, environment, scopes)
 
 /**
  * A path a jailed step finds empty: the person's home, a credential a link
@@ -609,3 +617,34 @@ export const jailed = (
     ...(jail.scope === undefined ? [] : [jail.scope, "-e", scopeProgram, "--"]),
     ...argv
   ]
+
+/**
+ * A standalone pnpm on the operator's PATH can run offline. Expose its
+ * installed program only, never a general tools directory or user cache.
+ * @throws {never}
+ * @since 1.0.0
+ * @category resolution
+ */
+export function pnpmTool(search: string | undefined): string | undefined {
+  for (const dir of search?.split(":") ?? []) {
+    if (!dir.startsWith("/")) continue
+    try {
+      const binary = realpathSync(join(dir, "pnpm"))
+      if (!/\/node_modules\/pnpm\/bin\/pnpm\.[cm]js$/.test(binary)) return undefined
+      return binary
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}
+
+/**
+ * macOS temporary roots plus the planner's lease path can exceed the
+ * platform socket length. Keep the random, private replay root short.
+ * @category resolution
+ * @since 1.0.0
+ */
+export const replayRoot = process.platform === "darwin"
+  ? { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
+  : { prefix: "smithers-ci-replay-" }

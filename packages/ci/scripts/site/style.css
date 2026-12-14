@@ -1,0 +1,122 @@
+:root {
+    --paper: #fbfaf6;
+    --ink: #17231f;
+    --lead: #35483f;
+    --muted: #53635c;
+    --green: #106655;
+    --line: #ccd3cc;
+    --panel: #142c25;
+    --focus: #ae6b16;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0d1713;
+      --ink: #ecf5f0;
+      --lead: #c8dcd2;
+      --muted: #adbbb3;
+      --green: #80d7b8;
+      --line: #355247;
+      --panel: #19392f;
+      --focus: #ffd375;
+    }
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0 auto;
+    width: min(850px, 90%);
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.5 "Helvetica Neue", Arial, sans-serif;
+  }
+  a, summary { color: var(--green); text-underline-offset: 4px }
+  header, nav, footer, .logo, button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header { padding: 32px 0; border-bottom: 1px solid var(--line) }
+  .logo { gap: 12px; text-decoration: none; font: 600 19px Menlo, monospace }
+  .logo svg { display: block; width: 135px; fill: currentColor }
+  .logo b { border-left: 1px solid var(--line); padding-left: 12px }
+  nav { gap: 24px; font-size: 15px }
+  nav a { text-decoration: none }
+  nav a:hover { text-decoration: underline }
+  h1, h2 { font-weight: 600; margin: 0; text-wrap: balance }
+  h1 { font-size: clamp(40px, 6vw, 65px); line-height: 1.05; letter-spacing: -.045em; margin-bottom: 20px }
+  h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 12px }
+  p { margin: 0; max-width: 680px }
+  .lead { font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -.015em; color: var(--lead) }
+  section { padding: 36px 0; border-bottom: 1px solid var(--line) }
+  section:first-child { padding: 65px 0 48px }
+  .run { margin-top: 35px; font-weight: 500 }
+  .prompt {
+    display: grid;
+    gap: 15px;
+    margin-top: 11px;
+    max-width: 680px;
+    background: var(--panel);
+    color: #fbfaf6;
+    padding: 18px;
+    border-radius: 6px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .prompt p { user-select: all; overflow-wrap: anywhere }
+  button {
+    background: #e6f1e9;
+    color: #143b2f;
+    border: 0;
+    padding: 12px 15px;
+    gap: 8px;
+    border-radius: 3px;
+    font: bold 14px Arial, sans-serif;
+    cursor: pointer;
+    justify-self: start;
+    min-height: 44px;
+  }
+  button:hover { background: white }
+  .small, footer { font-size: 14px; color: var(--muted) }
+  .small, details p { margin-top: 12px }
+  .prompt p { margin-top: 0 }
+  table { border-collapse: collapse; margin-top: 16px; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }
+  th, td { padding: 10px 0; text-align: right; border-bottom: 1px solid var(--line) }
+  th { font-size: 14px; font-weight: 500; color: var(--muted) }
+  tbody th { font-size: inherit; color: inherit }
+  th:first-child { text-align: left }
+  td:last-child { font-weight: bold }
+  #worktrees { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 18px }
+  .fan { display: block; width: 100% }
+  footer { padding: 24px 0 40px }
+  details { margin-top: 12px }
+  summary { cursor: pointer; padding: 8px 0 }
+  code { font: .88em Menlo, monospace; overflow-wrap: anywhere }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
+  @media (max-width: 600px) {
+    header { padding: 22px 0 }
+    .logo { font-size: 16px; gap: 8px }
+    .logo svg { width: 95px }
+    .logo b { padding-left: 8px }
+    nav { gap: 12px; font-size: 14px }
+    section { padding: 28px 0 }
+    section:first-child { padding: 40px 0 34px }
+    table, th { font-size: 13px }
+    .run { font-size: 16px }
+    #worktrees { grid-template-columns: 1fr }
+  }
+  .docs { margin: 40px 0; overflow-wrap: anywhere }
+  .docs h1 { font-size: clamp(30px, 5vw, 46px) }
+  .docs h2, .docs h3 { margin-top: 32px }
+  .docs p { margin: 16px 0 }
+  .docs pre, .docs blockquote {
+    overflow: auto;
+    padding: 16px;
+    border-radius: 6px;
+    background: var(--panel);
+    color: #fbfaf6;
+    margin: 16px 0;
+    user-select: all;
+  }
+  .docs blockquote p { margin: 0 }
+  .docs table { display: block; overflow: auto; font-size: 15px }
+  .docs td, .docs th { text-align: left; vertical-align: top; padding-right: 14px; font-weight: 400 }
+  .docs th { font-weight: 600 }

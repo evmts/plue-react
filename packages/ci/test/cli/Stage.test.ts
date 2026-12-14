@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { broken, nothingTold, reasonOf, stageOf, stoppedCode, type Told, unanswered } from "../../src/cli/Stage.vibe"
+import {
+  broken,
+  nothingTold,
+  reasonOf,
+  replayClock,
+  stageOf,
+  stoppedCode,
+  type Told,
+  unanswered
+} from "../../src/cli/Stage.vibe"
 import { exitCodes } from "../../src/contract/Command.vibe"
 
 describe("the stage a progress line of a replay begins", () => {
@@ -109,5 +118,35 @@ describe("the reason a line gives", () => {
     }
     expect(reasonOf(mute)).toBe("an error with no message")
     expect(reasonOf(undefined)).toBe("undefined")
+  })
+})
+
+describe("replay updates", () => {
+  it("estimates the remaining time from completed intervals, excluding warmup", () => {
+    const clock = replayClock(0)
+    expect(clock.line(10000)).toContain("10s elapsed · preparing replay · time remaining unknown")
+    clock.observe("first run adbc881 baseline", 12000)
+    clock.observe("1/3 adbc881 baseline", 40000)
+    clock.observe("1/3 adbc881 normal", 51000)
+    expect(clock.line(55000)).toContain("1/3 adbc881 normal · time remaining unknown")
+    clock.observe("2/3 3f2a1c9 baseline", 60000)
+    expect(clock.line(70000)).toContain("about 30s left at this pace")
+    expect(clock.line(101000)).toContain("time remaining unknown")
+  })
+
+  it("drops projections on skipped or repeated stages, never repeating arbitrary output", () => {
+    const clock = replayClock(0)
+    clock.observe("1/3 adbc881 baseline", 10)
+    clock.observe("2/3 3f2a1c9 baseline", 20)
+    clock.observe("2/3 3f2a1c9 again without private", 25)
+    expect(clock.line(26)).toContain("updating replay plan · time remaining unknown")
+    expect(clock.line(26)).not.toContain("private")
+    clock.observe("3/3 adbc881 baseline", 30)
+    expect(clock.line(33)).toContain("time remaining unknown")
+    clock.observe("1/3 adbc881 baseline", 40)
+    clock.observe("3/3 3f2a1c9 baseline", 50)
+    expect(clock.line(51)).toContain("time remaining unknown")
+    clock.observe("3/3 3f2a1c9 not replayed", 52)
+    expect(clock.line(55)).toContain("updating replay plan")
   })
 })

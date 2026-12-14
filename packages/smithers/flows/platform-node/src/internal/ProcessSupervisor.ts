@@ -335,7 +335,10 @@ export class Control {
     this.startup = startup
     this.native = native
     this.key = transport === "tls" || process.platform === "win32" ? randomBytes(32) : undefined
-    this.directory = native.mkdtemp(this.key === undefined ? "/tmp/sm-p-" : join(tmpdir(), "sm-p-"))
+    // A macOS replay can write only its own short, private temporary directory.
+    // Keep the legacy short path for long TMPDIRs (sockaddr_un.sun_path).
+    const local = process.platform === "darwin" && /^\/private\/tmp\/smithers-ci-[a-zA-Z0-9]{6}$/.test(tmpdir())
+    this.directory = native.mkdtemp(this.key === undefined && !local ? "/tmp/sm-p-" : join(tmpdir(), "sm-p-"))
     this.path = `${this.directory}/s`
     this.requestPath = `${this.directory}/r`
     const servers: Array<ReturnType<typeof createServer>> = []

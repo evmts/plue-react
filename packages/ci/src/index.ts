@@ -83,3 +83,18 @@ export * as Shard from "./contract/Shard.vibe"
  * @since 0.1.0
  */
 export * as TargetMap from "./contract/TargetMap.vibe"
+
+/**
+ * Local, copy-on-write views of a trusted Git repository.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export * as Worktree from "./worktree/Workspace.ts"
+
+/**
+ * Verify the current workspace and publish an optional GitHub summary.
+ * @category commands
+ * @since 1.0.0
+ */
+export { check } from "./live/Check.ts"

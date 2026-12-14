@@ -1,0 +1,49 @@
+/**
+ * An isolated Smithers code-mode frame per MCP call.
+ *
+ * @since 1.0.0
+ */
+
+import * as Cell from "@smthrs/harness/Cell"
+import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
+import type * as Sandbox from "@smthrs/harness/Sandbox"
+
+error CellFailed {}
+
+/**
+ * Run agent JavaScript in the bounded QuickJS WASM realm. The only host
+ * boundary is the injected, validated CI operation dispatcher.
+ *
+ * @category execution
+ * @since 1.0.0
+ */
+export async function evaluate(
+  code: string,
+  names: ReadonlyArray<string>,
+  invoke: (name: string, input: Schema.Json, signal: AbortSignal) => Promise<Schema.Json>
+): Promise<string> {
+  return await runPromise(scoped(effect {
+    const sandbox = try QuickJSSandbox.make
+    const flows = try Effect.try(() => Object.fromEntries(names.map((name) => [
+      name,
+      new Cell.FlowProjection({
+        name, description: name, capabilities: [], tier: "sealed", placement: Option.none(), input: Option.none()
+      })
+    ])))
+    if (!sandbox.openRealm) throw new CellFailed()
+    const realm = try sandbox.openRealm({
+      flows,
+      limits: { calls: 8, timeMs: 750, steps: 1000, memoryBytes: 16 * 1024 * 1024, totalMs: 330000, callMs: 310000 }
+    })
+    const call: Sandbox.Handler = (invocation) =>
+      promise(async (signal) =>
+        Cell.CallResult.new({ outcome: "success", value: await invoke(invocation.flow, invocation.input, signal) })
+      )
+    const cell = try Effect.try(() => Cell.source(code))
+    const frame = try realm.evaluate({ frame: 0, cell, call })
+    if (frame.outcome._tag !== "settled" || frame.outcome.transition._tag !== "complete") {
+      throw new CellFailed()
+    }
+    return frame.outcome.transition.output
+  }))
+}

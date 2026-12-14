@@ -1,0 +1,76 @@
+/**
+ * Reconcile the GitHub Actions bot's PR report against the current head.
+ *
+ * @since 1.0.0
+ */
+
+import { GitHub } from "@smthrs/integrations"
+import { FetchHttpClient } from "effect/http"
+
+const marker = "<!-- smithers-ci:check:v1 -->"
+schema Repo { readonly full_name: string }
+const pullSchema = Schema.Struct({
+  number: Schema.Int,
+  state: Schema.String,
+  head: Schema.Struct({ sha: Schema.String, repo: Schema.NullOr(Repo) }),
+  base: Schema.Struct({ repo: Repo }),
+  merge_commit_sha: Schema.NullOr(Schema.String)
+})
+const comments = Schema.Array(Schema.Struct({
+  id: Schema.Int,
+  body: Schema.NullOr(Schema.String),
+  user: Schema.NullOr(Schema.Struct({ login: Schema.String, type: Schema.String }))
+}))
+
+type Report = {
+  readonly repository: string
+  readonly number: string
+  readonly eventSha: string
+  readonly revision: string
+  readonly markdown: string
+  readonly runId?: string | undefined
+  readonly token: string
+}
+
+effect function reconcile(report: Report, apiBaseUrl: string) {
+  const client = try GitHub.GitHubClient.make({ token: report.token, apiBaseUrl, requestTimeout: "5 seconds" }, {})
+  const name = try GitHub.Repository.requireFullNamePath(report.repository)
+  const path = `/repos/${name}`
+  const thread = `${path}/issues/${report.number}/comments`
+  const page = try client.paginate(thread)
+  // A partial list could hide our earlier write. Leave the job summary as the fallback.
+  if (page.truncated) return
+  const rows = try Schema.decodeUnknownEffect(comments)(page.items)
+  const own = rows.find((row) =>
+    row.user?.login === "github-actions[bot]" && row.user.type === "Bot" &&
+    row.body?.startsWith(marker + "\n")
+  )
+  const details = report.runId && /^[1-9][0-9]{0,19}$/.test(report.runId)
+    ? `\n\n[View checks](https://github.com/${name}/actions/runs/${report.runId})`
+    : ""
+  const body = marker + "\n" + report.markdown + details
+  if (own?.body === body) return
+  // Fetch *after* pagination so a new push during the scan cannot receive a stale report.
+  const pull = try client.request("GET", `${path}/pulls/${report.number}`, undefined, { schema: pullSchema })
+  if (
+    pull.state !== "open" || String(pull.number) !== report.number ||
+    pull.head.repo?.full_name !== name || pull.base.repo.full_name !== name
+  ) return
+  const current = (sha: string) => sha === pull.head.sha || sha === pull.merge_commit_sha
+  if (!current(report.eventSha) || !current(report.revision)) return
+  if (own) {
+    try client.request("PATCH", `${path}/issues/comments/${own.id}`, { body })
+  } else {
+    try client.request("POST", thread, { body })
+  }
+}
+
+/**
+ * Use a fixed API origin in production. Tests bind a local HTTP server explicitly.
+ *
+ * @category reporting
+ * @since 1.0.0
+ */
+export async function updateComment(report: Report, apiBaseUrl = "https://api.github.com"): Promise<void> {
+  await runPromise(Effect.provide(reconcile(report, apiBaseUrl), FetchHttpClient.layer))
+}

@@ -39,7 +39,10 @@ import {
   writtenFiles
 } from "../contract/Parts.vibe"
 import { wholeScriptSentence } from "../contract/Reasons.vibe"
-import { ReplayReport } from "../contract/ReplayReport.vibe"
+import { comparisonOf, ReplayReport } from "../contract/ReplayReport.vibe"
+import { Progress } from "../replay/index.vibe"
+import { wakeAfter } from "./Signals.ts"
+import { replayClock } from "./Stage.vibe"
 import type { Mode } from "../contract/RunRecord.vibe"
 import * as Native from "../native/index.vibe"
 import { runningAsRoot } from "./Root.ts"
@@ -650,7 +653,27 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
     if (read.unsupported?.some((entry) => entry.feature === uncommitted)) {
       try Console.error(`${Surface.name}: the working tree has changes that are not committed; a replay runs commits, so they are not replayed`)
     }
-    const report = try parts.run(requestOf(root, input), replayParts)
+    const start = try Clock.currentTimeMillis
+    const raw = try scoped(effect {
+      const clock = replayClock(start)
+      const original = try Progress
+      const tick = callback<void>((resume) => sync(wakeAfter(10_000, () => resume(Effect.void))))
+      fork.scoped forever(effect {
+        try tick
+        try Console.error(clock.line(try Clock.currentTimeMillis))
+      })
+      return try provideService(parts.run(requestOf(root, input), replayParts), Progress, {
+        say: effect (line: string) => {
+          clock.observe(line, try Clock.currentTimeMillis)
+          try original.say(line)
+        }
+      })
+    })
+    const elapsed = Math.max(0, (try Clock.currentTimeMillis) - start)
+    // A malformed result must still reach the contract's own error channel.
+    const report = Schema.is(ReplayReport)(raw)
+      ? { ...raw, comparison: comparisonOf(raw), replayElapsedMs: elapsed }
+      : raw
     const document = try documentOf(ReplayReport, report, "replay")
     // The page is written after the report is printed, so the footer says where it will be before it is there: its
     // real location, whatever link the path the person gave goes through.

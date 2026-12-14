@@ -442,6 +442,17 @@ export const ReplayReport = Schema.Struct({
   version: Schema.Literal(1),
   repository: Schema.NonEmptyString,
   commits: Schema.Array(ReplayCommit),
+  replayElapsedMs: Schema.optionalKey(elapsed),
+  comparison: Schema.optionalKey(Schema.NullOr(Schema.Struct({
+    commits: count,
+    baselineMedianMs: elapsed,
+    normalMedianMs: elapsed,
+    baselineMeanMs: elapsed,
+    normalMeanMs: elapsed,
+    normalSlowestMs: elapsed,
+    withinFiveSeconds: count,
+    slower: count
+  }))),
   baselineWallMs: elapsed,
   normalWallMs: elapsed,
   speedup: Schema.Finite,
@@ -483,3 +494,44 @@ export const ReplayReport = Schema.Struct({
  * @since 0.1.0
  */
 export type ReplayReport = typeof ReplayReport.Type
+
+/** Timings are nonnegative. Average without overflowing on a pair of very large samples. */
+const median = (sorted: ReadonlyArray<number>): number => {
+  const middle = Math.floor(sorted.length / 2)
+  const upper = sorted[middle]!
+  if (sorted.length % 2 !== 0) return upper
+  const lower = sorted[middle - 1]!
+  return lower + (upper - lower) / 2
+}
+
+const mean = (values: ReadonlyArray<number>): number =>
+  values.reduce((average, value, index) => average + (value - average) / (index + 1), 0)
+
+/**
+ * Compare identical sets of successful baseline and normal runs. A partial run,
+ * a verdict disagreement or no comparable sample means there is no summary.
+ * Read the pairs directly so a saved summary cannot override the evidence.
+ *
+ * @category accessors
+ * @since 1.0.0
+ */
+export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["comparison"]> | null => {
+  if (
+    report.stopped !== undefined || report.speedupCommits === 0 || report.mismatches !== 0 ||
+    report.commits.some((pair) => pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok)
+  ) return null
+  const pairs = report.commits.filter((pair) => pair.baseline.ok)
+  if (pairs.length === 0) return null
+  const baseline = pairs.map((pair) => pair.baseline.wallMs).sort((a, b) => a - b)
+  const normal = pairs.map((pair) => pair.normal.wallMs).sort((a, b) => a - b)
+  return {
+    commits: pairs.length,
+    baselineMedianMs: median(baseline),
+    normalMedianMs: median(normal),
+    baselineMeanMs: mean(baseline),
+    normalMeanMs: mean(normal),
+    normalSlowestMs: normal[normal.length - 1]!,
+    withinFiveSeconds: normal.filter((ms) => ms <= 5000).length,
+    slower: pairs.filter((pair) => pair.normal.wallMs > pair.baseline.wallMs).length
+  }
+}

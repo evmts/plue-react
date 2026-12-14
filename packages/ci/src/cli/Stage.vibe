@@ -115,3 +115,47 @@ export const broken = (told: Told, cause: unknown): string =>
  * @since 0.1.0
  */
 export const stoppedCode: number = exitCodes.failed
+
+/**
+ * Timed replay updates use the same phase markers as the shutdown diagnostic.
+ * Estimate from prior complete intervals only, excluding setup and warmup.
+ * If a commit is skipped, retried or takes longer than projected, stop
+ * extrapolating rather than counting it as a completed pair.
+ *
+ * @category rendering
+ * @since 1.0.0
+ */
+export const replayClock = (start: number) => {
+  let phase = "preparing replay"
+  let first: number | undefined
+  let index = 0
+  let total = 0
+  let expected: number | undefined
+  return {
+    observe(line: string, now: number) {
+      const stage = stageOf(line)
+      if (stage !== undefined) phase = line
+      if (line.endsWith(" with the files apply writes")) expected = undefined
+      if (/^\d+\/\d+ [0-9a-f]{7,40} (?:not replayed|again without )/.test(line)) {
+        phase = "updating replay plan"
+        expected = undefined
+        first = undefined
+      }
+      const match = /^(\d+)\/(\d+) [0-9a-f]{7,40} baseline$/.exec(line)
+      if (match === null) return
+      const current = Number(match[1])
+      total = Number(match[2])
+      if (current === 1) first = now
+      else if (current !== index + 1) first = undefined
+      index = current
+      expected = first !== undefined && index > 1 ? first + (now - first) * total / (index - 1) : undefined
+    },
+    line(now: number) {
+      const elapsed = Math.max(0, Math.floor((now - start) / 1000))
+      const left = expected !== undefined && expected > now
+        ? `about ${Math.ceil((expected - now) / 1000)}s left at this pace`
+        : "time remaining unknown"
+      return `${name}: ${elapsed}s elapsed · ${phase} · ${left} · next update in 10s`
+    }
+  }
+}

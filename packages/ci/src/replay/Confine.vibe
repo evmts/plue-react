@@ -9,6 +9,7 @@
 
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
+import { macReplay } from "../worktree/Sandbox.ts"
 import { gitArguments } from "./Git.vibe"
 import {
   ambientEnvironment,
@@ -32,6 +33,7 @@ import {
   keyringFilter,
   type Link,
   type Mask,
+  pnpmTool,
   type Probe,
   temporaryOf,
   temporaryRoots,
@@ -63,6 +65,8 @@ export interface Confined extends Place {
   readonly hooks: string
   readonly daemon: Readonly<Record<string, string>>
   readonly jail: Jail | undefined
+  readonly mac?: ReadonlyArray<string> | undefined
+  readonly macPlanner?: { readonly paths: ReadonlyArray<string>; readonly tmp: string } | undefined
   /**
    * What the jail keeps in sight for the replay's own `smthrs` alone: where one started from source keeps its
    * compiled code, in the machine's temporary directory. A step has no use for it.
@@ -230,7 +234,7 @@ export effect function confine(
   if ("refusal" in found) {
     const reason = `the replay requires a jail: ${found.refusal}`
     if (environment["SMITHERS_CI_REQUIRE_JAIL"] === "1") throw new Error(reason)
-    if (found.trustedRepository !== true && environment["SMITHERS_CI_ALLOW_UNCONFINED"] !== "1") {
+    if (!found.mac && found.trustedRepository !== true && environment["SMITHERS_CI_ALLOW_UNCONFINED"] !== "1") {
       throw new Error(`${reason}. For a trusted repository only, the operator may set SMITHERS_CI_ALLOW_UNCONFINED=1`)
     }
   }
@@ -278,6 +282,41 @@ export effect function confine(
     trial: try make("trial")
   }
   if ("refusal" in found) {
+    if (found.mac) {
+      if (allowDocker) throw new Error("macOS replay is offline and cannot grant access to a container daemon")
+      const mac: Array<string> = [guard, hooks, template, path.join(work, sourceDirectory, ".git", "objects")]
+      const pathsForPlanner: Array<string> = []
+      const repository = checkout === undefined ? undefined : try fs.realPath(checkout)
+      const pnpm = pnpmTool(environment["PATH"])
+      if (pnpm !== undefined && (repository === undefined || !pnpm.startsWith(repository + "/"))) {
+        mac.push(path.dirname(path.dirname(pnpm)))
+        try fs.symlink(pnpm, path.join(guard, "pnpm"))
+      }
+      for (const program of programs) {
+        if (!path.isAbsolute(program) || !program.endsWith("/bin/smithers.mjs")) continue
+        const real = try fs.realPath(program)
+        const cli = path.dirname(path.dirname(real))
+        const modules = real.indexOf("/node_modules/")
+        const root = path.dirname(path.dirname(cli))
+        const paths = modules >= 0
+          ? [real.slice(0, modules) + "/node_modules"]
+          : [path.join(root, "packages"), path.join(root, "node_modules"), path.join(root, "pnpm-workspace.yaml"), path.join(root, "package.json")]
+        for (const entry of paths) {
+          if (repository !== undefined && (entry === repository || entry.startsWith(repository + "/") || repository.startsWith(entry + "/"))) continue
+          pathsForPlanner.push(entry)
+        }
+      }
+      effect function planner() {
+        const tmp = try fs.makeTempDirectoryScoped({ directory: "/private/tmp", prefix: "smithers-ci-" })
+        return { paths: pathsForPlanner, tmp }
+      }
+      return {
+        baseline: { ...made.baseline, jail: undefined, mac: [...mac, path.join(work, "declared", "baseline")] },
+        normal: { ...made.normal, jail: undefined, macPlanner: try planner(), mac: [...mac, path.join(work, "declared", "normal")] },
+        fast: { ...made.fast, jail: undefined, macPlanner: try planner(), mac: [...mac, path.join(work, "declared", "fast")] },
+        trial: { ...made.trial, jail: undefined, macPlanner: try planner(), mac: [...mac, path.join(work, "declared", "trial")] }
+      } satisfies Places
+    }
     try say(unjailed(found.refusal, allowDocker))
     return {
       baseline: { ...made.baseline, jail: undefined },
@@ -484,7 +523,13 @@ export const held = (
   place: Confined,
   writable: ReadonlyArray<string>,
   argv: readonly [string, ...Array<string>]
-): readonly [string, ...Array<string>] => jailed(place.jail, [place.home, ...writable], [place.hooks], argv)
+): readonly [string, ...Array<string>] => {
+  if (place.mac === undefined) return jailed(place.jail, [place.home, ...writable], [place.hooks], argv)
+  const planner = argv[1]?.endsWith("/bin/smithers.mjs") ? place.macPlanner : undefined
+  const read = [...place.mac, ...(planner?.paths ?? [])]
+  const write = [place.home, place.tmp, ...writable, ...(planner ? [planner.tmp] : [])]
+  return jailed(undefined, [], [], macReplay(read, write, planner?.tmp ?? place.tmp, argv, planner !== undefined))
+}
 
 /**
  * Removes `directory` and everything in it. A step can leave a tree deeper

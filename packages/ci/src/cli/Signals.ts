@@ -86,3 +86,17 @@ export const listenTo = (source: Pick<EventEmitter, "once" | "removeListener">):
  * @since 0.1.0
  */
 export const deaf: Listen = () => () => undefined
+
+/**
+ * A pending progress update must never keep a stalled process alive. The
+ * CLI's beforeExit handler still needs to see a replay that has no work left.
+ *
+ * @category scheduling
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const wakeAfter = (ms: number, wake: () => void): () => void => {
+  const timer = setTimeout(wake, ms)
+  timer.unref()
+  return () => clearTimeout(timer)
+}

@@ -3,7 +3,7 @@ title: "Smithers CI"
 description: "Fast CI for agents: smithers-ci reads the CI a repository has today, turns it into incremental Smithers build targets, and replays past commits to measure the difference."
 ---
 
-Compare CI times on your last three commits. Start with a trusted repository.
+Compare CI times on your last three commits. Start with a trusted repository on Linux with bubblewrap.
 Copy the prompt into a coding agent with access to your checkout.
 
 > Benchmark the last 3 commits locally with Smithers CI (smithers-ci@1.0.0-rc.23 --commits 3). Show the scripts and ask before running them. Leave my repo unchanged. Compare median times, slowdowns, skipped checks and mismatches.

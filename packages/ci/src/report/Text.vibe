@@ -41,7 +41,7 @@
  */
 
 import type { RenderReport } from "../contract/Parts.vibe"
-import type { ReplayCommit, RunTotals } from "../contract/ReplayReport.vibe"
+import { comparisonOf, type ReplayCommit, type RunTotals } from "../contract/ReplayReport.vibe"
 import {
   appliedTime,
   askedFor,
@@ -103,16 +103,21 @@ const way = (totals: RunTotals | undefined): string =>
   totals === undefined ? "" : `${verdict(totals.ok)} ${duration(totals.wallMs)}`
 
 /** One line for each commit under a heading line: its changed files, and whether each way passed, with its time. */
-const commitLines = (commits: ReadonlyArray<ReplayCommit>): ReadonlyArray<string> => {
+const commitLines = (commits: ReadonlyArray<ReplayCommit>, compare: boolean): ReadonlyArray<string> => {
+  const scale = commits.reduce((top, pair) => Math.max(top, pair.baseline.wallMs, pair.normal.wallMs), 0)
+  const chart = (pair: ReplayCommit): string =>
+    `${bar(pair.baseline.wallMs, scale, 10).padEnd(10)}  ${bar(pair.normal.wallMs, scale, 10).padEnd(10)}`
   const withFast = commits.some((commit) => commit.fast !== undefined)
   const rows = [
-    ["commit", "files", "baseline", "normal", ...(withFast ? ["fast"] : [])],
+    ["commit", "files", "baseline", "normal", ...(withFast ? ["fast"] : []),
+      ...(compare ? ["baseline    normal"] : [])],
     ...commits.map((commit) => [
       clean(shortCommit(commit.commit)),
       String(commit.changedFiles),
       way(commit.baseline),
       way(commit.normal),
-      ...(withFast ? [way(commit.fast)] : [])
+      ...(withFast ? [way(commit.fast)] : []),
+      ...(compare ? [chart(commit)] : [])
     ])
   ]
   const widths = rows[0]!.map((_, column) => Math.max(...rows.map((row) => row[column]!.length)))
@@ -127,17 +132,14 @@ const commitLines = (commits: ReadonlyArray<ReplayCommit>): ReadonlyArray<string
  *
  * @example
  * ```
- * 6.0× faster
+ * Median CI time · 3 passing commits
+ * baseline  ████████████████████████  24.0s
+ * normal    ████                      4.0s
+ * Mean 26.7s → 13.3s · slowest normal 33.0s
+ * 2 of 3 within 5s · 1 slower
  *
- * baseline  ████████████████████████  43m 40s
- * normal    ████                       7m 20s   6.0×
- * fast      █▍                         2m 30s  17.5×
- *
- * 2 commits · 0 mismatches
- *
- * commit   files  baseline      normal       fast
- * 3f2a1c9      3  pass 22m 00s  pass 4m 00s  pass 1m 30s
- * 8d1e0b2      1  fail 21m 40s  fail 3m 20s  fail 1m 00s
+ * Total CI time
+ * 2.0× faster
  * ```
  *
  * @category renderers
@@ -159,6 +161,18 @@ export const text: RenderReport = (report) => {
   if (report.commits.length === 0) {
     return [...sections, [count(0, "commit")], ...commitsLeftLines].map(paragraph).join("\n\n")
   }
+  if (report.targets !== undefined) sections.push([clean(ownTargets(report.targets))])
+  const sample = comparisonOf(report)
+  if (sample !== null) {
+    const scale = Math.max(sample.baselineMedianMs, sample.normalMedianMs)
+    sections.push([
+      `Median CI time · ${count(sample.commits, "passing commit")}${jobsCount(report)}`,
+      `baseline  ${bar(sample.baselineMedianMs, scale, width).padEnd(width)}  ${duration(sample.baselineMedianMs)}`,
+      `normal    ${bar(sample.normalMedianMs, scale, width).padEnd(width)}  ${duration(sample.normalMedianMs)}`,
+      `Mean ${duration(sample.baselineMeanMs)} → ${duration(sample.normalMeanMs)} · slowest normal ${duration(sample.normalSlowestMs)}`,
+      `${sample.withinFiveSeconds} of ${sample.commits} within 5s · ${sample.slower} slower`
+    ])
+  }
   const modes = [
     { name: "baseline", ms: report.baselineWallMs, ratio: undefined },
     { name: "normal", ms: report.normalWallMs, ratio: report.speedup },
@@ -169,11 +183,10 @@ export const text: RenderReport = (report) => {
   const max = Math.max(...modes.map((mode) => mode.ms))
   const timeWidth = Math.max(...modes.map((mode) => duration(mode.ms).length))
   const ratioWidth = Math.max(...modes.map((mode) => (mode.ratio === undefined ? "" : times(mode.ratio)).length))
-  if (report.targets !== undefined) sections.push([clean(ownTargets(report.targets))])
   if (speedupCommits(report) === 0) {
     sections.push([normalDiffers(report) ? noSpeedupMismatch : noSpeedup])
   } else {
-    sections.push([`${speedup(report.speedup)} ${coverage(report)}`.trimEnd()])
+    sections.push([...(sample === null ? [] : ["Total CI time"]), `${speedup(report.speedup)} ${coverage(report)}`.trimEnd()])
     sections.push(modes.map((mode) =>
       [
         mode.name.padEnd(8),
@@ -214,7 +227,7 @@ export const text: RenderReport = (report) => {
       ...(cost === undefined ? [] : [cost])
     ])
   }
-  sections.push([...commitLines(report.commits)])
+  sections.push([...commitLines(report.commits, sample !== null)])
   const failed = report.commits.flatMap((commit) => failedSteps(commit).map((entry) => ({ ...entry, commit })))
   if (failed.length > 0) {
     sections.push([

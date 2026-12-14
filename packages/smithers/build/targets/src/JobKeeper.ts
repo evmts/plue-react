@@ -528,15 +528,20 @@ export const end = (node: string, directory: string, left: ReadonlyArray<Left>):
  */
 export const processes = (program = "ps"): Promise<ReadonlyMap<number, number>> =>
   new Promise((resolve) => {
-    execFile(program, ["-A", "-o", "pid=,ppid=,uid="], { maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
-      const found = new Map<number, number>()
-      const uid = process.getuid?.()
-      for (const line of error === null ? stdout.split("\n") : []) {
-        const [pid, parent, owner] = line.trim().split(/\s+/).map(Number)
-        if (Number.isInteger(pid) && Number.isInteger(parent) && owner === uid) found.set(pid!, parent!)
-      }
-      resolve(found)
-    })
+    try {
+      execFile(program, ["-A", "-o", "pid=,ppid=,uid="], { maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
+        const found = new Map<number, number>()
+        const uid = process.getuid?.()
+        for (const line of error === null ? stdout.split("\n") : []) {
+          const [pid, parent, owner] = line.trim().split(/\s+/).map(Number)
+          if (Number.isInteger(pid) && Number.isInteger(parent) && owner === uid) found.set(pid!, parent!)
+        }
+        resolve(found)
+      })
+    } catch {
+      // Darwin Seatbelt can reject spawn synchronously, before a child exists.
+      resolve(new Map())
+    }
   })
 
 /**
