@@ -294,7 +294,7 @@ export const makeFromAsset = (url: URL) => {
  * @since 1.0.0-rc.24
  */
 export const make = Effect.suspend(() =>
-  typeof self === "undefined"
+  !("location" in globalThis)
     ? makeWithModule()
     : makeFromAsset(new URL("zembed/zembed-cell.wasm", import.meta.url))
 )

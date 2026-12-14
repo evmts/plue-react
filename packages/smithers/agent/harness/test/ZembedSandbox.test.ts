@@ -3,7 +3,7 @@ import { once } from "node:events"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import * as Cell from "../src/Cell.ts"
 import * as bridge from "../src/internal/zembedBridge.ts"
 import * as Sandbox from "../src/Sandbox.ts"
@@ -36,6 +36,16 @@ const run = (sources: ReadonlyArray<string>, limits?: Sandbox.Limits) =>
   }).pipe(Effect.scoped, Effect.runPromise)
 
 describe("zembed Code Mode", () => {
+  it("loads the npm image when Bun exposes self without a browser location", async () => {
+    vi.stubGlobal("self", globalThis)
+    try {
+      const { frames } = await run(["ctx.done(42)"])
+      expect(frames[0]?.outcome).toMatchObject({ transition: { value: 42 } })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("retains closures and verification identity, orders effects and seals completion", async () => {
     const { events, frames } = await run([
       "const verification = {flow:\"read\",input:{n:40}}; const got=await ctx.call(\"read\",verification.input); const f=()=>got.n+2",
