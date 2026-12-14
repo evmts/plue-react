@@ -45,7 +45,9 @@ const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName:
     })
     yield* runs.create(id, json)
     expect(yield* runs.claimAndOwn(id, yield* runs.get(id), owner, 0)).toMatchObject({ _tag: "Activated" })
-    expect(yield* state.park(id, event ? { reason: "event" } : { reason: "timer", wakeAt: 0 }, owner)).toMatchObject({ _tag: "Parked" })
+    expect(yield* state.park(id, event ? { reason: "event" } : { reason: "timer", wakeAt: 0 }, owner)).toMatchObject({
+      _tag: "Parked"
+    })
     expect(yield* runs.transitionOwned(id, owner, "suspended", json)).toMatchObject({ _tag: "Transitioned" })
     if (completion !== "absent") {
       const address = { flowName, executionId: id, deferredName: `clock-${id}` }

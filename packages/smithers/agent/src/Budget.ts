@@ -2080,7 +2080,14 @@ export const make = (
                 if (!counted && !run.pending.has(stepKey)) return
                 if (spendLedger !== undefined) {
                   yield* restore(
-                    spendLedger.record({ day: run.unsettled.get(stepKey)?.day ?? day, runId, stepKey, spent, ...priced, ...unreported })
+                    spendLedger.record({
+                      day: run.unsettled.get(stepKey)?.day ?? day,
+                      runId,
+                      stepKey,
+                      spent,
+                      ...priced,
+                      ...unreported
+                    })
                   ).pipe(
                     Effect.mapError((cause) => unavailable("record", runId, String(cause), cause))
                   )

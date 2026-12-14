@@ -507,7 +507,7 @@ protected execution snapshot reader, independently of its redacted event view.
 | `WaitingRow`              | `{ runId, reason, wakeAt: number \| null, token: string \| null, request?: Json }`                   |
 | `StaleRunningRow`         | `{ runId, heartbeatAtMs }`: a stale `running` row and the lease heartbeat it froze on                |
 | `WaitingReason`           | a non-empty string; the open taxonomy the driver writes (`timer`, `event`, `released`, `quarantine`) |
-| `WaitingRunsFilter`       | `{ reason?, dueBeforeMs?, cancelRequested?, hasChildren?, page? }`                                   |
+| `WaitingRunsFilter`       | `{ reason?, dueBeforeMs?, cancelRequested?, hasChildren?, hasCompletion?, page? }`                   |
 | `RunParentEdge`           | `{ childId, parentId, seq }`, where `seq` is ordering only                                           |
 | `AttemptSurvivors`        | `{ earliestAttempt, earliestStartedAtMs, latest }`                                                   |
 | `CompleteDeferredOutcome` | `Completed`, `Existing`, or `NotFound` (no such run: nothing stored)                                 |
@@ -518,6 +518,9 @@ protected execution snapshot reader, independently of its redacted event view.
 | `RecordRunParentOutcome`  | `Recorded` or `Existing`                                                                             |
 | `RunParentCycleError`     | tagged error carrying `path`, the execution ids from the child back to itself                        |
 | `EngineStateFault`        | defect for a broken invariant: `reason` names it, `field` names an unwritable or unreadable column   |
+
+Set `hasCompletion: true` to select runs with an unconsumed deferred completion.
+Omit the field or pass `false` to include runs regardless of completion status.
 
 Both implementations answer one behavior contract, so a test written against
 the memory twin holds for the SQL one. See

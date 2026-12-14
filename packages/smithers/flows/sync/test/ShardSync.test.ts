@@ -646,15 +646,17 @@ describe("ShardClient review regressions", () => {
       for (const id of ["1", "2", "3"]) yield* submit(server, command("writer", id, id))
       const page = yield* pull(server, 0)
       if (page._tag !== "Page") throw new Error("expected page")
-      for (const invalid of [
-        { ...page, entries: page.entries.filter((entry) => entry.seq !== 2) },
-        { ...page, entries: [...page.entries].reverse() },
-        { ...page, epoch: 1 },
-        { ...page, through: 2 },
-        { ...page, head: 2 },
-        { ...page, done: false },
-        { ...page, entries: [], through: 0, done: false }
-      ]) {
+      for (
+        const invalid of [
+          { ...page, entries: page.entries.filter((entry) => entry.seq !== 2) },
+          { ...page, entries: [...page.entries].reverse() },
+          { ...page, epoch: 1 },
+          { ...page, through: 2 },
+          { ...page, head: 2 },
+          { ...page, done: false },
+          { ...page, entries: [], through: 0, done: false }
+        ]
+      ) {
         const store = ShardClient.memoryStore()
         const view = projection()
         const client = yield* ShardClient.make({

@@ -4,6 +4,9 @@
 
 ### Added
 
+- `DurableEngineState.WaitingRunsFilter.hasCompletion` optionally limits waiting
+  runs to those with an unconsumed deferred completion. Existing filters still
+  work unchanged.
 - `DurableEngineState.Service.runChildrenOf?` lists child edges for a set of parents in one read on SQLite, PostgreSQL and memory, preserving per-parent sequence order.
 
 - `EngineStore.Options.sweep`: `"process"` (the default, unchanged) or

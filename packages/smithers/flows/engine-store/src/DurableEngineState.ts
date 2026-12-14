@@ -2822,7 +2822,8 @@ const memoryWaitingRuns = (memory: Memory): Service["waitingRuns"] =>
           return Option.isSome(view) && view.value.cancelRequestedAtMs != null
         })
         .filter((row) =>
-          filter?.hasCompletion !== true || Array.from(memory.deferreds.values()).some((entry) =>
+          filter?.hasCompletion !== true ||
+          Array.from(memory.deferreds.values()).some((entry) =>
             entry.executionId === row.runId && !memory.consumedDeferreds.has(deferredKey(entry))
           )
         )
