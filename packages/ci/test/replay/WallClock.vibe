@@ -1,7 +1,7 @@
 /** A clock a test moves ahead, to see which parts of a replay a wall time holds. */
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { Options } from "../../src/replay/index.vibe"
-import { linkTargets, smthrs } from "./fixture.ts"
+import { linkTargets, planner } from "./fixture.ts"
 import { noUpkeep } from "../../src/replay/Git.vibe"
 
 /** One hour in milliseconds: far longer than any step of a test runs. */
@@ -36,7 +36,8 @@ export const jumping = <A, E, R>(moment: "prepare" | "checkout" | "removal", wor
     // On a copy a step has written, git runs in the jail, so `git checkout` is looked for among a command's words.
     const words = process._tag === "StandardCommand" ? [process.command, ...process.args.map(String)] : []
     // git is given `noUpkeep` before its own arguments.
-    const checkout = words[words.indexOf("git") + 1 + noUpkeep.length] === "checkout"
+    const git = words.findIndex((word) => word === "git" || word.endsWith("/git"))
+    const checkout = git >= 0 && words[git + 1 + noUpkeep.length] === "checkout"
     if (moment === "checkout" && checkout) ahead += hour
     if (moment === "removal" && words[0] === "chmod") {
       return effect {
@@ -47,7 +48,7 @@ export const jumping = <A, E, R>(moment: "prepare" | "checkout" | "removal", wor
     return real.spawn(process)
   })
   provide Clock.Clock = clock, ChildProcessSpawner = processes, Options = {
-    smthrs: [smthrs],
+    smthrs: planner,
     reruns: 1,
     prepare: (directory) =>
       sync(() => {

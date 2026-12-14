@@ -11,7 +11,7 @@ import { failsHere, needsLeftOut } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
-import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
+import { job, linkTargets, makeSmallRepository, planner } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
 
 const created: Array<string> = []
@@ -231,7 +231,7 @@ describe("a CI whose only job that could pass needs one that cannot", () => {
 describe("the run that finds what passes", () => {
   it("runs in the jail, where the machine has one", async () => {
     const jailed = Layer.succeed(Options, {
-      smthrs: [smthrs] as const,
+      smthrs: planner,
       reruns: 0,
       prepare: (directory: string) => Effect.sync(() => linkTargets(directory))
     })

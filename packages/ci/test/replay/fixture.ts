@@ -16,6 +16,11 @@ import { fileURLToPath } from "node:url"
 
 /** The repository's own `smthrs`, and the targets package a generated workspace imports. */
 export const smthrs = fileURLToPath(new URL("../../../../node_modules/.bin/smthrs", import.meta.url))
+// Launch the same planner as the CLI. A package manager's shell wrapper
+// cannot identify the trusted runtime to macOS replay isolation.
+export const planner: readonly [string, ...Array<string>] = process.platform === "darwin"
+  ? [process.execPath, fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))]
+  : [smthrs]
 const targetsPackage = fileURLToPath(new URL("../../../../node_modules/@smthrs/targets", import.meta.url))
 
 /**

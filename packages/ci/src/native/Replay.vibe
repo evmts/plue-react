@@ -307,8 +307,9 @@ export const own = <R>(
     const path = try Path.Path
     const options = try Options
     const progress = try Progress
-    const work = try orFail(fs.makeTempDirectory({ prefix: "smithers-ci-own-" }), "could not make a directory")
-    try addFinalizer(() => discard(work, progress.say))
+    const workName = try orFail(fs.makeTempDirectory({ prefix: "smithers-ci-own-" }), "could not make a directory")
+    try addFinalizer(() => discard(workName, progress.say))
+    const work = try orFail(fs.realPath(workName), "could not read a directory")
     try (try WorkDirectory).at(work)
     const disk = try diskWatch(work, path.join(work, "machines"), progress.say, options.diskTick)
     try disk.admit(Effect.void)
