@@ -1224,6 +1224,29 @@ describe("StepBoundary.layer (filesystem-backed)", () => {
       expect(target.files.has("gone.txt")).toBe(false)
     }))
 
+  it.effect("a missing later artifact leaves tree contents, removals and prior outputs intact", () =>
+    Effect.gen(function*() {
+      const target = memoryFs({ "tree/previous": "stable", "old": "before", "keep": "keep" })
+      const failed = yield* withCrypto(
+        Effect.flatMap(StepBoundary.StepBoundary, (boundary) =>
+          Effect.flip(boundary.replayOutputs({
+            declaredOutputs: {
+              outputs: [
+                { path: "old", digest: sha256("new"), content: Base64.encode(encoder.encode("new")) },
+                { path: "keep", digest: null },
+                { path: "tree/new", digest: sha256("absent") }
+              ],
+              trees: [{ path: "tree", identity: "tree" }]
+            },
+            diffIdentity: "missing"
+          }))).pipe(Effect.provide(target.layer))
+      )
+      expect(failed.code).toBe("missing_artifact")
+      expect(decoder.decode(target.files.get("tree/previous"))).toBe("stable")
+      expect(decoder.decode(target.files.get("old"))).toBe("before")
+      expect(target.files.has("keep")).toBe(true)
+    }))
+
   it.effect("classifies undecodable inline content as corruption, not a host failure (issue #159)", () =>
     Effect.gen(function*() {
       // A tampered inline row that is no longer valid base64 is cache-origin

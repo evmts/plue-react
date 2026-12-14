@@ -746,7 +746,7 @@ export const makeFileSystem = (
       return { output: { path, digest, sizeBytes: bytes.length } satisfies MaterializedOutput, inlinedBytes: 0 }
     }
   )
-  const materialize = Effect.fn("StepBoundary.materialize")(function*(
+  const prepareBytes = Effect.fn("StepBoundary.prepareBytes")(function*(
     host: FileSystem.FileSystem,
     output: MaterializedOutput
   ) {
@@ -813,6 +813,13 @@ export const makeFileSystem = (
         })
       )
     }
+    return bytes
+  })
+  const writePrepared = Effect.fn("StepBoundary.writePrepared")(function*(
+    host: FileSystem.FileSystem,
+    output: MaterializedOutput,
+    bytes: Uint8Array
+  ) {
     // The original body may have created the output's directory itself; a
     // fresh workspace replaying the evidence has no such directory and
     // `writeFile` does not create parents (issue #107).
@@ -1041,17 +1048,19 @@ export const makeFileSystem = (
       // Before any mutation: a host that cannot be confined refuses the whole
       // replay, and the caller falls back to a real execution.
       const host = yield* replayHost
-      if (replay?.restore === "missing") {
-        // The run that recorded this evidence already settled the step, and
-        // the workspace has moved on since: a path that exists holds either
-        // the recorded output or a later step's or a person's change to it,
-        // and neither is this replay's to overwrite, remove, or prune (issue
-        // #4762). Only an output that is gone is put back.
-        for (const output of decoded.success.outputs) {
-          if (output.digest === null) continue
-          const present = yield* host.exists(output.path).pipe(Effect.mapError(hostFailure))
-          if (!present) yield* materialize(host, output)
+      // Stage every required blob before deleting, pruning or writing anything.
+      // An unresolved later digest must leave the entire workspace untouched.
+      const staged = new Map<MaterializedOutput, Uint8Array>()
+      for (const output of decoded.success.outputs) {
+        if (output.digest === null) continue
+        if (replay?.restore === "missing" && (yield* host.exists(output.path).pipe(Effect.mapError(hostFailure)))) {
+          continue
         }
+        const bytes = yield* prepareBytes(host, output)
+        if (bytes !== undefined) staged.set(output, bytes)
+      }
+      if (replay?.restore === "missing") {
+        for (const [output, bytes] of staged) yield* writePrepared(host, output, bytes)
         return
       }
       const emptyDirectoryCandidates = new Set<string>()
@@ -1076,7 +1085,8 @@ export const makeFileSystem = (
           // second process on the confined host — for the same answer.
           yield* host.remove(output.path, { force: true }).pipe(Effect.mapError(hostFailure))
         } else {
-          yield* materialize(host, output)
+          const bytes = staged.get(output)
+          if (bytes !== undefined) yield* writePrepared(host, output, bytes)
         }
       }
       // Remove only directories proven empty after pruning and
