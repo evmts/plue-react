@@ -830,6 +830,12 @@ describe("cache-hit replay under a sandboxed composition", () => {
           NodeFileSystem.layer
         ).pipe(Effect.orDie)
         const replayed = yield* run("sandbox-replay-second")
+        // A second loss replays the reader's durable hit, even if the
+        // shared cache head has changed since it was served.
+        rmSync(join(root, "out/result.txt"))
+        const restored = yield* dispatch("sandbox-replay-second", key, metadata, () =>
+          Effect.die("cache reader must not execute")).pipe(Effect.provide(production(root, true)))
+        expect(restored).toEqual(replayed)
         return { executions, replayed }
       }).pipe(Effect.provide(TestStores.layer()))
 

@@ -2167,16 +2167,20 @@ const serveVerified = (
     yield* emitCallInvoked(dispatch)
     const materialized = yield* materialize(boundary, evidence)
     if (Exit.isSuccess(materialized)) {
-      return Option.some(yield* serveHit(dispatch, row, orphaned))
+      return Option.some(yield* serveHit(dispatch, row, orphaned, evidence))
     }
     yield* refuseReplay(dispatch, row, materialized.cause)
     return Option.none<unknown>()
   })
 
 /** Replays a row's recorded outputs onto the workspace, fetching missing artifacts once. */
-const materialize = (boundary: StepBoundary.Service, evidence: StepBoundary.BoundaryEvidence) =>
+const materialize = (
+  boundary: StepBoundary.Service,
+  evidence: StepBoundary.BoundaryEvidence,
+  options?: StepBoundary.ReplayOptions
+) =>
   Effect.gen(function*() {
-    const materialized = yield* boundary.replayOutputs(evidence).pipe(Effect.exit)
+    const materialized = yield* boundary.replayOutputs(evidence, options).pipe(Effect.exit)
     if (Exit.isSuccess(materialized) || CachePublication.replayMissingArtifact(materialized.cause) === undefined) {
       return materialized
     }
@@ -2194,7 +2198,7 @@ const materialize = (boundary: StepBoundary.Service, evidence: StepBoundary.Boun
     if (!(yield* CachePublication.hydrateArtifacts(evidence))) {
       return materialized
     }
-    return yield* boundary.replayOutputs(evidence).pipe(Effect.exit)
+    return yield* boundary.replayOutputs(evidence, options).pipe(Effect.exit)
   })
 
 /**
@@ -2205,15 +2209,22 @@ const materialize = (boundary: StepBoundary.Service, evidence: StepBoundary.Boun
  * re-drive would then execute a body whose result the run already
  * consumed. A fresh dispatch inserts its row and settles it in one
  * transaction; an orphaned one is closed, so the run carries no
- * attempt that started and never finished. The meta records no
- * boundary evidence: this attempt measured none of its own, so the
- * row is never published back. Its record converges like a replay's:
+ * attempt that started and never finished. Keep the hit's output manifest
+ * as an artifact root for this run, but never copy readSetVerified. Only
+ * the original producer may publish this evidence. Its record converges like a replay's:
  * a forked run's journal can already hold the copy its parent wrote.
  */
-const recordHit = (dispatch: Dispatch, orphaned: AttemptStore.Attempt | undefined, row: CacheStore.CacheEntry) =>
+const recordHit = (
+  dispatch: Dispatch,
+  orphaned: AttemptStore.Attempt | undefined,
+  row: CacheStore.CacheEntry,
+  evidence: StepBoundary.BoundaryEvidence
+) =>
   Effect.gen(function*() {
     const { attemptId, deps } = dispatch
     const finishedAtMs = yield* nowMillis
+    const { boundary: _old, readSetVerified: _verified, ...prior } = decodeMeta(orphaned?.meta) ?? {}
+    const outputs = (evidence.declaredOutputs as { readonly outputs?: unknown } | null)?.outputs
     const settle = settleAttempt(dispatch, {
       ...attemptId,
       state: "succeeded",
@@ -2221,7 +2232,8 @@ const recordHit = (dispatch: Dispatch, orphaned: AttemptStore.Attempt | undefine
       outcome: attemptPayload(row.result),
       meta: attemptPayload(
         {
-          ...decodeMeta(orphaned?.meta),
+          ...prior,
+          ...(Array.isArray(outputs) && outputs.length > 0 ? { boundary: evidence } : {}),
           ...dispatch.declarationMeta,
           admittedBy: deps.owner
         } satisfies AttemptMeta
@@ -2238,7 +2250,12 @@ const recordHit = (dispatch: Dispatch, orphaned: AttemptStore.Attempt | undefine
   })
 
 /** Serves a verified, materialized cache row as the dispatch's result. */
-const serveHit = (dispatch: Dispatch, row: CacheStore.CacheEntry, orphaned: AttemptStore.Attempt | undefined) =>
+const serveHit = (
+  dispatch: Dispatch,
+  row: CacheStore.CacheEntry,
+  orphaned: AttemptStore.Attempt | undefined,
+  evidence: StepBoundary.BoundaryEvidence
+) =>
   Effect.gen(function*() {
     const recorded = recordedBy(row)
     yield* emitConverging(
@@ -2249,7 +2266,7 @@ const serveHit = (dispatch: Dispatch, row: CacheStore.CacheEntry, orphaned: Atte
         recordedEventSeq: row.recordedEventSeq
       })
     )
-    yield* recordHit(dispatch, orphaned, row)
+    yield* recordHit(dispatch, orphaned, row, evidence)
     // Counted after the provenance emit: `verified_hit` means
     // the cached result was served, and a journal failure on
     // the emit fails the dispatch before any result is
@@ -2500,7 +2517,7 @@ const replaySucceeded = (dispatch: Dispatch, row: AttemptStore.Attempt) =>
 const replayAttemptOutputs = (dispatch: Dispatch, meta: AttemptMeta, evidence: StepBoundary.BoundaryEvidence) =>
   Effect.gen(function*() {
     const boundary = yield* StepBoundary.StepBoundary
-    const materialized = yield* boundary.replayOutputs(evidence, { restore: "missing" }).pipe(Effect.exit)
+    const materialized = yield* materialize(boundary, evidence, { restore: "missing" })
     if (Exit.isSuccess(materialized)) {
       return false
     }
