@@ -272,14 +272,13 @@ export const makeWithModule = (module?: WebAssembly.Module): Effect.Effect<Sandb
   )
 
 /**
- * Load the default image in a browser or Node.
+ * Load a trusted WASM asset supplied by the browser host.
  * @category constructors
  * @since 1.0.0-rc.24
  */
-export const makeFromAsset = (url = new URL("zembed/zembed-cell.wasm", import.meta.url)) => {
+export const makeFromAsset = (url: URL) => {
   // Vite can only discover a static asset URL. Node loads the npm image
   // through the SDK, and workerd uses its compiled-module layer instead.
-  if (url.protocol === "file:") return makeWithModule()
   return Effect.tryPromise({
     try: async () => {
       const response = await fetch(url)
@@ -294,7 +293,11 @@ export const makeFromAsset = (url = new URL("zembed/zembed-cell.wasm", import.me
  * @category constructors
  * @since 1.0.0-rc.24
  */
-export const make = Effect.suspend(() => makeFromAsset())
+export const make = Effect.suspend(() =>
+  typeof self === "undefined"
+    ? makeWithModule()
+    : makeFromAsset(new URL("zembed/zembed-cell.wasm", import.meta.url))
+)
 
 /**
  * Provide zembed for every realm in this scope.

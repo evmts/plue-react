@@ -17,8 +17,8 @@ import { Effect, Layer, Option } from "effect"
 import * as Cell from "../../src/Cell.ts"
 import * as QuickJSSandbox from "../../src/QuickJSSandbox.ts"
 import * as QuickJSWorkerd from "../../src/QuickJSWorkerd.ts"
-import * as ZembedWorkerd from "../../src/ZembedWorkerd.ts"
 import * as Sandbox from "../../src/Sandbox.ts"
+import * as ZembedWorkerd from "../../src/ZembedWorkerd.ts"
 
 const flows: Readonly<Record<string, Cell.FlowProjection>> = {
   "fs/list": new Cell.FlowProjection({
