@@ -272,6 +272,19 @@ export const make = <E = never, TE = never>(options: {
           : response
         if (delivery._tag === "Reset" && delivery.snapshot.position.shard !== shard) return yield* wrongShard()
 
+        if (delivery._tag === "Page") {
+          const { entries, through, head, done } = delivery
+          if (
+            delivery.epoch !== epoch || entries.length > limit ||
+            !Number.isSafeInteger(head) || !Number.isSafeInteger(through) ||
+            through !== applied + entries.length || through > head ||
+            done !== (through === head) || (!done && entries.length === 0) ||
+            entries.some((entry, i) => entry.seq !== applied + i + 1)
+          ) {
+            return yield* new ShardError({ reason: "out_of_range", message: "Inconsistent shard pull page" })
+          }
+        }
+
         // Leave the network outside the lock. A competing reader may have
         // advanced while either request was in flight. Re-pull from its cursor.
         const done = yield* withDeliveryLock(Effect.gen(function*() {

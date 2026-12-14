@@ -640,6 +640,36 @@ describe("ShardClient review regressions", () => {
       }
     }))
 
+  it.effect("rejects inconsistent pages before folding or saving any entry", () =>
+    Effect.gen(function*() {
+      const server = ShardServer.make({ shard })
+      for (const id of ["1", "2", "3"]) yield* submit(server, command("writer", id, id))
+      const page = yield* pull(server, 0)
+      if (page._tag !== "Page") throw new Error("expected page")
+      for (const invalid of [
+        { ...page, entries: page.entries.filter((entry) => entry.seq !== 2) },
+        { ...page, entries: [...page.entries].reverse() },
+        { ...page, epoch: 1 },
+        { ...page, through: 2 },
+        { ...page, head: 2 },
+        { ...page, done: false },
+        { ...page, entries: [], through: 0, done: false }
+      ]) {
+        const store = ShardClient.memoryStore()
+        const view = projection()
+        const client = yield* ShardClient.make({
+          shard,
+          node: "a",
+          store,
+          apply: view.apply,
+          transport: { ...server, pull: () => Effect.succeed(invalid) }
+        })
+        expect(yield* Effect.flip(client.pull)).toMatchObject({ reason: "out_of_range" })
+        expect(view.deliveries).toEqual([])
+        expect((yield* store.load).applied).toBe(0)
+      }
+    }))
+
   it.effect("does not apply or advance when a pull page or snapshot names another shard", () =>
     Effect.gen(function*() {
       const other = Schema.decodeUnknownSync(ShardProtocol.ShardId)("repo:acme/other")
