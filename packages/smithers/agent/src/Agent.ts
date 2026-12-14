@@ -5,7 +5,7 @@
  * the one the whole package is named for. Everything the loop needs already
  * existed as a separate piece — the controller in `@smthrs/harness/CellTurn`,
  * registry-backed call resolution in `@smthrs/harness/CellCalls`, the sandbox in
- * `@smthrs/harness/QuickJSSandbox`, the durable engine port in
+ * `@smthrs/harness/ZembedSandbox`, the durable engine port in
  * `./FlowEngineLike.ts` — and what did not exist was one place that wires them
  * together. This is that place.
  *
@@ -28,9 +28,8 @@
  *   started inside a running flow body, because the port is per-execution) plus
  *   `Sandbox` and `Steering.Source`, which the host supplies.
  *   {@link layerDefaults} provides browser-safe defaults for the latter two.
- * - Nothing here imports a Node built-in or a platform layer. The QuickJS
- *   sandbox is the browser single-file build, so this composition is the same
- *   in both environments; only the engine's storage layer differs.
+ * - Nothing here imports a Node built-in or a platform layer. Both
+ *   sandbox engines run in WebAssembly.
  * - The catalog shown to the model is `registry.visible()` narrowed to
  *   model-invocable flows, and the *same* registry answers the calls, so the
  *   declaration digest a cell was written against is the one checked at the
@@ -50,6 +49,7 @@ import * as EngineLike from "@smthrs/harness/EngineLike"
 import * as FlowBinding from "@smthrs/harness/FlowBinding"
 import { HarnessError } from "@smthrs/harness/HarnessError"
 import * as Monitor from "@smthrs/harness/Monitor"
+import * as ZembedSandbox from "@smthrs/harness/ZembedSandbox"
 import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
 import type * as Sandbox from "@smthrs/harness/Sandbox"
 import * as Steering from "@smthrs/harness/Steering"
@@ -1382,7 +1382,7 @@ export const layerNoop = (overrides: Partial<Service> = {}): Layer.Layer<Agent> 
 /**
  * The browser-safe defaults for the two services a run leaves to the host.
  *
- * The sandbox is the QuickJS single-file build, which runs unchanged in Node and
+ * The sandbox uses zembed sessions in Node and
  * in a browser. Steering defaults to an empty source: a host that accepts
  * mid-run messages provides its own `Steering.layer` instead, and the loop
  * drains it at exactly the same boundaries either way.
@@ -1391,7 +1391,7 @@ export const layerNoop = (overrides: Partial<Service> = {}): Layer.Layer<Agent> 
  * @since 0.1.0
  */
 export const layerDefaults: Layer.Layer<Sandbox.Sandbox | Steering.Source, Sandbox.SandboxError> = Layer.merge(
-  QuickJSSandbox.layer,
+  ZembedSandbox.layer,
   Steering.layerNoop()
 )
 
@@ -1416,8 +1416,7 @@ export const layerDefaultsWithVariant: Layer.Layer<
 )
 
 /**
- * The sandbox half of {@link layerDefaults} alone: the QuickJS single-file
- * build, and no steering source.
+ * The sandbox half of {@link layerDefaults} alone: zembed, and no steering source.
  *
  * A host that takes people's messages mid-run provides its own
  * `Steering.Source` beside this, such as `@smthrs/harness`'s
@@ -1429,7 +1428,19 @@ export const layerDefaultsWithVariant: Layer.Layer<
  * @category layers
  * @since 1.0.0-rc.17
  */
-export const layerSandbox: Layer.Layer<Sandbox.Sandbox, Sandbox.SandboxError> = QuickJSSandbox.layer
+export const layerSandbox: Layer.Layer<Sandbox.Sandbox, Sandbox.SandboxError> = ZembedSandbox.layer
+
+/** Explicit QuickJS alternative for Code Mode.
+ * @category layers
+ * @since 1.0.0-rc.24
+ */
+export const layerSandboxQuickJS = QuickJSSandbox.layer
+
+/** QuickJS with the same no-op steering as the default.
+ * @category layers
+ * @since 1.0.0-rc.24
+ */
+export const layerDefaultsQuickJS = Layer.merge(layerSandboxQuickJS, Steering.layerNoop())
 
 /**
  * {@link layerSandbox} over the QuickJS build the host names, as

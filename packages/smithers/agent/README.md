@@ -26,6 +26,14 @@ schema and replayed like any other action.
 Neither adapter reimplements the loop. A future agent that drives a foreign CLI
 is another implementation of `Agent.Service`, not a second loop beside this one.
 
+## Code Mode engine
+
+`Agent.layerDefaults` and `Agent.layerSandbox` use zembed persistent WASM sessions.
+For QuickJS use `Agent.layerDefaultsQuickJS` or `Agent.layerSandboxQuickJS`.
+When constructing `AgentSession.make`, pass `codeModeEngine: "quickjs"` to select QuickJS.
+Keep the engine fixed for the lifetime of a run, including recovery of existing QuickJS runs.
+The session host selects the engine on each launch. The journal does not select it automatically.
+
 ## Install
 
 ```bash
@@ -60,7 +68,7 @@ classifier and a budget, captures both during layer construction, and uses those
 policies as defaults for its runs. Fresh provider attempts require budget admission; a sealed replay restores its answer and usage even if the day's cap has since been reached. An explicit per-run policy, including an
 approved envelope budget, takes precedence. It composes the whole cell path, the controller in
 `@smthrs/harness/CellTurn`, registry-backed call
-resolution in `@smthrs/harness/CellCalls`, the QuickJS sandbox, the durable
+resolution in `@smthrs/harness/CellCalls`, the zembed sandbox, the durable
 engine port `FlowEngineLike`, and the plugin kernel, then returns the
 framework-neutral `Stream<AgentEvent>` the controller emits. There is no
 callback, no event emitter, and no host-shaped result type; a caller renders the
@@ -117,7 +125,7 @@ implementation is what calls it. A caller reaches a seat through the resolver,
 never by assembling one from a model and a route it happened to hold.
 
 `Agent.layerDefaults` supplies the two services a run leaves to the host —
-the QuickJS sandbox and an empty steering source — with browser-safe defaults. A
+the zembed sandbox and an empty steering source — with browser-safe defaults. A
 host that accepts mid-run messages provides its own `Steering.layer` instead.
 
 The third service a run leaves to the host is the `Evaluator` from
@@ -379,7 +387,7 @@ const layer = Layer.mergeAll(
   // A provider refusal with a reset should park. This standalone composition
   // has no approved plan envelope from which to derive a spend ceiling.
   Layer.provideMerge(Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded())),
-  // The QuickJS sandbox a cell runs in and the steering source it drains.
+  // The zembed sandbox a cell runs in and the steering source it drains.
   Layer.provideMerge(Agent.layerDefaults),
   // Resolve judgeSeat with the host's subscription resolver.
   Layer.provideMerge(Evaluator.layerFromSeat(judgeSeat)),

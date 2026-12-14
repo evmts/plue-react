@@ -41,7 +41,6 @@ import type * as NodeGateway from "@smthrs/gateway/node/NodeGateway"
 import * as GatewayProjections from "@smthrs/gateway/Projections"
 import type * as FlowBinding from "@smthrs/harness/FlowBinding"
 import { HarnessError } from "@smthrs/harness/HarnessError"
-import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
 import type * as Sandbox from "@smthrs/harness/Sandbox"
 import * as Steering from "@smthrs/harness/Steering"
 import type { JjError } from "@smthrs/jj"
@@ -1896,7 +1895,7 @@ export const make = (
           Layer.provide(evaluator),
           // The same store the run's memory flows and `memory notes` use.
           Layer.provide(Layer.succeedContext(memoryServices)),
-          Layer.provide(QuickJSSandbox.layer.pipe(Layer.orDie)),
+          Layer.provide(Agent.layerSandbox.pipe(Layer.orDie)),
           Layer.provide(Layer.succeed(Steering.Source, authority!.steering)),
           Layer.provide(Layer.succeed(FlowRuntime.FlowRuntime, {
             ...authority!.runtime,

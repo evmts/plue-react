@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import vibelang from "vibelang-vite"
 import { defineConfig } from "vitest/config"
 
 // Unit tests in Node: the browser's framework-free chat layer (src/), ChatApi's handlers (worker/) and the database
 // (db/), against the compose Postgres and Electric (`pnpm db:up`). View regressions in tests/ use a DOM environment;
 // Playwright covers real browsers. The coverage gate measures logic: every src/**/*.ts but tests and their hosts.
+const zembedWasm = "\0mvp-zembed-wasm"
 const quickjsWasm = "\0mvp-quickjs-wasm"
 
 export default defineConfig({
@@ -18,11 +20,14 @@ export default defineConfig({
       name: "mvp-workerd-wasm",
       enforce: "pre",
       resolveId(id) {
+        if (id === "#zembed.wasm") return zembedWasm
         if (id === "#quickjs.wasm") return quickjsWasm
       },
       load(id) {
-        if (id !== quickjsWasm) return
-        const url = JSON.stringify(import.meta.resolve("#quickjs.wasm"))
+        if (id !== quickjsWasm && id !== zembedWasm) return
+        const url = JSON.stringify(id === zembedWasm
+          ? pathToFileURL(createRequire(import.meta.resolve("@smthrs/harness")).resolve("#zembed.wasm")).href
+          : import.meta.resolve("#quickjs.wasm"))
         return `import { readFile } from "node:fs/promises"
 export default await WebAssembly.compile(await readFile(new URL(${url})))`
       },

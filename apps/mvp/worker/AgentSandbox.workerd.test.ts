@@ -1,4 +1,4 @@
-// worker/AgentSandbox.ts in local workerd: the `todo` run's agent evaluates one of its cells in QuickJS on Cloudflare's
+// worker/AgentSandbox.ts in local workerd: the `todo` run's agent evaluates one of its cells in zembed on Cloudflare's
 // runtime. The test Worker (worker/test/workerd/agent.ts) is bundled with the bundler and plugins Alchemy bundles ChatApi
 // with (rolldown and `@alchemy.run/cloudflare-runtime/rolldown`, Alchemy's own copies), and run by Miniflare with each
 // output file as Cloudflare uploads it: `.js` as an ES module, `.wasm` as a compiled WebAssembly module. Node can't show
@@ -27,7 +27,7 @@ describe("the todo agent's cell sandbox on workerd", () => {
     await worker?.dispose()
   })
 
-  test("the bundle carries QuickJS as one compiled WebAssembly module", () => {
+  test("the bundle carries zembed as one compiled WebAssembly module", () => {
     expect(wasm).toHaveLength(1)
   })
 

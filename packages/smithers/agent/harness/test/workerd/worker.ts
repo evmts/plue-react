@@ -17,6 +17,7 @@ import { Effect, Layer, Option } from "effect"
 import * as Cell from "../../src/Cell.ts"
 import * as QuickJSSandbox from "../../src/QuickJSSandbox.ts"
 import * as QuickJSWorkerd from "../../src/QuickJSWorkerd.ts"
+import * as ZembedWorkerd from "../../src/ZembedWorkerd.ts"
 import * as Sandbox from "../../src/Sandbox.ts"
 
 const flows: Readonly<Record<string, Cell.FlowProjection>> = {
@@ -43,12 +44,13 @@ const runCell = Effect.gen(function*() {
   const realm = yield* sandbox.openRealm!({ flows })
   const frame = yield* realm.evaluate({ cell: Cell.source(cell, "typescript"), frame: 0, call })
   return frame.outcome
-}).pipe(Effect.scoped, Effect.provide(layer))
+}).pipe(Effect.scoped)
 
 export default {
-  fetch: (): Promise<Response> =>
+  fetch: (request: Request): Promise<Response> =>
     Effect.runPromise(
       runCell.pipe(
+        Effect.provide(new URL(request.url).pathname === "/zembed" ? ZembedWorkerd.layer : layer),
         Effect.map((outcome) => Response.json(outcome)),
         Effect.catchCause((cause) => Effect.succeed(new Response(String(cause), { status: 500 })))
       )

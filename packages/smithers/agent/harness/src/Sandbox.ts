@@ -9,8 +9,8 @@
  * The port opens a {@link Realm}, and a realm is the whole surface: it is
  * acquired once per run and every cell of that run is evaluated in it, so a
  * name one cell binds is still bound in the next. There is no per-cell
- * evaluation beside it. One binding ships — `QuickJSSandbox`, the QuickJS-WASM
- * binding that isolates a real separate realm in both Node and browsers — and a
+ * evaluation beside it. The default binding is ZembedSandbox. QuickJSSandbox
+ * remains available for hosts that select it explicitly. A
  * composition that offers none is refused with {@link realmUnsupported}.
  *
  * Cancellation is fiber interruption and teardown is scope finalization; a

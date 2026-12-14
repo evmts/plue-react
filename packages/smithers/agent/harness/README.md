@@ -28,19 +28,19 @@ it supports and its `effect` peer range.
 
 ## A working example
 
-This program opens a QuickJS realm, evaluates one cell that completes the run,
+This program opens a zembed realm, evaluates one cell that completes the run,
 and prints the outcome. It runs on Node with no other setup.
 
 ```ts
 import * as Cell from "@smthrs/harness/Cell"
-import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
+import * as ZembedSandbox from "@smthrs/harness/ZembedSandbox"
 import * as Sandbox from "@smthrs/harness/Sandbox"
 import { Effect } from "effect"
 
 const call: Sandbox.Handler = () => Effect.succeed(new Cell.CallResult({ outcome: "success", value: null }))
 
 const program = Effect.gen(function*() {
-  const sandbox = yield* QuickJSSandbox.make
+  const sandbox = yield* ZembedSandbox.make
   const realm = yield* sandbox.openRealm!({ flows: {} })
   const frame = yield* realm.evaluate({
     cell: Cell.source(`ctx.done("hello from the realm")`),
@@ -59,7 +59,7 @@ console.log(outcome)
 
 The primary loop is cell-first. A frame is `model -> generated cell -> realm evaluation -> individually durable flow calls -> next transition`: the model emits fenced `cell` blocks of JavaScript, they run as one program in a realm that outlives the frame and whose only effectful primitive is `ctx.call`, and the cell states its intent by calling: `ctx.done(output)` completes, `ctx.park(reason, message)` waits, and a cell that calls neither continues. `Sandbox.replTransition` turns that call into the `continue` / `complete` / `park` transition the journal records; nothing is returned and nothing is filed, because the realm is the memory and what a cell prints is what the next model turn reads. `CellTurn` is that controller; it decides continuation from the transition and the run's budgets, never from provider tool calls.
 
-The production QuickJS binding never runs an unbounded cell. `Sandbox.defaultLimits` fills every ceiling a caller omits: 64 flow calls, 1,000 interpreter interrupt checks and a 30-second compute deadline per frame, a 900-second whole-evaluation backstop, a 600-second ceiling on any one flow call, and a 128 MiB memory budget. The memory budget is a **run** budget rather than a frame one, because the realm outlives its frames: `runtime.setMemoryLimit` does not count string data on the shipped build, so the panel probe weighs what the realm's own names hold and refuses a frame that opens over the ceiling before it runs. A caller may raise any individual ceiling explicitly; omitted ceilings retain their defaults, so a partial override cannot accidentally disable the others. `steps` and `timeMs` have typed floors (`Sandbox.minimumSteps`, `Sandbox.minimumTimeMs`), because a budget of zero interrupts the binding's own scaffolding rather than the cell.
+The optional QuickJS binding never runs an unbounded cell. `Sandbox.defaultLimits` fills every ceiling a caller omits: 64 flow calls, 1,000 interpreter interrupt checks and a 30-second compute deadline per frame, a 900-second whole-evaluation backstop, a 600-second ceiling on any one flow call, and a 128 MiB memory budget. The memory budget is a **run** budget rather than a frame one, because the realm outlives its frames: `runtime.setMemoryLimit` does not count string data on the shipped build, so the panel probe weighs what the realm's own names hold and refuses a frame that opens over the ceiling before it runs. A caller may raise any individual ceiling explicitly; omitted ceilings retain their defaults, so a partial override cannot accidentally disable the others. `steps` and `timeMs` have typed floors (`Sandbox.minimumSteps`, `Sandbox.minimumTimeMs`), because a budget of zero interrupts the binding's own scaffolding rather than the cell.
 
 The controller also keeps the script itself, for the one host that needs it. A frame throws its cell away once the realm has evaluated it, so a model that wants to turn the script it just ran into a saved flow has nothing to read back. `CellHistory` is where the source goes: the controller appends each cell as it executes it, before evaluation, so a cell that raised is still part of what the run ran. The service is optional (a host that offers no way to save a flow binds nothing and the controller records nothing), and `@smthrs/agent/PromoteFlows` is what reads it.
 
@@ -97,15 +97,35 @@ The root entry point exports one namespace per module; each is also importable f
 Every module and every export it publishes is listed in the
 [module and export inventory](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/harness/docs/reference.md).
 
-`@smthrs/harness/QuickJSSandbox` exports `make` and `layer`: the QuickJS-WASM `Sandbox` binding, which runs the same single-file build on Node and in a browser and enforces the default ceilings above. It is also the one binding that offers `Sandbox.openRealm`, the persistent realm every run holds for its whole life ([Repl realm](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/harness/docs/concepts.md#repl-realm)). It also exports `VariantService`, `Variant`, `layerVariantLive`, `layerVariant`, `makeWithVariant` and `layerWithVariant`, which are how a host names the build instead of taking the default; see below.
+`@smthrs/harness/QuickJSSandbox` exports `make` and `layer`: the QuickJS-WASM `Sandbox` binding, which runs the same single-file build on Node and in a browser and enforces the default ceilings above. Like zembed, it offers `Sandbox.openRealm`, the persistent realm every run holds for its whole life ([Repl realm](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/harness/docs/concepts.md#repl-realm)). It also exports `VariantService`, `Variant`, `layerVariantLive`, `layerVariant`, `makeWithVariant` and `layerWithVariant`, which are how a host names the build instead of taking the default; see below.
 
 `@smthrs/harness/package.json` is also exported. `internal/*` and nested `*/index` subpaths are not public.
+
+## Default zembed sessions
+
+Import `make` or `layer` from `@smthrs/harness/ZembedSandbox`. Node uses the npm image
+(zembed declares Node >=23.6). Vite emits its WASM asset from the static URL.
+On workerd use `layer` from `@smthrs/harness/ZembedWorkerd` with a compiled WASM module.
+Other bundlers can supply their own compiled image with `makeWithModule(module)`.
+
+Each run holds one session. Host calls and workspace checkpoints share the ordered
+Smithers journal. Every frame begins with a private in-memory VM snapshot.
+Ordinary JavaScript throws retain earlier mutations. Hard limits, stalled promises
+and cancellation restore the pre-frame VM. A completed external write stays
+committed even if the frame rolls back. Resume after process loss still replays
+the journal. Snapshots are never sent to the model or persisted.
+
+The engines count work differently. zembed enforces its own heap ceiling as well
+as Smithers' retained-binding check. It can refuse allocation earlier than QuickJS.
+It supports newer syntax such as `using` and reports deep recursion as a RangeError.
+Its SDK limits a report to 16 MiB and a turn to 256 pending requests.
+Keep the same engine on replay.
 
 ## Naming the QuickJS build
 
 `make` and `layer` compile the single-file build from bytes, which is what Node and a browser want. Some runtimes forbid that. Cloudflare's workerd runs no WebAssembly it did not compile itself: `WebAssembly.compile` over bytes fails at runtime, and the only module a worker can instantiate is one its toolchain bundled and handed over as an import.
 
-`QuickJSSandbox.Variant` is that seam. `layerVariantLive` provides the single-file default and `layerVariant(variant)` provides a build the host names; `layerWithVariant` and `makeWithVariant` are the sandbox over whichever one is in context. `@smthrs/agent/Agent` carries the same pair: `layerDefaults` is unchanged and `layerDefaultsWithVariant` takes the build from context.
+`QuickJSSandbox.Variant` is that seam. `layerVariantLive` provides the single-file default and `layerVariant(variant)` provides a build the host names; `layerWithVariant` and `makeWithVariant` are the sandbox over whichever one is in context. `@smthrs/agent/Agent` carries the same pair: `layerDefaultsQuickJS` selects the single-file build and `layerDefaultsWithVariant` takes the build from context.
 
 `@smthrs/harness/QuickJSWorkerd` is that build, packaged: `variant` imports the separate-file build's `.wasm` as `#quickjs.wasm` (this package's `imports`), which Cloudflare's bundlers upload as a compiled module, so a Worker depends on no QuickJS package itself:
 

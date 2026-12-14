@@ -25,7 +25,7 @@ beforeAll(async () => {
     plugins: [{
       name: "wasm-modules",
       setup(bundler) {
-        bundler.onResolve({ filter: /^#quickjs\.wasm$/ }, async (args) => {
+        bundler.onResolve({ filter: /^#(quickjs|zembed)\.wasm$/ }, async (args) => {
           if (args.pluginData === "inner") return undefined
           const resolved = await bundler.resolve(args.path, {
             importer: args.importer,
@@ -34,7 +34,7 @@ beforeAll(async () => {
             pluginData: "inner"
           })
           wasm.push(resolved.path)
-          return { path: "./quickjs.wasm", external: true }
+          return { path: "./" + args.path.slice(1), external: true }
         })
       }
     }]
@@ -43,7 +43,12 @@ beforeAll(async () => {
   const modules: Record<string, { readonly type: "esm" | "wasm"; readonly contents: string | Uint8Array }> = {
     "worker.js": { type: "esm", contents: result.outputFiles[0]!.text }
   }
-  for (const path of wasm) modules["quickjs.wasm"] = { type: "wasm", contents: await readFile(path) }
+  for (const path of wasm) {
+    modules[path.endsWith("zembed-cell.wasm") ? "zembed.wasm" : "quickjs.wasm"] = {
+      type: "wasm",
+      contents: await readFile(path)
+    }
+  }
   worker = new Miniflare(
     {
       workers: [{
@@ -58,11 +63,12 @@ afterAll(async () => {
   await worker?.dispose()
 })
 
-describe("QuickJSWorkerd in workerd", () => {
-  it("bundles the build's .wasm as its own module and runs a cell on it", async () => {
-    expect(wasmFiles).toHaveLength(1)
-    expect(wasmFiles[0]).toMatch(/quickjs-wasmfile-release-sync.*\.wasm$/)
-    const response = await worker!.dispatchFetch("https://smoke.invalid/")
+describe("Agent sandboxes in workerd", () => {
+  it.each(["/", "/zembed"])("runs a cell on a compiled module at %s", async (path) => {
+    expect(wasmFiles).toHaveLength(2)
+    expect(wasmFiles).toContainEqual(expect.stringMatching(/quickjs-wasmfile-release-sync.*\.wasm$/))
+    expect(wasmFiles).toContainEqual(expect.stringMatching(/zembed-cell\.wasm$/))
+    const response = await worker!.dispatchFetch("https://smoke.invalid" + path)
     const body = await response.text()
     expect(response.status, body).toBe(200)
     expect(JSON.parse(body)).toMatchObject({ _tag: "settled", transition: { _tag: "complete", output: "README.md" } })

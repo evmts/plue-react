@@ -2609,6 +2609,9 @@ importers:
       sucrase:
         specifier: 3.35.1
         version: 3.35.1
+      zembed:
+        specifier: 0.6.0
+        version: 0.6.0
     devDependencies:
       '@effect/language-service':
         specifier: 0.87.2
@@ -19195,6 +19198,10 @@ packages:
   youch@4.1.0-beta.10:
     resolution: {integrity: sha512-rLfVLB4FgQneDr0dv1oddCVZmKjcJ6yX6mS4pU82Mq/Dt9a3cLZQ62pDBL4AUO+uVrCvtWz3ZFUL2HFAFJ/BXQ==}
 
+  zembed@0.6.0:
+    resolution: {integrity: sha512-Vu8uUlxBSFCW1nJK+1HEwDMzLa1MDUfgUiPei8OA7WMRUYwiI83cbcjjzmaQj3P0B5siGU6JqTkV2tmlqA7Z3Q==}
+    engines: {node: '>=23.6'}
+
   zod-to-json-schema@3.25.2:
     resolution: {integrity: sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==}
     peerDependencies:
@@ -33027,6 +33034,8 @@ snapshots:
       '@speed-highlight/core': 1.2.24
       cookie: 1.1.1
       youch-core: 0.3.3
+
+  zembed@0.6.0: {}
 
   zod-to-json-schema@3.25.2(zod@4.6.7):
     dependencies:

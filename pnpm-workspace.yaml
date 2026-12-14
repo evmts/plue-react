@@ -149,6 +149,7 @@ minimumReleaseAgeExclude:
   - 'vibelang-win32-x64'
   - '@smthrs/cli-win32-arm64@0.0.13'
   - '@smthrs/cli-win32-x64@0.0.13'
+  - zembed@0.6.0
 
 # Alchemy publishes declarations importing workers-types but declares it only for development.
 # Give its declarations the same exact type dependency as the app, independent of hoisting.

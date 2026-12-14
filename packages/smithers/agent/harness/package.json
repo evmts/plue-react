@@ -73,12 +73,18 @@
     "./FailedCall": "./src/FailedCall.ts",
     "./VariablesPanel": "./src/VariablesPanel.ts",
     "./index": "./src/index.ts",
-    "./VacuousVerification": null
+    "./VacuousVerification": null,
+    "./ZembedSandbox": "./src/ZembedSandbox.ts",
+    "./ZembedWorkerd": "./src/ZembedWorkerd.ts"
   },
   "imports": {
     "#quickjs.wasm": {
       "types": "./src/internal/quickjsWasm.d.ts",
       "default": "@jitl/quickjs-wasmfile-release-sync/wasm"
+    },
+    "#zembed.wasm": {
+      "types": "./src/internal/quickjsWasm.d.ts",
+      "default": "zembed/zembed-cell.wasm"
     }
   },
   "files": [
@@ -471,7 +477,27 @@
           "default": "./dist/cjs/index.js"
         }
       },
-      "./VacuousVerification": null
+      "./VacuousVerification": null,
+      "./ZembedSandbox": {
+        "import": {
+          "types": "./dist/esm/ZembedSandbox.d.ts",
+          "default": "./dist/esm/ZembedSandbox.js"
+        },
+        "require": {
+          "types": "./dist/cjs/ZembedSandbox.d.ts",
+          "default": "./dist/cjs/ZembedSandbox.js"
+        }
+      },
+      "./ZembedWorkerd": {
+        "import": {
+          "types": "./dist/esm/ZembedWorkerd.d.ts",
+          "default": "./dist/esm/ZembedWorkerd.js"
+        },
+        "require": {
+          "types": "./dist/cjs/ZembedWorkerd.d.ts",
+          "default": "./dist/cjs/ZembedWorkerd.js"
+        }
+      }
     }
   },
   "scripts": {
@@ -497,6 +523,7 @@
     "@smthrs/registry": "1.0.0-rc.24",
     "quickjs-emscripten-core": "0.32.0",
     "sucrase": "3.35.1",
+    "zembed": "0.6.0",
     "@smthrs/canonical": "1.0.0-rc.24",
     "@smthrs/crypto": "workspace:*",
     "@smthrs/plan": "workspace:*",

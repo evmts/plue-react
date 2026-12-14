@@ -72,7 +72,6 @@ import * as CellTurn from "@smthrs/harness/CellTurn"
 import * as FlowBinding from "@smthrs/harness/FlowBinding"
 import * as HarnessError from "@smthrs/harness/HarnessError"
 import * as Notifications from "@smthrs/harness/Notifications"
-import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
 import type * as Sandbox from "@smthrs/harness/Sandbox"
 import * as Steering from "@smthrs/harness/Steering"
 import * as Transcript from "@smthrs/harness/Transcript"
@@ -109,7 +108,7 @@ import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as Tracer from "effect/Tracer"
-import { Agent, type Child, type Options as AgentOptions } from "./Agent.ts"
+import { Agent, type Child, layerSandbox, layerSandboxQuickJS, type Options as AgentOptions } from "./Agent.ts"
 import * as Budget from "./Budget.ts"
 import { agentOutcome } from "./internal/AgentOutcome.ts"
 import { callId } from "./internal/CallIdentity.ts"
@@ -184,6 +183,8 @@ export type SandboxOpener = (session: string) => Effect.Effect<SandboxedRun, unk
  * @since 0.1.0
  */
 export interface Options {
+  /** Select the same Code Mode engine on every resume. Defaults to zembed. */
+  readonly codeModeEngine?: "zembed" | "quickjs" | undefined
   /** Host-owned module launches that retain their control run for later input. */
   readonly reenterModules?: ReadonlyArray<string> | undefined
   /**
@@ -4410,7 +4411,7 @@ export const make = (
                     : Effect.provideService(effect, Budget.Parking, parking(payload.runId, envelope)),
                 Effect.provide(options.budget(envelope)),
                 Effect.provide(options.quotaPolicy),
-                Effect.provide(QuickJSSandbox.layer),
+                Effect.provide(options.codeModeEngine === "quickjs" ? layerSandboxQuickJS : layerSandbox),
                 Effect.provideService(Steering.Source, steering),
                 // The host's workspace observer and checkpoint store measure and pin
                 // the host tree, which a sandboxed run's tools never touch: the run

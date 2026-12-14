@@ -1,10 +1,8 @@
-import { Agent } from "@smthrs/agent"
+import { Steering } from "@smthrs/harness"
+import { layer } from "@smthrs/harness/ZembedWorkerd"
 import { Layer } from "effect"
-import { variant } from "@smthrs/harness/QuickJSWorkerd"
 
-// Composition kept under its existing app path for consumers; QuickJS/workerd variant creation is owned by harness.
+// Other worker realms and hosts selecting QuickJS still use the compiled variant.
 export { variant, variantFrom } from "@smthrs/harness/QuickJSWorkerd"
-export const layer = Layer.provide(Agent.layerSandboxWithVariant, variant)
-
-/** The cell sandbox over the bundled QuickJS build, and no steering: a head's review agents (worker/flows/Checks.ts). */
-export const defaults = Layer.provide(Agent.layerDefaultsWithVariant, variant)
+export { layer }
+export const defaults = Layer.merge(layer, Steering.layerNoop())
