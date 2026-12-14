@@ -1338,6 +1338,8 @@ interface RunAccount {
   readonly state: Ref.Ref<State>
   /** Actual spend whose journal write has not yet been confirmed committed. */
   readonly pending: Map<string, AccountingUnavailable>
+  /** Paid calls not yet acknowledged by the shared daily ledger. */
+  readonly unsettled: Map<string, { readonly day: string; readonly spent: number }>
   /** Operations holding this account cannot race its eviction/replacement. */
   users: number
   /** Memory-only accounts cannot be reconstructed after eviction. */
@@ -1469,6 +1471,7 @@ export const make = (
     // A daily cap is one allowance shared by every run, so its admissions are
     // decided one at a time across runs: two fresh runs must not both read the
     // ledger before either holds its reservation.
+    let ledgerRevision = 0
     const dailyAdmission = yield* Semaphore.make(1)
     const acrossRuns = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
       policy.daily === undefined ? effect : dailyAdmission.withPermits(1)(effect)
@@ -1497,6 +1500,7 @@ export const make = (
         reservations: new Map(),
         recovered: false,
         pending: new Map(),
+        unsettled: new Map(),
         users: 0,
         evictable: false
       } satisfies RunAccount
@@ -1567,7 +1571,8 @@ export const make = (
       runId: string,
       stepKey: string,
       charge: Counted,
-      pending?: AccountingUnavailable
+      pending?: AccountingUnavailable,
+      day?: string
     ): Effect.Effect<boolean, AccountingUnavailable> =>
       Ref.modify(run.state, (current): readonly [Result.Result<boolean, AccountingUnavailable>, State] => {
         const { spent, costUsd } = charge
@@ -1592,6 +1597,10 @@ export const make = (
         // Publish the actual cost and its pending durability in the same
         // synchronous transition. A concurrent check cannot see only one.
         if (pending !== undefined) run.pending.set(stepKey, pending)
+        if (day !== undefined && policy.daily !== undefined) {
+          run.unsettled.set(stepKey, { day, spent })
+          ledgerRevision++
+        }
         return [
           Result.succeed(true),
           {
@@ -1866,18 +1875,24 @@ export const make = (
         const tokens = policy.tokens
         const daily = policy.daily
         if (daily !== undefined && spendLedger !== undefined) {
-          const used = yield* spendLedger.total(utcDay(now)).pipe(
-            Effect.mapError((cause) => unavailable("recover", runId, String(cause), cause))
-          )
-          // Settled spend alone admits every fresh run at once: the ledger
-          // holds nothing for a call in flight, and a run with no call behind
-          // it projects nothing. Calls in flight count, and a first call is
-          // projected at its run's token allowance.
+          const day = utcDay(now)
           const projected = mode === "reading" ? 0 : current.largestCall || tokens?.max || 0
-          let held = 0
-          if (mode !== "reading") {
-            held = yield* inFlight(run, stepKey)
-          }
+          let used: number, held: number, revision: number
+          // Ledger I/O can suspend while another account moves from a
+          // reservation to a paid call or finishes writing it. Retry the
+          // read across either boundary, without locking out the writer.
+          do {
+            revision = ledgerRevision
+            used = yield* spendLedger.total(day).pipe(
+              Effect.mapError((cause) => unavailable("recover", runId, String(cause), cause))
+            )
+            held = mode === "reading" ? 0 : yield* inFlight(run, stepKey)
+            for (const other of [loose, ...accounts.values()]) {
+              for (const charge of other.unsettled.values()) {
+                if (charge.day === day) held += charge.spent
+              }
+            }
+          } while (revision !== ledgerRevision)
           if (used + held + projected > daily.max || used + held >= daily.max) {
             return yield* settle(run, runId, exceeded("daily", "fail", used, daily.max, projected, held))
           }
@@ -2054,21 +2069,22 @@ export const make = (
                 })
               )
             )
+            const day = utcDay(yield* Clock.currentTimeMillis)
             let entered = false
             const write = Effect.uninterruptibleMask((restore) =>
               Effect.gen(function*() {
                 entered = true
                 const pending = run.pending.get(stepKey) ??
                   unavailable("record", runId, "a paid model step has uncommitted usage")
-                const counted = yield* account(run, runId, stepKey, charge, pending)
+                const counted = yield* account(run, runId, stepKey, charge, pending, day)
                 if (!counted && !run.pending.has(stepKey)) return
                 if (spendLedger !== undefined) {
-                  const now = yield* Clock.currentTimeMillis
                   yield* restore(
-                    spendLedger.record({ day: utcDay(now), runId, stepKey, spent, ...priced, ...unreported })
+                    spendLedger.record({ day: run.unsettled.get(stepKey)?.day ?? day, runId, stepKey, spent, ...priced, ...unreported })
                   ).pipe(
                     Effect.mapError((cause) => unavailable("record", runId, String(cause), cause))
                   )
+                  if (run.unsettled.delete(stepKey)) ledgerRevision++
                 }
                 yield* restore(journalUsage(
                   runId,
@@ -2102,7 +2118,7 @@ export const make = (
                   unavailable("record", runId, "a paid model step could not enter usage accounting")
                 // Cancellation must retain the known cost as well as its key.
                 // This synchronous transition also detects conflicting retries.
-                yield* account(run, runId, stepKey, charge, pending).pipe(Effect.ignore)
+                yield* account(run, runId, stepKey, charge, pending, day).pipe(Effect.ignore)
               })
             ))
           }), stepKey),

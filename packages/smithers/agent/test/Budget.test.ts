@@ -2958,6 +2958,40 @@ describe("a per-day cap across runs", () => {
   const inRun = <A, E, R>(runId: string, effect: Effect.Effect<A, E, R>) =>
     effect.pipe(Effect.provideService(FlowRuntime.FlowInstance, instanceFor(runId)))
 
+  it.each(["delayed", "failed"] as const)("holds daily spend across a %s ledger write", async (mode) => {
+    const writing = Latch.makeUnsafe(), release = Latch.makeUnsafe()
+    const base = Budget.memoryLedger()
+    let fail = mode === "failed"
+    const ledger: Budget.Ledger = {
+      ...base,
+      record: (entry) =>
+        writing.open.pipe(
+          Effect.andThen(release.await),
+          Effect.andThen(fail ? Effect.fail(new Error("disk full")) : base.record(entry))
+        )
+    }
+    await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+      const budget = yield* Budget.make({ tokens: { max: 100 }, daily: { max: 150 } }, { ledger })
+      const record = inRun("a", budget.record("a1", { totalTokens: 60 }))
+      const writer = yield* Effect.forkChild(Effect.scoped(Effect.gen(function*() {
+        yield* inRun("a", budget.reserve("a1"))
+        return yield* Effect.exit(record)
+      })))
+      yield* writing.await
+      const during = yield* inRun("b", budget.reserve("b1"))
+      yield* release.open
+      const result = yield* Fiber.join(writer)
+      expect(during._tag).toBe("refuse")
+      expect(Exit.isFailure(result)).toBe(fail)
+      expect((yield* inRun("b", budget.reserve("b1")))._tag).toBe("refuse")
+      if (fail) {
+        fail = false
+        yield* inRun("a", budget.record("a1", { totalTokens: 60 }))
+      }
+      expect((yield* inRun("b", budget.admitReading("b1")))._tag).toBe("proceed")
+    })))
+  })
+
   it("stops new calls once every run's spend for the UTC day reaches the cap", async () => {
     const ledger = Budget.memoryLedger()
     const verdicts = await Effect.runPromise(
