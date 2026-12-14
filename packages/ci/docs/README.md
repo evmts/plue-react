@@ -3,11 +3,15 @@ title: "Smithers CI"
 description: "Fast CI for agents: smithers-ci reads the CI a repository has today, turns it into incremental Smithers build targets, and replays past commits to measure the difference."
 ---
 
-Smithers CI makes a repository's CI run only what a change affects. Run it in a
-repository:
+Compare CI times on your last three commits. Start with a trusted repository.
+Copy the prompt into a coding agent with access to your checkout.
+
+> Benchmark the last 3 commits locally with Smithers CI (smithers-ci@1.0.0-rc.23 --commits 3). Show the scripts and ask before running them. Leave my repo unchanged. Compare median times, slowdowns, skipped checks and mismatches.
+
+Or run the same comparison yourself after reviewing the scripts:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23
+npx smithers-ci@1.0.0-rc.23 --commits 3
 ```
 
 It reads what your CI does today, turns each command into a

@@ -3,6 +3,20 @@ title: "Quickstart"
 description: "Run smithers-ci in a repository: what it reads, what it prints, and what it never touches."
 ---
 
+## Start with your agent
+
+Paste this into a coding agent in a trusted checkout. The benchmark runs the
+repository’s scripts, which may download dependencies. Review them before you
+approve. The CLI runs locally without a Smithers account.
+
+> Benchmark the last 3 commits locally with Smithers CI (smithers-ci@1.0.0-rc.23 --commits 3). Show the scripts and ask before running them. Leave my repo unchanged. Compare median times, slowdowns, skipped checks and mismatches.
+
+Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
+whether the two runs agreed before comparing times. A match can mean that
+both runs failed. For more history, repeat with `--commits 20`.
+
+[More prompts for GitHub, worktrees and troubleshooting](https://ci.smithers.sh/#prompts).
+
 ## Run it
 
 Syscall-verified read recording (`smthrs-observe`) requires **Linux 5.19 or newer** on x86_64 or aarch64. `smithers-ci` also runs on older Linux (with `strace`) and on macOS (without kernel read recording; undeclared steps rerun on every commit).
@@ -10,16 +24,16 @@ Syscall-verified read recording (`smthrs-observe`) requires **Linux 5.19 or newe
 Run the published release candidate from any directory of a Git repository:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23
+npx smithers-ci@1.0.0-rc.23 --commits 3
 ```
 
-With no command, `smithers-ci` does four things:
+With these options, `smithers-ci` does four things:
 
 1. Reads what the repository's CI does today: its GitHub Actions workflows,
    Justfile, Makefile, `package.json` scripts or Turborepo configuration.
 2. Turns each CI command into a Smithers build target. It keeps these in
    memory; it does not write them.
-3. Replays the last 20 commits in a copy of the repository: once as your CI
+3. Replays the last three commits in a copy of the repository: once as your CI
    runs them today (the baseline), and once in normal mode.
 4. Prints the report.
 
@@ -38,7 +52,7 @@ before it. That first run is in no number; the report gives its time. `--cold`
 skips it and counts from an empty cache.
 
 The baseline runs your CI's commands once per replayed commit, so the command
-takes a while. `--commits` sets how many commits to replay:
+takes a while. The default is 20 commits. Set the sample size with `--commits`:
 
 ```sh
 bunx smithers-ci@1.0.0-rc.23 --commits 5

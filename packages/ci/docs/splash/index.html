@@ -2,574 +2,290 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Fast CI for agents. Read your existing CI, record exact file reads at the kernel boundary, and reuse a step only when every recorded input matches.">
-<meta property="og:title" content="Smithers CI · Fast CI for agents">
-<meta property="og:description" content="Incremental, kernel-recorded CI caching: 0 mismatches across all measured replays. Measure speedup on your own git history before changing a single file.">
+<meta name="description" content="Compare CI times on your last three commits. Run Smithers locally for free, with no account.">
+<meta property="og:title" content="Smithers CI · Faster CI for coding agents">
+<meta property="og:description" content="Benchmark your repo with your coding agent before changing a workflow.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ci.smithers.sh/">
-<title>Smithers CI · Fast CI for agents</title>
-<!-- Splash page. Self-contained: no network resource of any kind. -->
+<title>Smithers CI · Faster CI for coding agents</title>
 <style>
   :root {
-    --bg: #fbfbf9;
-    --surface: #ffffff;
-    --surface-2: #f4f6f4;
-    --code-bg: #111715;
-    --code-text: #e6efe9;
-    --code-muted: #8fa399;
-    --code-inline-bg: #eef1ee;
-    --text: #161f1c;
-    --muted: #505e58;
-    --line: #dde2de;
-    --accent: #0b6e5b;
-    --accent-bright: #119178;
-    --accent-soft: #e2f1ec;
-    --accent-text: #ffffff;
-    --ok: #137a4c;
-    --warn: #a15c07;
-    --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --paper: #fbfaf6;
+    --ink: #17231f;
+    --lead: #35483f;
+    --muted: #53635c;
+    --green: #106655;
+    --line: #ccd3cc;
+    --panel: #142c25;
+    --focus: #ae6b16;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0d1210;
-      --surface: #131a18;
-      --surface-2: #18211e;
-      --code-bg: #080b0a;
-      --code-text: #e8f0ec;
-      --code-muted: #7f948a;
-      --code-inline-bg: #1c2623;
-      --text: #e9efec;
-      --muted: #9aa9a2;
-      --line: #24302c;
-      --accent: #4fd1b1;
-      --accent-bright: #6ce0c3;
-      --accent-soft: #132e27;
-      --accent-text: #061b16;
-      --ok: #5be0a1;
-      --warn: #f0b44c;
+      --paper: #0d1713;
+      --ink: #ecf5f0;
+      --lead: #c8dcd2;
+      --muted: #adbbb3;
+      --green: #80d7b8;
+      --line: #355247;
+      --panel: #19392f;
+      --focus: #ffd375;
     }
   }
-  *, *::before, *::after { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  * { box-sizing: border-box }
   body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    font-size: 1rem;
-    line-height: 1.6;
+    margin: 0 auto;
+    width: min(850px, 90%);
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.5 "Helvetica Neue", Arial, sans-serif;
   }
-  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-  a:hover { color: var(--accent-bright); }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
-  code { font-family: var(--mono); font-size: 0.9em; }
-  p code, li code, td code {
-    padding: 0.12rem 0.35rem;
-    border-radius: 5px;
-    background: var(--code-inline-bg);
-  }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
-
-  /* Nav */
-  .nav {
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: blur(10px);
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
-    border-bottom: 1px solid var(--line);
-  }
-  .nav__inner {
-    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    min-height: 3.5rem;
-  }
-  .brand {
-    display: inline-flex; align-items: center; gap: 0.5rem;
-    color: var(--text); font-weight: 750; letter-spacing: -0.02em; text-decoration: none;
-  }
-  .brand__dot {
-    width: 0.65rem; height: 0.65rem; border-radius: 999px;
-    background: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-soft);
-  }
-  .nav__links { display: flex; flex-wrap: wrap; gap: 1.15rem; font-size: 0.92rem; font-weight: 550; }
-  .nav__links a { color: var(--muted); text-decoration: none; }
-  .nav__links a:hover { color: var(--text); }
-
-  /* Hero */
-  .hero { position: relative; padding: 4.5rem 0 3.75rem; overflow: hidden; }
-  .hero__art {
-    position: absolute; inset: 0; pointer-events: none;
-    background-image:
-      radial-gradient(circle at 72% 35%, color-mix(in srgb, var(--accent) 16%, transparent) 0, transparent 52%),
-      linear-gradient(color-mix(in srgb, var(--accent) 6%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, transparent) 1px, transparent 1px);
-    background-size: auto, 42px 42px, 42px 42px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 72%, transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 72%, transparent);
-  }
-  .hero__grid {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    gap: 3rem;
+  a, summary { color: var(--green); text-underline-offset: 4px }
+  header, nav, footer, .logo, button:not([hidden]) {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
   }
-  .eyebrow {
-    display: inline-flex; align-items: center; gap: 0.45rem;
-    margin: 0 0 0.9rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 0.76rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  h1 {
-    margin: 0 0 1.25rem;
-    font-size: clamp(2.8rem, 7vw, 4.8rem);
-    font-weight: 800;
-    letter-spacing: -0.05em;
-    line-height: 0.96;
-  }
-  h1 span { color: var(--accent); }
-  .tagline { margin: 0; max-width: 34rem; color: var(--muted); font-size: 1.18rem; line-height: 1.55; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.75rem; }
-  .button {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-height: 2.65rem; padding: 0 1.15rem;
-    border: 1px solid var(--line); border-radius: 9px;
-    background: var(--surface); color: var(--text);
-    font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
-    white-space: nowrap;
-  }
-  .button:hover { border-color: var(--accent); color: var(--text); }
-  .button--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); min-width: 10rem; }
-  .button--primary:hover { background: var(--accent-bright); border-color: var(--accent-bright); color: var(--accent-text); }
-  .hero__note { margin: 0.85rem 0 0; color: var(--muted); font-size: 0.86rem; }
-
-  /* Terminal panel */
-  .terminal {
-    border: 1px solid var(--line);
-    border-radius: 13px;
-    background: var(--code-bg);
-    color: var(--code-text);
-    overflow: hidden;
-    box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.45);
-  }
-  .terminal__bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-    padding: 0.55rem 0.9rem;
-    border-bottom: 1px solid #222d29;
-    background: #0b0f0e;
-  }
-  .terminal__dots { display: flex; gap: 0.4rem; }
-  .terminal__dots i { width: 0.62rem; height: 0.62rem; border-radius: 999px; background: #2c3834; display: block; }
-  .terminal__tabs { display: flex; gap: 0.25rem; }
-  .terminal__tab {
-    border: 1px solid transparent; border-radius: 6px;
-    background: transparent; color: var(--code-muted);
-    font: 600 0.76rem/1 var(--mono); padding: 0.35rem 0.55rem; cursor: pointer;
-  }
-  .terminal__tab[aria-selected="true"] {
-    background: #172420; border-color: #2b453d; color: #6ce0c3;
-  }
-  .terminal__cmd {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-    padding: 0.7rem 1rem;
-    border-bottom: 1px solid #1b2421;
-    font-family: var(--mono); font-size: 0.95rem;
-  }
-  .terminal__cmd code { min-width: 0; overflow-wrap: anywhere; }
-  .terminal__cmd code::before { content: "$ "; color: #4fd1b1; }
-  .terminal__out {
-    margin: 0; padding: 0.9rem 1rem 1.05rem;
-    font-family: var(--mono); font-size: 0.78rem; line-height: 1.55;
-    color: var(--code-text); overflow-x: auto; white-space: pre;
-  }
-  .t-dim { color: var(--code-muted); }
-  .t-ok { color: #5be0a1; font-weight: 600; }
-  .t-hi { color: #6ce0c3; font-weight: 700; }
-  .t-warn { color: #f0b44c; }
-
-  /* Proof strip */
-  .proof {
-    padding: 1.5rem 0;
-    border-top: 1px solid var(--line);
-    background: var(--surface-2);
-  }
-  .proof__grid {
+  header { padding: 32px 0; border-bottom: 1px solid var(--line) }
+  .logo { gap: 12px; text-decoration: none; font: 600 19px Menlo, monospace }
+  .logo svg { display: block; width: 135px; fill: currentColor }
+  .logo b { border-left: 1px solid var(--line); padding-left: 12px }
+  nav { gap: 24px; font-size: 15px }
+  nav a { text-decoration: none }
+  nav a:hover { text-decoration: underline }
+  h1, h2 { font-weight: 600; margin: 0; text-wrap: balance }
+  h1 { font-size: clamp(40px, 6vw, 65px); line-height: 1.05; letter-spacing: -.045em; margin-bottom: 20px }
+  h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 12px }
+  p { margin: 0; max-width: 680px }
+  .lead { font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -.015em; color: var(--lead) }
+  section { padding: 36px 0; border-bottom: 1px solid var(--line) }
+  section:first-child { padding: 65px 0 48px }
+  .run { margin-top: 35px; font-weight: 500 }
+  .prompt {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 15px;
+    margin-top: 11px;
+    max-width: 680px;
+    background: var(--panel);
+    color: #fbfaf6;
+    padding: 18px;
+    border-radius: 6px;
+    font-size: 16px;
+    line-height: 1.45;
   }
-  .stat { padding: 0.35rem 0.25rem; }
-  .stat__val {
-    display: block;
-    font-size: 1.55rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15;
-    color: var(--text);
+  .prompt p { user-select: all; overflow-wrap: anywhere }
+  button {
+    background: #e6f1e9;
+    color: #143b2f;
+    border: 0;
+    padding: 12px 15px;
+    gap: 8px;
+    border-radius: 3px;
+    font: bold 14px Arial, sans-serif;
+    cursor: pointer;
+    justify-self: start;
+    min-height: 44px;
   }
-  .stat__val span { color: var(--accent); }
-  .stat__lbl { display: block; margin-top: 0.2rem; color: var(--muted); font-size: 0.85rem; }
-
-  /* Sections */
-  section { padding: 3.75rem 0; border-top: 1px solid var(--line); }
-  h2 { margin: 0 0 0.65rem; font-size: 1.75rem; letter-spacing: -0.025em; line-height: 1.2; }
-  .lead { margin: 0 0 1.75rem; max-width: 44rem; color: var(--muted); font-size: 1.02rem; }
-  h3 { margin: 0 0 0.45rem; font-size: 1.05rem; }
-  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-  .card {
-    padding: 1.3rem;
-    border: 1px solid var(--line); border-radius: 12px;
-    background: var(--surface);
-  }
-  .card p { margin: 0; color: var(--muted); }
-  .card p + p { margin-top: 0.65rem; }
-  .steps .card { counter-increment: step; }
-  .steps .card h3::before {
-    content: counter(step);
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 1.6rem; height: 1.6rem; margin-right: 0.5rem;
-    border-radius: 999px;
-    background: var(--accent-soft); color: var(--accent);
-    font-size: 0.85rem; font-weight: 700;
-  }
-  .pill {
-    display: inline-block;
-    margin-bottom: 0.55rem;
-    padding: 0.16rem 0.5rem;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-  }
-  .metric {
-    margin: 0.55rem 0 0.45rem;
-    font-size: 1.85rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
-    color: var(--text);
-  }
-  .metric span { color: var(--accent); }
-  .metric--slow span { color: var(--warn); }
-  .commands { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.8rem 2rem; margin: 0; }
-  .commands dt code { padding: 0.25rem 0.55rem; border-radius: 6px; background: var(--code-inline-bg); white-space: nowrap; }
-  .commands dd { margin: 0; color: var(--muted); }
-
-  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
-  th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr:last-child td { border-bottom: 0; }
-  th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--surface-2); }
-  .badge-ok { color: var(--ok); font-weight: 650; }
-
-  footer { padding: 2.25rem 0 3.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
-  .footer__inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
-  .footer__links { display: flex; flex-wrap: wrap; gap: 1.25rem; }
-
-  @media (max-width: 960px) {
-    .hero__grid { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
-    .steps, .proof__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid-3 { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 640px) {
-    .wrap { padding: 0 1.1rem; }
-    .hero { padding: 2.75rem 0 2.25rem; }
-    .tagline { font-size: 1.06rem; }
-    .steps, .grid-2, .proof__grid { grid-template-columns: minmax(0, 1fr); }
-    .commands { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
-    .commands dd { margin-bottom: 0.9rem; }
-    .commands dt code { white-space: normal; }
-    .terminal__out { font-size: 0.66rem; }
+  button:hover { background: white }
+  .small, footer { font-size: 14px; color: var(--muted) }
+  .small, details p { margin-top: 12px }
+  .prompt p { margin-top: 0 }
+  table { border-collapse: collapse; margin-top: 16px; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }
+  th, td { padding: 10px 0; text-align: right; border-bottom: 1px solid var(--line) }
+  th { font-size: 14px; font-weight: 500; color: var(--muted) }
+  tbody th { font-size: inherit; color: inherit }
+  th:first-child { text-align: left }
+  td:last-child { font-weight: bold }
+  #worktrees { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 18px }
+  .fan { display: block; width: 100% }
+  footer { padding: 24px 0 40px }
+  details { margin-top: 12px }
+  summary { cursor: pointer; padding: 8px 0 }
+  code { font: .88em Menlo, monospace; overflow-wrap: anywhere }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
+  @media (max-width: 600px) {
+    header { padding: 22px 0 }
+    .logo { font-size: 16px; gap: 8px }
+    .logo svg { width: 95px }
+    .logo b { padding-left: 8px }
+    nav { gap: 12px; font-size: 14px }
+    section { padding: 28px 0 }
+    section:first-child { padding: 40px 0 34px }
+    table, th { font-size: 13px }
+    .run { font-size: 16px }
+    #worktrees { grid-template-columns: 1fr }
   }
 </style>
 </head>
-<body>
-<nav class="nav" aria-label="Primary">
-  <div class="wrap nav__inner">
-    <a class="brand" href="#top"><span class="brand__dot" aria-hidden="true"></span>Smithers CI</a>
-    <div class="nav__links">
-      <a href="#how">How it works</a>
-      <a href="#benchmarks">Benchmarks</a>
-      <a href="#soundness">Soundness</a>
-      <a href="#examples">Examples</a>
-      <a href="/docs">Docs</a>
-      <a href="https://github.com/smithersai/smithers/tree/main/packages/ci">GitHub</a>
-    </div>
-  </div>
-</nav>
-
-<header class="hero" id="top">
-  <div class="hero__art" aria-hidden="true"></div>
-  <div class="wrap hero__grid">
-    <div>
-      <p class="eyebrow">Fast CI for agents · Linux 5.19+ kernel recorder</p>
-      <h1>Smithers <span>CI</span></h1>
-      <p class="tagline">A fast cache that gives a stale pass is worse than no cache at all. Keep your existing CI, record every file a step actually reads at the Linux kernel boundary, and prove the speedup on your own git history before changing a single file.</p>
-      <div class="actions">
-        <button type="button" class="button button--primary" id="copy" data-command="bunx smithers-ci@1.0.0-rc.23">Copy command</button>
-        <a class="button" href="/docs">Read the docs</a>
-        <a class="button" href="/benchmarks">Benchmarks</a>
-        <a class="button" href="https://github.com/smithersai/smithers/tree/main/packages/ci">Source</a>
-      </div>
-      <p class="hero__note">Changes nothing in your repository until you run <code>bunx smithers-ci@1.0.0-rc.23 apply</code>. Node.js 22.19+ and Git required. The kernel read recorder needs Linux 5.19+. On a Mac, steps run with no jail and no recorded reads, so run the replay in Linux CI, Docker, or a Cloudflare Sandbox.</p>
-    </div>
-
-    <div class="terminal" aria-label="Interactive command preview">
-      <div class="terminal__bar">
-        <span class="terminal__dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <div class="terminal__tabs" role="tablist" aria-label="Command examples">
-          <button type="button" class="terminal__tab" role="tab" aria-selected="true" data-tab="replay">replay</button>
-          <button type="button" class="terminal__tab" role="tab" aria-selected="false" data-tab="fast">fast mode</button>
-          <button type="button" class="terminal__tab" role="tab" aria-selected="false" data-tab="apply">apply</button>
-        </div>
-      </div>
-      <div class="terminal__cmd"><code id="command">bunx smithers-ci@1.0.0-rc.23</code></div>
-      <pre class="terminal__out" id="terminal-out"><span class="t-dim">smithers-ci: tj/commander.js, tests.yml
-smithers-ci: replaying 4 commits
-smithers-ci: smthrs-observe + bubblewrap jail</span>
-
-commit   files  base  normal  reused    verdict
-16f4e45      1   76s     10s  18 of 25  <span class="t-ok">same</span>
-8519088      1   75s      8s  18 of 25  <span class="t-ok">same</span>
-3431f07      1   75s      8s  18 of 25  <span class="t-ok">same</span>
-a5a7dc0      2  207s    224s   0 of 25  <span class="t-ok">same</span>
-
-<span class="t-hi">1.74× faster</span> over 4 commits · <span class="t-ok">0 mismatches</span>
-<span class="t-dim">baseline 434s → normal 250s
-nothing written to your repo</span></pre>
-    </div>
-  </div>
+<body id="top">
+<header>
+  <a class="logo" href="#top" aria-label="Smithers CI home">
+    <svg viewBox="0 0 630 108" aria-hidden="true"><path d="M0 0h10v18H0zM10 0h10v18H10zM20 0h10v18H20zM30 0h10v18H30zM40 0h10v18H40zM50 0h10v18H50zM60 0h10v18H60zM70 5h9v13H77V7H70zM70 11h4v7H72v-5H70zM80 0h10v18H80zM90 0h10v18H90zM100 0h10v18H100zM110 5h9v13H117V7H110zM110 11h4v7H112v-5H110zM150 0h10v18H150zM160 0h10v18H160zM170 0h10v18H170zM180 5h9v13H187V7H180zM180 11h4v7H182v-5H180zM190 0h10v18H190zM200 0h10v18H200zM210 5h9v13H217V7H210zM210 11h4v7H212v-5H210zM220 0h10v18H220zM230 0h10v18H230zM240 0h10v18H240zM250 0h10v18H250zM260 0h10v18H260zM270 0h10v18H270zM280 0h10v18H280zM290 0h10v18H290zM300 5h9v13H307V7H300zM300 11h4v7H302v-5H300zM310 0h10v18H310zM320 0h10v18H320zM330 5h9v13H337V7H330zM330 11h4v7H332v-5H330zM360 0h10v18H360zM370 0h10v18H370zM380 5h9v13H387V7H380zM380 11h4v7H382v-5H380zM390 0h10v18H390zM400 0h10v18H400zM410 0h10v18H410zM420 0h10v18H420zM430 0h10v18H430zM440 0h10v18H440zM450 0h10v18H450zM460 5h9v13H467V7H460zM460 11h4v7H462v-5H460zM470 0h10v18H470zM480 0h10v18H480zM490 0h10v18H490zM500 0h10v18H500zM510 0h10v18H510zM520 0h10v18H520zM530 5h9v13H537V7H530zM530 11h4v7H532v-5H530zM550 0h10v18H550zM560 0h10v18H560zM570 0h10v18H570zM580 0h10v18H580zM590 0h10v18H590zM600 0h10v18H600zM610 0h10v18H610zM620 5h9v13H627V7H620zM620 11h4v7H622v-5H620zM0 18h10v18H0zM10 18h10v18H10zM22 23h8v2H24v11H22zM27 29h3v2H29v5H27zM30 23h10v2H30zM30 29h10v2H30zM40 23h10v2H40zM40 29h10v2H40zM50 23h10v2H50zM50 29h10v2H50zM60 23h10v2H60zM60 29h10v2H60zM77 18h2v13H70v-2h7zM72 18h2v7H70V23h2zM80 18h10v18H80zM90 18h10v18H90zM100 18h10v18H100zM110 18h10v18H110zM120 23h9v13H127V25H120zM120 29h4v7H122v-5H120zM140 18h10v18H140zM150 18h10v18H150zM160 18h10v18H160zM170 18h10v18H170zM182 18h2v18H182zM187 18h2v18H187zM190 18h10v18H190zM200 18h10v18H200zM212 18h2v18H212zM217 18h2v18H217zM222 18h2v11h6v2H222zM227 18h2v5h1v2H227zM230 23h10v2H230zM230 29h10v2H230zM240 23h10v2H240zM240 29h10v2H240zM250 18h10v18H250zM260 18h10v18H260zM272 23h8v2H274v11H272zM277 29h3v2H279v5H277zM280 23h10v2H280zM280 29h10v2H280zM290 23h10v2H290zM290 29h10v2H290zM307 18h2v13H300v-2h7zM302 18h2v7H300V23h2zM310 18h10v18H310zM320 18h10v18H320zM332 18h2v18H332zM337 18h2v18H337zM360 18h10v18H360zM370 18h10v18H370zM382 18h2v18H382zM387 18h2v18H387zM390 18h10v18H390zM400 18h10v18H400zM412 23h8v2H414v11H412zM417 29h3v2H419v5H417zM420 23h10v2H420zM420 29h10v2H420zM430 23h10v2H430zM430 29h10v2H430zM440 23h10v2H440zM440 29h10v2H440zM450 23h10v2H450zM450 29h10v2H450zM467 18h2v13H460v-2h7zM462 18h2v7H460V23h2zM470 18h10v18H470zM480 18h10v18H480zM492 23h8v2H494v11H492zM497 29h3v2H499v5H497zM500 23h10v2H500zM500 29h10v2H500zM510 23h10v2H510zM510 29h10v2H510zM520 18h10v18H520zM530 18h10v18H530zM540 23h9v13H547V25H540zM540 29h4v7H542v-5H540zM550 18h10v18H550zM560 18h10v18H560zM572 23h8v2H574v11H572zM577 29h3v2H579v5H577zM580 23h10v2H580zM580 29h10v2H580zM590 23h10v2H590zM590 29h10v2H590zM600 23h10v2H600zM600 29h10v2H600zM610 23h10v2H610zM610 29h10v2H610zM627 18h2v13H620v-2h7zM622 18h2v7H620V23h2zM0 36h10v18H0zM10 36h10v18H10zM20 36h10v18H20zM30 36h10v18H30zM40 36h10v18H40zM50 36h10v18H50zM60 36h10v18H60zM70 41h9v13H77V43H70zM70 47h4v7H72v-5H70zM80 36h10v18H80zM90 36h10v18H90zM102 41h8v2H104v11H102zM107 47h3v2H109v5H107zM110 36h10v18H110zM120 36h10v18H120zM130 36h10v18H130zM140 36h10v18H140zM152 41h8v2H154v11H152zM157 47h3v2H159v5H157zM160 36h10v18H160zM170 36h10v18H170zM182 36h2v18H182zM187 36h2v18H187zM190 36h10v18H190zM200 36h10v18H200zM212 36h2v18H212zM217 36h2v18H217zM250 36h10v18H250zM260 36h10v18H260zM272 36h2v18H272zM277 36h2v18H277zM310 36h10v18H310zM320 36h10v18H320zM330 36h10v18H330zM340 36h10v18H340zM350 36h10v18H350zM360 36h10v18H360zM370 36h10v18H370zM382 36h2v18H382zM387 36h2v18H387zM390 36h10v18H390zM400 36h10v18H400zM410 36h10v18H410zM420 36h10v18H420zM430 36h10v18H430zM440 41h9v13H447V43H440zM440 47h4v7H442v-5H440zM470 36h10v18H470zM480 36h10v18H480zM490 36h10v18H490zM500 36h10v18H500zM510 36h10v18H510zM520 36h10v18H520zM532 41h8v2H534v11H532zM537 47h3v2H539v5H537zM547 36h2v13H540v-2h7zM542 36h2v7H540V41h2zM550 36h10v18H550zM560 36h10v18H560zM570 36h10v18H570zM580 36h10v18H580zM590 36h10v18H590zM600 36h10v18H600zM610 36h10v18H610zM620 41h9v13H627V43H620zM620 47h4v7H622v-5H620zM2 54h2v11h6v2H2zM7 54h2v5h1v2H7zM10 59h10v2H10zM10 65h10v2H10zM20 59h10v2H20zM20 65h10v2H20zM30 59h10v2H30zM30 65h10v2H30zM40 59h10v2H40zM40 65h10v2H40zM50 54h10v18H50zM60 54h10v18H60zM72 54h2v18H72zM77 54h2v18H77zM80 54h10v18H80zM90 54h10v18H90zM102 54h2v18H102zM107 54h2v18H107zM112 54h2v11h6v2H112zM117 54h2v5h1v2H117zM120 54h10v18H120zM130 54h10v18H130zM142 59h8v2H144v11H142zM147 65h3v2H149v5H147zM157 54h2v13H150v-2h7zM152 54h2v7H150V59h2zM160 54h10v18H160zM170 54h10v18H170zM182 54h2v18H182zM187 54h2v18H187zM190 54h10v18H190zM200 54h10v18H200zM212 54h2v18H212zM217 54h2v18H217zM250 54h10v18H250zM260 54h10v18H260zM272 54h2v18H272zM277 54h2v18H277zM310 54h10v18H310zM320 54h10v18H320zM332 59h8v2H334v11H332zM337 65h3v2H339v5H337zM340 59h10v2H340zM340 65h10v2H340zM350 59h10v2H350zM350 65h10v2H350zM360 54h10v18H360zM370 54h10v18H370zM382 54h2v18H382zM387 54h2v18H387zM390 54h10v18H390zM400 54h10v18H400zM412 59h8v2H414v11H412zM417 65h3v2H419v5H417zM420 59h10v2H420zM420 65h10v2H420zM430 59h10v2H430zM430 65h10v2H430zM447 54h2v13H440v-2h7zM442 54h2v7H440V59h2zM470 54h10v18H470zM480 54h10v18H480zM492 59h8v2H494v11H492zM497 65h3v2H499v5H497zM500 59h10v2H500zM500 65h10v2H500zM510 59h10v2H510zM510 65h10v2H510zM520 54h10v18H520zM530 54h10v18H530zM540 59h9v13H547V61H540zM540 65h4v7H542v-5H540zM552 54h2v11h6v2H552zM557 54h2v5h1v2H557zM560 59h10v2H560zM560 65h10v2H560zM570 59h10v2H570zM570 65h10v2H570zM580 59h10v2H580zM580 65h10v2H580zM590 59h10v2H590zM590 65h10v2H590zM600 54h10v18H600zM610 54h10v18H610zM622 54h2v18H622zM627 54h2v18H627zM0 72h10v18H0zM10 72h10v18H10zM20 72h10v18H20zM30 72h10v18H30zM40 72h10v18H40zM50 72h10v18H50zM60 72h10v18H60zM72 72h2v18H72zM77 72h2v18H77zM80 72h10v18H80zM90 72h10v18H90zM102 72h2v18H102zM107 72h2v18H107zM122 72h2v11h6v2H122zM127 72h2v5h1v2H127zM130 77h10v2H130zM130 83h10v2H130zM147 72h2v13H140v-2h7zM142 72h2v7H140V77h2zM160 72h10v18H160zM170 72h10v18H170zM182 72h2v18H182zM187 72h2v18H187zM190 72h10v18H190zM200 72h10v18H200zM212 72h2v18H212zM217 72h2v18H217zM250 72h10v18H250zM260 72h10v18H260zM272 72h2v18H272zM277 72h2v18H277zM310 72h10v18H310zM320 72h10v18H320zM332 72h2v18H332zM337 72h2v18H337zM360 72h10v18H360zM370 72h10v18H370zM382 72h2v18H382zM387 72h2v18H387zM390 72h10v18H390zM400 72h10v18H400zM410 72h10v18H410zM420 72h10v18H420zM430 72h10v18H430zM440 72h10v18H440zM450 72h10v18H450zM460 77h9v13H467V79H460zM460 83h4v7H462v-5H460zM470 72h10v18H470zM480 72h10v18H480zM492 72h2v18H492zM497 72h2v18H497zM520 72h10v18H520zM530 72h10v18H530zM542 72h2v18H542zM547 72h2v18H547zM550 72h10v18H550zM560 72h10v18H560zM570 72h10v18H570zM580 72h10v18H580zM590 72h10v18H590zM600 72h10v18H600zM610 72h10v18H610zM622 72h2v18H622zM627 72h2v18H627zM2 90h2v11h6v2H2zM7 90h2v5h1v2H7zM10 95h10v2H10zM10 101h10v2H10zM20 95h10v2H20zM20 101h10v2H20zM30 95h10v2H30zM30 101h10v2H30zM40 95h10v2H40zM40 101h10v2H40zM50 95h10v2H50zM50 101h10v2H50zM60 95h10v2H60zM60 101h10v2H60zM77 90h2v13H70v-2h7zM72 90h2v7H70V95h2zM82 90h2v11h6v2H82zM87 90h2v5h1v2H87zM90 95h10v2H90zM90 101h10v2H90zM107 90h2v13H100v-2h7zM102 90h2v7H100V95h2zM162 90h2v11h6v2H162zM167 90h2v5h1v2H167zM170 95h10v2H170zM170 101h10v2H170zM187 90h2v13H180v-2h7zM182 90h2v7H180V95h2zM192 90h2v11h6v2H192zM197 90h2v5h1v2H197zM200 95h10v2H200zM200 101h10v2H200zM217 90h2v13H210v-2h7zM212 90h2v7H210V95h2zM252 90h2v11h6v2H252zM257 90h2v5h1v2H257zM260 95h10v2H260zM260 101h10v2H260zM277 90h2v13H270v-2h7zM272 90h2v7H270V95h2zM312 90h2v11h6v2H312zM317 90h2v5h1v2H317zM320 95h10v2H320zM320 101h10v2H320zM337 90h2v13H330v-2h7zM332 90h2v7H330V95h2zM362 90h2v11h6v2H362zM367 90h2v5h1v2H367zM370 95h10v2H370zM370 101h10v2H370zM387 90h2v13H380v-2h7zM382 90h2v7H380V95h2zM392 90h2v11h6v2H392zM397 90h2v5h1v2H397zM400 95h10v2H400zM400 101h10v2H400zM410 95h10v2H410zM410 101h10v2H410zM420 95h10v2H420zM420 101h10v2H420zM430 95h10v2H430zM430 101h10v2H430zM440 95h10v2H440zM440 101h10v2H440zM450 95h10v2H450zM450 101h10v2H450zM467 90h2v13H460v-2h7zM462 90h2v7H460V95h2zM472 90h2v11h6v2H472zM477 90h2v5h1v2H477zM480 95h10v2H480zM480 101h10v2H480zM497 90h2v13H490v-2h7zM492 90h2v7H490V95h2zM522 90h2v11h6v2H522zM527 90h2v5h1v2H527zM530 95h10v2H530zM530 101h10v2H530zM547 90h2v13H540v-2h7zM542 90h2v7H540V95h2zM552 90h2v11h6v2H552zM557 90h2v5h1v2H557zM560 95h10v2H560zM560 101h10v2H560zM570 95h10v2H570zM570 101h10v2H570zM580 95h10v2H580zM580 101h10v2H580zM590 95h10v2H590zM590 101h10v2H590zM600 95h10v2H600zM600 101h10v2H600zM610 95h10v2H610zM610 101h10v2H610zM627 90h2v13H620v-2h7zM622 90h2v7H620V95h2z"/></svg><b>CI</b>
+  </a>
+  <nav aria-label="Resources">
+    <a href="/docs">Docs ↗</a>
+    <a href="https://github.com/smithersai/smithers/tree/main/packages/ci">GitHub ↗</a>
+  </nav>
 </header>
-
-<div class="proof" aria-label="Verified engineering guarantees">
-  <div class="wrap proof__grid">
-    <div class="stat">
-      <span class="stat__val"><span>0</span> mismatches</span>
-      <span class="stat__lbl">Across all measured replays; any mismatch exits 1 and hides the speedup</span>
-    </div>
-    <div class="stat">
-      <span class="stat__val"><span>1.02× to 1.16×</span></span>
-      <span class="stat__lbl">Native seccomp <code>smthrs-observe</code> recording overhead</span>
-    </div>
-    <div class="stat">
-      <span class="stat__val"><span>104</span> syscalls</span>
-      <span class="stat__lbl">Linux 7.0 file &amp; network boundary table; unknowns refused</span>
-    </div>
-    <div class="stat">
-      <span class="stat__val"><span>387+</span> theorems</span>
-      <span class="stat__lbl">Lean 4 reference specs (0 <code>sorry</code>) + 7 independent ship reviews</span>
-    </div>
-  </div>
+<main>
+<section>
+  <h1>Faster CI for coding agents.</h1>
+  <p class="lead">Smithers gives your agents CI backpressure up to <a href="#benchmarks">74% faster</a> than traditional CI in our benchmarks.</p>
+  <p class="run">Paste this into your coding agent.</p>
+  <div class="prompt">
+  <p id="prompt-benchmark">Benchmark the last 3 commits locally with Smithers CI (smithers-ci@1.0.0-rc.23 --commits 3). Show the scripts and ask before running them. Leave my repo unchanged. Compare median times, slowdowns, skipped checks and mismatches.</p>
+  <button type="button" aria-describedby="prompt-benchmark" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
 </div>
-
-<main class="wrap">
-  <section id="how" aria-labelledby="how-heading">
-    <h2 id="how-heading">How it works</h2>
-    <p class="lead">No migration to a proprietary YAML dialect and nothing added to <code>.gitignore</code>. Point Smithers CI at your repository and measure exact parity on real commits first.</p>
-    <ol class="steps">
-      <li class="card"><h3>Read</h3><p>Parses GitHub Actions, Justfile, Makefile, <code>package.json</code> scripts, and Turborepo into an explicit inventory.</p></li>
-      <li class="card"><h3>Cache</h3><p><code>smthrs-observe</code> traces exact file reads inside bubblewrap; a step reruns only when an input it read changes.</p></li>
-      <li class="card"><h3>Replay</h3><p>Replays recent commits in isolated copies both ways (baseline CI vs cached) without touching your checkout or <code>$HOME</code>.</p></li>
-      <li class="card"><h3>Report</h3><p>Prints wall time, CPU seconds, why every step ran or hit cache, and flags every differing verdict immediately.</p></li>
-    </ol>
-  </section>
-
-  <section id="modes" aria-labelledby="modes-heading">
-    <h2 id="modes-heading">Two modes</h2>
-    <p class="lead">Strict cryptographic parity by default, with opt-in predictive test selection when you want an even shorter agent loop.</p>
-    <div class="grid-2">
-      <div class="card">
-        <span class="pill">Default · Exact reuse</span>
-        <h3>Normal mode</h3>
-        <p>Runs every target whose recorded inputs changed and reuses a result only when every read file, directory entry, and env dependency matches. Same results as your CI.</p>
-      </div>
-      <div class="card">
-        <span class="pill">Opt-in · Honest reporting</span>
-        <h3>Fast mode</h3>
-        <p>Also skips tests a model predicts the change cannot break (via <code>AI_GATEWAY_API_KEY</code> or a signed-in Claude/Codex CLI). A skip is always reported as a skip, never as a pass, and never written to cache.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="benchmarks" aria-labelledby="benchmarks-heading">
-    <h2 id="benchmarks-heading">Measured on real repositories</h2>
-    <p class="lead">Every number below comes from real packed-tarball replays with zero mocked processes. When a repository reuses too little to win, Smithers CI prints that plainly too: <code>pallets/click</code> is slower. 0 mismatches across all measured replays.</p>
-    <div class="grid-2">
-      <div class="card">
-        <span class="pill">JavaScript · GitHub Actions</span>
-        <h3>tj/commander.js</h3>
-        <p class="metric"><span>1.74×</span> faster</p>
-        <p>434s baseline → 250s normal across 4 commits in a 4 vCPU Cloudflare box (1.61× to 1.83× on bare metal). 18 of 25 steps reused on one-file edits, 0 mismatches.</p>
-      </div>
-      <div class="card">
-        <span class="pill">Python · pytest / tox</span>
-        <h3>pallets/click</h3>
-        <p class="metric metric--slow"><span>0.84×</span> · slower</p>
-        <p>A short CI dominated by startup: reuse cannot offset the recorder's cost, so the replay reports the slowdown. 0 mismatches.</p>
-      </div>
-      <div class="card">
-        <span class="pill">Zig · 3,180 unit tests</span>
-        <h3>smithersai/needlefish</h3>
-        <p class="metric"><span>1.29×</span> replay · <span>1.8s</span> warm leaf</p>
-        <p>4-commit <code>just ci</code> replay cut from 128.8 min → 99.8 min (0 mismatches). Separate 4-core native Zig build-graph suite: 590s → 299s cold (1.97×), 56% of 600 commits under 30s locally. <a href="https://needlefish-ci.smithers.sh">View live CI atlas →</a></p>
-      </div>
-      <div class="card">
-        <span class="pill">TypeScript · Smithers build</span>
-        <h3>smithersai/vibelang</h3>
-        <p class="metric"><span>1.3×</span> faster</p>
-        <p>Native Smithers build target replay verified with 0 mismatches across compiler and bundler packages using content-addressed caching.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="soundness" aria-labelledby="soundness-heading">
-    <h2 id="soundness-heading">Why you can trust the cache</h2>
-    <p class="lead">CI caches fail silently when a tool reads an undeclared file, calls a local daemon, or mutates an input in place. Smithers CI treats unsoundness as a release blocker.</p>
-    <div class="grid-2">
-      <div class="card">
-        <h3>Kernel-level observation (<code>smthrs-observe</code>)</h3>
-        <p>Compiled C supervisor using Linux seccomp <code>USER_NOTIF</code> (with <code>strace</code> fallback). Tracks all 104 file/network syscalls, refuses <code>io_uring</code>, detects unconnected UDP/Unix sends to external daemons, records directory link counts, and keeps job background servers alive only for their job's lifetime.</p>
-      </div>
-      <div class="card">
-        <h3>Isolated, tamper-checked execution</h3>
-        <p>Every job runs in its own bubblewrap jail with an isolated <code>$HOME</code> and non-pushable Git config. Every doubt leaves the step whole, falling back to running more work instead of skipping a step with unverified inputs. Content-addressed store verified against 7 tampering attacks with 0 stale passes. Untrusted repositories replay strictly inside Cloudflare Sandboxes via <code>box-replay.mjs</code>.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="examples" aria-labelledby="examples-heading">
-    <h2 id="examples-heading">Example repositories</h2>
-    <p class="lead">Real open-source and showcase repositories replayed with Smithers CI or built on Smithers build and coding-factory flows.</p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Repository</th><th>Stack</th><th>What it demonstrates</th><th>CI / Isolation</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><a href="https://github.com/smithersai/smithers-ci-example"><code>smithersai/smithers-ci-example</code></a></td>
-            <td>Node 22+ / ESM</td>
-            <td>Live generated <code>.github/workflows/smithers-ci.yml</code> + <code>.smithers/WORKSPACE.smithers</code>, 4.4× faster on docs commits, 0 mismatches</td>
-            <td class="badge-ok">Live · Applied</td>
-          </tr>
-          <tr>
-            <td><a href="https://github.com/smithersai/needlefish"><code>smithersai/needlefish</code></a></td>
-            <td>Zig 0.17.1</td>
-            <td>Cycle-free Zig build graph, 25-job inventory, deterministic sim &amp; fuzz flows, <a href="https://needlefish-ci.smithers.sh">visual CI atlas</a></td>
-            <td class="badge-ok">Linux · Verified</td>
-          </tr>
-          <tr>
-            <td><a href="https://github.com/smithersai/vibelang"><code>smithersai/vibelang</code></a></td>
-            <td>TypeScript / Go</td>
-            <td>Native <code>PACKAGE.ts</code> workspace targets, evals, 1.3× replay speedup</td>
-            <td class="badge-ok">Linux · Verified</td>
-          </tr>
-          <tr>
-            <td><a href="https://github.com/smithersai/claude-p"><code>smithersai/claude-p</code></a></td>
-            <td>Zig / Node</td>
-            <td>Complete <code>.smithers/{FACTORY,PACKAGE,WORKSPACE}.ts</code> + projection-freshness CI tests</td>
-            <td class="badge-ok">Linux &amp; macOS</td>
-          </tr>
-          <tr>
-            <td><a href="https://github.com/smithersai/foldkit"><code>smithersai/foldkit</code></a></td>
-            <td>TypeScript / pnpm</td>
-            <td>Tailored Smithers flows + Vitest Story/Scene regression checks</td>
-            <td class="badge-ok">Workspace</td>
-          </tr>
-          <tr>
-            <td><a href="https://github.com/pallets/click"><code>pallets/click</code></a></td>
-            <td>Python / pytest / tox</td>
-            <td>Measured slowdown: 0.84× on a short CI dominated by startup, 0 mismatches</td>
-            <td class="badge-ok">Linux · Verified</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="commands" aria-labelledby="commands-heading">
-    <h2 id="commands-heading">Commands</h2>
-    <dl class="commands">
-      <dt><code>bunx smithers-ci@1.0.0-rc.23</code></dt><dd>Replay recent commits and print the speedup. Changes nothing in your repository.</dd>
-      <dt><code>bunx smithers-ci@1.0.0-rc.23 inventory</code></dt><dd>Print every job, step, and unsupported action parsed from your CI.</dd>
-      <dt><code>bunx smithers-ci@1.0.0-rc.23 replay --commits 5</code></dt><dd>Run the replay on the last 5 commits (add <code>--mode both</code> for fast mode).</dd>
-      <dt><code>bunx smithers-ci@1.0.0-rc.23 apply</code></dt><dd>Write <code>.smithers/WORKSPACE.smithers</code> and <code>.github/workflows/smithers-ci.yml</code> when you trust the replay.</dd>
-    </dl>
-  </section>
-</main>
-
-<footer>
-  <div class="wrap footer__inner">
-    <div>Smithers CI is part of <a href="https://github.com/smithersai/smithers">Smithers</a>. MIT licensed.</div>
-    <div class="footer__links">
-      <a href="/docs">Documentation</a>
-      <a href="/benchmarks">Benchmarks</a>
-      <a href="/blog/launch">Launch post</a>
-      <a href="https://smithers.sh">smithers.sh</a>
-      <a href="https://github.com/smithersai/smithers/tree/main/packages/ci">GitHub</a>
-    </div>
+  <p class="small">Free to run locally. No account. Start in a trusted pnpm workspace.</p>
+  <details id="commands"><summary>Run it yourself</summary>
+    <p>Allow a few minutes. Review your scripts first. The benchmark runs them in a copy of your repo and may download dependencies.</p>
+    <p><code>npx smithers-ci@1.0.0-rc.23 --commits 3</code></p>
+    <p class="small">Use Git, Node.js 22.19+ and your usual CI tools. <a href="https://github.com/smithersai/smithers/blob/main/packages/ci/docs/getting-started/quickstart.md">Quickstart</a></p>
+  </details>
+</section>
+<section id="benchmarks">
+  <h2>Measured results</h2>
+  <p>We replayed the same commits with and without Smithers. Both runs returned the same pass or fail result on every commit.</p>
+  <table aria-label="Total CI time over four commits per repository">
+    <thead><tr><th scope="col">Repository</th><th scope="col">Baseline</th><th scope="col">Smithers</th><th scope="col">Time saved</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">commander.js</th><td>434 s</td><td>250 s</td><td>42%</td></tr>
+      <tr><th scope="row">needlefish</th><td>128.8 min</td><td>99.8 min</td><td>23%</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Four commits each. Commander.js ran at 1.74× the speed on a four-core Linux sandbox. Short jobs can get slower. Click ran at 0.84× its usual speed. <a href="https://github.com/smithersai/smithers/blob/main/packages/ci/docs/about/benchmarks.md">Benchmark details</a></p>
+  <details id="how"><summary>Requirements and limits</summary>
+    <p>Smithers tests committed changes only. Review skipped jobs and platform differences before switching. Linux can record file reads. On macOS, checks without declared inputs rerun on every commit.</p>
+  </details>
+  <details id="modes"><summary>Predictive test selection</summary>
+    <p>Experimental Fast mode can skip checks that would fail. Compare it with normal CI using <code>--mode both</code> and a configured model. Keep full verification before release.</p>
+  </details>
+</section>
+<section id="worktrees">
+  <div>
+    <h2>Run more agents with less disk space.</h2>
+    <p>Give each agent its own local worktree. Share the base files and keep edits separate on supported systems.</p>
+    <details><summary>Try local worktrees</summary>
+<div class="prompt">
+  <p id="prompt-worktree">Check whether this repo and installed Smithers version support local worktrees. Show me the disk estimate and ask before creating one for my next task. If unsupported, stop.</p>
+  <button type="button" aria-describedby="prompt-worktree" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
   </div>
-</footer>
-
+  <svg class="fan" viewBox="0 0 640 364" role="img" aria-label="Five separate worktrees fan out from one shared folder.">
+<defs>
+<linearGradient id="paper" x2="0.9" y2="1"><stop stop-color="#fffef6"/><stop offset="1" stop-color="#bdd9c5"/></linearGradient>
+<linearGradient id="folder" x2=".14" y2="1"><stop stop-color="#249879"/><stop offset="1" stop-color="#075542"/></linearGradient>
+<filter id="shade" x="-45%" y="-45%" width="190%" height="210%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#08382d" flood-opacity=".19"/></filter>
+<g id="sheet"><path d="M-74 0H49L80 31V215H-80V6Q-80 0-74 0Z" fill="url(#paper)" stroke="#9dbcab"/><path d="M49 0V25Q49 31 55 31H80" fill="#9bc5af"/><g fill="currentColor"><rect x="-58" y="26" width="32" height="9" rx="2"/><rect x="-58" y="56" width="94" height="6" rx="2"/><rect x="-43" y="71" width="75" height="6" rx="2"/><rect x="-43" y="86" width="102" height="6" rx="2"/><rect x="-58" y="101" width="55" height="6" rx="2"/></g></g></defs>
+<ellipse cx="320" cy="330" rx="200" ry="9" fill="#164737" opacity=".09"/>
+<path d="M146 306V162Q146 147 161 147H268L293 169H481Q495 169 495 183V306Z" fill="#073f34"/>
+<g transform="rotate(-43 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#548371"/></g><g transform="rotate(-22 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#31705f"/></g><g transform="rotate(0 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#33866c"/></g><g transform="rotate(22 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#508371"/></g><g transform="rotate(43 320 301) translate(320 25)" filter="url(#shade)"><use href="#sheet" color="#106655"/></g>
+<path d="M130 199Q127 185 142 185H278L294 169H496Q510 169 508 183L490 312Q488 325 472 325H168Q151 325 149 310Z" fill="url(#folder)" filter="url(#shade)"/>
+<path d="M138 188H279L295 172H499" fill="none" stroke="#83c9a4" stroke-width="2"/>
+<g transform="translate(320 250)" fill="#ddf9e4"><path d="M-23-16h46v8h-36v5h36v19h-46V8h36V4h-36z"/></g></svg>
+</section>
+<section id="prompts">
+  <h2>Keep working with your agent</h2>
+  <details><summary>Add to GitHub Actions</summary>
+<div class="prompt">
+  <p id="prompt-setup">Preview the smallest change to run Smithers CI on my pull requests. Reuse existing Smithers targets. Keep current checks required. Show me the diff before editing any files.</p>
+  <button type="button" aria-describedby="prompt-setup" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+  <details><summary>Switch after comparison</summary>
+<div class="prompt">
+  <p id="prompt-activate">Check that Smithers and the original checks agree on this pull request. If they do, show me the activation diff and rollback. Wait for approval before editing.</p>
+  <button type="button" aria-describedby="prompt-activate" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+  <details><summary>Run affected checks</summary>
+<div class="prompt">
+  <p id="prompt-affected">Use the existing Smithers workspace to list checks affected by my changes. Show me the plan and ask before running them with configured workers. Explain what ran and why.</p>
+  <button type="button" aria-describedby="prompt-affected" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+  <details><summary>Resume a benchmark</summary>
+<div class="prompt">
+  <p id="prompt-resume">Find the last local Smithers benchmark for this repo. Check whether this version supports resuming it. Ask before resuming, and explain if any inputs changed. Do not restart from scratch.</p>
+  <button type="button" aria-describedby="prompt-resume" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+  <details><summary>Investigate a failure</summary>
+<div class="prompt">
+  <p id="prompt-diagnose">Explain the first failing Smithers check on this revision and show how to reproduce it locally. Do not edit files.</p>
+  <button type="button" aria-describedby="prompt-diagnose" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+  <details><summary>Undo setup</summary>
+<div class="prompt">
+  <p id="prompt-rollback">Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval.</p>
+  <button type="button" aria-describedby="prompt-rollback" hidden>
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
+    </svg>
+    <span aria-live="polite">Copy prompt</span>
+  </button>
+</div>
+</details>
+</section>
+</main>
+<footer><a href="https://smithers.sh">Smithers</a><span>Local CI is open source.</span></footer>
 <script>
-  (function () {
-    var button = document.getElementById("copy");
-    var command = document.getElementById("command");
-    var out = document.getElementById("terminal-out");
-    var tabs = document.querySelectorAll(".terminal__tab");
-    var views = {
-      replay: {
-        cmd: "bunx smithers-ci@1.0.0-rc.23",
-        html: '<span class="t-dim">smithers-ci: tj/commander.js, tests.yml\nsmithers-ci: replaying 4 commits\nsmithers-ci: smthrs-observe + bubblewrap jail</span>\n\ncommit   files  base  normal  reused    verdict\n16f4e45      1   76s     10s  18 of 25  <span class="t-ok">same</span>\n8519088      1   75s      8s  18 of 25  <span class="t-ok">same</span>\n3431f07      1   75s      8s  18 of 25  <span class="t-ok">same</span>\na5a7dc0      2  207s    224s   0 of 25  <span class="t-ok">same</span>\n\n<span class="t-hi">1.74× faster</span> over 4 commits · <span class="t-ok">0 mismatches</span>\n<span class="t-dim">baseline 434s → normal 250s\nnothing written to your repo</span>'
-      },
-      fast: {
-        cmd: "bunx smithers-ci@1.0.0-rc.23 --mode both --commits 5",
-        html: '<span class="t-dim">smithers-ci: predictive selection\nsmithers-ci: score 0.2, cap 0.5</span>\n\nmode    wall    targets  test recall  mismatches\nnormal  250s  32 of 100       100.0%           <span class="t-ok">0</span>\nfast    158s  20 of 100        80.0%           <span class="t-ok">0</span>\n\n<span class="t-dim">change recall 100.0% in both modes</span>\n<span class="t-warn">note:</span> a skipped target is reported as\nskipped, never cached or marked passed.'
-      },
-      apply: {
-        cmd: "bunx smithers-ci@1.0.0-rc.23 apply",
-        html: '<span class="t-dim">smithers-ci: writing generated CI files</span>\n\n  <span class="t-ok">+</span> .github/workflows/smithers-ci.yml\n  <span class="t-ok">+</span> .smithers/WORKSPACE.smithers\n  <span class="t-ok">+</span> .smithers/.npmignore\n  <span class="t-ok">+</span> .smithers/ci/NOT-REPRODUCED.txt\n\n<span class="t-hi">Ready.</span> Commit these files to enable cached\nCI runs on GitHub Actions.'
+  for (const button of document.querySelectorAll(".prompt button")) {
+    const prompt = document.getElementById(button.getAttribute("aria-describedby"))
+    const status = button.querySelector("span")
+    let reset
+    button.hidden = false
+    button.addEventListener("click", async () => {
+      clearTimeout(reset)
+      try {
+        await navigator.clipboard.writeText(prompt.textContent)
+        status.textContent = "Copied"
+      } catch {
+        const selection = window.getSelection()
+        selection.selectAllChildren(prompt)
+        status.textContent = "Selected · copy manually"
       }
-    };
-    tabs.forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        var key = tab.getAttribute("data-tab");
-        var view = views[key];
-        if (!view) return;
-        tabs.forEach(function (t) { t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
-        command.textContent = view.cmd;
-        button.setAttribute("data-command", view.cmd);
-        out.innerHTML = view.html;
-      });
-    });
-
-    var reset;
-    function done() {
-      button.textContent = "Copied";
-      clearTimeout(reset);
-      reset = setTimeout(function () { button.textContent = "Copy command"; }, 2000);
-    }
-    function select() {
-      var range = document.createRange();
-      range.selectNodeContents(command);
-      var selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      try { if (document.execCommand("copy")) done(); } catch (error) { /* text stays selected */ }
-    }
-    button.addEventListener("click", function () {
-      var text = button.getAttribute("data-command");
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(done, select);
-      } else {
-        select();
-      }
-    });
-  })();
+      reset = setTimeout(() => { status.textContent = "Copy prompt" }, 2500)
+    })
+  }
 </script>
 </body>
 </html>
