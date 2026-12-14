@@ -6,7 +6,7 @@ description: "Fast CI for agents: smithers-ci reads the CI a repository has toda
 Compare CI times on your last three commits. Start with a trusted repository on Linux with bubblewrap.
 Copy the prompt into a coding agent with access to your checkout.
 
-> Benchmark the last 3 commits with Smithers CI. It reuses checks when their inputs stay the same, so coding agents spend less time waiting. Show me whether it speeds up my actual CI. Use the Quickstart and advanced docs at https://ci.smithers.sh/llms.txt for setup and troubleshooting. First inspect Git history, workflows and scripts without running them. Check for Linux with working bubblewrap, Git, Node.js 22.19+, npx and the repo's tools. On macOS or Windows, propose a local Linux VM or existing Linux runner. Show the checks, downloads and any missing prerequisites. Ask before running scripts, installing tools or transferring code. Stop and wait for approval. Keep my checkout unchanged and never send secrets. Once approved, run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. No account or global install needed. Compare median times and each commit's results. Flag failures, skipped checks, slowdowns and mismatches. If blocked, explain the smallest fix. Do not apply changes.
+> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows propose a Linux VM or runner. Show checks, downloads and missing tools. Ask before running scripts, installing tools or transferring code. Wait for approval. Keep my checkout unchanged. Never share secrets. Once approved run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
 Or run the same comparison yourself after reviewing the scripts:
 
@@ -53,3 +53,5 @@ See [Normal mode and fast mode](concepts/modes.md).
 Smithers CI is one npm package, `smithers-ci`. Its parts read and write a small
 set of documents (the inventory, the plan, the run record and the replay
 report), documented in [internal contracts](internal/contracts.md).
+
+[Report a Smithers CI bug](getting-started/quickstart.md#report-a-smithers-ci-bug)

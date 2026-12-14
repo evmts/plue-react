@@ -17,6 +17,8 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(pages.get(path).includes(prompt))
   }
   const guide = pages.get("docs/getting-started/quickstart.html")
+  assert.ok(guide.includes("POST https://bugs.smithers.sh/api/bugs"))
+  assert.ok(guide.includes("HTTP 201"))
   for (const option of ["--base", "--jobs", "--fast", "--remote", "--no-cache", "--json", "SMITHERS_PR_TOKEN"]) {
     assert.ok(guide.includes(option), option)
   }
@@ -61,7 +63,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(await preview.innerText(), /--commits 3/)
   assert.match(await preview.innerText(), /ask before running/i)
   const instructions = await preview.textContent()
-  for (const part of ["reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches"]) {
+  for (const part of ["reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
+    "Only with separate approval", "https://bugs.smithers.sh/api/bugs", "Omit code, paths, logs and private data"]) {
     assert.ok(instructions.includes(part), part)
   }
   assert.equal(await preview.evaluate(p => p.scrollWidth <= p.clientWidth), true)
