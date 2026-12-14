@@ -193,12 +193,36 @@ can verify `INFURA_API_KEY`, `ETHERSCAN_API_KEY` and `BLOCKSCOUT_API_KEY` under
 **Settings → Secrets and variables → Actions** and confirm the test step maps
 each name. Never copy values into chat or a patch. A fork needs its own keys.
 
-**Comparison PR plan** (manual). Have a maintainer review the diff first.
-Keep required checks unchanged. On trusted code, compare the same revision,
-runner class, provider matrix and tests with separate, equally warmed caches.
-Exclude the warm-up. Report queue time separately. If a key is unavailable,
-a test is skipped, or results differ, show the blocker and withhold the
-speedup. A green baseline alone does not validate Smithers.
+## Compare on a pull request
+
+Available in the release candidate source. Check that your installed CLI lists
+`compare` before using it. Have your agent preview the workflow, review the
+diff, then open a draft PR on a trusted branch in your own repository.
+Keep your existing checks required. The command prints YAML and never pushes.
+
+| Project | Preview | What the PR measures |
+| --- | --- | --- |
+| pnpm with a pinned package manager and reproducible local checks | `smithers-ci compare` | Three commits on the same Linux runner, including median and slower changes |
+| WhatsABI at the reviewed workflow revision | `smithers-ci compare --whatsabi` | Each provider online, full Vitest versus two parallel shards |
+
+Save the reviewed YAML as `.github/workflows/smithers-comparison.yml`.
+The read-only MCP operation `compare({whatsabi:true})` returns the same preview.
+Never overwrite an existing workflow. Review the scripts and dependencies before
+pushing. Fork PRs skip the comparison. The report job alone requests comment
+access. Results also appear in the Actions summary.
+
+For WhatsABI, first protect the `smithers-comparison` environment with required
+reviewers and trusted branch restrictions. Confirm the three Actions secrets
+above. The generated workflow checks the original test workflow fingerprint,
+and blocks on missing credentials. It runs nine jobs with fresh caches. It
+compares the identities of both passing and intentionally skipped tests and reports the longest
+shard alongside the baseline. This uses more machines. It measures test
+execution, excluding setup, runner queues and the separate docs workflow.
+It does not measure incremental cache reuse. Review a changed test workflow
+before updating the template. Never authorize unknown PR code to use secrets.
+
+Use real code changes to judge speed. A setup-only change can be unusually
+fast. Remove the comparison workflow after the trial. Adoption is separate.
 
 ## Try fast mode
 

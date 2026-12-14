@@ -13,7 +13,7 @@ import { evaluate } from "./Cell.vibe"
 
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x)
 
-const inspection = ["capabilities", "worktrees", "status", "report"]
+const inspection = ["capabilities", "worktrees", "status", "report", "compare"]
 const actions = ["check", "bench", "stop", "resume"]
 const operators = (allowRun: boolean) => allowRun ? [...inspection, ...actions] : inspection
 
@@ -29,6 +29,10 @@ export const argumentsFor = (name: string, value: unknown, allowRun: boolean): A
   const only = (...keys: Array<string>) => Object.keys(value).every((key) => keys.includes(key))
   const count = (n: unknown, max: number): n is number =>
     typeof n === "number" && Number.isSafeInteger(n) && n > 0 && n <= max
+  if (name === "compare") {
+    if (!only("whatsabi") || (value.whatsabi !== undefined && typeof value.whatsabi !== "boolean")) return undefined
+    return value.whatsabi ? ["compare", "--whatsabi"] : ["compare"]
+  }
   if (name === "worktrees") return only() ? ["worktree", "list"] : undefined
   if (name === "check") {
     if (!only("jobs", "fast", "base")) return undefined
@@ -137,7 +141,7 @@ const tool = (run: boolean) => ({
   description: "Execute a bounded JavaScript cell in a fresh Smithers QuickJS realm. " +
     "Discover operations with ctx.done(JSON.stringify(await ctx.call('capabilities', {}))). " +
     "Use await ctx.call(name, input) to get {ok,exitCode,result}, then ctx.done(JSON.stringify(result)). " +
-    "Available: worktrees({}), status({id}), report({id}) or report({id:'list'})." +
+    "Available: compare({}) or compare({whatsabi:true}) previews workflow YAML, worktrees({}), status({id}), report({id}) or report({id:'list'})." +
     (run ?
       " Also check({fast?,base?,jobs?}), bench({commits?,background?}), stop({id}), resume({id}). " +
       "Bench returns a saved run by default. Poll status({id: run.result.id}) in a later cell." :

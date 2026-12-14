@@ -4,6 +4,7 @@ import * as PlatformError from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { commitMark, Inventory, parentMark, smithersBuild, uncommittedChanges } from "../../src/contract/Inventory.vibe"
+import { comparisonWorkflow } from "../../src/live/Compare.vibe"
 import { read } from "../../src/inventory/index.vibe"
 
 const denied = (method: string) =>
@@ -72,6 +73,18 @@ const allSources = {
 }
 
 it.layer(NodeServices.layer)("read", (it) => {
+  it.effect("omits only the unmodified comparison workflow so replay never benchmarks itself", () =>
+    effect {
+      const file = ".github/workflows/smithers-comparison.yml"
+      const root = try repository({ [file]: comparisonWorkflow(false), ".github/workflows/ci.yml": workflow })
+      const original = try read(root)
+      const changed = try read(try repository({ [file]: workflow }))
+      try Effect.try(() => {
+        expect(original.jobs.map((job) => job.file)).toEqual([".github/workflows/ci.yml", ".github/workflows/ci.yml"])
+        expect(changed.jobs.map((job) => job.file)).toEqual([file, file])
+      })
+    })
+
   it.effect("treats a child below a regular file as absent and reports a link loop", () =>
     effect {
       const fs = try FileSystem.FileSystem

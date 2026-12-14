@@ -7,6 +7,7 @@
  * @since 0.1.0
  */
 
+import { comparisonWorkflow } from "../live/Compare.vibe"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { uncommittedChanges } from "../contract/Inventory.vibe"
@@ -272,7 +273,11 @@ effect function readWorkflows(tree: Tree, facts: Facts) {
   }
   const local = try readLocal(tree, loaded.flatMap(([, file]) => file.kind === "text" ? [file.text] : []))
   const workflowFacts: Facts = { ...facts, read: (path) => local.get(path) }
-  return loaded.map(([file, found]) => parsedOf(file, found, (text) => readWorkflow(file, text, workflowFacts)))
+  return loaded.map(([file, found]) => parsedOf(file, found, (text) =>
+    file === ".github/workflows/smithers-comparison.yml" && text.trimEnd() === comparisonWorkflow(false).trimEnd()
+      ? nothing
+      : readWorkflow(file, text, workflowFacts)
+  ))
 }
 
 effect function readPackages(tree: Tree, rootPackage: Loaded, runner: Runner) {

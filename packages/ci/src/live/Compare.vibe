@@ -1,0 +1,203 @@
+/**
+ * An opt-in, disposable Actions comparison. No checkout writes or GitHub calls
+ * during generation. Only the reporting job has permission to comment.
+ * @since 1.0.0
+ */
+
+import { workflowRelease } from "../generate/Render.ts"
+
+const header = `name: Smithers comparison
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smithers-compare-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+`
+
+const checkout = `    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+`
+
+const replay = `      - name: Replay three commits
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes smithers-ci@${workflowRelease} --commits 3 --json | jq '
+            select(.stopped == null and .mismatches == 0 and .asked == null and (.flaky // 0) == 0 and
+              ([.notRead, .notReplayed, .notReplayedCommits, .stepsLeftOut] | all(length == 0))) |
+            {mismatches,jobs,commits:[.commits[] | select(.mismatches == []) |
+              {commit,baseline:(.baseline | {ok,wallMs}),normal:(.normal | {ok,wallMs}),mismatches:[]}]}
+          ' > "$RUNNER_TEMP/result.json"
+          test -s "$RUNNER_TEMP/result.json"
+`
+
+const native = `    environment: smithers-comparison
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [ethers, viem, web3]
+        lane: [baseline, first, second]
+` + checkout + `      - name: Verify the reviewed workflow
+        run: echo "d4d4e43b8328129db398bf5137f09a6a124452a240476d3dc1f870f896777d8a  .github/workflows/test.yml" | sha256sum --check
+      - run: pnpm install --frozen-lockfile
+      - name: Run online tests
+        shell: bash
+        env:
+          PROVIDER: \${{ matrix.provider }}
+          LANE: \${{ matrix.lane }}
+          ONLINE: "1"
+          INFURA_API_KEY: \${{ secrets.INFURA_API_KEY }}
+          ETHERSCAN_API_KEY: \${{ secrets.ETHERSCAN_API_KEY }}
+          BLOCKSCOUT_API_KEY: \${{ secrets.BLOCKSCOUT_API_KEY }}
+        run: |
+          set -euo pipefail
+          : "\${INFURA_API_KEY:?Configure INFURA_API_KEY}" "\${ETHERSCAN_API_KEY:?Configure ETHERSCAN_API_KEY}" "\${BLOCKSCOUT_API_KEY:?Configure BLOCKSCOUT_API_KEY}"
+          flags=()
+          case "$LANE" in
+            first) flags+=(--shard=1/2) ;;
+            second) flags+=(--shard=2/2) ;;
+          esac
+          start=$(date +%s%3N)
+          pnpm test "\${flags[@]}" --reporter=json --outputFile="$RUNNER_TEMP/tests.json"
+          echo "DURATION=$(( $(date +%s%3N) - start ))" >> "$GITHUB_ENV"
+      - name: Record anonymized test identities
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs'), crypto = require('node:crypto')
+          const input = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/tests.json'))
+          const skipped = []
+          const ids = input.testResults.flatMap(file => file.assertionResults.map(test => {
+            if (!['passed','skipped','pending','todo'].includes(test.status) || !test.fullName || !file.name) throw Error('Incomplete tests')
+            const id = crypto.createHash('sha256').update(JSON.stringify([require('node:path').relative(process.cwd(), file.name), test.fullName, test.status])).digest('hex')
+            if (test.status !== 'passed') skipped.push(id)
+            return id
+          }))
+          if (!input.success || !ids.length || ids.length !== input.numTotalTests) throw Error('Incomplete test set')
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/result.json', JSON.stringify({ ids, skipped, ms: Number(process.env.DURATION) }))
+          NODE
+`
+
+const report = `  report:
+    needs: measure
+    if: always() && needs.measure.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        if: needs.measure.result == 'success'
+        with:
+          pattern: smithers-compare-*
+          path: results
+      - uses: actions/github-script@v7
+        if: always()
+        env:
+          COMPLETE: \${{ needs.measure.result == 'success' }}
+        with:
+          script: |
+            const fs = require('node:fs')
+            const read = name => JSON.parse(fs.readFileSync('results/smithers-compare-' + name + '/result.json'))
+            const seconds = ms => (ms / 1000).toFixed(2) + 's'
+            const valid = ms => Number.isSafeInteger(ms) && ms >= 0
+            const row = (label, a, b) => {
+              if (!valid(a) || !valid(b)) throw Error()
+              return '| ' + label + ' | ' + seconds(a) + ' | ' + seconds(b) + ' | ' + (b > a ? '+' : '') + seconds(b-a) + ' |'
+            }
+            const compare = () => {
+`
+
+const onlineResults = `              const rows = ['ethers','viem','web3'].map(provider => {
+                const [base, a, b] = ['baseline','first','second'].map(lane => read(provider + '-' + lane))
+                for (const r of [base,a,b]) {
+                  if (!valid(r.ms) || !Array.isArray(r.ids) || !r.ids.length || !r.ids.every(id => /^[0-9a-f]{64}$/.test(id))) throw Error()
+                  if (!Array.isArray(r.skipped) || !r.skipped.every(id => r.ids.includes(id))) throw Error()
+                }
+                if (base.ids.length <= base.skipped.length || base.ids.sort().join() !== a.ids.concat(b.ids).sort().join() ||
+                    base.skipped.sort().join() !== a.skipped.concat(b.skipped).sort().join()) throw Error()
+                return row(provider + ' · ' + (base.ids.length - base.skipped.length) + ' passed, ' + base.skipped.length + ' skipped', base.ms, Math.max(a.ms,b.ms))
+              })
+              return [...rows, '', 'Online Vitest · identical passes and skips · cold caches. Smithers uses two parallel shards per provider. Times show test execution only (longest shard), excluding setup and queue. Extra runners may cost more.']
+`
+
+const localResults = `              const r = read('replay')
+              if (r.stopped || r.mismatches !== 0 || r.commits.length !== 3 || r.asked || r.flaky ||
+                  !r.jobs?.total || r.jobs.replayed !== r.jobs.total ||
+                  [r.notRead,r.notReplayed,r.notReplayedCommits,r.stepsLeftOut].some(x => x?.length)) throw Error()
+              const rows = r.commits.map(c => {
+                if (!/^[a-f0-9]{40,64}$/.test(c.commit) || !c.baseline.ok || !c.normal.ok || c.mismatches.length) throw Error()
+                return row(c.commit.slice(0,10), c.baseline.wallMs, c.normal.wallMs)
+              })
+              if (new Set(r.commits.map(c => c.commit)).size !== 3) throw Error()
+              const median = key => r.commits.map(c => c[key].wallMs).sort((a,b) => a-b)[1]
+              return [...rows, row('Median', median('baseline'), median('normal')), '', 'Same-runner replay · check times only. Original required checks remain authoritative.']
+`
+
+const end = `            }
+            let rows
+            if (process.env.COMPLETE === 'true') {
+              try { rows = compare() } catch { core.warning('Incomplete or inconsistent evidence') }
+            }
+            const marker = '<!-- smithers-ci:comparison:v1 -->'
+            const body = [marker, '### Smithers CI · ' + context.sha.slice(0,10), '',
+              ...(rows ? ['| Sample | Baseline | Smithers | Change |','|---|---:|---:|---:|', ...rows]
+                : ['Comparison blocked. Check job logs for missing keys, skipped tests or mismatched results. No speed claim.']),
+              '', '[View checks](' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId + ')'].join('\\n')
+            await core.summary.addRaw(body).write()
+            if (!rows) core.setFailed('No comparable result')
+            const pr = context.payload.pull_request
+            if (!pr) return
+            const issue = {...context.repo, issue_number: pr.number}
+            const comments = await github.paginate(github.rest.issues.listComments, issue)
+            const own = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker))
+            const {data: current} = await github.rest.pulls.get({...context.repo, pull_number: pr.number})
+            if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha) return
+            if (own) await github.rest.issues.updateComment({...context.repo, comment_id: own.id, body})
+            else await github.rest.issues.createComment({...issue, body})
+`
+
+/** Generate the proposed workflow for review before committing it.
+ * @category commands
+ * @since 1.0.0
+ */
+export const comparisonWorkflow = (online: boolean): string => {
+  const name = online ? "${{ matrix.provider }}-${{ matrix.lane }}" : "replay"
+  return header + (online ? native : checkout + replay) + `      - uses: actions/upload-artifact@v4
+        with:
+          name: smithers-compare-${name}
+          path: \${{ runner.temp }}/result.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+` + report + (online ? onlineResults : localResults) + end
+}
+
+/** Print a proposed workflow to stdout without changing the checkout.
+ * @category commands
+ * @since 1.0.0
+ */
+export const compare = (args: ReadonlyArray<string>) => runPromise(effect {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--whatsabi")) {
+    try Console.error("Usage: smithers-ci compare [--whatsabi]")
+    return 2
+  }
+  try Console.log(comparisonWorkflow(args.length === 1))
+  return 0
+})

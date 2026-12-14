@@ -98,3 +98,4 @@ export * as Worktree from "./worktree/Workspace.ts"
  * @since 1.0.0
  */
 export { check } from "./live/Check.vibe"
+export { comparisonWorkflow } from "./live/Compare.vibe"

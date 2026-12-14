@@ -1,0 +1,115 @@
+import { spawnSync } from "node:child_process"
+import { runInNewContext } from "node:vm"
+import { expect, it } from "vitest"
+import { parse } from "yaml"
+import { comparisonWorkflow } from "../../src/live/Compare.vibe"
+import { argumentsFor } from "../../src/mcp/Server.vibe"
+
+const jobs = (online: boolean) => parse(comparisonWorkflow(online)).jobs
+
+it("previews only the two reviewed workflows through the read-only MCP", () => {
+  expect(argumentsFor("compare", {}, false)).toEqual(["compare"])
+  expect(argumentsFor("compare", { whatsabi: true }, false)).toEqual(["compare", "--whatsabi"])
+  expect(argumentsFor("compare", { path: "/tmp" }, true)).toBeUndefined()
+  expect(argumentsFor("compare", { whatsabi: "false" }, true)).toBeUndefined()
+})
+
+it("keeps credentials out of replay and guards the online matrix before testing", () => {
+  expect(comparisonWorkflow(false)).not.toContain("secrets.")
+  const { measure, report } = jobs(true)
+  expect(measure.if).toContain("head.repo.full_name == github.repository")
+  expect(measure.environment).toBe("smithers-comparison")
+  expect(measure.strategy.matrix.provider).toEqual(["ethers", "viem", "web3"])
+  expect(measure.strategy.matrix.lane).toEqual(["baseline", "first", "second"])
+  expect(measure.steps[0].with["persist-credentials"]).toBe(false)
+  expect(report.permissions["pull-requests"]).toBe("write")
+  expect(report.steps.some((s: { uses: string }) => s.uses.includes("checkout"))).toBe(false)
+  const step = measure.steps.find((s: { env?: unknown }) => s.env)
+  expect(step.env.ONLINE).toBe("1")
+  for (const missing of ["INFURA_API_KEY", "ETHERSCAN_API_KEY", "BLOCKSCOUT_API_KEY"]) {
+    const env = { ...step.env, [missing]: "" }
+    const result = spawnSync("bash", ["-c", step.run], { env, encoding: "utf8" })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain("Configure " + missing)
+  }
+  for (const online of [true, false]) {
+    for (const s of jobs(online).measure.steps) {
+      if (s.run) expect(spawnSync("bash", ["-n", "-c", s.run]).status).toBe(0)
+    }
+  }
+})
+
+const report = async (online: boolean, read: (path: string) => unknown, complete = true, stale = false) => {
+  let body = ""
+  let failed = false
+  let edits = 0
+  const pr = { number: 7, state: "open", head: { sha: "a" }, base: { sha: "b" } }
+  const script = jobs(online).report.steps.at(-1).with.script
+  await runInNewContext("(async () => {" + script + "})()", {
+    require: () => ({ readFileSync: (path: string) => JSON.stringify(read(path)) }),
+    process: { env: { COMPLETE: String(complete) } },
+    context: { sha: "a".repeat(40), repo: {}, payload: { pull_request: pr } },
+    core: {
+      warning() {},
+      setFailed() {
+        failed = true
+      },
+      summary: {
+        addRaw: (s: string) => ({
+          write() {
+            body = s
+          }
+        })
+      }
+    },
+    github: {
+      paginate: () => [{ id: 5, user: { login: "github-actions[bot]" }, body: "<!-- smithers-ci:comparison:v1 -->" }],
+      rest: {
+        issues: {
+          updateComment: () => {
+            edits++
+          }
+        },
+        pulls: { get: () => ({ data: stale ? { ...pr, head: { sha: "new" } } : pr }) }
+      }
+    }
+  })
+  return { body, failed, edits }
+}
+
+it("compares exact passing test sets, suppresses incomplete results and skips stale comments", async () => {
+  const a = "a".repeat(64)
+  const b = "b".repeat(64)
+  const read = (p: string) =>
+    p.includes("baseline") ?
+      { skipped: [], ids: [b, a], ms: 5000 }
+      : p.includes("first")
+      ? { skipped: [], ids: [a], ms: 2000 }
+      : { skipped: [], ids: [b], ms: 3000 }
+  const ok = await report(true, read)
+  expect(ok.body).toContain("web3 · 2 passed, 0 skipped | 5.00s | 3.00s | -2.00s")
+  const skipped = (p: string) => ({ ...read(p), skipped: p.includes("second") ? [] : [a] })
+  expect((await report(true, skipped)).body).toContain("1 passed, 1 skipped")
+  expect((await report(true, (p) => p.includes("first") ? skipped(p) : read(p))).failed).toBe(true)
+  expect(ok.edits).toBe(1)
+  expect((await report(true, read, true, true)).edits).toBe(0)
+  expect((await report(true, read, false)).failed).toBe(true)
+  expect((await report(true, (p) => p.includes("second") ? { skipped: [], ids: [a], ms: 1 } : read(p))).failed).toBe(
+    true
+  )
+})
+
+it("shows a median and a slowdown and refuses partial replay", async () => {
+  const commits = [1000, 3000, 2000].map((wallMs, i) => ({
+    commit: String(i).repeat(40),
+    baseline: { ok: true, wallMs: 2200 },
+    normal: { ok: true, wallMs },
+    mismatches: []
+  }))
+  const data = { jobs: { total: 3, replayed: 3 }, commits, mismatches: 0 }
+  const ok = await report(false, () => data)
+  expect(ok.body).toContain("Median | 2.20s | 2.00s")
+  expect(ok.body).toContain("+0.80s")
+  expect((await report(false, () => ({ ...data, notReplayed: ["x"] }))).failed).toBe(true)
+  expect((await report(false, () => ({ ...data, mismatches: 1 }))).failed).toBe(true)
+})

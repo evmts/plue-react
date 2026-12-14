@@ -30,6 +30,7 @@ const run = async () => {
   bench               Compare the last three commits
   status, report      Inspect a saved benchmark by ID
   stop, resume        Control a saved benchmark by ID
+  compare             Print a comparison workflow (optional --whatsabi)
   check               Run the workspace graph locally or on configured workers
   worktree, sandbox   Manage isolated local workspaces
   mcp                 Start a read-only code mode server on stdio
@@ -41,6 +42,10 @@ const run = async () => {
     return await runSaved(args, process.cwd(), environment)
   }
   if (checkout) await import("vibelang/register")
+  if (args[0] === "compare") {
+    const { compare } = await import(at(checkout ? "../live/Compare.vibe" : "../live/Compare.js"))
+    return await compare(args.slice(1))
+  }
   if (args[0] === "check") {
     const { check } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
     return await check(args.slice(1), process.cwd(), environment)

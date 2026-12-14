@@ -136,6 +136,7 @@ for (const run of [false, true]) {
         "worktrees",
         "status",
         "report",
+        "compare",
         ...(run ? ["check", "bench", "stop", "resume"] : [])
       ])
       expect(catalog.benchmark?.background).toBe(run ? true : undefined)
