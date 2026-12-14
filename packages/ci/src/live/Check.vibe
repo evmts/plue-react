@@ -1,0 +1,152 @@
+/**
+ * Live verification against the existing Smithers workspace graph.
+ * @since 1.0.0
+ */
+
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { FetchHttpClient } from "effect/http"
+import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
+import { type Environment, split } from "../cli/Restart.ts"
+import { RunRecord } from "../contract/RunRecord.vibe"
+import { publish } from "./GitHub.vibe"
+import { fingerprint, parse, platform } from "./Platform.ts"
+import { capture, monitor } from "./Progress.vibe"
+import { type Observations, priority, readHistory, selected, verified } from "./Selection.vibe"
+
+const usage = "smithers-ci check [--base REF] [--jobs N] [--fast] [--remote POOL] [--no-cache] [--json]"
+error CheckFailed { message: string }
+const log = (message: string) => Console.error("Smithers CI · " + message)
+const json = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
+
+effect function historyAt(file: string) {
+  const fs = try FileSystem.FileSystem
+  return try readHistory(try json(try fs.readFileString(file)))
+}
+
+effect function save(directory: string, file: string, rows: Observations[number]) {
+  const fs = try FileSystem.FileSystem
+  try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
+  const prior = historyAt(file) catch () => []
+  const data = [...prior.slice(-19), rows.map(({ label, status, durationMs }) => ({ label, status, durationMs }))]
+  const staging = try fs.makeTempFileScoped({ directory, prefix: "history-" })
+  try fs.writeFileString(staging, try Effect.try(() => JSON.stringify(data)))
+  try fs.rename(staging, file)
+}
+
+effect function receiptAt(file: string) {
+  const fs = try FileSystem.FileSystem
+  const contents = try fs.readFileString(file)
+  const receipt = try Schema.decodeUnknownEffect(Schema.fromJsonString(RunRecord))(contents)
+  const counts = { ran: 0, hit: 0, failed: 0, skipped: 0 }
+  for (const row of receipt.results) counts[row.status]++
+  for (const status of ["ran", "hit", "failed", "skipped"] as const) {
+    if (counts[status] !== receipt.counts[status]) throw new CheckFailed({ message: "Inconsistent check totals" })
+  }
+  return receipt
+}
+
+effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment) {
+  const opts = try Effect.try({ try: () => parse(args), catch: () => new CheckFailed({ message: usage }) })
+  if (opts.help) {
+    try Console.log(usage)
+    return 0
+  }
+  if ((opts.jobs !== undefined && !/^[1-9][0-9]{0,3}$/.test(opts.jobs)) ||
+    (opts.remote !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(opts.remote))) {
+    throw new CheckFailed({ message: usage })
+  }
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const cwd = checkoutOf(directory)
+  const env = split(environment, try sync(platform)).short
+  effect function git(...params: Array<string>) {
+    return (try capture("git", params, cwd, env)).trim()
+  }
+  const status = () => capture("git", ["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
+  const revision = try git("rev-parse", "--verify", "HEAD")
+  const changes = try status()
+  const before = try tryPromise(() => fingerprint(cwd, changes))
+  const state = path.join(try git("rev-parse", "--absolute-git-dir"), "smithers-ci")
+  const file = path.join(state, "history.json")
+  const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
+  const start = try Clock.currentTimeMillis
+  const temp = try fs.makeTempDirectoryScoped({ prefix: "smithers-live-" })
+  const result = path.join(temp, "result.json")
+  let base: string | undefined
+  if (opts.base !== undefined) {
+    const ref = try git("rev-parse", "--verify", "--end-of-options", opts.base + "^{commit}")
+    base = try git("merge-base", revision, ref)
+  } else if (environment.GITHUB_EVENT_NAME === "pull_request") {
+    if (environment.GITHUB_SHA === revision && /^refs\/pull\/\d+\/merge$/.test(environment.GITHUB_REF ?? "")) {
+      base = (effect {
+        try git("rev-parse", "--verify", "HEAD^2")
+        return try git("rev-parse", "--verify", "HEAD^1")
+      }) catch effect () => {
+        try log("Missing PR history. Running the full graph.")
+        return undefined
+      }
+    }
+  } else if (!environment.CI && !environment.GITHUB_ACTIONS && changes) base = revision
+  const order = opts.fast ? priority(historyAt(file) catch () => []) : []
+  if (order.length && order.join("\n").length < 16000) {
+    env.SMITHERS_CI_PRIORITY = order.join("\n")
+    try log("Fast · prioritizing recent failures. All required checks still run.")
+  } else if (opts.fast) try log("Fast · no strong failure signal. Using normal order.")
+  const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
+  let labels: Array<string> | undefined
+  let execution = affected ?? ["ci", "//..."]
+  if (affected) {
+    const plan = try capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env)
+    labels = try selected(try json(plan))
+    if (opts.remote) execution = ["ci", ...labels]
+  }
+  if (opts.remote) execution.push("--remote", opts.remote)
+  if (opts.jobs) execution.push("--jobs", opts.jobs)
+  if (opts["no-cache"]) execution.push("--no-cache")
+  let firstFailureMs: number | undefined
+  let code = 0
+  let record: Pick<RunRecord, "ok" | "results"> = { ok: true, results: [] }
+  if (labels?.length !== 0) {
+    code = try monitor(exe, [...prefix, ...execution, "--ui", "plain", "--results-file", result], cwd, env, effect (label) => {
+      firstFailureMs = (try Clock.currentTimeMillis) - start
+      try log(`Failed ${label} after ${firstFailureMs}ms · finishing verification. Retry with smthrs ci ${label}`)
+    })
+    record = receiptAt(result) catch effect () => {
+      throw new CheckFailed({ message: "No valid check receipt. Verify your workspace, target definitions and worker pool." })
+    }
+  }
+  const after = try status()
+  const stale = before !== (try tryPromise(() => fingerprint(cwd, after))) || (try git("rev-parse", "--verify", "HEAD")) !== revision
+  const ok = !stale && verified(code, record, labels)
+  if (stale) try log("Checkout changed during verification. Rerun checks against the current files.")
+  const summary = {
+    schema: 1, kind: "check", revision, elapsedMs: (try Clock.currentTimeMillis) - start, ok, stale,
+    ...(firstFailureMs !== undefined && record.results.some((row) => row.status === "failed") ? { firstFailureMs } : {}),
+    results: record.results.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
+  }
+  if (!stale) save(state, file, record.results) catch effect () => { try log("Could not save local failure history.") }
+  if (opts.json) try Console.log(try Effect.try(() => JSON.stringify(summary)))
+  else {
+    for (const row of summary.results) try Console.log("  " + row.status.padEnd(8) + " " + row.label.replace(/\p{Cc}/gu, "?"))
+    try log((ok ? summary.results.length ? "Passed" : "No affected checks" : "Failed or stale") +
+      " · " + summary.results.length + " checks · " + summary.elapsedMs + "ms")
+  }
+  if (stale) return 2
+  try publish(summary, environment)
+  return ok ? 0 : 1
+}
+
+/** Run from a trusted project only. Keep credentials out of the build and its descendants.
+ * @since 1.0.0
+ * @category commands
+ */
+export async function check(args: ReadonlyArray<string>, directory: string, environment: Environment): Promise<number> {
+  return await runPromise(effect {
+    provide NodeServices.layer, FetchHttpClient.layer {
+      return scoped(verify(args, directory, environment)) catch effect (cause) => {
+        try log(cause._tag === "CheckFailed" || cause._tag === "CheckStopped" ? cause.message : "Unable to verify this checkout. Check the revision, workspace and local tools.")
+        return 4
+      }
+    }
+  })
+}

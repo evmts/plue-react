@@ -50,7 +50,7 @@ const fixture = () => {
 describe("private saved benchmarks", () => {
   it("refuses malformed IDs and plan flags before reading or creating any state", async () => {
     const { root, env, state } = fixture()
-    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true)
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {})
     for (let seed = 0; seed < 200; seed++) {
       // Insert one invalid character at every possible position, in all four verbs.
       const hex = createHash("sha256").update(String(seed)).digest("hex").slice(0, 32)
@@ -70,7 +70,7 @@ describe("private saved benchmarks", () => {
   it("rejects a state directory inside the checkout or redirected through a symlink", async () => {
     const { root, env, state } = fixture()
     const before = snapshot(root)
-    vi.spyOn(process.stderr, "write").mockReturnValue(true)
+    vi.spyOn(console, "error").mockImplementation(() => {})
     expect(await runSaved(["bench", "--background"], root, { ...env, XDG_STATE_HOME: join(root, "state") })).toBe(2)
     mkdirSync(state)
     symlinkSync(root, join(state, "smithers-ci"))

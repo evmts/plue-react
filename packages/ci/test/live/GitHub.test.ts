@@ -4,8 +4,7 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { updateComment } from "../../src/live/Comment.vibe"
-import { publish } from "../../src/live/GitHub.ts"
+import { publish, updateComment } from "./Boundary.vibe"
 
 const repository = "example/project"
 const revision = "a".repeat(40)

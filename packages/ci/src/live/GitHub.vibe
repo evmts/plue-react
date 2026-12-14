@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 
-import { appendFile } from "node:fs/promises"
+import { updateComment } from "./Comment.vibe"
 
 type Summary = {
   readonly ok: boolean
@@ -52,13 +52,12 @@ const render = ({ ok, revision, elapsedMs, results, firstFailureMs }: Summary): 
  * @category reporting
  * @since 1.0.0
  */
-export async function publish(summary: Summary, env: Environment): Promise<void> {
+export effect function publish(summary: Summary, env: Environment) {
   const markdown = render(summary)
   if (env.GITHUB_STEP_SUMMARY) {
-    try {
-      await appendFile(env.GITHUB_STEP_SUMMARY, `\n${markdown}\n`)
-    } catch {
-      process.stderr.write("Smithers CI could not append the job summary. See the terminal report.\n")
+    const fs = try FileSystem.FileSystem
+    fs.writeFileString(env.GITHUB_STEP_SUMMARY, `\n${markdown}\n`, { flag: "a" }) catch effect () => {
+      try Console.error("Smithers CI could not append the job summary. See the terminal report.")
     }
   }
 
@@ -70,19 +69,15 @@ export async function publish(summary: Summary, env: Environment): Promise<void>
     !token || env.GITHUB_EVENT_NAME !== "pull_request" || !repository || !number || !eventSha ||
     !sha.test(eventSha) || !sha.test(summary.revision)
   ) return
-  try {
-    const { updateComment } = await import("./Comment.vibe")
-    await updateComment({
-      repository,
-      number,
-      eventSha,
-      revision: summary.revision,
-      markdown,
-      token,
-      runId: env.GITHUB_RUN_ID
-    })
-  } catch {
-    // Even exception messages can contain provider data. Leave the full check result in the job summary.
-    process.stderr.write("Smithers CI could not update the pull request comment. See the job summary.\n")
+  updateComment({
+    repository,
+    number,
+    eventSha,
+    revision: summary.revision,
+    markdown,
+    token,
+    runId: env.GITHUB_RUN_ID
+  }) catch effect () => {
+    try Console.error("Smithers CI could not update the pull request comment. See the job summary.")
   }
 }

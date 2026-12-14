@@ -20,7 +20,8 @@ const run = async () => {
   const { own } = await import(at(checkout ? "Restart.ts" : "Restart.js"))
   const environment = await own(process)
   if (process.argv[2] === "worktree" || process.argv[2] === "sandbox") {
-    const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.ts" : "../worktree/Command.js"))
+    if (checkout) await import("vibelang/register")
+    const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.vibe" : "../worktree/Command.js"))
     return await runWorkspaceCommand(process.argv.slice(2), process.cwd(), environment)
   }
   const args = process.argv.slice(2)
@@ -41,7 +42,7 @@ const run = async () => {
   }
   if (checkout) await import("vibelang/register")
   if (args[0] === "check") {
-    const { check } = await import(at(checkout ? "../live/Check.ts" : "../live/Check.js"))
+    const { check } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
     return await check(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "bench") {
@@ -49,7 +50,7 @@ const run = async () => {
     if (!args.some((arg) => arg === "--commits" || arg.startsWith("--commits="))) args.push("--commits", "3")
   }
   if (process.argv[2] === "mcp") {
-    const { serve } = await import(at(checkout ? "../mcp/Server.ts" : "../mcp/Server.js"))
+    const { serve } = await import(at(checkout ? "../mcp/Server.vibe" : "../mcp/Server.js"))
     return await serve(process.argv.slice(3), process.cwd(), process.argv[1], {
       state: environment.XDG_STATE_HOME,
       strict: environment.SMITHERS_CI_REQUIRE_JAIL === "1"

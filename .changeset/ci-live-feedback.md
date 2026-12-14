@@ -12,3 +12,8 @@ A permitted `bench` call now starts a saved run by default. Pass
 `background: false` to wait for a foreground result as before.
 Concurrent resumes share one worker lease. A damaged run no longer
 hides other reports, and a completed run stays tied to its original commit.
+
+Live checks, saved-run control, local workspace commands and MCP now use
+VibeLang Effect services. Saved runs use local checkpoints without the
+Smithers durable execution plugin. The promise-based check entry point and
+synchronous workspace methods remain available.

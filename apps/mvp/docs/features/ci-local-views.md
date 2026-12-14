@@ -66,4 +66,4 @@ Check accepts fast, base and jobs (1–32). Bench accepts commits (1–20, defau
 
 ## Verify
 
-From packages/ci, run `node_modules/.bin/vitest run test/worktree/Workspace.test.ts test/mcp/Server.test.ts`. Tests use disposable repositories and real platform processes.
+From packages/ci, run `node_modules/.bin/vitest run test/worktree/Workspace.test.ts test/mcp/Server.test.vibe`. Tests use disposable repositories and real platform processes.

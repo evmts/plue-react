@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { type Observations, priority, readHistory } from "../../src/live/Selection.ts"
+import { type Observations, priority } from "../../src/live/Selection.vibe"
+import { readHistory } from "./Boundary.vibe"
 
 const failure = (label: string, durationMs = 1000) => ({ label, durationMs, status: "failed" } as const)
 

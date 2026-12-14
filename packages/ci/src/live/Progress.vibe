@@ -1,0 +1,67 @@
+/**
+ * The reporter gives early feedback. Only a final receipt verifies the run.
+ * @since 1.0.0
+ */
+
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+
+error CheckStopped { message: string }
+
+/** Drain both pipes as the process runs. Keep a bounded prefix of each line.
+ * @category execution
+ * @since 1.0.0
+ */
+export effect function monitor(
+  exe: string,
+  args: ReadonlyArray<string>,
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+  notify: (label: string) => void!!
+) {
+  const spawner = try ChildProcessSpawner
+  return try scoped(effect {
+    const child = try spawner.spawn(ChildProcess.make(exe, [...args], { cwd, env, extendEnv: false, stdin: "ignore" }))
+    const sent = try Ref.make(false)
+    effect function drain(pipe: typeof child.stdout) {
+      let prefix = ""
+      for try (const chunk of Stream.decodeText(pipe)) {
+        if (try Ref.get(sent)) continue
+        for (const part of chunk.split(/(?<=\n)/)) {
+          prefix += part.slice(0, 512 - prefix.length)
+          const found = /^(\/\/[\w./-]*:[\w.+/-]+) {2}failed {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
+          if (found) {
+            if (!(try Ref.getAndSet(sent, true))) try notify(found[1]!)
+            break
+          }
+          if (part.endsWith("\n")) prefix = ""
+        }
+      }
+    }
+    const [code] = try.all [child.exitCode, drain(child.stdout), drain(child.stderr)]
+    if (Number(code) !== 0 && Number(code) !== 1) {
+      throw new CheckStopped({ message: "Check process stopped before verification. Confirm the workspace and worker settings." })
+    }
+    return Number(code)
+  })
+}
+
+/** Collect only the bounded output of git and the target planner.
+ * @category execution
+ * @since 1.0.0
+ */
+export effect function capture(exe: string, args: ReadonlyArray<string>, cwd: string, env: Record<string, string>) {
+  const spawner = try ChildProcessSpawner
+  return try scoped(effect {
+    const child = try spawner.spawn(ChildProcess.make(exe, [...args], {
+      cwd, env, extendEnv: false, stdin: "ignore", stderr: "ignore"
+    }))
+    let text = ""
+    for try (const chunk of Stream.decodeText(child.stdout)) {
+      if (text.length + chunk.length > 64 * 1024 * 1024) throw new CheckStopped({ message: "Plan exceeds 64 MiB." })
+      text += chunk
+    }
+    if (Number(try child.exitCode) !== 0) throw new CheckStopped({ message: "Could not resolve the checkout or check plan." })
+    return text
+  })
+}

@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 
-import * as Schema from "effect/Schema"
+error InvalidTarget { message: string }
 
 const Targets = Schema.Struct({
   targets: Schema.Array(Schema.Struct({ label: Schema.NonEmptyString }))
@@ -27,18 +27,18 @@ export type Observations = typeof History.Type
  * @since 1.0.0
  * @category decoding
  */
-export const readHistory = Schema.decodeUnknownSync(History)
+export const readHistory = Schema.decodeUnknownEffect(History)
 
 /** Decode only exact targets. Never interpret a malformed plan as an empty change.
  * @since 1.0.0
  * @category decoding
  */
-export function selected(plan: unknown): Array<string> {
-  const labels = Schema.decodeUnknownSync(Targets)(plan).targets.map(({ label }) => label)
+export effect function selected(plan: unknown) {
+  const labels = (try Schema.decodeUnknownEffect(Targets)(plan)).targets.map(({ label }) => label)
   if (
     labels.some((label) => label.includes("...") || /\p{Cc}/u.test(label) || !/^\/\/[^\s:*]*:[^\s:*]+$/.test(label))
   ) {
-    throw new Error("Expected exact affected labels")
+    throw new InvalidTarget({ message: "Expected exact affected labels" })
   }
   return [...new Set(labels)]
 }

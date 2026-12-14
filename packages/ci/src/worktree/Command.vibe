@@ -1,0 +1,86 @@
+/**
+ * Command-line adapter for local Smithers views.
+ *
+ * @since 1.0.0
+ */
+
+import { open, Worktrees, WorkspaceFailure } from "./Local.vibe"
+
+const help = `smithers-ci worktree create NAME [--from REF]
+smithers-ci worktree list
+smithers-ci worktree export NAME --out PATCH
+smithers-ci worktree remove NAME
+smithers-ci worktree cleanup --dry-run
+smithers-ci sandbox start NAME --local [--workers N]
+smithers-ci sandbox exec NAME -- COMMAND [ARGS...]
+smithers-ci sandbox stop NAME`
+
+effect function dispatch(argv: ReadonlyArray<string>) {
+  const [kind, verb, name, ...args] = argv
+  const local = try Worktrees
+  if (kind === "worktree" && (
+    verb === "list" && !name && !args.length ||
+    verb === "cleanup" && name === "--dry-run" && !args.length
+  )) {
+    const views = (try local.list()).filter((view) => verb === "list" || view.removable)
+    try Console.log(JSON.stringify(views, null, 2))
+    return 0
+  }
+  if (!name) throw new WorkspaceFailure({ message: help })
+  if (kind === "worktree" && verb === "create" && (
+    !args.length || args.length === 2 && args[0] === "--from"
+  )) {
+    const view = try local.create(name, args[1] ?? "HEAD")
+    try Console.log(JSON.stringify(view, null, 2))
+  } else if (kind === "worktree" && verb === "export" && args.length === 2 && args[0] === "--out" && args[1]) {
+    const result = try local.exportPatch(name, args[1])
+    try Console.log(
+      `Verified working tree patch at ${result.output} against ${result.base}. Excludes ${result.ignoredFiles} ignored files and staged-only changes.`
+    )
+  } else if (kind === "worktree" && verb === "remove" && !args.length) {
+    try local.remove(name)
+    try Console.log(`Removed ${name}.`)
+  } else if (kind === "sandbox" && verb === "start" && args[0] === "--local" && (
+    args.length === 1 || args.length === 3 && args[1] === "--workers"
+  )) {
+    try local.start(name, Number(args[2] ?? "1"))
+    try Console.log(`${name} ready · local · network off`)
+  } else if (kind === "sandbox" && verb === "exec" && args[0] === "--") {
+    return try local.exec(name, args.slice(1))
+  } else if (kind === "sandbox" && verb === "stop" && !args.length) {
+    try local.stop(name)
+    try Console.log(`${name} stopped · edits kept`)
+  } else {
+    throw new WorkspaceFailure({ message: help })
+  }
+  return 0
+}
+
+effect function command(argv: ReadonlyArray<string>, cwd: string) {
+  if (argv[1] === "--help" || !argv[1]) {
+    try Console.log(help)
+    return 0
+  }
+  const local = try open(cwd)
+  provide Worktrees = local {
+    return try dispatch(argv)
+  }
+}
+
+/**
+ * The CLI calls this after restart. The user environment is never supplied
+ * to Git, a script or an isolated process.
+ *
+ * @category commands
+ * @since 1.0.0
+ */
+export const runWorkspaceCommand = (
+  argv: ReadonlyArray<string>,
+  cwd: string,
+  _environment: Readonly<Record<string, string | undefined>>
+): Promise<number> => runPromise(effect {
+  return command(argv, cwd) catch effect (failure) => {
+    try Console.error(`smithers-ci: ${failure.message}`)
+    return 2
+  }
+})

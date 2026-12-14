@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -14,7 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { runWorkspaceCommand } from "../../src/worktree/Command.ts"
+import { runWorkspaceCommand } from "../../src/worktree/Command.vibe"
 import { workspace } from "../../src/worktree/Workspace.ts"
 
 let root: string
@@ -142,6 +143,30 @@ it("refuses a concurrent writer while another workspace command holds a lease", 
   } finally {
     db.close()
   }
+})
+
+it("releases both leases and staging directories after a failed operation", async () => {
+  const command = (...argv: Array<string>) => runWorkspaceCommand(argv, root, {})
+  const state = join(root, ".git", "smithers-ci")
+  const pending = () => readdirSync(state).filter((name) => name.startsWith(".prepare-"))
+  expect(await command("worktree", "create", "temp", "--from", "missing-ref")).toBe(2)
+  expect(pending()).toEqual([])
+  if (!canClone()) return
+  const view = workspace(root).create("temp", "HEAD")
+  expect(await command("worktree", "export", "temp", "--out", "empty.patch")).toBe(2)
+  expect(pending()).toEqual([])
+  writeFileSync(join(view.path, "hello.txt"), "export me")
+  expect(await command("worktree", "export", "temp", "--out", "changed.patch")).toBe(0)
+  expect(pending()).toEqual([])
+  expect(readFileSync(join(root, "changed.patch"), "utf8")).toContain("+export me")
+  if (process.platform === "darwin") {
+    expect(await command("sandbox", "start", "temp", "--local", "--workers", "0")).toBe(2)
+    expect(await command("sandbox", "start", "temp", "--local", "--workers", "2")).toBe(0)
+    expect(await command("sandbox", "exec", "temp", "--", "/bin/sh", "-c", "exit 27")).toBe(27)
+    expect(await command("sandbox", "stop", "temp")).toBe(0)
+  }
+  expect(await command("worktree", "remove", "temp")).toBe(2)
+  expect(readFileSync(join(view.path, "hello.txt"), "utf8")).toBe("export me")
 })
 
 it("drives help, validation, lookup and cleanup through the CLI adapter", async () => {

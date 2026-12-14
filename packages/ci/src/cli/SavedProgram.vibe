@@ -1,0 +1,371 @@
+/**
+ * Private saved benchmarks. This controller and the detached worker coordinate
+ * through generation numbers and a kernel-owned SQLite lease.
+ *
+ * @since 1.0.0
+ */
+
+import * as NodePath from "@effect/platform-node/NodePath"
+import type { SavedHost } from "./Saved.ts"
+import { type Environment, split } from "./Restart.ts"
+
+service Machine: SavedHost {}
+error Refused { reason: string }
+error Unavailable {}
+
+schema Plan {
+  readonly head: string
+  readonly plan: string
+  readonly commits: number
+}
+schema Outcome {
+  readonly state: "complete" | "mismatch" | "stopped" | "failed" | "stale"
+  readonly code: number
+  readonly at: number
+  readonly checksum?: string
+}
+
+const idPattern = /^[a-f0-9]{32}$/
+const countPattern = /^(?:[1-9]\d?|100)$/
+const conflict = "The revision or execution plan changed. Start a new benchmark."
+const interrupted = "interrupted"
+const active = new Set(["starting", "running", "stopping", "unknown"])
+const usage = "Use bench --background [--commits 1..100], report list, or status|report|stop|resume ID [--json]."
+const unavailable = () => new Unavailable()
+const refuse = (reason: string) => new Refused({ reason })
+
+effect function io<T>(operation: (host: SavedHost) => T) {
+  const host = try Machine
+  return try Effect.try({
+    try: () => operation(host),
+    catch: (cause) => {
+      const reason = host.refusal(cause)
+      return reason === undefined ? unavailable() : refuse(reason)
+    }
+  })
+}
+
+const exists = (file: string) => io((host) => host.exists(file))
+const read = (file: string) => io((host) => host.read(file))
+const save = (file: string, value: unknown) => io((host) => host.save(file, value))
+const stringify = (value: unknown) => io(() => JSON.stringify(value))
+
+effect function pin(root: string, env: Environment, commits: number, revision?: string) {
+  const head = revision ?? (try io((host) => host.revision(root, env)))
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) throw refuse(conflict)
+  const plan = try io((host) => host.digest(JSON.stringify([
+    "replay/v2",
+    root, head, commits,
+    env["PATH"],
+    env["SMITHERS_CI_ALLOW_UNCONFINED"] === "1",
+    env["SMITHERS_CI_REQUIRE_JAIL"] === "1",
+    ...host.runtime()
+  ])))
+  return { head, commits, plan }
+}
+
+effect function planOf(dir: string) {
+  const path = try Path.Path
+  const bytes = try read(path.join(dir, "plan.json"))
+  const plan = Schema.decodeUnknownEffect(Schema.fromJsonString(Plan))(bytes) catch effect () => {
+    throw refuse("Invalid saved plan.")
+  }
+  if (!Number.isInteger(plan.commits) || !countPattern.test(String(plan.commits)) ||
+    !/^[a-f0-9]{64}$/.test(plan.plan) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(plan.head)) {
+    throw refuse("Invalid saved plan.")
+  }
+  return plan
+}
+
+effect function outcome(file: string) {
+  const bytes = try read(file)
+  const end = Schema.decodeUnknownEffect(Schema.fromJsonString(Outcome))(bytes) catch effect () => {
+    throw refuse("Invalid saved outcome.")
+  }
+  if (!Number.isInteger(end.code) || !Number.isFinite(end.at)) throw refuse("Invalid saved outcome.")
+  return end
+}
+
+effect function latest(dir: string) {
+  const entries = try io((host) => host.list(dir))
+  return entries.reduce((max, item) => /^[1-9]\d{0,7}$/.test(item) ? Math.max(max, Number(item)) : max, 0)
+}
+
+effect function inspect(base: string, id: string) {
+  const path = try Path.Path
+  const dir = try io((host) => host.privateDir(path.join(base, id)))
+  const plan = try planOf(dir)
+  const attempt = try latest(dir)
+  if (!attempt) {
+    // The initiating process may have exited after publishing just the plan.
+    return {
+      id, attempt, state: interrupted, completedPairs: 0, head: plan.head, commits: plan.commits,
+      elapsedMs: 0, code: null, progress: null, reason: "Launch interrupted. Run smithers-ci resume " + id
+    }
+  }
+  const folder = try io((host) => host.privateDir(path.join(dir, String(attempt))))
+  const started = try io((host) => host.started(folder))
+  const done = path.join(folder, "done.json")
+  const owner = path.join(folder, "owner")
+  const pulse = path.join(folder, "pulse")
+  const now = try Clock.currentTimeMillis
+  const last = (try exists(pulse)) ? try io((host) => host.modified(pulse)) : started
+  const end = (try exists(done)) ? try outcome(done) : undefined
+  const missing = !(try exists(owner))
+  const running = missing ? now - started < 30000 : try io((host) => host.live(Number(host.read(owner))))
+  const state = end !== undefined ? end.state
+    : !running ? interrupted
+    : (try exists(path.join(folder, "stop"))) ? "stopping"
+    : now - last > 30000 ? "unknown"
+    : missing ? "starting" : "running"
+  const log = path.join(folder, "progress")
+  const lines = (try exists(log)) ? (try io((host) => host.read(log, true))).split("\n") : []
+  const progress = lines.reverse().find((line) =>
+    /^smithers-ci: (?:\d+s elapsed · [\w /.·-]+|\d+\/\d+ [0-9a-f]+ (?:normal|baseline|fast))$/.test(line)
+  )
+  return {
+    id, attempt, state,
+    completedPairs: (try io((host) => host.list(folder))).filter((name) => /^pair-\d+\.json$/.test(name)).length,
+    head: plan.head,
+    commits: plan.commits,
+    elapsedMs: Math.max(0, Math.round((end?.at ?? (running ? now : last)) - started)),
+    code: end?.code ?? null,
+    progress: progress ?? null,
+    reason: lines.includes("Strict replay requires Linux namespaces. Run on a supported Linux host.")
+      ? "Strict replay requires Linux namespaces. Run on a supported Linux host."
+      : lines.some((line) => line.includes("SMITHERS_CI_ALLOW_UNCONFINED"))
+      ? "Local confinement unavailable. Use a supported Linux host, or explicitly opt in only for a trusted repository."
+      : state === "stale" ? conflict : state === "failed" ? "Replay failed. Inspect the private progress log." : null
+  }
+}
+
+type Status = Effect.Success<ReturnType<typeof inspect>>
+
+const lease = (dir: string) => acquireRelease(io((host) => host.acquire(dir)), (release) => sync(release))
+
+effect function output(file: string) {
+  const host = try Machine
+  return try acquireRelease(io((platform) => platform.output(file)), (fd) => sync(() => host.close(fd)))
+}
+
+effect function launch(dir: string, id: string, attempt: number, plan: string, root: string, env: Environment) {
+  const path = try Path.Path
+  const host = try Machine
+  const folder = path.join(dir, String(attempt))
+  try scoped(effect {
+    try lease(dir)
+    if ((try latest(dir)) !== attempt - 1) throw refuse("Another controller started this benchmark.")
+    const previous = path.join(dir, String(attempt - 1), "done.json")
+    if (attempt > 1 && (try exists(previous)) && (try outcome(previous)).state !== "stopped") {
+      throw refuse("This benchmark has already finished.")
+    }
+    try io((platform) => platform.mkdir(folder))
+  })
+  try scoped(effect {
+    const out = try output(path.join(folder, "report.json"))
+    const err = try output(path.join(folder, "progress"))
+    try tryPromise({
+      try: () => host.detach(root, env, ["--worker", id, String(attempt), plan], out, err),
+      catch: unavailable
+    })
+  })
+}
+
+const environment = (env: Environment, platform: string) => ({
+  ...split(env, platform).short,
+  ...(env["XDG_STATE_HOME"] ? { XDG_STATE_HOME: env["XDG_STATE_HOME"] } : {}),
+  ...(env["SMITHERS_CI_REQUIRE_JAIL"] === "1"
+    ? { SMITHERS_CI_REQUIRE_JAIL: "1" }
+    : env["SMITHERS_CI_ALLOW_UNCONFINED"] === "1"
+    ? { SMITHERS_CI_ALLOW_UNCONFINED: "1" }
+    : {})
+})
+
+effect function replay(dir: string, folder: string, plan: string, root: string, env: Environment) {
+  const path = try Path.Path
+  const host = try Machine
+  const { commits, plan: expected, head } = try planOf(dir)
+  if (expected !== plan) return 2
+  try save(path.join(folder, "owner"), host.pid)
+  const stop = path.join(folder, "stop")
+  const valid = effect { return (try pin(root, env, commits)).plan === plan }
+  const pulse = effect { try save(path.join(folder, "pulse"), try Clock.currentTimeMillis) }
+  let checksum: string | undefined
+  let state = "failed"
+  let code = 4
+  const finish = effect {
+    const at = try Clock.currentTimeMillis
+    try save(path.join(folder, "done.json"), { state, code, at, checksum })
+  }
+  return try ensuring(scoped(effect {
+    try pulse
+    fork.scoped forever(effect { try sleep(5000); try pulse })
+    if (host.platform === "darwin" && env["SMITHERS_CI_REQUIRE_JAIL"] === "1") {
+      try Console.error("Strict replay requires Linux namespaces. Run on a supported Linux host.")
+    } else if (!(try exists(stop)) && (try valid)) {
+      const flow = try tryPromise({ try: host.api, catch: unavailable })
+      let pairs = 0
+      if (!(try exists(stop)) && (try valid)) {
+        const listen = try io((platform) => platform.listen(stop))
+        code = try flow.execute(commits, root, env, listen, (pair) =>
+          host.save(path.join(folder, "pair-" + (++pairs) + ".json"), pair)
+        )
+      }
+      if (code === 0 || code === 1) {
+        const bytes = try read(path.join(folder, "report.json"))
+        const report = flow.decode(bytes)
+        if (report === undefined || report.commits.length !== pairs) {
+          code = 4
+        } else if (report.commits.at(-1)?.commit === head && (try pin(root, env, commits, head)).plan === plan) {
+          checksum = try io((platform) => platform.digest(bytes))
+        } else {
+          code = 4
+        }
+      }
+    }
+    state = !checksum && !(try valid) ? "stale" : code === 0 ? "complete" : code === 1 ?
+      "mismatch" : (try exists(stop)) || code === 143 || code === 130 ? "stopped" : "failed"
+    if (state === "stale") code = 4
+    if (state === "stopped") code = 143
+    return code
+  }), orDie(finish))
+}
+
+effect function work(args: ReadonlyArray<string>, env: Environment) {
+  const [id, attempt, plan] = args
+  if (!id || !attempt || !plan || !idPattern.test(id) || !/^[1-9]\d{0,7}$/.test(attempt)) return 2
+  const path = try Path.Path
+  const root = try io((platform) => platform.root())
+  const dir = try io((host) => host.privateDir(path.join(host.store(root, env, false), id)))
+  return try scoped(effect {
+    try lease(dir)
+    if ((try latest(dir)) !== Number(attempt)) return 2
+    const folder = try io((host) => host.privateDir(path.join(dir, attempt)))
+    if ((try exists(path.join(folder, "done.json"))) || (try exists(path.join(folder, "owner")))) return 2
+    return try replay(dir, folder, plan, root, env)
+  })
+}
+
+effect function show(record: Status, json: boolean) {
+  if (json) try Console.log(try stringify(record))
+  else {
+    try Console.log([
+      record.id, record.state, record.head.slice(0, 8),
+      record.completedPairs + "/" + record.commits + " compared",
+      Math.round(record.elapsedMs / 1000) + "s", "attempt " + record.attempt
+    ].join(" · "))
+    if (record.progress && active.has(record.state)) try Console.log(record.progress)
+    if (record.reason) try Console.log(record.reason)
+    if (active.has(record.state)) try Console.log("Check back with smithers-ci status " + record.id)
+    if (record.state === "complete" || record.state === "mismatch") try Console.log("smithers-ci report " + record.id)
+  }
+}
+
+effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environment, json: boolean) {
+  const args = argv.filter((item) => item !== "--json")
+  const [verb, key] = args
+  const start = verb === "bench" && args.includes("--background")
+  const list = verb === "report" && key === "list"
+  const options = args.slice(1).filter((value) => value !== "--background")
+  if (start) {
+    if (options.length + 2 !== args.length || (options.length !== 0 &&
+        (options.length !== 2 || options[0] !== "--commits" || !countPattern.test(options[1]!)))
+    ) throw refuse(usage)
+  } else if (args.length !== 2 || !["status", "report", "stop", "resume"].includes(verb!) ||
+    (!list && !idPattern.test(key!))) throw refuse(usage)
+  const path = try Path.Path
+  const root = try io((host) => host.checkout(cwd))
+  if (!(try exists(path.join(root, ".git")))) throw refuse("Run this in a Git checkout.")
+  const clean = environment(env, (try Machine).platform)
+  const base = try io((host) => host.store(root, clean, start))
+  if (list) {
+    const rows: Array<Status> = []
+    const entries = (try exists(base)) ? try io((host) => host.list(base)) : []
+    for (const id of entries) {
+      if (!idPattern.test(id)) continue
+      const status = inspect(base, id) catch effect () => {
+        const warning = "Could not read saved benchmark " + id + ". Check its private state."
+        try Console.error(json ? try stringify({ warning, id }) : warning)
+        return undefined
+      }
+      if (status) rows.push(status)
+    }
+    if (json) try Console.log(try stringify(rows))
+    else if (rows.length === 0) try Console.log("No saved benchmarks.")
+    else for (const row of rows) try show(row, false)
+    return 0
+  }
+  const id = start ? try io((host) => host.id()) : key!
+  const dir = path.join(base, id)
+  if (start) {
+    const plan = try pin(root, clean, Number(options[1] ?? 3))
+    try io((host) => host.mkdir(dir))
+    try save(path.join(dir, "plan.json"), plan)
+    try launch(dir, id, 1, plan.plan, root, clean)
+  }
+  if (!(try exists(dir))) throw refuse("No such benchmark in this checkout.")
+  let record = try inspect(base, id)
+  const folder = path.join(dir, String(record.attempt))
+  if (verb === "resume") {
+    if (record.state !== "stopped" && record.state !== interrupted && record.state !== "unknown") {
+      throw refuse("Only stopped or interrupted runs can resume.")
+    }
+    const saved = try planOf(dir)
+    if ((try pin(root, clean, saved.commits)).plan !== saved.plan) throw refuse(conflict)
+    try launch(dir, id, record.attempt + 1, saved.plan, root, clean)
+    if (!json) try Console.log("Rechecking all pairs from the pinned plan with a fresh cache.")
+    record = try inspect(base, id)
+  } else if (verb === "stop" && active.has(record.state)) {
+    try save(path.join(folder, "stop"), true)
+    for (let n = 0; n < 400 && active.has(record.state); n++) {
+      try sleep(150)
+      record = try inspect(base, id)
+    }
+  } else if (verb === "report") {
+    if (record.state !== "complete" && record.state !== "mismatch") throw refuse("No complete report. Run status " + id)
+    const bytes = try read(path.join(folder, "report.json"))
+    const receipt = try outcome(path.join(folder, "done.json"))
+    if ((try io((host) => host.digest(bytes))) !== receipt.checksum) throw refuse("Saved report changed.")
+    const flow = try tryPromise({ try: (try Machine).api, catch: unavailable })
+    const report = flow.decode(bytes)
+    if (report === undefined) throw refuse("Invalid saved report.")
+    if (!json) try Console.log("Saved revision " + record.head.slice(0, 12) + " · attempt " + record.attempt + "\n")
+    try Console.log(json ? bytes.trim() : flow.render(report))
+    return receipt.code
+  }
+  try show(record, json)
+  return verb === "stop" && active.has(record.state) ? 4 : 0
+}
+
+/**
+ * Run a controller using the calling platform.
+ * @since 1.0.0
+ * @category running
+ */
+export async function command(host: SavedHost, argv: ReadonlyArray<string>, cwd: string, env: Environment): Promise<number> {
+  return await runPromise(effect {
+    provide Machine = host, NodePath.layer {
+      const json = argv.includes("--json")
+      const code = dispatch(argv, cwd, env, json) catch effect (failure) => {
+        const reason = failure._tag === "Refused" ? failure.reason
+          : "Could not access the private benchmark. Check the checkout and state directory."
+        try Console.error(json ? JSON.stringify({ error: reason }) : "smithers-ci: " + reason)
+        return failure._tag === "Refused" ? 2 : 4
+      }
+      return code
+    }
+  })
+}
+
+/**
+ * Start one generation in the worker process.
+ * @since 1.0.0
+ * @category running
+ */
+export async function worker(host: SavedHost, args: ReadonlyArray<string>, env: Environment): Promise<number> {
+  return await runPromise(effect {
+    provide Machine = host, NodePath.layer {
+      return try work(args, env)
+    }
+  })
+}

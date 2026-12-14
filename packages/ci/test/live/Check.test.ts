@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "nod
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { priority, readHistory, selected, verified } from "../../src/live/Selection.ts"
+import { priority, verified } from "../../src/live/Selection.vibe"
 import { bin, spawn } from "../cli/repo.ts"
 import { makeOwnWith } from "../native/own.ts"
 import { commit, git, temporary } from "../native/repo.ts"
+import { readHistory, selected } from "./Boundary.vibe"
 
 describe("live CI", () => {
   it("checks an actual graph, caches, invalidates, prioritizes and reports a failed dependency", async () => {

@@ -1,0 +1,17 @@
+/** Run the same services as the Node command against test fixtures. */
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { FetchHttpClient } from "effect/http"
+import * as Live from "../../src/live/Progress.vibe"
+import * as Selection from "../../src/live/Selection.vibe"
+import * as GitHub from "../../src/live/GitHub.vibe"
+import * as Comment from "../../src/live/Comment.vibe"
+
+export const selected = (value: unknown) => runSync(Selection.selected(value))
+export const readHistory = (value: unknown) => runSync(Selection.readHistory(value))
+export const monitor = (
+  exe: string, args: Array<string>, cwd: string, env: Record<string, string>, notify: (label: string) => void
+) => runPromise(Effect.provide(Live.monitor(exe, args, cwd, env, (label) => sync(() => notify(label))), NodeServices.layer))
+export const publish = (...args: Parameters<typeof GitHub.publish>) =>
+  runPromise(Effect.provide(GitHub.publish(...args), Layer.merge(NodeServices.layer, FetchHttpClient.layer)))
+export const updateComment = (...args: Parameters<typeof Comment.updateComment>) =>
+  runPromise(Effect.provide(Comment.updateComment(...args), FetchHttpClient.layer))

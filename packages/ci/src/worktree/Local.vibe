@@ -1,0 +1,139 @@
+/**
+ * A repository and its local command host. Both the CLI and synchronous
+ * client use this program. A failed command releases temporary directories
+ * before it gives the catalog and view leases back to other agents.
+ *
+ * @since 1.0.0
+ */
+
+import { openRepository } from "./Host.ts"
+import { isolated } from "./Sandbox.ts"
+
+/** @category errors
+ * @since 1.0.0
+ */
+export error WorkspaceFailure { message: string }
+
+const attempt = <A>(operation: () => A) => Effect.try({
+  try: operation,
+  catch: (cause) => new WorkspaceFailure({
+    message: cause instanceof Error ? cause.message : "Workspace operation failed"
+  })
+})
+
+type Repository = ReturnType<typeof openRepository>
+
+// An unwinding operation must release every other resource even if its
+// own finalizer fails. A failure to close a lease is a host defect.
+const lease = (claim: () => ReturnType<Repository["lock"]>) =>
+  acquireRelease(attempt(claim), (release) => orDie(attempt(() => release())))
+
+const staging = (repo: Repository) =>
+  acquireRelease(attempt(() => repo.stage()), (dir) => orDie(attempt(() => repo.discard(dir))))
+
+const operations = (repo: Repository) => {
+  const locked = <A>(name: string, work: A!WorkspaceFailure!Scope.Scope) =>
+    scoped(effect {
+      try lease(() => repo.lock(name))
+      return try work
+    })
+
+  return {
+    list: () => attempt(() => repo.list()),
+    inspect: (name: string) => attempt(() => repo.inspect(name)),
+    create: (name: string, from: string) => locked(name, effect {
+      try lease(() => repo.catalog())
+      const plan = try attempt(() => repo.plan(name, from))
+      const { base, baseDir, path } = plan
+      let sharedSourceBytes: number
+      if (plan.fresh) {
+        sharedSourceBytes = try attempt(() => repo.measure(base))
+        if (plan.free < sharedSourceBytes + 64 * 1024 * 1024) {
+          throw new WorkspaceFailure({ message: "Low disk space. Free space before creating a shared base." })
+        }
+        const temp = try staging(repo)
+        // Until publication, this operation owns both the new base and
+        // the detached checkout. Scope unwinds them in reverse order.
+        try acquireRelease(
+          attempt(() => repo.materialize(plan, temp, sharedSourceBytes)),
+          (_, outcome) => Exit.isFailure(outcome) ? orDie(attempt(() => repo.discard(baseDir))) : Effect.void
+        )
+      } else {
+        sharedSourceBytes = try attempt(() => repo.sharedBytes(baseDir))
+      }
+      try acquireRelease(
+        attempt(() => repo.add(plan)),
+        (_, outcome) => Exit.isFailure(outcome) ? orDie(attempt(() => repo.rollback(path))) : Effect.void
+      )
+      try attempt(() => repo.populate(plan))
+      // A new view exactly matches its base. Avoid hashing every byte
+      // twice before the first edit. Removal always rechecks the files.
+      return { name, path, base, started: false, edits: 0, changedBytes: 0, ignoredBytes: 0,
+        ignoredFiles: 0, sharedSourceBytes, removable: true }
+    }),
+    remove: (name: string) => locked(name, effect {
+      try lease(() => repo.catalog())
+      const view = try attempt(() => repo.inspect(name))
+      if (!view.removable) {
+        throw new WorkspaceFailure({ message: "Worktree has an active session, commits, edits or ignored files. Preserve them first." })
+      }
+      try attempt(() => repo.remove(name, view))
+    }),
+    exportPatch: (name: string, out: string) => locked(name, effect {
+      const view = try attempt(() => repo.inspect(name))
+      const temp = try staging(repo)
+      return try attempt(() => repo.exportPatch(view, out, temp))
+    }),
+    start: (name: string, workers: number) => locked(name, effect {
+      const { path } = try attempt(() => repo.prepared(name))
+      if (!Number.isSafeInteger(workers) || workers < 1 || workers > 128) {
+        throw new WorkspaceFailure({ message: "Choose between 1 and 128 workers." })
+      }
+      if ((try attempt(() => isolated(path, ["/usr/bin/true"], workers))) !== 0) {
+        throw new WorkspaceFailure({ message: "Local isolation unavailable. No command ran." })
+      }
+      try attempt(() => repo.start(name, workers))
+    }),
+    exec: (name: string, command: ReadonlyArray<string>) => locked(name, effect {
+      const { path } = try attempt(() => repo.prepared(name))
+      const workers = try attempt(() => repo.workers(name))
+      if (workers === undefined) throw new WorkspaceFailure({ message: "Start the local sandbox first." })
+      if (!command[0] || command[0].startsWith("-")) throw new WorkspaceFailure({ message: "Pass an executable after --." })
+      return try attempt(() => isolated(path, command, workers))
+    }),
+    stop: (name: string) => locked(name, effect {
+      try attempt(() => repo.prepared(name))
+      try attempt(() => repo.stop(name))
+    })
+  }
+}
+
+/** @category services
+ * @since 1.0.0
+ */
+export service Worktrees: ReturnType<typeof operations> {}
+
+/** @category constructors
+ * @since 1.0.0
+ */
+export effect function open(cwd: string) {
+  return operations(try attempt(() => openRepository(cwd)))
+}
+
+/** Compatibility boundary for callers using the synchronous API.
+ * @category constructors
+ * @since 1.0.0
+ */
+export function bind(cwd: string) {
+  const local = runSync(open(cwd))
+  return {
+    create: (name: string, from: string) => runSync(local.create(name, from)),
+    inspect: (name: string) => runSync(local.inspect(name)),
+    list: () => runSync(local.list()),
+    remove: (name: string): void => runSync(local.remove(name)),
+    exportPatch: (name: string, out: string) => runSync(local.exportPatch(name, out)),
+    start: (name: string, workers: number): void => runSync(local.start(name, workers)),
+    exec: (name: string, command: ReadonlyArray<string>) => runSync(local.exec(name, command)),
+    stop: (name: string) => runSync(local.stop(name))
+  }
+}

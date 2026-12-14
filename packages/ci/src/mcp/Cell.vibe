@@ -17,12 +17,12 @@ error CellFailed {}
  * @category execution
  * @since 1.0.0
  */
-export async function evaluate(
+export effect function evaluate(
   code: string,
   names: ReadonlyArray<string>,
-  invoke: (name: string, input: Schema.Json, signal: AbortSignal) => Promise<Schema.Json>
-): Promise<string> {
-  return await runPromise(scoped(effect {
+  invoke: (name: string, input: Schema.Json) => Schema.Json!!
+) {
+  return try scoped(effect {
     const sandbox = try QuickJSSandbox.make
     const flows = try Effect.try(() => Object.fromEntries(names.map((name) => [
       name,
@@ -35,15 +35,15 @@ export async function evaluate(
       flows,
       limits: { calls: 8, timeMs: 750, steps: 1000, memoryBytes: 16 * 1024 * 1024, totalMs: 330000, callMs: 310000 }
     })
-    const call: Sandbox.Handler = (invocation) =>
-      promise(async (signal) =>
-        Cell.CallResult.new({ outcome: "success", value: await invoke(invocation.flow, invocation.input, signal) })
-      )
+    const call: Sandbox.Handler = effect (invocation) => {
+      const value = try invoke(invocation.flow, invocation.input)
+      return try Cell.decodeCallResult({ outcome: "success", value })
+    }
     const cell = try Effect.try(() => Cell.source(code))
     const frame = try realm.evaluate({ frame: 0, cell, call })
     if (frame.outcome._tag !== "settled" || frame.outcome.transition._tag !== "complete") {
       throw new CellFailed()
     }
     return frame.outcome.transition.output
-  }))
+  })
 }

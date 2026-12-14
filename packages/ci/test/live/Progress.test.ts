@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { fingerprint, monitor } from "../../src/live/Progress.ts"
+import { fingerprint } from "../../src/live/Platform.ts"
+import { monitor } from "./Boundary.vibe"
 
 it(
   "reports the first failed target before a dependent observer releases the process, without forwarding raw output",

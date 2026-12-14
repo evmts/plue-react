@@ -97,4 +97,4 @@ export * as Worktree from "./worktree/Workspace.ts"
  * @category commands
  * @since 1.0.0
  */
-export { check } from "./live/Check.ts"
+export { check } from "./live/Check.vibe"

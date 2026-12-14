@@ -5,7 +5,7 @@
  */
 
 import { GitHub } from "@smthrs/integrations"
-import { FetchHttpClient } from "effect/http"
+
 
 const marker = "<!-- smithers-ci:check:v1 -->"
 schema Repo { readonly full_name: string }
@@ -32,7 +32,11 @@ type Report = {
   readonly token: string
 }
 
-effect function reconcile(report: Report, apiBaseUrl: string) {
+/** Update only the current pull request.
+ * @category reporting
+ * @since 1.0.0
+ */
+export effect function updateComment(report: Report, apiBaseUrl = "https://api.github.com") {
   const client = try GitHub.GitHubClient.make({ token: report.token, apiBaseUrl, requestTimeout: "5 seconds" }, {})
   const name = try GitHub.Repository.requireFullNamePath(report.repository)
   const path = `/repos/${name}`
@@ -63,14 +67,4 @@ effect function reconcile(report: Report, apiBaseUrl: string) {
   } else {
     try client.request("POST", thread, { body })
   }
-}
-
-/**
- * Use a fixed API origin in production. Tests bind a local HTTP server explicitly.
- *
- * @category reporting
- * @since 1.0.0
- */
-export async function updateComment(report: Report, apiBaseUrl = "https://api.github.com"): Promise<void> {
-  await runPromise(Effect.provide(reconcile(report, apiBaseUrl), FetchHttpClient.layer))
 }

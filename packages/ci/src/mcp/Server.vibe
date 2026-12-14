@@ -5,9 +5,10 @@
  * @since 1.0.0
  */
 
-import type { Schema } from "effect"
-import { execFile } from "node:child_process"
-import { once } from "node:events"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { ambientEnvironment, nodePath, thisHost } from "../replay/Environment.ts"
 import { evaluate } from "./Cell.vibe"
 
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x)
@@ -62,42 +63,54 @@ export const argumentsFor = (name: string, value: unknown, allowRun: boolean): A
 
 type Host = Readonly<{ state: string | undefined; strict: boolean }>
 
-const execute = (
-  cwd: string,
-  entry: string,
-  argv: Array<string>,
-  signal: AbortSignal,
-  host: Host
-): Promise<Schema.Json> =>
-  new Promise((resolve) => {
-    const child = execFile(process.execPath, [entry, ...argv], {
-      cwd,
-      signal,
-      timeout: 300000,
-      maxBuffer: 1024 * 1024,
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        TMPDIR: process.env.TMPDIR,
-        XDG_STATE_HOME: host.state,
-        XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
-        ...(host.strict || process.platform !== "darwin" ? { SMITHERS_CI_REQUIRE_JAIL: "1" } : {})
-      }
-    }, (error, stdout) => {
-      if (error && typeof error.code !== "number") {
-        resolve({ ok: false, reason: "CI invocation unavailable, timed out or too large" })
-        return
-      }
-      const exitCode = error?.code ?? 0
-      const raw = stdout.trim()
-      try {
-        const result: Schema.Json = JSON.parse(raw)
-        resolve({ ok: !error, exitCode, result })
-      } catch {
-        resolve({ ok: !error, exitCode, result: raw || null })
+error OutputLimit {}
+
+service Commands {
+  execute(argv: ReadonlyArray<string>): Schema.Json!!
+}
+
+// Enforce the byte cap before decoding UTF-8, independently on both streams.
+const bounded = <E>(source: Stream.Stream<Uint8Array, E>) => {
+  let bytes = 0
+  return Stream.mapEffect(source, effect (chunk) => {
+    bytes += chunk.byteLength
+    if (bytes > 1024 * 1024) throw new OutputLimit()
+    return chunk
+  })
+}
+
+const commands = (cwd: string, entry: string, host: Host) =>
+  Layer.effect(Commands, effect {
+    const spawner = try ChildProcessSpawner
+    const environment = ambientEnvironment()
+    const env = {
+      PATH: environment.PATH,
+      HOME: environment.HOME,
+      TMPDIR: environment.TMPDIR,
+      XDG_STATE_HOME: host.state,
+      XDG_CACHE_HOME: environment.XDG_CACHE_HOME,
+      ...(host.strict || thisHost() !== "darwin" ? { SMITHERS_CI_REQUIRE_JAIL: "1" } : {})
+    }
+    return Commands.of({
+      effect execute(argv) {
+        const command = ChildProcess.make(nodePath(), [entry, ...argv], {
+          cwd, stdin: "ignore", env, extendEnv: false
+        })
+        const execution = scoped(effect {
+          const child = try spawner.spawn(command)
+          const [stdout, code] = try.all [
+            Stream.mkString(Stream.decodeText(bounded(child.stdout))),
+            child.exitCode,
+            Stream.runDrain(bounded(child.stderr))
+          ]
+          const raw = stdout.trim()
+          const result = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(raw) catch () => raw || null
+          return { ok: code === 0, exitCode: Number(code), result }
+        })
+        return timeout(execution, "5 minutes") catch () =>
+          ({ ok: false, reason: "CI invocation unavailable, timed out or too large" })
       }
     })
-    child.stdin?.end()
   })
 
 // The catalog and advertised examples use the same operation names as the
@@ -141,27 +154,17 @@ const tool = (run: boolean) => ({
 
 const answer = (text: string, isError: boolean) => ({ content: [{ type: "text", text }], isError })
 
-/**
- * Handle one MCP request using the fixed, local CLI installation.
- *
- * @category transport
- * @since 1.0.0
- */
-export const handle = async (frame: string, cwd: string, entry: string, allowRun: boolean, host: Host) => {
-  let message: unknown
+effect function dispatch(frame: string, allowRun: boolean) {
   let id: number | string | null = null
-  const fail = (code: number, text: string) => ({ jsonrpc: "2.0", id, error: { code, message: text } })
+  const failure = (code: number, text: string) => ({ jsonrpc: "2.0", id, error: { code, message: text } })
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id, result })
-  try {
-    message = JSON.parse(frame)
-  } catch {
-    return fail(-32700, "Parse error")
-  }
+  const message = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(frame) catch () => undefined
+  if (message === undefined) return failure(-32700, "Parse error")
   if (!record(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
-    return fail(-32600, "Invalid Request")
+    return failure(-32600, "Invalid Request")
   }
   if (!Object.hasOwn(message, "id")) return undefined
-  if (typeof message.id !== "string" && typeof message.id !== "number") return fail(-32600, "Invalid Request")
+  if (typeof message.id !== "string" && typeof message.id !== "number") return failure(-32600, "Invalid Request")
   id = message.id
   switch (message.method) {
     case "initialize":
@@ -177,41 +180,77 @@ export const handle = async (frame: string, cwd: string, entry: string, allowRun
     case "tools/call": {
       const params = message.params
       if (!record(params) || params.name !== "smithers_ci" || !record(params.arguments)) {
-        return fail(-32602, "Invalid tool call")
+        return failure(-32602, "Invalid tool call")
       }
       const { code } = params.arguments
       if (
         Object.keys(params.arguments).length !== 1 || typeof code !== "string" || code.length > 16384 || !code.trim()
       ) {
-        return fail(-32602, "Expected one JavaScript cell")
+        return failure(-32602, "Expected one JavaScript cell")
       }
-      let refused = false
-      try {
-        const result = await evaluate(code, operators(allowRun), async (name, input, signal) => {
-          if (name === "capabilities" && record(input) && Object.keys(input).length === 0) {
-            return { ok: true, exitCode: 0, result: catalog(allowRun) }
-          }
-          const argv = argumentsFor(name, input, allowRun)
-          if (!argv) {
-            refused = true
-            return { ok: false, reason: "Unsupported operation or arguments" }
-          }
-          return await execute(cwd, entry, argv, signal, host)
-        })
-        if (refused) return ok(answer("Unsupported operation or arguments", true))
-        return ok(
-          result.length > 262144
-            ? answer("Result too large. Return a smaller projection.", true)
-            : answer(result, false)
-        )
-      } catch {
-        return ok(answer("Cell failed or reached a limit. Finish with ctx.done(text).", true))
+      const runner = try Commands
+      const refused = try Ref.make(false)
+      const invoke = effect (name: string, input: Schema.Json): Schema.Json!! => {
+        if (name === "capabilities" && record(input) && Object.keys(input).length === 0) {
+          return { ok: true, exitCode: 0, result: catalog(allowRun) }
+        }
+        const argv = argumentsFor(name, input, allowRun)
+        if (!argv) {
+          try Ref.set(refused, true)
+          return { ok: false, reason: "Unsupported operation or arguments" }
+        }
+        return try runner.execute(argv)
       }
+      const output = evaluate(code, operators(allowRun), invoke) catch () => undefined
+      if (try Ref.get(refused)) return ok(answer("Unsupported operation or arguments", true))
+      if (output === undefined) return ok(answer("Cell failed or reached a limit. Finish with ctx.done(text).", true))
+      return ok(output.length > 262144
+        ? answer("Result too large. Return a smaller projection.", true)
+        : answer(output, false))
     }
     default:
-      return fail(-32601, "Method not found")
+      return failure(-32601, "Method not found")
   }
 }
+
+effect function serveFrames(args: ReadonlyArray<string>) {
+  const io = try Stdio.Stdio
+  const allowRun = args.length === 1 && args[0] === "--allow-run"
+  if (args.length && !allowRun) {
+    try Stream.run(Stream.make("Usage: smithers-ci mcp [--allow-run]\n"), io.stderr())
+    return args[0] === "--help" ? 0 : 2
+  }
+  let pending = ""
+  let overflow = false
+  for try (const chunk of Stream.decodeText(io.stdin)) {
+    const parts = chunk.split("\n")
+    for (const [index, part] of parts.entries()) {
+      overflow ||= pending.length + part.length > 65536
+      if (!overflow) pending += part
+      if (index === parts.length - 1) break
+      const result = try dispatch(overflow ? "" : pending, allowRun)
+      if (result) {
+        const json = try Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(result)
+        try Stream.run(Stream.make(json + "\n"), io.stdout())
+      }
+      pending = ""
+      overflow = false
+    }
+  }
+  return 0
+}
+
+const runtime = (cwd: string, entry: string, host: Host) =>
+  Layer.provideMerge(commands(cwd, entry, host), NodeServices.layer)
+
+/**
+ * Handle one MCP request using the fixed, local CLI installation.
+ *
+ * @category transport
+ * @since 1.0.0
+ */
+export const handle = (frame: string, cwd: string, entry: string, allowRun: boolean, host: Host) =>
+  runPromise(Effect.provide(dispatch(frame, allowRun), runtime(cwd, entry, host)))
 
 /**
  * Serve newline-delimited JSON-RPC with a bounded frame. Reject oversized
@@ -220,26 +259,5 @@ export const handle = async (frame: string, cwd: string, entry: string, allowRun
  * @category running
  * @since 1.0.0
  */
-export const serve = async (args: ReadonlyArray<string>, cwd: string, entry: string, host: Host): Promise<number> => {
-  const allowRun = args.length === 1 && args[0] === "--allow-run"
-  if (args.length && !allowRun) {
-    process.stderr.write("Usage: smithers-ci mcp [--allow-run]\n")
-    return args[0] === "--help" ? 0 : 2
-  }
-  let pending = ""
-  let overflow = false
-  process.stdin.setEncoding("utf8")
-  for await (const chunk of process.stdin) {
-    const parts = String(chunk).split("\n")
-    for (const [index, part] of parts.entries()) {
-      overflow ||= pending.length + part.length > 65536
-      if (!overflow) pending += part
-      if (index === parts.length - 1) break
-      const result = await handle(overflow ? "" : pending, cwd, entry, allowRun, host)
-      if (result && !process.stdout.write(JSON.stringify(result) + "\n")) await once(process.stdout, "drain")
-      pending = ""
-      overflow = false
-    }
-  }
-  return 0
-}
+export const serve = (args: ReadonlyArray<string>, cwd: string, entry: string, host: Host): Promise<number> =>
+  runPromise(Effect.provide(serveFrames(args), runtime(cwd, entry, host)))
