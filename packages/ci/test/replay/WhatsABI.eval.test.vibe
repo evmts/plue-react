@@ -1,0 +1,71 @@
+import { expect, it } from "@effect/vitest"
+import { assemble } from "../../src/inventory/Draft.vibe"
+import { readWorkflow } from "../../src/inventory/GithubActions.vibe"
+import { toReplay } from "../../src/replay/Asked.vibe"
+
+// shazow/whatsabi@2918184. Parse only. No network, secret values or project scripts.
+const workflow = `name: "Run Tests"
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: "Project Tests"
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        provider: ["ethers", "viem", "web3"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: actions/cache@v5
+        with:
+          key: api-result-cache
+          path: ./.cache
+      - run: pnpm install --frozen-lockfile
+      - name: Run tests with \${{ matrix.provider }}
+        run: pnpm test
+        env:
+          PROVIDER: \${{ matrix.provider }}
+          ONLINE: 1
+          INFURA_API_KEY: \${{ secrets.INFURA_API_KEY }}
+          ETHERSCAN_API_KEY: \${{ secrets.ETHERSCAN_API_KEY }}
+          BLOCKSCOUT_API_KEY: \${{ secrets.BLOCKSCOUT_API_KEY }}
+`
+const inventory = (yaml: string) =>
+  assemble("shazow/whatsabi", "2918184f3945ba70bf46f8acbf57c55a55c63ca6", [readWorkflow(".github/workflows/test.yml", yaml)])
+
+it.effect("blocks all three online providers before replay and names the configuration needed", () => effect {
+  const ci = inventory(workflow)
+  expect(ci.jobs[0]!.matrix.map((v) => v.provider)).toEqual(["ethers", "viem", "web3"])
+  for (const job of ci.jobs) {
+    const result = toReplay(ci, [job.id])
+    expect(result).toMatchObject({ refusal: expect.stringContaining("BLOCKSCOUT_API_KEY, ETHERSCAN_API_KEY, INFURA_API_KEY") })
+  }
+})
+
+it.effect("never substitutes a docs-only result and respects an explicit independent selection", () => effect {
+  const ci = inventory(workflow + `  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm docs
+`)
+  const docs = ci.jobs.find((job) => job.id.includes("docs"))!
+  expect(toReplay(ci, undefined)).toHaveProperty("refusal")
+  expect(toReplay(ci, [docs.id])).toHaveProperty("inventory")
+  const dependent = { ...docs, needs: [ci.jobs.find((job) => job.id !== docs.id)!.id] }
+  expect(toReplay({ ...ci, jobs: ci.jobs.map((job) => job === docs ? dependent : job) }, [docs.id])).toHaveProperty("refusal")
+})
+
+it.effect("reports the mapped Actions name when a provider key has an alias", () => effect {
+  const result = toReplay(inventory(workflow.replace("secrets.INFURA_API_KEY", "secrets.RPC_PROVIDER")), undefined)
+  expect(result).toMatchObject({ refusal: expect.stringContaining("RPC_PROVIDER") })
+})

@@ -9,7 +9,7 @@ Paste this into a coding agent in a trusted checkout. The benchmark runs the
 repository’s scripts in an isolated local environment and may download dependencies.
 No Smithers account is required.
 
-> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
+> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI, and offer a comparison PR plan for a trusted branch. Never substitute offline tests or claim a speedup from partial CI. Otherwise continue locally. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
 Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
 whether the two runs agreed before comparing times. A match can mean that
@@ -182,6 +182,23 @@ JSON instead of text.
 - **Your CI.** Nothing changes until you run `smithers-ci apply`.
 - **Your secrets.** It records a secret your CI uses by name only, never its
   value.
+
+## When CI needs API keys
+
+Check the workflow before installing tools. Local replay cannot supply secrets,
+even if you start it on a GitHub runner. Keep the original tests online.
+
+For example, WhatsABI runs ethers, viem and web3 with `ONLINE=1`. The owner
+can verify `INFURA_API_KEY`, `ETHERSCAN_API_KEY` and `BLOCKSCOUT_API_KEY` under
+**Settings → Secrets and variables → Actions** and confirm the test step maps
+each name. Never copy values into chat or a patch. A fork needs its own keys.
+
+**Comparison PR plan** (manual). Have a maintainer review the diff first.
+Keep required checks unchanged. On trusted code, compare the same revision,
+runner class, provider matrix and tests with separate, equally warmed caches.
+Exclude the warm-up. Report queue time separately. If a key is unavailable,
+a test is skipped, or results differ, show the blocker and withhold the
+speedup. A green baseline alone does not validate Smithers.
 
 ## Try fast mode
 

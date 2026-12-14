@@ -64,7 +64,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
   assert.match(await preview.innerText(), /proceed directly to the benchmark/)
   const instructions = await preview.textContent()
-  for (const part of ["reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
+  for (const part of ["If tests require secrets, stop before setup", "Never substitute offline tests", "trusted branch", "reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
     "Only with separate approval", "https://bugs.smithers.sh/api/bugs", "Omit code, paths, logs and private data"]) {
     assert.ok(instructions.includes(part), part)
   }

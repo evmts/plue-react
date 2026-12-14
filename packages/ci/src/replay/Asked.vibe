@@ -69,7 +69,25 @@ export const toReplay = (
   inventory: Inventory,
   only: ReadonlyArray<string> | undefined
 ): { readonly inventory: Inventory; readonly asked?: Asked } | { readonly refusal: string } => {
-  if (only === undefined) return { inventory }
-  const chosen = asking(inventory, only)
-  return chosen.asked.jobs.length === 0 ? { refusal: noneAsked(only) } : chosen
+  const chosen = only === undefined ? { inventory } : asking(inventory, only)
+  if (only !== undefined && chosen.inventory.jobs.length === 0) return { refusal: noneAsked(only) }
+
+  // A partial replay can look green when only unrelated jobs ran. Check the
+  // selected dependency closure, including aliases such as API_KEY <- RPC.
+  const names = new Set<string>()
+  const apiKey = /(?:^|_)API_?KEY$/i
+  for (const job of chosen.inventory.jobs) {
+    for (const step of job.steps) {
+      for (const name of step.secrets) if (apiKey.test(name)) names.add(name)
+      for (const [variable, name] of Object.entries(step.secretEnv ?? {})) {
+        if (apiKey.test(variable)) names.add(name)
+      }
+    }
+  }
+  if (names.size > 0) {
+    return {
+      refusal: `Replay cannot supply required API keys (${[...names].sort().join(", ")}). Verify the secret mappings in the repository's trusted CI workflow. Keep online checks enabled. Do not paste keys or substitute offline results.`
+    }
+  }
+  return chosen
 }
