@@ -31,7 +31,7 @@ const sqliteStores = Layer.mergeAll(
   RunStore.layer,
   DurableEngineState.layer
 ).pipe(Layer.provideMerge(Layer.provideMerge(Migrations.layer, TestDatabase.sqliteLayer)))
-const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName: string = flow._tag) =>
+const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName: string = flow._tag, event = false) =>
   Effect.gen(function*() {
     const runs = yield* RunStore.RunStore
     const state = yield* DurableEngineState.DurableEngineState
@@ -45,7 +45,7 @@ const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName:
     })
     yield* runs.create(id, json)
     expect(yield* runs.claimAndOwn(id, yield* runs.get(id), owner, 0)).toMatchObject({ _tag: "Activated" })
-    expect(yield* state.park(id, { reason: "timer", wakeAt: 0 }, owner)).toMatchObject({ _tag: "Parked" })
+    expect(yield* state.park(id, event ? { reason: "event" } : { reason: "timer", wakeAt: 0 }, owner)).toMatchObject({ _tag: "Parked" })
     expect(yield* runs.transitionOwned(id, owner, "suspended", json)).toMatchObject({ _tag: "Transitioned" })
     if (completion !== "absent") {
       const address = { flowName, executionId: id, deferredName: `clock-${id}` }
@@ -466,4 +466,24 @@ it.effect("polling after a restart preserves an approval wait and honors cancell
       expect((yield* runs.get("restart-approval")).status).toBe("cancelled")
       expect(executions).toBe(0)
     }).pipe(Effect.scoped, Effect.provide(stores))
+  ))
+
+it.effect("an already registered worker recovers an event committed without a local wake", () =>
+  withCrypto(
+    Effect.gen(function*() {
+      const runs = yield* RunStore.RunStore
+      const driver = yield* RunDriver.make({
+        owner: { hostId: "receiver", pid: 2, nonce: "heartbeat" },
+        journalSource: "ready-event-sweep",
+        isAlive: () => Effect.succeed(false),
+        engine: Effect.succeed({} as FlowRuntime.FlowRuntime["Service"])
+      })
+      yield* driver.register(flow, () => Effect.succeed("done"))
+      yield* seed("event", "ready", flow._tag, true)
+      yield* seed("consumed", "consumed", flow._tag, true)
+      yield* seed("waiting", "absent", flow._tag, true)
+      yield* TestClock.adjust("10 seconds")
+      expect((yield* runs.get("event")).status).toBe("completed")
+      for (const id of ["consumed", "waiting"]) expect((yield* runs.get(id)).status).toBe("suspended")
+    }).pipe(Effect.scoped, Effect.provide(sqliteStores))
   ))

@@ -49,6 +49,11 @@ export const page = (sql: SqlClient, filter: WaitingRunsFilter, page: WaitingRun
       ? sql`EXISTS (SELECT 1 FROM flows_run_parents WHERE flows_run_parents.parent_id = flows_runs.run_id)`
       : sql`1 = 1`
   }
+      AND ${
+    filter.hasCompletion === true
+      ? sql`run_id IN (SELECT execution_id FROM flows_deferred_completions WHERE consumed_at_ms IS NULL)`
+      : sql`1 = 1`
+  }
       AND ${page.afterRunId === undefined ? sql`1 = 1` : sql`run_id > ${page.afterRunId}`}
       AND status NOT IN ('completed', 'failed', 'cancelled')
     ORDER BY run_id

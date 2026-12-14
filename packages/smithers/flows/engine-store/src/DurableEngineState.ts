@@ -312,6 +312,8 @@ export interface StaleRunningRow {
  * @category models
  */
 export interface WaitingRunsFilter {
+  /** Restrict a recovery sweep to runs with an unconsumed deferred completion. */
+  readonly hasCompletion?: boolean
   readonly reason?: string
   readonly dueBeforeMs?: number
   /**
@@ -1779,6 +1781,9 @@ const waitingRuns = (db: Database): Service["waitingRuns"] =>
     // not ask for it, so the reason/wake filters (and the 0004 index) stay
     // the leading predicates (issue #68).
     const cancelRequestedOnly = filter?.cancelRequested === true ? 1 : 0
+    const completedOnly = filter?.hasCompletion === true
+      ? db.sql`run_id IN (SELECT execution_id FROM flows_deferred_completions WHERE consumed_at_ms IS NULL)`
+      : db.sql`1 = 1`
     const parentsOnly = filter?.hasChildren === true
       ? db.sql`EXISTS (SELECT 1 FROM flows_run_parents WHERE flows_run_parents.parent_id = flows_runs.run_id)`
       : db.sql`1 = 1`
@@ -1795,7 +1800,7 @@ const waitingRuns = (db: Database): Service["waitingRuns"] =>
           AND waiting_wake_at_ms IS NOT NULL
           AND waiting_wake_at_ms <= ${filter.dueBeforeMs}
           AND (${cancelRequestedOnly} = 0 OR cancel_requested_at_ms IS NOT NULL)
-          AND ${parentsOnly}
+          AND ${parentsOnly} AND ${completedOnly}
           AND status NOT IN ('completed', 'failed', 'cancelled')
         ORDER BY waiting_wake_at_ms, run_id
       `
@@ -1810,7 +1815,7 @@ const waitingRuns = (db: Database): Service["waitingRuns"] =>
         FROM flows_runs
         WHERE waiting_reason = ${filter.reason}
           AND (${cancelRequestedOnly} = 0 OR cancel_requested_at_ms IS NOT NULL)
-          AND ${parentsOnly}
+          AND ${parentsOnly} AND ${completedOnly}
           AND status NOT IN ('completed', 'failed', 'cancelled')
         ORDER BY waiting_wake_at_ms IS NULL, waiting_wake_at_ms, run_id
       `
@@ -1827,7 +1832,7 @@ const waitingRuns = (db: Database): Service["waitingRuns"] =>
           AND waiting_wake_at_ms IS NOT NULL
           AND waiting_wake_at_ms <= ${filter.dueBeforeMs}
           AND (${cancelRequestedOnly} = 0 OR cancel_requested_at_ms IS NOT NULL)
-          AND ${parentsOnly}
+          AND ${parentsOnly} AND ${completedOnly}
           AND status NOT IN ('completed', 'failed', 'cancelled')
         ORDER BY waiting_wake_at_ms, run_id
       `
@@ -1841,7 +1846,7 @@ const waitingRuns = (db: Database): Service["waitingRuns"] =>
         FROM flows_runs
         WHERE waiting_reason IS NOT NULL
           AND (${cancelRequestedOnly} = 0 OR cancel_requested_at_ms IS NOT NULL)
-          AND ${parentsOnly}
+          AND ${parentsOnly} AND ${completedOnly}
           AND status NOT IN ('completed', 'failed', 'cancelled')
         ORDER BY waiting_wake_at_ms IS NULL, waiting_wake_at_ms, run_id
       `).pipe(
@@ -2816,6 +2821,11 @@ const memoryWaitingRuns = (memory: Memory): Service["waitingRuns"] =>
           const view = memory.options.runs(row.runId)
           return Option.isSome(view) && view.value.cancelRequestedAtMs != null
         })
+        .filter((row) =>
+          filter?.hasCompletion !== true || Array.from(memory.deferreds.values()).some((entry) =>
+            entry.executionId === row.runId && !memory.consumedDeferreds.has(deferredKey(entry))
+          )
+        )
         .filter((row) => filter?.hasChildren !== true || memoryHasChildren(memory, row.runId))
         .sort((left, right) =>
           Number(left.wakeAt === null) - Number(right.wakeAt === null) ||

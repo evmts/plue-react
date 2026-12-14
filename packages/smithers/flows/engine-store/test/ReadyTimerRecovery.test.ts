@@ -99,11 +99,13 @@ it.effect("#3408 excludes future/uncompleted/consumed timers and ordinary event/
       yield* seed("future", "timer", 60_000, true)
       yield* seed("uncompleted", "timer", 0, false)
       yield* seed("consumed", "timer", 0, true, true)
-      yield* seed("event", "event", 0, true)
+      yield* seed("event", "event", 0, false)
+      yield* seed("ready-event", "event", 0, true)
       yield* seed("released", "released", 0, true)
       yield* tick
-      expect(calls).toBe(0)
+      expect(calls).toBe(1)
       const runs = yield* RunStore.RunStore
+      expect((yield* runs.get("ready-event")).status).toBe("completed")
       for (const id of ["future", "uncompleted", "consumed", "event", "released"]) {
         expect((yield* runs.get(id)).status).toBe("suspended")
       }

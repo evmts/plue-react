@@ -469,7 +469,7 @@ interface StaleCycle {
 }
 
 /** The parked-run sweeps that use `waitingRunsPage` with their own cursor. */
-type ParkedLane = "released" | "cancel-requested" | "timer" | "settled-child"
+type ParkedLane = "released" | "cancel-requested" | "timer" | "event" | "settled-child"
 
 /** Where the pending-cancellation sweep is in its backlog, as for {@link PendingCycle}. */
 interface CancellationCycle {
@@ -3632,6 +3632,19 @@ const sweepParked = (
     else driver.parkedCursors.delete(lane)
   })
 
+// A different process may commit a completion without a local registration,
+// or exit before notifying us. Reuse the ordinary ownership and admission path.
+const sweepReadyEvents = (driver: Driver): Effect.Effect<void> =>
+  sweepParked(driver, "event", { reason: "event", hasCompletion: true }, (waiting) =>
+    Effect.gen(function*() {
+      const row = yield* readSweptRow(driver, waiting.runId, "skipping unreadable event wait", {})
+      if (row?.status !== "suspended") return
+      const state = yield* decodeState(row.stateJson)
+      if (!driver.registrations.has(state.flowName)) return
+      const ready = yield* driver.engineState.completedDeferreds(state.flowName, row.runId)
+      if (ready.length > 0) yield* driver.coordinator.schedule(row.runId, { resumed: true })
+    }))
+
 /**
  * A timer can fire while a dead control owner is still inside its stale
  * cutoff. The clock completion is durable, but that first coordinator
@@ -5131,6 +5144,7 @@ const sweepForever = (driver: Driver): Effect.Effect<never, never, never> => {
   const sweeps = sweepCancelRequested(driver).pipe(
     resilientSweep("parked-run cancel"),
     Effect.andThen(sweepStaleRunning(driver).pipe(resilientSweep("stale-running"))),
+    Effect.andThen(sweepReadyEvents(driver).pipe(resilientSweep("ready event"))),
     Effect.andThen(sweepReadyTimers(driver).pipe(resilientSweep("ready timer"))),
     Effect.andThen(sweepPendingCancellation(driver).pipe(resilientSweep("pending cancellation"))),
     Effect.andThen(sweepPending(driver).pipe(resilientSweep("pending admission"))),
