@@ -126,8 +126,13 @@ describe("ranked scheduling", () => {
   it("moves likely failures to the front without promoting blocked checks or omitting work", async () => {
     const order: Array<string> = []
     await Effect.runPromise(scheduleEffect(
-      [target("a"), target("b"), target("c", "a")], 1,
-      (label) => Effect.sync(() => { order.push(label) }), undefined,
+      [target("a"), target("b"), target("c", "a")],
+      1,
+      (label) =>
+        Effect.sync(() => {
+          order.push(label)
+        }),
+      undefined,
       { priority: new Map([["b", 2], ["c", 3]]) }
     ))
     expect(order).toEqual(["b", "a", "c"])
@@ -144,12 +149,19 @@ describe("ranked scheduling", () => {
         priority.set(String(id), draw())
       }
       const finished = new Set<string>()
-      await Effect.runPromise(scheduleEffect(plan, 1 + draw() % 6, (label) => Effect.gen(function*() {
-        expect(finished.has(label)).toBe(false)
-        for (const dep of plan[Number(label)]!.dependencies) expect(finished.has(dep)).toBe(true)
-        yield* Effect.yieldNow
-        finished.add(label)
-      }), undefined, { priority }))
+      await Effect.runPromise(scheduleEffect(
+        plan,
+        1 + draw() % 6,
+        (label) =>
+          Effect.gen(function*() {
+            expect(finished.has(label)).toBe(false)
+            for (const dep of plan[Number(label)]!.dependencies) expect(finished.has(dep)).toBe(true)
+            yield* Effect.yieldNow
+            finished.add(label)
+          }),
+        undefined,
+        { priority }
+      ))
       expect(finished.size).toBe(plan.length)
     }
   })
