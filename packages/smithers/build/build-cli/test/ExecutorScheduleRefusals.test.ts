@@ -121,3 +121,36 @@ describe("mergePlans", () => {
     expect(() => mergePlans([plan])).toThrow("merged plan depends on missing target //:absent")
   })
 })
+
+describe("ranked scheduling", () => {
+  it("moves likely failures to the front without promoting blocked checks or omitting work", async () => {
+    const order: Array<string> = []
+    await Effect.runPromise(scheduleEffect(
+      [target("a"), target("b"), target("c", "a")], 1,
+      (label) => Effect.sync(() => { order.push(label) }), undefined,
+      { priority: new Map([["b", 2], ["c", 3]]) }
+    ))
+    expect(order).toEqual(["b", "a", "c"])
+  })
+
+  it("preserves every edge in randomized DAGs regardless of ranks or concurrency", async () => {
+    let seed = 131
+    const draw = () => (seed = Math.imul(seed, 48271) >>> 0) >>> 10
+    for (let round = 0; round < 100; round++) {
+      const plan: Array<Planner.PlannedTarget> = []
+      const priority = new Map<string, number>()
+      for (let id = 0; id < 16; id++) {
+        plan.push(target(String(id), ...plan.filter(() => draw() % 4 === 0).map((t) => t.label)))
+        priority.set(String(id), draw())
+      }
+      const finished = new Set<string>()
+      await Effect.runPromise(scheduleEffect(plan, 1 + draw() % 6, (label) => Effect.gen(function*() {
+        expect(finished.has(label)).toBe(false)
+        for (const dep of plan[Number(label)]!.dependencies) expect(finished.has(dep)).toBe(true)
+        yield* Effect.yieldNow
+        finished.add(label)
+      }), undefined, { priority }))
+      expect(finished.size).toBe(plan.length)
+    }
+  })
+})

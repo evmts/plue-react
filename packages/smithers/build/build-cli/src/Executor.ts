@@ -400,6 +400,7 @@ const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): string
  * @since 1.0.0
  */
 export interface ScheduleOptions {
+  readonly priority?: ReadonlyMap<string, number> | undefined
   readonly stop?: (() => boolean) | undefined
 }
 
@@ -452,7 +453,20 @@ export const scheduleEffect = <E, R>(
     while (true) {
       if (signal?.aborted) failure ??= Diagnostic.error(signal.reason, "execution aborted")
       while (failure === undefined && !exclusiveActive && active < jobs && ready.length > 0) {
-        const ordinary = ready.findIndex((label) => !exclusiveLabels.has(label))
+        let ordinary = ready.findIndex((label) => !exclusiveLabels.has(label))
+        // Only reorder runnable, ordinary targets. Dependencies and exclusive barriers remain authoritative.
+        const priority = options?.priority
+        if (priority && priority.size > 0 && ordinary >= 0) {
+          let best = priority.get(ready[ordinary]!) ?? 0
+          for (let i = ordinary + 1; i < ready.length; i++) {
+            const label = ready[i]!
+            const score = priority.get(label) ?? 0
+            if (score > best && !exclusiveLabels.has(label)) {
+              ordinary = i
+              best = score
+            }
+          }
+        }
         if (ordinary < 0 && active > 0) break
         const label = ready.splice(ordinary < 0 ? 0 : ordinary, 1)[0]!
         exclusiveActive = exclusiveLabels.has(label)
