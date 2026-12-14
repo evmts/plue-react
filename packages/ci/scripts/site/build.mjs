@@ -37,8 +37,7 @@ function landing(h) {
       h.a.attr("href", "/docs/about/benchmarks").children("74% faster"), " than traditional CI in our benchmarks."),
     copyPrompt(h, "benchmark", benchmark, "Copy prompt to try for free"),
     h.figure.class("race").attr("aria-label", "Commander.js, four commits. Traditional CI took 434 seconds. Smithers took 250 seconds.").children(
-      lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s"),
-      h.figcaption.children("Commander.js · 4 commits")
+      lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s")
     )
   )
 }

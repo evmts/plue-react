@@ -54,7 +54,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const preview = page.locator("#prompt-benchmark")
   const cta = page.getByRole("button", { name: "Copy prompt to try for free" })
   assert.equal(await preview.isVisible(), false)
-  assert.equal(await page.locator("#benchmarks, #worktrees, details, footer").count(), 0)
+  assert.equal(await page.locator("#benchmarks, #worktrees, details, footer, figcaption").count(), 0)
   assert.deepEqual(await page.locator(".race strong").allTextContents(), ["7m 14s", "4m 10s"])
   await cta.hover()
   assert.equal(await preview.isVisible(), true)

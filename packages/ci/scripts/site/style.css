@@ -158,7 +158,6 @@
     border-radius: 50%; font-size: 17px;
   }
   .lane:nth-child(2) b { background: var(--green) }
-  .race figcaption { grid-column: 1 / -1; font-size: 12px }
   @media (prefers-reduced-motion: no-preference) {
     .bar { animation: run 1.74s linear both }
     .lane:nth-child(2) .bar { animation-duration: 1s }
