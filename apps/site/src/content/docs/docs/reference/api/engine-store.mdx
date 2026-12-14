@@ -514,7 +514,7 @@ protected execution snapshot reader, independently of its redacted event view.
 | `WaitingRow`              | `{ runId, reason, wakeAt: number \| null, token: string \| null, request?: Json }`                   |
 | `StaleRunningRow`         | `{ runId, heartbeatAtMs }`: a stale `running` row and the lease heartbeat it froze on                |
 | `WaitingReason`           | a non-empty string; the open taxonomy the driver writes (`timer`, `event`, `released`, `quarantine`) |
-| `WaitingRunsFilter`       | `{ reason?, dueBeforeMs?, cancelRequested?, hasChildren?, page? }`                                   |
+| `WaitingRunsFilter`       | `{ reason?, dueBeforeMs?, cancelRequested?, hasChildren?, hasCompletion?, page? }`                   |
 | `RunParentEdge`           | `{ childId, parentId, seq }`, where `seq` is ordering only                                           |
 | `AttemptSurvivors`        | `{ earliestAttempt, earliestStartedAtMs, latest }`                                                   |
 | `CompleteDeferredOutcome` | `Completed`, `Existing`, or `NotFound` (no such run: nothing stored)                                 |
@@ -525,6 +525,9 @@ protected execution snapshot reader, independently of its redacted event view.
 | `RecordRunParentOutcome`  | `Recorded` or `Existing`                                                                             |
 | `RunParentCycleError`     | tagged error carrying `path`, the execution ids from the child back to itself                        |
 | `EngineStateFault`        | defect for a broken invariant: `reason` names it, `field` names an unwritable or unreadable column   |
+
+Set `hasCompletion: true` to select runs with an unconsumed deferred completion.
+Omit the field or pass `false` to include runs regardless of completion status.
 
 Both implementations answer one behavior contract, so a test written against
 the memory twin holds for the SQL one. See
@@ -602,8 +605,12 @@ reproduces the recorded post-state: it overwrites a recorded output whose
 content differs, removes each recorded removal, and prunes unrecorded files
 under a recorded tree. A cache hit uses it. `"missing"` writes a recorded
 output only where its path is absent and removes nothing. A replay of an
-attempt the run already settled uses it, so a wake never undoes what a later
-step or a person did to those paths.
+attempt the run already settled uses it. When multiple successful attempts
+record the same path, only the last writer in journal completion order may
+restore it. A later removal or a later tree snapshot that omits a file keeps
+it absent. This also applies to attempts served from cache. If the order of
+competing writes cannot be recovered, replay leaves that path alone. Existing
+files, including edits made while the run was parked, are preserved.
 
 ### FileSystemOptions
 
