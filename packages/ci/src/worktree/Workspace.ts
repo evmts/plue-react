@@ -73,7 +73,14 @@ const size = (root: string, paths: Iterable<string>): number => {
 const exclusive = <T>(path: string, body: () => T): T => {
   const lock = new DatabaseSync(path)
   try {
-    lock.exec("BEGIN IMMEDIATE")
+    try {
+      lock.exec("BEGIN IMMEDIATE")
+    } catch (cause) {
+      if ((cause as { errcode?: number }).errcode === 5) {
+        throw new Error("Worktree locked by another operation. Retry after it finishes.")
+      }
+      throw cause
+    }
     return body()
   } finally {
     lock.close()

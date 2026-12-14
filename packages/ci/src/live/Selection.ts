@@ -11,7 +11,8 @@ const Targets = Schema.Struct({
 })
 const History = Schema.Array(Schema.Array(Schema.Struct({
   label: Schema.NonEmptyString,
-  status: Schema.Literals(["hit", "ran", "failed", "skipped"])
+  status: Schema.Literals(["hit", "ran", "failed", "skipped"]),
+  durationMs: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)))
 })))
 
 /**
@@ -42,23 +43,42 @@ export function selected(plan: unknown): Array<string> {
   return [...new Set(labels)]
 }
 
-/** A smoothed empirical failure probability. A cache hit is not another observation.
+type Evidence = { runs: number; failures: number; speed: number }
+
+/** Historical receipts lack durations. Give them neutral weight. A fast
+ * check can gain up to 50% and a slow check can lose up to 50%, so even
+ * the shortest check cannot outrank a check with three times the risk.
+ */
+function score(evidence: Evidence): number {
+  const risk = evidence.failures / (evidence.runs + 2)
+  return risk * (0.5 + evidence.speed / evidence.runs)
+}
+
+/** Order likely failures for early feedback. Halve evidence every five
+ * runs. Give new checks the ordinary queue alongside checks below 10%
+ * estimated risk, after allowing for two clean runs of prior evidence.
+ * This list only changes dispatch order among ready, nonexclusive tasks.
  * @since 1.0.0
  * @category scheduling
  */
 export function priority(history: Observations): Array<string> {
-  const stats = new Map<string, { failures: number; runs: number }>()
-  for (const run of history.slice(-20)) {
-    for (const { label, status } of run) {
+  const stats = new Map<string, Evidence>()
+  const recent = history.slice(-20)
+  for (const [index, run] of recent.entries()) {
+    const weight = 0.5 ** ((recent.length - 1 - index) / 5)
+    for (const { label, status, durationMs = 1000 } of run) {
       if (status !== "ran" && status !== "failed") continue
-      const stat = stats.get(label) ?? { failures: 0, runs: 0 }
-      stat.runs++
-      if (status === "failed") stat.failures++
+      const stat = stats.get(label) ?? { failures: 0, runs: 0, speed: 0 }
+      stat.runs += weight
+      if (status === "failed") stat.failures += weight
+      // A one-second task is neutral. Bound each sample before averaging
+      // so a single full rebuild cannot dominate subsequent small edits.
+      stat.speed += weight / (1 + durationMs / 1000)
       stats.set(label, stat)
     }
   }
-  return [...stats].filter(([, value]) => value.failures > 0)
-    .sort(([, a], [, b]) => (b.failures + 1) / (b.runs + 2) - (a.failures + 1) / (a.runs + 2))
+  return [...stats].filter(([, stat]) => stat.failures >= (stat.runs + 2) / 10)
+    .sort(([left, a], [right, b]) => score(b) - score(a) || (left < right ? -1 : 1))
     .slice(0, 100).map(([label]) => label)
 }
 

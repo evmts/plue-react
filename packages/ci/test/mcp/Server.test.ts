@@ -63,6 +63,9 @@ it("admits only the exact command grammar at the host boundary", () => {
     "3",
     "--background"
   ])
+  expect(argumentsFor("bench", {}, true)).toEqual(["bench", "--json", "--commits", "3", "--background"])
+  expect(argumentsFor("bench", { commits: 4, background: false }, true)).toEqual(["bench", "--json", "--commits", "4"])
+  expect(argumentsFor("bench", { background: 1 }, true)).toBeUndefined()
   expect(argumentsFor("bench", {}, false)).toBeUndefined()
   expect(argumentsFor("check", { fast: true, base: "origin/main", jobs: 4 }, true)).toEqual([
     "check",
@@ -88,3 +91,78 @@ it("admits only the exact command grammar at the host boundary", () => {
     expect(argumentsFor("stop", { id: bad }, true)).toBeUndefined()
   }
 })
+
+it.each([false, true])("advertises only currently usable operations, allowRun=%s", (run) => {
+  const input = [
+    cell(1, "ctx.done(JSON.stringify(await ctx.call('capabilities',{})))"),
+    cell(2, "ctx.done(JSON.stringify(await ctx.call('capabilities',{extra:true})))"),
+    ""
+  ].join("\n")
+  const result = spawnSync(process.execPath, [entry, "mcp", ...(run ? ["--allow-run"] : [])], {
+    cwd: tmpdir(),
+    input,
+    encoding: "utf8",
+    timeout: 60000
+  })
+  expect(result.status, result.stderr.slice(-800)).toBe(0)
+  const [discovery, refused] = result.stdout.trim().split("\n").map((line) => JSON.parse(line))
+  const { ok, result: catalog } = JSON.parse(discovery.result.content[0].text)
+  expect(ok).toBe(true)
+  expect(catalog.mode).toBe(run ? "allow-run" : "read-only")
+  expect(catalog.operations).toEqual([
+    "capabilities",
+    "worktrees",
+    "status",
+    "report",
+    ...(run ? ["check", "bench", "stop", "resume"] : [])
+  ])
+  expect(catalog.benchmark?.background).toBe(run ? true : undefined)
+  expect(refused.result.isError).toBe(true)
+}, 65000)
+
+it("hands off the default benchmark and can inspect and stop it by saved ID over stdio", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ci-mcp-bench-"))
+  const home = mkdtempSync(join(tmpdir(), "ci-mcp-home-"))
+  try {
+    execFileSync("git", ["init", "-q"], { cwd })
+    execFileSync("git", [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "fixture"
+    ], { cwd })
+    const input = cell(
+      1,
+      `
+      const started = await ctx.call("bench", {})
+      if (!started.ok) ctx.done(JSON.stringify(started))
+      const {id} = started.result
+      const status = await ctx.call("status", {id})
+      const stopped = await ctx.call("stop", {id})
+      ctx.done(JSON.stringify({started, status, stopped}))
+    `
+    ) + "\n"
+    const child = spawnSync(process.execPath, [entry, "mcp", "--allow-run"], {
+      cwd,
+      env: { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: join(home, "state"), TMPDIR: process.env.TMPDIR },
+      input,
+      encoding: "utf8",
+      timeout: 90000
+    })
+    expect(child.status, child.stderr.slice(-800)).toBe(0)
+    const frame = JSON.parse(child.stdout)
+    expect(frame.result.isError, frame.result.content[0].text).toBe(false)
+    const { started, status, stopped } = JSON.parse(frame.result.content[0].text)
+    expect(started.result.id).toMatch(/^[a-f0-9]{32}$/)
+    for (const step of [started, status, stopped]) {
+      expect(step).toMatchObject({ ok: true, result: { id: started.result.id, commits: 3, attempt: 1 } })
+    }
+    expect(stopped.result.code).not.toBeNull()
+  } finally {
+    for (const path of [cwd, home]) rmSync(path, { recursive: true, force: true })
+  }
+}, 95000)

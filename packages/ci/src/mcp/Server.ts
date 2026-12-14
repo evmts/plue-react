@@ -12,7 +12,7 @@ import { evaluate } from "./Cell.vibe"
 
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x)
 
-const inspection = ["worktrees", "status", "report"]
+const inspection = ["capabilities", "worktrees", "status", "report"]
 const actions = ["check", "bench", "stop", "resume"]
 const operators = (allowRun: boolean) => allowRun ? [...inspection, ...actions] : inspection
 
@@ -52,7 +52,7 @@ export const argumentsFor = (name: string, value: unknown, allowRun: boolean): A
       !only("commits", "background") || (commits !== undefined && !count(commits, 20)) ||
       (background !== undefined && typeof background !== "boolean")
     ) return undefined
-    return ["bench", "--json", "--commits", String(commits ?? 3), ...(background ? ["--background"] : [])]
+    return ["bench", "--json", "--commits", String(commits ?? 3), ...(background === false ? [] : ["--background"])]
   }
   return only("id") && typeof value.id === "string" &&
       (/^[a-f0-9]{32}$/.test(value.id) || (name === "report" && value.id === "list"))
@@ -100,14 +100,35 @@ const execute = (
     child.stdin?.end()
   })
 
+// The catalog and advertised examples use the same operation names as the
+// cell. Discovery requires no repository access or child process.
+const catalog = (run: boolean) => ({
+  mode: run ? "allow-run" : "read-only",
+  operations: operators(run),
+  limits: { calls: 8, codeCharacters: 16384, resultCharacters: 262144 },
+  savedRuns: {
+    list: { operation: "report", input: { id: "list" } },
+    poll: "Call status({id}) in a later cell. Read completedPairs, commits, elapsedMs and reason.",
+    report: "Call report({id}) for complete or mismatch. A mismatch is a failed comparison."
+  },
+  ...(run ?
+    {
+      benchmark: { commits: { min: 1, max: 20, default: 3 }, background: true },
+      check: { jobs: { min: 1, max: 32 }, fast: "Order checks by risk. Verify all required results." }
+    } :
+    {})
+})
+
 const tool = (run: boolean) => ({
   name: "smithers_ci",
   description: "Execute a bounded JavaScript cell in a fresh Smithers QuickJS realm. " +
+    "Discover operations with ctx.done(JSON.stringify(await ctx.call('capabilities', {}))). " +
     "Use await ctx.call(name, input) to get {ok,exitCode,result}, then ctx.done(JSON.stringify(result)). " +
-    "Available: worktrees({}), status({id}), report({id})" +
+    "Available: worktrees({}), status({id}), report({id}) or report({id:'list'})." +
     (run ?
-      ", check({fast?,base?,jobs?}), bench({commits?,background?}), stop({id}), resume({id})." :
-      ". Running repository scripts requires starting this server with --allow-run.") +
+      " Also check({fast?,base?,jobs?}), bench({commits?,background?}), stop({id}), resume({id}). " +
+      "Bench returns a saved run by default. Poll status({id: run.result.id}) in a later cell." :
+      " Running repository scripts requires starting this server with --allow-run.") +
     " No filesystem or host process access. At most eight calls.",
   inputSchema: {
     type: "object",
@@ -167,6 +188,9 @@ export const handle = async (frame: string, cwd: string, entry: string, allowRun
       let refused = false
       try {
         const result = await evaluate(code, operators(allowRun), async (name, input, signal) => {
+          if (name === "capabilities" && record(input) && Object.keys(input).length === 0) {
+            return { ok: true, exitCode: 0, result: catalog(allowRun) }
+          }
           const argv = argumentsFor(name, input, allowRun)
           if (!argv) {
             refused = true

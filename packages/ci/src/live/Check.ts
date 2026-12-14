@@ -14,6 +14,7 @@ import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
 import { RunRecord } from "../contract/RunRecord.vibe"
 import { publish } from "./GitHub.ts"
+import { fingerprint, monitor } from "./Progress.ts"
 import { type Observations, priority, readHistory, selected, verified } from "./Selection.ts"
 
 const usage = "smithers-ci check [--base REF] [--jobs N] [--fast] [--remote POOL] [--no-cache] [--json]"
@@ -45,7 +46,10 @@ const save = (path: string, rows: Observations[number]) => {
   const staging = join(path, "history-" + crypto.randomUUID())
   mkdirSync(path, { recursive: true, mode: 0o700 })
   try {
-    const data = [...historyAt(file).slice(-19), rows.map(({ label, status }) => ({ label, status }))]
+    const data = [
+      ...historyAt(file).slice(-19),
+      rows.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
+    ]
     writeFileSync(staging, JSON.stringify(data), { flag: "wx", mode: 0o600 })
     renameSync(staging, file)
   } finally {
@@ -75,6 +79,16 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
       stdio: ["ignore", "pipe", "pipe"]
     }).trim()
   const revision = git("rev-parse", "--verify", "HEAD")
+  const status = () =>
+    execFileSync("git", ["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], {
+      env,
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024
+    })
+  const changes = status()
+  const before = await fingerprint(cwd, changes)
   const state = join(git("rev-parse", "--absolute-git-dir"), "smithers-ci")
   const file = join(state, "history.json")
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, process.versions, process.execPath, cwd))
@@ -100,13 +114,13 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
         log("Missing PR history. Running the full graph.")
       }
     } else if (!environment.CI && !environment.GITHUB_ACTIONS) {
-      base = git("status", "--porcelain") ? revision : undefined
+      base = changes ? revision : undefined
     }
     const order = opts.fast ? priority(historyAt(file)) : []
     if (order.length && order.join("\n").length < 16000) {
       env.SMITHERS_CI_PRIORITY = order.join("\n")
       log("Fast · prioritizing recent failures. All required checks still run.")
-    } else if (opts.fast) log("Fast · no failure history yet. Using normal order.")
+    } else if (opts.fast) log("Fast · no strong failure signal. Using normal order.")
     const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
     const command = affected ?? ["ci", "//..."]
     let labels: Array<string> | undefined
@@ -119,17 +133,20 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
     if (opts.remote) execution.push("--remote", opts.remote)
     if (opts.jobs) execution.push("--jobs", opts.jobs)
     if (opts["no-cache"]) execution.push("--no-cache")
+    let firstFailureMs: number | undefined
     let code = 0
     let record: Pick<RunRecord, "ok" | "results"> = { ok: true, results: [] }
     if (labels?.length !== 0) {
-      try {
-        await run([...execution, "--ui", "plain", "--results-file", result])
-      } catch (cause) {
-        if (!(cause instanceof Error && "code" in cause && cause.code === 1)) {
-          throw new Error("Check process stopped before verification. Confirm the workspace and worker settings.")
+      code = await monitor(
+        exe,
+        [...prefix, ...execution, "--ui", "plain", "--results-file", result],
+        cwd,
+        env,
+        (label) => {
+          firstFailureMs = Math.round(performance.now() - start)
+          log(`Failed ${label} after ${firstFailureMs}ms · finishing verification. Retry with smthrs ci ${label}`)
         }
-        code = 1
-      }
+      )
       let receipt: RunRecord
       try {
         receipt = Schema.decodeUnknownSync(RunRecord)(JSON.parse(readFileSync(result, "utf8")))
@@ -143,18 +160,23 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
       }
       record = receipt
     }
-    const ok = verified(code, record, labels) &&
-      git("rev-parse", "--verify", "HEAD") === revision
+    const stale = before !== await fingerprint(cwd, status()) || git("rev-parse", "--verify", "HEAD") !== revision
+    const ok = !stale && verified(code, record, labels)
+    if (stale) log("Checkout changed during verification. Rerun checks against the current files.")
     const summary = {
       schema: 1,
       kind: "check",
       revision,
       elapsedMs: Math.round(performance.now() - start),
       ok,
+      stale,
+      ...(firstFailureMs !== undefined && record.results.some((row) => row.status === "failed")
+        ? { firstFailureMs }
+        : {}),
       results: record.results.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
     }
     try {
-      save(state, record.results)
+      if (!stale) save(state, record.results)
     } catch {
       log("Could not save local failure history.")
     }
@@ -168,7 +190,8 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
           " · " + summary.results.length + " checks · " + summary.elapsedMs + "ms"
       )
     }
-    await publish(summary, environment)
+    if (!stale) await publish(summary, environment)
+    if (stale) return 2
     return ok ? 0 : 1
   } finally {
     rmSync(temp, { recursive: true, force: true })

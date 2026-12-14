@@ -10,6 +10,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { setTimeout as wait } from "node:timers/promises"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { runSaved } from "../../src/cli/Saved.ts"
@@ -76,6 +77,62 @@ describe("private saved benchmarks", () => {
     expect(await runSaved(["bench", "--background"], root, env)).toBe(2)
     expect(changed(before, snapshot(root))).toEqual([])
   })
+  it("recovers a plan-only launch despite damaged neighbors, and admits one of four simultaneous retries", async () => {
+    const { root, env, base, run } = fixture()
+    const original = await run("bench", "--background", "--commits", "1")
+    await run("stop", original.id)
+    const id = "d".repeat(32)
+    const broken = "e".repeat(32)
+    const dir = join(base, id)
+    mkdirSync(dir, { mode: 0o700 })
+    mkdirSync(join(base, broken), { mode: 0o700 })
+    const plan = readFileSync(join(base, original.id, "plan.json"))
+    writeFileSync(join(dir, "plan.json"), plan, { mode: 0o600 })
+    const listed = await spawn(bin, ["report", "list", "--json"], root, env)
+    expect(listed.code).toBe(0)
+    expect(listed.stderr).toContain(broken)
+    expect(JSON.parse(listed.stdout)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: original.id, state: "stopped" }),
+      expect.objectContaining({ id, state: "interrupted", attempt: 0 })
+    ]))
+    const resume = () => spawn(bin, ["resume", id, "--json"], root, env)
+    const path = join(dir, "lease.sqlite")
+    writeFileSync(path, "", { mode: 0o600 })
+    const lease = new DatabaseSync(path)
+    try {
+      lease.exec("BEGIN IMMEDIATE")
+      const busy = await resume()
+      expect(busy.code, busy.stderr).toBe(2)
+      expect(busy.stderr).toContain("already running")
+      expect(existsSync(join(dir, "1"))).toBe(false)
+    } finally {
+      lease.close()
+    }
+    const outcomes = await Promise.all(Array.from({ length: 4 }, resume))
+    const stopped = await run("stop", id)
+    expect(stopped).toMatchObject({ attempt: 1, state: "stopped" })
+    expect(outcomes.map((result) => result.code).sort()).toEqual([0, 2, 2, 2])
+    expect(existsSync(join(dir, "2"))).toBe(false)
+  }, 90000)
+  it("keeps the original report if HEAD moves after the worker has captured its history", async () => {
+    const { root, run, base } = fixture()
+    commit(root, "second", { "second.txt": "included" })
+    const pinned = git(root, "rev-parse", "HEAD").trim()
+    const { id } = await run("bench", "--background", "--commits", "2")
+    const folder = join(base, id, "1")
+    for (
+      let n = 0;
+      n < 1200 && !existsSync(join(folder, "pair-1.json")) && !existsSync(join(folder, "done.json"));
+      n++
+    ) {
+      await wait(100)
+    }
+    expect(existsSync(join(folder, "pair-1.json"))).toBe(true)
+    commit(root, "after the snapshot", { "later.txt": "not replayed" })
+    for (let n = 0; n < 1200 && !existsSync(join(folder, "done.json")); n++) await wait(100)
+    expect(await run("status", id)).toMatchObject({ state: "complete", head: pinned, completedPairs: 2 })
+    expect((await run("report", id)).commits.at(-1).commit).toBe(pinned)
+  }, 260000)
   it.runIf(process.platform === "darwin")(
     "keeps a controller's strict isolation requirement across the worker boundary",
     async () => {

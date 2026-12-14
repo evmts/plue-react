@@ -27,6 +27,7 @@ import {
 } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, normalize, sep } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { setTimeout as wait } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { checkoutOf } from "./Install.ts"
@@ -103,14 +104,15 @@ const store = (root: string, env: Environment, create: boolean) => {
   return at
 }
 
-const pin = (root: string, env: Environment, commits: number) => {
-  const head = execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--verify", "HEAD^{commit}"], {
-    cwd: root,
-    env,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 5000
-  }).trim()
+const pin = (root: string, env: Environment, commits: number, revision?: string) => {
+  const head = revision ??
+    execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--verify", "HEAD^{commit}"], {
+      cwd: root,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000
+    }).trim()
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) return refuse(conflict)
   const plan = digest(JSON.stringify([
     "replay/v1",
@@ -151,14 +153,32 @@ const live = (pid: number) => {
     return (error as NodeJS.ErrnoException).code !== "ESRCH"
   }
 }
-const inspect = (base: string, id: string) => {
-  const dir = privateDir(join(base, id))
-  const plan = planOf(dir)
-  const attempt = readdirSync(dir).reduce(
+const latest = (dir: string) =>
+  readdirSync(dir).reduce(
     (max, item) => /^[1-9]\d{0,7}$/.test(item) ? Math.max(max, Number(item)) : max,
     0
   )
-  if (!attempt) return refuse("Benchmark has no attempts yet.")
+
+const inspect = (base: string, id: string) => {
+  const dir = privateDir(join(base, id))
+  const plan = planOf(dir)
+  const attempt = latest(dir)
+  if (!attempt) {
+    // A controller may have exited after publishing the plan but before
+    // reserving attempt 1. The immutable plan is enough to recover it.
+    return {
+      id,
+      attempt,
+      state: interrupted,
+      completedPairs: 0,
+      head: plan.head,
+      commits: plan.commits,
+      elapsedMs: 0,
+      code: null,
+      progress: null,
+      reason: "Launch interrupted. Run smithers-ci resume " + id
+    }
+  }
   const folder = privateDir(join(dir, String(attempt)))
   const started = lstatSync(folder).birthtimeMs
   const done = join(folder, "done.json")
@@ -211,9 +231,48 @@ const inspect = (base: string, id: string) => {
   }
 }
 
+// The kernel releases this per-run write lock on process death. An old PID
+// or delayed worker cannot claim the next generation. The file is separate
+// from the journal so status and cancellation remain available throughout.
+const lease = (dir: string) => {
+  const path = join(dir, "lease.sqlite")
+  if (!existsSync(path)) {
+    try {
+      closeSync(openSync(path, "wx", 0o600))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
+    }
+  }
+  const stat = lstatSync(path)
+  if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) {
+    return refuse("Saved lease is not private.")
+  }
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("PRAGMA busy_timeout=250; BEGIN IMMEDIATE")
+    return db
+  } catch (error) {
+    db.close()
+    if ((error as { errcode?: number }).errcode === 5) return refuse("Benchmark is already running.")
+    throw error
+  }
+}
+
 const launch = async (dir: string, id: string, attempt: number, plan: string, root: string, env: Environment) => {
   const folder = join(dir, String(attempt))
-  mkdirSync(folder, { mode: 0o700 })
+  const reservation = lease(dir)
+  try {
+    if (latest(dir) !== attempt - 1) return refuse("Another controller started this benchmark.")
+    // The previous worker may have finished after a stale liveness read.
+    // Recheck the terminal outcome while holding the reservation.
+    const previous = join(dir, String(attempt - 1), "done.json")
+    if (attempt > 1 && existsSync(previous) && JSON.parse(read(previous)).state !== "stopped") {
+      return refuse("This benchmark has already finished.")
+    }
+    mkdirSync(folder, { mode: 0o700 })
+  } finally {
+    reservation.close()
+  }
   const out = openSync(join(folder, "report.json"), "wx", 0o600)
   try {
     const err = openSync(join(folder, "progress"), "wx", 0o600)
@@ -226,7 +285,6 @@ const launch = async (dir: string, id: string, attempt: number, plan: string, ro
       })
       await once(child, "spawn")
       child.unref()
-      save(join(folder, "owner"), child.pid)
     } finally {
       closeSync(err)
     }
@@ -249,9 +307,21 @@ const worker = async (id: string, attempt: string, plan: string) => {
   if (!idPattern.test(id) || !/^[1-9]\d{0,7}$/.test(attempt)) return 2
   const root = process.cwd()
   const dir = privateDir(join(store(root, process.env, false), id))
-  const folder = privateDir(join(dir, attempt))
-  const { commits, plan: expected } = planOf(dir)
+  const lock = lease(dir)
+  try {
+    if (latest(dir) !== Number(attempt)) return 2
+    const folder = privateDir(join(dir, attempt))
+    if (existsSync(join(folder, "done.json")) || existsSync(join(folder, "owner"))) return 2
+    return await replay(dir, folder, plan, root)
+  } finally {
+    lock.close()
+  }
+}
+
+const replay = async (dir: string, folder: string, plan: string, root: string) => {
+  const { commits, plan: expected, head } = planOf(dir)
   if (expected !== plan) return 2
+  save(join(folder, "owner"), process.pid)
   const stop = join(folder, "stop")
   const valid = () => pin(root, process.env, commits).plan === plan
   const pulse = () => save(join(folder, "pulse"), Date.now())
@@ -295,10 +365,16 @@ const worker = async (id: string, attempt: string, plan: string) => {
         const report = JSON.parse(bytes)
         if (flow.render(report) === undefined || report.commits.length !== pairs) {
           code = 4
-        } else checksum = digest(bytes)
+        } else if (report.commits.at(-1)?.commit === head && pin(root, process.env, commits, head).plan === plan) {
+          // A subsequent commit cannot invalidate completed work against the
+          // planned SHA. A different replay tip must never be relabeled.
+          checksum = digest(bytes)
+        } else {
+          code = 4
+        }
       }
     }
-    state = !valid() ? "stale" : code === 0 ? "complete" : code === 1 ?
+    state = !checksum && !valid() ? "stale" : code === 0 ? "complete" : code === 1 ?
       "mismatch"
       : existsSync(stop) || code === 143 || code === 130
       ? "stopped"
@@ -361,9 +437,16 @@ export async function runSaved(argv: ReadonlyArray<string>, cwd: string, env: En
     const clean = environment(env)
     const base = store(root, clean, start)
     if (list) {
-      const rows = existsSync(base)
-        ? readdirSync(base).filter((name) => idPattern.test(name)).map((id) => inspect(base, id))
-        : []
+      const rows: Array<ReturnType<typeof inspect>> = []
+      for (const id of existsSync(base) ? readdirSync(base) : []) {
+        if (!idPattern.test(id)) continue
+        try {
+          rows.push(inspect(base, id))
+        } catch {
+          const warning = "Could not read saved benchmark " + id + ". Check its private state."
+          errorLine(json ? JSON.stringify({ warning, id }) : warning)
+        }
+      }
       if (json) print(JSON.stringify(rows))
       else if (rows.length === 0) print("No saved benchmarks.")
       else for (const row of rows) show(row, false)
@@ -381,7 +464,7 @@ export async function runSaved(argv: ReadonlyArray<string>, cwd: string, env: En
     let record = inspect(base, id)
     const folder = join(dir, String(record.attempt))
     if (verb === "resume") {
-      if (record.state !== "stopped" && record.state !== interrupted) {
+      if (record.state !== "stopped" && record.state !== interrupted && record.state !== "unknown") {
         return refuse("Only stopped or interrupted runs can resume.")
       }
       const saved = planOf(dir)

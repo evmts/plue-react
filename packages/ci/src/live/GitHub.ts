@@ -10,13 +10,14 @@ type Summary = {
   readonly ok: boolean
   readonly revision: string
   readonly elapsedMs: number
+  readonly firstFailureMs?: number
   readonly results: ReadonlyArray<{ readonly label: string; readonly status: string }>
 }
 type Environment = Readonly<Record<string, string | undefined>>
 const sha = /^[0-9a-f]{40}$/
 
 // Never echo a command, log, repo-controlled label or an unrecognized status to a public thread.
-const render = ({ ok, revision, elapsedMs, results }: Summary): string => {
+const render = ({ ok, revision, elapsedMs, results, firstFailureMs }: Summary): string => {
   const count = (status: string) => results.filter((row) => row.status === status).length
   const ran = count("ran")
   const reused = count("hit")
@@ -36,7 +37,10 @@ const render = ({ ok, revision, elapsedMs, results }: Summary): string => {
     "",
     "| Ran and passed | Reused | Failed | Incomplete |",
     "| ---: | ---: | ---: | ---: |",
-    `| ${ran} | ${reused} | ${failed} | ${incomplete} |`
+    `| ${ran} | ${reused} | ${failed} | ${incomplete} |`,
+    ...(failed && firstFailureMs !== undefined && firstFailureMs >= 0 && firstFailureMs <= elapsedMs
+      ? ["", `First failure after ${(firstFailureMs / 1000).toFixed(1)}s. Open the job log for the retry command.`]
+      : [])
   ].join("\n")
 }
 

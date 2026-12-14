@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process"
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -37,6 +38,8 @@ describe("live CI", () => {
       commit(root, "fail", { "a.sh": "exit 1\n" })
       const failed = await run("--base", "HEAD^")
       expect(failed.code, failed.stderr).toBe(1)
+      expect(failed.stderr).toContain("Retry with smthrs ci //:a")
+      expect(JSON.parse(failed.stdout)).toMatchObject({ firstFailureMs: expect.any(Number), stale: false })
       expect(JSON.parse(failed.stdout).results).toEqual(expect.arrayContaining([
         expect.objectContaining({ label: "//:a", status: "failed" }),
         expect.objectContaining({ label: "//:b", status: "skipped" })
@@ -47,6 +50,31 @@ describe("live CI", () => {
       expect(fixed.stderr).toContain("prioritizing")
       expect(readFileSync(summary, "utf8")).toContain("Smithers CI · Failed")
       expect(git(root, "status", "--porcelain").trim()).toBe("M a.sh")
+      const oldSummary = readFileSync(summary, "utf8")
+      expect(oldSummary).toContain("First failure after")
+      // A second agent edits an already dirty file after the initial snapshot.
+      // Use the fast-mode notice as the handshake, not an arbitrary sleep.
+      const stale = await new Promise<{ code: string | number; stdout: string; stderr: string }>((resolve, reject) => {
+        const child = execFile(process.execPath, [bin, "check", "--json", "--fast", "--no-cache"], {
+          cwd: root,
+          env: { HOME: home, PATH: process.env.PATH, GITHUB_STEP_SUMMARY: summary },
+          timeout: 90000
+        }, (error, stdout, stderr) => {
+          if (error && typeof error.code !== "number") reject(error)
+          else resolve({ code: error?.code ?? 0, stdout, stderr })
+        })
+        let feedback = ""
+        child.stderr?.on("data", (chunk: Buffer) => {
+          feedback += chunk.toString()
+          if (feedback.includes("Smithers CI · Fast")) {
+            writeFileSync(join(root, "a.sh"), "exit 0 # edited\n")
+            feedback = ""
+          }
+        })
+      })
+      expect(stale.code, stale.stderr).toBe(2)
+      expect(JSON.parse(stale.stdout)).toMatchObject({ ok: false, stale: true })
+      expect(readFileSync(summary, "utf8")).toBe(oldSummary)
       for (const options of [["--jobs", "0"], ["--remote", "-bad"], ["--unknown"]]) {
         expect((await run(...options)).code).not.toBe(0)
       }

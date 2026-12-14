@@ -138,7 +138,7 @@ it("refuses a concurrent writer while another workspace command holds a lease", 
   const db = new DatabaseSync(join(root, ".git", "smithers-ci", "metadata", "worker.sqlite"))
   try {
     db.exec("BEGIN IMMEDIATE")
-    expect(() => local.create("worker", "HEAD")).toThrow(/locked/)
+    expect(() => local.create("worker", "HEAD")).toThrow(/Worktree locked by another operation/)
   } finally {
     db.close()
   }

@@ -355,11 +355,18 @@ edits trigger affected checks against HEAD.
 | Option          | Effect                                                                       |
 | --------------- | ---------------------------------------------------------------------------- |
 | `--base REF`    | Check changes since the merge base with REF.                                 |
-| `--fast`        | Prioritize recent failures. All required checks still run.                   |
+| `--fast`        | Run likely failures early using history and duration. Verify all checks.     |
 | `--jobs N`      | Limit parallel jobs.                                                         |
 | `--remote POOL` | Use an already configured worker pool. Review what leaves the machine first. |
 | `--no-cache`    | Run without cached results.                                                  |
 | `--json`        | Emit a machine-readable report.                                              |
+
+The first failure appears on stderr with a retry command while other
+checks finish. With `--json`, stdout stays a single final report.
+A changed revision or working tree at completion returns exit 2 and
+`stale: true`. Rerun before relying on the result. Stale runs leave the
+PR comment and scheduling history untouched. Ignore generated build files
+in Git to keep them out of the comparison.
 
 Live checks append a Markdown table to the GitHub Actions job summary. It
 shows the tested revision, elapsed time and counts for passed, reused, failed
