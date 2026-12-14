@@ -126,12 +126,12 @@
   .hero .prompt p {
     padding: 16px 19px; border-radius: 8px; text-align: left;
     color: var(--ink); background: var(--paper); border: 1px solid var(--line);
-    width: min(440px, 88vw); box-shadow: 0 10px 34px #0002; font-size: 15px;
+    width: min(560px, 88vw); box-shadow: 0 10px 34px #0002; font-size: 15px;
   }
   .hero .prompt:has(button:not([hidden])) p {
     position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%);
 
-    visibility: hidden;
+    max-height: min(42svh, 420px); overflow-y: auto; visibility: hidden;
   }
   .hero .prompt::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px }
   .hero .prompt:has(button:not([hidden])):is(:hover,:focus-within) p:not(.dismissed),

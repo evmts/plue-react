@@ -9,7 +9,7 @@ Paste this into a coding agent in a trusted checkout. The benchmark runs the
 repository’s scripts, which may download dependencies. Review them before you
 approve. The CLI runs locally without a Smithers account.
 
-> Benchmark the last 3 commits locally with Smithers CI (smithers-ci@1.0.0-rc.23 --commits 3). Show the scripts and ask before running them. Leave my repo unchanged. Compare median times, slowdowns, skipped checks and mismatches.
+> Benchmark the last 3 commits with Smithers CI. It reuses checks when their inputs stay the same, so coding agents spend less time waiting. Show me whether it speeds up my actual CI. Use the Quickstart and advanced docs at https://ci.smithers.sh/llms.txt for setup and troubleshooting. First inspect Git history, workflows and scripts without running them. Check for Linux with working bubblewrap, Git, Node.js 22.19+, npx and the repo's tools. On macOS or Windows, propose a local Linux VM or existing Linux runner. Show the checks, downloads and any missing prerequisites. Ask before running scripts, installing tools or transferring code. Stop and wait for approval. Keep my checkout unchanged and never send secrets. Once approved, run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. No account or global install needed. Compare median times and each commit's results. Flag failures, skipped checks, slowdowns and mismatches. If blocked, explain the smallest fix. Do not apply changes.
 
 Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
 whether the two runs agreed before comparing times. A match can mean that

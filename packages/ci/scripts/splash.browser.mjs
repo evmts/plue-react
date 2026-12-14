@@ -60,6 +60,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), true)
   assert.match(await preview.innerText(), /--commits 3/)
   assert.match(await preview.innerText(), /ask before running/i)
+  const instructions = await preview.textContent()
+  for (const part of ["reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches"]) {
+    assert.ok(instructions.includes(part), part)
+  }
+  assert.equal(await preview.evaluate(p => p.scrollWidth <= p.clientWidth), true)
   await page.mouse.move(0, 0)
   assert.equal(await preview.isVisible(), false)
   await cta.focus()

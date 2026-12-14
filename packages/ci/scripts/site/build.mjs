@@ -95,7 +95,7 @@ function article(file, md) {
   return render(title, description, route(file), h => h.main.class("docs").children(
     h.h1.children(title),
     Markdown.view(h, document, { views: {
-      Blockquote: (h, quote, children) => quote.blocks[0]?.content?.[0]?.value === benchmark
+      Blockquote: (h, quote, children) => quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("") === benchmark
         ? copyPrompt(h, "benchmark", benchmark)
         : Markdown.defaultViews.Blockquote(h, quote, children),
       Heading: (h, { level }, children) => h["h" + level].attr("id", ids.shift()).children(children),
