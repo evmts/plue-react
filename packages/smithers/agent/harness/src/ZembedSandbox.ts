@@ -268,7 +268,9 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
  */
 export const makeWithModule = (module?: WebAssembly.Module): Effect.Effect<Sandbox.Sandbox, Sandbox.SandboxError> =>
   Effect.tryPromise({ try: () => Runtime.create({ sandbox: {}, ...(module ? { module } : {}) }), catch: failure }).pipe(
-    Effect.map((runtime) => Sandbox.make({ capabilities, openRealm: (options) => open(runtime, options) }))
+    Effect.map((runtime) =>
+      Sandbox.make({ engineId: "zembed@0.6.0", capabilities, openRealm: (options) => open(runtime, options) })
+    )
   )
 
 /**

@@ -1049,6 +1049,7 @@ export const makeWithVariant: Effect.Effect<
     const clock = yield* ComputeClock
     const module = yield* QuickJSVariant.compiledModule
     return Sandbox.make({
+      engineId: "quickjs@0.32.0",
       capabilities,
       openRealm: (options) => openRealm(module, options, clock)
     })

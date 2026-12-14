@@ -378,6 +378,8 @@ export interface Options<
    * @since 1.0.0-rc.16
    */
   readonly profile?: AgentOptions["profile"]
+  /** Opt into a host-selected Code Mode grammar for this action. */
+  readonly codeModeLanguage?: AgentOptions["codeModeLanguage"]
   /**
    * How many times a decode miss may be corrected before the step fails.
    *
@@ -1004,6 +1006,7 @@ export const implement = <
                   prompt,
                   system: teaching,
                   profile: options.profile,
+                  codeModeLanguage: options.codeModeLanguage,
                   environment: host.environment,
                   memory,
                   registry: host.registry,

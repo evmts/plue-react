@@ -48,6 +48,7 @@ import { printsObservation } from "./internal/printsObservation.ts"
 import { limitOf, refusal } from "./internal/refusal.ts"
 import * as Supervision from "./internal/supervision.ts"
 import { untrustedData } from "./internal/untrustedData.ts"
+import * as workspaceLanguage from "./internal/workspaceLanguage.ts"
 import * as Judgement from "./Judgement.ts"
 import * as Monitor from "./Monitor.ts"
 import * as NarrowedCheck from "./NarrowedCheck.ts"
@@ -979,6 +980,9 @@ const advance = (state: State, changes: Frame.StateChanges): State => new State(
  * @slop
  */
 export interface Input {
+  /** Opt into a closed, read-only workspace-v1 grammar. Omit for normal JS/TS cells. */
+  readonly codeModeLanguage?: "workspace-v1" | undefined
+
   readonly state: State
   /** Resolves the host's seat vocabulary; kept outside serializable state. */
   readonly contextWindowTokensFor?: ((seat: string) => Effect.Effect<number, HarnessError>) | undefined
@@ -1303,6 +1307,13 @@ export type Environment = cellPrompt.Environment
 export type Profile = cellPrompt.Profile
 
 /**
+ * Portable VibeLang plugin for workspace-v1 source without the model fence.
+ * @category constructors
+ * @since 1.0.0-rc.24
+ */
+export const workspacePlugin = workspaceLanguage.plugin
+
+/**
  * Prepends the cell contract and the callable-flow catalog to a context window.
  *
  * The model is taught one thing — how to write a cell — and shown exactly the
@@ -1323,7 +1334,8 @@ export const teach = (
   flows: ReadonlyArray<Descriptor.FlowDescriptor>,
   environment?: Environment,
   stance?: typeof AgentEvent.Stance.Type,
-  profile?: Profile
+  profile?: Profile,
+  language?: Input["codeModeLanguage"]
 ): ContextWindow.ContextWindow => {
   const projections: Record<string, Cell.FlowProjection & Pick<Descriptor.FlowDescriptor, "provenance" | "path">> = {}
   for (const descriptor of flows) {
@@ -1333,14 +1345,16 @@ export const teach = (
       path: descriptor.path
     }
   }
-  const taught = cellPrompt.make(projections, environment, stance, profile).map((section) =>
-    ContextWindow.makeSegment({
-      kind: "system",
-      zone: "prefix",
-      declaredDigest: section.digest,
-      content: [ModelRequest.SystemPart.make({ text: section.text })]
-    })
-  )
+  const taught = (language === undefined
+    ? cellPrompt.make(projections, environment, stance, profile)
+    : [workspaceLanguage.teaching(flows)]).map((section) =>
+      ContextWindow.makeSegment({
+        kind: "system",
+        zone: "prefix",
+        declaredDigest: section.digest,
+        content: [ModelRequest.SystemPart.make({ text: section.text })]
+      })
+    )
   return ContextWindow.make({
     modelId: contextWindow.modelId,
     segments: [...taught, ...contextWindow.segments],
@@ -3212,6 +3226,8 @@ interface Sealed {
  * the output it writes.
  */
 const seal = (
+  input: Input,
+  sandbox: Sandbox.Sandbox,
   state: State,
   engine: EngineLike.EngineLike,
   emit: (event: AgentEvent.AgentEvent) => Effect.Effect<void>,
@@ -3288,7 +3304,16 @@ const seal = (
           ...wireOf(events)
         })
       )
-      const cell = parsed(settled.message)
+      let cell: Result.Result<Produced, Cell.Rejected>
+      if (input.codeModeLanguage === undefined || settled.message.stopReason === "length") {
+        cell = parsed(settled.message)
+      } else {
+        cell = yield* workspaceLanguage.produce(assistantText(settled.message), input.flows, sandbox.engineId, engine, {
+          session: state.session,
+          frame: state.frame,
+          boundary: "workspace-program:" + attempt
+        })
+      }
       if (cell._tag === "Success" || attempt >= state.revalidations) {
         return { contextWindow, answer: settled.message, cell }
       }
@@ -3909,7 +3934,7 @@ const frame = (
     )
     if (sectioned._tag === "Failure") return yield* Effect.fail(sectioned.failure)
 
-    const { answer, cell: sealed, contextWindow } = yield* seal(state, engine, emit, spent)
+    const { answer, cell: sealed, contextWindow } = yield* seal(input, sandbox, state, engine, emit, spent)
     const settling = (
       boundary: string,
       printed: string,
@@ -4897,7 +4922,8 @@ export const run = (
             flows,
             undefined,
             input.stance,
-            input.profile
+            input.profile,
+            input.codeModeLanguage
           )
           const digests = new Set(previous.segments.map((segment) => segment.digest))
           current = advance(current, {
@@ -4909,7 +4935,8 @@ export const run = (
               shown,
               undefined,
               input.stance,
-              input.profile
+              input.profile,
+              input.codeModeLanguage
             )
           })
           flows = shown

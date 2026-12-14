@@ -622,6 +622,8 @@ export interface RealmOptions {
  * @slop
  */
 export interface Sandbox {
+  /** Stable engine build for replaying compiled workspace programs. */
+  readonly engineId?: string | undefined
   readonly capabilities: Capabilities
   /**
    * Opens the realm the run's cells share.

@@ -34,6 +34,80 @@ When constructing `AgentSession.make`, pass `codeModeEngine: "quickjs"` to selec
 Keep the engine fixed for the lifetime of a run, including recovery of existing QuickJS runs.
 The session host selects the engine on each launch. The journal does not select it automatically.
 
+## Read a workspace with VibeLang
+
+Use `workspace-v1` when a model should select a file and return one field from it.
+For example, ask for the contents of the root README. The entire model reply should look like this.
+
+```workspace-v1
+read "README.md" as file
+finish file.content
+```
+
+The host opts in when it calls the agent. Reuse a configured service and its
+usual seat, registry, capability envelope and bounded sandbox.
+
+```ts
+const events = agent.run({
+  ...options,
+  prompt: "Return the contents of the root README.",
+  codeModeLanguage: "workspace-v1"
+})
+```
+
+The same option works on `AgentSession.make` and `AgentAction`. Engine selection
+is independent. Omit `codeModeLanguage` for the usual JavaScript and TypeScript
+contract. Start a new run when changing the language.
+
+### Host setup
+
+Register a trusted, model-invocable `sandbox/read` flow that declares no writes,
+accepts `{ path: string }` and returns `{ path: string, content: string, bytes: number, truncated: boolean }`.
+Restrict reads to the intended workspace and apply the host's normal access and
+size limits. In particular, check symlinks and resolved paths in the file service.
+The syntax check alone cannot confine file access.
+
+Smithers teaches the read form only when that flow is in the frame's visible
+catalog. A call still passes through the usual capability and authorization
+checks. A refused read cannot turn into a successful file result. The model
+cannot use other flow names, provider tools, imports, writes or arbitrary code
+in this mode. The host remains responsible for any separate system instructions
+and the actual behavior of the registered flow.
+
+### Language reference
+
+- Emit one fenced `workspace-v1` block, with no surrounding prose. The body
+  may contain at most 8,192 UTF-8 bytes.
+- Write one `read "path" as name` followed by `finish name.field`.
+  Use a JSON string for a relative path. Separate nonempty components with
+  forward slashes. Absolute paths, dot components, backslashes, colons and
+  ASCII control characters are rejected.
+- Start the name with an ASCII letter or underscore. Further characters may
+  also be digits. Select `content`, `path`, `bytes` or `truncated` on the same name.
+  A content result may be partial. Ask for `truncated` to check the read limit.
+- A single `finish "message"` returns a JSON string without reading a file.
+  This form remains available when the catalog lacks a reader. A literal
+  answer alone provides no evidence that the model read a file.
+
+A syntax error consumes no flow calls. The agent receives a correction during
+the normal in-frame retry loop. A model cannot append a JavaScript cell to
+recover. The first version ends the turn with a result. It does not support
+loops, multiple reads, edits or publishing workflow files.
+
+### Compilation and replay
+
+The [harness plugin](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/harness/README.md#workspace-v1-plugin)
+converts the complete program to a JavaScript cell. Smithers validates the
+generated code before evaluation and journals a `workspace-program` record per
+attempt. The record includes the authored reply, compiler revision, reader
+declaration digest, engine identifier, program or diagnostic, and a digest
+covering those fields. Treat the journal as workspace data.
+
+Resume with the same language, engine and reader configuration. A recorded
+attempt reuses its pinned program. A mismatch fails with `incompatible_journal`
+before another call. A custom sandbox must supply a stable `engineId` and
+change it when its runtime changes. Both shipped engines supply identifiers.
+
 ## Install
 
 ```bash

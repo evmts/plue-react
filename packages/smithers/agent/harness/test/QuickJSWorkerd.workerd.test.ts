@@ -69,6 +69,8 @@ describe("Agent sandboxes in workerd", () => {
     expect(wasmFiles).toContainEqual(expect.stringMatching(/quickjs-wasmfile-release-sync.*\.wasm$/))
     expect(wasmFiles).toContainEqual(expect.stringMatching(/zembed-cell\.wasm$/))
     const response = await worker!.dispatchFetch("https://smoke.invalid" + path)
+    const dsl = await worker!.dispatchFetch("https://smoke.invalid" + path + "?dsl")
+    expect(await dsl.json()).toMatchObject({ transition: { value: [0, { path: "README.md" }] } })
     const body = await response.text()
     expect(response.status, body).toBe(200)
     expect(JSON.parse(body)).toMatchObject({ _tag: "settled", transition: { _tag: "complete", output: "README.md" } })

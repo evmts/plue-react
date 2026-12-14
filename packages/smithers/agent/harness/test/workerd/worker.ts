@@ -15,6 +15,7 @@
  */
 import { Effect, Layer, Option } from "effect"
 import * as Cell from "../../src/Cell.ts"
+import { plugin } from "../../src/internal/workspaceLanguage.ts"
 import * as QuickJSSandbox from "../../src/QuickJSSandbox.ts"
 import * as QuickJSWorkerd from "../../src/QuickJSWorkerd.ts"
 import * as Sandbox from "../../src/Sandbox.ts"
@@ -31,7 +32,13 @@ const flows: Readonly<Record<string, Cell.FlowProjection>> = {
   })
 }
 
-const call: Sandbox.Handler = () => Effect.succeed(Cell.CallResult.new({ outcome: "success", value: ["README.md"] }))
+const call: Sandbox.Handler = ({ flow, input, ordinal }) =>
+  Effect.succeed(
+    Cell.CallResult.new({
+      outcome: "success",
+      value: flow === "sandbox/read" ? { content: [ordinal, input] } : ["README.md"]
+    })
+  )
 
 /** The sandbox over the build the bundle carries, assembled when the request runs, never at module scope. */
 const layer = QuickJSSandbox.layerWithVariant.pipe(Layer.provide(QuickJSWorkerd.variant))
@@ -39,17 +46,24 @@ const layer = QuickJSSandbox.layerWithVariant.pipe(Layer.provide(QuickJSWorkerd.
 const cell = `const files: Array<string> = await ctx.call("fs/list", { path: "." })
 ctx.done(files.join(","))`
 
-const runCell = Effect.gen(function*() {
-  const sandbox = yield* Sandbox.Sandbox
-  const realm = yield* sandbox.openRealm!({ flows })
-  const frame = yield* realm.evaluate({ cell: Cell.source(cell, "typescript"), frame: 0, call })
-  return frame.outcome
-}).pipe(Effect.scoped)
+const workspace = plugin.transform({ source: "read \"README.md\" as file\nfinish file.content" }).edits[0]!.text
+
+const runCell = (dsl: boolean) =>
+  Effect.gen(function*() {
+    const sandbox = yield* Sandbox.Sandbox
+    const realm = yield* sandbox.openRealm!({ flows })
+    const frame = yield* realm.evaluate({
+      cell: dsl ? Cell.source(workspace) : Cell.source(cell, "typescript"),
+      frame: 0,
+      call
+    })
+    return frame.outcome
+  }).pipe(Effect.scoped)
 
 export default {
   fetch: (request: Request): Promise<Response> =>
     Effect.runPromise(
-      runCell.pipe(
+      runCell(new URL(request.url).searchParams.has("dsl")).pipe(
         Effect.provide(new URL(request.url).pathname === "/zembed" ? ZembedWorkerd.layer : layer),
         Effect.map((outcome) => Response.json(outcome)),
         Effect.catchCause((cause) => Effect.succeed(new Response(String(cause), { status: 500 })))

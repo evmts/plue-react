@@ -223,6 +223,8 @@ export const of = <T extends AgentEvent.AgentEvent["_tag"]>(
  * @since 0.1.0
  */
 export interface Options {
+  readonly codeModeLanguage?: CellTurn.Input["codeModeLanguage"]
+  readonly sandbox?: typeof QuickJSSandbox.layer
   readonly script: ScriptedModel.Script
   readonly state: CellTurn.State
   readonly calls?: ReadonlyArray<ScriptedEngine.CallStep> | undefined
@@ -408,6 +410,7 @@ export const runEffect = (options: Options): Effect.Effect<Run> =>
     const events: Array<AgentEvent.AgentEvent> = []
     const outcome = yield* CellTurn.run({
       state: options.state,
+      codeModeLanguage: options.codeModeLanguage,
       flows: options.flows ?? [descriptor("fs/list", { capabilities: ["fs:read:**"] })],
       limits: options.limits,
       monitors: options.monitors,
@@ -427,7 +430,7 @@ export const runEffect = (options: Options): Effect.Effect<Run> =>
             ...(options.records === undefined ? {} : { record: replayRecord(options.records, engine.recorder) })
           })
       ),
-      Effect.provide(QuickJSSandbox.layer),
+      Effect.provide(options.sandbox ?? QuickJSSandbox.layer),
       Effect.provide(options.steering ?? Steering.layerNoop()),
       (effect) => options.clock === undefined ? effect : Effect.provideService(effect, Clock.Clock, options.clock),
       (effect) =>

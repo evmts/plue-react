@@ -142,6 +142,8 @@ export interface Options {
   readonly prompt: string
   /** Stable system teaching placed ahead of the cell contract. */
   readonly system?: ReadonlyArray<string> | undefined
+  /** Opt into a closed, read-only workspace-v1 grammar. Omit for normal JS/TS cells. */
+  readonly codeModeLanguage?: "workspace-v1" | undefined
   /**
    * The cell contract the run is taught; see `CellTurn.Profile`. Omitted is
    * `workspace`, the contract every run was taught before profiles existed.
@@ -579,7 +581,9 @@ const opening = (
   // shared by every host, while only a host with no store refuses `at`.
   const declared: Array<ContextWindow.SegmentInput> = [
     ...(options.system ?? []),
-    ...(pinned || options.profile === "conversation" ? [] : [Checkpointed.unpinnedFact])
+    ...(pinned || options.codeModeLanguage !== undefined || options.profile === "conversation"
+      ? []
+      : [Checkpointed.unpinnedFact])
   ].map((text) => ({
     kind: "system",
     zone: "prefix",
@@ -620,7 +624,8 @@ const opening = (
     flows,
     options.environment,
     stanceOf(options),
-    options.profile
+    options.profile,
+    options.codeModeLanguage
   )
 }
 
@@ -1223,7 +1228,7 @@ const runProductionUnmeasured: Service["run"] = (options) =>
             unresolvedCap: options.unresolvedCap,
             claimCap: options.claimCap,
             approvalChannel: options.approvalChannel,
-            serverTools: options.serverTools
+            serverTools: options.codeModeLanguage === undefined ? options.serverTools : undefined
           })
           const { memory, writes } = yield* supervisorMemory(options)
           const turns = CellTurn.run({
@@ -1237,6 +1242,7 @@ const runProductionUnmeasured: Service["run"] = (options) =>
             judged: options.judged,
             stance: stanceOf(options),
             profile: options.profile,
+            codeModeLanguage: options.codeModeLanguage,
             instructions: options.instructions,
             pinned,
             monitors,

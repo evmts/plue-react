@@ -136,7 +136,7 @@ const recordedWithSeatSamples = (requests: Array<string>, samples: Array<number>
   })
 }
 
-const recordedCells = (requests: Array<string>, cells: ReadonlyArray<string>): Model.Model => {
+const recordedCells = (requests: Array<string>, cells: ReadonlyArray<string>, fence = "cell"): Model.Model => {
   let index = 0
   return Model.make({
     stream: (request) =>
@@ -154,7 +154,7 @@ const recordedCells = (requests: Array<string>, cells: ReadonlyArray<string>): M
           ModelEvent.ModelEvent.TextDelta({
             type: "text-delta",
             id: `cell-${index}`,
-            text: "```cell\n" + source + "\n```"
+            text: "```" + fence + "\n" + source + "\n```"
           }),
           ModelEvent.ModelEvent.TextEnd({ type: "text-end", id: `cell-${index}` }),
           ModelEvent.ModelEvent.Settle({ type: "settle", stopReason: "stop" })
@@ -310,6 +310,7 @@ const withoutRunPolicies = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effec
   )
 
 const collect = (options: {
+  readonly codeModeLanguage?: Agent.Options["codeModeLanguage"]
   readonly session?: string | undefined
   readonly maxFrames?: number | undefined
   readonly seat?: Seat.Seat | undefined
@@ -353,6 +354,7 @@ const collect = (options: {
       ...(options.fallbackSeats === undefined ? {} : { fallbackSeats: options.fallbackSeats }),
       ...(options.capacity === undefined ? {} : { capacity: options.capacity }),
       ...(options.modelRetryPolicy === undefined ? {} : { modelRetryPolicy: options.modelRetryPolicy }),
+      codeModeLanguage: options.codeModeLanguage,
       prompt: "write the first file",
       system: ["You are running inside a smoke test."],
       registry: options.registry,
@@ -3126,4 +3128,25 @@ describe("Agent service", () => {
     )
     expect(collected).toEqual([])
   })
+})
+
+it("teaches workspace-v1 after catalog refresh and dispatches one read through Agent.run", async () => {
+  const requests: string[] = []
+  const paths: unknown[] = []
+  const outcome = await drive(collect({
+    codeModeLanguage: "workspace-v1",
+    registry: registryOf([descriptor("sandbox/read", { tier: "sealed" }), descriptor("fs/write", { tier: "sealed" })]),
+    model: recordedCells(requests, ["read \"README.md\" as file\nfinish file.content"], "workspace-v1"),
+    implementations: new Map<string, CellCalls.Implementation>([["sandbox/read", (call) =>
+      Effect.sync(() => {
+        paths.push(call.input)
+        return Cell.CallResult.new({ outcome: "success", value: { content: "my file" } })
+      })]])
+  }))
+  expect(outcome._tag).toBe("completed")
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toContain("read \"README.md\"")
+  expect(requests[0]).not.toContain("fs/write")
+  expect(requests[0]).not.toContain("ctx.base")
+  expect(paths).toEqual([{ path: "README.md" }])
 })

@@ -183,6 +183,8 @@ export type SandboxOpener = (session: string) => Effect.Effect<SandboxedRun, unk
  * @since 0.1.0
  */
 export interface Options {
+  /** Opt into a closed, read-only workspace-v1 grammar. Omit for normal JS/TS cells. */
+  readonly codeModeLanguage?: "workspace-v1" | undefined
   /** Select the same Code Mode engine on every resume. Defaults to zembed. */
   readonly codeModeEngine?: "zembed" | "quickjs" | undefined
   /** Host-owned module launches that retain their control run for later input. */
@@ -4366,6 +4368,7 @@ export const make = (
                 // follows it.
                 system,
                 environment: options.environment,
+                codeModeLanguage: options.codeModeLanguage,
                 registry,
                 promptRunner: options.promptRunner,
                 children,

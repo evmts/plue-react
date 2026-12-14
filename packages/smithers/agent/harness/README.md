@@ -101,6 +101,33 @@ Every module and every export it publishes is listed in the
 
 `@smthrs/harness/package.json` is also exported. `internal/*` and nested `*/index` subpaths are not public.
 
+## Workspace-v1 plugin
+
+For an agent, select [workspace-v1 in the host](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/README.md#read-a-workspace-with-vibelang).
+The controller refreshes the syntax alongside the visible catalog. Hosts using
+`CellTurn` directly pass `"workspace-v1"` as the sixth argument to `CellTurn.teach`
+and set `codeModeLanguage` on `CellTurn.run` as well.
+
+Compiler tooling can import the portable syntax plugin without opening a realm.
+
+```ts
+import { workspacePlugin } from "@smthrs/harness/CellTurn"
+
+const source = "read \"README.md\" as file\nfinish file.content"
+const result = workspacePlugin.transform({ source })
+```
+
+Supply the body without fences. The plugin follows the modular VibeLang
+`LanguagePlugin` contract and can be passed to `definePlugin(workspacePlugin)`.
+A valid program yields one whole-source replacement in `result.edits[0].text`.
+An invalid program yields no edits and a diagnostic with an offset into the
+authored source. Check diagnostics before using any transformed text.
+
+The plugin is a syntax tool. It assumes the reader is available. Run model
+replies through the controller for catalog filtering, validation, authorization
+and replay. The host never loads plugins named by a model. The portable
+transform needs no project compiler, module loader or filesystem.
+
 ## Default zembed sessions
 
 Import `make` or `layer` from `@smthrs/harness/ZembedSandbox`. Node uses the npm image
