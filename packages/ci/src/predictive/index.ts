@@ -7,6 +7,16 @@
  */
 
 export * from "./Audit.ts"
+export * from "./BenchmarkAggregate.ts"
+export * from "./BenchmarkCli.ts"
+export * from "./BenchmarkFresh.ts"
+export * from "./BenchmarkGates.ts"
+export * from "./BenchmarkHistorical.ts"
+export * from "./BenchmarkNormalize.ts"
+export * from "./BenchmarkReport.ts"
+export * from "./BenchmarkReportSchema.ts"
+export * from "./BenchmarkSchema.ts"
+export * from "./BenchmarkStats.ts"
 export * from "./Calibrate.ts"
 export * from "./Chronology.ts"
 export { predict } from "./Cli.vibe"

@@ -80,6 +80,8 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
   // test/docs.test.ts reads the docs pages and the splash page; test/cli runs bin/ and test/cli/program.mjs;
   // test/closure/zig copies and builds the Zig project under test/fixtures/closure-zig.
   testData: [
+    "benchmarks/predictive-repos.json",
+    "benchmarks/gh-runs/*.jsonl.gz",
     "docs/**/*.md",
     "docs/splash/index.html",
     "bin/*.mjs",

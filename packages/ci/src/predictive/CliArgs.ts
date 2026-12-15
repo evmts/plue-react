@@ -5,6 +5,7 @@
  */
 
 import { parseArgs } from "node:util"
+import type { BenchmarkScope } from "./BenchmarkSchema.ts"
 import type { DatasetProvenance, PredictiveMode, Stage } from "./Contract.ts"
 
 /**
@@ -18,6 +19,13 @@ export interface PredictCliOptions {
   readonly dir?: string | undefined
   readonly data?: string | undefined
   readonly out?: string | undefined
+  readonly exclusionsOut?: string | undefined
+  readonly corpus?: string | undefined
+  readonly scope?: BenchmarkScope | undefined
+  readonly repos?: ReadonlyArray<string> | undefined
+  readonly criticalTargets?: ReadonlyArray<string> | undefined
+  readonly maxFastRepos?: number | undefined
+  readonly maxFastRuns?: number | undefined
   readonly base?: string | undefined
   readonly commit?: string | undefined
   readonly repoDir?: string | undefined
@@ -40,6 +48,7 @@ export interface PredictCliOptions {
 
 const VALID_STAGES = new Set<string>(["agent", "local", "draft", "pr", "merge", "release"])
 const VALID_MODES = new Set<string>(["off", "prioritize", "shadow", "select"])
+const VALID_SCOPES = new Set<string>(["fast", "full"])
 const VALID_HISTORY_MODES = new Set<string>(["streaming", "frozen"])
 const VALID_PROVENANCES = new Set<string>([
   "real-production-ci",
@@ -65,6 +74,13 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
       dir: { type: "string" },
       data: { type: "string" },
       out: { type: "string" },
+      "exclusions-out": { type: "string" },
+      corpus: { type: "string" },
+      scope: { type: "string" },
+      repos: { type: "string" },
+      "critical-targets": { type: "string" },
+      "max-fast-repos": { type: "string" },
+      "max-fast-runs": { type: "string" },
       base: { type: "string" },
       commit: { type: "string" },
       "repo-dir": { type: "string" },
@@ -92,6 +108,9 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
   if (values.mode !== undefined && !VALID_MODES.has(values.mode)) {
     throw new Error(`Unknown mode "${values.mode}". Expected off, prioritize, shadow or select.`)
   }
+  if (values.scope !== undefined && !VALID_SCOPES.has(values.scope)) {
+    throw new Error(`Unknown scope "${values.scope}". Expected fast or full.`)
+  }
   if (values["history-mode"] !== undefined && !VALID_HISTORY_MODES.has(values["history-mode"])) {
     throw new Error(`Unknown history mode "${values["history-mode"]}". Expected streaming or frozen.`)
   }
@@ -112,21 +131,35 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
   if (seed !== undefined && !Number.isSafeInteger(seed)) {
     throw new Error("Expected --seed to be an integer.")
   }
-  const targets = values.targets === undefined
-    ? undefined
-    : values.targets.split(",").map((item) => item.trim()).filter((item) => item !== "")
+  const maxFastRepos = values["max-fast-repos"] === undefined ? undefined : Number(values["max-fast-repos"])
+  if (maxFastRepos !== undefined && (!Number.isSafeInteger(maxFastRepos) || maxFastRepos < 1)) {
+    throw new Error("Expected --max-fast-repos to be a positive integer.")
+  }
+  const maxFastRuns = values["max-fast-runs"] === undefined ? undefined : Number(values["max-fast-runs"])
+  if (maxFastRuns !== undefined && (!Number.isSafeInteger(maxFastRuns) || maxFastRuns < 2)) {
+    throw new Error("Expected --max-fast-runs to be an integer >= 2.")
+  }
+  const splitCsv = (raw: string | undefined): ReadonlyArray<string> | undefined =>
+    raw === undefined ? undefined : raw.split(",").map((item) => item.trim()).filter((item) => item !== "")
 
   return {
     subcommand,
     dir: values.dir,
     data: values.data,
     out: values.out,
+    exclusionsOut: values["exclusions-out"],
+    corpus: values.corpus,
+    scope: values.scope as BenchmarkScope | undefined,
+    repos: splitCsv(values.repos),
+    criticalTargets: splitCsv(values["critical-targets"]),
+    maxFastRepos,
+    maxFastRuns,
     base: values.base,
     commit: values.commit,
     repoDir: values["repo-dir"],
     targetIndex: values["target-index"],
     targetIndexDir: values["target-index-dir"],
-    targets,
+    targets: splitCsv(values.targets),
     baseline: values.baseline,
     candidate: values.candidate,
     historyMode: values["history-mode"] as "streaming" | "frozen" | undefined,

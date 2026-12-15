@@ -1,0 +1,250 @@
+[
+  {
+    "baseCommit": "1d63cd583bc7b328269d07abee9e9f94465b7068",
+    "changedFiles": [
+      ".changeset/faster-schema-initialization.md",
+      "packages/effect/src/Schema.ts",
+      "packages/effect/src/SchemaAST.ts",
+      "packages/effect/test/schema/SchemaAST.test.ts"
+    ],
+    "changedLines": 105,
+    "repo": "Effect-TS/effect",
+    "commit": "a6b739c299d7b5e52b4e0db5ee2b13ce1b470d95",
+    "manager": "pnpm@11.20.0",
+    "scripts": [
+      "build",
+      "lint",
+      "check"
+    ]
+  },
+  {
+    "baseCommit": "d6d7b71140662bfc6e9f5c7ea75028a6e55f4f92",
+    "changedFiles": [
+      "packages/angular-query-devtools/src/__tests__/inject-devtools-panel.test.ts",
+      "packages/angular-query-devtools/src/__tests__/with-devtools.test.ts",
+      "packages/solid-query-devtools/src/__tests__/devtools.test.tsx",
+      "packages/solid-query-devtools/src/__tests__/devtoolsPanel.test.tsx",
+      "packages/svelte-query-devtools/tests/SvelteQueryDevtools.svelte.test.ts",
+      "packages/vue-query-devtools/src/__tests__/devtools.test.ts",
+      "packages/vue-query-devtools/src/__tests__/devtoolsPanel.test.ts"
+    ],
+    "changedLines": 302,
+    "repo": "TanStack/query",
+    "commit": "6a85e7fcc91f1502a9180b47033bab60c2cc4559",
+    "manager": "pnpm@12.18.0",
+    "scripts": [
+      "build",
+      "test:build",
+      "test:types"
+    ]
+  },
+  {
+    "baseCommit": "8286e152dd6c8a04ac3aa3d74e41172da3fbe841",
+    "changedFiles": [
+      "docs/router/guide/deferred-data-loading.md"
+    ],
+    "changedLines": 44,
+    "repo": "TanStack/router",
+    "commit": "fa877e3b188994d902421407c71db3dca2c65c68",
+    "manager": "pnpm@12.18.0",
+    "scripts": [
+      "build",
+      "test:build",
+      "test:types"
+    ]
+  },
+  {
+    "baseCommit": "5db0cf7528d31c421b0ba99d4da9e500c303aee8",
+    "changedFiles": [
+      ".changeset/automatic-hardfork.md",
+      "packages/node/README.md",
+      "packages/node/src/ZevmEngine.ts",
+      "packages/node/src/createNativeBackend.spec.ts",
+      "packages/node/src/createZevmEngine.spec.ts",
+      "packages/node/src/resolveEngineOptions.js",
+      "packages/node/src/resolveEngineOptions.spec.ts",
+      "packages/node/src/selectEngineBackend.spec.ts"
+    ],
+    "changedLines": 99,
+    "repo": "evmts/tevm",
+    "commit": "ef892d5c3dcd4e28df439c3df15ac376fe9c59dc",
+    "manager": "pnpm@10.33.4",
+    "scripts": [
+      "build",
+      "lint"
+    ]
+  },
+  {
+    "baseCommit": "a503aee062a21d763b01fd40a551c54c67b63d85",
+    "changedFiles": [
+      "apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx",
+      "apps/web/src/components/ComposerPromptEditorTiptap.tsx"
+    ],
+    "changedLines": 30,
+    "repo": "pingdotgg/t3code",
+    "commit": "037e863e16a1429c760aea43366634a1a28e397a",
+    "manager": "pnpm@12.26.0",
+    "scripts": [
+      "build",
+      "check"
+    ]
+  },
+  {
+    "baseCommit": "f73eade62e0c5c4ae5d4c01211a142ec3677a069",
+    "changedFiles": [
+      "packages/client/package.json",
+      "packages/next/package.json",
+      "packages/openapi/package.json",
+      "packages/react-query/package.json",
+      "packages/server/package.json",
+      "packages/tanstack-react-query/package.json",
+      "packages/tests/package.json",
+      "packages/upgrade/package.json"
+    ],
+    "changedLines": 34,
+    "repo": "trpc/trpc",
+    "commit": "5f78df5dc8a689833d593c1fad25422e1b9914b0",
+    "manager": "pnpm@12.4.1",
+    "scripts": [
+      "build",
+      "lint"
+    ]
+  },
+  {
+    "baseCommit": "14b916a0e8bb6076b9852fc8cc45164fe317fb60",
+    "changedFiles": [
+      "packages/vite/CHANGELOG.md",
+      "packages/vite/package.json"
+    ],
+    "changedLines": 23,
+    "repo": "vitejs/vite",
+    "commit": "c88b7c42d606c79af71a43bb9275f72fdd1145ab",
+    "manager": "pnpm@12.29.0",
+    "scripts": [
+      "build",
+      "typecheck",
+      "lint"
+    ]
+  },
+  {
+    "baseCommit": "bf14f7f27755801aafc63f3ee79b71398fe0e643",
+    "changedFiles": [
+      "packages/browser/src/client/client.ts"
+    ],
+    "changedLines": 31,
+    "repo": "vitest-dev/vitest",
+    "commit": "672f9e2184021b3628531d49e47b2209159a1cf8",
+    "manager": "pnpm@11.29.0",
+    "scripts": [
+      "build",
+      "typecheck",
+      "lint"
+    ]
+  },
+  {
+    "baseCommit": "c6a3e2d54a201a9200b4a5201971840f4e9d0413",
+    "changedFiles": [
+      ".github/workflows/autofix.yml",
+      ".github/workflows/changesets.yml",
+      ".github/workflows/issue-labeled.yml",
+      ".github/workflows/lock-issue.yml",
+      ".github/workflows/pull-request.yml",
+      ".github/workflows/verify.yml"
+    ],
+    "changedLines": 32,
+    "repo": "wevm/abitype",
+    "commit": "bcc885931a684005d4aa7f606d60c20ebbf26b9b",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "build",
+      "test:build",
+      "check:types"
+    ]
+  },
+  {
+    "baseCommit": "883712c6c120983043380bf25259bcb99cdda479",
+    "changedFiles": [
+      ".github/workflows/main.yml",
+      ".github/workflows/verify.yml"
+    ],
+    "changedLines": 8,
+    "repo": "wevm/incur",
+    "commit": "584d287ed6db42cc3bf9704f76de6b4cd5664300",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "check:types",
+      "build"
+    ],
+    "buildLast": true
+  },
+  {
+    "baseCommit": "43c75f4da09d63144e306b7fd198cfefb7cf7fda",
+    "changedFiles": [
+      ".changeset/deprecate-lifecycle-hooks.md",
+      "CHANGELOG.md",
+      "package.json",
+      "src/internal/version.ts"
+    ],
+    "changedLines": 15,
+    "repo": "wevm/mppx",
+    "commit": "9a08222952ac034a042790a5d9696bb83ce811cd",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "build",
+      "check:types",
+      "check"
+    ]
+  },
+  {
+    "baseCommit": "a1423f9adf5f52b5bf506bdada497aad1b38c3ba",
+    "changedFiles": [
+      ".changeset/tempo-slh-dsa-authorizations.md",
+      "src/tempo/AuthorizationTempo.ts",
+      "src/tempo/SlhDsa.test.ts",
+      "src/tempo/index.ts",
+      "src/zod/tempo/AuthorizationTempo.ts",
+      "src/zod/tempo/_test/AuthorizationTempo.test.ts",
+      "test/tempo/slhDsa128Signature.json"
+    ],
+    "changedLines": 272,
+    "repo": "wevm/ox",
+    "commit": "b76cea5069ec0a8b185ab2b59f08e241e1c8a490",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "build",
+      "check:types",
+      "test:types"
+    ]
+  },
+  {
+    "baseCommit": "cf17a9f56d2b91f5c6364ddb12532c29090b1e6d",
+    "changedFiles": [
+      "src/tempo/actions/zone.test.ts"
+    ],
+    "changedLines": 30,
+    "repo": "wevm/viem",
+    "commit": "6427febd93ccd786e54710d11cbe5f7638d09db6",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "build",
+      "test:build",
+      "check:types"
+    ]
+  },
+  {
+    "baseCommit": "70dbb74b14d8f2d4d0a44c56be58ae799a77ade5",
+    "changedFiles": [
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml"
+    ],
+    "changedLines": 20,
+    "repo": "wevm/wagmi",
+    "commit": "004f2f88e87188d5f79062d6532f14aec300d84d",
+    "manager": "pnpm@12.16.1",
+    "scripts": [
+      "build",
+      "test:build",
+      "check:types"
+    ]
+  }
+]

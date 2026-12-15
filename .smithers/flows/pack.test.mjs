@@ -693,6 +693,7 @@ describe("discovery over the project flows directory", () => {
       "bench/gate",
       "bench/jj-abi-campaign",
       "bench/mutations",
+      "bench/predictive-ci",
       "bench/rebase-cache",
       "bench/signal-campaign",
       "bench/soak-campaign",
@@ -769,6 +770,7 @@ describe("discovery over the project flows directory", () => {
       "bench/gate",
       "bench/jj-abi-campaign",
       "bench/mutations",
+      "bench/predictive-ci",
       "bench/rebase-cache",
       "bench/signal-campaign",
       "bench/soak-campaign",
@@ -816,6 +818,7 @@ describe("discovery over the project flows directory", () => {
       "bench/gate",
       "bench/jj-abi-campaign",
       "bench/mutations",
+      "bench/predictive-ci",
       "bench/rebase-cache",
       "bench/signal-campaign",
       "bench/soak-campaign",
@@ -904,6 +907,10 @@ describe("discovery over the project flows directory", () => {
         `${warning.code} at ${relative(flowsRoot, warning.path).split("\\").join("/")}: ${warning.message}`
       ).sort(),
       [
+        // claude-sync exports an identifier. Its default is not a literal
+        // Flow.make declaration, so it stays out of the discovered catalog.
+        "missing_description at claude-sync/flow.vibe: Module flows require a literal description in the default Flow.make value",
+        "unsupported_module_metadata at claude-sync/flow.vibe: Could not statically read the default Flow.make declaration",
         "unsupported_module_metadata at checks/wiki/flow.ts: Effect tier sealed under-classifies declared authority; using irreversible",
         ...unavailablePayloads.map((name) =>
           `unsupported_module_metadata at ${name}/flow.ts: Payload schema cannot be projected statically; retaining its module locator`

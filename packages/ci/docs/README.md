@@ -43,6 +43,7 @@ See [Normal mode and fast mode](concepts/modes.md).
 | [Splitting a step](concepts/splitting.md)              | How one step over a whole workspace becomes one step per package.                               |
 | [Fast mode](fast-mode.md)                              | What fast mode skips, what its three numbers mean, and their limits.                            |
 | [Predictive CI](predictive-ci.md)                      | Order checks with a local model and evaluate which failures it would have missed.               |
+| [Predictive CI benchmark](predictive-benchmark.md)     | Run historical job replay and isolated fresh paired benchmarks against release gates.           |
 | [Its own targets](concepts/own-targets.md)             | What happens on a repository that already builds with Smithers build.                           |
 | [The cache](concepts/cache.md)                         | What is cached, when it is reused, hosting it, and pointing CI at it.                           |
 | [Benchmarks](about/benchmarks.md)                      | Verified repository speedups, recording overhead, and soundness measurements.                   |

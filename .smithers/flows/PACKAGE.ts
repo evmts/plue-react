@@ -750,6 +750,8 @@ const campaignVerifiers = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/bench/gate/flow.test.ts"),
     Smithers.file("//.smithers/flows/bench/jj-abi-campaign/run-jj-abi-campaign.test.mjs"),
     Smithers.file("//.smithers/flows/bench/jj-abi-campaign/flow.test.ts"),
+    Smithers.file("//.smithers/flows/bench/predictive-ci/sandbox-driver.test.mjs"),
+    Smithers.file("//.smithers/flows/bench/predictive-ci/flow.test.ts"),
     Smithers.file("//.smithers/flows/bench/rebase-cache/flow.test.ts")
   ]),
   srcs: [

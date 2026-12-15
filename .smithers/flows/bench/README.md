@@ -169,3 +169,7 @@ missing modules, empty selections, crashes and unrelated failures refuse the
 gate. Each attempt logs its mutation ID, phase, exit status, JSON report and
 captured log path. Failure receipts preserve those paths and the successfully
 completed mutations; existing evidence is never overwritten.
+
+## Predictive CI benchmark (`bench/predictive-ci`)
+
+[Run the four-step flow](../../../packages/ci/docs/predictive-benchmark.md) to rebuild smithers-ci, validate a pinned TypeScript corpus, simulate schedules over a development slice or the entire history, and write latency, recall and cost reports. The optional Docker experiment measures cold package builds on matched revisions. Both modes keep live checks mandatory.

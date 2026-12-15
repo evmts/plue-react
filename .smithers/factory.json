@@ -236,6 +236,25 @@
       "flows": []
     },
     {
+      "id": "bench/predictive-ci",
+      "description": "Build Smithers from scratch and benchmark Predictive CI across pinned TypeScript repositories in historical-replay or isolated fresh-paired mode against hard product release gates.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/bench/predictive-ci/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:**",
+        "proc:spawn:node *",
+        "proc:spawn:git *",
+        "proc:spawn:pnpm *",
+        "proc:spawn:docker *"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "bench/rebase-cache",
       "description": "Measure whether a rebased stack replays every target whose declared inputs did not change.",
       "summary": null,

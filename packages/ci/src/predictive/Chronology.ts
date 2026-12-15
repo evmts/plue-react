@@ -140,6 +140,7 @@ export const toPendingChange = (bucket: CommitBucket): PendingChange => {
     commit: bucket.commit,
     at: bucket.startedAt,
     files,
+    ...(first.diffUnknown ? { diffUnknown: true } : {}),
     ...(first.changedLines === undefined ? {} : { changedLines: first.changedLines }),
     ...(first.authorHash === undefined ? {} : { authorHash: first.authorHash }),
     candidates: bucket.items.map((obs) => ({

@@ -152,6 +152,9 @@ export const PredictiveObservation = Schema.Struct({
   runId: Schema.optionalKey(Schema.NonEmptyString),
   baseCommit: Schema.optionalKey(Schema.NonEmptyString),
   completedAt: Schema.optionalKey(Schema.Finite),
+  /** Evaluation baseline only. Never forwarded to the scoring model in PendingChange. */
+  jobStartedAt: Schema.optionalKey(Schema.Finite),
+  diffUnknown: Schema.optionalKey(Schema.Boolean),
   target: Schema.NonEmptyString,
   project: Schema.String,
   files: Schema.Array(Schema.String),

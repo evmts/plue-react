@@ -373,6 +373,11 @@ This repository (`smithersai/smithers`, [smithers.sh](https://smithers.sh)) is t
 - **Agent runtime primitives and interfaces:** [`smithersai/zmux`](https://github.com/smithersai/zmux) ([smithers.sh/smithersai/zmux](https://smithers.sh/smithersai/zmux), Zig PTY session multiplexer daemon), [`smithersai/claude-p`](https://github.com/smithersai/claude-p) (headless interactive Claude Code over `zmux`), [`smithersai/dangerouslyusebrowser`](https://github.com/smithersai/dangerouslyusebrowser) (Dub, Chromium fork with C++20 N-API and `incur` MCP), [`smithersai/ghostty-effect`](https://github.com/smithersai/ghostty-effect) (Effect v4 + VibeLang WASM terminal), plus [`smithersai/webui`](https://github.com/smithersai/webui) and [`smithersai/smithers-fusions`](https://github.com/smithersai/smithers-fusions).
 - **Public production factories:** Smithers is general-purpose; flagship public factories running on Smithers Cloud include the `smithersai/*` repos and the Tevm Ethereum stack (`evmts/guillotine`, `evmts/zevm`, `evmts/voltaire`, `evmts/tevm`, `evmts/stax`).
 
+For projects using Smithers, start with [Awesome Smithers](https://github.com/smithersai/awesome-smithers)
+and [public production factories](docs/architecture/ecosystem.md#public-production-factories).
+The directory also lists integrations. Verify actual CI usage and recent job
+durations before choosing a benchmark. The sandbox rules below still apply.
+
 ## Where to read next
 
 Task-specific maintenance guidance lives in

@@ -177,4 +177,6 @@ or partial runs can leave drift status at insufficient data. Use
 From a source checkout, build this package and run
 `node scripts/predictive-benchmark.mjs` in `packages/ci` to exercise it with
 generated inputs. The published package omits this script.
-Synthetic timing and accuracy results are engineering checks only.
+Synthetic timing and accuracy results are engineering checks only. For real
+multi-repository historical replay and isolated fresh paired execution against
+binding release gates, see the [Predictive CI benchmark guide](predictive-benchmark.md).
