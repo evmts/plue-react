@@ -602,8 +602,10 @@ attempt the run already settled uses it. When multiple successful attempts
 record the same path, only the last writer in journal completion order may
 restore it. A later removal or a later tree snapshot that omits a file keeps
 it absent. This also applies to attempts served from cache. If the order of
-competing writes cannot be recovered, replay leaves that path alone. Existing
-files, including edits made while the run was parked, are preserved.
+competing writes cannot be recovered, replay leaves that path alone. When
+the attempt store cannot list the run's writers, replay returns recorded
+results without restoring missing files. A journal alone can omit a writer.
+Existing files, including edits made while the run was parked, are preserved.
 
 ### FileSystemOptions
 

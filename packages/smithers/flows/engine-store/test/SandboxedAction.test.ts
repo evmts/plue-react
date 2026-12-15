@@ -873,6 +873,42 @@ describe("copy-back conflict retry", () => {
 })
 
 describe("cache-hit replay under a sandboxed composition", () => {
+  it.effect("keeps files omitted by an empty tree cache hit absent on replay", () =>
+    withCrypto(
+      Effect.gen(function*() {
+        const root = workspace()
+        const write: ActionPersistence.BoundaryMetadata = {
+          readSet: [],
+          writeSet: ["gen/old"],
+          boundaryMode: "hard"
+        }
+        const clear: ActionPersistence.BoundaryMetadata = {
+          ...write,
+          writeSet: [{ _tag: "TreeArtifact", path: "gen" }]
+        }
+        const drive = (runId: string) =>
+          Effect.gen(function*() {
+            const hit = () => Effect.die("the reader must not execute")
+            const produce = () =>
+              body(
+                Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString("gen/old", "old")).pipe(
+                  Effect.orDie,
+                  Effect.as("written")
+                )
+              )
+            yield* dispatch(runId, "tree/write", write, runId === "producer" ? produce : hit)
+            yield* dispatch(runId, "tree/clear", clear, runId === "producer" ? () => Effect.succeed("empty") : hit)
+          }).pipe(Effect.provide(production(root, true)))
+        yield* activate("producer")
+        yield* drive("producer")
+        yield* activate("reader")
+        yield* drive("reader")
+        expect(yield* hostText(root, "gen/old")).toBeUndefined()
+        yield* drive("reader")
+        expect(yield* hostText(root, "gen/old")).toBeUndefined()
+      }).pipe(Effect.provide(TestStores.layer()))
+    ))
+
   it.effect("re-materializes the recorded outputs instead of re-running the body", () =>
     Effect.gen(function*() {
       const root = workspace()

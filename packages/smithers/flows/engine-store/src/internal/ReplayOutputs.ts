@@ -130,7 +130,9 @@ export const index = (
 }
 
 /**
- * Dispatches outside a seeded round, including point-read adapters.
+ * A finish record orders known writers but cannot prove there are no other
+ * writers. A point-only store or failed listing can still replay the result,
+ * but cannot authorize restoring any missing file.
  * @category constructors
  * @since 1.0.0
  */
@@ -139,24 +141,17 @@ export const read = (
   journal: Journal.Service,
   runs: RunStore.Service,
   runId: string
-) =>
-  Effect.gen(function*() {
-    if (attempts.listRun !== undefined) {
-      const listed = yield* attempts.listRun(runId).pipe(Effect.option)
-      if (Option.isSome(listed)) return yield* index(listed.value, journal, runs, runId)
-    }
-    const rows: Array<AttemptStore.Attempt> = []
-    const prefix = yield* copiedPrefix(journal, runs, runId)
-    const finished = yield* RetrySource.finishedAttempts(journal, runId)
-    const seen = new Set<string>()
-    for (const ref of [...prefix, ...finished]) {
-      if (seen.has(key(ref))) continue
-      seen.add(key(ref))
-      const row = yield* attempts.get({ ...ref, runId })
-      if (Option.isSome(row)) rows.push(row.value)
-    }
-    return yield* index(rows, journal, runs, runId)
-  })
+): Effect.Effect<Owners | undefined> =>
+  attempts.listRun === undefined
+    ? Effect.succeed(undefined)
+    : attempts.listRun(runId).pipe(
+      Effect.flatMap((rows) => index(rows, journal, runs, runId)),
+      Effect.catch((error) =>
+        Effect.logWarning("replay output writers unavailable", { runId, code: error.code }).pipe(
+          Effect.as(undefined)
+        )
+      )
+    )
 
 /**
  * Narrow only the temporary restoration manifest. The complete original
@@ -164,9 +159,10 @@ export const read = (
  * @category combinators
  * @since 1.0.0
  */
-export const select = (owners: Owners, attempt: AttemptRef, evidence: StepBoundary.BoundaryEvidence) => {
+export const select = (owners: Owners | undefined, attempt: AttemptRef, evidence: StepBoundary.BoundaryEvidence) => {
   const manifest = evidence.declaredOutputs
-  if (owners.size === 0 || !isManifest(manifest)) return evidence
+  if (owners?.size === 0 || !isManifest(manifest)) return evidence
+  if (owners === undefined) return { ...evidence, declaredOutputs: { ...manifest, outputs: [] } }
   const id = key(attempt)
   const outputs = manifest.outputs.filter(({ path }) => !owners.has(path) || owners.get(path) === id)
   return { ...evidence, declaredOutputs: { ...manifest, outputs } }

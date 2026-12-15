@@ -2227,7 +2227,11 @@ const recordHit = (
     const { attemptId, deps } = dispatch
     const finishedAtMs = yield* nowMillis
     const { boundary: _old, readSetVerified: _verified, ...prior } = decodeMeta(orphaned?.meta) ?? {}
-    const outputs = (evidence.declaredOutputs as { readonly outputs?: unknown } | null)?.outputs
+    // Even an empty tree owns its descendants: replay must not resurrect an
+    // earlier writer's file that this cache hit pruned.
+    const manifest = evidence.declaredOutputs
+    const hasOutputs = Schema.is(CacheOutputPolicy.Outputs)(manifest) &&
+      (manifest.outputs.length > 0 || (manifest.trees?.length ?? 0) > 0)
     const settle = settleAttempt(dispatch, {
       ...attemptId,
       state: "succeeded",
@@ -2236,7 +2240,7 @@ const recordHit = (
       meta: attemptPayload(
         {
           ...prior,
-          ...(Array.isArray(outputs) && outputs.length > 0 ? { boundary: evidence } : {}),
+          ...(hasOutputs ? { boundary: evidence } : {}),
           ...dispatch.declarationMeta,
           admittedBy: deps.owner
         } satisfies AttemptMeta

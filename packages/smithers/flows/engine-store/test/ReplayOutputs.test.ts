@@ -34,6 +34,42 @@ const finish = (runId: string, stepKeyDigest: string) =>
   })
 
 describe("replayed file ownership", () => {
+  it.effect("does not infer sole ownership from an incomplete point-read journal", () =>
+    withCrypto(
+      Effect.gen(function*() {
+        const journal = yield* Journal.Journal
+        const attempts = yield* AttemptStore.AttemptStore
+        const runs = yield* RunStore.RunStore
+        const runId = "incomplete"
+        yield* activate(runId)
+        const first = row(runId, "a")
+        const last = row(runId, "b")
+        yield* attempts.put(first, owner)
+        yield* attempts.put(last, owner)
+        yield* finish(runId, "a")
+        for (const store of [attempts, { ...attempts, listRun: undefined }]) {
+          const owners = yield* ReplayOutputs.read(store, journal, runs, runId)
+          for (const writer of [first, last]) {
+            expect(ReplayOutputs.select(owners, writer, evidence).declaredOutputs).toEqual({ outputs: [] })
+          }
+        }
+      }).pipe(Effect.provide(TestStores.layer()))
+    ))
+
+  it.effect("withholds files without failing replay when point-read history is unavailable", () =>
+    withCrypto(
+      Effect.gen(function*() {
+        const attempts = yield* AttemptStore.AttemptStore
+        const runs = yield* RunStore.RunStore
+        const runId = "unavailable"
+        yield* activate(runId)
+        const writer = row(runId, "a")
+        yield* attempts.put(writer, owner)
+        const owners = yield* ReplayOutputs.read({ ...attempts, listRun: undefined }, Journal.makeNoop(), runs, runId)
+        expect(ReplayOutputs.select(owners, writer, evidence).declaredOutputs).toEqual({ outputs: [] })
+      }).pipe(Effect.provide(TestStores.layer()))
+    ))
+
   it.effect("uses the source's completion order for copied attempts before a retry writes its journal", () =>
     withCrypto(
       Effect.gen(function*() {
@@ -63,7 +99,7 @@ describe("replayed file ownership", () => {
         yield* finish(runId, "z")
         const whole = yield* ReplayOutputs.read(attempts, journal, runs, runId)
         const points = yield* ReplayOutputs.read({ ...attempts, listRun: undefined }, journal, runs, runId)
-        expect(points).toEqual(whole)
+        expect(points).toBeUndefined()
         const failing = {
           ...attempts,
           listRun: () =>
@@ -75,7 +111,7 @@ describe("replayed file ownership", () => {
               })
             )
         }
-        expect(yield* ReplayOutputs.read(failing, journal, runs, runId)).toEqual(whole)
+        expect(yield* ReplayOutputs.read(failing, journal, runs, runId)).toBeUndefined()
         expect(ReplayOutputs.select(whole, first, evidence).declaredOutputs).toEqual({ outputs: [] })
         expect(ReplayOutputs.select(whole, last, evidence).declaredOutputs).toEqual(files)
       }).pipe(Effect.provide(TestStores.layer()))

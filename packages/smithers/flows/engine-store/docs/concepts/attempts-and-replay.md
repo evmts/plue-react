@@ -129,7 +129,11 @@ So a replayed step costs no statement, and a resume costs the same however
 long the run's history is. The round's rows stay true for the round because it
 holds the run's fence: only its own dispatches write the run's attempts.
 `flows_engine_replay_seeds` counts the rounds that read their seed. A store
-without `listRun` or `recall` replays the way it did, one read per step.
+without `listRun` or `recall` can still return recorded results using point reads.
+Restoring missing files requires the complete attempt list. A journal can order
+the known writers, but a missing finish record could hide a later write or an
+empty tree that removed a file. When `listRun` is unavailable or fails, replay
+leaves missing files absent instead of guessing which version to restore.
 
 ## The cache converges with the journal
 
