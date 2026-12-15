@@ -142,25 +142,26 @@
     display: grid; grid-template-columns: auto 1fr auto;
     align-items: center; gap: 22px 20px;
   }
+  .sample { grid-column: 1 / -1; font: 15px/1.4 "Helvetica Neue", Arial, sans-serif; text-align: center }
   .lane { display: contents }
   .lane span { text-align: left }
-  .lane:nth-child(2) { color: var(--green); font-weight: 700 }
+  .lane:last-child { color: var(--green); font-weight: 700 }
   .track { height: 26px; display: flex; align-items: center; background: repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12.5%) }
   .bar {
     position: relative; width: 100%; height: 14px;
     background: repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);
     transform-origin: left;
   }
-  .lane:nth-child(2) .bar { width: 57.6037% }
+  .lane:last-child .bar { width: 57.6037% }
   .bar b {
     position: absolute; right: 0; top: -6px; width: 26px; height: 26px; line-height: 26px;
     background: var(--muted); color: var(--paper); box-shadow: 0 0 0 4px var(--paper);
     border-radius: 50%; font-size: 17px;
   }
-  .lane:nth-child(2) b { background: var(--green) }
+  .lane:last-child b { background: var(--green) }
   @media (prefers-reduced-motion: no-preference) {
     .bar { animation: run 1.74s linear both }
-    .lane:nth-child(2) .bar { animation-duration: 1s }
+    .lane:last-child .bar { animation-duration: 1s }
     @keyframes run { from { clip-path: inset(-6px 100% -6px 0) } to { clip-path: inset(-6px -6px -6px 0) } }
   }
   @media (max-width: 600px) {

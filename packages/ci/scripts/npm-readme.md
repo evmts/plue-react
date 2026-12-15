@@ -1,6 +1,7 @@
 # smithers-ci
 
-Fast CI for agents. Run it in a repository:
+Fast CI for agents. Replay a trusted repository on Linux with working bubblewrap.
+On macOS or Windows, use a Linux VM. Check the [quickstart](https://ci.smithers.sh/docs/getting-started/quickstart) first.
 
 ```sh
 bunx smithers-ci@1.0.0-rc.23

@@ -1,53 +1,27 @@
-# Introducing Smithers CI: Fast CI for Agents, With Zero Stale Passes
+# Smithers CI for coding agents
 
-When coding agents iterate on a repository, CI latency becomes the bottleneck on every single turn. Yet most teams hesitate to adopt incremental CI caching for a good reason: **a fast cache that ever gives you a stale pass is worse than no cache at all.**
+An agent can fix a failing test as soon as it knows which test broke. Why wait for the rest of the build?
 
-Today we are releasing **`smithers-ci`** — a zero-config tool that reads the CI you already have, records the exact files each step reads at the Linux kernel boundary, and proves the speedup on your own git history before modifying a single file in your repo.
+Smithers CI reuses work when its inputs haven't changed. You can measure the difference on your own commits before changing a workflow.
 
-```sh
-bunx smithers-ci@1.0.0-rc.23
-```
+## Try it on three commits
 
-## Prove it on your history first
-
-With no arguments, `smithers-ci` does not ask you to rewrite your workflows or migrate to a new build system:
-
-1. **Read** — Parses your `.github/workflows/*`, `Justfile`, `Makefile`, `package.json` scripts, or `turbo.json`.
-2. **Trace & Cache** — Runs each step inside a bubblewrap jail under `smthrs-observe`, a small C supervisor using Linux seccomp `USER_NOTIF` that records every file read, directory listing, symlink traversal, and network attempt.
-3. **Replay** — Replays your recent commits in temporary copies both ways: baseline CI and cached normal mode.
-4. **Report** — Prints exact wall time, CPU seconds, cache reuse reasons, and every single verdict difference.
-
-If normal mode ever disagrees with your baseline CI on even one commit, `smithers-ci` exits non-zero and refuses to print a speedup.
-
-When you trust the replay, one command writes the generated workflow:
+Use a trusted repository on Linux with working bubblewrap, Git, Node.js 22.19 or newer and your project's tools. On macOS or Windows, run the comparison in a Linux VM. Check the [setup instructions](https://ci.smithers.sh/docs/getting-started/quickstart) first. If a job needs secrets or hosted services, compare it in its original CI environment.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 apply
+npx --yes smithers-ci@1.0.0-rc.23 --commits 3
 ```
 
-## Two modes: strict parity or predictive speed
+This published version replays your existing commands in temporary copies, once as usual and once with caching. Your checkout stays unchanged. Check which jobs ran, which were left out and whether the results agree. A matching pair of failures is still a failure. If normal mode disagrees with the baseline, Smithers withholds the speedup and exits with an error.
 
-- **Normal mode (default):** Reuses a step only when every recorded input matches cryptographically. If a step opens an external network connection, sends unconnected UDP to a server outside its run, touches an unknown Linux syscall, or mutates an input in place, Smithers CI refuses to cache it and tells you why.
-- **Fast mode (`--mode fast` / `--mode both`):** Opt-in predictive test selection using an API key (`AI_GATEWAY_API_KEY`) or a signed-in Claude/Codex CLI. Skipped targets are always reported as **skipped**, never as passed, and never written to the cache.
+## Where the time goes
 
-## Real numbers, including when it isn't faster
+Across four Commander.js commits, Smithers reused 18 of 25 steps. The replay took 4 minutes 10 seconds instead of 7 minutes 14 seconds. That's 42% less time, with zero observed mismatches. On Click's short Python checks, recording took more time than reuse saved.
 
-- **`tj/commander.js` (JS / Jest / ESLint):** **1.74× faster** (434 s → 250 s across 4 commits in a 4 vCPU Cloudflare Sandbox; 1.61×–1.83× on bare metal), reusing 18 of 25 steps on one-file edits with **0 mismatches**.
-- **`smithersai/needlefish` (Zig 0.17.1, 3,350 tests):** Cold 4-core Linux suite cut from 590 s → 299 s, warm leaf edits in **1.8 s**, 56% of the last 600 real commits under 30 s locally, and 18–139 s on 4-core GitHub runners.
-- **`smithersai/vibelang` (TypeScript / Go):** **1.3× faster** with 0 mismatches.
-- **`pallets/click` (short Python CI):** **0.84×** — honestly reported as slower when startup cost outweighs step reuse.
+A different experiment measured the next edit in an already running development session. Across five WhatsABI pull requests, warm TypeScript builds and offline tests averaged 230 ms against 2,883 ms clean. That 12.56× result excludes setup, warmup and online tests. See the [measurements and limits](https://ci.smithers.sh/docs/about/benchmarks).
 
-## Built to earn trust at the kernel boundary
+## Get the first failure sooner
 
-Most build caches rely on hand-maintained input globs that drift on day two. Instead, we built `smthrs-observe` (C compiled with Zig) around a single shared table of **104 Linux 7.0 syscalls** (`RecordedCalls.ts`), keeping cache-miss recording overhead to **1.02×–1.16×** wall time.
+The [predictive preview](https://ci.smithers.sh/docs/predictive-ci) in the source tree uses changed files, dependencies and recent failures to decide which ready checks should run first. The agent gets the failing check and a retry command while the remaining checks finish. Every required check still needs a result.
 
-Before cutting `1.0.0-rc.19`, we ran:
-
-- **7 independent adversarial ship reviews** attacking symlink escapes, `openat2(RESOLVE_IN_ROOT)`, `renameat2(RENAME_EXCHANGE)`, `io_uring` shared-memory races, read-then-modify inputs, directory `st_nlink` changes, daemon port races, and 7 cache-tampering scenarios.
-- **3 rounds of tri-model code review** across all 142 source files.
-- **6 Lean 4 formal reference specifications** (51 `.lean` files, 387+ theorems, 0 `sorry`) checked against the live TypeScript/VibeLang implementation via ~55,685 differential fuzz queries.
-- **Cloudflare Sandbox isolation** (`scripts/box-replay.mjs`) for replaying untrusted repositories with zero host secrets or host checkouts.
-
-## Try it today
-
-Run `bunx smithers-ci@1.0.0-rc.23 --commits 5` in any Linux or macOS Git repository, or read the full documentation at [ci.smithers.sh/docs](https://ci.smithers.sh/docs).
+The pinned replay command above measures caching. To try prioritization, use a Smithers workspace and a build that lists `predict` in its help. Keep the original checks running while you compare.

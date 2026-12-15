@@ -37,9 +37,9 @@ using them with a published package. The replay timings below measure caching al
   on `io_uring_setup`) inside a bubblewrap namespace ("a job is a machine"). In
   Docker, pass `--cap-add SYS_PTRACE`. On older Linux kernels, install `strace`
   as a fallback.
-- **macOS:** `smithers-ci` runs on macOS, but `smthrs-observe` is Linux-only.
-  Without kernel read recording, steps that do not declare inputs rerun on every
-  commit, and the replay notes that on standard error.
+- **macOS and Windows:** Use a Linux VM with working bubblewrap for the
+  [published replay](docs/getting-started/quickstart.md). The source tree also
+  supports macOS checks, but kernel read recording is Linux-only.
 - **Node.js 22.19.0 or later** (and Bun if running via `bunx`, or use
   `npx smithers-ci@1.0.0-rc.23`).
 - **Untrusted repositories:** replay untrusted code inside an isolated

@@ -3,9 +3,11 @@ title: "Benchmarks"
 description: "Verified replay speedups, recording overhead, and soundness measurements from packed tarballs on real repositories."
 ---
 
-Every figure on this page comes from packed-tarball runs of `smithers-ci` against real repositories and real processes (no mocked commands). When a repository reuses too few steps to beat baseline wall time, `smithers-ci` prints that plainly rather than hiding the regression.
+The replay table measures elapsed time across commits. The WhatsABI experiment measures the next edit in a running session. Neither measures time to the first failure.
 
 ## Verified repository replays
+
+These runs used packed versions of `smithers-ci` against real repositories. Short jobs can take longer when recording costs more than reuse saves.
 
 | Repository              | Stack                         | Environment                                  | Baseline → Normal                | Speedup   | Mismatches | Notes                                                                                                                                                                           |
 | ----------------------- | ----------------------------- | -------------------------------------------- | -------------------------------- | --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,6 +15,16 @@ Every figure on this page comes from packed-tarball runs of `smithers-ci` agains
 | `smithersai/needlefish` | Zig 0.17.1 (3,180 unit tests) | Shared Linux (`just ci`, 4 commits)          | 128.8 min → 99.8 min (4 commits) | **1.29×** | **0**      | Docs commit dropped from 35.1 min to 4 s; separate 4-core native Zig build-graph benchmark: 590 s to 299 s cold (1.97×), 1.8 s warm leaf, 56% of 600 commits under 30 s locally |
 | `smithersai/vibelang`   | TypeScript / Go               | Linux x86_64 (`smthrs-observe`)              | Native Smithers build replay     | **1.3×**  | **0**      | Content-addressed workspace targets                                                                                                                                             |
 | `pallets/click`         | Python / pytest / tox         | Linux x86_64 (`smthrs-observe`)              | Short CI dominated by startup    | **0.84×** | **0**      | Reported plainly as slower when reuse cannot offset startup cost                                                                                                                |
+
+## Warm local checks on WhatsABI
+
+Across five [WhatsABI pull requests](https://github.com/smithersai/smithers/tree/main/nix/whatsabi), a clean TypeScript build and offline Vitest run averaged **2,883 ms**. After warming the worker on each change’s parent, the same validation averaged **230 ms**. The ratio of total times across [15 pairs](https://github.com/smithersai/smithers/blob/main/nix/whatsabi/results.jsonl) was **12.56×**. Each pair compared all 122 output paths and hashes, test names and outcomes.
+
+The experiment ran on an Apple M3 Max with Node 26.5.0. It excluded checkout, installation, worker startup, parent warmup, packaging and online tests. The latest revision ran 83 tests and skipped 82. Keep the original online checks enabled.
+
+## Time to first failure
+
+The [predictive benchmark](../predictive-benchmark.md) uses [recorded jobs from 18 repositories](https://github.com/smithersai/smithers/tree/main/packages/ci/benchmarks) to simulate different check orders. It cannot establish a speedup in production. The live preview keeps every required check.
 
 ## Recording overhead (`smthrs-observe`)
 

@@ -16,6 +16,27 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
     assert.ok(pages.get(path).includes(prompt))
   }
+  const index = pages.get("llms.txt")
+  const launch = pages.get("blog/launch.html")
+  assert.match(launch, /Linux with working bubblewrap/)
+  assert.ok(launch.includes(prompt.match(/npx --yes smithers-ci@[^ ]+ --commits 3/)[0]))
+  assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
+  assert.match(index, /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
+  assert.doesNotMatch(index, /internal|undefined/)
+  for (const file of pages.keys()) {
+    if (file.endsWith(".html") && file !== "index.html") {
+      assert.ok(index.includes("(https://ci.smithers.sh/" + file.slice(0, -5) + ")"), file)
+    }
+  }
+  const timings = (await readFile(new URL("../../../nix/whatsabi/results.jsonl", import.meta.url), "utf8")).trim().split("\n").map(line => JSON.parse(line))
+  const total = key => timings.reduce((sum, row) => sum + row[key], 0)
+  const benchmarks = pages.get("docs/about/benchmarks.html")
+  for (const text of [launch, benchmarks]) {
+    assert.ok(text.includes((total("baselineMs") / total("warmMs")).toFixed(2) + "×"))
+    assert.match(text, /offline/)
+  }
+  assert.match(page, /four Commander.js commits/)
+  assert.match(page, /first failure/)
   const guide = pages.get("docs/getting-started/quickstart.html")
   assert.ok(guide.includes("POST https://bugs.smithers.sh/api/bugs"))
   assert.ok(guide.includes("HTTP 201"))
@@ -58,7 +79,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   assert.equal(await page.locator("#benchmarks, #worktrees, details, footer, figcaption").count(), 0)
   assert.deepEqual(await page.locator(".race strong").allTextContents(), ["7m 14s", "4m 10s"])
-  assert.equal(await page.getByRole("link", { name: "Prioritize likely failures" }).getAttribute("href"), "/docs/predictive-ci")
+  assert.equal(await page.getByRole("link", { name: "Preview predictive CI" }).getAttribute("href"), "/docs/predictive-ci")
   await cta.hover()
   assert.equal(await preview.isVisible(), true)
   assert.match(await preview.innerText(), /--commits 3/)
@@ -101,7 +122,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }
   await page.setViewportSize({ width: 320, height: 860 })
   for (const path of pages.keys()) {
-    if (path === "index.html") continue
+    if (path === "index.html" || !path.endsWith(".html")) continue
     await page.goto(origin + "/" + path.slice(0, -5))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, path)
     if (path === "docs.html" || path === "docs/getting-started/quickstart.html") {

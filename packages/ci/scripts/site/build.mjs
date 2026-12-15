@@ -34,11 +34,11 @@ function landing(h) {
   )
   return h.main.class("hero").children(
     h.h1.children("Faster CI for coding agents."),
-    h.p.class("lead").children("Reusing unchanged work cut CI time from 7m 14s to 4m 10s ",
-      h.a.attr("href", "/docs/about/benchmarks").children("across four Commander.js commits"), ". ",
-      h.a.attr("href", "/docs/predictive-ci").children("Prioritize likely failures"), " while keeping every required check."),
+    h.p.class("lead").children("Start fixing the first failure while the other checks run. ",
+      h.a.attr("href", "/docs/predictive-ci").children("Preview predictive CI"), " or measure how much time caching saves on your last three commits."),
     copyPrompt(h, "benchmark", benchmark, "Copy prompt to try for free"),
     h.figure.class("race").attr("aria-label", "Commander.js, four commits. Traditional CI took 434 seconds. Smithers took 250 seconds.").children(
+      h.a.class("sample").attr("href", "/docs/about/benchmarks").children("Cache replay on four Commander.js commits"),
       lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s")
     )
   )
@@ -87,10 +87,11 @@ ${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + "\n</scrip
 }
 
 const route = name => "/" + name.replace(/(?:\/README)?\.md$/, "")
-function article(file, md) {
-  const text = md.replace(/^---[^]*?\n---\n/, "")
-  const title = md.match(/^title: "(.+)"/m)?.[1] ?? "Smithers CI"
+function article(file, md, links) {
+  const text = md.replace(/^---[^]*?\n---\n|^# .+\n/, "")
+  const title = md.match(/^title: "(.+)"/m)?.[1] ?? md.match(/^# (.+)/)?.[1] ?? "Smithers CI"
   const description = md.match(/^description: "(.+)"/m)?.[1] ?? title
+  links.push(`- [${title}](https://ci.smithers.sh${route(file)})${description === title ? "" : ": " + description}`)
   if (file === "docs/README.md" && !text.includes("> " + benchmark)) throw new Error("Sync the agent prompt in docs/README.md with the quickstart.")
   const document = MarkdownParser.parseMarkdown(text)
   const ids = [...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-"))
@@ -120,9 +121,13 @@ function article(file, md) {
 export async function build() {
   const pages = new Map()
   pages.set("index.html", await render("Faster CI for coding agents", "Compare CI times on your last three commits. Run Smithers locally for free, with no account.", "/", landing))
-  for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
-    pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
+  const links = []
+  for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] }).sort()) {
+    pages.set(route(file).slice(1) + ".html", await article(file, read(file), links))
   }
+  const launch = read("../../docs/blog/smithers-ci-launch.md")
+  pages.set("blog/launch.html", await article("blog/launch.md", launch, links))
+  pages.set("llms.txt", ["# Smithers CI", "", "> Start with the quickstart for Linux requirements and troubleshooting.", "", ...links, ""].join("\n"))
   return pages
 }
 
@@ -135,5 +140,5 @@ if (import.meta.main) {
     writeFileSync(dest, html)
   }
   writeFileSync(join(root, "docs/splash/index.html"), pages.get("index.html"))
-  writeFileSync(join(out, "_redirects"), "/benchmarks /docs/about/benchmarks 302\n/blog/launch /docs 302\n")
+  writeFileSync(join(out, "_redirects"), "/benchmarks /docs/about/benchmarks 302\n")
 }
