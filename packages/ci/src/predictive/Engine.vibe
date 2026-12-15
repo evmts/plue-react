@@ -14,6 +14,7 @@ import { Node } from "@smthrs/plan"
 import type { Row as LegacyRow, Score as LegacyScore } from "../contract/Selection.vibe"
 import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
 import { trainPredictiveModel } from "./Calibrate.ts"
+import { groupChronologically, ingestCompletedBefore } from "./Chronology.ts"
 import type {
   PendingChange,
   PredictiveConfig,
@@ -23,6 +24,7 @@ import type {
 } from "./Contract.ts"
 import { computeProspectiveShadowDays, evaluateDrift, type VerificationRecord } from "./Drift.ts"
 import { evaluateChronological, type EvaluateOptions } from "./Evaluate.ts"
+import { HistoryIndex } from "./Features.ts"
 import { type PredictiveModel, predictVector, type TrainOptions } from "./Gbdt.ts"
 import { type ChangePlan, planChange, planChangeFailOpen } from "./Policy.ts"
 import { defaultPredictiveConfig, killSwitchActive } from "./Rules.ts"
@@ -145,6 +147,7 @@ export effect function planFromStore(
   const config: PredictiveConfig = store.readConfig() catch () => ({ ...defaultPredictiveConfig, enabled: false })
   const model = store.readModel() catch () => undefined
   const verifications: ReadonlyArray<VerificationRecord> | undefined = store.readVerifications() catch () => undefined
+  const observations: ReadonlyArray<PredictiveObservation> = store.readObservations() catch () => []
   const nowMs = try Clock.currentTimeMillis
   return planChangeFailOpen(
     change,
@@ -167,7 +170,16 @@ export effect function planFromStore(
           reason: "Verification history unreadable; failing open to full incremental CI."
         }
         : evaluateDrift(loaded, verifications, opts.stage, nowMs, config)
-      return planChange(pending, loaded, { ...opts, drift })
+      // Causal live/replay parity: advance the model's history with strictly
+      // completed post-training observations (`trainingCutoffAt < completedAt < change.at`).
+      const liveIndex = loaded === undefined ? new HistoryIndex() : HistoryIndex.fromSummary(loaded.history)
+      const afterCutoff = loaded === undefined ? 0 : loaded.receipt.trainingCutoffAt
+      if (observations.length > 0) {
+        const postBuckets = groupChronologically(observations)
+          .filter((bucket) => bucket.completedAt > afterCutoff)
+        ingestCompletedBefore(liveIndex, [...postBuckets], pending.at)
+      }
+      return planChange(pending, loaded, { ...opts, drift, index: liveIndex })
     }
   )
 }

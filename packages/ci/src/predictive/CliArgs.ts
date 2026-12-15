@@ -19,6 +19,14 @@ export interface PredictCliOptions {
   readonly data?: string | undefined
   readonly out?: string | undefined
   readonly base?: string | undefined
+  readonly commit?: string | undefined
+  readonly repoDir?: string | undefined
+  readonly targetIndex?: string | undefined
+  readonly targetIndexDir?: string | undefined
+  readonly targets?: ReadonlyArray<string> | undefined
+  readonly baseline?: string | undefined
+  readonly candidate?: string | undefined
+  readonly historyMode?: "streaming" | "frozen" | undefined
   readonly stage?: Stage | undefined
   readonly mode?: PredictiveMode | undefined
   readonly provenance?: DatasetProvenance | undefined
@@ -32,6 +40,7 @@ export interface PredictCliOptions {
 
 const VALID_STAGES = new Set<string>(["agent", "local", "draft", "pr", "merge", "release"])
 const VALID_MODES = new Set<string>(["off", "prioritize", "shadow", "select"])
+const VALID_HISTORY_MODES = new Set<string>(["streaming", "frozen"])
 const VALID_PROVENANCES = new Set<string>([
   "real-production-ci",
   "real-local-workspace",
@@ -57,6 +66,14 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
       data: { type: "string" },
       out: { type: "string" },
       base: { type: "string" },
+      commit: { type: "string" },
+      "repo-dir": { type: "string" },
+      "target-index": { type: "string" },
+      "target-index-dir": { type: "string" },
+      targets: { type: "string" },
+      baseline: { type: "string" },
+      candidate: { type: "string" },
+      "history-mode": { type: "string" },
       stage: { type: "string" },
       mode: { type: "string" },
       provenance: { type: "string" },
@@ -75,7 +92,13 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
   if (values.mode !== undefined && !VALID_MODES.has(values.mode)) {
     throw new Error(`Unknown mode "${values.mode}". Expected off, prioritize, shadow or select.`)
   }
-  if (values.data !== undefined && values.provenance?.startsWith("real-")) {
+  if (values["history-mode"] !== undefined && !VALID_HISTORY_MODES.has(values["history-mode"])) {
+    throw new Error(`Unknown history mode "${values["history-mode"]}". Expected streaming or frozen.`)
+  }
+  if (
+    (values.data !== undefined || values.baseline !== undefined || values.candidate !== undefined) &&
+    values.provenance?.startsWith("real-")
+  ) {
     throw new Error("Imported files cannot claim local or production provenance.")
   }
   if (values.provenance !== undefined && !VALID_PROVENANCES.has(values.provenance)) {
@@ -89,6 +112,9 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
   if (seed !== undefined && !Number.isSafeInteger(seed)) {
     throw new Error("Expected --seed to be an integer.")
   }
+  const targets = values.targets === undefined
+    ? undefined
+    : values.targets.split(",").map((item) => item.trim()).filter((item) => item !== "")
 
   return {
     subcommand,
@@ -96,6 +122,14 @@ export const parsePredictArgs = (args: ReadonlyArray<string>): PredictCliOptions
     data: values.data,
     out: values.out,
     base: values.base,
+    commit: values.commit,
+    repoDir: values["repo-dir"],
+    targetIndex: values["target-index"],
+    targetIndexDir: values["target-index-dir"],
+    targets,
+    baseline: values.baseline,
+    candidate: values.candidate,
+    historyMode: values["history-mode"] as "streaming" | "frozen" | undefined,
     stage: values.stage as Stage | undefined,
     mode: values.mode as PredictiveMode | undefined,
     provenance: values.provenance as DatasetProvenance | undefined,

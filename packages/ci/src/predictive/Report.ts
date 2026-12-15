@@ -11,7 +11,7 @@
 
 import type { ColdStartPoint, EvidenceAudit } from "./Audit.ts"
 import type { Stage } from "./Contract.ts"
-import type { ChronologicalReport } from "./Evaluate.ts"
+import type { ChronologicalReport, PairedComparison } from "./Evaluate.ts"
 import type { ChangePlan } from "./Policy.ts"
 
 const STAGES: ReadonlyArray<Stage> = ["agent", "local", "draft", "pr", "merge", "release"]
@@ -76,6 +76,25 @@ export const renderChronologicalReport = (
     )
   }
 
+  const pr = report.stages.pr
+  lines.push(
+    "",
+    `Hypothetical PR selection with omissions · all-green savings ${
+      pct(pr.allGreenSimulatedSavedFraction)
+    } (${pr.allGreenChanges} green runs)`,
+    "",
+    "Fixed-work failure ranking and newly-red exposure (PR priority order, zero skipping required):",
+    `  work-to-first-failure p50 ${pct(pr.workFractionToFirstFailureP50)} · p90 ${
+      pct(pr.workFractionToFirstFailureP90)
+    }`,
+    `  newly-red failures (${pr.newlyRedFailures}): median work ${pct(pr.newlyRedMedianWorkFraction)} · @10% work ${
+      pct(pr.newlyRedCaughtAt10PctWork)
+    } · @20% work ${pct(pr.newlyRedCaughtAt20PctWork)}`,
+    `  fixed-work change recall: @5% ${pct(pr.recallAtWorkBudget.w5.changeRecall)} · @10% ${
+      pct(pr.recallAtWorkBudget.w10.changeRecall)
+    } · @20% ${pct(pr.recallAtWorkBudget.w20.changeRecall)} · @30% ${pct(pr.recallAtWorkBudget.w30.changeRecall)}`
+  )
+
   lines.push("", "Frozen-policy recall-to-compute curve (mandatory checks enforced, causal duration ranking):")
   for (const point of report.curve) {
     lines.push(
@@ -137,11 +156,59 @@ export const renderChangePlan = (plan: ChangePlan): string => {
     lines.push(`Fallback: ${plan.fallbackReason}`)
   }
   for (const decision of plan.decisions) {
+    const unitNote = decision.affectedTestPaths !== undefined && decision.affectedTestPaths.length > 0
+      ? ` · tests: ${decision.affectedTestPaths.slice(0, 3).join(", ")}`
+      : ""
     lines.push(
       `  #${String(decision.priorityRank).padStart(3)} ${decision.decision.padEnd(4)} ${
         (decision.probability * 100).toFixed(2).padStart(6)
-      }%  ${decision.target}  [${decision.reasonCode}] ${decision.summary}`
+      }%  ${decision.target}  [${decision.reasonCode}] ${decision.summary}${unitNote}`
     )
   }
+  return lines.join("\n")
+}
+
+const signedPct = (value: number | undefined): string =>
+  value === undefined ? "n/a" : `${value >= 0 ? "+" : ""}${(value * 100).toFixed(2)}pp`
+
+/**
+ * Render a paired chronological comparison report as plain terminal text.
+ *
+ * @category formatting
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const renderPairedComparison = (comparison: PairedComparison): string => {
+  const b = comparison.baseline
+  const c = comparison.candidate
+  const d = comparison.deltas
+  const lines: Array<string> = [
+    `Smithers Predictive CI · paired comparison (stage ${comparison.stage})`,
+    `Parity check: holdout runs match=${comparison.holdoutChangesMatch} · holdout failures match=${comparison.holdoutFailuresMatch}`,
+    "Full priority order without omissions",
+    `  work-to-first-failure p50:  ${pct(b.workFractionToFirstFailureP50)} -> ${
+      pct(c.workFractionToFirstFailureP50)
+    } (${signedPct(d.workFractionToFirstFailureP50)}; lower is better)`,
+    `  newly-red median work:      ${pct(b.newlyRedMedianWorkFraction)} -> ${pct(c.newlyRedMedianWorkFraction)} (${
+      signedPct(d.newlyRedMedianWorkFraction)
+    }; lower is better)`,
+    `  change recall @10% work:    ${pct(b.recallAtWorkBudget.w10.changeRecall)} -> ${
+      pct(c.recallAtWorkBudget.w10.changeRecall)
+    } (${signedPct(d.recallAt10PctWorkChange)})`,
+    `  change recall @20% work:    ${pct(b.recallAtWorkBudget.w20.changeRecall)} -> ${
+      pct(c.recallAtWorkBudget.w20.changeRecall)
+    } (${signedPct(d.recallAt20PctWorkChange)})`,
+    "Hypothetical selection with omissions (simulation only)",
+    `  first-failure speedup:      ${mult(b.firstFailureSpeedup)} -> ${mult(c.firstFailureSpeedup)}`,
+    `  change / test recall:       ${pct(b.changeRecall)} / ${pct(b.testRecall)} -> ${pct(c.changeRecall)} / ${
+      pct(c.testRecall)
+    }`,
+    `  simulated net compute:      ${pct(b.netComputeSavedFraction)} -> ${pct(c.netComputeSavedFraction)} (${
+      signedPct(d.netComputeSavedFraction)
+    })`,
+    `  all-green sim compute:      ${pct(b.allGreenSimulatedSavedFraction)} -> ${
+      pct(c.allGreenSimulatedSavedFraction)
+    } (${signedPct(d.allGreenSimulatedSavedFraction)})`
+  ]
   return lines.join("\n")
 }

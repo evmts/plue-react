@@ -1,6 +1,6 @@
 /**
  * Command-line interface for `smithers-ci predict`: train, evaluate, score,
- * inspect status, and toggle the one-setting local kill switch.
+ * impact, enrich, compare, inspect status, and toggle the local kill switch.
  *
  * @since 1.0.0
  */
@@ -15,18 +15,21 @@ import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
 import { trainPredictiveModel } from "./Calibrate.ts"
 import { parsePredictArgs, type PredictCliOptions } from "./CliArgs.ts"
 import type { PredictiveObservation } from "./Contract.ts"
-import { evaluateChronological } from "./Evaluate.ts"
 import { planFromStore, statusFromStore, trainFromStore } from "./Engine.vibe"
-import { renderChangePlan, renderChronologicalReport } from "./Report.ts"
+import { compareChronologicalReports, evaluateChronological } from "./Evaluate.ts"
+import { renderChangePlan, renderChronologicalReport, renderPairedComparison } from "./Report.ts"
 import { inferEnvironmentStage, resolveStage } from "./Rules.ts"
-import { extractTargetMetadata, projectOfLabel } from "./Signals.ts"
+import { enrichObservationsFromGit, extractLiveSnapshot, extractSnapshotFromGit } from "./Snapshot.ts"
 import { layerFile, parseObservationsJsonl, PredictiveStore } from "./Store.vibe"
 
 const usage = [
-  "smithers-ci predict <train|evaluate|score|status|enable|disable> [options]",
+  "smithers-ci predict <train|evaluate|score|impact|enrich|compare|status|enable|disable> [options]",
   "  train      Train and calibrate a local predictive model from recorded observations",
   "  evaluate   Run strict chronological unseen-holdout evaluation and evidence audit",
-  "  score      Predict risk, priority order and skip decisions for the current change",
+  "  score      Predict risk, priority order and counterfactual plan for the current change",
+  "  impact     Extract causal graph, syntax, import and test-file impact for a commit or checkout",
+  "  enrich     Causally enrich recorded historical observations from Git and target-index snapshots",
+  "  compare    Run a paired chronological comparison of baseline and candidate observation datasets",
   "  status     Inspect model digest, drift health, evidence gate and kill-switch state",
   "  enable     Enable Predictive CI in local repository configuration",
   "  disable    Disable Predictive CI immediately (one-setting kill switch)"
@@ -70,7 +73,26 @@ effect function captureOptional(
 effect function parsePlan(raw: string) {
   const parsed = try jsonUnknown(raw)
   const labels = try selected(parsed)
-  return { labels, meta: extractTargetMetadata(parsed) }
+  return { labels, parsed }
+}
+
+effect function writeIsolatedExport(
+  outPath: string,
+  content: string,
+  reservedDirs: ReadonlyArray<string>
+) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  // Resolve parent aliases before comparing. Exclusive creation also
+  // rejects existing symlinks, hard links and concurrent writers.
+  const parent = try mapCliError(fs.realPath(path.dirname(outPath)))
+  for (const reserved of reservedDirs) {
+    const canonical = fs.realPath(reserved) catch () => reserved
+    if (parent === canonical) {
+      throw new PredictCliError({ message: "Choose an export outside the predictive store." })
+    }
+  }
+  try mapCliError(fs.writeFileString(outPath, content, { flag: "wx", mode: 0o600 }), `Could not write ${outPath}: `)
 }
 
 effect function buildCurrentChange(
@@ -83,34 +105,41 @@ effect function buildCurrentChange(
       throw new PredictCliError({ message: "Could not inspect git repository state." })
     }
   const commit = (try git("rev-parse", "--verify", "HEAD")).trim()
-  const base = baseOpt !== undefined ? (try git("merge-base", commit, baseOpt)).trim() : undefined
+  const statusRaw = try captureOptional("git", ["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
+  const base = baseOpt !== undefined
+    ? (try git("merge-base", commit, baseOpt)).trim()
+    : !env.CI && !env.GITHUB_ACTIONS && statusRaw ? commit : undefined
   const diffArgs = base !== undefined
     ? ["diff", "--name-only", base, "--"]
     : ["diff", "--name-only", "HEAD~1", "HEAD", "--"]
   const rawDiff = try captureOptional("git", diffArgs, cwd, env)
-  const statusRaw = try captureOptional("git", ["status", "--porcelain=v1", "--no-renames"], cwd, env)
   const diffUnknown = rawDiff === undefined || statusRaw === undefined
-  const dirtyFiles = (statusRaw ?? "").split("\n").filter((line) => line.length > 3).map((line) => line.slice(3).trim())
+  const dirtyFiles = (statusRaw ?? "").split("\0").filter((line) => line.length > 3).map((line) => line.slice(3))
   const files = [...new Set([...(rawDiff ?? "").split("\n").map((line) => line.trim()).filter(Boolean), ...dirtyFiles])]
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
   const listArgs = base !== undefined
     ? [...prefix, "affected", "ci", "//...", "--base", base, "--list", "--format", "json"]
-    : [...prefix, "affected", "ci", "//...", "--base", "HEAD~1", "--list", "--format", "json"]
-  const affectedPlan = try captureOptional(exe, listArgs, cwd, env)
-  const rawPlan = affectedPlan ?? (try captureOptional(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env)) ?? ""
-  const decodedPlan = parsePlan(rawPlan) catch () => ({ labels: [] as ReadonlyArray<string>, meta: new Map() })
+    : [...prefix, "ci", "//...", "--plan", "--format", "json"]
+  const rawPlan = try mapCliError(capture(exe, listArgs, cwd, env))
+  const decodedPlan = try mapCliError(parsePlan(rawPlan))
+  const snapshot = try Effect.try({
+    try: () => extractLiveSnapshot({
+      repoRoot: cwd,
+      base,
+      changedFiles: files,
+      candidateLabels: decodedPlan.labels,
+      planDocuments: [decodedPlan.parsed]
+    }),
+    catch: () => new PredictCliError({ message: "Could not analyze the current change within the preview budget." })
+  })
   const now = try Clock.currentTimeMillis
   return {
     commit,
     at: now,
     files,
-    ...(diffUnknown ? { diffUnknown: true } : {}),
-    candidates: decodedPlan.labels.map((label) => ({
-      target: label,
-      project: projectOfLabel(label),
-      graphDistance: 0,
-      ...decodedPlan.meta.get(label)
-    }))
+    changedLines: snapshot.totalChangedLines,
+    diffUnknown,
+    candidates: snapshot.candidates
   }
 }
 
@@ -120,10 +149,10 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
     return 0
   }
   const path = try Path.Path
-  const fs = try FileSystem.FileSystem
   const cwd = checkoutOf(directory)
   const env = split(environment, try sync(platform)).short
   const storeDir = opts.dir !== undefined ? path.resolve(directory, opts.dir) : try defaultStoreDir(cwd, env)
+  const repoRoot = opts.repoDir !== undefined ? path.resolve(directory, opts.repoDir) : cwd
 
   provide layerFile(storeDir) {
     const store = try PredictiveStore
@@ -143,17 +172,8 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
             const data = try readDataFile(path.resolve(directory, dataOpt))
             const trained = trainPredictiveModel(data, config, seedOverride, "imported-external")
             const outPath = path.resolve(directory, outOpt)
-            // Resolve parent aliases before comparing. Exclusive creation also
-            // rejects existing symlinks, hard links and concurrent writers.
-            const parent = try mapCliError(fs.realPath(path.dirname(outPath)))
             const live = try defaultStoreDir(cwd, env)
-            for (const reserved of [live, storeDir]) {
-              const canonical = fs.realPath(reserved) catch () => reserved
-              if (parent === canonical) {
-                throw new PredictCliError({ message: "Choose an export outside the predictive store." })
-              }
-            }
-            try mapCliError(fs.writeFileString(outPath, `${JSON.stringify(trained, null, 2)}\n`, { flag: "wx", mode: 0o600 }), `Could not write ${outPath}: `)
+            try writeIsolatedExport(outPath, `${JSON.stringify(trained, null, 2)}\n`, [live, storeDir])
             return trained
           }
           : try mapCliError(trainFromStore(seedOverride))
@@ -179,6 +199,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
           ecosystem: opts.ecosystem ?? "unknown",
           provenance,
           holdoutFraction: opts.holdout,
+          historyMode: opts.historyMode,
           config,
           trainOptions: opts.seed === undefined ? undefined : { seed: opts.seed }
         }
@@ -201,6 +222,114 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
         })
         if (opts.json) try Console.log(JSON.stringify(plan, null, 2))
         else try Console.log(renderChangePlan(plan))
+        return 0
+      }
+
+      case "impact": {
+        const targetIndexPath = opts.targetIndex !== undefined ? path.resolve(directory, opts.targetIndex) : undefined
+        const commitRef = opts.commit ?? "HEAD"
+        for (const ref of opts.base === undefined ? [commitRef] : [commitRef, opts.base]) {
+          const verified = try captureOptional("git", ["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], repoRoot, env)
+          if (!verified) throw new PredictCliError({ message: "Unknown Git revision " + ref })
+        }
+        const snapshot = extractSnapshotFromGit({
+          repoRoot,
+          commit: commitRef,
+          base: opts.base,
+          candidateLabels: opts.targets,
+          targetIndexPath
+        })
+        const payload = {
+          commit: snapshot.commit,
+          base: snapshot.base,
+          targetIndexSource: snapshot.targetIndexSource,
+          extractionMs: Number(snapshot.extractionMs.toFixed(2)),
+          changedFiles: snapshot.result.changedFiles,
+          totalChangedLines: snapshot.result.totalChangedLines,
+          parsedFilesCount: snapshot.result.parsedFilesCount,
+          fileDiffs: snapshot.result.fileDiffs,
+          candidates: snapshot.result.candidates
+        }
+        if (opts.json) {
+          try Console.log(JSON.stringify(payload, null, 2))
+        } else {
+          const reached = snapshot.result.candidates.filter((c) => c.graphDistance >= 0)
+          try Console.log(
+            `Impact ${snapshot.commit.slice(0, 12)} (base ${snapshot.base?.slice(0, 12) ?? "root"}, graph ${snapshot.targetIndexSource}) · ${snapshot.result.changedFiles.length} files (${snapshot.result.totalChangedLines} lines) · ${reached.length}/${snapshot.result.candidates.length} reached targets · ${snapshot.extractionMs.toFixed(1)}ms`
+          )
+        }
+        return 0
+      }
+
+      case "enrich": {
+        if (opts.data === undefined || opts.out === undefined) {
+          throw new PredictCliError({
+            message: "predict enrich requires both --data <observations.jsonl> and an isolated --out <enriched.jsonl>."
+          })
+        }
+        const input = try readDataFile(path.resolve(directory, opts.data))
+        if (opts.targetIndex !== undefined) {
+          throw new PredictCliError({ message: "Use --target-index-dir with a separate graph for each revision." })
+        }
+        const targetIndexDir = opts.targetIndexDir !== undefined ? path.resolve(directory, opts.targetIndexDir) : undefined
+        const enriched = enrichObservationsFromGit(input, {
+          repoRoot,
+          targetIndexDir
+        })
+        const outPath = path.resolve(directory, opts.out)
+        const live = try defaultStoreDir(cwd, env)
+        const jsonl = enriched.observations.length === 0
+          ? ""
+          : `${enriched.observations.map((entry) => JSON.stringify(entry)).join("\n")}\n`
+        try writeIsolatedExport(outPath, jsonl, [live, storeDir])
+        const summary = {
+          observations: enriched.observations.length,
+          commitsTotal: enriched.commitsTotal,
+          commitsEnriched: enriched.commitsEnriched,
+          commitsUnresolved: enriched.commitsUnresolved,
+          elapsedMs: Number(enriched.elapsedMs.toFixed(2)),
+          out: outPath
+        }
+        if (opts.json) try Console.log(JSON.stringify(summary, null, 2))
+        else {
+          try Console.log(
+            `Enriched ${summary.observations} observations across ${summary.commitsEnriched}/${summary.commitsTotal} commits in ${summary.elapsedMs}ms -> ${outPath}`
+          )
+        }
+        return 0
+      }
+
+      case "compare": {
+        if (opts.baseline === undefined || opts.candidate === undefined) {
+          throw new PredictCliError({
+            message: "predict compare requires both --baseline <baseline.jsonl> and --candidate <candidate.jsonl>."
+          })
+        }
+        const config = try mapCliError(store.readConfig())
+        const baselineObs = try readDataFile(path.resolve(directory, opts.baseline))
+        const candidateObs = try readDataFile(path.resolve(directory, opts.candidate))
+        const provenance = opts.provenance ?? "imported-external"
+        const stage = opts.stage ?? "pr"
+        const sharedOpts = {
+          repository: opts.repo ?? path.basename(cwd),
+          ecosystem: opts.ecosystem ?? "unknown",
+          provenance,
+          holdoutFraction: opts.holdout,
+          historyMode: opts.historyMode,
+          config,
+          trainOptions: opts.seed === undefined ? undefined : { seed: opts.seed }
+        }
+        const baseReport = evaluateChronological(baselineObs, sharedOpts)
+        const candReport = evaluateChronological(candidateObs, sharedOpts)
+        const comparison = try Effect.try({
+          try: () => compareChronologicalReports(baseReport, candReport, stage),
+          catch: () => new PredictCliError({ message: "Compare requires the same runs, split, targets, outcomes and durations." })
+        })
+        if (opts.json) {
+          try Console.log(JSON.stringify({ comparison, baseline: baseReport, candidate: candReport }, null, 2))
+        } else {
+          try Console.log(renderPairedComparison(comparison))
+        }
         return 0
       }
 

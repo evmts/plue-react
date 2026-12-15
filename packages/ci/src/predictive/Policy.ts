@@ -119,6 +119,8 @@ export const explainDecision = (
       return "Change modifies critical build, workflow or security files; running full set."
     case "new-target-protection":
       return `New target with minimal history; running for coverage (estimated failure risk ${pct}).`
+    case "recent-failure-protection":
+      return "Run because this check failed within the past 56 days."
     case "above-score-cutoff":
       return `Selected: failure risk ${pct} meets cutoff, driven by ${primary}.`
     case "above-density-cutoff":
@@ -128,7 +130,7 @@ export const explainDecision = (
     case "shadow-would-skip":
       return `Shadow mode: counterfactual skip at ${pct} failure risk (${primary}); running full check.`
     case "prioritize-only":
-      return `Prioritize-only mode: ordered by risk density (${pct} failure risk, ${primary}).`
+      return `Prioritize-only mode: ordered by recent results, risk, cost and dependencies (${pct} failure risk, ${primary}).`
     case "predicted-safe":
       return `Counterfactual predicted safe at ${pct} failure risk; lowest risk signal ${primary}.`
   }
@@ -228,12 +230,53 @@ export const planChange = (
     const durationMs = Math.max(1, candidate.expectedDurationMs ?? history.expectedDurationMs(candidate.target, 1000))
     const density = riskDensityOf(detail.probability, durationMs, densityExponent)
     const isNewTarget = validModel && model.receipt.trainingObservations > 0 && vector[FI.targetNovelty]! >= 0.99
-    return { candidate, detail, mandatory, durationMs, density, isNewTarget }
+    const historicalRisk = history.schedulingRisk(candidate.target, change.at, detail.probability)
+    // Passing runs on unrelated changes say little about a test which
+    // imports the very export edited now. Retain that model signal.
+    const confirmedOverlap = vector[FI.directInputMatch]! * vector[FI.importReachable]! * vector[FI.symbolOverlapRatio]!
+    const schedulingRisk = Math.max(historicalRisk, confirmedOverlap * detail.probability)
+    const schedulingDensity = riskDensityOf(schedulingRisk, durationMs, densityExponent / 2)
+    return {
+      candidate,
+      detail,
+      mandatory,
+      durationMs,
+      density,
+      schedulingDensity,
+      dagDensity: schedulingDensity,
+      recentlyFailed: history.failedRecently(candidate.target, change.at),
+      isNewTarget
+    }
   })
+
+  // The calibrated safety floor uses each target's own density. Scheduling
+  // feedback and prerequisite promotion must never displace that floor.
+  const protectedTargets = new Set(
+    evaluated.filter((item) => !item.mandatory).sort((a, b) =>
+      b.density - a.density || b.detail.probability - a.detail.probability ||
+      compareText(a.candidate.target, b.candidate.target)
+    ).slice(0, countCutoff).map((item) => item.candidate.target)
+  )
+
+  // A blocked task's signal is shared between itself and its immediate
+  // prerequisites. Never duplicate its entire risk across the transitive
+  // closure. One pass over immutable scores makes cycles and fan-out cheap.
+  const byLabel = new Map(evaluated.map((item) => [item.candidate.target, item]))
+  for (const item of evaluated) {
+    const deps = item.candidate.dependencies
+    if (deps === undefined) continue
+    const share = item.schedulingDensity / (1 + deps.length)
+    for (const dep of deps) {
+      const depItem = byLabel.get(dep)
+      if (depItem !== undefined) depItem.dagDensity = Math.max(depItem.dagDensity, share)
+    }
+  }
 
   if (effectiveMode !== "off") {
     evaluated.sort((a, b) =>
       Number(b.mandatory) - Number(a.mandatory) ||
+      b.dagDensity - a.dagDensity ||
+      b.schedulingDensity - a.schedulingDensity ||
       b.density - a.density ||
       b.detail.probability - a.detail.probability ||
       compareText(a.candidate.target, b.candidate.target)
@@ -246,7 +289,6 @@ export const planChange = (
   const priorityOrder: Array<string> = []
   let totalDuration = 0
   let shadowSkippedDuration = 0
-  let nonMandatoryRank = 0
 
   for (let i = 0; i < evaluated.length; i++) {
     const item = evaluated[i]!
@@ -254,7 +296,6 @@ export const planChange = (
     if (effectiveMode !== "off") priorityOrder.push(target)
     selectedTargets.push(target)
     totalDuration += item.durationMs
-    const nmRank = item.mandatory ? -1 : nonMandatoryRank++
 
     let shadowDecision: "run" | "skip" = "run"
     let shadowReason: DecisionReasonCode = "predicted-safe"
@@ -282,9 +323,11 @@ export const planChange = (
     } else if (densityCutoff === 0 && item.detail.probability >= scoreCutoff) {
       shadowDecision = "run"
       shadowReason = "above-score-cutoff"
-    } else if (nmRank < countCutoff) {
+    } else if (protectedTargets.has(target)) {
       shadowDecision = "run"
       shadowReason = "top-k-floor"
+    } else if (item.recentlyFailed) {
+      shadowReason = "recent-failure-protection"
     } else {
       shadowDecision = "skip"
       shadowReason = "predicted-safe"
@@ -311,11 +354,15 @@ export const planChange = (
       mandatory: item.mandatory,
       probability: item.detail.probability,
       riskDensity: item.density,
+      schedulingPriority: item.dagDensity,
       expectedDurationMs: item.durationMs,
       priorityRank: i + 1,
       reasonCode,
       summary: explainDecision(reasonCode, item.detail.probability, item.detail.topSignals),
-      topSignals: item.detail.topSignals
+      topSignals: item.detail.topSignals,
+      ...(item.candidate.affectedTestPaths !== undefined && item.candidate.affectedTestPaths.length > 0
+        ? { affectedTestPaths: item.candidate.affectedTestPaths }
+        : {})
     })
   }
 

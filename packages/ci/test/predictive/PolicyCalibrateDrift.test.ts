@@ -559,7 +559,12 @@ describe("Predictive CI 3-way calibration, drift monitoring and zero-live-skip p
   })
 
   it("never performs live skips, escalates diff failures and covers every decision reason code", () => {
-    const baseModel = trainPredictiveModel(makeSeparableHistory(80, 40), defaultPredictiveConfig, {
+    // Include a consistently passing check to exercise counterfactual skips
+    // alongside the protection for recently failing checks.
+    const history = makeSeparableHistory(80, 40).map((item) =>
+      item.target === "//pkg/g:unit" ? { ...item, failed: false, flaky: false, attempts: [true] } : item
+    )
+    const baseModel = trainPredictiveModel(history, defaultPredictiveConfig, {
       numTrees: 10,
       seed: 42
     })
@@ -709,6 +714,16 @@ describe("Predictive CI 3-way calibration, drift monitoring and zero-live-skip p
     expect(explainDecision("predicted-safe", 0.01, [])).toContain("Counterfactual predicted safe")
     seenReasons.add("predicted-safe")
 
+    const protect = resignModel({
+      ...eligibleSigned,
+      stageCalibrations: {
+        ...eligibleSigned.stageCalibrations,
+        pr: { ...eligibleSigned.stageCalibrations.pr, scoreCutoff: 1, densityCutoff: 0, countCutoff: 0 }
+      }
+    })
+    const recurring = planChange(change, protect, { stage: "pr", mode: "shadow", drift: healthyDrift })
+    collect(recurring)
+    expect(recurring.decisions.find((d) => d.reasonCode === "recent-failure-protection")?.shadowDecision).toBe("run")
     const expectedReasons: ReadonlyArray<DecisionReasonCode> = [
       "mandatory",
       "stage-release",
@@ -720,6 +735,7 @@ describe("Predictive CI 3-way calibration, drift monitoring and zero-live-skip p
       "model-fallback",
       "critical-file-change",
       "new-target-protection",
+      "recent-failure-protection",
       "above-score-cutoff",
       "above-density-cutoff",
       "top-k-floor",
@@ -784,5 +800,68 @@ describe("Predictive CI 3-way calibration, drift monitoring and zero-live-skip p
       if (stage === "release") expect(planA.shadowWouldSkipTargets).toEqual([])
       expect(planA.priorityOrder).toEqual(planB.priorityOrder)
     }
+  })
+
+  it("propagates risk density upward to prerequisite DAG targets and preserves affectedTestPaths", () => {
+    const change: PendingChange = {
+      commit: "dag-1",
+      at: 1_700_000_000_000,
+      files: ["packages/core/src/math.ts"],
+      candidates: [
+        {
+          target: "//packages/unrelated:unit",
+          project: "packages/unrelated",
+          graphDistance: -1,
+          expectedDurationMs: 1000
+        },
+        {
+          target: "//packages/core:lib",
+          project: "packages/core",
+          graphDistance: -1,
+          expectedDurationMs: 1000,
+          dependencies: ["//packages/core:cycleB", "//outside:unplanned"]
+        },
+        {
+          target: "//packages/core:cycleB",
+          project: "packages/core",
+          graphDistance: -1,
+          expectedDurationMs: 1000,
+          dependencies: ["//packages/core:lib"]
+        },
+        {
+          target: "//packages/core:test",
+          project: "packages/core",
+          graphDistance: 0,
+          expectedDurationMs: 1000,
+          dependencies: ["//packages/core:lib"],
+          affectedTestPaths: ["packages/core/test/math.test.ts"],
+          impact: {
+            directInputMatch: true,
+            affectedInputRatio: 1,
+            conservativeSelection: false,
+            importReachable: true,
+            importDistance: 1,
+            symbolOverlapRatio: 1,
+            affectedTestFiles: 1,
+            affectedTestFileRatio: 1,
+            exportedSignatureChange: true,
+            runtimeBodyChange: true,
+            typeOnlyChange: false,
+            commentOnlyChange: false,
+            hasOpenImport: false,
+            unitGranularity: false
+          }
+        }
+      ]
+    }
+    const plan = planChange(change, undefined, { stage: "pr", mode: "shadow" })
+    expect(plan.skippedTargets).toEqual([])
+    // Prerequisite `//packages/core:lib` inherits high-risk `//packages/core:test`'s priority
+    // and outranks `//packages/unrelated:unit` while terminating safely on cycles.
+    const idxLib = plan.priorityOrder.indexOf("//packages/core:lib")
+    const idxUnrelated = plan.priorityOrder.indexOf("//packages/unrelated:unit")
+    expect(idxLib).toBeLessThan(idxUnrelated)
+    const testDecision = plan.decisions.find((d) => d.target === "//packages/core:test")!
+    expect(testDecision.affectedTestPaths).toEqual(["packages/core/test/math.test.ts"])
   })
 })

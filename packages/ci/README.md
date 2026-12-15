@@ -21,7 +21,10 @@ In a trusted Smithers workspace, `smithers-ci check --shadow` prioritizes likely
 and records which checks the local model would have skipped. **All required checks still
 run or need a valid cache hit.** After collecting history, use `smithers-ci predict train`
 to fit a model and `smithers-ci predict evaluate` to review simulated misses and costs.
-See [Predictive CI](docs/predictive-ci.md) for the input format and limitations.
+To see which checks and test files a commit might affect, run
+`smithers-ci predict impact --commit HEAD --json`. The preview follows declared build
+inputs and static imports. Compare its recommendations with your own CI history
+using the [paired replay guide](docs/predictive-ci.md).
 
 The commands above describe this source revision. Check the installed CLI's help before
 using them with a published package. The replay timings below measure caching alone.
@@ -97,6 +100,6 @@ write `.github/workflows/smithers-ci.yml` and `.smithers/WORKSPACE.smithers`.
 | [Benchmarks](docs/about/benchmarks.md)              | Measured repository replays, `smthrs-observe` overhead, and soundness verification. |
 | [How it works](docs/concepts/how-it-works.md)       | Inventory, generated targets, replay isolation, and reports.                        |
 | [Normal mode and fast mode](docs/concepts/modes.md) | Exact content caching vs. predictive test selection.                                |
-| [Command reference](docs/reference/cli.md)          | Every subcommand, flag, environment variable, and exit code.                        |
+| [Command reference](docs/reference/cli.md)          | Adoption commands, predictive options, and exit codes.                              |
 | [Untrusted repositories](docs/about/untrusted.md)   | Replaying untrusted code inside a Cloudflare Sandbox.                               |
 | [Internal contracts](docs/internal/contracts.md)    | Module contract schemas and maintainer change history.                              |

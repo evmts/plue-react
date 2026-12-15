@@ -47,7 +47,7 @@ export type DatasetProvenance = typeof DatasetProvenance.Type
  * @category constants
  * @since 1.0.0
  */
-export const FEATURE_VERSION = "predictive-features-v1"
+export const FEATURE_VERSION = "predictive-features-v2"
 
 /**
  * Delivery stages ordered from fastest agent feedback to deterministic release.
@@ -105,6 +105,39 @@ const nonNegFinite = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
 const unitInterval = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1))
 
 /**
+ * Pre-dispatch compiler, import-closure, target-graph and test-file impact
+ * evidence for one candidate target. All fields are bounded numeric or boolean
+ * summaries with no raw source text or credentials.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const TargetImpact = Schema.Struct({
+  directInputMatch: Schema.Boolean,
+  affectedInputRatio: unitInterval,
+  conservativeSelection: Schema.Boolean,
+  importReachable: Schema.Boolean,
+  importDistance: Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1)),
+  symbolOverlapRatio: unitInterval,
+  affectedTestFiles: nonNegInt,
+  affectedTestFileRatio: unitInterval,
+  exportedSignatureChange: Schema.Boolean,
+  runtimeBodyChange: Schema.Boolean,
+  typeOnlyChange: Schema.Boolean,
+  commentOnlyChange: Schema.Boolean,
+  hasOpenImport: Schema.Boolean,
+  unitGranularity: Schema.Boolean
+})
+
+/**
+ * A decoded `TargetImpact`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type TargetImpact = typeof TargetImpact.Type
+
+/**
  * One recorded normal-mode observation of one change and one target.
  *
  * `failed` is true only when every recorded attempt failed; `flaky` is true
@@ -117,6 +150,7 @@ export const PredictiveObservation = Schema.Struct({
   commit: Schema.NonEmptyString,
   at: Schema.Finite,
   runId: Schema.optionalKey(Schema.NonEmptyString),
+  baseCommit: Schema.optionalKey(Schema.NonEmptyString),
   completedAt: Schema.optionalKey(Schema.Finite),
   target: Schema.NonEmptyString,
   project: Schema.String,
@@ -134,6 +168,8 @@ export const PredictiveObservation = Schema.Struct({
   mandatory: Schema.optionalKey(Schema.Boolean),
   dependencyCount: Schema.optionalKey(nonNegInt),
   dependentCount: Schema.optionalKey(nonNegInt),
+  dependencies: Schema.optionalKey(Schema.Array(Schema.String)),
+  impact: Schema.optionalKey(TargetImpact),
   repository: Schema.optionalKey(Schema.String),
   ecosystem: Schema.optionalKey(Schema.String)
 }).check(Schema.makeFilter((entry) => {
@@ -166,7 +202,10 @@ export const CandidateTarget = Schema.Struct({
   tags: Schema.optionalKey(Schema.Array(Schema.String)),
   mandatory: Schema.optionalKey(Schema.Boolean),
   dependencyCount: Schema.optionalKey(nonNegInt),
-  dependentCount: Schema.optionalKey(nonNegInt)
+  dependentCount: Schema.optionalKey(nonNegInt),
+  dependencies: Schema.optionalKey(Schema.Array(Schema.String)),
+  impact: Schema.optionalKey(TargetImpact),
+  affectedTestPaths: Schema.optionalKey(Schema.Array(Schema.String))
 })
 
 /**
@@ -282,6 +321,7 @@ export const DecisionReasonCode = Schema.Literals([
   "model-fallback",
   "critical-file-change",
   "new-target-protection",
+  "recent-failure-protection",
   "above-score-cutoff",
   "above-density-cutoff",
   "top-k-floor",
@@ -311,11 +351,13 @@ export const TargetDecision = Schema.Struct({
   mandatory: Schema.Boolean,
   probability: unitInterval,
   riskDensity: nonNegFinite,
+  schedulingPriority: Schema.optionalKey(nonNegFinite),
   expectedDurationMs: nonNegFinite,
   priorityRank: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   reasonCode: DecisionReasonCode,
   summary: Schema.NonEmptyString,
-  topSignals: Schema.Array(FeatureContribution)
+  topSignals: Schema.Array(FeatureContribution),
+  affectedTestPaths: Schema.optionalKey(Schema.Array(Schema.String))
 })
 
 /**

@@ -197,7 +197,7 @@ export const layerFile = (directory: string) =>
           }
           const sealed = sealVerifiedModel(decoded)
           if (sealed === undefined || sealed.receipt.provenance !== "real-local-workspace") {
-            throw new PredictiveStoreError({ message: `Invalid or tampered predictive model at ${modelFile}.` })
+            throw new PredictiveStoreError({ message: `Invalid or incompatible predictive model at ${modelFile}. Check its integrity. After an upgrade, run smithers-ci predict train.` })
           }
           return sealed
         },

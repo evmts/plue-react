@@ -1,6 +1,6 @@
 ---
 title: "Command reference"
-description: "Every smithers-ci command, flag and exit code."
+description: "Adoption commands, flags, exit codes and predictive checks."
 ---
 
 ```text
@@ -626,3 +626,20 @@ To sign this machine in instead of setting a key, run `claude auth login` with
 `ANTHROPIC_API_KEY` unset, or `codex login` with `SMITHERS_OPENAI_AUTH=chatgpt`.
 With neither a key nor a sign-in, `--mode fast` and `--mode both` exit `4` before
 they copy or run anything.
+
+## Predictive checks in a trusted workspace
+
+Run `smithers-ci check --shadow` to record outcomes and prioritize likely
+failures. Add `--json` to inspect the plan summary or `--no-cache` for fresh
+results. The preview also treats `--predict` as advisory. Every required
+check still runs or needs a valid cache hit. The optional `--stage` accepts
+`agent`, `local`, `draft`, `pr`, `merge` and `release`. A detected stricter
+stage takes precedence.
+
+Set `SMITHERS_PREDICTIVE_CI=off` or `SMITHERS_CI_PREDICTIVE_OFF=1` to
+disable predictive prioritization. To avoid analysis and recording entirely,
+omit both predictive flags.
+
+Use `smithers-ci predict impact --commit HEAD --json` for affected test
+paths. Use `smithers-ci predict --help` for all subcommands and see the
+[predictive CI guide](../predictive-ci.md) for training and replay.

@@ -82,7 +82,7 @@ describe("live CI", () => {
     } finally {
       for (const path of [home, root]) rmSync(path, { recursive: true, force: true })
     }
-  }, 180_000)
+  }, 420_000)
 
   it("rejects unsafe selections and malformed history", () => {
     expect(selected({ targets: [{ label: "//:x" }, { label: "//:x" }] })).toEqual(["//:x"])

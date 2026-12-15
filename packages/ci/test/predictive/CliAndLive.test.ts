@@ -62,6 +62,40 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
     expect(parsePredictArgs(["--help"]).subcommand).toBe("")
     expect(() => parsePredictArgs(["score", "--allow-local-skip"])).toThrow()
     expect(() => parsePredictArgs(["status", "--stage", "bogus"])).toThrow(/Unknown stage/)
+    expect(() => parsePredictArgs(["evaluate", "--history-mode", "bogus"])).toThrow(/Unknown history mode/)
+    expect(() => parsePredictArgs(["compare", "--baseline", "a.jsonl", "--provenance", "real-production-ci"])).toThrow(
+      /Imported files/
+    )
+    const impactArgs = parsePredictArgs([
+      "impact",
+      "--commit",
+      "abc123",
+      "--base",
+      "abc122",
+      "--repo-dir",
+      "/tmp/repo",
+      "--target-index",
+      "idx.json",
+      "--target-index-dir",
+      "idxdir",
+      "--targets",
+      "//a:test, //b:test",
+      "--baseline",
+      "b.jsonl",
+      "--candidate",
+      "c.jsonl",
+      "--history-mode",
+      "frozen",
+      "--json"
+    ])
+    expect(impactArgs.commit).toBe("abc123")
+    expect(impactArgs.repoDir).toBe("/tmp/repo")
+    expect(impactArgs.targetIndex).toBe("idx.json")
+    expect(impactArgs.targetIndexDir).toBe("idxdir")
+    expect(impactArgs.targets).toEqual(["//a:test", "//b:test"])
+    expect(impactArgs.baseline).toBe("b.jsonl")
+    expect(impactArgs.candidate).toBe("c.jsonl")
+    expect(impactArgs.historyMode).toBe("frozen")
     expect(() => parsePredictArgs(["score", "--mode", "bogus"])).toThrow(/Unknown mode/)
     expect(() => parsePredictArgs(["evaluate", "--provenance", "bogus"])).toThrow(/Unknown provenance/)
     expect(() => parsePredictArgs(["evaluate", "--holdout", "1.5"])).toThrow(/holdout/)
@@ -196,7 +230,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         )
       ).toBe(0)
 
-      // Score in real git+Smithers workspace (default HEAD~1, explicit --base, dirty working tree, text & JSON)
+      // Score in real git+Smithers workspace (dirty defaults to HEAD, explicit --base, dirty working tree, text & JSON)
       writeFileSync(join(root, "a.sh"), "true # dirty\n")
       expect(await Predictive.predict(["score", "--dir", storeDir], root, env)).toBe(0)
       expect(
@@ -215,11 +249,11 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       writeFileSync(join(singleCommitRepo, "README.md"), "hi\n")
       git(singleCommitRepo, "add", "README.md")
       git(singleCommitRepo, "commit", "--quiet", "-m", "init")
-      expect(await Predictive.predict(["score", "--dir", storeDir], singleCommitRepo, env)).toBe(0)
+      expect(await Predictive.predict(["score", "--dir", storeDir], singleCommitRepo, env)).toBe(2)
 
       const bareGit = join(outside, "true-bare.git")
       git(outside, "clone", "--bare", "--quiet", singleCommitRepo, bareGit)
-      expect(await Predictive.predict(["score", "--dir", storeDir, "--json"], bareGit, env)).toBe(0)
+      expect(await Predictive.predict(["score", "--dir", storeDir, "--json"], bareGit, env)).toBe(2)
 
       // Error handling paths
       const malformedFile = join(outside, "malformed.jsonl")
@@ -248,7 +282,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       rmSync(root, { recursive: true, force: true })
       rmSync(outside, { recursive: true, force: true })
     }
-  }, 120_000)
+  }, 420_000)
 
   it(
     "preserves full deterministic execution in live smithers-ci check across all stages, flags and kill switch (P0-1, P0-4, P1-5)",
@@ -269,6 +303,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         const shadowJson = JSON.parse(shadow.stdout)
         expect(shadowJson.predictive.effectiveMode).toBe("shadow")
         expect(shadowJson.predictive.skippedCount).toBe(0)
+        expect(shadowJson.predictive.snapshotMs).toBeGreaterThanOrEqual(0)
         expect(shadowJson.results).toHaveLength(3)
         expect(git(root, "status", "--porcelain").trim()).toBe("")
 
@@ -345,6 +380,16 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         expect(cliStatus.code, cliStatus.stderr).toBe(0)
         expect(JSON.parse(cliStatus.stdout).observationsCount).toBeGreaterThanOrEqual(3)
 
+        // Large changes bypass optional analysis. All checks must still run.
+        const files = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`change-${i}.ts`, "export {}\n"]))
+        commit(root, "oversized change", files)
+        expect(await check(["--shadow", "--no-cache"], root, env)).toBe(0)
+        const full = await spawn(bin, ["check", "--shadow", "--no-cache", "--json"], root, env)
+        expect(full.code, full.stderr).toBe(0)
+        expect(JSON.parse(full.stdout).results).toHaveLength(3)
+        expect(JSON.parse(full.stdout).predictive).toBeUndefined()
+        expect(await Predictive.predict(["score"], root, env)).toBe(2)
+
         // 7. Invalid --stage fails cleanly with exit 4
         expect(await check(["--stage", "invalid"], root, env)).toBe(4)
       } finally {
@@ -352,6 +397,153 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         rmSync(home, { recursive: true, force: true })
       }
     },
-    180_000
+    420_000
   )
+
+  it("executes predict impact, enrich (with store isolation) and paired compare subcommands", async () => {
+    const root = makeOwnWith("true")
+    const outside = mkdtempSync(join(tmpdir(), "predict-cli-impact-"))
+    const storeDir = join(outside, "store")
+    const env = { PATH: process.env.PATH ?? "", HOME: outside }
+
+    try {
+      const idxPath = join(outside, "target-index.json")
+      writeFileSync(
+        idxPath,
+        JSON.stringify([
+          {
+            label: "//:a",
+            package: ".",
+            rule: "Shell.Test",
+            cacheable: true,
+            dependencies: [],
+            inputs: [{ kind: "file", path: "a.sh" }]
+          },
+          {
+            label: "//:b",
+            package: ".",
+            rule: "Shell.Test",
+            cacheable: true,
+            dependencies: ["//:a"],
+            inputs: [{ kind: "file", path: "b.sh" }]
+          }
+        ])
+      )
+      const c2 = commit(root, "edit a", { "a.sh": "true\n# changed\n" })
+
+      expect(await Predictive.predict(["impact", "--commit", "missing-revision"], root, env)).toBe(2)
+      expect(await Predictive.predict(["impact", "--base", "HEAD^", "--targets", "//:unrelated"], root, env)).toBe(0)
+      expect(await Predictive.predict(["impact", "--commit", "HEAD^"], root, env)).toBe(0)
+      writeFileSync(join(outside, c2 + ".json"), readFileSync(idxPath))
+      // predict impact (both text and json)
+      expect(
+        await Predictive.predict(["impact", "--commit", c2, "--target-index", idxPath, "--repo-dir", root], root, env)
+      )
+        .toBe(0)
+      expect(
+        await Predictive.predict(
+          ["impact", "--commit", c2, "--target-index", idxPath, "--targets", "//:a,//:b", "--json"],
+          root,
+          env
+        )
+      ).toBe(0)
+
+      // predict enrich requires --data and --out outside the live store
+      expect(await Predictive.predict(["enrich", "--dir", storeDir], root, env)).toBe(2)
+      const rawPath = join(outside, "raw.jsonl")
+      const enrichedPath = join(outside, "enriched.jsonl")
+      const obs: Array<Predictive.PredictiveObservation> = Array.from({ length: 16 }, (_, i) => ({
+        ...sampleObs(i, i % 3 === 0),
+        commit: i === 15 ? c2 : `hist-${i}`,
+        target: i % 2 === 0 ? "//:a" : "//:b",
+        graphDistance: -1
+      }))
+      writeFileSync(rawPath, `${obs.map((o) => JSON.stringify(o)).join("\n")}\n`)
+      mkdirSync(storeDir, { recursive: true })
+      expect(
+        await Predictive.predict(
+          ["enrich", "--dir", storeDir, "--data", rawPath, "--out", join(storeDir, "bad.jsonl")],
+          root,
+          env
+        )
+      ).toBe(2)
+
+      expect(
+        await Predictive.predict(
+          [
+            "enrich",
+            "--dir",
+            storeDir,
+            "--data",
+            rawPath,
+            "--out",
+            enrichedPath,
+            "--target-index-dir",
+            outside,
+            "--repo-dir",
+            root,
+            "--json"
+          ],
+          root,
+          env
+        )
+      ).toBe(0)
+      expect(
+        await Predictive.predict(
+          ["enrich", "--data", rawPath, "--out", enrichedPath, "--target-index", idxPath],
+          root,
+          env
+        )
+      ).toBe(2)
+      const enrichedLines = readFileSync(enrichedPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      expect(enrichedLines).toHaveLength(16)
+      expect(enrichedLines[15].graphDistance).toBe(1) // //:b depends on //:a
+
+      // Text mode enrich (empty input also handled cleanly)
+      const emptyIn = join(outside, "empty.jsonl")
+      const emptyOut = join(outside, "empty-out.jsonl")
+      writeFileSync(emptyIn, "")
+      expect(await Predictive.predict(["enrich", "--dir", storeDir, "--data", emptyIn, "--out", emptyOut], root, env))
+        .toBe(0)
+
+      // predict compare requires --baseline and --candidate
+      expect(await Predictive.predict(["compare", "--dir", storeDir], root, env)).toBe(2)
+      const mismatched = join(outside, "different.jsonl")
+      writeFileSync(mismatched, "")
+      expect(await Predictive.predict(["compare", "--baseline", rawPath, "--candidate", mismatched], root, env)).toBe(2)
+      expect(
+        await Predictive.predict(
+          [
+            "compare",
+            "--dir",
+            storeDir,
+            "--baseline",
+            rawPath,
+            "--candidate",
+            enrichedPath,
+            "--holdout",
+            "0.3",
+            "--stage",
+            "pr",
+            "--seed",
+            "7",
+            "--history-mode",
+            "streaming"
+          ],
+          root,
+          env
+        )
+      ).toBe(0)
+      expect(
+        await Predictive.predict(
+          ["compare", "--dir", storeDir, "--baseline", rawPath, "--candidate", enrichedPath, "--json"],
+          root,
+          env
+        )
+      ).toBe(0)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
 })

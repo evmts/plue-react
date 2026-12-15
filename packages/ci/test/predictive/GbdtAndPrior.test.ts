@@ -91,6 +91,38 @@ describe("Predictive CI structural prior, Platt calibration, GBDT and model vali
     expect(structuralPrior(docsTarget).logOdds).toBeGreaterThan(structuralPrior(docsCode).logOdds)
     expect(structuralPrior(flakyTarget).contributions[FI.targetFlakeRate28d]).toBeLessThan(0)
 
+    // Newly-red checks with direct import/symbol/signature evidence outrank comment-only and conservative targets
+    const newlyRedDirect = new Float64Array(FEATURE_COUNT)
+    newlyRedDirect[FI.targetKindPrior] = 0.75
+    newlyRedDirect[FI.directInputMatch] = 1
+    newlyRedDirect[FI.affectedInputRatio] = 0.5
+    newlyRedDirect[FI.importReachable] = 1
+    newlyRedDirect[FI.importDistanceNorm] = 0.5
+    newlyRedDirect[FI.symbolOverlapRatio] = 0.8
+    newlyRedDirect[FI.affectedTestFileRatio] = 0.3
+    newlyRedDirect[FI.exportedSignatureChange] = 1
+    newlyRedDirect[FI.runtimeBodyChange] = 1
+    newlyRedDirect[FI.hasOpenImport] = 1
+    newlyRedDirect[FI.directSourceToTestHit] = 1
+
+    const commentOnlyUnit = new Float64Array(FEATURE_COUNT)
+    commentOnlyUnit[FI.targetKindPrior] = 0.75
+    commentOnlyUnit[FI.commentOnlyChange] = 1
+    commentOnlyUnit[FI.conservativeSelection] = 1
+    const commentOnlyDocs = commentOnlyUnit.slice()
+    commentOnlyDocs[FI.targetKindPrior] = 0.2
+    expect(structuralPrior(commentOnlyDocs).contributions[FI.commentOnlyChange]).toBe(0)
+
+    const typeOnlyCheck = new Float64Array(FEATURE_COUNT)
+    typeOnlyCheck[FI.targetKindPrior] = 0.65
+    typeOnlyCheck[FI.typeOnlyChange] = 1
+    const typeOnlyUnit = new Float64Array(FEATURE_COUNT)
+    typeOnlyUnit[FI.targetKindPrior] = 0.75
+    typeOnlyUnit[FI.typeOnlyChange] = 1
+
+    expect(structuralPrior(newlyRedDirect).logOdds).toBeGreaterThan(structuralPrior(commentOnlyUnit).logOdds + 6)
+    expect(structuralPrior(typeOnlyCheck).logOdds).toBeGreaterThan(structuralPrior(typeOnlyUnit).logOdds + 1.5)
+
     const signals = topFeatureSignals(docsCode, structuralPrior(docsCode).contributions, 3)
     expect(signals.some((signal) => signal.direction === "decreases-risk")).toBe(true)
     const tieContribs = new Float64Array(FEATURE_COUNT)

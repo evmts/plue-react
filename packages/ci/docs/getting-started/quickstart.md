@@ -235,7 +235,7 @@ execution, excluding setup, runner queues and the separate docs workflow.
 It does not measure incremental cache reuse. Review a changed test workflow
 before updating the template. Never authorize unknown PR code to use secrets.
 
-Use real code changes to judge speed. A setup-only change can be unusually
+Use real code changes to measure speed. A setup-only change can be unusually
 fast. Remove the comparison workflow after the trial. Adoption is separate.
 
 ## Try fast mode

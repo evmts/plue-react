@@ -28,7 +28,7 @@ import { wilsonLower95 } from "./Cutoffs.ts"
 import { HistoryIndex } from "./Features.ts"
 import { predictVector, type TrainOptions } from "./Gbdt.ts"
 import { planChange } from "./Policy.ts"
-import { defaultPredictiveConfig, isMandatoryTarget, stagePolicies } from "./Rules.ts"
+import { canonicalDigest, defaultPredictiveConfig, isMandatoryTarget, stagePolicies } from "./Rules.ts"
 import { DAY_MS } from "./Signals.ts"
 
 const STAGES: ReadonlyArray<Stage> = ["agent", "local", "draft", "pr", "merge", "release"]
@@ -105,6 +105,19 @@ export const percentile = (values: ReadonlyArray<number>, p: number): number => 
 }
 
 /**
+ * Recall achieved when executing only the highest-ranked prefix of a change up
+ * to a fixed share of its total work (no skipping required; measures pure
+ * failure ranking quality).
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface WorkBudgetRecall {
+  readonly changeRecall: number | undefined
+  readonly testRecall: number | undefined
+}
+
+/**
  * Simultaneous unseen-holdout offline simulation scorecard for one delivery stage.
  *
  * @category models
@@ -131,8 +144,22 @@ export interface StageEvaluation {
   readonly predictiveRunnerMs: number
   readonly overheadMs: number
   readonly netComputeSavedFraction: number
+  readonly allGreenChanges: number
+  readonly allGreenSimulatedSavedFraction: number | undefined
   readonly firstFailureSpeedup: number | undefined
   readonly greenSpeedup: number | undefined
+  readonly workFractionToFirstFailureP50: number | undefined
+  readonly workFractionToFirstFailureP90: number | undefined
+  readonly newlyRedFailures: number
+  readonly newlyRedCaughtAt10PctWork: number | undefined
+  readonly newlyRedCaughtAt20PctWork: number | undefined
+  readonly newlyRedMedianWorkFraction: number | undefined
+  readonly recallAtWorkBudget: {
+    readonly w5: WorkBudgetRecall
+    readonly w10: WorkBudgetRecall
+    readonly w20: WorkBudgetRecall
+    readonly w30: WorkBudgetRecall
+  }
   readonly costPerChangeUsd: number
   readonly netSavedUsdPerChange: number
   readonly savingsVsPriceRatio: number
@@ -147,6 +174,7 @@ export interface StageEvaluation {
  * @since 1.0.0
  */
 export interface ChronologicalReport {
+  readonly pairingDigest: string
   readonly repository: string
   readonly ecosystem: string
   readonly provenance: DatasetProvenance
@@ -196,6 +224,7 @@ export interface EvaluateOptions {
   readonly ecosystem?: string | undefined
   readonly provenance?: DatasetProvenance | undefined
   readonly holdoutFraction?: number | undefined
+  readonly historyMode?: "streaming" | "frozen" | undefined
   readonly config?: PredictiveConfig | undefined
   readonly trainOptions?: Partial<TrainOptions> | undefined
   readonly planner?: typeof planChange | undefined
@@ -246,6 +275,14 @@ export const evaluateChronological = (
   const latencies: Array<number> = []
   const holdoutEstimates: Array<HoldoutEstimate> = []
 
+  const historyMode = options.historyMode ?? "streaming"
+  const budgetKeys = [
+    ["w5", 0.05],
+    ["w10", 0.1],
+    ["w20", 0.2],
+    ["w30", 0.3]
+  ] as const
+
   const accumulators = Object.fromEntries(
     STAGES.map((stage) => [
       stage,
@@ -259,18 +296,36 @@ export const evaluateChronological = (
         normalRunnerMs: 0,
         predictiveRunnerMs: 0,
         overheadMs: 0,
+        allGreenChanges: 0,
+        allGreenNormalMs: 0,
+        allGreenPredictiveMs: 0,
         normalFirstFail: [] as Array<number>,
         predFirstFail: [] as Array<number>,
         normalGreenWall: [] as Array<number>,
-        predGreenWall: [] as Array<number>
+        predGreenWall: [] as Array<number>,
+        firstFailWorkFrac: [] as Array<number>,
+        newlyRedFailures: 0,
+        newlyRedAt10: 0,
+        newlyRedAt20: 0,
+        newlyRedWorkFrac: [] as Array<number>,
+        budgetCaughtFailures: { w5: 0, w10: 0, w20: 0, w30: 0 },
+        budgetCaughtChanges: { w5: 0, w10: 0, w20: 0, w30: 0 }
       }
     ])
   )
   const amortizedTrainPerChangeMs = holdoutBuckets.length > 0 ? trainMs / holdoutBuckets.length : 0
   const planner = options.planner ?? planChange
+  // Labels for measuring transitions are independent of which jobs either
+  // policy would select. Release each result only at its completion barrier.
+  const outcomes = [...buckets].sort((a, b) => a.completedAt - b.completedAt)
+  const previousPass = new Map<string, boolean>()
+  let released = 0
 
   for (const bucket of holdoutBuckets) {
-    ingestCompletedBefore(shadowIndex, shadowPending, bucket.startedAt)
+    while (released < outcomes.length && outcomes[released]!.completedAt < bucket.startedAt) {
+      for (const item of outcomes[released++]!.items) previousPass.set(item.target, !item.failed && !item.flaky)
+    }
+    if (historyMode === "streaming") ingestCompletedBefore(shadowIndex, shadowPending, bucket.startedAt)
     const change = toPendingChange(bucket)
     const outcomeMap = new Map(bucket.items.map((obs) => [obs.target, obs]))
     const normalTasks = bucket.items.map((obs) => ({ durationMs: obs.durationMs, failed: obs.failed }))
@@ -295,13 +350,13 @@ export const evaluateChronological = (
       })
     }
     latencies.push(Math.max(0, performance.now() - scoreStarted))
-    shadowPending.push(bucket)
+    if (historyMode === "streaming") shadowPending.push(bucket)
 
     for (const stage of STAGES) {
       const acc = accumulators[stage]!
       const stageIndex = stageIndices[stage]
       const pendingQueue = stagePending[stage]
-      ingestCompletedBefore(stageIndex, pendingQueue, bucket.startedAt)
+      if (historyMode === "streaming") ingestCompletedBefore(stageIndex, pendingQueue, bucket.startedAt)
 
       const plan = planner(change, model, {
         stage,
@@ -358,15 +413,57 @@ export const evaluateChronological = (
           // Honest penalty: missed failing change requires subsequent full verification run.
           acc.predFirstFail.push(predTiming.wallMs + normalTiming.firstFailureMs!)
         }
+
+        // Fixed-work ranking & newly-red exposure along full priorityOrder (zero skipping assumed).
+        const totalWork = bucket.items.reduce((sum, obs) => sum + Math.max(1, obs.durationMs), 0)
+        let cumulativeWork = 0
+        let firstFailureFrac: number | undefined
+        const changeCaughtBudget = { w5: false, w10: false, w20: false, w30: false }
+        const ranked = planner(change, model, {
+          stage,
+          mode: "prioritize",
+          config,
+          index: shadowIndex
+        })
+        const ranking = ranked.effectiveMode === "off" ? bucket.items.map((obs) => obs.target) : ranked.priorityOrder
+        for (const label of ranking) {
+          const obs = outcomeMap.get(label)
+          if (obs === undefined) continue
+          cumulativeWork += Math.max(1, obs.durationMs)
+          const workFrac = cumulativeWork / totalWork
+          if (!obs.failed) continue
+          if (firstFailureFrac === undefined) firstFailureFrac = workFrac
+          for (const [key, limit] of budgetKeys) {
+            if (workFrac <= limit) {
+              acc.budgetCaughtFailures[key] += 1
+              changeCaughtBudget[key] = true
+            }
+          }
+          if (previousPass.get(label) === true) {
+            acc.newlyRedFailures += 1
+            acc.newlyRedWorkFrac.push(workFrac)
+            if (workFrac <= 0.1) acc.newlyRedAt10 += 1
+            if (workFrac <= 0.2) acc.newlyRedAt20 += 1
+          }
+        }
+        if (firstFailureFrac !== undefined) acc.firstFailWorkFrac.push(firstFailureFrac)
+        for (const [key] of budgetKeys) {
+          if (changeCaughtBudget[key]) acc.budgetCaughtChanges[key] += 1
+        }
       } else {
+        acc.allGreenChanges += 1
+        acc.allGreenNormalMs += normalTiming.runnerMs
+        acc.allGreenPredictiveMs += predTiming.runnerMs
         acc.normalGreenWall.push(normalTiming.wallMs)
         acc.predGreenWall.push(predTiming.wallMs)
       }
 
       // Skipped-target observation blinding: each simulated stage only observes targets it executed.
-      const observedItems = bucket.items.filter((obs) => selectedSet.has(obs.target))
-      if (observedItems.length > 0) {
-        pendingQueue.push({ ...bucket, items: observedItems })
+      if (historyMode === "streaming") {
+        const observedItems = bucket.items.filter((obs) => selectedSet.has(obs.target))
+        if (observedItems.length > 0) {
+          pendingQueue.push({ ...bucket, items: observedItems })
+        }
       }
     }
   }
@@ -402,6 +499,11 @@ export const evaluateChronological = (
         ? netSavedUsdPerChange / economics.pricePerChangeUsd
         : 0
 
+      const budgetRecall = (key: "w5" | "w10" | "w20" | "w30"): WorkBudgetRecall => ({
+        changeRecall: acc.failedChanges === 0 ? undefined : acc.budgetCaughtChanges[key] / acc.failedChanges,
+        testRecall: acc.failures === 0 ? undefined : acc.budgetCaughtFailures[key] / acc.failures
+      })
+
       return [
         stage,
         {
@@ -425,8 +527,30 @@ export const evaluateChronological = (
           predictiveRunnerMs: acc.predictiveRunnerMs,
           overheadMs: acc.overheadMs,
           netComputeSavedFraction,
+          allGreenChanges: acc.allGreenChanges,
+          allGreenSimulatedSavedFraction: acc.allGreenNormalMs === 0
+            ? undefined
+            : (acc.allGreenNormalMs - acc.allGreenPredictiveMs) / acc.allGreenNormalMs,
           firstFailureSpeedup,
           greenSpeedup,
+          workFractionToFirstFailureP50: acc.firstFailWorkFrac.length === 0
+            ? undefined
+            : percentile(acc.firstFailWorkFrac, 0.5),
+          workFractionToFirstFailureP90: acc.firstFailWorkFrac.length === 0
+            ? undefined
+            : percentile(acc.firstFailWorkFrac, 0.9),
+          newlyRedFailures: acc.newlyRedFailures,
+          newlyRedCaughtAt10PctWork: acc.newlyRedFailures === 0 ? undefined : acc.newlyRedAt10 / acc.newlyRedFailures,
+          newlyRedCaughtAt20PctWork: acc.newlyRedFailures === 0 ? undefined : acc.newlyRedAt20 / acc.newlyRedFailures,
+          newlyRedMedianWorkFraction: acc.newlyRedWorkFrac.length === 0
+            ? undefined
+            : percentile(acc.newlyRedWorkFrac, 0.5),
+          recallAtWorkBudget: {
+            w5: budgetRecall("w5"),
+            w10: budgetRecall("w10"),
+            w20: budgetRecall("w20"),
+            w30: budgetRecall("w30")
+          },
           costPerChangeUsd,
           netSavedUsdPerChange,
           savingsVsPriceRatio,
@@ -448,6 +572,15 @@ export const evaluateChronological = (
   const meanLatency = latencies.length === 0 ? 0 : latencies.reduce((a, b) => a + b, 0) / latencies.length
 
   return {
+    pairingDigest: canonicalDigest([
+      splitIndex,
+      buckets.map((bucket) => [
+        bucket.runKey,
+        bucket.startedAt,
+        bucket.completedAt,
+        bucket.items.map((o) => [o.commit, o.at, o.target, o.failed, o.flaky, o.attempts, o.durationMs])
+      ])
+    ]),
     repository: options.repository ?? observations[0]?.repository ?? "unknown",
     ecosystem: options.ecosystem ?? observations[0]?.ecosystem ?? "unknown",
     provenance,
@@ -475,5 +608,73 @@ export const evaluateChronological = (
     },
     receipt: model.receipt,
     evidence: model.evidence
+  }
+}
+
+/**
+ * Paired comparison between a baseline and candidate chronological simulation
+ * over the same stage, highlighting fixed-work failure ranking, newly-red
+ * exposure and all-green counterfactual compute savings.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PairedComparison {
+  readonly stage: Stage
+  readonly holdoutChangesMatch: boolean
+  readonly holdoutFailuresMatch: boolean
+  readonly baseline: StageEvaluation
+  readonly candidate: StageEvaluation
+  readonly deltas: {
+    readonly changeRecall: number | undefined
+    readonly testRecall: number | undefined
+    readonly netComputeSavedFraction: number
+    readonly allGreenSimulatedSavedFraction: number | undefined
+    readonly firstFailureSpeedup: number | undefined
+    readonly workFractionToFirstFailureP50: number | undefined
+    readonly newlyRedMedianWorkFraction: number | undefined
+    readonly recallAt10PctWorkChange: number | undefined
+    readonly recallAt20PctWorkChange: number | undefined
+  }
+}
+
+const deltaOf = (cand: number | undefined, base: number | undefined): number | undefined =>
+  cand === undefined || base === undefined ? undefined : cand - base
+
+/**
+ * Compare two chronological simulation reports on the same delivery stage for
+ * paired A/B evaluation without tuning on holdout outcomes.
+ *
+ * @category evaluation
+ * @since 1.0.0
+ * @throws {Error} When the histories differ.
+ */
+export const compareChronologicalReports = (
+  baseline: ChronologicalReport,
+  candidate: ChronologicalReport,
+  stage: Stage = "pr"
+): PairedComparison => {
+  if (baseline.pairingDigest !== candidate.pairingDigest || baseline.repository !== candidate.repository) {
+    throw new Error("Paired evaluation requires identical runs, split, targets, outcomes and durations.")
+  }
+  const b = baseline.stages[stage]
+  const c = candidate.stages[stage]
+  return {
+    stage,
+    holdoutChangesMatch: baseline.holdoutChanges === candidate.holdoutChanges,
+    holdoutFailuresMatch: baseline.holdoutGenuineFailures === candidate.holdoutGenuineFailures,
+    baseline: b,
+    candidate: c,
+    deltas: {
+      changeRecall: deltaOf(c.changeRecall, b.changeRecall),
+      testRecall: deltaOf(c.testRecall, b.testRecall),
+      netComputeSavedFraction: c.netComputeSavedFraction - b.netComputeSavedFraction,
+      allGreenSimulatedSavedFraction: deltaOf(c.allGreenSimulatedSavedFraction, b.allGreenSimulatedSavedFraction),
+      firstFailureSpeedup: deltaOf(c.firstFailureSpeedup, b.firstFailureSpeedup),
+      workFractionToFirstFailureP50: deltaOf(c.workFractionToFirstFailureP50, b.workFractionToFirstFailureP50),
+      newlyRedMedianWorkFraction: deltaOf(c.newlyRedMedianWorkFraction, b.newlyRedMedianWorkFraction),
+      recallAt10PctWorkChange: deltaOf(c.recallAtWorkBudget.w10.changeRecall, b.recallAtWorkBudget.w10.changeRecall),
+      recallAt20PctWorkChange: deltaOf(c.recallAtWorkBudget.w20.changeRecall, b.recallAtWorkBudget.w20.changeRecall)
+    }
   }
 }

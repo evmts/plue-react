@@ -20,7 +20,8 @@ import {
   SCHEMA_VERSION,
   Stage,
   StageCalibration,
-  TargetDecision
+  TargetDecision,
+  TargetImpact
 } from "../../src/predictive/Contract.ts"
 import {
   canonicalDigest,
@@ -68,7 +69,24 @@ describe("Predictive CI contracts and rules", () => {
 
   it("exposes versioned schemas and decodes all contract records", () => {
     expect(SCHEMA_VERSION).toBe(2)
-    expect(FEATURE_VERSION).toBe("predictive-features-v1")
+    expect(FEATURE_VERSION).toBe("predictive-features-v2")
+    const decodedImpact = Schema.decodeUnknownSync(TargetImpact)({
+      directInputMatch: true,
+      affectedInputRatio: 0.5,
+      conservativeSelection: false,
+      importReachable: true,
+      importDistance: 1,
+      symbolOverlapRatio: 0.75,
+      affectedTestFiles: 3,
+      affectedTestFileRatio: 0.25,
+      exportedSignatureChange: true,
+      runtimeBodyChange: true,
+      typeOnlyChange: false,
+      commentOnlyChange: false,
+      hasOpenImport: false,
+      unitGranularity: false
+    })
+    expect(decodedImpact.symbolOverlapRatio).toBe(0.75)
     expect(Schema.decodeUnknownSync(Stage)("pr")).toBe("pr")
     expect(Schema.decodeUnknownSync(DatasetProvenance)("imported-external")).toBe("imported-external")
     expect(Schema.decodeUnknownSync(PredictiveMode)("shadow")).toBe("shadow")

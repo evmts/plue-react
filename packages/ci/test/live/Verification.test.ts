@@ -4,10 +4,16 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
 import { check, checkWith } from "../../src/live/Check.vibe"
-import { fingerprint } from "../../src/live/Platform.ts"
+import { attemptOutcomes, fingerprint, packPriorityEnv } from "../../src/live/Platform.ts"
 import * as processes from "../../src/live/Progress.vibe"
 import { makeOwnWith } from "../native/own.ts"
 import { commit, git, temporary } from "../native/repo.ts"
+
+it("preserves retry order and falls back to the receipt when attempts are absent", () => {
+  expect(attemptOutcomes([{ passed: false }, { passed: true }], true)).toEqual([false, true])
+  expect(attemptOutcomes([], false)).toEqual([false])
+  expect(attemptOutcomes(undefined, true)).toEqual([true])
+})
 
 it("uses real receipts even when plans are advisory, incomplete, disabled or unavailable", async () => {
   const root = makeOwnWith("true")
@@ -51,6 +57,23 @@ it("uses real receipts even when plans are advisory, incomplete, disabled or una
       })
     ).toBe(0)
     expect(rows()).toHaveLength(3)
+    commit(root, "index a tracked test", {
+      ".smithers/target-index.json": JSON.stringify([{
+        label: "//:a",
+        package: ".",
+        rule: "Shell.Test",
+        mandatory: true,
+        tags: ["critical"],
+        inputs: [{ kind: "file", path: "tests/a.test.ts" }]
+      }]),
+      "tests/a.test.ts": "export const value = 1"
+    })
+    expect(await run(["--shadow", "--no-cache", "--json"])).toBe(0)
+    expect(
+      rows().some((x) =>
+        x.target === "//:a" && x.mandatory && x.tags?.includes("critical") && x.impact?.affectedTestFiles === 1
+      )
+    ).toBe(true)
     commit(root, "fail a", { "a.sh": "exit 1\n" })
     expect(await run(["--base", "HEAD^", "--predict", "--json"])).toBe(1)
     expect(rows().some((x) => x.target === "//:a" && x.failed)).toBe(true)
@@ -165,4 +188,11 @@ it("refuses missing, stale and inconsistent receipts even with an unavailable ad
     rmSync(root, { recursive: true, force: true })
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+it("packs only complete priority labels that the runner can consume", () => {
+  const labels = Array.from({ length: 120 }, (_, i) => "//work:" + i)
+  expect(packPriorityEnv(labels).split("\n")).toEqual(labels.slice(0, 100))
+  expect(packPriorityEnv(["é", "é", "é"], 6)).toBe("é\né")
+  expect(packPriorityEnv(["é", "a"], 2)).toBe("")
 })

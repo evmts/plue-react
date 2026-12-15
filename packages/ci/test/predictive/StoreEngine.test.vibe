@@ -347,4 +347,59 @@ describe("PredictiveStore and Engine durable flows", () => {
       try Effect.ensuring(work, Effect.ignore(fs.remove(dir, { recursive: true })))
     }
   })
+
+  it.effect("causally advances live history with post-training completed observations while blocking in-flight ones", () => effect {
+    const t0 = 1_700_000_000_000
+    const initial: Array<Predictive.PredictiveObservation> = Array.from({ length: 12 }, (_, i) => ({
+      ...sampleObs(i, i % 4 === 0),
+      at: t0 + i * Predictive.DAY_MS,
+      completedAt: t0 + i * Predictive.DAY_MS + 1000
+    }))
+    provide Predictive.Store.layerMemory({ observations: initial }) {
+      const store = try Predictive.Store.PredictiveStore
+      const model = try Predictive.Engine.trainFromStore({ numTrees: 4, seed: 11 })
+      const cutoff = model.receipt.trainingCutoffAt
+      const pending = {
+        commit: "live-now",
+        at: cutoff + 60_000,
+        files: ["pkg/b/src/hot.ts"],
+        candidates: [{ target: "//pkg/b:unit", project: "pkg/b", graphDistance: 0 }]
+      }
+      const beforePost = try Predictive.Engine.planFromStore(pending, { stage: "local", mode: "shadow" })
+      // Append one completed post-training failure AND one in-flight (future) failure on //pkg/b:unit
+      try store.appendObservations([
+        {
+          commit: "post-completed",
+          at: cutoff + 10_000,
+          completedAt: cutoff + 20_000,
+          target: "//pkg/b:unit",
+          project: "pkg/b",
+          files: ["pkg/b/src/hot.ts"],
+          attempts: [false],
+          failed: true,
+          flaky: false,
+          durationMs: 400,
+          graphDistance: 0
+        },
+        {
+          commit: "post-inflight",
+          at: cutoff + 50_000,
+          completedAt: cutoff + 90_000,
+          target: "//pkg/b:unit",
+          project: "pkg/b",
+          files: ["pkg/b/src/hot.ts"],
+          attempts: [false],
+          failed: true,
+          flaky: false,
+          durationMs: 400,
+          graphDistance: 0
+        }
+      ])
+      const afterPost = try Predictive.Engine.planFromStore(pending, { stage: "local", mode: "shadow" })
+      try Effect.try(() => {
+        expect(afterPost.decisions[0]!.probability).toBeGreaterThanOrEqual(beforePost.decisions[0]!.probability)
+        expect(afterPost.decisions[0]!.expectedDurationMs).not.toBe(beforePost.decisions[0]!.expectedDurationMs)
+      })
+    }
+  })
 })

@@ -151,7 +151,9 @@ export const toPendingChange = (bucket: CommitBucket): PendingChange => {
       ...(obs.tags === undefined ? {} : { tags: obs.tags }),
       ...(obs.mandatory === undefined ? {} : { mandatory: obs.mandatory }),
       ...(obs.dependencyCount === undefined ? {} : { dependencyCount: obs.dependencyCount }),
-      ...(obs.dependentCount === undefined ? {} : { dependentCount: obs.dependentCount })
+      ...(obs.dependentCount === undefined ? {} : { dependentCount: obs.dependentCount }),
+      ...(obs.dependencies === undefined ? {} : { dependencies: obs.dependencies }),
+      ...(obs.impact === undefined ? {} : { impact: obs.impact })
     }))
   }
 }

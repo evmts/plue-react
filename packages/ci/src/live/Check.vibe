@@ -10,16 +10,17 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { FetchHttpClient } from "effect/http"
 import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
-import { RunRecord } from "../contract/RunRecord.vibe"
-import type { PredictiveMode, PredictiveObservation, Stage } from "../predictive/Contract.ts"
+import { RunRecord, verdictOf } from "../contract/RunRecord.vibe"
+import type { CandidateTarget, PredictiveMode, PredictiveObservation, Stage } from "../predictive/Contract.ts"
 import type { VerificationRecord } from "../predictive/Drift.ts"
 import { planFromStore, recordObservationsSafely } from "../predictive/Engine.vibe"
 import type { ChangePlan } from "../predictive/Policy.ts"
 import { inferEnvironmentStage, resolveStage } from "../predictive/Rules.ts"
-import { extractTargetMetadata, projectOfLabel } from "../predictive/Signals.ts"
+import { projectOfLabel } from "../predictive/Signals.ts"
+import { extractLiveSnapshot } from "../predictive/Snapshot.ts"
 import { layerFile, PredictiveStore } from "../predictive/Store.vibe"
 import { publish } from "./GitHub.vibe"
-import { fingerprint, parse, platform } from "./Platform.ts"
+import { attemptOutcomes, fingerprint, packPriorityEnv, parse, platform } from "./Platform.ts"
 import * as Processes from "./Progress.vibe"
 import { type Observations, priority, readHistory, selected, verified } from "./Selection.vibe"
 
@@ -66,10 +67,12 @@ const changedFilesFrom = (statusRaw: string, diffRaw: string): ReadonlyArray<str
 effect function recordPredictive(
   predictiveDir: string,
   revision: string,
+  baseCommit: string | undefined,
   at: number,
   files: ReadonlyArray<string>,
+  changedLines: number,
   results: RunRecord["results"],
-  targetMeta: ReturnType<typeof extractTargetMetadata>,
+  candidates: ReadonlyMap<string, CandidateTarget>,
   plan: ChangePlan
 ) {
   provide layerFile(predictiveDir) {
@@ -77,26 +80,38 @@ effect function recordPredictive(
     const observations: Array<PredictiveObservation> = []
     for (const item of results) {
       if (item.status !== "ran" && item.status !== "failed") continue
-      const passed = item.status === "ran"
+      const attempts = attemptOutcomes(item.attempts, item.status === "ran")
+      const verdict = verdictOf(item)
+      const cand = candidates.get(item.label)
+      const testCount = cand?.testCount ?? item.tests
       observations.push({
         commit: revision,
         runId: String(at),
+        ...(baseCommit === undefined ? {} : { baseCommit }),
         completedAt,
         at,
         target: item.label,
-        project: projectOfLabel(item.label),
+        project: cand?.project ?? projectOfLabel(item.label),
         files: [...files],
-        attempts: [passed],
-        failed: !passed,
-        flaky: false,
+        attempts,
+        failed: verdict === "fail",
+        flaky: verdict === "flaky",
         durationMs: Math.max(0, item.durationMs),
-        graphDistance: -1,
-        ...targetMeta.get(item.label)
+        graphDistance: cand?.graphDistance ?? -1,
+        ...(testCount === undefined ? {} : { testCount }),
+        changedLines,
+        ...(cand?.rule === undefined ? {} : { rule: cand.rule }),
+        ...(cand?.tags === undefined ? {} : { tags: cand.tags }),
+        ...(cand?.mandatory === undefined ? {} : { mandatory: cand.mandatory }),
+        ...(cand?.dependencyCount === undefined ? {} : { dependencyCount: cand.dependencyCount }),
+        ...(cand?.dependentCount === undefined ? {} : { dependentCount: cand.dependentCount }),
+        ...(cand?.dependencies === undefined ? {} : { dependencies: cand.dependencies }),
+        ...(cand?.impact === undefined ? {} : { impact: cand.impact })
       })
     }
     if (observations.length > 0) try recordObservationsSafely(observations)
     // A partial receipt cannot be used to validate hypothetical skips.
-    const completed = new Set(observations.map((row) => row.target))
+    const completed = new Set(observations.map((entry) => entry.target))
     if (plan.decisions.every((decision) => completed.has(decision.target))) {
       const store = try PredictiveStore
       const decisionMap = new Map(plan.decisions.map((decision) => [decision.target, decision]))
@@ -114,7 +129,7 @@ effect function recordPredictive(
           probability: decision.probability,
           shadowDecision: decision.shadowDecision,
           failed: item.failed,
-          flaky: false
+          flaky: item.flaky
         })
       }
       store.appendVerifications(verifications) catch () => undefined
@@ -183,13 +198,13 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
 
   const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
   let labels: Array<string> | undefined
-  let targetMeta: ReturnType<typeof extractTargetMetadata> = new Map()
+  let parsedPlanDoc: unknown
   let execution = affected ?? ["ci", "//..."]
   if (affected) {
     const plan = try capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env)
     const parsedPlan = try json(plan)
     labels = try selected(parsedPlan)
-    targetMeta = extractTargetMetadata(parsedPlan)
+    parsedPlanDoc = parsedPlan
     if (opts.remote) execution = ["ci", ...labels]
   } else if (usePredictive) {
     const listed = capture(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env) catch () => undefined
@@ -199,7 +214,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
         // A missing or empty optional plan must never suppress full verification.
         const planned = selected(parsed) catch () => []
         if (planned.length > 0) labels = planned
-        targetMeta = extractTargetMetadata(parsed)
+        parsedPlanDoc = parsed
       }
     }
   }
@@ -211,37 +226,52 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const changedFiles = changedFilesFrom(changes, diffRaw ?? "")
 
   let predictivePlan: ChangePlan | undefined
+  let candidateMap = new Map<string, CandidateTarget>()
+  let snapshotMs = 0
+  let totalChangedLines = 0
   if (usePredictive && labels !== undefined && labels.length > 0) {
-    const pending = {
-      commit: revision,
-      at: start,
-      files: changedFiles,
-      ...(diffUnknown ? { diffUnknown: true } : {}),
-      candidates: labels.map((label) => ({
-        target: label,
-        project: projectOfLabel(label),
-        graphDistance: -1,
-        ...targetMeta.get(label)
-      }))
-    }
-    predictivePlan = try effect {
-      provide layerFile(predictiveDir) {
-        return try planFromStore(pending, {
-          stage,
-          mode: requestedMode,
-          env: environment
-        })
-      }
-    }
-    // Keep the highest ranked prefix when an entire monorepo plan cannot fit in the environment.
-    const order = predictivePlan.priorityOrder.slice(0, 100).join("\n")
-    if (order && order.length < 16000) env.SMITHERS_CI_PRIORITY = order
-    if (predictivePlan.fallback && predictivePlan.fallbackReason !== undefined) {
-      try log(`Predictive (${stage}, ${predictivePlan.effectiveMode}) · ${predictivePlan.fallbackReason}`)
+    const snapshotStart = try Clock.currentTimeMillis
+    const candidateLabels = labels
+    const snapshot = Effect.try(() => extractLiveSnapshot({
+      repoRoot: cwd,
+      base,
+      changedFiles,
+      candidateLabels,
+      planDocuments: [parsedPlanDoc]
+    })) catch () => undefined
+    snapshotMs = (try Clock.currentTimeMillis) - snapshotStart
+    if (snapshot === undefined) {
+      try log("Predictive analysis unavailable. Running all required checks in the default order.")
     } else {
-      try log(
-        `Predictive (${stage}, ${predictivePlan.effectiveMode}) · prioritizing all ${labels.length} required checks.`
-      )
+      totalChangedLines = snapshot.totalChangedLines
+      candidateMap = new Map(snapshot.candidates.map((cand) => [cand.target, cand]))
+      const pending = {
+        commit: revision,
+        at: start,
+        files: changedFiles,
+        changedLines: totalChangedLines,
+        ...(diffUnknown ? { diffUnknown: true } : {}),
+        candidates: snapshot.candidates
+      }
+      predictivePlan = try effect {
+        provide layerFile(predictiveDir) {
+          return try planFromStore(pending, {
+            stage,
+            mode: requestedMode,
+            env: environment
+          })
+        }
+      }
+      // Pack the highest-ranked DAG-propagated prefix that fits safely in the environment.
+      const order = packPriorityEnv(predictivePlan.priorityOrder)
+      if (order) env.SMITHERS_CI_PRIORITY = order
+      if (predictivePlan.fallback && predictivePlan.fallbackReason !== undefined) {
+        try log(`Predictive (${stage}, ${predictivePlan.effectiveMode}) · ${predictivePlan.fallbackReason}`)
+      } else {
+        try log(
+          `Predictive (${stage}, ${predictivePlan.effectiveMode}) · sending priority hints for up to 100 checks. Running all ${labels.length} required checks.`
+        )
+      }
     }
   } else {
     const order = opts.fast ? priority(historyAt(file) catch () => []) : []
@@ -280,6 +310,9 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
         reasonCode: decision.reasonCode,
         summary: decision.summary
       }))
+  const affectedTestFiles = predictivePlan === undefined
+    ? []
+    : [...new Set(predictivePlan.decisions.flatMap((decision) => decision.affectedTestPaths ?? []))].slice(0, 64)
   const summary = {
     schema: 1,
     kind: "check",
@@ -298,11 +331,13 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
           fallback: predictivePlan.fallback,
           ...(predictivePlan.fallbackReason === undefined ? {} : { fallbackReason: predictivePlan.fallbackReason }),
           modelDigest: predictivePlan.modelDigest,
+          snapshotMs,
           predictionLatencyMs: predictivePlan.predictionLatencyMs,
           selectedCount: predictivePlan.selectedTargets.length,
           skippedCount: 0,
           shadowWouldSkipCount: shadowWouldSkip.length,
-          shadowWouldSkip
+          shadowWouldSkip,
+          ...(affectedTestFiles.length > 0 ? { affectedTestFiles } : {})
         }
       }),
     results: record.results.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
@@ -312,7 +347,17 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
       try log("Could not save local failure history.")
     }
     if (predictivePlan !== undefined && predictivePlan.effectiveMode !== "off") {
-      try recordPredictive(predictiveDir, revision, start, changedFiles, record.results, targetMeta, predictivePlan)
+      try recordPredictive(
+        predictiveDir,
+        revision,
+        base,
+        start,
+        changedFiles,
+        totalChangedLines,
+        record.results,
+        candidateMap,
+        predictivePlan
+      )
     }
   }
   if (opts.json) try Console.log(try Effect.try(() => JSON.stringify(summary)))

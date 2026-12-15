@@ -34,11 +34,40 @@ smithers-ci predict evaluate --holdout 0.30 --json
 smithers-ci check --shadow --stage pr --json
 ```
 
-The local model combines gradient-boosted trees with rules for cases with
-little history. It uses features such as earlier failures, changed paths and
-how often a file and a failing check appeared together. The model can rank
-checks without an external AI service. Your build commands, remote workers
-and CI providers keep their own network behavior.
+## How prioritization works
+
+A local model combines gradient-boosted trees with rules for changes that
+have little history. For example, a change to an exported function may
+reach a test through a re-export in another package. The preview checks
+declared inputs, dependencies, workspace package exports and static imports
+for that connection. The report can suggest individual test files. The live
+command sends check labels to the runner and leaves test partitioning to the
+build system.
+
+The analyzer uses a lightweight syntax scanner for TypeScript, JavaScript
+and VibeLang. It estimates whether an edit affects comments, types, exported
+signatures or runtime code. It follows imports up to eight edges, with a
+default budget of 2,500 files. This is a heuristic. It does not run the
+TypeScript type checker or Vite plugins. Aliases, generated modules, runtime
+loads and incomplete graphs can hide dependencies. An absent path cannot
+prove a test is safe to omit.
+
+Priority also reflects a check’s historical failure rate and up to ten recent
+results, with more weight on the last one. When a test directly matches the
+change and imports an edited symbol, its model score can outweigh unrelated
+past passes. Their influence halves every seven days. The scheduler favors shorter
+checks and promotes immediate dependencies that can unblock likely failures. The
+`schedulingPriority` is separate from the model probability and the thresholds
+used to simulate skipping. Required safety checks come first. The runner
+accepts at most 100 priority hints within a 16,000-byte budget. Actual order
+also depends on readiness, caching and worker availability.
+
+In live JSON, `snapshotMs` measures source extraction separately from
+`predictionLatencyMs`. Changes touching more than 64 paths bypass live
+analysis, as do extraction errors. The regular checks still run. After
+upgrading, run `smithers-ci predict train` to rebuild an older model for
+the new feature schema. Existing observations can still be used. New shadow
+runs capture the additional signals.
 
 The default store in a Git checkout is `<git-dir>/smithers-ci/predictive`.
 It contains changed paths, labels, outcomes, durations, model data and
@@ -81,6 +110,37 @@ Carry forward mandatory-check metadata with `mandatory: true` where known.
 smithers-ci predict evaluate --data observations.jsonl --holdout 0.30 --json
 ```
 
+### Extract historical impact and run paired comparisons
+
+Run these commands from a checkout with the relevant commits and their
+parents. `impact` inspects committed files. Use `score` for local edits.
+By default, enrichment reads each commit's tracked
+`.smithers/target-index.json`. If you supply `--target-index-dir`, use a
+separate `<full-commit-id>.json` generated at each revision. A single
+`--target-index` is only for inspecting one revision with `impact`. Do not use
+today's graph to describe an older run. Review the unresolved count before
+interpreting results. For multi-commit changes, record the comparison revision in
+`baseCommit`. Without it, enrichment assumes the first parent. A commit
+cannot reconstruct uncommitted edits. Existing live impact evidence is
+preserved.
+
+```sh
+smithers-ci predict impact --commit HEAD --json
+smithers-ci predict enrich --data observations.jsonl --out enriched.jsonl --json
+smithers-ci predict compare --baseline observations.jsonl --candidate enriched.jsonl --holdout 0.30 --stage pr --json
+```
+
+The comparison fits the current algorithm twice, once on each input. It
+checks that the runs, split, targets, outcomes and durations match. Both
+models use cutoffs fixed before their holdouts. The full ranking metrics
+assume all results are observed. They measure the share of task time needed
+to reach the first failure and the failures found within fixed work budgets.
+A newly failing check previously passed without a flaky retry. These metrics
+describe the proposed order before the runner limits hints or schedules work.
+The separate selection simulation retains checks with a recorded failure in
+the available 56-day window and hides omitted results from future decisions. Its cost estimates exclude source extraction and history loading.
+Offline analysis can inspect changes above the live path budget.
+
 Training with `--data` requires a new `--out` file outside the live store.
 The CLI labels these exports as imported and refuses to install them for
 live ranking. Training without `--data` uses the checkout's own history.
@@ -114,6 +174,7 @@ observations for every planned target count toward drift monitoring. Cached
 or partial runs can leave drift status at insufficient data. Use
 `smithers-ci check --shadow --no-cache` for full observations when practical.
 
-To exercise the implementation with generated inputs, run
-`node scripts/predictive-benchmark.mjs` after building this package.
+From a source checkout, build this package and run
+`node scripts/predictive-benchmark.mjs` in `packages/ci` to exercise it with
+generated inputs. The published package omits this script.
 Synthetic timing and accuracy results are engineering checks only.

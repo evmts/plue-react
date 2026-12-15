@@ -37,6 +37,17 @@ const makeObs = (overrides: Partial<PredictiveObservation> = {}): PredictiveObse
 })
 
 describe("Predictive CI signals and causal history index", () => {
+  it("retains recent failures through history compaction and expires them after 56 days", () => {
+    const index = new HistoryIndex()
+    const failure = makeObs({ failed: true, attempts: [false] })
+    index.observe(failure)
+    for (let i = 1; i <= 300; i++) index.observe(makeObs({ at: failure.at + i, commit: String(i) }))
+    const loaded = HistoryIndex.fromSummary(index.toSummary())
+    expect(loaded.failedRecently(failure.target, failure.at)).toBe(false)
+    expect(loaded.failedRecently(failure.target, failure.at + 56 * DAY_MS)).toBe(true)
+    expect(loaded.failedRecently(failure.target, failure.at + 57 * DAY_MS)).toBe(false)
+  })
+
   it("reuses only path facts across targets and invalidates equal-length diffs", () => {
     const index = new HistoryIndex()
     const files = ["lib/billing.ts"]
@@ -298,6 +309,15 @@ describe("Predictive CI signals and causal history index", () => {
     churnIdx.observe(makeObs({ commit: "c-30d", at: t0 - 30 * DAY_MS, files: ["a.ts"] }))
     churnIdx.observe(makeObs({ commit: "c-5d", at: t0 - 5 * DAY_MS, files: ["a.ts"] }))
     churnIdx.observe(makeObs({ commit: "c-fut", at: t0 + DAY_MS, files: ["a.ts"] }))
+    const item = makeObs()
+    expect(churnIdx.schedulingRisk(item.target, t0, 0.5)).toBeLessThan(0.5)
+    expect(churnIdx.schedulingRisk(item.target, t0 - 100 * DAY_MS, 0.5)).toBe(0.5)
+    expect(churnIdx.schedulingRisk("new", t0, 0.5)).toBe(0.5)
+    const stale = new HistoryIndex()
+    stale.observe(makeObs({ at: t0 - 60 * DAY_MS, files: ["/old.ts"] }))
+    const staleVec = stale.extract({ commit: "new", at: t0, files: ["/old.ts"], candidates: [] }, item)
+    expect(staleVec[FI.targetFailRate56d]).toBe(0)
+    expect(staleVec[FI.fileChurn56dLog]).toBe(0)
     const churnVec = churnIdx.extract(
       { commit: "now", at: t0, files: ["a.ts"], candidates: [{ target: "//a:t", project: "a", graphDistance: 0 }] },
       { target: "//a:t", project: "a", graphDistance: 0 }
@@ -385,16 +405,140 @@ describe("Predictive CI signals and causal history index", () => {
         null,
         { label: "" },
         { label: "//a:sec", rule: "security", tags: ["security", 123], mandatory: true, dependencies: ["//a:lib"] },
+        { label: "//c:no-rule" },
         { label: "//b:unit", target: "unit" }
       ]
     })
+    expect(meta.get("//c:no-rule")).toEqual({})
     expect(meta.get("//a:sec")).toEqual({
       rule: "security",
       tags: ["security"],
       mandatory: true,
-      dependencyCount: 1
+      dependencyCount: 1,
+      dependencies: ["//a:lib"]
     })
     expect(meta.get("//b:unit")).toEqual({ rule: "unit" })
+    expect(projectOfLabel("//packages/ci:test#test/Foo.test.ts")).toBe("packages/ci")
+  })
+
+  it("extracts compiler/AST/import/graph impact features, deep nested package pairs and fractional co-failure credit", () => {
+    const idx = new HistoryIndex()
+    const t0 = 1_700_000_000_000
+    // Deep nested package path (4 segments) + fractional credit on multi-file commit
+    idx.observe(makeObs({
+      commit: "deep-1",
+      at: t0,
+      target: "//packages/smithers/build/build-cli:test",
+      project: "packages/smithers/build/build-cli",
+      files: ["packages/smithers/build/build-cli/src/Affected.ts"],
+      attempts: [false],
+      failed: true
+    }))
+    idx.observe(makeObs({
+      commit: "wide-2",
+      at: t0 + DAY_MS,
+      target: "//packages/smithers/build/build-cli:test",
+      project: "packages/smithers/build/build-cli",
+      files: [
+        "packages/smithers/build/build-cli/src/A.ts",
+        "packages/smithers/build/build-cli/src/B.ts",
+        "packages/smithers/build/build-cli/src/C.ts",
+        "packages/smithers/build/build-cli/src/D.ts"
+      ],
+      attempts: [true],
+      failed: false
+    }))
+    expect(idx.priorFailStreak("//packages/smithers/build/build-cli:test")).toBe(0)
+    expect(idx.priorFailStreak("//packages/never-seen:test")).toBe(0)
+
+    const cand = {
+      target: "//packages/smithers/build/build-cli:test",
+      project: "packages/smithers/build/build-cli",
+      graphDistance: 0,
+      testCount: 20,
+      dependencyCount: 2,
+      dependentCount: 5,
+      dependencies: ["//packages/smithers/build/build-cli:lib"],
+      impact: {
+        directInputMatch: true,
+        affectedInputRatio: 0.4,
+        conservativeSelection: false,
+        importReachable: true,
+        importDistance: 1,
+        symbolOverlapRatio: 0.8,
+        affectedTestFiles: 4,
+        affectedTestFileRatio: 0.2,
+        exportedSignatureChange: true,
+        runtimeBodyChange: true,
+        typeOnlyChange: false,
+        commentOnlyChange: false,
+        hasOpenImport: true,
+        unitGranularity: false
+      }
+    }
+    const vec = idx.extract({
+      commit: "deep-3",
+      at: t0 + 2 * DAY_MS,
+      files: ["packages/smithers/build/build-cli/src/Affected.ts"],
+      changedLines: 25,
+      candidates: [cand]
+    }, cand)
+
+    expect(vec[FI.projectPairRate]).toBeGreaterThan(0.1)
+    expect(vec[FI.directInputMatch]).toBe(1)
+    expect(vec[FI.affectedInputRatio]).toBeCloseTo(0.4, 6)
+    expect(vec[FI.conservativeSelection]).toBe(0)
+    expect(vec[FI.importReachable]).toBe(1)
+    expect(vec[FI.importDistanceNorm]).toBeCloseTo(0.5, 6)
+    expect(vec[FI.symbolOverlapRatio]).toBeCloseTo(0.8, 6)
+    expect(vec[FI.affectedTestFilesLog]).toBeCloseTo(Math.log1p(4), 6)
+    expect(vec[FI.affectedTestFileRatio]).toBeCloseTo(0.2, 6)
+    expect(vec[FI.exportedSignatureChange]).toBe(1)
+    expect(vec[FI.runtimeBodyChange]).toBe(1)
+    expect(vec[FI.typeOnlyChange]).toBe(0)
+    expect(vec[FI.commentOnlyChange]).toBe(0)
+    expect(vec[FI.hasOpenImport]).toBe(1)
+    expect(vec[FI.directSourceToTestHit]).toBe(1)
+
+    const indirect = { ...cand, impact: { ...cand.impact!, importDistance: 2 } }
+    const outside = idx.extract(
+      { commit: "external", at: t0 + 2 * DAY_MS, files: ["other/test.ts"], candidates: [] },
+      indirect
+    )
+    expect(outside[FI.directSourceToTestHit]).toBe(0)
+
+    // Unreached import distance defaults to normalized 1
+    const unreached = idx.extract({
+      commit: "deep-4",
+      at: t0 + 3 * DAY_MS,
+      files: ["README.md"],
+      candidates: []
+    }, {
+      target: "//packages/other:test",
+      project: "packages/other",
+      graphDistance: -1,
+      impact: {
+        directInputMatch: false,
+        affectedInputRatio: 0,
+        conservativeSelection: true,
+        importReachable: false,
+        importDistance: -1,
+        symbolOverlapRatio: 0,
+        affectedTestFiles: 0,
+        affectedTestFileRatio: 0,
+        exportedSignatureChange: false,
+        runtimeBodyChange: false,
+        typeOnlyChange: true,
+        commentOnlyChange: true,
+        hasOpenImport: false,
+        unitGranularity: false
+      }
+    })
+    expect(unreached[FI.importDistanceNorm]).toBe(1)
+    expect(unreached[FI.conservativeSelection]).toBe(1)
+    expect(unreached[FI.typeOnlyChange]).toBe(1)
+    expect(unreached[FI.commentOnlyChange]).toBe(1)
+    expect(unreached[FI.directSourceToTestHit]).toBe(0)
   })
 
   it("prevents rerun timestamp pull-back, overlapping-run leakage and realized-duration leakage (P1-6)", () => {

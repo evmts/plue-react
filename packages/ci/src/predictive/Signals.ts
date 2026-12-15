@@ -18,7 +18,8 @@ import type { PredictiveObservation } from "./Contract.ts"
 export const DAY_MS = 86_400_000
 
 /**
- * Ordered names of all 34 predictive features.
+ * Ordered names of all 48 predictive features (34 historical/structural + 14
+ * causal compiler/AST, import-closure, graph-cause and test-unit features).
  *
  * @category constants
  * @since 1.0.0
@@ -57,7 +58,21 @@ export const FEATURE_NAMES = [
   "target_flake_rate_28d",
   "target_novelty",
   "file_churn_14d_log",
-  "file_churn_56d_log"
+  "file_churn_56d_log",
+  "direct_input_match",
+  "affected_input_ratio",
+  "conservative_selection",
+  "import_reachable",
+  "import_distance_norm",
+  "symbol_overlap_ratio",
+  "affected_test_files_log",
+  "affected_test_file_ratio",
+  "exported_signature_change",
+  "runtime_body_change",
+  "type_only_change",
+  "comment_only_change",
+  "has_open_import",
+  "direct_source_to_test_hit"
 ] as const
 
 /**
@@ -116,7 +131,21 @@ export const FI = {
   targetFlakeRate28d: 30,
   targetNovelty: 31,
   fileChurn14dLog: 32,
-  fileChurn56dLog: 33
+  fileChurn56dLog: 33,
+  directInputMatch: 34,
+  affectedInputRatio: 35,
+  conservativeSelection: 36,
+  importReachable: 37,
+  importDistanceNorm: 38,
+  symbolOverlapRatio: 39,
+  affectedTestFilesLog: 40,
+  affectedTestFileRatio: 41,
+  exportedSignatureChange: 42,
+  runtimeBodyChange: 43,
+  typeOnlyChange: 44,
+  commentOnlyChange: 45,
+  hasOpenImport: 46,
+  directSourceToTestHit: 47
 } as const
 
 const DOCS_EXT = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"])
@@ -147,7 +176,7 @@ export const TEST_PATH_PATTERN = /(^|[/._-])(tests?|spec|__tests__)([/._-]|$)/i
  * @throws {never}
  */
 export const projectOfLabel = (label: string): string => {
-  const path = label.replace(/^\/\//, "").replace(/:[^:]*$/, "")
+  const path = label.replace(/#.*$/, "").replace(/^\/\//, "").replace(/:[^:]*$/, "")
   return path === "" ? "." : path
 }
 
@@ -326,6 +355,7 @@ export const vectorFromLegacyFeatures = (target: string, features: LegacyFeature
     features.failureRates.d56 * 0.2
   out[FI.fileChurn14dLog] = Math.log1p(features.fileChanges.d14)
   out[FI.fileChurn56dLog] = Math.log1p(features.fileChanges.d56)
+  out[FI.importDistanceNorm] = 1
   return out
 }
 
@@ -370,6 +400,7 @@ export const extractTargetMetadata = (
     readonly tags?: ReadonlyArray<string>
     readonly mandatory?: boolean
     readonly dependencyCount?: number
+    readonly dependencies?: ReadonlyArray<string>
   }
 > => {
   const out = new Map<
@@ -379,6 +410,7 @@ export const extractTargetMetadata = (
       readonly tags?: ReadonlyArray<string>
       readonly mandatory?: boolean
       readonly dependencyCount?: number
+      readonly dependencies?: ReadonlyArray<string>
     }
   >()
   if (plan === null || typeof plan !== "object") return out
@@ -398,12 +430,14 @@ export const extractTargetMetadata = (
     const tags = Array.isArray(rawTags) ? rawTags.filter((t): t is string => typeof t === "string") : undefined
     const mandatory = typeof rec["mandatory"] === "boolean" ? rec["mandatory"] : undefined
     const deps = rec["dependencies"]
-    const dependencyCount = Array.isArray(deps) ? deps.length : undefined
+    const dependencies = Array.isArray(deps) ? deps.filter((d): d is string => typeof d === "string") : undefined
+    const dependencyCount = dependencies?.length
     out.set(label, {
       ...(rule === undefined ? {} : { rule }),
       ...(tags === undefined ? {} : { tags }),
       ...(mandatory === undefined ? {} : { mandatory }),
-      ...(dependencyCount === undefined ? {} : { dependencyCount })
+      ...(dependencyCount === undefined ? {} : { dependencyCount }),
+      ...(dependencies !== undefined && dependencies.length > 0 ? { dependencies } : {})
     })
   }
   return out

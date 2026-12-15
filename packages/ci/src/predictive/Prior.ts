@@ -92,6 +92,44 @@ export const structuralPrior = (
   if (tokenDice > 0) add(FI.tokenOverlapDice, 1.4 * tokenDice)
   add(FI.targetKindPrior, (kindPrior - 0.5) * 0.8)
 
+  // Compiler/AST, import-closure, target-graph and test-unit signals (critical for newly-red checks)
+  const directInput = features[FI.directInputMatch] ?? 0
+  const affectedInputRatio = features[FI.affectedInputRatio] ?? 0
+  const conservativeSel = features[FI.conservativeSelection] ?? 0
+  const importReachable = features[FI.importReachable] ?? 0
+  const importDistNorm = features[FI.importDistanceNorm] ?? 1
+  const symbolOverlap = features[FI.symbolOverlapRatio] ?? 0
+  const affectedTestRatio = features[FI.affectedTestFileRatio] ?? 0
+  const exportSigChange = features[FI.exportedSignatureChange] ?? 0
+  const runtimeBody = features[FI.runtimeBodyChange] ?? 0
+  const typeOnly = features[FI.typeOnlyChange] ?? 0
+  const commentOnly = features[FI.commentOnlyChange] ?? 0
+  const openImport = features[FI.hasOpenImport] ?? 0
+  const directSrcToTest = features[FI.directSourceToTestHit] ?? 0
+
+  if (directInput > 0.5) add(FI.directInputMatch, 1.5)
+  if (affectedInputRatio > 0) add(FI.affectedInputRatio, 0.9 * affectedInputRatio)
+  if (importReachable > 0.5) {
+    add(FI.importReachable, 1.1)
+    add(FI.importDistanceNorm, 2.2 * (1 - importDistNorm))
+  }
+  if (directSrcToTest > 0.5) add(FI.directSourceToTestHit, 1.8)
+  if (symbolOverlap > 0) add(FI.symbolOverlapRatio, 2.2 * symbolOverlap)
+  if (affectedTestRatio > 0) add(FI.affectedTestFileRatio, 0.9 * affectedTestRatio)
+  if (exportSigChange > 0.5) add(FI.exportedSignatureChange, 1.5)
+  if (runtimeBody > 0.5) add(FI.runtimeBodyChange, 0.8)
+  if (openImport > 0.5) add(FI.hasOpenImport, 0.4)
+  if (commentOnly > 0.5 && configChange < 0.5) {
+    if (kindPrior > 0.45) add(FI.commentOnlyChange, -3.6)
+  }
+  if (typeOnly > 0.5) {
+    if (kindPrior >= 0.45 && kindPrior <= 0.65) add(FI.typeOnlyChange, 1.1)
+    else add(FI.typeOnlyChange, -1.2)
+  }
+  if (conservativeSel > 0.5 && importReachable < 0.5 && directInput < 0.5) {
+    add(FI.conservativeSelection, -1.7)
+  }
+
   const fileMax = features[FI.fileTargetMaxRate] ?? 0
   const fileNoisyOr = features[FI.fileTargetNoisyOr] ?? 0
   const fileEver = features[FI.fileTargetEverFailed] ?? 0

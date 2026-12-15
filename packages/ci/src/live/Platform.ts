@@ -57,3 +57,33 @@ export const parse = (args: ReadonlyArray<string>) =>
       help: { type: "boolean" }
     }
   }).values
+
+/**
+ * Keep rerun order, falling back to the final result for single-attempt receipts.
+ * @category verification
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const attemptOutcomes = (
+  attempts: ReadonlyArray<{ readonly passed: boolean }> | undefined,
+  passed: boolean
+): Array<boolean> =>
+  attempts !== undefined && attempts.length > 0 ? attempts.map((attempt) => attempt.passed) : [passed]
+
+/**
+ * Preserve a complete UTF-8 prefix within the runner's first 100 labels.
+ * @category verification
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const packPriorityEnv = (ordered: ReadonlyArray<string>, limitBytes = 16000): string => {
+  const kept: Array<string> = []
+  let bytes = 0
+  for (const label of ordered.slice(0, 100)) {
+    const next = bytes + Buffer.byteLength(label) + (kept.length === 0 ? 0 : 1)
+    if (next >= limitBytes) break
+    kept.push(label)
+    bytes = next
+  }
+  return kept.join("\n")
+}

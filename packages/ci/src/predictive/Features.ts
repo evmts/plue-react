@@ -110,19 +110,34 @@ const updatePair = (
   key: string,
   failed: boolean,
   at: number,
-  maxPairEntries: number
+  maxPairEntries: number,
+  weight = 1
 ): void => {
   const existing = map.get(key)
   if (existing !== undefined) {
-    existing.runs += 1
+    existing.runs += weight
     if (failed) {
-      existing.fails += 1
+      existing.fails += weight
       if (at > existing.lastFailAt) existing.lastFailAt = at
     }
     return
   }
   if (map.size >= maxPairEntries) return
-  map.set(key, { runs: 1, fails: failed ? 1 : 0, lastFailAt: failed ? at : 0 })
+  map.set(key, { runs: weight, fails: failed ? weight : 0, lastFailAt: failed ? at : 0 })
+}
+
+const projectPrefixesOfPath = (file: string): ReadonlyArray<string> => {
+  const slash = file.lastIndexOf("/")
+  if (slash === -1) return ["."]
+  const dir = file.slice(0, slash)
+  const parts = dir.split("/").filter((part) => part !== "")
+  if (parts.length === 0) return ["."]
+  const stopIdx = parts.findIndex((seg) => seg === "src" || seg === "test" || seg === "tests" || seg === "__tests__")
+  const depth = stopIdx > 0 ? stopIdx : Math.min(parts.length, 4)
+  const out = new Set<string>()
+  out.add(parts.slice(0, depth).join("/"))
+  if (depth > 2) out.add(parts.slice(0, 2).join("/"))
+  return [...out]
 }
 
 /**
@@ -152,7 +167,7 @@ function describePaths(input: ReadonlyArray<string>) {
     for (const token of tokenizePath(file)) changeTokens.add(token)
     for (const dir of directoriesOfPath(file)) changeDirs.add(dir)
     changeExts.add(extensionOfPath(file))
-    changeProjects.add(file.includes("/") ? file.split("/").slice(0, 2).join("/") : ".")
+    for (const proj of projectPrefixesOfPath(file)) changeProjects.add(proj)
   }
   const projects = new Map<string, { sameProject: boolean; maxDirPrefix: number; hasTest: boolean }>()
   const forProject = (project: string) => {
@@ -254,6 +269,56 @@ export class HistoryIndex {
   }
 
   /**
+   * Smooth scheduling risk with the last ten completed results. The model
+   * supplies one observation, so a novel target keeps its structural score.
+   * Give the last result extra weight for persistent breakages. Fade old
+   * evidence and exclude flaky retry successes from genuine failures.
+   * This score never replaces the probability used for calibration.
+   *
+   * @throws {never}
+   */
+  schedulingRisk(target: string, at: number, probability: number): number {
+    const stats = this.targets.get(target)
+    if (stats === undefined) return probability
+    // Retain evidence of intermittent failures even after a run of passes.
+    // Discount sparse histories and fade the prior when the target goes idle.
+    const confidence = stats.lastAt < at
+      ? Math.pow(0.5, (at - stats.lastAt) / DECAY_HALF_LIFE_MS) * stats.runs / (stats.runs + 10)
+      : 0
+    let mass = 1 + 3 * confidence
+    let failures = probability + 3 * confidence * stats.fails / Math.max(1, stats.runs)
+    let seen = 0
+    for (let i = stats.recent.length - 1; i >= 0 && seen < 10; i--) {
+      const [completed, status] = stats.recent[i]!
+      if (completed >= at) continue
+      const weight = Math.pow(0.5, (at - completed) / DECAY_HALF_LIFE_MS) * (seen === 0 ? 4 : 1)
+      mass += weight
+      if (status === 1) failures += weight
+      seen++
+    }
+    return failures / mass
+  }
+
+  /**
+   * Preserve the safety window even after compacting individual outcomes.
+   * @throws {never}
+   */
+  failedRecently(target: string, at: number): boolean {
+    const stats = this.targets.get(target)
+    return stats !== undefined && stats.fails > 0 && stats.lastFailAt < at && at - stats.lastFailAt <= 56 * DAY_MS
+  }
+
+  /**
+   * Current consecutive genuine-failure streak of `target` strictly before the
+   * next run (`0` when unseen or when the previous completed run passed).
+   *
+   * @throws {never}
+   */
+  priorFailStreak(target: string): number {
+    return this.targets.get(target)?.streak ?? 0
+  }
+
+  /**
    * Ingest one completed normal-mode observation chronologically.
    *
    * @throws {never}
@@ -304,13 +369,16 @@ export class HistoryIndex {
     const exts = new Set<string>()
     const projects = new Set<string>()
     const boundedFiles = files.slice(0, 64)
+    const fileCredit = 1 / Math.sqrt(Math.max(1, boundedFiles.length))
     for (const file of boundedFiles) {
-      updatePair(this.fileTargets, pairKey(file, target), failed, at, this.maxPairEntries)
+      updatePair(this.fileTargets, pairKey(file, target), failed, at, this.maxPairEntries, fileCredit)
       for (const dir of directoriesOfPath(file)) dirs.add(dir)
       exts.add(extensionOfPath(file))
-      projects.add(file.includes("/") ? file.split("/").slice(0, 2).join("/") : ".")
+      for (const proj of projectPrefixesOfPath(file)) projects.add(proj)
     }
-    for (const dir of dirs) updatePair(this.dirTargets, pairKey(dir, target), failed, at, this.maxPairEntries)
+    for (const dir of dirs) {
+      updatePair(this.dirTargets, pairKey(dir, target), failed, at, this.maxPairEntries, fileCredit)
+    }
     for (const ext of exts) updatePair(this.extTargets, pairKey(ext, target), failed, at, this.maxPairEntries)
     for (const changedProject of projects) {
       updatePair(this.projectPairs, pairKey(changedProject, project), failed, at, this.maxPairEntries)
@@ -332,8 +400,9 @@ export class HistoryIndex {
   }
 
   /**
-   * Extract the 34-feature dense vector for one `(change, candidate)` pair
-   * using strictly earlier historical statistics (`< change.at`).
+   * Extract the 48-feature dense vector for one `(change, candidate)` pair
+   * using strictly earlier historical statistics (`< change.at`) and causal
+   * pre-dispatch graph/AST/import/test-file impact evidence.
    *
    * @throws {never}
    */
@@ -375,6 +444,28 @@ export class HistoryIndex {
     out[FI.targetDurationLog] = Math.log1p(durationMs / 1000)
     out[FI.dependencyCountLog] = Math.log1p(candidate.dependencyCount ?? 0)
     out[FI.dependentCountLog] = Math.log1p(candidate.dependentCount ?? 0)
+
+    const impact = candidate.impact
+    if (impact !== undefined) {
+      out[FI.directInputMatch] = impact.directInputMatch ? 1 : 0
+      out[FI.affectedInputRatio] = impact.affectedInputRatio
+      out[FI.conservativeSelection] = impact.conservativeSelection ? 1 : 0
+      out[FI.importReachable] = impact.importReachable ? 1 : 0
+      out[FI.importDistanceNorm] = impact.importDistance < 0 ? 1 : impact.importDistance / (1 + impact.importDistance)
+      out[FI.symbolOverlapRatio] = impact.symbolOverlapRatio
+      out[FI.affectedTestFilesLog] = Math.log1p(impact.affectedTestFiles)
+      out[FI.affectedTestFileRatio] = impact.affectedTestFileRatio
+      out[FI.exportedSignatureChange] = impact.exportedSignatureChange ? 1 : 0
+      out[FI.runtimeBodyChange] = impact.runtimeBodyChange ? 1 : 0
+      out[FI.typeOnlyChange] = impact.typeOnlyChange ? 1 : 0
+      out[FI.commentOnlyChange] = impact.commentOnlyChange ? 1 : 0
+      out[FI.hasOpenImport] = impact.hasOpenImport ? 1 : 0
+      out[FI.directSourceToTestHit] =
+        impact.importDistance === 0 || impact.importDistance === 1 || (directTestMatch && sameProject) ? 1 : 0
+    } else {
+      out[FI.importDistanceNorm] = 1
+      out[FI.directSourceToTestHit] = directTestMatch && sameProject ? 1 : 0
+    }
 
     let maxFileRate = 0
     let noisyOrMiss = 1
@@ -499,7 +590,7 @@ export class HistoryIndex {
   toSummary(maxPairs = 25_000): SerializedHistorySummary {
     const prune = (map: Map<string, MutablePair>, limit: number): Readonly<Record<string, PairCounter>> => {
       const ordered = [...map.entries()]
-        .filter(([, value]) => value.fails > 0 || value.runs >= 3)
+        .filter(([, value]) => value.fails > 0 || value.runs >= 1)
         .sort(([aKey, a], [bKey, b]) => b.fails - a.fails || b.runs - a.runs || (aKey < bKey ? -1 : 1))
         .slice(0, limit)
       return Object.fromEntries(ordered.map(([key, value]) => [key, { ...value }]))
@@ -512,7 +603,7 @@ export class HistoryIndex {
       targets: Object.fromEntries(
         [...this.targets.entries()]
           .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(([key, value]) => [key, { ...value, recent: value.recent.slice(-64) }])
+          .map(([key, value]) => [key, { ...value, recent: value.recent.slice(-256) }])
       ),
       fileTargets: prune(this.fileTargets, maxPairs),
       dirTargets: prune(this.dirTargets, Math.floor(maxPairs / 2)),
@@ -522,7 +613,7 @@ export class HistoryIndex {
         [...this.fileCommits.entries()]
           .sort(([a], [b]) => (a < b ? -1 : 1))
           .slice(0, 10_000)
-          .map(([file, times]) => [file, times.slice(-32)])
+          .map(([file, times]) => [file, times.slice(-64)])
       )
     }
   }

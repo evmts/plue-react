@@ -5,13 +5,14 @@ import type { FrozenPolicyCutoffs, PredictiveObservation, Stage } from "../../sr
 import { evaluateFrozenCurveAndBars } from "../../src/predictive/Curve.ts"
 import {
   type ChronologicalReport,
+  compareChronologicalReports,
   evaluateChronological,
   percentile,
   simulateParallelRun,
   SIMULATION_ASSUMPTIONS
 } from "../../src/predictive/Evaluate.ts"
 import { planChange } from "../../src/predictive/Policy.ts"
-import { renderChangePlan, renderChronologicalReport } from "../../src/predictive/Report.ts"
+import { renderChangePlan, renderChronologicalReport, renderPairedComparison } from "../../src/predictive/Report.ts"
 import { defaultPredictiveConfig } from "../../src/predictive/Rules.ts"
 import { DAY_MS } from "../../src/predictive/Signals.ts"
 
@@ -342,6 +343,8 @@ describe("Predictive CI frozen-policy chronological simulation, curves, audit an
     expect(renderedEmpty).toContain("n/a")
 
     const samplePlan = planChange(toPendingChange(buckets[0]!), undefined, { stage: "pr", mode: "select" })
+    const withPaths = samplePlan.decisions.map((item) => ({ ...item, affectedTestPaths: ["src/a.test.ts"] }))
+    expect(renderChangePlan({ ...samplePlan, decisions: withPaths })).toContain("src/a.test.ts")
     const renderedPlan = renderChangePlan(samplePlan)
     expect(renderedPlan).toContain("Fallback:")
     expect(renderedPlan).toContain("shadow counterfactual")
@@ -416,5 +419,86 @@ describe("Predictive CI frozen-policy chronological simulation, curves, audit an
     const failedCrit = auditEvidence([withCritSkip, ...fiftyReal.slice(1)])
     expect(failedCrit.productionSkippingAllowed).toBe(false)
     expect(failedCrit.zeroCriticalSkips).toBe(false)
+  })
+
+  it("counts multiple failures once per change and distinguishes absent order from disabled ranking", () => {
+    const changes = makeDataset(12).map((o) =>
+      o.commit === "rev-0011" ? { ...o, failed: true, flaky: false, attempts: [false], durationMs: 1 } : o
+    )
+    const disabled = evaluateChronological(changes, { config: { ...defaultPredictiveConfig, enabled: false } })
+    expect(disabled.stages.pr.workFractionToFirstFailureP50).toBeCloseTo(0.1)
+    expect(disabled.stages.pr.recallAtWorkBudget.w10.changeRecall).toBe(1)
+    const incomplete = evaluateChronological(changes, {
+      planner: (change, model, opts) => ({ ...planChange(change, model, opts), priorityOrder: [] })
+    })
+    expect(incomplete.stages.pr.workFractionToFirstFailureP50).toBeUndefined()
+    expect(incomplete.stages.pr.recallAtWorkBudget.w10.changeRecall).toBe(0)
+  })
+
+  it("reports fixed-work ranking, newly-red exposure, all-green savings, frozen history mode and paired comparisons", () => {
+    const baselineObs = makeDataset(40, 30).map((obs) => ({ ...obs, graphDistance: -1 }))
+    const reversed = evaluateChronological(baselineObs, {
+      planner(change, model, opts) {
+        const plan = planChange(change, model, opts)
+        return { ...plan, priorityOrder: ["//unobserved:test", ...plan.priorityOrder.toReversed()] }
+      }
+    })
+    expect(reversed.stages.pr.newlyRedFailures).toBeGreaterThan(0)
+    const enrichedObs = makeDataset(40, 30).map((obs) => {
+      const same = obs.files.some((f) => f.startsWith(`${obs.project}/`))
+      return {
+        ...obs,
+        dependencies: [],
+        impact: {
+          directInputMatch: same,
+          affectedInputRatio: same ? 1 : 0,
+          conservativeSelection: !same,
+          importReachable: same,
+          importDistance: same ? 1 : -1,
+          symbolOverlapRatio: same ? 1 : 0,
+          affectedTestFiles: same ? 1 : 0,
+          affectedTestFileRatio: same ? 0.5 : 0,
+          exportedSignatureChange: same,
+          runtimeBodyChange: same,
+          typeOnlyChange: false,
+          commentOnlyChange: false,
+          hasOpenImport: false,
+          unitGranularity: false
+        }
+      }
+    })
+    const baseReport = evaluateChronological(baselineObs, {
+      holdoutFraction: 0.3,
+      historyMode: "frozen",
+      trainOptions: { numTrees: 6, seed: 7 }
+    })
+    const candReport = evaluateChronological(enrichedObs, {
+      holdoutFraction: 0.3,
+      historyMode: "streaming",
+      trainOptions: { numTrees: 6, seed: 7 }
+    })
+    expect(candReport.stages.pr.newlyRedFailures).toBeGreaterThan(0)
+    expect(candReport.stages.pr.workFractionToFirstFailureP50).toBeLessThan(0.25)
+    expect(candReport.stages.pr.recallAtWorkBudget.w10.changeRecall).toBeGreaterThanOrEqual(0.5)
+    expect(candReport.stages.pr.allGreenChanges).toBeGreaterThan(0)
+    expect(candReport.stages.pr.allGreenSimulatedSavedFraction).toBeDefined()
+
+    expect(baseReport.stages.pr.newlyRedFailures).toBe(candReport.stages.pr.newlyRedFailures)
+    const unrelated = evaluateChronological(enrichedObs.map((item) => ({ ...item, commit: item.commit + "-other" })), {
+      holdoutFraction: 0.3,
+      trainOptions: { numTrees: 6, seed: 7 }
+    })
+    expect(() => compareChronologicalReports(baseReport, unrelated, "pr")).toThrow(/identical runs/)
+    const paired = compareChronologicalReports(baseReport, candReport, "pr")
+    expect(paired.holdoutChangesMatch).toBe(true)
+    expect(paired.holdoutFailuresMatch).toBe(true)
+    expect(renderPairedComparison(paired)).toContain("work-to-first-failure p50")
+    expect(renderChronologicalReport(candReport)).toContain("newly-red failures")
+
+    // Empty paired comparison safely formats undefined metrics
+    const emptyBase = evaluateChronological([], { holdoutFraction: 0.3 })
+    const emptyPaired = compareChronologicalReports(emptyBase, emptyBase, "pr")
+    expect(emptyPaired.deltas.changeRecall).toBeUndefined()
+    expect(renderPairedComparison(emptyPaired)).toContain("n/a")
   })
 })
