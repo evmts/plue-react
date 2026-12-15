@@ -200,10 +200,10 @@ Available in the release candidate source. Check that your installed CLI lists
 diff, then open a draft PR on a trusted branch in your own repository.
 Keep your existing checks required. The command prints YAML and never pushes.
 
-| Project | Preview | What the PR measures |
-| --- | --- | --- |
-| pnpm with a pinned package manager and reproducible local checks | `smithers-ci compare` | Three commits on the same Linux runner, including median and slower changes |
-| WhatsABI at the reviewed workflow revision | `smithers-ci compare --whatsabi` | Each provider online, full Vitest versus two parallel shards |
+| Project                                                          | Preview                          | What the PR measures                                                        |
+| ---------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------- |
+| pnpm with a pinned package manager and reproducible local checks | `smithers-ci compare`            | Three commits on the same Linux runner, including median and slower changes |
+| WhatsABI at the reviewed workflow revision                       | `smithers-ci compare --whatsabi` | Each provider online, full Vitest versus two parallel shards                |
 
 Save the reviewed YAML as `.github/workflows/smithers-comparison.yml`.
 The read-only MCP operation `compare({whatsabi:true})` returns the same preview.

@@ -4,7 +4,7 @@ for (const button of document.querySelectorAll(".prompt button")) {
   const label = status.textContent
   let reset
   button.hidden = false
-  button.parentElement.addEventListener("keydown", event => {
+  button.parentElement.addEventListener("keydown", (event) => {
     if (event.key === "Escape") prompt.classList.add("dismissed")
   })
   for (const event of ["mouseenter", "focus"]) {
