@@ -684,7 +684,7 @@ state.
 | `info`           |                        | `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                                                                                                  |
 | `explain`        | `<label>`              | `--verb`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                                                                                        |
 | `affected`       | `<verb> [patterns...]` | `--base`, `--head`, `--files`, `--list`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--compare`, `--fail-on-regression` |
-| `units`          | `<label>`              | `--base`, `--head`, `--files`, `--all`, `--list`, `--closures`, `--jobs`, `--results-file`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                      |
+| `units`          | `<label>`              | `--base`, `--head`, `--files`, `--all`, `--list`, `--closures`, `--compiler`, `--jobs`, `--results-file`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                      |
 | `clean`          | `[patterns...]`        | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`                                                                                                         |
 | `watch`          | `<verb> [patterns...]` | `--debounce-ms`, `--once`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`                                                                              |
 
@@ -854,7 +854,17 @@ absence check.
 `units: "file"`, each as its own unit. It reads the change as `affected` does
 and runs only the units that read a changed file. `--all` runs every unit.
 `--list` prints every unit and why it is selected, with each unit's dependency
-closure under `--closures`, and runs nothing. A run prints a run record with
+closure under `--closures`, and runs nothing. Add `--compiler` to trace
+TypeScript symbols, including ambient declarations and module augmentations.
+The first compiler pass can be expensive. Subsequent runs validate the files,
+directory listings and missing paths TypeScript consulted before reusing its
+analysis locally. For example, inspect which tests depend on a global type:
+
+```sh
+smthrs units //pkg:test --compiler --files globals.d.ts --list --closures
+```
+
+A run prints a run record with
 one result per unit and, when every unit has stored coverage, one for the
 target, which merges them and judges the coverage thresholds.
 `--results-file` writes the record as JSON. `--jobs` defaults to 4. `units`

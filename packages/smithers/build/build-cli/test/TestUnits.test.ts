@@ -15,6 +15,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import * as Affected from "../src/Affected.ts"
 import { makeCli, normalizeArgv, openPackageIndex } from "../src/Cli.ts"
 import * as ContainedProcess from "../src/internal/ContainedProcess.ts"
+import * as Facts from "../src/internal/ModuleEvidence.ts"
 import * as TestUnitGraph from "../src/internal/TestUnitGraph.ts"
 import * as TestUnitSchedule from "../src/internal/TestUnitSchedule.ts"
 import { byCodeUnit, sha256Hex } from "../src/internal/Text.ts"
@@ -226,6 +227,26 @@ describe("unit labels", () => {
 })
 
 describe("discover", () => {
+  it("limits a Vite dependency change to the test that reaches its importer", async () => {
+    const workspace = await fixture()
+    const index = await workspace.index()
+    const plan = (to: string) =>
+      TestUnits.discover({
+        index,
+        target,
+        cacheDirectory: ".flows",
+        evidence: Facts.buildModuleEvidence({
+          ...Facts.emptyEvidence(),
+          edges: [{ from: "pkg/src/c.ts", to, status: "resolved-file", kind: "vite-transform", verifiedClosed: true }]
+        })
+      })
+    const before = await plan("pkg/src/a.ts")
+    const after = await plan("pkg/src/b.ts")
+    expect(after.evidenceDigest).not.toBe(before.evidenceDigest)
+    expect(after.units.filter((unit, i) => unit.key !== before.units[i]!.key).map((unit) => unit.file))
+      .toEqual(["pkg/test/c.test.ts"])
+  })
+
   it("reads one unit per test file with what each reaches and what all share", async () => {
     const workspace = await fixture()
     const units = await unitsOf(workspace)
@@ -866,6 +887,42 @@ describe("smithers-build units", () => {
     })
     return { exitCode, envelope, stderr }
   }
+
+  it("traces an ambient symbol from the units CLI without selecting its unrelated siblings", async () => {
+    const { root } = await fixture()
+    await write(
+      root,
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: {
+          types: [],
+          allowImportingTsExtensions: true,
+          allowJs: true,
+          module: "esnext",
+          moduleResolution: "bundler"
+        },
+        include: ["pkg/src/runtime.d.ts", "pkg/**/*.ts"]
+      })
+    )
+    await write(root, "pkg/src/runtime.d.ts", "declare const runtimeFeature: boolean")
+    await write(root, "pkg/src/c.ts", "export const c = runtimeFeature")
+    const result = await serve(root, [
+      "units",
+      target,
+      "--compiler",
+      "--files",
+      "pkg/src/runtime.d.ts",
+      "--list",
+      "--closures"
+    ])
+    expect(result.exitCode, result.stderr + result.envelope).toBe(0)
+    expect(JSON.parse(result.envelope), result.envelope).toMatchObject({
+      target,
+      selected: 1,
+      files: ["pkg/src/runtime.d.ts"]
+    })
+    expect(result.envelope).toContain("pkg/test/c.test.ts")
+  })
 
   it("lists, runs, and fails with the labels that failed", async () => {
     const workspace = await fixture()

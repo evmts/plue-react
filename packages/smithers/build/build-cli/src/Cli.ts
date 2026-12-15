@@ -2166,6 +2166,7 @@ const makeCommands = (config: RuntimeConfig) =>
         files: z.array(z.string()).optional().describe("Explicit changed paths instead of Git discovery"),
         all: z.boolean().default(false).describe("Run every unit, whatever changed"),
         list: z.boolean().default(false).describe("List every unit and why it is selected, without running"),
+        compiler: z.boolean().default(false).describe("Include TypeScript symbol and ambient declaration dependencies"),
         closures: z.boolean().default(false).describe("With --list, include the dependency closure of each unit"),
         jobs: z.number().int().min(1).optional().describe("Maximum concurrent units; defaults to 4"),
         resultsFile: z.string().optional().describe("Write the run record to this file as JSON")

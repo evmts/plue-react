@@ -63,12 +63,18 @@ A unit reads four things.
 
 ### What it reaches
 
-The [resolver](/pkg/build-cli/api#resolver) reads each file's syntax,
-without running or type-checking it, and follows:
+The [resolver](/pkg/build-cli/api#resolver) reads each file's syntax and follows:
 
-- `import`, `export ... from`, `require` and `import()` with a literal path,
-  resolved the way TypeScript resolves them, with the `paths` of the package's
-  `tsconfig.json`;
+- `import`, `export ... from`, `require`, `require.resolve`, `createRequire(...)`,
+  `import.meta.resolve(...)`, and `import()` with a literal path, resolved the way
+  TypeScript resolves them with the package's `tsconfig.json` (`paths`, `baseUrl`,
+  `rootDirs`, `moduleSuffixes`, `customConditions`, `typeRoots`, and `${configDir}`);
+- TypeScript import types (`import("...").T`, `typeof import("...")`), JSDoc
+  `@import` and `@type {import("...")}`, module augmentations (`declare module "..."`),
+  and triple-slash directives (`/// <reference path>`, `types`, and `lib`);
+- static relative `import.meta.glob(...)` calls (including `!` exclusions), expanded
+  against the current workspace tree on every run and recorded as glob facts so newly
+  added matching files select reaching units without blanket invalidation;
 - `new URL("<literal>", import.meta.url)`, the way a module names a file
   beside itself without importing it. A test that starts `src/main.js` as a
   child process reaches it this way.
@@ -80,11 +86,52 @@ One walk covers every test file of the target and the config, so a source file
 that fifty tests reach is parsed once. Parsed files are remembered by content
 digest in the cache directory. After the walk, `TestUnits` condenses import
 cycles into strongly connected components (SCCs) once and propagates file,
-package, open-import, and target-dependency closures in a single bottom-up
-bitset pass over the condensed DAG. Selection answers changed files through the
-reverse condensation DAG rather than rebuilding a full file-to-unit map on each
+package, open-import, glob, diagnostic, and target-dependency closures in a single
+bottom-up bitset pass over the condensed DAG. Selection answers changed files through
+the reverse condensation DAG rather than rebuilding a full file-to-unit map on each
 query, while keeping identical fail-closed behavior for shared, unattributed,
 dynamic, and unresolved inputs.
+
+### Compiler-backed analysis and Vite module graph evidence
+
+Use the compiler when a type or module augmentation affects tests through
+a declaration outside the ordinary import graph.
+
+```sh
+smthrs units //pkg:test --compiler --files pkg/src/runtime.d.ts --list --closures
+```
+
+The first invocation loads the TypeScript project. Later invocations check
+the compiler's file reads, directory listings and missing paths. A new
+ambient declaration can invalidate that analysis even when no import changed.
+If Smithers cannot validate the observations, it runs the compiler again.
+
+- **TypeScript compiler-backed analysis (`compiler: true` / `collectTypeScriptEvidence`).**
+  Opens a workspace-confined TypeScript 7 project over the package's `tsconfig`
+  (preferring `tsconfig.test.json` when present) plus the target's test entries,
+  adding precise positive edges for reverse module augmentations (`declare module "./target.js"`
+  and external package augmentations), `declare global` and ambient `.d.ts` symbols,
+  re-exported augmented types, triple-slash references, and compiler diagnostics.
+  Resolution-related compiler errors fail closed as unresolved imports; type error
+  diagnostics attach to reaching units so a unit with active type errors is never
+  skipped on a guess. Ambient `.d.ts` declarations for virtual modules add type edges
+  without falsely discharging runtime virtual module resolution.
+- **Additive Vite module graph evidence (`fromViteModuleGraph`).**
+  Consumes resolved transform edges (`importedModules`, `ssrImportedModules`,
+  `transformResult.deps` / `dynamicDeps`), `resolve.alias`, plugin transform-injected
+  imports, and `watchFiles` from a Vite/Vitest server or `ModuleGraph`. Resolved
+  workspace edges join the unit closure transitively; Vite aliases whose targets are
+  proved closed discharge their matching syntax-unresolved specifiers. Virtual modules
+  (`\0...`, `virtual:...`, `/@id/...`) and unproven dynamic or workspace-escaping
+  inputs fail closed on reaching units unless backed by an explicit closed proof
+  (`verifiedVirtualModules`).
+- **No pruning on absence; facts separated from prediction.**
+  Evidence is strictly additive: omitting a file or edge from a partial Vite trace
+  never prunes static or compiler edges (side-effect imports and unexecuted branches
+  stay live). Heuristic rankings (`SelectionPrediction` / `prioritizeByPrediction`)
+  are kept structurally separate from verified `ModuleEvidence` facts and may only
+  reorder already-selected units, never skip a required check. When no evidence is
+  supplied, prior syntax-only behavior is preserved.
 
 ### Shared inputs
 
@@ -131,13 +178,15 @@ this order.
 | ---------------------------------------------------------------------------------------------------- | ---------------------- |
 | Selects every target for `affected`: a lockfile, `package.json`, `PACKAGE.ts`                        | Every unit             |
 | Is a shared input                                                                                    | Every unit             |
-| Is reached by some test files                                                                        | Those units            |
+| Is reached by some test files (including compiler augmentations and Vite transform edges)            | Those units            |
+| Matches a unit's `import.meta.glob` pattern (and not its `!` exclusions)                             | Those units            |
 | Is a deleted test file                                                                               | None; its unit is gone |
 | Reaches the target only through an affected dependency                                               | The units that read it |
 | Reaches the target any other way, such as an undeclared file in its package or a deleted source file | Every unit             |
 | Does not reach the target                                                                            | None                   |
 
-A unit with an open import is selected by any change at all.
+A unit with an open import (or an active compiler error diagnostic when compiler
+analysis is enabled) is selected by any change at all.
 
 `units` differs from `affected` in two places, both about the target itself.
 
@@ -239,10 +288,13 @@ file as one part.
 
 ## Keys
 
-A unit's `key` is the digest of its label, the target's run settings, the
-files it reaches with their digests, the packages it imports by name, its open
-imports, the shared inputs, and the dependencies it reads. Editing a file
-changes the keys of the units that read it and no other.
+A unit's `key` (`smthrs-test-unit/2`) is the digest of its label, the target's run
+settings, the files it reaches with their digests, the packages it imports by name,
+its open imports, shared inputs and dependencies. With compiler or Vite
+analysis, each unit also hashes the evidence that reaches it, including
+diagnostics and glob patterns. Rewiring an import can change its key even
+when the same files remain reachable. The full graph digest is available
+on the report. An edge change in a disconnected test leaves this key intact.
 
 The key does not cover the executed toolchain or a dependency's key. On its own
 it does not make a result safe to cache, and `units` reads no result from a
@@ -272,8 +324,11 @@ decided with the [cache contract](../workspace/caching.md).
   followed, a directory makes the unit run on every change.
 - **A dependency read by a computed path is not seen** either. A unit reads a
   dependency through an import.
-- **Aliases and plugins of the Vite config are not read.** An import only they
-  resolve is unresolved, and its unit always runs. That is slow, not wrong.
+- **Aliases and plugins of the Vite config require Vite module graph evidence.**
+  Without `fromViteModuleGraph` evidence, an import only Vite resolves stays
+  unresolved and its unit always runs. That is slow, not wrong. With additive
+  Vite evidence, resolved workspace transform edges and verified aliases join the
+  unit graph while unproven virtual or dynamic modules still fail closed.
 - **A deleted source file selects every unit.** Nothing in the current tree
   says who read it.
 - **One process per unit when coverage is enabled.** A full run with

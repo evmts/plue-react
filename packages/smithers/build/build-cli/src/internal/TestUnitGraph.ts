@@ -13,8 +13,10 @@
  * @private
  */
 
+import { Minimatch } from "minimatch"
 import { createHash } from "node:crypto"
 import type * as Resolver from "../Resolver.ts"
+import type * as ModuleEvidence from "./ModuleEvidence.ts"
 import { byCodeUnit } from "./Text.ts"
 
 /**
@@ -51,10 +53,27 @@ export interface MaterializedReach {
   readonly packages: ReadonlyArray<string>
   readonly unresolved: ReadonlyArray<GraphOpenImport>
   readonly dynamic: ReadonlyArray<GraphOpenImport>
+  readonly diagnostics: ReadonlyArray<ModuleEvidence.DiagnosticFact>
+  readonly globs: ReadonlyArray<ModuleEvidence.GlobFact>
   readonly filesJson: string
   readonly packagesJson: string
   readonly unresolvedItemsJson: ReadonlyArray<string>
   readonly dynamicItemsJson: ReadonlyArray<string>
+  readonly diagnosticsItemsJson: ReadonlyArray<string>
+  readonly globsJson: string
+}
+
+/**
+ * One precompiled glob matcher anchored at its owning SCC.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export interface CompiledGlob {
+  readonly fact: ModuleEvidence.GlobFact
+  readonly sccId: number
+  readonly positive: ReadonlyArray<Minimatch>
+  readonly negative: ReadonlyArray<Minimatch>
 }
 
 /**
@@ -76,6 +95,12 @@ export interface CompiledUnitGraph {
   readonly unresolvedJson: ReadonlyArray<string>
   readonly dynamic: ReadonlyArray<GraphOpenImport>
   readonly dynamicJson: ReadonlyArray<string>
+  readonly diagnostics: ReadonlyArray<ModuleEvidence.DiagnosticFact>
+  readonly diagnosticJson: ReadonlyArray<string>
+  readonly projectDiagnostics: ReadonlyArray<ModuleEvidence.DiagnosticFact>
+  readonly projectDiagnosticJson: ReadonlyArray<string>
+  readonly globs: ReadonlyArray<CompiledGlob>
+  readonly globJson: ReadonlyArray<string>
   readonly sccOf: Int32Array
   readonly sccCount: number
   readonly sccNodes: ReadonlyArray<ReadonlyArray<number>>
@@ -86,22 +111,30 @@ export interface CompiledUnitGraph {
   readonly builtWords: number
   readonly unresolvedWords: number
   readonly dynamicWords: number
+  readonly diagnosticWords: number
+  readonly globWords: number
   readonly sparse?: {
     readonly packages: ReadonlyArray<ReadonlyArray<number>>
     readonly unresolved: ReadonlyArray<ReadonlyArray<number>>
     readonly dynamic: ReadonlyArray<ReadonlyArray<number>>
+    readonly diagnostics: ReadonlyArray<ReadonlyArray<number>>
+    readonly globs: ReadonlyArray<ReadonlyArray<number>>
   } | undefined
   readonly sccFiles: Uint32Array
   readonly sccPackages: Uint32Array
   readonly sccBuilt: Uint32Array
   readonly sccUnresolved: Uint32Array
   readonly sccDynamic: Uint32Array
+  readonly sccDiagnostics: Uint32Array
+  readonly sccGlobs: Uint32Array
   readonly directBuiltByNode: ReadonlyArray<ReadonlyArray<number>>
   readonly reachCache: Map<number, MaterializedReach>
 }
 
 const emptyStrings: ReadonlyArray<string> = []
 const emptyOpenImports: ReadonlyArray<GraphOpenImport> = []
+const emptyDiagnostics: ReadonlyArray<ModuleEvidence.DiagnosticFact> = []
+const emptyGlobs: ReadonlyArray<ModuleEvidence.GlobFact> = []
 const emptyNumbers: ReadonlyArray<number> = []
 
 // Keep the transitive index bounded even at Resolver.maximumClosureFiles.
@@ -169,7 +202,10 @@ const decodeBitsetJsonArray = (
  * @since 1.0.0
  * @private
  */
-export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>): CompiledUnitGraph => {
+export const compileWalkedGraph = (
+  rows: ReadonlyMap<string, Resolver.FileRow>,
+  options?: { readonly evidence?: ModuleEvidence.ModuleEvidence | undefined }
+): CompiledUnitGraph => {
   const paths = [...rows.keys()].sort(byCodeUnit)
   const nodeCount = paths.length
   const pathToId = new Map<string, number>()
@@ -221,11 +257,35 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
   const dynamic = dynamicKeys.map((key) => dynamicMap.get(key)!)
   const dynamicJson = dynamic.map((issue) => JSON.stringify(issue))
 
+  const fileDiagnostics: Array<ModuleEvidence.DiagnosticFact> = []
+  const projectDiagnostics: Array<ModuleEvidence.DiagnosticFact> = []
+  for (const diag of options?.evidence?.diagnostics ?? []) {
+    if (diag.category !== "error") continue
+    if (diag.file === null) projectDiagnostics.push(diag)
+    else if (pathToId.has(diag.file)) fileDiagnostics.push(diag)
+  }
+  const diagnosticJson = fileDiagnostics.map((diag) => JSON.stringify(diag))
+  const projectDiagnosticJson = projectDiagnostics.map((diag) => JSON.stringify(diag))
+
+  const rawGlobs = (options?.evidence?.globs ?? []).filter((glob) => pathToId.has(glob.from))
+  const globJson = rawGlobs.map((glob) => JSON.stringify(glob))
+
   const outgoing: Array<Array<number>> = new Array(nodeCount)
   const directPackages: Array<Array<number>> = new Array(nodeCount)
   const directBuiltByNode: Array<Array<number>> = new Array(nodeCount)
   const directUnresolved: Array<Array<number>> = new Array(nodeCount)
   const directDynamic: Array<Array<number>> = new Array(nodeCount)
+  const directDiagnostics: Array<Array<number>> = Array.from({ length: nodeCount }, () => [])
+  const directGlobs: Array<Array<number>> = Array.from({ length: nodeCount }, () => [])
+
+  for (let i = 0; i < fileDiagnostics.length; i += 1) {
+    const nodeId = pathToId.get(fileDiagnostics[i]!.file!)!
+    directDiagnostics[nodeId]!.push(i)
+  }
+  for (let i = 0; i < rawGlobs.length; i += 1) {
+    const nodeId = pathToId.get(rawGlobs[i]!.from)!
+    directGlobs[nodeId]!.push(i)
+  }
 
   for (let i = 0; i < nodeCount; i += 1) {
     const row = rows.get(paths[i]!)!
@@ -329,14 +389,20 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
   const builtWords = wordCountOf(builtPackages.length)
   const unresolvedWords = wordCountOf(unresolved.length)
   const dynamicWords = wordCountOf(dynamic.length)
+  const diagnosticWords = wordCountOf(fileDiagnostics.length)
+  const globWords = wordCountOf(rawGlobs.length)
 
-  const dense = sccCount * (fileWords + packageWords + builtWords + unresolvedWords + dynamicWords) <= maxIndexWords
+  const dense = sccCount *
+      (fileWords + packageWords + builtWords + unresolvedWords + dynamicWords + diagnosticWords + globWords) <=
+    maxIndexWords
   const rowsToIndex = dense ? sccCount : 0
   const sccFiles = new Uint32Array(rowsToIndex * fileWords)
   const sccPackages = new Uint32Array(rowsToIndex * packageWords)
   const sccBuilt = new Uint32Array(rowsToIndex * builtWords)
   const sccUnresolved = new Uint32Array(rowsToIndex * unresolvedWords)
   const sccDynamic = new Uint32Array(rowsToIndex * dynamicWords)
+  const sccDiagnostics = new Uint32Array(rowsToIndex * diagnosticWords)
+  const sccGlobs = new Uint32Array(rowsToIndex * globWords)
 
   const dagEdges: Array<Array<number>> = new Array(sccCount)
   const reverseDagEdges: Array<Array<number>> = Array.from({ length: sccCount }, () => [])
@@ -348,6 +414,8 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
     const builtOffset = c * builtWords
     const unresOffset = c * unresolvedWords
     const dynOffset = c * dynamicWords
+    const diagOffset = c * diagnosticWords
+    const globOffset = c * globWords
     const children: Array<number> = []
     const stamp = c + 1
 
@@ -358,6 +426,8 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
         for (const built of directBuiltByNode[node]!) setBit(sccBuilt, builtOffset, built)
         for (const unres of directUnresolved[node]!) setBit(sccUnresolved, unresOffset, unres)
         for (const dyn of directDynamic[node]!) setBit(sccDynamic, dynOffset, dyn)
+        for (const diag of directDiagnostics[node]!) setBit(sccDiagnostics, diagOffset, diag)
+        for (const glob of directGlobs[node]!) setBit(sccGlobs, globOffset, glob)
       }
       for (const target of outgoing[node]!) {
         const targetScc = sccOf[target]!
@@ -377,8 +447,21 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
       orSlice(sccBuilt, builtOffset, sccBuilt, child * builtWords, builtWords)
       orSlice(sccUnresolved, unresOffset, sccUnresolved, child * unresolvedWords, unresolvedWords)
       orSlice(sccDynamic, dynOffset, sccDynamic, child * dynamicWords, dynamicWords)
+      orSlice(sccDiagnostics, diagOffset, sccDiagnostics, child * diagnosticWords, diagnosticWords)
+      orSlice(sccGlobs, globOffset, sccGlobs, child * globWords, globWords)
     }
   }
+
+  const compiledGlobs: Array<CompiledGlob> = rawGlobs.map((fact) => {
+    const hasDot = (pattern: string): boolean =>
+      pattern.split("/").some((segment) => segment.startsWith(".") && segment !== "." && segment !== "..")
+    return {
+      fact,
+      sccId: sccOf[pathToId.get(fact.from)!]!,
+      positive: fact.patterns.map((pattern) => new Minimatch(pattern, { dot: hasDot(pattern) })),
+      negative: fact.excludes.map((pattern) => new Minimatch(pattern, { dot: hasDot(pattern) }))
+    }
+  })
 
   return {
     paths,
@@ -392,6 +475,12 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
     unresolvedJson,
     dynamic,
     dynamicJson,
+    diagnostics: fileDiagnostics,
+    diagnosticJson,
+    projectDiagnostics,
+    projectDiagnosticJson,
+    globs: compiledGlobs,
+    globJson,
     sccOf,
     sccCount,
     sccNodes,
@@ -402,12 +491,22 @@ export const compileWalkedGraph = (rows: ReadonlyMap<string, Resolver.FileRow>):
     builtWords,
     unresolvedWords,
     dynamicWords,
-    sparse: dense ? undefined : { packages: directPackages, unresolved: directUnresolved, dynamic: directDynamic },
+    diagnosticWords,
+    globWords,
+    sparse: dense ? undefined : {
+      packages: directPackages,
+      unresolved: directUnresolved,
+      dynamic: directDynamic,
+      diagnostics: directDiagnostics,
+      globs: directGlobs
+    },
     sccFiles,
     sccPackages,
     sccBuilt,
     sccUnresolved,
     sccDynamic,
+    sccDiagnostics,
+    sccGlobs,
     directBuiltByNode,
     reachCache: new Map()
   }
@@ -449,24 +548,33 @@ export const reachFrom = (graph: CompiledUnitGraph, start: string): Materialized
     const names = new Set<number>()
     const missing = new Set<number>()
     const dynamicIds = new Set<number>()
+    const diagIds = new Set<number>()
+    const globIds = new Set<number>()
     visitNodes(graph, [sccId], (node) => {
       nodes.add(node)
       for (const p of sparse.packages[node]!) names.add(p)
       for (const u of sparse.unresolved[node]!) missing.add(u)
       for (const d of sparse.dynamic[node]!) dynamicIds.add(d)
+      for (const diag of sparse.diagnostics[node]!) diagIds.add(diag)
+      for (const g of sparse.globs[node]!) globIds.add(g)
     })
     const files = ordered(nodes, graph.closureFiles)
     const packages = ordered(names, graph.packages)
-    const reached = {
+    const globs = ordered(globIds, graph.globs).map((entry) => entry.fact)
+    const reached: MaterializedReach = {
       sccId,
       files,
       packages,
       unresolved: ordered(missing, graph.unresolved),
       dynamic: ordered(dynamicIds, graph.dynamic),
+      diagnostics: ordered(diagIds, graph.diagnostics),
+      globs,
       filesJson: JSON.stringify(files),
       packagesJson: JSON.stringify(packages),
       unresolvedItemsJson: ordered(missing, graph.unresolvedJson),
-      dynamicItemsJson: ordered(dynamicIds, graph.dynamicJson)
+      dynamicItemsJson: ordered(dynamicIds, graph.dynamicJson),
+      diagnosticsItemsJson: ordered(diagIds, graph.diagnosticJson),
+      globsJson: JSON.stringify(globs)
     }
     graph.reachCache.set(sccId, reached)
     return reached
@@ -475,6 +583,8 @@ export const reachFrom = (graph: CompiledUnitGraph, start: string): Materialized
   const pkgOffset = sccId * graph.packageWords
   const unresOffset = sccId * graph.unresolvedWords
   const dynOffset = sccId * graph.dynamicWords
+  const diagOffset = sccId * graph.diagnosticWords
+  const globOffset = sccId * graph.globWords
 
   const files = decodeBitset(graph.sccFiles, fileOffset, graph.fileWords, graph.closureFiles)
   const packages = graph.packageWords === 0
@@ -486,6 +596,12 @@ export const reachFrom = (graph: CompiledUnitGraph, start: string): Materialized
   const dynamic = graph.dynamicWords === 0
     ? emptyOpenImports
     : decodeBitset(graph.sccDynamic, dynOffset, graph.dynamicWords, graph.dynamic)
+  const diagnostics = graph.diagnosticWords === 0
+    ? emptyDiagnostics
+    : decodeBitset(graph.sccDiagnostics, diagOffset, graph.diagnosticWords, graph.diagnostics)
+  const globs = graph.globWords === 0
+    ? emptyGlobs
+    : decodeBitset(graph.sccGlobs, globOffset, graph.globWords, graph.globs).map((entry) => entry.fact)
 
   const reached: MaterializedReach = {
     sccId,
@@ -493,6 +609,8 @@ export const reachFrom = (graph: CompiledUnitGraph, start: string): Materialized
     packages,
     unresolved,
     dynamic,
+    diagnostics,
+    globs,
     filesJson: decodeBitsetJsonArray(graph.sccFiles, fileOffset, graph.fileWords, graph.closureFileJson),
     packagesJson: decodeBitsetJsonArray(graph.sccPackages, pkgOffset, graph.packageWords, graph.packageJson),
     unresolvedItemsJson: graph.unresolvedWords === 0
@@ -500,7 +618,13 @@ export const reachFrom = (graph: CompiledUnitGraph, start: string): Materialized
       : decodeBitset(graph.sccUnresolved, unresOffset, graph.unresolvedWords, graph.unresolvedJson),
     dynamicItemsJson: graph.dynamicWords === 0
       ? emptyStrings
-      : decodeBitset(graph.sccDynamic, dynOffset, graph.dynamicWords, graph.dynamicJson)
+      : decodeBitset(graph.sccDynamic, dynOffset, graph.dynamicWords, graph.dynamicJson),
+    diagnosticsItemsJson: graph.diagnosticWords === 0
+      ? emptyStrings
+      : decodeBitset(graph.sccDiagnostics, diagOffset, graph.diagnosticWords, graph.diagnosticJson),
+    globsJson: graph.globWords === 0
+      ? "[]"
+      : decodeBitsetJsonArray(graph.sccGlobs, globOffset, graph.globWords, graph.globJson)
   }
   graph.reachCache.set(sccId, reached)
   return reached
@@ -671,6 +795,9 @@ export const computeUnitKey = (parts: {
   readonly configuredDynamicJson: ReadonlyArray<string>
   readonly sharedDigestJson: string
   readonly dependencies: ReadonlyArray<string>
+  readonly evidenceDigestJson?: string | undefined
+  readonly diagnosticsItemsJson?: ReadonlyArray<string> | undefined
+  readonly globsJson?: string | undefined
 }): string => {
   const hash = createHash("sha256")
   hash.update(
@@ -685,7 +812,17 @@ export const computeUnitKey = (parts: {
   hash.update(joinJsonItems(parts.reached.unresolvedItemsJson, parts.configuredUnresolvedJson))
   hash.update(`,"dynamic":`)
   hash.update(joinJsonItems(parts.reached.dynamicItemsJson, parts.configuredDynamicJson))
-  hash.update(`,"shared":${parts.sharedDigestJson},"dependencies":${JSON.stringify(parts.dependencies)}}`)
+  hash.update(`,"shared":${parts.sharedDigestJson},"dependencies":${JSON.stringify(parts.dependencies)}`)
+  if (parts.evidenceDigestJson !== undefined) {
+    hash.update(`,"evidence":${parts.evidenceDigestJson}`)
+  }
+  if (parts.diagnosticsItemsJson !== undefined && parts.diagnosticsItemsJson.length > 0) {
+    hash.update(`,"diagnostics":[${parts.diagnosticsItemsJson.join(",")}]`)
+  }
+  if (parts.globsJson !== undefined && parts.globsJson !== "[]") {
+    hash.update(`,"globs":${parts.globsJson}`)
+  }
+  hash.update("}")
   return hash.digest("hex")
 }
 
@@ -711,24 +848,20 @@ export const indexEntriesByScc = (
   return map
 }
 
-/**
- * Finds every entry index reaching `file` by walking only the reverse
- * condensation DAG from `file`'s SCC, avoiding any full-graph scan.
- *
- * @since 1.0.0
- * @private
- */
-export const reverseReachableEntries = (
+const reverseReachableFromSccs = (
   graph: CompiledUnitGraph,
   entriesByScc: ReadonlyMap<number, ReadonlyArray<number>>,
-  file: string
+  startSccs: ReadonlyArray<number>
 ): ReadonlyArray<number> => {
-  const nodeId = graph.pathToId.get(file)
-  if (nodeId === undefined) return emptyNumbers
-  const startScc = graph.sccOf[nodeId]!
+  if (startSccs.length === 0) return emptyNumbers
   const visited = new Uint8Array(graph.sccCount)
-  const stack = [startScc]
-  visited[startScc] = 1
+  const stack: Array<number> = []
+  for (const startScc of startSccs) {
+    if (visited[startScc] === 0) {
+      visited[startScc] = 1
+      stack.push(startScc)
+    }
+  }
   const found: Array<number> = []
   while (stack.length > 0) {
     const scc = stack.pop()!
@@ -745,6 +878,48 @@ export const reverseReachableEntries = (
   }
   found.sort((left, right) => left - right)
   return found
+}
+
+/**
+ * Finds every entry index reaching `file` by walking only the reverse
+ * condensation DAG from `file`'s SCC, avoiding any full-graph scan.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const reverseReachableEntries = (
+  graph: CompiledUnitGraph,
+  entriesByScc: ReadonlyMap<number, ReadonlyArray<number>>,
+  file: string
+): ReadonlyArray<number> => {
+  const nodeId = graph.pathToId.get(file)
+  if (nodeId === undefined) return emptyNumbers
+  return reverseReachableFromSccs(graph, entriesByScc, [graph.sccOf[nodeId]!])
+}
+
+/**
+ * Finds every entry index whose closure reaches an `import.meta.glob` pattern
+ * matching `file` (respecting `!` exclusions).
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const globMatchingEntries = (
+  graph: CompiledUnitGraph,
+  entriesByScc: ReadonlyMap<number, ReadonlyArray<number>>,
+  file: string
+): ReadonlyArray<number> => {
+  if (graph.globs.length === 0) return emptyNumbers
+  const matchingSccs: Array<number> = []
+  for (const glob of graph.globs) {
+    if (
+      glob.positive.some((matcher) => matcher.match(file)) &&
+      !glob.negative.some((matcher) => matcher.match(file))
+    ) {
+      matchingSccs.push(glob.sccId)
+    }
+  }
+  return reverseReachableFromSccs(graph, entriesByScc, matchingSccs)
 }
 
 /**

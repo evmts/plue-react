@@ -44,12 +44,14 @@ import * as NodePath from "node:path"
 import * as Affected from "./Affected.ts"
 import { type CacheStore, openCache } from "./Cache.ts"
 import * as ContainedProcess from "./internal/ContainedProcess.ts"
+import type * as ModuleEvidence from "./internal/ModuleEvidence.ts"
 import { containedRelative } from "./internal/Path.ts"
 import {
   type CompiledUnitGraph,
   compileWalkedGraph,
   computeSccDependencies,
   computeUnitKey,
+  globMatchingEntries,
   indexEntriesByScc,
   reachFrom,
   reverseReachableEntries,
@@ -67,6 +69,36 @@ import type { PackageIndex } from "./PackageIndex.ts"
 import * as Resolver from "./Resolver.ts"
 import * as WorkspaceToolchain from "./WorkspaceToolchain.ts"
 
+export {
+  collectTypeScriptEvidence,
+  decodeModuleEvidence,
+  emptyEvidence,
+  fromViteModuleGraph,
+  mergeEvidence,
+  prioritizeByPrediction,
+  schemaVersion as evidenceSchemaVersion
+} from "./internal/ModuleEvidence.ts"
+export type {
+  DiagnosticFact,
+  EvidenceEdge,
+  EvidenceEdgeKind,
+  EvidenceSource,
+  GlobFact,
+  ModuleEvidence,
+  NormalizedViteAlias,
+  ResolvedSpecifierFact,
+  SelectionPrediction,
+  TypeScriptEvidenceOptions,
+  UnprovenDynamicFact,
+  VerifiedVirtualModule,
+  VirtualModuleFact,
+  ViteAliasLike,
+  ViteEvidenceOptions,
+  ViteModuleGraphLike,
+  ViteModuleNodeLike,
+  ViteServerLike
+} from "./internal/ModuleEvidence.ts"
+
 /**
  * The dependency-closure strategy units are computed with.
  *
@@ -81,7 +113,7 @@ export const strategy = "typescript"
  * @category constants
  * @since 1.0.0
  */
-export const keyFormat = "smthrs-test-unit/1"
+export const keyFormat = "smthrs-test-unit/2"
 
 const keyFormatJson = JSON.stringify(keyFormat)
 
@@ -187,6 +219,8 @@ export interface Unit {
   readonly dynamic: ReadonlyArray<OpenImport>
   readonly dependencies: ReadonlyArray<string>
   readonly key: string
+  /** Compiler error diagnostics reaching this unit, when compiler analysis ran and found any. */
+  readonly diagnostics?: ReadonlyArray<ModuleEvidence.DiagnosticFact> | undefined
 }
 
 /**
@@ -205,6 +239,10 @@ export interface Units {
   readonly shared: ReadonlyArray<ClosureFile>
   /** The label of every dependency the target declares. */
   readonly dependencies: ReadonlyArray<string>
+  /** Canonical digest of merged module evidence when compiler or bundler evidence was active. */
+  readonly evidenceDigest?: string | undefined
+  /** Merged verified module facts when compiler, bundler, or glob evidence was active. */
+  readonly evidence?: ModuleEvidence.ModuleEvidence | undefined
 }
 
 /** Whether a unit's closure names every file its test file can read. */
@@ -220,8 +258,10 @@ interface DiscoveredGraphMeta {
 interface SelectionIndex {
   readonly shared: ReadonlySet<string>
   readonly incompleteUnits: ReadonlyArray<number>
+  readonly diagnosticUnits: ReadonlyArray<number>
   readonly dependencyReaders: ReadonlyMap<string, ReadonlyArray<number>>
   readonly readersOf: (file: string) => ReadonlyArray<number>
+  readonly globReadersOf: (file: string) => ReadonlyArray<number>
   readonly hasReadPath: (file: string) => boolean
   readonly isTest: (path: string) => boolean
 }
@@ -288,6 +328,43 @@ const workspacePackage = async (
   return undefined
 }
 
+const indexEvidence = (
+  evidence: ModuleEvidence.ModuleEvidence,
+  shared: ReadonlyArray<{ readonly path: string }>
+) => {
+  const buckets = new Map<string, Array<unknown>>()
+  for (
+    const group of [
+      evidence.edges,
+      evidence.resolvedSpecifiers,
+      evidence.virtualModules,
+      evidence.unprovenDynamic,
+      evidence.globs
+    ]
+  ) {
+    for (const item of group) {
+      const bucket = buckets.get(item.from)
+      if (bucket === undefined) buckets.set(item.from, [item])
+      else bucket.push(item)
+    }
+  }
+  const hashes = new Map<string, string>()
+  for (const [path, items] of buckets) hashes.set(path, sha256Hex(JSON.stringify(items)))
+  const slice = (files: ReadonlyArray<{ readonly path: string }>) => {
+    const result: Array<string> = []
+    for (const { path } of files) {
+      const hash = hashes.get(path)
+      if (hash !== undefined) result.push(hash)
+    }
+    return result
+  }
+  const common = sha256Hex(
+    JSON.stringify([evidence.schemaVersion, evidence.sources, evidence.viteAliases, slice(shared)])
+  )
+  return (files: ReadonlyArray<{ readonly path: string }>) =>
+    JSON.stringify(sha256Hex(JSON.stringify([common, slice(files)])))
+}
+
 /**
  * Reads the units of one target that declares `units: "file"`.
  *
@@ -311,6 +388,9 @@ export const discover = async (options: {
   readonly target: string
   readonly cacheDirectory?: string | undefined
   readonly cache?: CacheStore | undefined
+  readonly compiler?: boolean | undefined
+  readonly evidence?: ModuleEvidence.ModuleEvidence | undefined
+  readonly tsconfig?: string | undefined
 }): Promise<Units> => {
   const { index } = options
   const rows = index.resolve(options.target)
@@ -339,7 +419,8 @@ export const discover = async (options: {
   const testSources = anchored(attrs.tests, "tests", true)
   const extraSources = anchored(attrs.sources, "sources", false)
   const tsconfig = posix(NodePath.join(row.packagePath, "tsconfig.json"))
-  const [tests, sources, packageConfig] = await Promise.all([
+  const tsconfigTest = posix(NodePath.join(row.packagePath, "tsconfig.test.json"))
+  const [tests, sources, packageConfig, packageTestConfig] = await Promise.all([
     Resolver.expandAnchoredSources({
       workspaceRoot: index.root,
       cacheDirectory: options.cacheDirectory,
@@ -352,27 +433,38 @@ export const discover = async (options: {
       sources: extraSources,
       requireFiles: false
     }),
-    NodeFs.access(NodePath.join(index.root, tsconfig)).then(() => true, () => false)
+    NodeFs.access(NodePath.join(index.root, tsconfig)).then(() => true, () => false),
+    options.compiler === true
+      ? NodeFs.access(NodePath.join(index.root, tsconfigTest)).then(() => true, () => false)
+      : Promise.resolve(false)
   ])
   const config = attrs.config === null ? undefined : Input.resolvePath(row.packagePath, attrs.config.path)
   const declared = new Set([...sources, ...tests])
   if (config !== undefined) declared.add(config)
 
-  // The package's own tsconfig decides path aliases when it has one.
+  // The package's own tsconfig decides path aliases when it has one; compiler mode
+  // prefers `tsconfig.test.json` when present so test files match the package's test check.
+  const selectedTsconfig = options.tsconfig ??
+    (options.compiler === true && packageTestConfig ? tsconfigTest : packageConfig ? tsconfig : undefined)
   const resolver = await Resolver.loadResolverConfig({
     workspaceRoot: index.root,
-    tsconfig: packageConfig ? tsconfig : undefined
+    tsconfig: selectedTsconfig
   })
   const walked = new Map<string, Resolver.FileRow>()
+  const collectedEvidence: { current: ModuleEvidence.ModuleEvidence | undefined } = { current: undefined }
   await Resolver.computeClosure({
     config: resolver,
     entries: config === undefined ? tests : [...tests, config],
     cache: options.cache,
     references: true,
-    rows: walked
+    rows: walked,
+    compiler: options.compiler,
+    evidence: options.evidence,
+    collectedEvidence
   })
 
-  const graph = compileWalkedGraph(walked)
+  const activeEvidence = collectedEvidence.current
+  const graph = compileWalkedGraph(walked, { evidence: activeEvidence })
   const universe = universeOfEntries(graph, tests)
   const configured = config === undefined ? undefined : reachFrom(graph, config)
 
@@ -428,6 +520,13 @@ export const discover = async (options: {
   const configuredDynamic = configured?.dynamic ?? []
   const configuredUnresolvedJson = configured?.unresolvedItemsJson ?? []
   const configuredDynamicJson = configured?.dynamicItemsJson ?? []
+  const configuredDiagnostics = configured?.diagnostics ?? []
+  const configuredDiagnosticsJson = configured?.diagnosticsItemsJson ?? []
+  // The complete graph digest belongs on the report. A unit depends only
+  // on facts reachable from its test or shared setup. Hash each importer
+  // once, including the destination so a rewired edge changes the key even
+  // if the transitive file set happens to be unchanged.
+  const evidenceFor = activeEvidence === undefined ? undefined : indexEvidence(activeEvidence, sharedFiles)
 
   const units = tests.map((file): Unit => {
     const reached = reachFrom(graph, file)
@@ -442,6 +541,24 @@ export const discover = async (options: {
     const dynamic = configuredDynamic.length === 0
       ? reached.dynamic
       : [...reached.dynamic, ...configuredDynamic]
+    const diagList: Array<ModuleEvidence.DiagnosticFact> = []
+    const diagJsonList: Array<string> = []
+    const seenDiags = new Set<string>()
+    const addDiag = (diag: ModuleEvidence.DiagnosticFact, encoded: string): void => {
+      if (seenDiags.has(encoded)) return
+      seenDiags.add(encoded)
+      diagList.push(diag)
+      diagJsonList.push(encoded)
+    }
+    for (let i = 0; i < reached.diagnostics.length; i += 1) {
+      addDiag(reached.diagnostics[i]!, reached.diagnosticsItemsJson[i]!)
+    }
+    for (let i = 0; i < configuredDiagnostics.length; i += 1) {
+      addDiag(configuredDiagnostics[i]!, configuredDiagnosticsJson[i]!)
+    }
+    for (let i = 0; i < graph.projectDiagnostics.length; i += 1) {
+      addDiag(graph.projectDiagnostics[i]!, graph.projectDiagnosticJson[i]!)
+    }
     return {
       label: unitLabel,
       file,
@@ -450,6 +567,7 @@ export const discover = async (options: {
       unresolved,
       dynamic,
       dependencies: read,
+      ...(diagList.length === 0 ? {} : { diagnostics: diagList }),
       key: computeUnitKey({
         formatJson: keyFormatJson,
         unitLabel,
@@ -458,7 +576,10 @@ export const discover = async (options: {
         configuredUnresolvedJson,
         configuredDynamicJson,
         sharedDigestJson,
-        dependencies: read
+        dependencies: read,
+        evidenceDigestJson: evidenceFor?.(reached.files),
+        diagnosticsItemsJson: diagJsonList.length === 0 ? undefined : diagJsonList,
+        globsJson: reached.globsJson === "[]" ? undefined : reached.globsJson
       })
     }
   })
@@ -469,7 +590,8 @@ export const discover = async (options: {
     attrs,
     units,
     shared: sharedFiles,
-    dependencies
+    dependencies,
+    ...(activeEvidence === undefined ? {} : { evidenceDigest: activeEvidence.digest, evidence: activeEvidence })
   }
   discoveredMeta.set(result, {
     graph,
@@ -495,7 +617,8 @@ export const discover = async (options: {
  */
 export type Reason =
   | { readonly kind: "incomplete" }
-  | { readonly kind: "global" | "shared" | "closure" | "unattributed"; readonly file: string }
+  | { readonly kind: "diagnostic"; readonly file: string | null; readonly code: number; readonly message: string }
+  | { readonly kind: "global" | "shared" | "closure" | "glob" | "unattributed"; readonly file: string }
   | { readonly kind: "dependency"; readonly dependency: string }
 
 /**
@@ -541,10 +664,12 @@ const selectionIndexOf = (units: Units): SelectionIndex => {
   const meta = discoveredMeta.get(units)
   const shared = meta === undefined ? new Set(units.shared.map((file) => file.path)) : meta.sharedPaths
   const incompleteUnits: Array<number> = []
+  const diagnosticUnits: Array<number> = []
   const dependencyReaders = new Map<string, Array<number>>()
   for (let i = 0; i < units.units.length; i += 1) {
     const unit = units.units[i]!
     if (!complete(unit)) incompleteUnits.push(i)
+    if (unit.diagnostics !== undefined && unit.diagnostics.length > 0) diagnosticUnits.push(i)
     for (const dependency of unit.dependencies) {
       const list = dependencyReaders.get(dependency)
       if (list === undefined) dependencyReaders.set(dependency, [i])
@@ -559,6 +684,7 @@ const selectionIndexOf = (units: Units): SelectionIndex => {
   }
 
   let readersOf: (file: string) => ReadonlyArray<number>
+  let globReadersOf: (file: string) => ReadonlyArray<number>
   let hasReadPath: (file: string) => boolean
 
   if (meta !== undefined) {
@@ -568,6 +694,14 @@ const selectionIndexOf = (units: Units): SelectionIndex => {
       if (existing !== undefined) return existing
       const found = reverseReachableEntries(meta.graph, meta.entriesByScc, file)
       memo.set(file, found)
+      return found
+    }
+    const globMemo = new Map<string, ReadonlyArray<number>>()
+    globReadersOf = (file: string): ReadonlyArray<number> => {
+      const existing = globMemo.get(file)
+      if (existing !== undefined) return existing
+      const found = globMatchingEntries(meta.graph, meta.entriesByScc, file)
+      globMemo.set(file, found)
       return found
     }
     hasReadPath = (file: string): boolean => shared.has(file) || meta.universePaths.has(file)
@@ -587,14 +721,38 @@ const selectionIndexOf = (units: Units): SelectionIndex => {
       return readers
     }
     readersOf = (file: string): ReadonlyArray<number> => buildFallbackReaders().get(file) ?? emptyIndices
+    const evidenceGlobs = units.evidence?.globs ?? []
+    if (evidenceGlobs.length === 0) {
+      globReadersOf = () => emptyIndices
+    } else {
+      const compiled = evidenceGlobs.map((glob) => ({
+        from: glob.from,
+        positive: glob.patterns.map((pattern) => new Minimatch(pattern, { dot: false })),
+        negative: glob.excludes.map((pattern) => new Minimatch(pattern, { dot: false }))
+      }))
+      globReadersOf = (file: string): ReadonlyArray<number> => {
+        const matched = new Set<number>()
+        for (const entry of compiled) {
+          if (
+            entry.positive.some((matcher) => matcher.match(file)) &&
+            !entry.negative.some((matcher) => matcher.match(file))
+          ) {
+            for (const idx of readersOf(entry.from)) matched.add(idx)
+          }
+        }
+        return matched.size === 0 ? emptyIndices : [...matched].sort((left, right) => left - right)
+      }
+    }
     hasReadPath = (file: string): boolean => shared.has(file) || buildFallbackReaders().has(file)
   }
 
   const index: SelectionIndex = {
     shared,
     incompleteUnits,
+    diagnosticUnits,
     dependencyReaders,
     readersOf,
+    globReadersOf,
     hasReadPath,
     isTest
   }
@@ -709,8 +867,18 @@ export const select = (
           else existing.push(reason)
         }
       } else {
-        viaDependency ??= new Set([...change.dependencies.values()].flat())
-        if (!unitIndex.isTest(file) && !viaDependency.has(file)) every.push({ kind: "unattributed", file })
+        const globReaders = unitIndex.globReadersOf(file)
+        if (globReaders.length > 0) {
+          const reason: Reason = { kind: "glob", file }
+          for (const index of globReaders) {
+            const existing = own.get(index)
+            if (existing === undefined) own.set(index, [reason])
+            else existing.push(reason)
+          }
+        } else {
+          viaDependency ??= new Set([...change.dependencies.values()].flat())
+          if (!unitIndex.isTest(file) && !viaDependency.has(file)) every.push({ kind: "unattributed", file })
+        }
       }
     }
   }
@@ -719,6 +887,11 @@ export const select = (
     const unit = units.units[index]!
     const reasons: Array<Reason> = []
     if (change.files.length > 0 && !complete(unit)) reasons.push({ kind: "incomplete" })
+    if (change.files.length > 0 && unit.diagnostics !== undefined) {
+      for (const diag of unit.diagnostics) {
+        reasons.push({ kind: "diagnostic", file: diag.file, code: diag.code, message: diag.message })
+      }
+    }
     for (const reason of every) reasons.push(reason)
     const closureReasons = own.get(index)
     if (closureReasons !== undefined) {
@@ -739,6 +912,7 @@ export const select = (
   const affected = new Set<number>()
   if (change.files.length > 0) {
     for (const index of unitIndex.incompleteUnits) affected.add(index)
+    for (const index of unitIndex.diagnosticUnits) affected.add(index)
   }
   for (const index of own.keys()) affected.add(index)
   for (const dependency of change.dependencies.keys()) {
@@ -1205,6 +1379,9 @@ export interface CommandOptions {
   readonly environment?: Readonly<Record<string, string | undefined>> | undefined
   readonly log?: ((line: string) => void) | undefined
   readonly spawn?: typeof ContainedProcess.run | undefined
+  readonly compiler?: boolean | undefined
+  readonly evidence?: ModuleEvidence.ModuleEvidence | undefined
+  readonly tsconfig?: string | undefined
 }
 
 /**
@@ -1225,7 +1402,15 @@ export const command = async (options: CommandOptions): Promise<Listing | RunRec
   const cache = await openCache({ workspaceRoot: index.root, cacheDirectory: options.cacheDirectory })
   let units: Units
   try {
-    units = await discover({ index, target: options.label, cacheDirectory: options.cacheDirectory, cache })
+    units = await discover({
+      index,
+      target: options.label,
+      cacheDirectory: options.cacheDirectory,
+      cache,
+      compiler: options.compiler,
+      evidence: options.evidence,
+      tsconfig: options.tsconfig
+    })
   } finally {
     await cache.close()
   }

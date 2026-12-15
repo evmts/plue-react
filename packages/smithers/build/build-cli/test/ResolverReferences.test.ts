@@ -6,7 +6,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { openCache } from "../src/Cache.ts"
+import { type CacheStore, openCache } from "../src/Cache.ts"
 import { computeClosure, extractSpecifiers, type FileRow, loadResolverConfig } from "../src/Resolver.ts"
 import { write as writeUnder } from "./helpers/WriteFile.ts"
 
@@ -192,4 +192,97 @@ describe("the rows of one walk", () => {
     expect(rows.get("data.json")!.edges).toEqual([])
     expect(rows.get("package.json")!.edges).toEqual([])
   })
+})
+
+describe("editing dependencies behind a warm import graph", () => {
+  it.each(
+    [
+      ["require.resolve(\"./value.ts\")", 1],
+      ["await import(`./value.ts`)", 1],
+      ["import type { Data } from \"./value.ts\"", 1],
+      ["import { picked } from \"./barrel.ts\"", 3]
+    ] as const
+  )("rechecks %s without reparsing unchanged importers", async (entry, unchanged) => {
+    await write("entry.ts", entry)
+    await write("barrel.ts", "export { picked } from \"./other.ts\"; export { side } from \"./value.ts\"")
+    await write("other.ts", "export const picked = 5")
+    await write("value.ts", "export type Data = string; export const side = 1; globalThis.marker = 1")
+    const cache = await openCache({ workspaceRoot: root, cacheDirectory: ".flows" })
+    try {
+      const config = await loadResolverConfig({ workspaceRoot: root })
+      const options = { config, entries: ["entry.ts"], references: true }
+      const before = await computeClosure({ ...options, cache })
+      expect(before.result.files.map((file) => file.path)).toContain("value.ts")
+      await write("value.ts", "export type Data = number; export const side = 2; globalThis.marker = 2")
+      const warm = await computeClosure({ ...options, cache })
+      const clean = await computeClosure(options)
+      expect(warm.stats).toEqual({ parsed: 1, cached: unchanged })
+      expect(warm.result).toEqual(clean.result)
+      expect(warm.result.files).not.toEqual(before.result.files)
+    } finally {
+      await cache.close()
+    }
+  })
+})
+
+describe("compiler evidence across project boundaries", () => {
+  it.each(["build", "dist", "sibling"])("sees new declarations in a %s directory on a warm run", async (folder) => {
+    await write(
+      "app/tsconfig.json",
+      JSON.stringify({
+        compilerOptions: { types: [] },
+        include: ["*.ts", "../" + folder + "/*.d.ts"]
+      })
+    )
+    await write("app/entry.ts", "export const result = sharedValue")
+    const cache = await openCache({ workspaceRoot: root, cacheDirectory: ".flows" })
+    try {
+      const config = await loadResolverConfig({ workspaceRoot: root, tsconfig: "app/tsconfig.json" })
+      const options = { config, entries: ["app/entry.ts"], compiler: true }
+      await computeClosure({ ...options, cache })
+      const added = folder + "/ambient.d.ts"
+      await write(added, "declare const sharedValue: number")
+      const warm = await computeClosure({ ...options, cache })
+      const clean = await computeClosure(options)
+      expect(clean.result.files.map((file) => file.path)).toContain(added)
+      expect(warm.result).toEqual(clean.result)
+    } finally {
+      await cache.close()
+    }
+  })
+})
+
+it("reuses compiler observations across unrelated edits and invalidates a missing import when it appears", async () => {
+  await write("entry.ts", "import type { X } from \"./value\"; export type Result = X")
+  await write("tsconfig.json", JSON.stringify({ files: ["entry.ts"], compilerOptions: { types: [] } }))
+  await write("unrelated.ts", "export const untouched = 1")
+  const store = await openCache({ workspaceRoot: root, cacheDirectory: ".flows" })
+  let publications = 0
+  const cache: CacheStore = {
+    get: (key) => store.get(key),
+    close: () => store.close(),
+    put: (key, result, options) => {
+      if (result.target === "TypeScriptCompilerEvidence") {
+        expect(options?.shared).toBe(false)
+        publications++
+      }
+      return store.put(key, result, options)
+    }
+  }
+  try {
+    const config = await loadResolverConfig({ workspaceRoot: root })
+    const options = { config, entries: ["entry.ts"], compiler: true }
+    const initial = await computeClosure({ ...options, cache })
+    expect(publications).toBe(1)
+    await write("unrelated.ts", "export const untouched = 2")
+    expect((await computeClosure({ ...options, cache })).result).toEqual(initial.result)
+    expect(publications).toBe(1)
+    await write("value.ts", "export type X = number")
+    const warm = await computeClosure({ ...options, cache })
+    expect(publications).toBe(2)
+    expect(warm.result).toEqual((await computeClosure(options)).result)
+    expect(warm.result.files.map((file) => file.path)).toContain("value.ts")
+  } finally {
+    await cache.close()
+  }
 })

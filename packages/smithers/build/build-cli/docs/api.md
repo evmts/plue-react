@@ -496,14 +496,37 @@ part of a key.
 TypeScript import-closure resolution, and the two actions built on it. From
 `@smthrs/build-cli/Resolver`.
 
-Parsing uses TypeScript 7's native compiler through its version-pinned
-`unstable` API. The compiler receives only the supplied module and a synthetic
-configuration in a closed virtual filesystem: no project configuration,
-libraries, or imported files are loaded, and no source is executed or emitted.
-Its process is closed after each parse. Syntax-error recovery is retained;
-JSONC configuration loading and workspace resolution are separate operations.
-Keep npm's platform-specific optional dependencies enabled so TypeScript's
-matching native executable is installed.
+The default syntax pass batches changed modules in a closed virtual project.
+It uses TypeScript 7's native parser without executing source or emitting code.
+Keep npm's platform-specific optional dependencies enabled for the compiler.
+
+Set `compiler: true` in `computeClosure` or `TestUnits.discover` to open a
+TypeScript project and add edges for symbols, ambient types, augmentations
+and triple-slash references. The local cache records successful reads,
+missing paths and directory enumerations. A changed observation forces a new
+compiler pass. Syntax parsing keeps its own per-file cache.
+
+Use `fromViteModuleGraph(server, { workspaceRoot })` on a running Vite server
+and pass the result as `evidence`. An observed transform can add dependencies.
+The absence of a module from that trace cannot remove a static dependency.
+An unverified virtual module keeps the affected tests eligible to run.
+
+```ts
+import { Resolver } from "@smthrs/build-cli"
+
+const config = await Resolver.loadResolverConfig({ workspaceRoot })
+const evidence = Resolver.fromViteModuleGraph(server, { workspaceRoot })
+const closure = await Resolver.computeClosure({
+  config,
+  entries: ["src/entry.ts"],
+  compiler: true,
+  evidence
+})
+```
+
+`collectTypeScriptEvidence` and `mergeEvidence` expose the underlying facts.
+`decodeModuleEvidence` validates stored evidence. `prioritizeByPrediction`
+orders required work without removing checks.
 
 Closure files and tsconfig chains are confined to the workspace's canonical
 root. File and directory symlinks may resolve inside that root; escaping links
