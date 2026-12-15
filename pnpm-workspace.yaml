@@ -66,6 +66,10 @@ overrides:
   "alchemy": "2.0.0-beta.85"
   "@alchemy.run/node-utils": "2.0.0-beta.85"
   "@alchemy.run/frontend-frameworks": "2.0.0-beta.85"
+  # VibeLang's model adapters use the same APIs as our pinned Effect build.
+  "@effect/ai-anthropic": "4.1.1"
+  "@effect/ai-openai": "4.1.1"
+  "@effect/ai-openai-compat": "4.1.1"
   "@effect/opentelemetry": "4.1.1"
   "@effect/platform-bun": "4.1.1"
   "@effect/platform-node": "4.1.1"
