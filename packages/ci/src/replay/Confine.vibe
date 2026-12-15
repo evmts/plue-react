@@ -9,7 +9,7 @@
 
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
-import { macReplay } from "../worktree/Sandbox.ts"
+import { macProgram, macReplay } from "../worktree/Sandbox.ts"
 import { gitArguments } from "./Git.vibe"
 import {
   ambientEnvironment,
@@ -287,6 +287,14 @@ export effect function confine(
       const mac: Array<string> = [guard, hooks, template, path.join(work, sourceDirectory, ".git", "objects")]
       const pathsForPlanner: Array<string> = []
       const repository = checkout === undefined ? undefined : try fs.realPath(checkout)
+      // Shell steps use the same developer tool as inventory. The Apple launcher
+      // cannot discover a developer directory in the offline replay profile.
+      const git = macProgram("git")
+      if (git !== "git") {
+        const launcher = path.join(guard, "git")
+        try fs.writeFileString(launcher, `#!/bin/sh\nexec "${git}" "$@"\n`)
+        try fs.chmod(launcher, 0o755)
+      }
       const pnpm = pnpmTool(environment["PATH"])
       if (pnpm !== undefined && (repository === undefined || !pnpm.startsWith(repository + "/"))) {
         mac.push(path.dirname(path.dirname(pnpm)))
@@ -682,7 +690,8 @@ export const reading = (real: ChildProcessSpawner["Service"], place: Confined, c
     for (const [name, value] of Object.entries(command.options.env ?? {})) {
       if (value !== undefined) given[name] = Redacted.isRedacted(value) ? Redacted.value(value) : value
     }
-    const workload = withEnvironment(stepEnvironment(given, place), [command.command])
+    const executable = place.mac === undefined ? command.command : macProgram(command.command)
+    const workload = withEnvironment(stepEnvironment(given, place), [executable])
     const [program, ...args] = held(place, [copy], workload)
     return ChildProcess.make(program, [...args, ...command.args], {
       ...command.options,

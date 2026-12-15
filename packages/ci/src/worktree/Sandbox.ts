@@ -95,6 +95,16 @@ export const isolated = (root: string, command: ReadonlyArray<string>, workers: 
   }
 }
 
+/** Resolve the Apple Git launcher before wrapping it in a clean environment.
+ * @category process
+ * @throws {never}
+ * @since 1.0.0
+ */
+export const macProgram = (program: string): string => {
+  const git = "/Library/Developer/CommandLineTools/usr/bin/git"
+  return (program === "git" || program === "/usr/bin/git") && existsSync(git) ? git : program
+}
+
 /**
  * Return a deny-default macOS command. Each file capability is a parameter,
  * never executable profile text. Linux-only namespace policies still require
@@ -163,8 +173,7 @@ export const macReplay = (
     "/usr/bin/env",
     "TMPDIR=" + tmp,
     "OPENSSL_CONF=/dev/null",
-    ...(argv[0] === "git" && existsSync("/Library/Developer/CommandLineTools/usr/bin/git")
-      ? ["/Library/Developer/CommandLineTools/usr/bin/git", ...argv.slice(1)]
-      : argv)
+    macProgram(argv[0]),
+    ...argv.slice(1)
   ]
 }

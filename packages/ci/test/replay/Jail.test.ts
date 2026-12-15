@@ -412,6 +412,23 @@ describe("git a part starts in a copy a step wrote", () => {
   const live = <A>(work: Effect.Effect<A, unknown, unknown>) =>
     Effect.runPromise(Effect.scoped(work).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<A>)
 
+  it.runIf(process.platform === "darwin")("reads a commit by absolute path and through a shell on macOS", async () => {
+    const copy = directory("copy")
+    git(copy, "init", "--quiet", "--initial-branch=main")
+    git(copy, "commit", "--quiet", "--allow-empty", "-m", "one")
+    const commit = git(copy, "rev-parse", "HEAD").trim()
+    const observed = await live(Effect.gen(function*() {
+      const real = yield* ChildProcessSpawner
+      const places = yield* confine(directory("work"), probeWith, () => Effect.void, [], false, {})
+      const commands = reading(real, places.normal, copy)
+      return [
+        (yield* commands.string(ChildProcess.make("/usr/bin/git", ["rev-parse", "HEAD"]))).trim(),
+        (yield* commands.string(ChildProcess.make("/bin/sh", ["-c", "git rev-parse HEAD"]))).trim()
+      ]
+    }))
+    expect(observed).toEqual([commit, commit])
+  })
+
   /**
    * A repository whose `.git/config` names commands for git to run, as a step can leave it. The command says it ran
    * in the repository's `.git`, where a jailed git can write, and beside the repository, where one cannot.
