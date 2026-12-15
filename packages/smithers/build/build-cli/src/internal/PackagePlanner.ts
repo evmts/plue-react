@@ -98,6 +98,7 @@ import * as NativeRules from "./rules/NativeRules.ts"
 import * as SdkIdentity from "./SdkIdentity.ts"
 import * as ShellWords from "./ShellWords.ts"
 import { posix, sha256Hex } from "./Text.ts"
+import * as TsDeclarationSurface from "./TsDeclarationSurface.ts"
 
 /**
  * Cache-key salt for PACKAGE.ts execution semantics.
@@ -143,6 +144,24 @@ export const keyMaterialWithGraph = (template: Planner.KeyMaterial, key: string)
   ...template,
   inputs: { ...(template.inputs as Readonly<Record<string, unknown>>), bundlerGraph: key }
 })
+
+/**
+ * Key-template sentinel for one closed declaration-unit dependency (`DtsBuild`
+ * or `tsc` `TsBuild`). Re-exported from {@link TsDeclarationSurface}.
+ *
+ * @category keys
+ * @since 1.0.0
+ */
+export const declarationDepSentinel = TsDeclarationSurface.declarationDepSentinel
+
+/**
+ * Substitutes settled closed declaration-unit digests (or full producer
+ * runtime keys on fail-closed fallback) into a planned target's key template.
+ *
+ * @category keys
+ * @since 1.0.0
+ */
+export const keyMaterialWithDeclarationDeps = TsDeclarationSurface.keyMaterialWithDeclarationDeps
 
 /**
  * Collects tagged records of one tag inside an attr value.
@@ -1714,20 +1733,63 @@ const visit = async (
   const dependencyRows: Array<{ readonly label: string; readonly key: string }> = []
   const depLabels = new Map<Target.AnyTarget, string>()
   let graphResolveNode: PackageNode | undefined
+  // Compiler rules (`Typecheck` without build/incremental mode, `DtsBuild(tsc)`,
+  // and non-bundling `TsBuild(tsc)`) may key pure `declarationDeps` on the
+  // producer's closed declaration unit at execution time. Any target also
+  // referenced outside `declarationDeps` stays a full runtime dependency.
+  const toolName = attrMember(attrMember(attrs, "tool"), "name")
+  const acceptsDeclarationDeps =
+    (rule === "Typecheck" && attrMember(attrs, "buildMode") === false && attrMember(attrs, "incremental") === false) ||
+    ((rule === "DtsBuild" || rule === "TsBuild") && toolName === "tsc")
+  const nonDeclarationDepTargets = new Set<Target.AnyTarget>()
+  if (typeof attrs === "object" && attrs !== null && !Array.isArray(attrs)) {
+    for (const [attrKey, attrValue] of Object.entries(attrs as Record<string, unknown>)) {
+      if (attrKey === "declarationDeps") continue
+      for (const candidate of collectTargets(attrValue)) nonDeclarationDepTargets.add(candidate)
+    }
+  }
   const directDependencies: Array<Target.AnyTarget> = [...view.dependencies]
   for (const selector of view.dependencySelectors) {
     const matches = context.index.resolve(selector.pattern).filter((row) => row.key === selector.target)
     if (matches.length === 0) {
       throw new Error(`target ${label} dependency selector ${selector.pattern}:${selector.target} matched no targets`)
     }
-    directDependencies.push(...matches.map((row) => row.target))
+    for (const match of matches) {
+      nonDeclarationDepTargets.add(match.target)
+      directDependencies.push(match.target)
+    }
   }
+  const declarationDepTargets = new Set<Target.AnyTarget>()
+  if (acceptsDeclarationDeps) {
+    const rawDeclDeps = attrMember(attrs, "declarationDeps")
+    if (Array.isArray(rawDeclDeps)) {
+      for (const candidate of rawDeclDeps) {
+        if (Target.isTarget(candidate) && !nonDeclarationDepTargets.has(candidate)) {
+          declarationDepTargets.add(candidate)
+        }
+      }
+    }
+  }
+  const declarationDepNodes = new Map<string, PackageNode>()
   for (const dependency of [...new Set(directDependencies)]) {
     const depMetadata = Target.metadata(dependency)
     const depRule = depMetadata.target
     const depMode: Mode = (RulePolicy.of(depRule).check === true) ? "check" : "execute"
     const planned = await visit(context, dependency, { mode: depMode })
-    let depKey = planned.keyPreview
+    // Regular dependencies ALWAYS inherit full transitive runtime keys so
+    // downstream runtime consumers never lose dependency propagation across an
+    // intermediate declaration-cutoff build.
+    let depKey = planned.runtimeKeyPreview ?? planned.keyPreview
+    const depToolName = attrMember(attrMember(depMetadata.attrs, "tool"), "name")
+    if (
+      declarationDepTargets.has(dependency) &&
+      (depRule === "DtsBuild" || depRule === "TsBuild") &&
+      depToolName === "tsc" &&
+      planned.refusal === undefined
+    ) {
+      declarationDepNodes.set(planned.label, planned)
+      depKey = declarationDepSentinel(planned.label)
+    }
     // An ImportClosure dependency keys its consumer on the RESOLVED closure
     // (the sorted path+digest set), not on the closure declaration: editing a
     // file inside the closure re-keys the consumer, editing an unrelated file
@@ -1802,7 +1864,15 @@ const visit = async (
   // runtime replaced without a version change still moves the content key.
   // This is necessary identity, not permission to cache: installed tools and
   // each rule's complete read/write contract must also be accounted for.
-  const catalogToolBody = ["TsBuild", "Typecheck", "Vitest", "VitestBench", "EsLint", "Dprint"].includes(rule)
+  const catalogToolBody = [
+    "TsBuild",
+    "DtsBuild",
+    "Typecheck",
+    "Vitest",
+    "VitestBench",
+    "EsLint",
+    "Dprint"
+  ].includes(rule)
   if (catalogToolBody) {
     const declared = targetToolchain(rule, attrs)
     const tools = [declared.runtime, declared.packageManager, declared.packageManager?.runtime]
@@ -2157,7 +2227,23 @@ const visit = async (
     const declaredCwd = attrMember(attrs, "cwd")
     const toolCwd = typeof declaredCwd === "string" ? Input.resolvePath("", declaredCwd) : packagePath
     const declared = declaredFileDirectories(context.nodes, declaredInputs, [...depLabels.values()])
-    for (const directory of nodeModulesDirectories([toolCwd, packagePath, ...declared])) {
+    const declarationOutDirs: Array<string> = []
+    if (declarationDepNodes.size > 0) {
+      const seenDecl = new Set<string>()
+      const declStack = [...declarationDepNodes.keys()]
+      while (declStack.length > 0) {
+        const declLabel = declStack.pop()!
+        if (seenDecl.has(declLabel)) continue
+        seenDecl.add(declLabel)
+        const producer = context.nodes.get(declLabel)
+        if (producer === undefined) continue
+        if (producer.packagePath !== "") declarationOutDirs.push(producer.packagePath)
+        for (const outDir of producer.outDirs) declarationOutDirs.push(outDir)
+        for (const next of producer.declarationDepLabels ?? []) declStack.push(next)
+        for (const next of producer.dependencies) declStack.push(next)
+      }
+    }
+    for (const directory of nodeModulesDirectories([toolCwd, packagePath, ...declared, ...declarationOutDirs])) {
       let real: string
       try {
         real = NodeFs.realpathSync(NodePath.join(context.root, ...directory.split("/")))
@@ -2242,9 +2328,19 @@ const visit = async (
 
   let selection: RuleContract.Selection | undefined
 
-  if (rule === "TsBuild") {
-    const outDir = attrMember(attrs, "outDir")
-    if (typeof outDir === "string") outDirs.push(Input.resolvePath(packagePath, outDir))
+  if (rule === "TsBuild" || rule === "DtsBuild") {
+    if (view.outputs !== undefined) {
+      for (const path of view.outputs.paths) outDirs.push(Input.resolvePath(view.outputs.cwd, path))
+    } else {
+      const outDir = attrMember(attrs, "outDir")
+      if (typeof outDir === "string") {
+        const declaredCwd = attrMember(attrs, "cwd")
+        const base = typeof declaredCwd === "string"
+          ? Input.resolvePath("", declaredCwd)
+          : packagePath
+        outDirs.push(Input.resolvePath(base, outDir))
+      }
+    }
   }
 
   // A page's single `output` is its whole write-set.
@@ -3786,17 +3882,32 @@ const visit = async (
       )
     }
 
-  // A bundler build's preview key substitutes the cached graph digest when
-  // the store holds one; the template keeps the sentinel for execution.
+  // A bundler build's or declaration-cutoff target's template keeps its
+  // dynamic sentinels for execution. Declaration-cutoff previews substitute
+  // full upstream runtime keys (avoiding stale pre-build disk reads) and
+  // preserve `runtimeKeyPreview` for downstream runtime dependency propagation.
   let keyTemplate: Planner.KeyMaterial | undefined
   let previewMaterial = keyMaterial
-  if (graphResolveNode !== undefined) {
+  const declarationDepLabels = [...declarationDepNodes.keys()].sort()
+  if (graphResolveNode !== undefined || declarationDepLabels.length > 0) {
     keyTemplate = keyMaterial
+  }
+  if (graphResolveNode !== undefined) {
     const digest = await graphDigestOf(context, graphResolveNode)
     previewMaterial = keyMaterialWithGraph(
-      keyTemplate,
+      previewMaterial,
       digest === undefined ? graphResolveNode.keyPreview : `bundler-graph:${digest}`
     )
+  }
+  let runtimeKeyPreview: string | undefined
+  if (declarationDepLabels.length > 0) {
+    const runtimeResolved: Record<string, string> = {}
+    for (const declLabel of declarationDepLabels) {
+      const producer = declarationDepNodes.get(declLabel)!
+      runtimeResolved[declLabel] = producer.runtimeKeyPreview ?? producer.keyPreview
+    }
+    previewMaterial = keyMaterialWithDeclarationDeps(previewMaterial, runtimeResolved)
+    runtimeKeyPreview = Planner.keyOf(previewMaterial)
   }
 
   // Key-material forensics: SMTHRS_DEBUG_KEYS=<file> appends every node's
@@ -3850,6 +3961,8 @@ const visit = async (
     declaration: target,
     serviceDeps,
     keyTemplate,
+    ...(declarationDepLabels.length === 0 ? {} : { declarationDepLabels }),
+    ...(runtimeKeyPreview === undefined ? {} : { runtimeKeyPreview }),
     refusal,
     sandbox,
     secrets,

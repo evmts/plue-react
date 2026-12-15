@@ -99,11 +99,25 @@ export const Attrs = Schema.Struct({
   srcs: Schema.Array(Input.Declared),
   entries: Schema.Array(Input.File),
   deps: Schema.Array(Target.Target),
+  /**
+   * Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) whose closed
+   * declaration unit keys this declaration build for early cutoff at an
+   * enforced boundary. Refused for `tsup`; any incomplete or unclosed
+   * declaration boundary fails closed to the producer's full runtime key.
+   */
+  declarationDeps: Schema.optional(Schema.Array(Target.Target)),
   tsconfig: Input.File,
   tool: Tool,
   outDir: Schema.NonEmptyString,
+  cache: Schema.optional(Schema.Literal(false)),
   cwd: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed(".")))
-})
+}).check(
+  Schema.makeFilter((attrs) =>
+    attrs.tool.name !== "tsc" && (attrs.declarationDeps?.length ?? 0) > 0
+      ? "declarationDeps early cutoff requires the tsc tool; tsup bundles declarations outside the closed boundary"
+      : undefined
+  )
+)
 
 /**
  * Attributes for {@link DtsBuild}.

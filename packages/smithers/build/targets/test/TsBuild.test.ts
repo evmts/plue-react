@@ -64,3 +64,37 @@ describe("TsBuild with VibeLang sources", () => {
     ])
   })
 })
+
+describe("TsBuild declarationDeps", () => {
+  const producer = TsBuild({ ...base, tool: { name: "tsc" }, format: "esm", cwd: "packages/base" })
+
+  it("accepts declarationDeps and cache: false for non-bundling tsc builds and registers them as dependencies", () => {
+    const consumer = TsBuild({
+      ...base,
+      tool: { name: "tsc" },
+      format: "esm",
+      declarationDeps: [producer],
+      cache: false
+    })
+    expect(Target.metadata(consumer).dependencies).toContain(producer)
+  })
+
+  it("refuses declarationDeps for tsup and custom program builds", () => {
+    expect(() =>
+      TsBuild({
+        ...base,
+        tool: { name: "tsup", external: [] },
+        format: "esm",
+        declarationDeps: [producer]
+      })
+    ).toThrow(/declarationDeps early cutoff requires the non-bundling tsc tool/)
+    expect(() =>
+      TsBuild({
+        ...base,
+        tool: program,
+        format: "dual",
+        declarationDeps: [producer]
+      })
+    ).toThrow(/declarationDeps early cutoff requires the non-bundling tsc tool/)
+  })
+})

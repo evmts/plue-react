@@ -172,11 +172,23 @@ export interface SharedFields extends Planner.PlannedTarget {
   /** Labels of the Serve targets this node's `services` attr acquires. */
   readonly serviceDeps: ReadonlyArray<string>
   /**
-   * Bundler builds only: the key material with its `bundlerGraph` input left
-   * as `PackageExec.graphKeySentinel`. Execution derives the effective key
-   * from it once the resolved graph digest is known.
+   * Bundler builds or declaration-cutoff targets: the key material with
+   * dynamic placeholders (`PackageExec.graphKeySentinel` or
+   * `TsDeclarationSurface.declarationDepSentinel`) left unfilled. Execution
+   * derives the effective key once upstream producers settle.
    */
   readonly keyTemplate: Planner.KeyMaterial | undefined
+  /**
+   * Sorted labels of upstream compiler producer dependencies (`DtsBuild` or
+   * `tsc` `TsBuild`) eligible for closed declaration-unit early cutoff.
+   */
+  readonly declarationDepLabels?: ReadonlyArray<string> | undefined
+  /**
+   * Full transitive runtime key preview when `declarationDepLabels` is set,
+   * substituting full upstream runtime keys so non-declaration downstream
+   * consumers retain complete dependency propagation.
+   */
+  readonly runtimeKeyPreview?: string | undefined
   readonly refusal: string | undefined
   /** The approval digest of a target that declares `approval: "required"`. */
   readonly approval?: string | undefined

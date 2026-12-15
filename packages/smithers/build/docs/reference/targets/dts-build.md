@@ -33,11 +33,13 @@ export const Package = Smithers.Package({
 | ---------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `srcs`     | `Array<Input.Declared>` | required | Source declarations. Digested as key material.                                                                                                                            |
 | `entries`  | `Array<Input.File>`     | required | Entry point declarations. Passed to `tsup`; key material only for `tsc`.                                                                                                  |
-| `deps`     | `Array<Target.Target>`  | required | Dependency targets.                                                                                                                                                       |
-| `tsconfig` | `Input.File`            | required | The tsconfig the emit uses.                                                                                                                                               |
-| `tool`     | `DtsBuild.Tool`         | required | Which emitter to run: `{ name: "tsc", declarationMap }` or `{ name: "tsup" }`. A discriminated union, so a declaration cannot carry a flag the selected tool never reads. |
-| `outDir`   | `string`                | required | Captured output directory, relative to `cwd`.                                                                                                                             |
-| `cwd`      | `string`                | `"."`    | Workspace-relative directory the tool runs in.                                                                                                                            |
+| `deps`            | `Array<Target.Target>`  | required | Dependency targets.                                                                                                                                                       |
+| `declarationDeps` | `Array<Target.Target>`  | optional | Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) keyed by their closed declaration unit when both sides honor a verified declaration boundary. Refused for `tsup`. |
+| `tsconfig`        | `Input.File`            | required | The tsconfig the emit uses.                                                                                                                                               |
+| `tool`            | `DtsBuild.Tool`         | required | Which emitter to run: `{ name: "tsc", declarationMap }` or `{ name: "tsup" }`. A discriminated union, so a declaration cannot carry a flag the selected tool never reads. |
+| `outDir`          | `string`                | required | Captured output directory, relative to `cwd`.                                                                                                                             |
+| `cache`           | `false`                 | none     | `false` never reuses the result and runs the build as the workspace declares.                                                                                             |
+| `cwd`             | `string`                | `"."`    | Workspace-relative directory the tool runs in.                                                                                                                            |
 
 The `tsc` variant's `declarationMap` declares whether the emit carries
 `.d.ts.map` files. The `tsup` variant carries no map policy, because tsup's
@@ -84,7 +86,7 @@ plan ends with the shared output-capture step over `outDir`.
 |           |                                                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Kinds     | `build`                                                                                                                     |
-| Cacheable | Never |
+| Cacheable | After a confined run proves its reads, with its outputs; see [Caching](../../workspace/caching.md#results-reused-with-evidence) |
 | Executes  | Yes, through `ExecLive`                                                                                                     |
 
 ## See also

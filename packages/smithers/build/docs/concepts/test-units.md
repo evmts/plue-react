@@ -78,7 +78,13 @@ identity, and a lockfile change selects every unit.
 
 One walk covers every test file of the target and the config, so a source file
 that fifty tests reach is parsed once. Parsed files are remembered by content
-digest in the cache directory.
+digest in the cache directory. After the walk, `TestUnits` condenses import
+cycles into strongly connected components (SCCs) once and propagates file,
+package, open-import, and target-dependency closures in a single bottom-up
+bitset pass over the condensed DAG. Selection answers changed files through the
+reverse condensation DAG rather than rebuilding a full file-to-unit map on each
+query, while keeping identical fail-closed behavior for shared, unattributed,
+dynamic, and unresolved inputs.
 
 ### Shared inputs
 
@@ -150,21 +156,40 @@ import, so it has an open import and runs.
 
 ## How a unit runs
 
-Each selected unit is one process:
+Execution follows two sound modes determined by the target's `coverage`
+attribute. Units are never skipped based on coverage.
 
-```text
-pnpm exec vitest run [--config <config>] --environment <environment> <test file>
-  --reporter=default --reporter=blob --outputFile=<blob>
-  --coverage.thresholds=false --coverage.reporter=text-summary
-  --coverage.reportsDirectory=<directory of this run>
-```
+- **Coverage enabled (`coverage: true`, default).** Each selected unit runs as
+  its own process so its coverage blob stays keyed to its own inputs for native
+  `--merge-reports` threshold verification:
 
-`--jobs` bounds how many run at once; the default is 4. A unit passes when its
-process exits zero and wrote its blob.
+  ```text
+  pnpm exec vitest run [--config <config>] --environment <environment> <test file>
+    --reporter=default --reporter=blob --outputFile=<blob>
+    --coverage.thresholds=false --coverage.reporter=text-summary
+    --coverage.reportsDirectory=<directory of this run>
+  ```
 
-One process per unit is what makes a unit's result and coverage its own. It
-costs Vitest's startup once per unit: 2.4 seconds for a small file on the build
-server. See [Measured](#measured).
+  Selected units are dispatched in deterministic longest-estimated-work-first
+  order across `--jobs` workers (default `4`), while results are always emitted
+  in target order. A unit passes when its process exits zero and wrote its blob.
+
+- **Coverage disabled (`coverage: false`).** When coverage thresholds are
+  explicitly disabled and `bail` is unset, selected units are partitioned into
+  deterministic, weight-balanced bounded batches (default cap `16`, balanced
+  across `--jobs` workers) and executed with Vitest's native JSON reporter:
+
+  ```text
+  pnpm exec vitest run [--config <config>] --environment <environment> --coverage.enabled=false
+    <test files...> --reporter=default --reporter=json --outputFile=<batch report>
+  ```
+
+  Each batch report is verified strictly against the exact expected file set:
+  missing, duplicate, malformed, or unexplained failures fail closed (confirmed
+  unit failures are never silently retried; unaccounted units from a crashed
+  batch are isolated individually). Because coverage was disabled on the target,
+  the run record flags `coverage: "coverage disabled on target"` (or
+  `"a unit failed"`). When `bail` is set, batch size stays `1`.
 
 `units` does not build the target's dependencies. Build them first.
 
@@ -251,8 +276,10 @@ decided with the [cache contract](../workspace/caching.md).
   resolve is unresolved, and its unit always runs. That is slow, not wrong.
 - **A deleted source file selects every unit.** Nothing in the current tree
   says who read it.
-- **One process per unit.** A full run costs more than one `vitest run` over
-  the target. See [Measured](#measured).
+- **One process per unit when coverage is enabled.** A full run with
+  `coverage: true` still spawns one Vitest process per unit so per-unit blobs
+  remain reusable for incremental `--merge-reports` checks. Targets with
+  `coverage: false` batch deterministically into bounded Vitest invocations.
 - **A blob holds the coverage of every included source file.** For the build
   CLI that is 5 MB per unit.
 - **`units` is its own command.** `test`, `ci` and `affected` still run the

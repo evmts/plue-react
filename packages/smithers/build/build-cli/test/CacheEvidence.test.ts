@@ -31,9 +31,10 @@ const node = {
 } as const
 
 describe("rules", () => {
-  it("covers the test runners, the benchmarks, the type checker, the linter, the formatter and the build", () => {
+  it("covers the test runners, the benchmarks, the type checker, the linter, the formatter and the builds", () => {
     expect([...CacheEvidence.rules].sort()).toEqual([
       "Dprint",
+      "DtsBuild",
       "EsLint",
       "NodeBench",
       "NodeTest",
@@ -125,6 +126,26 @@ describe("declarationIdentity", () => {
     expect(CacheEvidence.declarationIdentity({ ...declaration, tools: [] })).toBe(identity)
     const tools = CacheEvidence.declarationIdentity({ ...declaration, tools: ["zig", "strace"] })
     expect(CacheEvidence.declarationIdentity({ ...declaration, tools: ["strace", "zig"] })).toBe(tools)
+    // Declaration-boundary dependencies and active-vs-promoted boundary state each keep distinct identities.
+    expect(CacheEvidence.declarationIdentity({ ...declaration, declarationDeps: [] })).toBe(identity)
+    const declOnly = CacheEvidence.declarationIdentity({ ...declaration, declarationDeps: ["//a:dts", "//b:dts"] })
+    expect(declOnly).not.toBe(identity)
+    expect(CacheEvidence.declarationIdentity({ ...declaration, declarationDeps: ["//b:dts", "//a:dts"] })).toBe(
+      declOnly
+    )
+    const active = CacheEvidence.declarationIdentity({
+      ...declaration,
+      declarationDeps: ["//a:dts", "//b:dts"],
+      activeDeclarationBoundaries: ["//a:dts"]
+    })
+    expect(active).not.toBe(declOnly)
+    expect(
+      CacheEvidence.declarationIdentity({
+        ...declaration,
+        declarationDeps: ["//b:dts", "//a:dts"],
+        activeDeclarationBoundaries: ["//a:dts"]
+      })
+    ).toBe(active)
   })
 })
 

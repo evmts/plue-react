@@ -32,7 +32,8 @@ export const rules: ReadonlySet<string> = new Set([
   "Typecheck",
   "EsLint",
   "Dprint",
-  "TsBuild"
+  "TsBuild",
+  "DtsBuild"
 ])
 
 /**
@@ -128,6 +129,10 @@ export const declarationIdentity = (declaration: {
   readonly installedTrees: ReadonlyArray<string>
   /** The names of the programs a suite declares it starts (`Vitest` `tools`). */
   readonly tools?: ReadonlyArray<string> | undefined
+  /** Sorted labels of pure declaration-boundary dependencies (`declarationDeps`). */
+  readonly declarationDeps?: ReadonlyArray<string> | undefined
+  /** Sorted labels of declaration dependencies whose closed boundary was active on this attempt. */
+  readonly activeDeclarationBoundaries?: ReadonlyArray<string> | undefined
 }): string =>
   createHash("sha256").update(JSON.stringify([
     declaration.label,
@@ -138,7 +143,13 @@ export const declarationIdentity = (declaration: {
     [...declaration.reads].sort(),
     [...declaration.installedTrees].sort(),
     // Absent, the identity is the one a declaration without programs always had.
-    ...(declaration.tools === undefined || declaration.tools.length === 0 ? [] : [[...declaration.tools].sort()])
+    ...(declaration.tools === undefined || declaration.tools.length === 0 ? [] : [[...declaration.tools].sort()]),
+    ...(declaration.declarationDeps === undefined || declaration.declarationDeps.length === 0
+      ? []
+      : [["declarationDeps", ...[...declaration.declarationDeps].sort()]]),
+    ...(declaration.activeDeclarationBoundaries === undefined || declaration.activeDeclarationBoundaries.length === 0
+      ? []
+      : [["activeDeclarationBoundaries", ...[...declaration.activeDeclarationBoundaries].sort()]])
   ])).digest("hex")
 
 /**

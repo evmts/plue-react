@@ -113,6 +113,30 @@ describe("Typecheck", () => {
     const call = plannedCalls(Typecheck.Typecheck({ ...base, buildMode: false, incremental: false }))[0]
     expect(call?.payload["cwd"]).toBe("packages/example")
   })
+
+  it("accepts declarationDeps only when buildMode and incremental are both false", () => {
+    const producer = DtsBuild.DtsBuild({
+      packageManager,
+      srcs: [Input.glob("src/**/*.ts")],
+      entries: [Input.file("src/index.ts")],
+      deps: [],
+      tsconfig: Input.file("tsconfig.json"),
+      tool: { name: "tsc", declarationMap: true },
+      outDir: "dist",
+      cwd: "packages/base"
+    })
+    const ok = Typecheck.Typecheck({
+      ...base,
+      declarationDeps: [producer],
+      buildMode: false,
+      incremental: false
+    })
+    expect(Target.metadata(ok).dependencies).toContain(producer)
+    expect(() => Typecheck.Typecheck({ ...base, declarationDeps: [producer], buildMode: true, incremental: false }))
+      .toThrow(/declarationDeps early cutoff requires buildMode: false and incremental: false/)
+    expect(() => Typecheck.Typecheck({ ...base, declarationDeps: [producer], buildMode: false, incremental: true }))
+      .toThrow(/declarationDeps early cutoff requires buildMode: false and incremental: false/)
+  })
 })
 
 describe("Dprint", () => {
@@ -215,6 +239,19 @@ describe("DtsBuild", () => {
       .toEqual(["vibelang", "-p", "../../tsconfig.build.json"])
     expect(plannedArgv(DtsBuild.DtsBuild({ ...rooted, tool: { name: "tsup" } })).slice(2, 4))
       .toEqual(["tsup", "src/index.ts"])
+  })
+
+  it("accepts declarationDeps and cache: false for tsc and refuses declarationDeps for tsup", () => {
+    const upstream = DtsBuild.DtsBuild({ ...base, tool: { name: "tsc", declarationMap: true }, cwd: "packages/base" })
+    const consumer = DtsBuild.DtsBuild({
+      ...base,
+      tool: { name: "tsc", declarationMap: false },
+      declarationDeps: [upstream],
+      cache: false
+    })
+    expect(Target.metadata(consumer).dependencies).toContain(upstream)
+    expect(() => DtsBuild.DtsBuild({ ...base, tool: { name: "tsup" }, declarationDeps: [upstream] }))
+      .toThrow(/declarationDeps early cutoff requires the tsc tool/)
   })
 })
 

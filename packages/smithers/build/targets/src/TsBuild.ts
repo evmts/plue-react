@@ -135,18 +135,30 @@ export const Attrs = Schema.Struct({
   srcs: Schema.Array(Input.Declared),
   entries: Schema.Array(Input.File),
   deps: Schema.Array(Target.Target),
+  /**
+   * Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) whose closed
+   * declaration unit keys this non-bundling `tsc` build for early cutoff at an
+   * enforced boundary. Refused for `tsup` and `program` tools; any unclosed
+   * boundary fails closed to the producer's full runtime key.
+   */
+  declarationDeps: Schema.optional(Schema.Array(Target.Target)),
   tsconfig: Input.File,
   tool: Tool,
   format: Schema.Literals(["esm", "cjs", "dual"]),
   outDir: Schema.NonEmptyString,
+  cache: Schema.optional(Schema.Literal(false)),
   cwd: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed(".")))
 }).check(
-  Schema.makeFilter((attrs) =>
-    attrs.tool.name === "tsc" && attrs.format === "dual"
-      ? "one tsc invocation emits one module format, so the tsc tool cannot produce the dual format; " +
+  Schema.makeFilter((attrs) => {
+    if (attrs.tool.name === "tsc" && attrs.format === "dual") {
+      return "one tsc invocation emits one module format, so the tsc tool cannot produce the dual format; " +
         "declare esm or cjs, or declare a program tool that runs both passes"
-      : undefined
-  )
+    }
+    if (attrs.tool.name !== "tsc" && (attrs.declarationDeps?.length ?? 0) > 0) {
+      return "declarationDeps early cutoff requires the non-bundling tsc tool; tsup and custom program builds cannot use declaration cutoff"
+    }
+    return undefined
+  })
 )
 
 /**

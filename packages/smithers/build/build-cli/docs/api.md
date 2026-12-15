@@ -18,6 +18,9 @@ a host embedding the CLI drives it directly.
 `@smthrs/build-cli/internal/*` and `@smthrs/build-cli/index` are not public.
 `@smthrs/build-cli/package.json` is exported.
 
+`@smthrs/build-cli/NixExport` exposes `exportGraph` to write or verify the
+workspace derivation manifest at `.smithers/nix.json`.
+
 Several names repeat across modules and mean different things. `GateRunner`,
 `LabelResolver`, `CheckEntry`, `ErrorCode`, and `make` each exist in more than
 one module. Always qualify them by module.
@@ -434,6 +437,13 @@ path batches. A refusal names the target and asks to narrow `paths`.
 both sides. Unreadable or malformed manifests report
 `Api.Compat could not read <path>: …` with the manifest's workspace-relative
 path.
+
+`PackageExec.declarationDepSentinel(label)` and
+`PackageExec.keyMaterialWithDeclarationDeps(template, resolved)` substitute
+settled closed declaration-unit digests (or full producer runtime keys on
+fail-closed fallback) into a planned target's `keyTemplate`, rewriting only
+`{ _tag: "Target", key }` references in `inputs.attrs` and matching
+`inputs.dependencies` rows.
 
 `PackageLoader.probeCacheDirectory(root, workspaceFile)` returns the
 declared cache directory or `undefined` on failure. Successful probes

@@ -71,7 +71,7 @@ or pull-request operations. Use an implemented publication tool or CI job.
 | `Docs.Page`              | DocsPage          | docs               | no                  | no               | flow body        |
 | `DocsParity`             | DocsParity        | docs               | yes                 | no               | flow body        |
 | `Dprint`                 | Dprint            | lint               | evidence            | no               | flow body        |
-| `DtsBuild`               | DtsBuild          | build              | no                  | yes              | flow body        |
+| `DtsBuild`               | DtsBuild          | build              | evidence            | yes              | flow body        |
 | `EsLint`                 | EsLint            | lint               | evidence            | no               | flow body        |
 | `FactoryProjection`      | Factory           | build, lint        | by attrs            | by attrs         | flow body        |
 | `Fetch`                  | Fetch             | build              | yes                 | yes              | package executor |

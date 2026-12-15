@@ -82,6 +82,7 @@ import {
   collectTagged,
   decodeStoredResolve,
   installationDependencies,
+  keyMaterialWithDeclarationDeps,
   keyMaterialWithGraph,
   managerFilesOf,
   nodeModulesDirectories,
@@ -100,6 +101,8 @@ import * as RulePolicy from "./RulePolicy.ts"
 import * as NativeRules from "./rules/NativeRules.ts"
 import { byCodeUnit, posix, sha256Hex } from "./Text.ts"
 import * as TreeGate from "./TreeGate.ts"
+import { isWithinDir } from "./TsDeclarationBoundary.ts"
+import * as TsDeclarationSurface from "./TsDeclarationSurface.ts"
 
 /** Promise-only I/O must settle its cleanup before its Effect releases ownership. */
 const joined = <A>(run: (signal: AbortSignal) => Promise<A>): Effect.Effect<A, unknown> =>
@@ -424,7 +427,18 @@ export const sandboxRequest = (
    * workspace that turned build confinement off still gets the platform's
    * mechanism for this one run.
    */
-  scratchRoot?: string | undefined
+  scratchRoot?: string | undefined,
+  /**
+   * Active closed declaration-unit read boundaries keyed by dependency label:
+   * each entry grants ONLY the exact declaration and manifest files in the
+   * closed unit instead of the dependency's full `outDirs` or transitive graph.
+   */
+  declarationBoundaryReads?: ReadonlyMap<string, ReadonlyArray<string>> | undefined,
+  /**
+   * Regular-file `package.json` manifests of promoted (fail-closed) declaration
+   * dependencies, verified via `lstat` before entering sandbox reads.
+   */
+  promotedManifestReads?: ReadonlyArray<string> | undefined
 ): ExecSandbox.Request => {
   const reads = new Set<string>()
   // A link input is placed as a link, never bound: binding its path would
@@ -449,8 +463,18 @@ export const sandboxRequest = (
     for (const file of input.files) addRow(file)
   }
   for (const path of node.readSet) reads.add(path)
+  const declDepLabelSet = new Set(node.declarationDepLabels ?? [])
   const seen = new Set<string>()
-  const stack = [...node.dependencies]
+  const stack: Array<string> = []
+  for (const depLabel of node.dependencies) {
+    const boundaryFiles = declarationBoundaryReads?.get(depLabel)
+    if (boundaryFiles !== undefined) {
+      for (const file of boundaryFiles) reads.add(file)
+      continue
+    }
+    stack.push(depLabel)
+  }
+  for (const manifestPath of promotedManifestReads ?? []) reads.add(manifestPath)
   while (stack.length > 0) {
     const label = stack.pop()!
     if (seen.has(label)) continue
@@ -459,6 +483,26 @@ export const sandboxRequest = (
     if (dependency === undefined) continue
     for (const path of dependency.outDirs) reads.add(path)
     for (const path of dependency.outFiles) reads.add(path)
+    if (
+      promotedManifestReads === undefined &&
+      scratchRoot !== undefined &&
+      declDepLabelSet.size > 0 &&
+      (dependency.rule === "DtsBuild" || dependency.rule === "TsBuild")
+    ) {
+      const depAttrs = typeof dependency.attrs === "object" && dependency.attrs !== null
+        ? dependency.attrs as { readonly cwd?: unknown }
+        : undefined
+      const pkgDir = typeof depAttrs?.cwd === "string"
+        ? Input.resolvePath("", depAttrs.cwd)
+        : dependency.packagePath
+      const manifestRel = pkgDir === "" ? "package.json" : `${pkgDir}/package.json`
+      try {
+        const st = NodeFs.lstatSync(NodePath.join(scratchRoot, ...manifestRel.split("/")))
+        if (!st.isSymbolicLink() && st.isFile()) reads.add(manifestRel)
+      } catch {
+        // Absent or unreadable manifest is never granted.
+      }
+    }
     if (dependency.lane?.kind === "cargo") { for (const path of dependency.lane.outFiles) reads.add(path) }
     // A Filegroup has no outputs: its files are what a consumer reads through
     // it, so they join the read set as if the consumer had declared them.
@@ -1235,9 +1279,150 @@ const executeWith = (
 
     /** Bundler resolve label → the graph settled (ran or hit) in this invocation. */
     const resolveResults = new Map<string, BundlerTarget.ResolveResult>()
+    /** Compiler producer label → measured closed declaration unit after settling. */
+    const declarationUnits = new Map<string, TsDeclarationSurface.ClosedDeclarationUnit>()
+    /** Consumer label → active verified closed declaration boundaries (depLabel → unit). */
+    const activeDeclarationBoundaries = new Map<
+      string,
+      ReadonlyMap<string, TsDeclarationSurface.ClosedDeclarationUnit>
+    >()
+    const boundaryReadsMapFor = (label: string): ReadonlyMap<string, ReadonlyArray<string>> | undefined => {
+      const active = activeDeclarationBoundaries.get(label)
+      if (active === undefined || active.size === 0) return undefined
+      const reads = new Map<string, ReadonlyArray<string>>()
+      for (const [depLabel, unit] of active) reads.set(depLabel, unit.boundaryFiles)
+      return reads
+    }
+    const producerPackageDirOf = (node: PackageNode): string => {
+      const attrs = typeof node.attrs === "object" && node.attrs !== null
+        ? node.attrs as { readonly cwd?: unknown }
+        : undefined
+      if (typeof attrs?.cwd === "string") return Input.resolvePath("", attrs.cwd)
+      return node.packagePath
+    }
+    const producerOutputDirsOf = (node: PackageNode): ReadonlyArray<string> =>
+      node.declaredOutputs !== undefined
+        ? node.declaredOutputs.paths.map((path) => Input.resolvePath(node.declaredOutputs!.cwd, path))
+        : node.outDirs
+    const regularManifestRel = (pkgDir: string): string | undefined => {
+      const manifestRel = pkgDir === "" ? "package.json" : `${pkgDir}/package.json`
+      try {
+        const st = NodeFs.lstatSync(NodePath.join(root, ...manifestRel.split("/")))
+        return !st.isSymbolicLink() && st.isFile() ? manifestRel : undefined
+      } catch {
+        return undefined
+      }
+    }
+    const promotedManifestReadsFor = (node: PackageNode): ReadonlyArray<string> | undefined => {
+      if ((node.declarationDepLabels?.length ?? 0) === 0) return undefined
+      const active = activeDeclarationBoundaries.get(node.label)
+      const manifests = new Set<string>()
+      const seen = new Set<string>()
+      const stack = node.dependencies.filter((depLabel) => !active?.has(depLabel))
+      while (stack.length > 0) {
+        const depLabel = stack.pop()!
+        if (seen.has(depLabel)) continue
+        seen.add(depLabel)
+        const dependency = byLabel.get(depLabel) ?? planned.nodes.get(depLabel)
+        if (dependency === undefined) continue
+        if (dependency.rule === "DtsBuild" || dependency.rule === "TsBuild") {
+          const manifestRel = regularManifestRel(producerPackageDirOf(dependency))
+          if (manifestRel !== undefined) manifests.add(manifestRel)
+        }
+        for (const next of dependency.dependencies) stack.push(next)
+      }
+      return manifests.size === 0 ? undefined : [...manifests].sort(byCodeUnit)
+    }
+    const consumerTsconfigOf = (node: PackageNode): string | undefined => {
+      const attrs = typeof node.attrs === "object" && node.attrs !== null
+        ? node.attrs as { readonly tsconfig?: unknown }
+        : undefined
+      const tsconfig = attrs?.tsconfig
+      if (typeof tsconfig !== "object" || tsconfig === null) return undefined
+      const declared = node.declaredInputs.find((input) => input.declaration === tsconfig)
+      const firstFile = declared?.files[0]?.path
+      if (firstFile !== undefined) return firstFile
+      const rawPath = (tsconfig as { readonly path?: unknown }).path
+      return typeof rawPath === "string" ? Input.resolvePath(node.packagePath, rawPath) : undefined
+    }
+    const isIsolatedInternalDep = (startLabel: string, producerDir: string): boolean => {
+      const seen = new Set<string>()
+      const stack: Array<string> = [startLabel]
+      while (stack.length > 0) {
+        const currentLabel = stack.pop()!
+        if (seen.has(currentLabel)) continue
+        seen.add(currentLabel)
+        const dep = byLabel.get(currentLabel) ?? planned.nodes.get(currentLabel)
+        if (dep === undefined || dep.rule !== "Filegroup") return false
+        if (dep.outDirs.length > 0 || dep.outFiles.length > 0) return false
+        for (const input of dep.declaredInputs) {
+          if (input.declaration._tag === "GitDiff") return false
+          for (const file of input.files) {
+            if (file.link !== undefined || !isWithinDir(file.path, producerDir)) return false
+          }
+        }
+        for (const next of dep.dependencies) stack.push(next)
+      }
+      return true
+    }
+    const recordDeclarationUnit = (node: PackageNode, proven: boolean): void => {
+      const outDirs = producerOutputDirsOf(node)
+      if ((node.rule !== "DtsBuild" && node.rule !== "TsBuild") || outDirs.length === 0) return
+      const attrs = typeof node.attrs === "object" && node.attrs !== null
+        ? node.attrs as { readonly tool?: { readonly name?: unknown } }
+        : undefined
+      if (attrs?.tool?.name !== "tsc") return
+      const packageDir = producerPackageDirOf(node)
+      const unclosed = (reason: string): TsDeclarationSurface.ClosedDeclarationUnit => ({
+        format: TsDeclarationSurface.declarationSurfaceFormat,
+        digest: reason,
+        closed: false,
+        reason,
+        fileCount: 0,
+        files: [],
+        boundaryFiles: [],
+        transitiveProducerLabels: [node.label],
+        producerScopes: [],
+        missingDeclarationForJs: []
+      })
+      if (unkeyed.has(node.label)) {
+        declarationUnits.set(node.label, unclosed("producer-unkeyed"))
+        return
+      }
+      if (!proven) {
+        declarationUnits.set(node.label, unclosed("producer-unproven"))
+        return
+      }
+      const active = activeDeclarationBoundaries.get(node.label)
+      const upstreamDependencies: Array<TsDeclarationSurface.UpstreamDependencyUnit> = node.dependencies.map(
+        (depLabel) => {
+          const unit = active?.get(depLabel)
+          if (unit !== undefined) return { label: depLabel, unit }
+          return { label: depLabel, isolatedInternalOnly: isIsolatedInternalDep(depLabel, packageDir) }
+        }
+      )
+      const manifestRel = packageDir === "" ? "package.json" : `${packageDir}/package.json`
+      declarationUnits.set(
+        node.label,
+        TsDeclarationSurface.digestClosedDeclarationUnit({
+          workspaceRoot: root,
+          label: node.label,
+          packageDir,
+          outDirs,
+          manifestRel,
+          producerTsconfigRel: consumerTsconfigOf(node),
+          mode: node.rule === "DtsBuild" ? "dts-only" : "tsc-emit",
+          upstreamDependencies
+        })
+      )
+    }
     /** Label → the key a node actually executed and cached under, when it differs from the preview. */
     const effectiveKeys = new Map<string, string>()
+    /** Label → full transitive runtime key (retaining full upstream runtime propagation across declaration cutoffs). */
+    const effectiveRuntimeKeys = new Map<string, string>()
     const keyFor = (node: PackageNode): string => effectiveKeys.get(node.label) ?? node.keyPreview
+    const runtimeKeyFor = (label: string): string | undefined =>
+      effectiveRuntimeKeys.get(label) ?? effectiveKeys.get(label)
     const executablePath = (path: string): string => NodePath.normalize(path.replace(workspaceRootToken, root))
     const executableDigests = new Map<string, { readonly identity: string; readonly digest: string }>()
     const verifyExecutables = (node: PackageNode): Effect.Effect<void, unknown> =>
@@ -1386,7 +1571,16 @@ const executeWith = (
       candidateReads: ReadonlyArray<string> = []
     ): Effect.Effect<ExecSandbox.Request, unknown> =>
       Effect.gen(function*() {
-        const sandbox = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, candidateReads)
+        const sandbox = sandboxRequest(
+          node,
+          planned.nodes,
+          index.workspace,
+          cacheDirectory,
+          candidateReads,
+          undefined,
+          boundaryReadsMapFor(node.label),
+          promotedManifestReadsFor(node)
+        )
         // Dependency grants are bound by the planner. Resolving a new link here
         // would let post-plan filesystem changes create new host authority.
         //
@@ -1747,7 +1941,16 @@ const executeWith = (
       const proven = whole.observed !== undefined || whole.evidence !== undefined || whole.lane !== undefined ||
         writesNothing.has(whole.rule) ||
         ExecSandbox.enforceable(
-          sandboxRequest(whole, planned.nodes, index.workspace, cacheDirectory),
+          sandboxRequest(
+            whole,
+            planned.nodes,
+            index.workspace,
+            cacheDirectory,
+            [],
+            undefined,
+            boundaryReadsMapFor(whole.label),
+            promotedManifestReadsFor(whole)
+          ),
           services.sandboxHost()
         )
       // What a target leaves in the workspace is in every copy a machine makes of it afterwards; what it leaves
@@ -1795,7 +1998,16 @@ const executeWith = (
         confined &&
         (evidenced ||
           ExecSandbox.enforceable(
-            sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory),
+            sandboxRequest(
+              node,
+              planned.nodes,
+              index.workspace,
+              cacheDirectory,
+              [],
+              undefined,
+              boundaryReadsMapFor(node.label),
+              promotedManifestReadsFor(node)
+            ),
             services.sandboxHost()
           ))
       ) return true
@@ -1982,15 +2194,55 @@ const executeWith = (
 
     /**
      * The measured content of every dependency output a confined run of `node`
-     * can read. An output that cannot be read whole fails the target, as an
-     * unreadable declared input does.
+     * can read. For active closed declaration boundaries, binds the closed
+     * declaration-unit digest (matching the exact `.d.ts` + manifest files
+     * granted by {@link sandboxRequest}); all non-declaration dependency outputs
+     * are measured in full via {@link InstalledTree.measure}.
      */
     const dependencyReads = (node: PackageNode): Effect.Effect<ReadonlyArray<readonly [string, string]>, unknown> =>
-      joined(async () =>
-        dependencyOutputPaths(node, planned.nodes).map((path) =>
-          [path, InstalledTree.measure(NodePath.join(root, ...path.split("/")))] as const
-        )
-      )
+      joined(async () => {
+        const active = activeDeclarationBoundaries.get(node.label)
+        const declLabels = node.declarationDepLabels ?? []
+        if ((active === undefined || active.size === 0) && declLabels.length === 0) {
+          return dependencyOutputPaths(node, planned.nodes).map((path) =>
+            [path, InstalledTree.measure(NodePath.join(root, ...path.split("/")))] as const
+          )
+        }
+        const runtimePaths = new Set<string>()
+        const seen = new Set<string>()
+        const stack = node.dependencies.filter((depLabel) => !active?.has(depLabel))
+        while (stack.length > 0) {
+          const depLabel = stack.pop()!
+          if (seen.has(depLabel)) continue
+          seen.add(depLabel)
+          const dependency = byLabel.get(depLabel) ?? planned.nodes.get(depLabel)
+          if (dependency === undefined) continue
+          for (const path of dependency.outDirs) runtimePaths.add(path)
+          for (const path of dependency.outFiles) runtimePaths.add(path)
+          if (declLabels.length > 0 && (dependency.rule === "DtsBuild" || dependency.rule === "TsBuild")) {
+            const manifestRel = regularManifestRel(producerPackageDirOf(dependency))
+            if (manifestRel !== undefined) runtimePaths.add(manifestRel)
+          }
+          if (dependency.lane?.kind === "cargo") { for (const path of dependency.lane.outFiles) runtimePaths.add(path) }
+          stack.push(...dependency.dependencies)
+        }
+        const rows: Array<readonly [string, string]> = []
+        for (const path of [...runtimePaths].sort(byCodeUnit)) {
+          rows.push([path, InstalledTree.measure(NodePath.join(root, ...path.split("/")))] as const)
+        }
+        if (active !== undefined) {
+          for (const depLabel of [...active.keys()].sort(byCodeUnit)) {
+            const measured = TsDeclarationSurface.measureBoundaryFiles(root, active.get(depLabel)!)
+            rows.push(
+              [
+                `dts-unit:${depLabel}`,
+                measured.ok ? `dts-unit:${measured.digest}` : `dts-unit-invalid:${measured.reason}`
+              ] as const
+            )
+          }
+        }
+        return rows.sort((left, right) => byCodeUnit(left[0], right[0]))
+      })
 
     /**
      * What changed in an installed tree in `node`'s key since it was planned,
@@ -2100,7 +2352,16 @@ const executeWith = (
           )
           return yield* unproven
         }
-        const scratch = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, [], root)
+        const scratch = sandboxRequest(
+          node,
+          planned.nodes,
+          index.workspace,
+          cacheDirectory,
+          [],
+          root,
+          boundaryReadsMapFor(node.label),
+          promotedManifestReadsFor(node)
+        )
         // An evidence node never opts out of confinement, so the host either
         // has a mechanism with a scratch layer or says what it lacks. Without
         // the layer a confined run still reads a tool's own state inside an
@@ -2130,7 +2391,9 @@ const executeWith = (
           dependencies: node.dependencies,
           reads: node.readSet,
           installedTrees: node.installedTrees ?? [],
-          tools: node.pathTools?.map((tool) => tool.name)
+          tools: node.pathTools?.map((tool) => tool.name),
+          declarationDeps: node.declarationDepLabels,
+          activeDeclarationBoundaries: [...(activeDeclarationBoundaries.get(node.label)?.keys() ?? [])]
         })
         const evidencePath = posix(NodePath.relative(root, CacheEvidence.attemptPath(root, cacheDirectory, identity)))
         const writer: CacheEvidence.Writer = { build: yield* joined(() => Planner.implementationFingerprint()) }
@@ -2895,7 +3158,16 @@ const executeWith = (
      * bounds where it wrote.
      */
     const spawnAdmitted = (node: PackageNode): ReadonlyArray<string> | undefined => {
-      const request = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory)
+      const request = sandboxRequest(
+        node,
+        planned.nodes,
+        index.workspace,
+        cacheDirectory,
+        [],
+        undefined,
+        boundaryReadsMapFor(node.label),
+        promotedManifestReadsFor(node)
+      )
       const host = services.sandboxHost()
       if (!ExecSandbox.enforceable(request, host)) return undefined
       let workspaceRoot: string
@@ -4840,10 +5112,30 @@ const executeWith = (
         }
         return yield* Effect.gen(function*() {
           yield* verifyExecutables(node)
+          const declarationDepSet = new Set(node.declarationDepLabels ?? [])
+          const plannedDepKeys = new Map<string, string>()
+          const rawPlannedDeps = (node.keyMaterial.inputs as Readonly<Record<string, unknown>>)["dependencies"]
+          if (Array.isArray(rawPlannedDeps)) {
+            for (const row of rawPlannedDeps) {
+              if (
+                typeof row === "object" && row !== null &&
+                typeof (row as { readonly label?: unknown }).label === "string" &&
+                typeof (row as { readonly key?: unknown }).key === "string"
+              ) {
+                plannedDepKeys.set(
+                  (row as { readonly label: string }).label,
+                  (row as { readonly key: string }).key
+                )
+              }
+            }
+          }
           const settledDependencies = node.dependencies.flatMap((label) => {
+            if (declarationDepSet.has(label)) return []
             const dependency = byLabel.get(label)
-            const key = effectiveKeys.get(label)
-            return dependency !== undefined && key !== undefined && key !== dependency.keyPreview
+            if (dependency === undefined) return []
+            const key = runtimeKeyFor(label)
+            const baseline = plannedDepKeys.get(label) ?? dependency.runtimeKeyPreview ?? dependency.keyPreview
+            return key !== undefined && key !== baseline
               ? [{ label, key }]
               : []
           })
@@ -4879,6 +5171,121 @@ const executeWith = (
               }
             }
             effectiveKeys.set(node.label, key)
+            effectiveRuntimeKeys.set(node.label, key)
+          }
+          // Enforced closed declaration-unit early cutoff: composed on top of
+          // `node.keyTemplate` (preserving any `settledDependencies` and
+          // `targetExecutables` applied above). Every unclosed boundary fails
+          // closed to the producer's full runtime key, and `effectiveRuntimeKeys`
+          // always retains full upstream runtime propagation for downstream
+          // non-declaration consumers.
+          if (declarationDepSet.size > 0 && node.keyTemplate !== undefined) {
+            const runtimeDepLabels = new Set<string>()
+            const exposedPaths = new Set<string>()
+            const exposedDirs = new Set<string>()
+            const exposedLinks: Array<{ readonly path: string; readonly target: string }> = []
+            const addExposedInput = (file: Input.FileDigest): void => {
+              if (file.link !== undefined) exposedLinks.push({ path: file.path, target: file.link })
+              else exposedPaths.add(file.path)
+            }
+            for (const input of node.declaredInputs) {
+              for (const file of input.files) addExposedInput(file)
+            }
+            for (const path of node.readSet) {
+              try {
+                if (NodeFs.lstatSync(NodePath.join(root, ...path.split("/"))).isDirectory()) exposedDirs.add(path)
+                else exposedPaths.add(path)
+              } catch {
+                exposedPaths.add(path)
+              }
+            }
+            for (const overlay of node.overlays) exposedPaths.add(overlay.path)
+            const addRuntimeSubgraph = (startLabels: ReadonlyArray<string>): void => {
+              const stack = [...startLabels]
+              while (stack.length > 0) {
+                const depLabel = stack.pop()!
+                if (runtimeDepLabels.has(depLabel)) continue
+                runtimeDepLabels.add(depLabel)
+                const dep = byLabel.get(depLabel)
+                if (dep === undefined) continue
+                for (const dir of dep.outDirs) exposedDirs.add(dir)
+                for (const file of dep.outFiles) exposedPaths.add(file)
+                if (dep.declaredOutputs !== undefined) {
+                  for (const out of declaredOutputPaths(dep.declaredOutputs)) exposedDirs.add(out)
+                }
+                if (dep.lane?.kind === "cargo") {
+                  for (const file of dep.lane.outFiles) exposedPaths.add(file)
+                }
+                if (dep.rule === "Filegroup") {
+                  for (const input of dep.declaredInputs) {
+                    if (input.declaration._tag === "GitDiff") continue
+                    for (const file of input.files) addExposedInput(file)
+                  }
+                }
+                if (dep.rule === "Go.Packages") {
+                  for (const path of dep.readSet) exposedPaths.add(path)
+                }
+                for (const next of dep.dependencies) stack.push(next)
+              }
+            }
+            addRuntimeSubgraph(node.dependencies.filter((depLabel) => !declarationDepSet.has(depLabel)))
+            const consumerTsconfigRel = consumerTsconfigOf(node)
+            const actionResolved: Record<string, string> = {}
+            const runtimeResolved: Record<string, string> = {}
+            const active = new Map<string, TsDeclarationSurface.ClosedDeclarationUnit>()
+            const declLabels = node.declarationDepLabels ?? []
+            const remaining = new Set<string>(declLabels)
+            for (const declLabel of declLabels) {
+              const producer = byLabel.get(declLabel)
+              const runtimeKey = runtimeKeyFor(declLabel) ??
+                producer?.runtimeKeyPreview ??
+                producer?.keyPreview ??
+                "missing"
+              runtimeResolved[declLabel] = runtimeKey
+              actionResolved[declLabel] = runtimeKey
+            }
+            // Fixed-point check: any declarationDep that fails closed becomes a
+            // normal runtime dependency whose transitive graph joins sandbox
+            // reads, so re-verify remaining active boundaries against it.
+            let changed = true
+            while (changed) {
+              changed = false
+              const consumerExposedPaths = [...exposedPaths]
+              const consumerExposedDirs = [...exposedDirs]
+              for (const declLabel of [...remaining]) {
+                const unit = declarationUnits.get(declLabel)
+                const verdict = unit === undefined
+                  ? { ok: false as const, reason: "missing-declaration-unit" }
+                  : TsDeclarationSurface.verifyConsumerDeclarationBoundary({
+                    workspaceRoot: root,
+                    consumerTsconfigRel,
+                    consumerExposedPaths,
+                    consumerExposedDirs,
+                    consumerExposedLinks: exposedLinks,
+                    runtimeDepLabels,
+                    unit
+                  })
+                if (!verdict.ok) {
+                  remaining.delete(declLabel)
+                  addRuntimeSubgraph([declLabel])
+                  changed = true
+                }
+              }
+            }
+            for (const declLabel of remaining) {
+              const unit = declarationUnits.get(declLabel)!
+              actionResolved[declLabel] = `dts-unit:${unit.digest}`
+              active.set(declLabel, unit)
+            }
+            if (active.size > 0) activeDeclarationBoundaries.set(node.label, active)
+            else activeDeclarationBoundaries.delete(node.label)
+            const actionMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, actionResolved)
+            const actionKey = Planner.keyOf(actionMaterial)
+            const runtimeMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, runtimeResolved)
+            const runtimeKey = Planner.keyOf(runtimeMaterial)
+            node = { ...node, keyMaterial: actionMaterial, keyPreview: actionKey }
+            effectiveKeys.set(node.label, actionKey)
+            effectiveRuntimeKeys.set(node.label, runtimeKey)
           }
           const native = NativeRules.get(node.rule)
           if (native !== undefined) {
@@ -5657,6 +6064,7 @@ const executeWith = (
               // re-keys the build.
               const key = Planner.keyOf(keyMaterialWithGraph(node.keyTemplate, `bundler-graph:${graph.graphDigest}`))
               effectiveKeys.set(node.label, key)
+              effectiveRuntimeKeys.set(node.label, key)
               const cached = yield* cacheGet(node, key)
               if (cached !== undefined && (yield* restoreBuild(node, cached.output))) return green("hit")
               const exit = yield* Effect.exit(services.build(runnerOptions, node.lane.payload))
@@ -5916,6 +6324,20 @@ const executeWith = (
               if (cached !== undefined) {
                 if (node.evidence === undefined) {
                   if (yield* answerTargetHit(node, cached.output)) {
+                    const hitProven = ExecSandbox.enforceable(
+                      sandboxRequest(
+                        node,
+                        planned.nodes,
+                        index.workspace,
+                        cacheDirectory,
+                        [],
+                        undefined,
+                        boundaryReadsMapFor(node.label),
+                        promotedManifestReadsFor(node)
+                      ),
+                      services.sandboxHost()
+                    )
+                    recordDeclarationUnit(node, hitProven)
                     return green("hit", benchRowsOf(node, cached.output))
                   }
                 } else {
@@ -5924,8 +6346,10 @@ const executeWith = (
                   const entry = CacheEvidence.decode(cached.output)
                   if (entry !== undefined) {
                     const reads = yield* dependencyReads(node)
-                    if (JSON.stringify(entry.reads) === JSON.stringify(reads)) {
+                    const boundaryBroken = reads.some(([, digest]) => digest.startsWith("dts-unit-invalid:"))
+                    if (!boundaryBroken && JSON.stringify(entry.reads) === JSON.stringify(reads)) {
                       if (yield* answerTargetHit(node, entry.result)) {
+                        recordDeclarationUnit(node, true)
                         return green("hit", benchRowsOf(node, entry.result))
                       }
                     } else {
@@ -5942,6 +6366,10 @@ const executeWith = (
                   }
                 }
               }
+              const hasActiveBoundaries = (activeDeclarationBoundaries.get(node.label)?.size ?? 0) > 0
+              const boundaryBefore = hasActiveBoundaries && node.cacheable
+                ? yield* dependencyReads(node)
+                : undefined
               // A format check loads the plugins its configuration pins from files the build fetches itself and
               // keeps only when their bytes hash to the pin, so dprint, confined or not, opens no connection.
               const dprintPlugins = node.rule === "Dprint"
@@ -6015,6 +6443,7 @@ const executeWith = (
                 return yield* Effect.gen(function*() {
                   const value = Target.metadata(node.declaration).decodeSuccess(exit.value)
                   const encoded = Executor.encodeCacheOutput(value)
+                  let attemptedStore = false
                   if ("output" in encoded) {
                     const captured = node.declaredOutputs === undefined
                       ? encoded.output
@@ -6024,6 +6453,13 @@ const executeWith = (
                     const changed = (node.evidence === undefined || evidenced) && (node.installedTrees ?? []).length > 0
                       ? yield* installedTreeChange(node)
                       : undefined
+                    const readsAfter = evidenced || boundaryBefore !== undefined
+                      ? yield* dependencyReads(node)
+                      : undefined
+                    const boundaryMoved = boundaryBefore !== undefined && readsAfter !== undefined && (
+                      readsAfter.some(([, digest]) => digest.startsWith("dts-unit-invalid:")) ||
+                      JSON.stringify(boundaryBefore) !== JSON.stringify(readsAfter)
+                    )
                     if (changed !== undefined) {
                       // Where the host could not hold the trees, the line says why.
                       const unheld = protection?.refusal === undefined
@@ -6032,10 +6468,14 @@ const executeWith = (
                       unstored(node, "an installed tree changed after it was planned", `: ${changed}${unheld}`)
                       // Its key names a tree its run did not read whole: no target that waits for it is keyed by it.
                       unkeyed.add(node.label)
+                    } else if (boundaryMoved) {
+                      unstored(node, "a declaration boundary changed while it ran")
+                      unkeyed.add(node.label)
                     } else {
+                      attemptedStore = true
                       yield* cachePut(
                         node,
-                        evidenced ? CacheEvidence.record(yield* dependencyReads(node), captured) : captured,
+                        evidenced ? CacheEvidence.record(readsAfter!, captured) : captured,
                         node.keyPreview,
                         true,
                         evidenced
@@ -6045,6 +6485,8 @@ const executeWith = (
                     unstoredReasons.set(node.label, "its result cannot be written as a cache entry")
                     log(`smthrs: skipped the cache store for ${node.label}: ${encoded.reason}`)
                   }
+                  const runProven = attemptedStore && evidenced && !unkeyed.has(node.label)
+                  recordDeclarationUnit(node, runProven)
                   return green("ran", benchRowsOf(node, value))
                 }).pipe(Effect.catchCause((failure) =>
                   Effect.sync(() => {
@@ -6054,6 +6496,7 @@ const executeWith = (
                   })
                 ))
               }
+              recordDeclarationUnit(node, false)
               return green("ran", benchRowsOf(node, exit.value))
             }
           }
@@ -6147,6 +6590,7 @@ const executeWith = (
         }
         byLabel.set(node.label, current)
         effectiveKeys.set(node.label, current.keyPreview)
+        effectiveRuntimeKeys.set(node.label, current.runtimeKeyPreview ?? current.keyPreview)
         installedAt.set(node.label, refreshed.installedTrees)
         return current
       }).pipe(Effect.catchCause((cause) => Effect.succeed(Diagnostic.describe(Cause.squash(cause)))))
@@ -6206,6 +6650,7 @@ const executeWith = (
             log(`${node.label}  planned again: ${moved} since the plan`)
             byLabel.set(node.label, again.value)
             effectiveKeys.set(node.label, again.value.keyPreview)
+            effectiveRuntimeKeys.set(node.label, again.value.runtimeKeyPreview ?? again.value.keyPreview)
             refreshedNodes.set(node.label, again.value)
             node = again.value
           }

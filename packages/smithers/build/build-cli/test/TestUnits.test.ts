@@ -5,6 +5,7 @@
  * it writes the blob a unit run writes and exits as the test file says.
  */
 import { Smithers as S } from "@smthrs/targets"
+import * as Input from "@smthrs/targets/Input"
 import * as NodeChildProcess from "node:child_process"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
@@ -14,7 +15,11 @@ import { afterAll, describe, expect, it } from "vitest"
 import * as Affected from "../src/Affected.ts"
 import { makeCli, normalizeArgv, openPackageIndex } from "../src/Cli.ts"
 import * as ContainedProcess from "../src/internal/ContainedProcess.ts"
+import * as TestUnitGraph from "../src/internal/TestUnitGraph.ts"
+import * as TestUnitSchedule from "../src/internal/TestUnitSchedule.ts"
+import { byCodeUnit, sha256Hex } from "../src/internal/Text.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
+import type * as Resolver from "../src/Resolver.ts"
 import * as TestUnits from "../src/TestUnits.ts"
 import { writeExecutable } from "./helpers/Executable.ts"
 import { write } from "./helpers/WriteFile.ts"
@@ -885,4 +890,1290 @@ describe("smithers-build units", () => {
     expect(refused.envelope).toContain("units_failed")
     expect(refused.envelope).toContain("runs as one unit")
   })
+})
+
+/** Slow naive BFS reference oracle for differential verification of SCC graph compilation. */
+const slowReferenceReach = (rows: ReadonlyMap<string, Resolver.FileRow>, start: string) => {
+  const files = new Map<string, string>()
+  const packages = new Set<string>()
+  const built = new Set<string>()
+  const unresolved = new Map<string, TestUnits.OpenImport>()
+  const dynamic = new Map<string, TestUnits.OpenImport>()
+  const queue = [start]
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const row = rows.get(queue[cursor]!)!
+    if (files.has(row.path)) continue
+    files.set(row.path, row.digest)
+    for (const edge of row.edges) {
+      if (edge.status === "resolved-file") queue.push(edge.resolved!)
+      else if (edge.status === "package") {
+        packages.add(edge.packageName!)
+        if (edge.specifier !== `${edge.packageName}/package.json`) built.add(edge.packageName!)
+      } else if (edge.status !== "builtin") {
+        const issue = { from: row.path, specifier: edge.specifier }
+        const into = edge.status === "unresolved" ? unresolved : dynamic
+        into.set(`${row.path}\u0000${edge.specifier}`, issue)
+      }
+    }
+  }
+  const sortedIssues = (issues: ReadonlyMap<string, TestUnits.OpenImport>) =>
+    [...issues.keys()].sort(byCodeUnit).map((key) => issues.get(key)!)
+  return {
+    files: [...files.keys()].sort(byCodeUnit).map((path) => ({ path, digest: files.get(path)! })),
+    packages: [...packages].sort(byCodeUnit),
+    built,
+    unresolved: sortedIssues(unresolved),
+    dynamic: sortedIssues(dynamic)
+  }
+}
+
+const slowUnder = (path: string, directory: string): boolean =>
+  directory === "" || path === directory || path.startsWith(`${directory}/`)
+
+const slowReferenceSelect = (
+  units: TestUnits.Units,
+  change: TestUnits.Change
+): ReadonlyArray<{ readonly unit: TestUnits.Unit; readonly reasons: ReadonlyArray<TestUnits.Reason> }> => {
+  const every: Array<TestUnits.Reason> = change.global.map((file) => ({ kind: "global", file }))
+  const shared = new Set(units.shared.map((file) => file.path))
+  const readers = new Map<string, Array<TestUnits.Unit>>()
+  for (const unit of units.units) {
+    for (const file of unit.reached) {
+      const reading = readers.get(file.path)
+      if (reading === undefined) readers.set(file.path, [unit])
+      else reading.push(unit)
+    }
+  }
+  const viaDependency = new Set([...change.dependencies.values()].flat())
+  const testFiles = new Set(units.units.map((unit) => unit.file))
+  const own = new Map<TestUnits.Unit, Array<TestUnits.Reason>>()
+  for (const file of change.reaching) {
+    if (shared.has(file)) every.push({ kind: "shared", file })
+    else if (readers.has(file)) {
+      for (const unit of readers.get(file)!) own.set(unit, [...own.get(unit) ?? [], { kind: "closure", file }])
+    } else if (!testFiles.has(file) && !viaDependency.has(file)) every.push({ kind: "unattributed", file })
+  }
+  return units.units.flatMap((unit) => {
+    const reasons: Array<TestUnits.Reason> = [
+      ...(change.files.length > 0 && (unit.unresolved.length > 0 || unit.dynamic.length > 0)
+        ? [{ kind: "incomplete" } as const]
+        : []),
+      ...every,
+      ...own.get(unit) ?? [],
+      ...unit.dependencies.filter((dependency) => change.dependencies.has(dependency)).map((dependency) => ({
+        kind: "dependency" as const,
+        dependency
+      }))
+    ]
+    return reasons.length === 0 ? [] : [{ unit, reasons }]
+  })
+}
+
+const rowOf = (path: string, edges: ReadonlyArray<Resolver.RowEdge>): Resolver.FileRow => ({
+  path,
+  digest: sha256Hex(path),
+  edges
+})
+
+describe("SCC graph compilation and differential equivalence", () => {
+  it("matches slow BFS reference on cycles, self-loops, figure-8 SCCs, deep chains, and canonical keys", () => {
+    const rows = new Map<string, Resolver.FileRow>()
+    // Self-loop + 3-node SCC (a -> b -> c -> a) + overlapping figure-8 (c -> d -> b) + shared tail.
+    rows.set(
+      "pkg/src/tail.ts",
+      rowOf("pkg/src/tail.ts", [
+        { specifier: "node:fs", status: "builtin" },
+        { specifier: "@fx/core", status: "package", packageName: "@fx/core" },
+        { specifier: "@fx/meta/package.json", status: "package", packageName: "@fx/meta" }
+      ])
+    )
+    rows.set(
+      "pkg/src/a.ts",
+      rowOf("pkg/src/a.ts", [
+        { specifier: "./a.ts", status: "resolved-file", resolved: "pkg/src/a.ts" },
+        { specifier: "./b.ts", status: "resolved-file", resolved: "pkg/src/b.ts" },
+        { specifier: "./missing-a", status: "unresolved" }
+      ])
+    )
+    rows.set(
+      "pkg/src/b.ts",
+      rowOf("pkg/src/b.ts", [
+        { specifier: "./c.ts", status: "resolved-file", resolved: "pkg/src/c.ts" },
+        { specifier: "./tail.ts", status: "resolved-file", resolved: "pkg/src/tail.ts" }
+      ])
+    )
+    rows.set(
+      "pkg/src/c.ts",
+      rowOf("pkg/src/c.ts", [
+        { specifier: "./a.ts", status: "resolved-file", resolved: "pkg/src/a.ts" },
+        { specifier: "./d.ts", status: "resolved-file", resolved: "pkg/src/d.ts" },
+        { specifier: "expr", status: "dynamic" }
+      ])
+    )
+    rows.set(
+      "pkg/src/d.ts",
+      rowOf("pkg/src/d.ts", [
+        { specifier: "./b.ts", status: "resolved-file", resolved: "pkg/src/b.ts" },
+        { specifier: "ext-dep", status: "package", packageName: "ext-dep" }
+      ])
+    )
+    // Two test files in a mutual cycle (same SCC).
+    rows.set(
+      "pkg/test/cycle1.test.ts",
+      rowOf("pkg/test/cycle1.test.ts", [
+        { specifier: "./cycle2.test.ts", status: "resolved-file", resolved: "pkg/test/cycle2.test.ts" },
+        { specifier: "../src/a.ts", status: "resolved-file", resolved: "pkg/src/a.ts" }
+      ])
+    )
+    rows.set(
+      "pkg/test/cycle2.test.ts",
+      rowOf("pkg/test/cycle2.test.ts", [
+        { specifier: "./cycle1.test.ts", status: "resolved-file", resolved: "pkg/test/cycle1.test.ts" }
+      ])
+    )
+    // Deep linear chain spanning > 96 nodes (multiple 32-bit bitset words, including bit 31 and bit 63).
+    const chainLength = 140
+    for (let i = 0; i < chainLength; i += 1) {
+      const name = `pkg/chain/n${String(i).padStart(3, "0")}.ts`
+      const next = i + 1 < chainLength ? `pkg/chain/n${String(i + 1).padStart(3, "0")}.ts` : "pkg/src/tail.ts"
+      rows.set(name, rowOf(name, [{ specifier: next, status: "resolved-file", resolved: next }]))
+    }
+    // Isolated file reading an external dependency directory and root dependency file.
+    rows.set("dep/lib/out.js", rowOf("dep/lib/out.js", []))
+    rows.set("root-extra.js", rowOf("root-extra.js", []))
+    rows.set("dep-other/out.js", rowOf("dep-other/out.js", []))
+    rows.set(
+      "pkg/test/dep.test.ts",
+      rowOf("pkg/test/dep.test.ts", [
+        { specifier: "../../dep/lib/out.js", status: "resolved-file", resolved: "dep/lib/out.js" },
+        { specifier: "../../dep-other/out.js", status: "resolved-file", resolved: "dep-other/out.js" }
+      ])
+    )
+    rows.set(
+      "pkg/test/root.test.ts",
+      rowOf("pkg/test/root.test.ts", [
+        { specifier: "../../root-extra.js", status: "resolved-file", resolved: "root-extra.js" }
+      ])
+    )
+    rows.set(
+      "pkg/vitest.config.ts",
+      rowOf("pkg/vitest.config.ts", [
+        { specifier: "./cfg-missing", status: "unresolved" },
+        { specifier: "cfgExpr", status: "dynamic" }
+      ])
+    )
+    // Exact directory match edge case + empty path edge case for prefix lookup coverage.
+    rows.set("dep", rowOf("dep", []))
+    rows.set("", rowOf("", []))
+
+    const graph = TestUnitGraph.compileWalkedGraph(rows)
+    // All four nodes of the figure-8 cycle collapse into one SCC.
+    const cycleScc = graph.sccOf[graph.pathToId.get("pkg/src/a.ts")!]!
+    expect(graph.sccOf[graph.pathToId.get("pkg/src/b.ts")!]).toBe(cycleScc)
+    expect(graph.sccOf[graph.pathToId.get("pkg/src/c.ts")!]).toBe(cycleScc)
+    expect(graph.sccOf[graph.pathToId.get("pkg/src/d.ts")!]).toBe(cycleScc)
+    // Both cyclic test files share one SCC and memoize their reach array.
+    expect(graph.sccOf[graph.pathToId.get("pkg/test/cycle1.test.ts")!]).toBe(
+      graph.sccOf[graph.pathToId.get("pkg/test/cycle2.test.ts")!]
+    )
+
+    const dependencies = ["//:root", "//dep:lib", "//dep:types", "//fx:core"].sort(byCodeUnit)
+    const dependencyPaths = new Map<string, string>([
+      ["//:root", ""],
+      ["//dep:lib", "dep"],
+      ["//dep:types", "dep"],
+      ["//fx:core", "packages/fx-core"]
+    ])
+    const declared = new Set<string>(["pkg/test/cycle1.test.ts", "pkg/test/cycle2.test.ts", "pkg/test/dep.test.ts"])
+    const packageDirectories = new Map<string, string | undefined>([
+      ["@fx/core", "packages/fx-core"],
+      ["@fx/meta", "packages/fx-meta"],
+      ["ext-dep", undefined]
+    ])
+    const depsOfScc = TestUnitGraph.computeSccDependencies(graph, {
+      dependencies,
+      dependencyPaths,
+      declared,
+      packageDirectories
+    })
+
+    const configured = TestUnitGraph.reachFrom(graph, "pkg/vitest.config.ts")
+    const refConfigured = slowReferenceReach(rows, "pkg/vitest.config.ts")
+    const settings = {
+      config: "pkg/vitest.config.ts",
+      coverage: true,
+      cwd: "pkg",
+      env: [["A", "1"]],
+      environment: "node",
+      passWithNoTests: false
+    }
+    const settingsJson = JSON.stringify(settings)
+    const sharedDigest = sha256Hex("shared")
+    const sharedDigestJson = JSON.stringify(sharedDigest)
+    const formatJson = JSON.stringify(TestUnits.keyFormat)
+
+    const entries = [
+      "pkg/test/cycle1.test.ts",
+      "pkg/test/cycle2.test.ts",
+      "pkg/chain/n000.ts",
+      "pkg/test/dep.test.ts",
+      "pkg/test/root.test.ts",
+      "dep",
+      ""
+    ]
+    for (const entry of entries) {
+      const fast = TestUnitGraph.reachFrom(graph, entry)
+      const slow = slowReferenceReach(rows, entry)
+      expect(fast.files).toEqual(slow.files)
+      expect(fast.packages).toEqual(slow.packages)
+      expect(fast.unresolved).toEqual(slow.unresolved)
+      expect(fast.dynamic).toEqual(slow.dynamic)
+
+      const fastDeps = depsOfScc(fast.sccId)
+      const slowDeps = dependencies.filter((dependency) => {
+        const dir = dependencyPaths.get(dependency)!
+        return slow.files.some((file) => slowUnder(file.path, dir) && !declared.has(file.path)) ||
+          [...slow.built].some((name) => packageDirectories.get(name) === dir)
+      })
+      expect(fastDeps).toEqual(slowDeps)
+
+      const unitLabel = TestUnits.label("//pkg:test", "pkg", entry || "root.ts")
+      const fastKey = TestUnitGraph.computeUnitKey({
+        formatJson,
+        unitLabel,
+        settingsJson,
+        reached: fast,
+        configuredUnresolvedJson: configured.unresolvedItemsJson,
+        configuredDynamicJson: configured.dynamicItemsJson,
+        sharedDigestJson,
+        dependencies: fastDeps
+      })
+      const slowKey = sha256Hex(JSON.stringify({
+        format: TestUnits.keyFormat,
+        label: unitLabel,
+        settings,
+        reached: slow.files,
+        packages: slow.packages,
+        unresolved: [...slow.unresolved, ...refConfigured.unresolved],
+        dynamic: [...slow.dynamic, ...refConfigured.dynamic],
+        shared: sharedDigest,
+        dependencies: slowDeps
+      }))
+      expect(fastKey).toBe(slowKey)
+    }
+
+    // Reverse reachability matches exact forward reachability across every file in the graph.
+    const entriesByScc = TestUnitGraph.indexEntriesByScc(graph, entries)
+    for (const path of rows.keys()) {
+      const rev = TestUnitGraph.reverseReachableEntries(graph, entriesByScc, path)
+      const expected = entries.flatMap((entry, idx) =>
+        slowReferenceReach(rows, entry).files.some((f) => f.path === path) ? [idx] : []
+      )
+      expect(rev).toEqual(expected)
+    }
+    expect(TestUnitGraph.reverseReachableEntries(graph, entriesByScc, "nonexistent.ts")).toEqual([])
+    // Universe reduction matches union of slow reaches.
+    const universe = TestUnitGraph.universeOfEntries(graph, entries)
+    const slowUniverse = new Set(entries.flatMap((entry) => slowReferenceReach(rows, entry).files.map((f) => f.path)))
+    expect(universe.filePaths).toEqual(slowUniverse)
+    expect(universe.builtPackages).toEqual(["@fx/core", "ext-dep"])
+  })
+
+  it("handles bitset word boundaries (bit 31 / 0xffffffff), empty graphs, errors, and two-snapshot union", () => {
+    const items = Array.from({ length: 70 }, (_, i) => i)
+    const words = new Uint32Array(3)
+    words[0] = 0xffffffff
+    words[1] = 0x80000001
+    words[2] = 0x00000020
+    expect(TestUnitGraph.decodeBitset(words, 0, 3, items)).toEqual([
+      ...Array.from({ length: 32 }, (_, i) => i),
+      32,
+      63,
+      69
+    ])
+
+    const empty = TestUnitGraph.compileWalkedGraph(new Map())
+    expect(TestUnitGraph.universeOfEntries(empty, [])).toEqual({ filePaths: new Set(), builtPackages: [] })
+    expect(
+      TestUnitGraph.computeSccDependencies(empty, {
+        dependencies: ["//a:b"],
+        dependencyPaths: new Map([["//a:b", "a"]]),
+        declared: new Set(),
+        packageDirectories: new Map()
+      })(0)
+    ).toEqual([])
+    expect(() => TestUnitGraph.reachFrom(empty, "missing.ts")).toThrow(/absent/)
+
+    const broken = new Map<string, Resolver.FileRow>([
+      ["a.ts", rowOf("a.ts", [{ specifier: "./gone.ts", status: "resolved-file", resolved: "gone.ts" }])]
+    ])
+    expect(() => TestUnitGraph.compileWalkedGraph(broken)).toThrow(/missing row/)
+
+    const single = TestUnitGraph.compileWalkedGraph(new Map([["a.ts", rowOf("a.ts", [])]]))
+    expect(() => TestUnitGraph.universeOfEntries(single, ["absent.ts"])).toThrow(/absent/)
+    expect(TestUnitGraph.indexEntriesByScc(single, ["a.ts", "absent.ts"]).size).toBe(1)
+
+    // Two-snapshot reverse reachability union catches shadowing fallback (delete mod.ts -> mod/index.ts).
+    const prevRows = new Map<string, Resolver.FileRow>([
+      ["src/mod.ts", rowOf("src/mod.ts", [])],
+      ["src/mod/index.ts", rowOf("src/mod/index.ts", [])],
+      [
+        "test/old.test.ts",
+        rowOf("test/old.test.ts", [{ specifier: "../src/mod", status: "resolved-file", resolved: "src/mod.ts" }])
+      ],
+      [
+        "test/deleted.test.ts",
+        rowOf("test/deleted.test.ts", [{ specifier: "../src/mod", status: "resolved-file", resolved: "src/mod.ts" }])
+      ]
+    ])
+    const currRows = new Map<string, Resolver.FileRow>([
+      ["src/mod/index.ts", rowOf("src/mod/index.ts", [])],
+      [
+        "test/old.test.ts",
+        rowOf("test/old.test.ts", [{ specifier: "../src/mod", status: "resolved-file", resolved: "src/mod/index.ts" }])
+      ],
+      [
+        "test/new.test.ts",
+        rowOf("test/new.test.ts", [{ specifier: "../src/mod", status: "resolved-file", resolved: "src/mod/index.ts" }])
+      ]
+    ])
+    const prevGraph = TestUnitGraph.compileWalkedGraph(prevRows)
+    const currGraph = TestUnitGraph.compileWalkedGraph(currRows)
+    // Editing/deleting src/mod.ts only exists in previous snapshot; union still selects test/old.test.ts
+    // and omits deleted test/deleted.test.ts.
+    expect(
+      TestUnitGraph.reverseReachableAcrossSnapshots({
+        current: currGraph,
+        currentEntries: ["test/old.test.ts", "test/new.test.ts"],
+        previous: prevGraph,
+        previousEntries: ["test/old.test.ts", "test/deleted.test.ts"],
+        changedFiles: ["src/mod.ts"]
+      })
+    ).toEqual(["test/old.test.ts"])
+    // Without previous snapshot, editing src/mod/index.ts reaches both current entries.
+    expect(
+      TestUnitGraph.reverseReachableAcrossSnapshots({
+        current: currGraph,
+        currentEntries: ["test/old.test.ts", "test/new.test.ts"],
+        changedFiles: ["src/mod/index.ts"]
+      })
+    ).toEqual(["test/new.test.ts", "test/old.test.ts"])
+  })
+
+  it("matches slow selection across cycles, unchanged/changed dependencies, unknown/asset inputs, and repeated queries", async () => {
+    const workspace = await fixture()
+    // Create a mutual import cycle + a directory asset reference + a literal asset file.
+    await write(
+      workspace.root,
+      "pkg/src/cycleA.ts",
+      `import { cycleB } from "./cycleB.ts"\nexport const cycleA = () => cycleB\n`
+    )
+    await write(
+      workspace.root,
+      "pkg/src/cycleB.ts",
+      `import { cycleA } from "./cycleA.ts"\nexport const cycleB = () => cycleA\n`
+    )
+    await write(workspace.root, "pkg/assets/dir/item.txt", "asset\n")
+    await write(workspace.root, "pkg/assets/known.txt", "known\n")
+    await write(
+      workspace.root,
+      "pkg/test/cycle.test.ts",
+      `import { cycleA } from "../src/cycleA.ts"\nexport const t = cycleA\n`
+    )
+    await write(
+      workspace.root,
+      "pkg/test/dir-asset.test.ts",
+      `export const dir = new URL("../assets/dir", import.meta.url)\n`
+    )
+    await write(
+      workspace.root,
+      "pkg/test/file-asset.test.ts",
+      `export const file = new URL("../assets/known.txt", import.meta.url)\n`
+    )
+    commit(workspace.root)
+
+    const index = await workspace.index()
+    const units = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+
+    const probes: ReadonlyArray<ReadonlyArray<string>> = [
+      [],
+      ["notes/readme.txt"],
+      ["pkg/src/cycleB.ts"],
+      ["pkg/src/cycleA.ts", "pkg/src/shared.ts", "pkg/src/c.ts"],
+      ["pkg/assets/known.txt"],
+      ["pkg/assets/dir/item.txt"],
+      ["pkg/lib/other.js"],
+      ["pkg/lib/out.js"],
+      ["pkg/data/fixture.json"],
+      ["package.json"]
+    ]
+    for (const changed of probes) {
+      const change = TestUnits.changeOf(index, units, changed, { cacheDirectory: ".flows" })
+      const fast = TestUnits.select(units, change)
+      const slow = slowReferenceSelect(units, change)
+      expect(fast).toEqual(slow)
+    }
+    // Directory asset reference fails closed (dynamic -> incomplete -> selected on any change).
+    const onUnrelated = TestUnits.select(units, TestUnits.changeOf(index, units, ["notes/readme.txt"]))
+    expect(onUnrelated.map((entry) => entry.unit.label)).toEqual(["//pkg:test#test/dir-asset.test.ts"])
+    // Literal asset file selects only its reader (plus the incomplete dir-asset unit).
+    const onKnownAsset = TestUnits.select(units, TestUnits.changeOf(index, units, ["pkg/assets/known.txt"]))
+    expect(onKnownAsset.map((entry) => entry.unit.label)).toEqual([
+      "//pkg:test#test/dir-asset.test.ts",
+      "//pkg:test#test/file-asset.test.ts"
+    ])
+    // Cycle edit reaches cycle.test.ts + incomplete dir-asset.test.ts, leaving unchanged dependency unit lib.test.ts untouched.
+    const onCycle = TestUnits.select(units, TestUnits.changeOf(index, units, ["pkg/src/cycleB.ts"]))
+    expect(onCycle.map((entry) => entry.unit.label)).toEqual([
+      "//pkg:test#test/cycle.test.ts",
+      "//pkg:test#test/dir-asset.test.ts"
+    ])
+  })
+
+  it("handles synthetic hand-constructed Units fallback inverted index and conservative tool sources", () => {
+    const u1: TestUnits.Unit = {
+      label: "//pkg:test#a.test.ts",
+      file: "pkg/a.test.ts",
+      reached: [
+        { path: "pkg/a.test.ts", digest: "1".repeat(64) },
+        { path: "pkg/shared.ts", digest: "2".repeat(64) }
+      ],
+      packages: [],
+      unresolved: [],
+      dynamic: [],
+      dependencies: ["//dep:a", "//dep:b"],
+      key: "k1"
+    }
+    const u2: TestUnits.Unit = {
+      label: "//pkg:test#b.test.ts",
+      file: "pkg/b.test.ts",
+      reached: [
+        { path: "pkg/b.test.ts", digest: "3".repeat(64) },
+        { path: "pkg/shared.ts", digest: "2".repeat(64) }
+      ],
+      packages: [],
+      unresolved: [],
+      dynamic: [],
+      dependencies: ["//dep:b"],
+      key: "k2"
+    }
+    const syntheticUnits: TestUnits.Units = {
+      target: "//pkg:test",
+      packagePath: "pkg",
+      attrs: { tests: [Input.file("a.test.ts"), Input.file("b.test.ts")] } as never,
+      units: [u1, u2],
+      shared: [{ path: "pkg/setup.ts", digest: "0".repeat(64) }],
+      dependencies: ["//dep:a", "//dep:b"]
+    }
+    // Empty change short-circuits.
+    expect(
+      TestUnits.select(syntheticUnits, { files: [], global: [], reaching: [], dependencies: new Map() })
+    ).toEqual([])
+    // Multiple changed files hitting the same unit accumulate closure reasons in order without quadratic copies.
+    const first = TestUnits.select(syntheticUnits, {
+      files: ["pkg/shared.ts", "pkg/a.test.ts"],
+      global: [],
+      reaching: ["pkg/shared.ts", "pkg/a.test.ts"],
+      dependencies: new Map([["//dep:b", ["dep/b.js"]], ["//dep:a", ["dep/a.js"]]])
+    })
+    expect(first).toEqual([
+      {
+        unit: u1,
+        reasons: [
+          { kind: "closure", file: "pkg/shared.ts" },
+          { kind: "closure", file: "pkg/a.test.ts" },
+          { kind: "dependency", dependency: "//dep:a" },
+          { kind: "dependency", dependency: "//dep:b" }
+        ]
+      },
+      {
+        unit: u2,
+        reasons: [
+          { kind: "closure", file: "pkg/shared.ts" },
+          { kind: "dependency", dependency: "//dep:b" }
+        ]
+      }
+    ])
+    // Second call reuses cached fallback SelectionIndex; unknown dep is ignored cleanly.
+    const second = TestUnits.select(syntheticUnits, {
+      files: ["pkg/b.test.ts"],
+      global: [],
+      reaching: ["pkg/b.test.ts"],
+      dependencies: new Map([["//dep:unused", ["dep/u.js"]]])
+    })
+    expect(second).toEqual([{ unit: u2, reasons: [{ kind: "closure", file: "pkg/b.test.ts" }] }])
+  })
+})
+
+describe("deterministic scheduling and batch report verification", () => {
+  const makeUnit = (name: string, reachedCount: number): TestUnitSchedule.SchedulableUnit => ({
+    label: `//pkg:test#${name}`,
+    file: `pkg/${name}`,
+    key: sha256Hex(name),
+    reached: Array.from({ length: reachedCount }, (_, i) => ({ path: `pkg/src/${i}.ts` }))
+  })
+
+  it("plans deterministic LPT bounded batches balanced across workers", () => {
+    expect(TestUnitSchedule.normalizePositiveInt(undefined, 16)).toBe(16)
+    expect(TestUnitSchedule.normalizePositiveInt(0, 16)).toBe(1)
+    expect(TestUnitSchedule.normalizePositiveInt(Number.NaN, 16)).toBe(1)
+    expect(TestUnitSchedule.normalizePositiveInt(3.9, 16)).toBe(3)
+    expect(TestUnitSchedule.planExecutionBatches([], { jobs: 4, maxBatchSize: 8 })).toEqual([])
+
+    const units = [
+      makeUnit("a.test.ts", 2),
+      makeUnit("b.test.ts", 10),
+      makeUnit("c.test.ts", 4),
+      makeUnit("d.test.ts", 8),
+      makeUnit("e.test.ts", 6)
+    ]
+    const order = new Map(units.map((u, i) => [u.label, i]))
+    const durations = new Map<string, number>([
+      ["//pkg:test#a.test.ts", 500],
+      ["//pkg:test#b.test.ts", 100],
+      ["//pkg:test#c.test.ts", -5]
+    ])
+    const batches = TestUnitSchedule.planExecutionBatches(units, {
+      jobs: 2,
+      maxBatchSize: 3,
+      durations,
+      targetOrder: order
+    })
+    // Every unit scheduled exactly once, bounded <= 3, canonical target order within each batch.
+    expect(batches).toHaveLength(2)
+    expect(batches.every((batch) => batch.length <= 3)).toBe(true)
+    expect(batches.flat().map((u) => u.label).sort(byCodeUnit)).toEqual(units.map((u) => u.label).sort(byCodeUnit))
+    // Heaviest unit (a.test.ts with 500ms recorded duration) lands in the first-dispatched batch.
+    expect(batches[0]!.some((u) => u.label === "//pkg:test#a.test.ts")).toBe(true)
+    // maxBatchSize: 1 emits singletons sorted descending by weight.
+    const singletons = TestUnitSchedule.planExecutionBatches(units, { jobs: 2, maxBatchSize: 1, durations })
+    expect(singletons.map((b) => b.length)).toEqual([1, 1, 1, 1, 1])
+    expect(singletons[0]![0]!.label).toBe("//pkg:test#a.test.ts")
+    // Cap maxBatchSize strictly even when jobs < ceil(n / maxBatchSize), and tie-break without targetOrder.
+    const capped = TestUnitSchedule.planExecutionBatches(units, { jobs: 1, maxBatchSize: 2 })
+    expect(capped).toHaveLength(3)
+    expect(capped.every((batch) => batch.length <= 2)).toBe(true)
+  })
+
+  it("verifies Vitest JSON batch reports and fails closed on every integrity defect", () => {
+    const cwd = "/ws/pkg"
+    const u1 = makeUnit("test/a.test.ts", 1)
+    const u2 = makeUnit("test/b.test.ts", 1)
+    const expected: ReadonlyArray<TestUnitSchedule.ExpectedBatchUnit> = [
+      { unit: u1, aliases: ["/ws/pkg/test/a.test.ts", "/real/ws/pkg/test/a.test.ts"] },
+      { unit: u2, aliases: ["/ws/pkg/test/b.test.ts"] }
+    ]
+
+    // Missing / invalid JSON / non-object / missing fields / invalid suite records.
+    expect(TestUnitSchedule.verifyVitestBatchReport(undefined, expected, { cwd, exitPassed: true, fallbackError: "" }))
+      .toMatchObject({
+        reportValid: false,
+        globalFailure: false
+      })
+    expect(TestUnitSchedule.verifyVitestBatchReport("{bad", expected, { cwd, exitPassed: false, fallbackError: "err" }))
+      .toMatchObject({
+        reportValid: false,
+        globalFailure: true
+      })
+    expect(
+      TestUnitSchedule.verifyVitestBatchReport("[]", expected, { cwd, exitPassed: true, fallbackError: "" }).reportValid
+    ).toBe(false)
+    expect(
+      TestUnitSchedule.verifyVitestBatchReport("{}", expected, { cwd, exitPassed: true, fallbackError: "" }).reportValid
+    ).toBe(false)
+    expect(
+      TestUnitSchedule.verifyVitestBatchReport(JSON.stringify({ success: true, testResults: [null] }), expected, {
+        cwd,
+        exitPassed: true,
+        fallbackError: ""
+      }).reportValid
+    ).toBe(false)
+    expect(
+      TestUnitSchedule.verifyVitestBatchReport(
+        JSON.stringify({ success: true, testResults: [{ name: "" }] }),
+        expected,
+        {
+          cwd,
+          exitPassed: true,
+          fallbackError: ""
+        }
+      ).reportValid
+    ).toBe(false)
+
+    // Happy path matching realpath alias + extra passing suite ignored safely.
+    const happy = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: true,
+        numFailedTestSuites: 0,
+        numFailedTests: 0,
+        testResults: [
+          {
+            name: "/real/ws/pkg/test/a.test.ts",
+            status: "passed",
+            startTime: 100,
+            endTime: 145,
+            assertionResults: [{ status: "passed" }]
+          },
+          { name: "test/b.test.ts", status: "passed", startTime: 200, endTime: 210, assertionResults: [] },
+          { name: "/ws/pkg/test/extra.test.ts", status: "passed", startTime: 1, endTime: 2, assertionResults: [] }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: true, fallbackError: "" }
+    )
+    expect(happy.reportValid).toBe(true)
+    expect(happy.globalFailure).toBe(false)
+    expect(happy.verdicts.get(u1)).toEqual({ status: "passed", durationMs: 45 })
+    expect(happy.verdicts.get(u2)).toEqual({ status: "passed", durationMs: 10 })
+
+    // Duplicate entry for the same unit fails closed.
+    const dup = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: true,
+        testResults: [
+          { name: "/ws/pkg/test/a.test.ts", status: "passed", startTime: 1, endTime: 5 },
+          { name: "/ws/pkg/test/a.test.ts", status: "passed", startTime: 5, endTime: 10 },
+          { name: "/ws/pkg/test/b.test.ts", status: "passed" }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: true, fallbackError: "" }
+    )
+    expect(dup.verdicts.get(u1)).toMatchObject({ status: "failed", durationMs: 9 })
+
+    // Failed assertion inside suite claiming status "passed", fallback error extraction, and fullName fallback.
+    const mixedFail = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: false,
+        numFailedTestSuites: 2,
+        numFailedTests: 2,
+        testResults: [
+          {
+            name: "/ws/pkg/test/a.test.ts",
+            status: "passed",
+            assertionResults: [{ status: "failed", fullName: "adds numbers" }]
+          },
+          {
+            name: "/ws/pkg/test/b.test.ts",
+            status: "failed",
+            message: "import exploded",
+            assertionResults: [{ status: "failed", failureMessages: ["boom"] }]
+          }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: false, fallbackError: "fallback" }
+    )
+    expect(mixedFail.globalFailure).toBe(false)
+    expect(mixedFail.verdicts.get(u1)).toMatchObject({ status: "failed", error: "failed test: adds numbers" })
+    expect(mixedFail.verdicts.get(u2)).toMatchObject({ status: "failed", error: "import exploded\n\nboom" })
+
+    // Non-zero exit with zero failed suites recorded -> unexplained global failure.
+    const unexplained = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: true,
+        numFailedTestSuites: 0,
+        numFailedTests: 0,
+        testResults: [
+          { name: "/ws/pkg/test/a.test.ts", status: "passed" },
+          { name: "/ws/pkg/test/b.test.ts", status: "passed" }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: false, fallbackError: "segfault" }
+    )
+    expect(unexplained.globalFailure).toBe(true)
+    expect(unexplained.failureReason).toContain("exited non-zero")
+
+    // Zero exit with success: false -> inconsistent success global failure.
+    const inconsistent = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: false,
+        numFailedTestSuites: 0,
+        numFailedTests: 0,
+        testResults: [
+          { name: "/ws/pkg/test/a.test.ts", status: "passed" },
+          { name: "/ws/pkg/test/b.test.ts", status: "passed" }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: true, fallbackError: "" }
+    )
+    expect(inconsistent.globalFailure).toBe(true)
+    expect(inconsistent.failureReason).toContain("exited zero")
+
+    // Extra unexpected failed suite outside expected units -> globalFailure.
+    const extraFailed = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: false,
+        numFailedTestSuites: 2,
+        numFailedTests: 1,
+        testResults: [
+          { name: "/ws/pkg/test/a.test.ts", status: "passed" },
+          { name: "/ws/pkg/test/b.test.ts", status: "failed", assertionResults: [] },
+          { name: "/ws/pkg/test/other.test.ts", status: "failed" }
+        ]
+      }),
+      expected,
+      { cwd, exitPassed: false, fallbackError: "fallback-msg" }
+    )
+    expect(extraFailed.globalFailure).toBe(true)
+    expect(extraFailed.failureReason).toContain("outside the accounted units")
+    expect(extraFailed.verdicts.get(u2)).toMatchObject({ status: "failed", error: "fallback-msg" })
+
+    // Missing unit in batch report -> unaccounted verdict + failureReason.
+    const missing = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: true,
+        numFailedTestSuites: 0,
+        numFailedTests: 0,
+        testResults: [{ name: "/ws/pkg/test/a.test.ts", status: "passed" }]
+      }),
+      expected,
+      { cwd, exitPassed: true, fallbackError: "" }
+    )
+    expect(missing.verdicts.get(u2)).toMatchObject({ status: "unaccounted" })
+    expect(missing.failureReason).toContain("missing")
+  })
+})
+
+describe("real Vitest 5 coverage verification and non-coverage deterministic batching", () => {
+  const repository = NodePath.dirname(fileURLToPath(new URL("../../../../../package.json", import.meta.url)))
+  const realVitestBin = NodePath.join(repository, "packages/smithers/build/build-cli/node_modules/.bin/vitest")
+
+  /** A wrapper manager that delegates `pnpm exec vitest ...` directly to the installed Vitest 5 binary and logs calls. */
+  const realVitestManager = (logFile: string): string =>
+    `#!/usr/bin/env node
+const fs = require("node:fs")
+const cp = require("node:child_process")
+const args = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(args) + "\\n")
+const vitestArgs = args[0] === "exec" && args[1] === "vitest" ? args.slice(2) : args
+const res = cp.spawnSync(${JSON.stringify(realVitestBin)}, vitestArgs, { stdio: "inherit" })
+process.exit(res.status ?? 1)
+`
+
+  const realVitestFixture = async (options: {
+    readonly coverage: boolean
+    readonly bail?: number
+  }): Promise<Fixture> => {
+    const root = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-real-vitest-")))
+    temporaryDirectories.push(root)
+    const tools = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-real-vitest-tools-")))
+    temporaryDirectories.push(tools)
+    const log = NodePath.join(tools, "invocations.log")
+    const pnpm = await writeExecutable(NodePath.join(tools, "pnpm"), realVitestManager(log))
+    await write(
+      root,
+      "WORKSPACE.ts",
+      `import { Smithers as S } from "@smthrs/targets"
+export const Workspace = S.Workspace("realvitest", {
+  repository: "git+https://example.invalid/realvitest.git",
+  cache: S.Cache({ directory: ".flows" })
+})
+`
+    )
+    await write(root, "package.json", `${JSON.stringify({ name: "realvitest", type: "module", private: true })}\n`)
+    await write(root, ".gitignore", ".flows\n")
+    await write(
+      root,
+      "pkg/PACKAGE.ts",
+      `import { Smithers as S } from "@smthrs/targets"
+const runtime = S.Runtime.Node({ version: ">=26.4.0" })
+const test = S.Vitest({
+  tests: [S.glob("test/**/*.test.js")],
+  sources: [S.glob("src/**/*.js")],
+  deps: [],
+  config: S.file("vitest.config.mjs"),
+  environment: "node",
+  coverage: ${options.coverage},
+  ${options.bail === undefined ? "" : `bail: ${options.bail},`}
+  passWithNoTests: false,
+  units: "file",
+  packageManager: S.PackageManager.Pnpm({ version: "11.25.0", executable: ${JSON.stringify(pnpm)}, runtime }),
+  cwd: "pkg"
+})
+export const Package = S.Package({ targets: { test } })
+`
+    )
+    await write(
+      root,
+      "pkg/vitest.config.mjs",
+      `export default {
+  test: {
+    coverage: {
+      enabled: ${options.coverage},
+      provider: "v8",
+      include: ["src/**/*.js"],
+      thresholds: { lines: 100, functions: 100 }
+    }
+  }
+}
+`
+    )
+    await write(root, "pkg/src/math.js", `export const add = (a, b) => a + b\nexport const mul = (a, b) => a * b\n`)
+    await write(
+      root,
+      "pkg/test/add.test.js",
+      `import { test, expect } from "vitest"\nimport { add } from "../src/math.js"\ntest("add", () => { expect(add(2, 3)).toBe(5) })\ntest.skip("sk", () => {})\ntest.todo("td")\ntest.fails("ef", () => { expect(1).toBe(2) })\n`
+    )
+    await write(
+      root,
+      "pkg/test/mul.test.js",
+      `import { test, expect } from "vitest"\nimport { mul } from "../src/math.js"\ntest("mul", () => { expect(mul(2, 3)).toBe(6) })\n`
+    )
+    git(root, "init", "-q")
+    commit(root)
+    return {
+      root,
+      log,
+      index: () => openPackageIndex({ workspace: root }),
+      invocations: async () =>
+        (await Fs.readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).map((line) =>
+          JSON.parse(line) as ReadonlyArray<string>
+        )
+    }
+  }
+
+  it("verifies native Vitest V8 coverage via per-unit blobs and refuses unsafe coverage batching", async () => {
+    const workspace = await realVitestFixture({ coverage: true })
+    const index = await workspace.index()
+    const units = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+
+    // Running only 1 of 2 units (even with batchSize: 4 requested) keeps per-unit blobs and flags incomplete coverage.
+    const partial = await TestUnits.run({
+      root: workspace.root,
+      units,
+      selected: [units.units[0]!],
+      cacheDirectory: ".flows",
+      jobs: 2,
+      batchSize: 4
+    })
+    expect(partial.ok).toBe(true)
+    expect(partial.coverage).toBe("1 of 2 units have no stored run for their inputs")
+
+    // Running the 2nd unit merges both blobs natively and verifies 100% V8 line coverage.
+    const merged = await TestUnits.run({
+      root: workspace.root,
+      units,
+      selected: [units.units[1]!],
+      cacheDirectory: ".flows",
+      jobs: 2,
+      batchSize: 4
+    })
+    expect(merged.ok).toBe(true)
+    expect(merged.coverage).toBeUndefined()
+    expect(merged.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/mul.test.js", "ran"],
+      ["//pkg:test", "ran"]
+    ])
+
+    // Adding an uncovered branch causes native Vitest --merge-reports to fail the coverage threshold.
+    await write(
+      workspace.root,
+      "pkg/src/math.js",
+      `export const add = (a, b) => a + b\nexport const mul = (a, b) => a * b\nexport const uncovered = () => {\n  return 42\n}\n`
+    )
+    const updated = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+    const uncoveredRun = await TestUnits.run({
+      root: workspace.root,
+      units: updated,
+      selected: updated.units,
+      cacheDirectory: ".flows",
+      jobs: 2
+    })
+    expect(uncoveredRun.ok).toBe(false)
+    expect(uncoveredRun.results.at(-1)).toMatchObject({ label: target, status: "failed" })
+  })
+
+  it("batches non-coverage units deterministically in real Vitest 5 and reports honest pass/fail verdicts", async () => {
+    const workspace = await realVitestFixture({ coverage: false })
+    await write(
+      workspace.root,
+      "pkg/test/sub.test.js",
+      `import { test, expect } from "vitest"\ntest("sub", () => { expect(5 - 2).toBe(3) })\n`
+    )
+    await write(
+      workspace.root,
+      "pkg/test/div.test.js",
+      `import { test, expect } from "vitest"\ntest("div", () => { expect(6 / 2).toBe(3) })\n`
+    )
+    commit(workspace.root)
+
+    const index = await workspace.index()
+    const units = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+    expect(units.units).toHaveLength(4)
+
+    // Empty selection with coverage: false runs zero processes and omits coverage note.
+    const emptyRun = await TestUnits.run({
+      root: workspace.root,
+      units,
+      selected: [],
+      cacheDirectory: ".flows",
+      jobs: 2
+    })
+    expect(emptyRun).toMatchObject({ ok: true, results: [], counts: { ran: 0, failed: 0 } })
+    expect(emptyRun).not.toHaveProperty("coverage")
+    expect(await workspace.invocations()).toHaveLength(0)
+
+    // 4 units with jobs: 2 and batchSize: 2 run in exactly 2 Vitest processes (not 4 + 1 merge).
+    const passed = await TestUnits.command({
+      index,
+      label: target,
+      cacheDirectory: ".flows",
+      base: "HEAD",
+      all: true,
+      list: false,
+      closures: false,
+      jobs: 2,
+      batchSize: 2
+    }) as TestUnits.RunRecord
+    expect(passed.ok).toBe(true)
+    expect(passed.counts).toEqual({ hit: 0, ran: 4, failed: 0, skipped: 0 })
+    expect(passed.coverage).toBe("coverage disabled on target")
+    expect(passed.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/add.test.js", "ran"],
+      ["//pkg:test#test/div.test.js", "ran"],
+      ["//pkg:test#test/mul.test.js", "ran"],
+      ["//pkg:test#test/sub.test.js", "ran"]
+    ])
+    expect(await workspace.invocations()).toHaveLength(2)
+
+    // Failing one file inside a 4-file batch marks only that file failed without retrying it.
+    await write(
+      workspace.root,
+      "pkg/test/div.test.js",
+      `import { test, expect } from "vitest"\ntest("div", () => { expect(6 / 2).toBe(99) })\n`
+    )
+    const updated = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+    const beforeCalls = (await workspace.invocations()).length
+    const failed = await TestUnits.run({
+      root: workspace.root,
+      units: updated,
+      selected: updated.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4
+    })
+    expect(failed.ok).toBe(false)
+    expect(failed.coverage).toBe("a unit failed")
+    expect(failed.counts).toEqual({ hit: 0, ran: 3, failed: 1, skipped: 0 })
+    expect(failed.results.find((r) => r.label.endsWith("div.test.js"))).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("expected 3 to be 99")
+    })
+    // Exactly 1 batched process ran — no hidden retry of the failing file.
+    expect((await workspace.invocations()).length - beforeCalls).toBe(1)
+  })
+
+  it("caps non-coverage batchSize to 1 under bail and fails closed on missing or crashing batch reports", async () => {
+    const workspace = await realVitestFixture({ coverage: false, bail: 1 })
+    const index = await workspace.index()
+    const bailUnits = await TestUnits.discover({ index, target, cacheDirectory: ".flows" })
+
+    // With bail set, batchSize > 1 is capped to 1 (2 separate invocations).
+    let bailCalls = 0
+    const bailRun = await TestUnits.run({
+      root: workspace.root,
+      units: bailUnits,
+      selected: bailUnits.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 8,
+      spawn: async (opts) => {
+        bailCalls += 1
+        const outArg = opts.args.find((a) => a.startsWith("--outputFile="))!
+        const outPath = outArg.slice("--outputFile=".length)
+        const file = opts.args.find((a) => a.endsWith(".test.js"))!
+        await Fs.writeFile(
+          outPath,
+          JSON.stringify({
+            success: true,
+            numFailedTestSuites: 0,
+            numFailedTests: 0,
+            testResults: [{ name: file, status: "passed", startTime: 10, endTime: 20 }]
+          })
+        )
+        return 0
+      }
+    })
+    expect(bailCalls).toBe(2)
+    expect(bailRun.ok).toBe(true)
+
+    // Non-bail non-coverage fixture for fault-injected batch report integrity tests.
+    const noBailWs = await realVitestFixture({ coverage: false })
+    const units = await TestUnits.discover({ index: await noBailWs.index(), target, cacheDirectory: ".flows" })
+
+    // 1. Exit 0 with missing batch report fails closed on both multi-unit and single-unit batches.
+    const missingMulti = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      spawn: async () => 0
+    })
+    expect(missingMulti.ok).toBe(false)
+    expect(missingMulti.counts.failed).toBe(2)
+    expect(missingMulti.results[0]!.error).toContain("wrote no batch report")
+
+    const missingSingle = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: [units.units[0]!],
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 1,
+      spawn: async () => 0
+    })
+    expect(missingSingle.ok).toBe(false)
+    expect(missingSingle.results[0]!.error).toContain("wrote no batch report")
+
+    // 2. Exit 0 with partial report missing one unit fails closed for the missing unit.
+    const partialPass = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      spawn: async (opts) => {
+        const outPath = opts.args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length)
+        await Fs.writeFile(
+          outPath,
+          JSON.stringify({
+            success: true,
+            numFailedTestSuites: 0,
+            numFailedTests: 0,
+            testResults: [{ name: "test/add.test.js", status: "passed", startTime: 0, endTime: 0 }]
+          })
+        )
+        return 0
+      }
+    })
+    expect(partialPass.ok).toBe(false)
+    expect(partialPass.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/add.test.js", "ran"],
+      ["//pkg:test#test/mul.test.js", "failed"]
+    ])
+
+    // 3. Non-zero exit with partial report: confirmed failed unit is NOT retried; unaccounted sibling runs individually.
+    const isolatedCalls: Array<ReadonlyArray<string>> = []
+    const partialFail = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      spawn: async (opts) => {
+        const files = opts.args.filter((a) => a.endsWith(".test.js"))
+        isolatedCalls.push(files)
+        const outPath = opts.args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length)
+        if (files.length === 2) {
+          await Fs.writeFile(
+            outPath,
+            JSON.stringify({
+              success: false,
+              numFailedTestSuites: 1,
+              numFailedTests: 1,
+              testResults: [{ name: "test/add.test.js", status: "failed", message: "add broke" }]
+            })
+          )
+          return 1
+        }
+        await Fs.writeFile(
+          outPath,
+          JSON.stringify({
+            success: true,
+            numFailedTestSuites: 0,
+            numFailedTests: 0,
+            testResults: [{ name: files[0], status: "passed", startTime: 0, endTime: 0 }]
+          })
+        )
+        return 0
+      }
+    })
+    expect(isolatedCalls).toEqual([["test/add.test.js", "test/mul.test.js"], ["test/mul.test.js"]])
+    expect(partialFail.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/add.test.js", "failed"],
+      ["//pkg:test#test/mul.test.js", "ran"]
+    ])
+
+    // 4. Non-zero crash with no report on multi-unit batch isolates both units; single-unit crash reports process error.
+    const crashCalls: Array<ReadonlyArray<string>> = []
+    const crashed = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      spawn: async (opts) => {
+        const files = opts.args.filter((a) => a.endsWith(".test.js"))
+        crashCalls.push(files)
+        if (files.length === 2) {
+          opts.stderr("worker crash")
+          return 1
+        }
+        if (files[0] === "test/add.test.js") {
+          const outPath = opts.args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length)
+          await Fs.writeFile(
+            outPath,
+            JSON.stringify({
+              success: true,
+              numFailedTestSuites: 0,
+              numFailedTests: 0,
+              testResults: [{ name: "test/add.test.js", status: "passed", startTime: 1, endTime: 4 }]
+            })
+          )
+          return 0
+        }
+        opts.stderr("mul crashed alone")
+        return 1
+      }
+    })
+    expect(crashCalls).toEqual([["test/add.test.js", "test/mul.test.js"], ["test/add.test.js"], ["test/mul.test.js"]])
+    expect(crashed.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/add.test.js", "ran"],
+      ["//pkg:test#test/mul.test.js", "failed"]
+    ])
+    expect(crashed.results[1]!.error).toContain("mul crashed alone")
+
+    // 5. Global failure with one confirmed failed unit keeps the failed unit and isolates only the remaining unit.
+    const globalCalls: Array<ReadonlyArray<string>> = []
+    const globalFail = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      spawn: async (opts) => {
+        const files = opts.args.filter((a) => a.endsWith(".test.js"))
+        globalCalls.push(files)
+        const outPath = opts.args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length)
+        if (files.length === 2) {
+          await Fs.writeFile(
+            outPath,
+            JSON.stringify({
+              success: false,
+              numFailedTestSuites: 2,
+              numFailedTests: 1,
+              testResults: [
+                { name: "test/add.test.js", status: "failed", message: "add failed", startTime: 1, endTime: 5 },
+                { name: "test/mul.test.js", status: "passed", startTime: 1, endTime: 5 }
+              ]
+            })
+          )
+          return 1
+        }
+        await Fs.writeFile(
+          outPath,
+          JSON.stringify({
+            success: true,
+            numFailedTestSuites: 0,
+            numFailedTests: 0,
+            testResults: [{ name: files[0], status: "passed", startTime: 1, endTime: 5 }]
+          })
+        )
+        return 0
+      }
+    })
+    expect(globalCalls).toEqual([["test/add.test.js", "test/mul.test.js"], ["test/mul.test.js"]])
+    expect(globalFail.results.map((r) => [r.label, r.status])).toEqual([
+      ["//pkg:test#test/add.test.js", "failed"],
+      ["//pkg:test#test/mul.test.js", "ran"]
+    ])
+
+    // 6. Aborted signal on a failed multi-unit batch fails closed without spawning individual retries.
+    const abortController = new AbortController()
+    let abortedSpawns = 0
+    const abortedRun = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: units.units,
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 4,
+      signal: abortController.signal,
+      spawn: async (opts) => {
+        abortedSpawns += 1
+        abortController.abort("cancelled")
+        opts.stderr("aborted")
+        return 1
+      }
+    })
+    expect(abortedSpawns).toBe(1)
+    expect(abortedRun.ok).toBe(false)
+    expect(abortedRun.counts.failed).toBe(2)
+
+    // 7. Single-unit failure with a valid failed suite report preserves suite failure message.
+    const singleFailedSuite = await TestUnits.run({
+      root: noBailWs.root,
+      units,
+      selected: [units.units[0]!],
+      cacheDirectory: ".flows",
+      jobs: 1,
+      batchSize: 1,
+      spawn: async (opts) => {
+        const outPath = opts.args.find((a) => a.startsWith("--outputFile="))!.slice("--outputFile=".length)
+        await Fs.writeFile(
+          outPath,
+          JSON.stringify({
+            success: false,
+            numFailedTestSuites: 1,
+            numFailedTests: 1,
+            testResults: [{
+              name: "test/add.test.js",
+              status: "failed",
+              message: "suite failed",
+              startTime: 1,
+              endTime: 9
+            }]
+          })
+        )
+        return 1
+      }
+    })
+    expect(singleFailedSuite.ok).toBe(false)
+    expect(singleFailedSuite.results[0]).toMatchObject({ status: "failed", durationMs: 8, error: "suite failed" })
+  })
+})
+
+it("bounds reachability storage on a large, sparse workspace without changing any selected input", () => {
+  const rows = new Map<string, Resolver.FileRow>()
+  rows.set("a", rowOf("a", [{ specifier: "b", status: "resolved-file", resolved: "b" }]))
+  rows.set(
+    "b",
+    rowOf("b", [
+      { specifier: "a", status: "resolved-file", resolved: "a" },
+      { specifier: "lib", status: "package", packageName: "lib" },
+      { specifier: "missing", status: "unresolved" },
+      { specifier: "expr", status: "dynamic" }
+    ])
+  )
+  const evaluate = (graph: TestUnitGraph.CompiledUnitGraph) => {
+    const closure = TestUnitGraph.reachFrom(graph, "a")
+    const read = TestUnitGraph.computeSccDependencies(graph, {
+      dependencies: ["//lib:build"],
+      dependencyPaths: new Map([["//lib:build", "lib"]]),
+      declared: new Set(),
+      packageDirectories: new Map([["lib", "lib"]])
+    })
+    return {
+      closure: { ...closure, sccId: 0 },
+      deps: read(closure.sccId),
+      universe: TestUnitGraph.universeOfEntries(graph, ["a"])
+    }
+  }
+  const baseline = evaluate(TestUnitGraph.compileWalkedGraph(rows))
+  for (let i = 0; i < 25_000; i++) {
+    const path = `other/${i}`
+    rows.set(path, rowOf(path, []))
+  }
+  const large = TestUnitGraph.compileWalkedGraph(rows)
+  expect(large.sccFiles.byteLength).toBe(0)
+  expect(evaluate(large)).toEqual(baseline)
 })

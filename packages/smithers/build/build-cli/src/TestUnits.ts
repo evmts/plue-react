@@ -10,9 +10,18 @@
  * A unit whose closure has an import nothing could follow is affected by
  * every change.
  *
- * Each unit runs as its own `vitest run <file>` and writes a blob of its
- * results and coverage. The target's own row merges every unit's blob and
- * judges the coverage thresholds, so they hold when only some files ran.
+ * Walked resolver rows are compiled once into strongly connected components
+ * (SCCs) with bitset reachability and a reverse-DAG inverted index, so shared
+ * dependency subgraphs and import cycles are traversed once across the target
+ * rather than once per test file.
+ *
+ * When coverage is enabled on the target, each selected unit runs as its own
+ * `vitest run <file>` and writes a blob of its results and coverage; the
+ * target's own row merges every unit's blob and judges the coverage thresholds
+ * once every unit has a stored blob for its current inputs. When coverage is
+ * explicitly disabled on the target, selected units run in deterministic
+ * bounded Vitest batches verified strictly against Vitest's native JSON report,
+ * and the run record flags that coverage was not judged.
  *
  * The design, its prior art and its limits are in the test units concept
  * page of the `@smthrs/build` documentation.
@@ -27,6 +36,7 @@ import * as Runtime from "@smthrs/targets/Runtime"
 import * as Target from "@smthrs/targets/Target"
 import * as Vitest from "@smthrs/targets/Vitest"
 import * as Data from "effect/Data"
+import * as Effect from "effect/Effect"
 import { Minimatch } from "minimatch"
 import * as NodeFs from "node:fs/promises"
 import * as NodeOs from "node:os"
@@ -35,6 +45,23 @@ import * as Affected from "./Affected.ts"
 import { type CacheStore, openCache } from "./Cache.ts"
 import * as ContainedProcess from "./internal/ContainedProcess.ts"
 import { containedRelative } from "./internal/Path.ts"
+import {
+  type CompiledUnitGraph,
+  compileWalkedGraph,
+  computeSccDependencies,
+  computeUnitKey,
+  indexEntriesByScc,
+  reachFrom,
+  reverseReachableEntries,
+  universeOfEntries
+} from "./internal/TestUnitGraph.ts"
+import {
+  defaultMaxBatchSize,
+  type ExpectedBatchUnit,
+  normalizePositiveInt,
+  planExecutionBatches,
+  verifyVitestBatchReport
+} from "./internal/TestUnitSchedule.ts"
 import { byCodeUnit, posix, sha256Hex } from "./internal/Text.ts"
 import type { PackageIndex } from "./PackageIndex.ts"
 import * as Resolver from "./Resolver.ts"
@@ -55,6 +82,8 @@ export const strategy = "typescript"
  * @since 1.0.0
  */
 export const keyFormat = "smthrs-test-unit/1"
+
+const keyFormatJson = JSON.stringify(keyFormat)
 
 /**
  * Units could not be read: the label names no single target, the target does
@@ -181,6 +210,25 @@ export interface Units {
 /** Whether a unit's closure names every file its test file can read. */
 const complete = (unit: Unit): boolean => unit.unresolved.length === 0 && unit.dynamic.length === 0
 
+interface DiscoveredGraphMeta {
+  readonly graph: CompiledUnitGraph
+  readonly entriesByScc: ReadonlyMap<number, ReadonlyArray<number>>
+  readonly sharedPaths: ReadonlySet<string>
+  readonly universePaths: ReadonlySet<string>
+}
+
+interface SelectionIndex {
+  readonly shared: ReadonlySet<string>
+  readonly incompleteUnits: ReadonlyArray<number>
+  readonly dependencyReaders: ReadonlyMap<string, ReadonlyArray<number>>
+  readonly readersOf: (file: string) => ReadonlyArray<number>
+  readonly hasReadPath: (file: string) => boolean
+  readonly isTest: (path: string) => boolean
+}
+
+const discoveredMeta = new WeakMap<Units, DiscoveredGraphMeta>()
+const selectionIndexCache = new WeakMap<Units, SelectionIndex>()
+
 /**
  * The unit's closure as a contract 9 document: what its test file reaches
  * and what every unit of its target reads, so a consumer that reads only
@@ -202,64 +250,33 @@ export const closure = (units: Units, unit: Unit): Closure => {
   }
 }
 
-interface Reach {
-  readonly files: ReadonlyArray<ClosureFile>
-  readonly packages: ReadonlyArray<string>
-  /** The packages imported for more than their manifest. */
-  readonly built: ReadonlySet<string>
-  readonly unresolved: ReadonlyArray<OpenImport>
-  readonly dynamic: ReadonlyArray<OpenImport>
-}
-
-/** Everything one file reaches through the rows of one resolver walk. */
-const reach = (rows: ReadonlyMap<string, Resolver.FileRow>, start: string): Reach => {
-  const files = new Map<string, string>()
-  const packages = new Set<string>()
-  const built = new Set<string>()
-  const unresolved = new Map<string, OpenImport>()
-  const dynamic = new Map<string, OpenImport>()
-  const queue = [start]
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const row = rows.get(queue[cursor]!)!
-    if (files.has(row.path)) continue
-    files.set(row.path, row.digest)
-    for (const edge of row.edges) {
-      if (edge.status === "resolved-file") queue.push(edge.resolved!)
-      else if (edge.status === "package") {
-        packages.add(edge.packageName!)
-        // A package's manifest is a global input. Importing it reads no build output.
-        if (edge.specifier !== `${edge.packageName}/package.json`) built.add(edge.packageName!)
-      } else if (edge.status !== "builtin") {
-        const issue = { from: row.path, specifier: edge.specifier }
-        const into = edge.status === "unresolved" ? unresolved : dynamic
-        into.set(`${row.path}\u0000${edge.specifier}`, issue)
-      }
-    }
+/** Existing ancestor `node_modules` directories for `packagePath`, deepest first. */
+const ancestorNodeModules = async (root: string, packagePath: string): Promise<ReadonlyArray<string>> => {
+  const parts = packagePath.split("/").filter((part) => part !== "")
+  const candidates: Array<string> = []
+  for (let depth = parts.length; depth >= 0; depth -= 1) {
+    candidates.push(NodePath.join(root, ...parts.slice(0, depth), "node_modules"))
   }
-  const sorted = (issues: ReadonlyMap<string, OpenImport>) =>
-    [...issues.keys()].sort(byCodeUnit).map((key) => issues.get(key)!)
-  return {
-    files: [...files.keys()].sort(byCodeUnit).map((path) => ({ path, digest: files.get(path)! })),
-    packages: [...packages].sort(byCodeUnit),
-    built,
-    unresolved: sorted(unresolved),
-    dynamic: sorted(dynamic)
-  }
+  const present = await Promise.all(
+    candidates.map((directory) =>
+      NodeFs.stat(directory).then((stats) => stats.isDirectory() ? directory : undefined, () => undefined)
+    )
+  )
+  return present.filter((directory): directory is string => directory !== undefined)
 }
-
-/** Whether `path` is `directory` or lies under it; the workspace root holds every path. */
-const under = (path: string, directory: string): boolean =>
-  directory === "" || path === directory || path.startsWith(`${directory}/`)
 
 /**
  * The workspace directory a package name resolves to from `packagePath`, or
  * `undefined` for a package installed from a registry or not installed.
  */
-const workspacePackage = async (root: string, packagePath: string, name: string): Promise<string | undefined> => {
-  const parts = packagePath.split("/").filter((part) => part !== "")
-  for (let depth = parts.length; depth >= 0; depth -= 1) {
+const workspacePackage = async (
+  root: string,
+  nodeModulesDirs: ReadonlyArray<string>,
+  name: string
+): Promise<string | undefined> => {
+  for (const directory of nodeModulesDirs) {
     try {
-      const real = await NodeFs.realpath(NodePath.join(root, ...parts.slice(0, depth), "node_modules", name))
+      const real = await NodeFs.realpath(NodePath.join(directory, name))
       const relative = containedRelative(root, real)
       if (relative === undefined) return undefined
       const path = posix(relative)
@@ -276,6 +293,10 @@ const workspacePackage = async (root: string, packagePath: string, name: string)
  *
  * One resolver walk over every test file and the config gives the rows each
  * unit's closure is read from, so a file ten units reach is parsed once.
+ * The walked graph is then condensed into strongly connected components once
+ * so shared dependency subgraphs and cycles are propagated in one pass rather
+ * than walked per test file.
+ *
  * A unit's `key` is the digest of its label, the target's run settings, what
  * its test file reaches, the packages it imports by name, its open imports,
  * the shared inputs, and the dependencies it reads. It does not cover the
@@ -315,21 +336,29 @@ export const discover = async (options: {
       }
       return []
     })
-  const expand = (declared: ReadonlyArray<Input.Declared>, what: string, strict: boolean) =>
+  const testSources = anchored(attrs.tests, "tests", true)
+  const extraSources = anchored(attrs.sources, "sources", false)
+  const tsconfig = posix(NodePath.join(row.packagePath, "tsconfig.json"))
+  const [tests, sources, packageConfig] = await Promise.all([
     Resolver.expandAnchoredSources({
       workspaceRoot: index.root,
       cacheDirectory: options.cacheDirectory,
-      sources: anchored(declared, what, strict),
-      requireFiles: strict
-    })
-  const tests = await expand(attrs.tests, "tests", true)
+      sources: testSources,
+      requireFiles: true
+    }),
+    Resolver.expandAnchoredSources({
+      workspaceRoot: index.root,
+      cacheDirectory: options.cacheDirectory,
+      sources: extraSources,
+      requireFiles: false
+    }),
+    NodeFs.access(NodePath.join(index.root, tsconfig)).then(() => true, () => false)
+  ])
   const config = attrs.config === null ? undefined : Input.resolvePath(row.packagePath, attrs.config.path)
-  const declared = new Set([...await expand(attrs.sources, "sources", false), ...tests])
+  const declared = new Set([...sources, ...tests])
   if (config !== undefined) declared.add(config)
 
   // The package's own tsconfig decides path aliases when it has one.
-  const tsconfig = posix(NodePath.join(row.packagePath, "tsconfig.json"))
-  const packageConfig = await NodeFs.access(NodePath.join(index.root, tsconfig)).then(() => true, () => false)
   const resolver = await Resolver.loadResolverConfig({
     workspaceRoot: index.root,
     tsconfig: packageConfig ? tsconfig : undefined
@@ -342,16 +371,18 @@ export const discover = async (options: {
     references: true,
     rows: walked
   })
-  const reaches = tests.map((file) => reach(walked, file))
-  const universe = new Set(reaches.flatMap((reached) => reached.files.map((file) => file.path)))
-  const configured = config === undefined ? undefined : reach(walked, config)
+
+  const graph = compileWalkedGraph(walked)
+  const universe = universeOfEntries(graph, tests)
+  const configured = config === undefined ? undefined : reachFrom(graph, config)
 
   const shared = new Map((configured?.files ?? []).map((file) => [file.path, file.digest]))
-  const unreached = [...declared].filter((path) => !universe.has(path) && !shared.has(path)).sort(byCodeUnit)
+  const unreached = [...declared].filter((path) => !universe.filePaths.has(path) && !shared.has(path)).sort(byCodeUnit)
   // A declared file that vanished since the expansion digests as the text "undefined".
   for (const file of await Input.digestFiles(index.root, unreached)) shared.set(file.path, String(file.digest))
   const sharedFiles = [...shared.keys()].sort(byCodeUnit).map((path) => ({ path, digest: shared.get(path)! }))
   const sharedDigest = sha256Hex(JSON.stringify(sharedFiles))
+  const sharedDigestJson = JSON.stringify(sharedDigest)
 
   const dependencies = metadata.dependencies.flatMap((dependency) => {
     const dependencyLabel = index.labelOf(dependency)
@@ -361,32 +392,56 @@ export const discover = async (options: {
     dependency,
     index.resolve(dependency)[0]!.packagePath
   ]))
+
   const packageDirectories = new Map<string, string | undefined>()
-  for (const name of new Set(reaches.flatMap((reached) => reached.packages))) {
-    packageDirectories.set(name, await workspacePackage(index.root, row.packagePath, name))
+  if (dependencies.length > 0 && universe.builtPackages.length > 0) {
+    const nodeModulesDirs = await ancestorNodeModules(index.root, row.packagePath)
+    if (nodeModulesDirs.length > 0) {
+      const resolved = await Effect.runPromise(
+        Effect.forEach(
+          universe.builtPackages,
+          (name) =>
+            Effect.promise(async () => [name, await workspacePackage(index.root, nodeModulesDirs, name)] as const),
+          { concurrency: 16 }
+        )
+      )
+      for (const [name, directory] of resolved) packageDirectories.set(name, directory)
+    }
   }
 
-  const settings = {
+  const dependenciesOfScc = computeSccDependencies(graph, {
+    dependencies,
+    dependencyPaths,
+    declared,
+    packageDirectories
+  })
+
+  const settingsJson = JSON.stringify({
     config: config ?? null,
     coverage: attrs.coverage,
     cwd: attrs.cwd,
     env: Object.entries(attrs.env ?? {}).sort(([left], [right]) => byCodeUnit(left, right)),
     environment: attrs.environment,
     passWithNoTests: attrs.passWithNoTests
-  }
-  const units = tests.map((file, position): Unit => {
-    const reached = reaches[position]!
+  })
+  const configuredUnresolved = configured?.unresolved ?? []
+  const configuredDynamic = configured?.dynamic ?? []
+  const configuredUnresolvedJson = configured?.unresolvedItemsJson ?? []
+  const configuredDynamicJson = configured?.dynamicItemsJson ?? []
+
+  const units = tests.map((file): Unit => {
+    const reached = reachFrom(graph, file)
     const unitLabel = label(row.label, row.packagePath, file)
     // A dependency is read through its outputs: a reached file in its package
     // that this target does not declare, or its package imported by name for
     // more than its manifest.
-    const read = dependencies.filter((dependency) => {
-      const directory = dependencyPaths.get(dependency)!
-      return reached.files.some((entry) => under(entry.path, directory) && !declared.has(entry.path)) ||
-        [...reached.built].some((name) => packageDirectories.get(name) === directory)
-    })
-    const unresolved = [...reached.unresolved, ...(configured?.unresolved ?? [])]
-    const dynamic = [...reached.dynamic, ...(configured?.dynamic ?? [])]
+    const read = dependenciesOfScc(reached.sccId)
+    const unresolved = configuredUnresolved.length === 0
+      ? reached.unresolved
+      : [...reached.unresolved, ...configuredUnresolved]
+    const dynamic = configuredDynamic.length === 0
+      ? reached.dynamic
+      : [...reached.dynamic, ...configuredDynamic]
     return {
       label: unitLabel,
       file,
@@ -395,20 +450,34 @@ export const discover = async (options: {
       unresolved,
       dynamic,
       dependencies: read,
-      key: sha256Hex(JSON.stringify({
-        format: keyFormat,
-        label: unitLabel,
-        settings,
-        reached: reached.files,
-        packages: reached.packages,
-        unresolved,
-        dynamic,
-        shared: sharedDigest,
+      key: computeUnitKey({
+        formatJson: keyFormatJson,
+        unitLabel,
+        settingsJson,
+        reached,
+        configuredUnresolvedJson,
+        configuredDynamicJson,
+        sharedDigestJson,
         dependencies: read
-      }))
+      })
     }
   })
-  return { target: row.label, packagePath: row.packagePath, attrs, units, shared: sharedFiles, dependencies }
+
+  const result: Units = {
+    target: row.label,
+    packagePath: row.packagePath,
+    attrs,
+    units,
+    shared: sharedFiles,
+    dependencies
+  }
+  discoveredMeta.set(result, {
+    graph,
+    entriesByScc: indexEntriesByScc(graph, tests),
+    sharedPaths: new Set(shared.keys()),
+    universePaths: universe.filePaths
+  })
+  return result
 }
 
 /**
@@ -446,6 +515,93 @@ export interface Change {
   readonly dependencies: ReadonlyMap<string, ReadonlyArray<string>>
 }
 
+/** Whether a path that may no longer exist is one the target's `tests` declare. */
+const declaresTest = (units: Units): (path: string) => boolean => {
+  const matchers = units.attrs.tests.map((source): (path: string) => boolean => {
+    if (source._tag === "File") {
+      const resolved = Input.resolvePath(units.packagePath, source.path)
+      return (path) => path === resolved
+    }
+    const glob = source as Input.Glob
+    const pattern = new Minimatch(Input.resolvePath(units.packagePath, glob.pattern), { dot: true })
+    const excludes = glob.exclude.map((exclude) =>
+      new Minimatch(Input.resolvePath(units.packagePath, exclude), { dot: true })
+    )
+    return (path) => pattern.match(path) && !excludes.some((exclude) => exclude.match(path))
+  })
+  return (path) => matchers.some((matches) => matches(path))
+}
+
+const emptyIndices: ReadonlyArray<number> = []
+
+const selectionIndexOf = (units: Units): SelectionIndex => {
+  const cached = selectionIndexCache.get(units)
+  if (cached !== undefined) return cached
+
+  const meta = discoveredMeta.get(units)
+  const shared = meta === undefined ? new Set(units.shared.map((file) => file.path)) : meta.sharedPaths
+  const incompleteUnits: Array<number> = []
+  const dependencyReaders = new Map<string, Array<number>>()
+  for (let i = 0; i < units.units.length; i += 1) {
+    const unit = units.units[i]!
+    if (!complete(unit)) incompleteUnits.push(i)
+    for (const dependency of unit.dependencies) {
+      const list = dependencyReaders.get(dependency)
+      if (list === undefined) dependencyReaders.set(dependency, [i])
+      else list.push(i)
+    }
+  }
+
+  let testMatcher: ((path: string) => boolean) | undefined
+  const isTest = (path: string): boolean => {
+    testMatcher ??= declaresTest(units)
+    return testMatcher(path)
+  }
+
+  let readersOf: (file: string) => ReadonlyArray<number>
+  let hasReadPath: (file: string) => boolean
+
+  if (meta !== undefined) {
+    const memo = new Map<string, ReadonlyArray<number>>()
+    readersOf = (file: string): ReadonlyArray<number> => {
+      const existing = memo.get(file)
+      if (existing !== undefined) return existing
+      const found = reverseReachableEntries(meta.graph, meta.entriesByScc, file)
+      memo.set(file, found)
+      return found
+    }
+    hasReadPath = (file: string): boolean => shared.has(file) || meta.universePaths.has(file)
+  } else {
+    let fallbackReaders: Map<string, Array<number>> | undefined
+    const buildFallbackReaders = (): Map<string, Array<number>> => {
+      if (fallbackReaders !== undefined) return fallbackReaders
+      const readers = new Map<string, Array<number>>()
+      for (let i = 0; i < units.units.length; i += 1) {
+        for (const file of units.units[i]!.reached) {
+          const reading = readers.get(file.path)
+          if (reading === undefined) readers.set(file.path, [i])
+          else reading.push(i)
+        }
+      }
+      fallbackReaders = readers
+      return readers
+    }
+    readersOf = (file: string): ReadonlyArray<number> => buildFallbackReaders().get(file) ?? emptyIndices
+    hasReadPath = (file: string): boolean => shared.has(file) || buildFallbackReaders().has(file)
+  }
+
+  const index: SelectionIndex = {
+    shared,
+    incompleteUnits,
+    dependencyReaders,
+    readersOf,
+    hasReadPath,
+    isTest
+  }
+  selectionIndexCache.set(units, index)
+  return index
+}
+
 /**
  * Reads one set of changed files as the target sees it, with the same
  * selection `smithers-build affected` makes for whole targets. One
@@ -469,17 +625,19 @@ export const changeOf = (
   if (selection.conservative) {
     return { files: selection.files, global: selection.globalInputs, reaching: [], dependencies: new Map() }
   }
+  const targetsByLabel = new Map(selection.targets.map((root) => [root.label, root]))
   // The changed files that reach one selected label. For the target itself
   // only its own causes count, and not the one that selects a target with no
   // cache contract on any change: a unit's inputs are stated, so that cause
   // says nothing about a unit. A dependency keeps every cause.
   const reaching = (label: string, own: boolean): ReadonlyArray<string> => {
     const reached = new Set<string>()
-    for (const position of selection.targets.find((root) => root.label === label)?.sources ?? []) {
+    for (const position of targetsByLabel.get(label)?.sources ?? []) {
       const source = selection.sources[position]!
       if (own && source.label !== label) continue
       for (const set of source.changes) {
-        for (const change of selection.changeSets[set]!.map((entry) => selection.changes[entry]!)) {
+        for (const entry of selection.changeSets[set]!) {
+          const change = selection.changes[entry]!
           if (!own || change.kind !== "uncacheable") reached.add(change.file)
         }
       }
@@ -488,36 +646,21 @@ export const changeOf = (
   }
   // What is left of a conservative selection is the build tool's own sources.
   // One a unit reads is that unit's source file. Any other reaches every unit.
-  const read = new Set([
-    ...units.shared.map((file) => file.path),
-    ...units.units.flatMap((unit) => unit.reached.map((file) => file.path))
-  ])
+  const global = strict.conservative
+    ? (() => {
+      const unitIndex = selectionIndexOf(units)
+      return strict.globalInputs.filter((file) => !unitIndex.hasReadPath(file))
+    })()
+    : []
   return {
     files: selection.files,
-    global: strict.conservative ? strict.globalInputs.filter((file) => !read.has(file)) : [],
+    global,
     reaching: reaching(units.target, true),
     dependencies: new Map(units.dependencies.flatMap((dependency) => {
       const reached = reaching(dependency, false)
       return reached.length === 0 ? [] : [[dependency, reached] as const]
     }))
   }
-}
-
-/** Whether a path that may no longer exist is one the target's `tests` declare. */
-const declaresTest = (units: Units): (path: string) => boolean => {
-  const matchers = units.attrs.tests.map((source): (path: string) => boolean => {
-    if (source._tag === "File") {
-      const resolved = Input.resolvePath(units.packagePath, source.path)
-      return (path) => path === resolved
-    }
-    const glob = source as Input.Glob
-    const pattern = new Minimatch(Input.resolvePath(units.packagePath, glob.pattern), { dot: true })
-    const excludes = glob.exclude.map((exclude) =>
-      new Minimatch(Input.resolvePath(units.packagePath, exclude), { dot: true })
-    )
-    return (path) => pattern.match(path) && !excludes.some((exclude) => exclude.match(path))
-  })
-  return (path) => matchers.some((matches) => matches(path))
 }
 
 /**
@@ -539,37 +682,70 @@ export const select = (
   units: Units,
   change: Change
 ): ReadonlyArray<{ readonly unit: Unit; readonly reasons: ReadonlyArray<Reason> }> => {
+  if (
+    change.files.length === 0 &&
+    change.global.length === 0 &&
+    change.reaching.length === 0 &&
+    change.dependencies.size === 0
+  ) {
+    return []
+  }
+
+  const unitIndex = selectionIndexOf(units)
   const every: Array<Reason> = change.global.map((file) => ({ kind: "global", file }))
-  const shared = new Set(units.shared.map((file) => file.path))
-  const readers = new Map<string, Array<Unit>>()
-  for (const unit of units.units) {
-    for (const file of unit.reached) {
-      const reading = readers.get(file.path)
-      if (reading === undefined) readers.set(file.path, [unit])
-      else reading.push(unit)
+  const own = new Map<number, Array<Reason>>()
+  let viaDependency: ReadonlySet<string> | undefined
+
+  for (const file of change.reaching) {
+    if (unitIndex.shared.has(file)) {
+      every.push({ kind: "shared", file })
+    } else {
+      const readers = unitIndex.readersOf(file)
+      if (readers.length > 0) {
+        const reason: Reason = { kind: "closure", file }
+        for (const index of readers) {
+          const existing = own.get(index)
+          if (existing === undefined) own.set(index, [reason])
+          else existing.push(reason)
+        }
+      } else {
+        viaDependency ??= new Set([...change.dependencies.values()].flat())
+        if (!unitIndex.isTest(file) && !viaDependency.has(file)) every.push({ kind: "unattributed", file })
+      }
     }
   }
-  const viaDependency = new Set([...change.dependencies.values()].flat())
-  const isTest = declaresTest(units)
-  const own = new Map<Unit, Array<Reason>>()
-  for (const file of change.reaching) {
-    if (shared.has(file)) every.push({ kind: "shared", file })
-    else if (readers.has(file)) {
-      for (const unit of readers.get(file)!) own.set(unit, [...own.get(unit) ?? [], { kind: "closure", file }])
-    } else if (!isTest(file) && !viaDependency.has(file)) every.push({ kind: "unattributed", file })
+
+  const buildRow = (index: number): { readonly unit: Unit; readonly reasons: ReadonlyArray<Reason> } => {
+    const unit = units.units[index]!
+    const reasons: Array<Reason> = []
+    if (change.files.length > 0 && !complete(unit)) reasons.push({ kind: "incomplete" })
+    for (const reason of every) reasons.push(reason)
+    const closureReasons = own.get(index)
+    if (closureReasons !== undefined) {
+      for (const reason of closureReasons) reasons.push(reason)
+    }
+    if (change.dependencies.size > 0 && unit.dependencies.length > 0) {
+      for (const dependency of unit.dependencies) {
+        if (change.dependencies.has(dependency)) reasons.push({ kind: "dependency", dependency })
+      }
+    }
+    return { unit, reasons }
   }
-  return units.units.flatMap((unit) => {
-    const reasons: Array<Reason> = [
-      ...(change.files.length > 0 && !complete(unit) ? [{ kind: "incomplete" } as const] : []),
-      ...every,
-      ...own.get(unit) ?? [],
-      ...unit.dependencies.filter((dependency) => change.dependencies.has(dependency)).map((dependency) => ({
-        kind: "dependency" as const,
-        dependency
-      }))
-    ]
-    return reasons.length === 0 ? [] : [{ unit, reasons }]
-  })
+
+  if (every.length > 0) {
+    return units.units.map((_, index) => buildRow(index))
+  }
+
+  const affected = new Set<number>()
+  if (change.files.length > 0) {
+    for (const index of unitIndex.incompleteUnits) affected.add(index)
+  }
+  for (const index of own.keys()) affected.add(index)
+  for (const dependency of change.dependencies.keys()) {
+    for (const index of unitIndex.dependencyReaders.get(dependency) ?? emptyIndices) affected.add(index)
+  }
+  const ordered = [...affected].sort((left, right) => left - right)
+  return ordered.map(buildRow)
 }
 
 /**
@@ -636,17 +812,36 @@ const tail = (text: string): string => {
 export const blobDirectory = (cacheDirectory: string, target: string): string =>
   posix(NodePath.join(cacheDirectory, "test-units", sha256Hex(target).slice(0, 16)))
 
+const blobStem = (name: string): string => {
+  const dot = name.indexOf(".")
+  return dot === -1 ? "" : name.slice(0, dot)
+}
+
+const expectedAliasesFor = async (root: string, unit: Unit): Promise<ExpectedBatchUnit<Unit>> => {
+  const resolved = NodePath.resolve(root, unit.file)
+  const real = await NodeFs.realpath(resolved).catch(() => resolved)
+  return {
+    unit,
+    aliases: real === resolved ? [resolved] : [resolved, real]
+  }
+}
+
 /**
- * Runs the selected units, each as its own `vitest run <file>`, at most
- * `jobs` at once, then judges the target.
+ * Runs the selected units, at most `jobs` concurrently, then judges the target.
  *
- * A unit passes when its run exits zero. Its blob is kept under its key, so
- * a unit that did not run still has the coverage of its last run with the
- * same inputs. A run first removes every blob no current key names. When
- * every unit of the target has a blob for its current key, the target's own
- * row merges them and judges the coverage thresholds. When some unit has
- * none, the record says coverage was not judged and names how many are
- * missing.
+ * When coverage is enabled (`attrs.coverage !== false`), each selected unit
+ * runs as its own `vitest run <file>` and writes a blob under its key, so a
+ * unit that did not run retains the coverage of its last run with the same
+ * inputs. Every stale blob is removed first. When every unit of the target has
+ * a blob for its current key, the target's own row merges them and judges the
+ * coverage thresholds; otherwise the record flags incomplete coverage evidence.
+ *
+ * When coverage is explicitly disabled (`attrs.coverage === false`), selected
+ * units run in deterministic bounded batches (unless `bail` is set or
+ * `batchSize` is `1`) verified strictly against Vitest's native JSON report.
+ * Missing, malformed, or ambiguous batch reports fail closed rather than
+ * treating unverified units as passed, and `coverage` records that coverage
+ * was disabled on the target.
  *
  * @category execution
  * @since 1.0.0
@@ -657,6 +852,8 @@ export const run = async (options: {
   readonly selected: ReadonlyArray<Unit>
   readonly cacheDirectory: string
   readonly jobs: number
+  readonly batchSize?: number | undefined
+  readonly durations?: ReadonlyMap<string, number> | undefined
   readonly signal?: AbortSignal | undefined
   readonly log?: ((line: string) => void) | undefined
   readonly spawn?: typeof ContainedProcess.run | undefined
@@ -667,18 +864,6 @@ export const run = async (options: {
   const log = options.log ?? (() => {})
   const started = performance.now()
   const cwd = NodePath.join(options.root, attrs.cwd)
-  const blobs = NodePath.join(options.root, blobDirectory(options.cacheDirectory, units.target))
-  await NodeFs.mkdir(blobs, { recursive: true })
-  const blobOf = (unit: Unit) => NodePath.join(blobs, `${unit.key}.blob`)
-  // The store holds one blob per unit: whatever no current key names goes,
-  // so an edited or deleted test leaves no coverage behind and the store
-  // does not grow with every edit.
-  const keys = new Set(units.units.map((unit) => unit.key))
-  for (const name of await NodeFs.readdir(blobs)) {
-    if (!keys.has(name.slice(0, name.indexOf(".")))) {
-      await NodeFs.rm(NodePath.join(blobs, name), { recursive: true, force: true })
-    }
-  }
   const environment = Exec.toolEnvironment(Runtime.environment(attrs.runtime, attrs.env), [])
   const vitest = (args: ReadonlyArray<string>) =>
     PackageManager.exec(PackageManager.under(attrs.packageManager, attrs.runtime), ["vitest", ...args])
@@ -706,66 +891,256 @@ export const run = async (options: {
       return { passed: false, output: `${output}\n${cause instanceof Error ? cause.message : String(cause)}` }
     }
   }
-  const row = async (
-    rowLabel: string,
-    key: string,
-    argv: ReadonlyArray<string>,
-    produced: string | undefined
-  ): Promise<Result> => {
-    const before = performance.now()
-    const outcome = await execute(argv)
-    // A run that wrote no blob has nothing to merge, whatever it exited with.
-    const written = produced === undefined || await NodeFs.access(produced).then(() => true, () => false)
-    const passed = outcome.passed && written
-    if (!passed && produced !== undefined) await NodeFs.rm(produced, { force: true })
-    const durationMs = Math.round(performance.now() - before)
-    log(`${passed ? "ran" : "failed"} ${rowLabel} ${durationMs}ms`)
-    return {
-      label: rowLabel,
-      status: passed ? "ran" : "failed",
-      key,
-      durationMs,
-      target: "Vitest",
-      attempts: [{ passed, durationMs }],
-      ...(passed ? {} : { error: tail(outcome.passed ? `${outcome.output}\nthe run wrote no blob` : outcome.output) })
-    }
-  }
-
-  const results: Array<Result> = []
-  const pending = [...options.selected]
-  const worker = async (): Promise<void> => {
-    for (let unit = pending.shift(); unit !== undefined; unit = pending.shift()) {
-      const blob = blobOf(unit)
-      // Each run reports into its own directory, so runs side by side never share one.
-      const reports = NodePath.join(blobs, `${unit.key}.reports`)
-      await NodeFs.rm(blob, { force: true })
-      const file = posix(NodePath.relative(cwd, NodePath.join(options.root, unit.file)))
-      results.push(await row(unit.label, unit.key, vitest(Vitest.unitArguments(attrs, { file, blob, reports })), blob))
-      await NodeFs.rm(reports, { recursive: true, force: true })
-    }
-  }
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(options.jobs, pending.length)) }, worker))
   const order = new Map(units.units.map((unit, position) => [unit.label, position]))
-  results.sort((left, right) => order.get(left.label)! - order.get(right.label)!)
-
-  // The target's own row: every unit's blob, merged, with thresholds judged.
-  let missing = 0
-  for (const unit of units.units) {
-    if (!await NodeFs.access(blobOf(unit)).then(() => true, () => false)) missing += 1
-  }
+  const concurrency = Math.max(1, Math.min(normalizePositiveInt(options.jobs, 1), Math.max(1, options.selected.length)))
+  const results: Array<Result> = []
   let coverage: string | undefined
-  if (results.some((result) => result.status === "failed")) coverage = "a unit failed"
-  else if (missing > 0) coverage = `${missing} of ${units.units.length} units have no stored run for their inputs`
-  else if (options.selected.length > 0) {
-    results.push(
-      await row(
-        units.target,
-        sha256Hex(JSON.stringify({ format: keyFormat, units: units.units.map((unit) => unit.key) })),
-        vitest(Vitest.mergeArguments(attrs, blobs)),
-        undefined
+
+  if (attrs.coverage) {
+    const blobs = NodePath.join(options.root, blobDirectory(options.cacheDirectory, units.target))
+    await NodeFs.mkdir(blobs, { recursive: true })
+    const blobOf = (unit: Unit) => NodePath.join(blobs, `${unit.key}.blob`)
+    // The store holds one blob per unit: whatever no current key names goes,
+    // so an edited or deleted test leaves no coverage behind and the store
+    // does not grow with every edit.
+    const keys = new Set(units.units.map((unit) => unit.key))
+    const staleEntries = (await NodeFs.readdir(blobs)).filter((name) => !keys.has(blobStem(name)))
+    if (staleEntries.length > 0) {
+      await Effect.runPromise(
+        Effect.forEach(
+          staleEntries,
+          (name) => Effect.promise(() => NodeFs.rm(NodePath.join(blobs, name), { recursive: true, force: true })),
+          { concurrency: 16 }
+        )
+      )
+    }
+
+    const row = async (
+      rowLabel: string,
+      key: string,
+      argv: ReadonlyArray<string>,
+      produced: string | undefined
+    ): Promise<Result> => {
+      const before = performance.now()
+      const outcome = await execute(argv)
+      // A run that wrote no blob has nothing to merge, whatever it exited with.
+      const written = produced === undefined || await NodeFs.access(produced).then(() => true, () => false)
+      const passed = outcome.passed && written
+      if (!passed && produced !== undefined) await NodeFs.rm(produced, { force: true })
+      const durationMs = Math.round(performance.now() - before)
+      log(`${passed ? "ran" : "failed"} ${rowLabel} ${durationMs}ms`)
+      return {
+        label: rowLabel,
+        status: passed ? "ran" : "failed",
+        key,
+        durationMs,
+        target: "Vitest",
+        attempts: [{ passed, durationMs }],
+        ...(passed ? {} : { error: tail(outcome.passed ? `${outcome.output}\nthe run wrote no blob` : outcome.output) })
+      }
+    }
+
+    const plannedUnits = planExecutionBatches(options.selected, {
+      jobs: options.jobs,
+      maxBatchSize: 1,
+      durations: options.durations,
+      targetOrder: order
+    }).map((batch) => batch[0]!)
+
+    const unitResults = await Effect.runPromise(
+      Effect.forEach(
+        plannedUnits,
+        (unit) =>
+          Effect.promise(async () => {
+            const blob = blobOf(unit)
+            // Each run reports into its own directory, so runs side by side never share one.
+            const reports = NodePath.join(blobs, `${unit.key}.reports`)
+            await NodeFs.rm(blob, { force: true })
+            const file = posix(NodePath.relative(cwd, NodePath.join(options.root, unit.file)))
+            const result = await row(
+              unit.label,
+              unit.key,
+              vitest(Vitest.unitArguments(attrs, { file, blob, reports })),
+              blob
+            )
+            await NodeFs.rm(reports, { recursive: true, force: true })
+            return result
+          }),
+        { concurrency }
       )
     )
+    results.push(...unitResults)
+    results.sort((left, right) => order.get(left.label)! - order.get(right.label)!)
+
+    // The target's own row: every unit's blob, merged, with thresholds judged.
+    const present = new Set(await NodeFs.readdir(blobs))
+    let missing = 0
+    for (const unit of units.units) {
+      if (!present.has(`${unit.key}.blob`)) missing += 1
+    }
+    if (results.some((result) => result.status === "failed")) coverage = "a unit failed"
+    else if (missing > 0) coverage = `${missing} of ${units.units.length} units have no stored run for their inputs`
+    else if (options.selected.length > 0) {
+      results.push(
+        await row(
+          units.target,
+          sha256Hex(JSON.stringify({ format: keyFormat, units: units.units.map((unit) => unit.key) })),
+          vitest(Vitest.mergeArguments(attrs, blobs)),
+          undefined
+        )
+      )
+    }
+  } else if (options.selected.length > 0) {
+    const maxBatchSize = attrs.bail !== undefined
+      ? 1
+      : normalizePositiveInt(options.batchSize, defaultMaxBatchSize)
+    const batches = planExecutionBatches(options.selected, {
+      jobs: options.jobs,
+      maxBatchSize,
+      durations: options.durations,
+      targetOrder: order
+    })
+    const reportDir = await NodeFs.mkdtemp(NodePath.join(NodeOs.tmpdir(), "smthrs-unit-batch-"))
+    let reportCounter = 0
+
+    const recordUnitResult = (unit: Unit, passed: boolean, durationMs: number, error?: string): Result => {
+      log(`${passed ? "ran" : "failed"} ${unit.label} ${durationMs}ms`)
+      return {
+        label: unit.label,
+        status: passed ? "ran" : "failed",
+        key: unit.key,
+        durationMs,
+        target: "Vitest",
+        attempts: [{ passed, durationMs }],
+        ...(passed ? {} : { error: tail(error ?? "") })
+      }
+    }
+
+    const runBatch = async (batch: ReadonlyArray<Unit>): Promise<ReadonlyArray<Result>> => {
+      const reportPath = NodePath.join(reportDir, `batch-${reportCounter++}.json`)
+      const expected = await Promise.all(batch.map((unit) => expectedAliasesFor(options.root, unit)))
+      const files = batch.map((unit) => posix(NodePath.relative(cwd, NodePath.join(options.root, unit.file))))
+      const argv = vitest([
+        ...Vitest.runArguments(attrs),
+        ...files,
+        "--reporter=default",
+        "--reporter=json",
+        `--outputFile=${reportPath}`
+      ])
+      const before = performance.now()
+      const outcome = await execute(argv)
+      const wallMs = Math.round(performance.now() - before)
+      const reportText = await NodeFs.readFile(reportPath, "utf8").catch(() => undefined)
+      const fallbackError = outcome.output
+      const verification = verifyVitestBatchReport(reportText, expected, {
+        cwd,
+        exitPassed: outcome.passed,
+        fallbackError
+      })
+
+      if (batch.length === 1) {
+        const unit = batch[0]!
+        const verdict = verification.verdicts.get(unit)!
+        if (verification.reportValid && !verification.globalFailure && verdict.status === "passed") {
+          return [recordUnitResult(unit, true, verdict.durationMs > 0 ? verdict.durationMs : wallMs)]
+        }
+        const errorText = verdict.status === "failed"
+          ? verdict.error
+          : outcome.passed
+          ? `${outcome.output}\n${
+            verification.failureReason ??
+              (verdict.status === "unaccounted" ? verdict.reason : "batch report verification failed")
+          }`
+          : outcome.output
+        return [
+          recordUnitResult(
+            unit,
+            false,
+            verdict.status === "failed" && verdict.durationMs > 0 ? verdict.durationMs : wallMs,
+            errorText
+          )
+        ]
+      }
+
+      if (verification.reportValid && !verification.globalFailure) {
+        const settled: Array<Result> = []
+        const unaccounted: Array<Unit> = []
+        for (const unit of batch) {
+          const verdict = verification.verdicts.get(unit)!
+          if (verdict.status === "passed") {
+            settled.push(recordUnitResult(unit, true, verdict.durationMs))
+          } else if (verdict.status === "failed") {
+            settled.push(recordUnitResult(unit, false, verdict.durationMs, verdict.error))
+          } else {
+            unaccounted.push(unit)
+          }
+        }
+        if (unaccounted.length === 0) return settled
+        if (outcome.passed || options.signal?.aborted) {
+          for (const unit of unaccounted) {
+            const verdict = verification.verdicts.get(unit)!
+            const reason = verdict.status === "unaccounted" ? verdict.reason : "unit unaccounted in batch report"
+            settled.push(recordUnitResult(unit, false, wallMs, `${outcome.output}\n${reason}`))
+          }
+          return settled
+        }
+        for (const unit of unaccounted) {
+          settled.push(...await runBatch([unit]))
+        }
+        return settled
+      }
+
+      // Report missing, corrupt, or global failure across a multi-file batch.
+      if (outcome.passed || options.signal?.aborted) {
+        return batch.map((unit) => {
+          const verdict = verification.verdicts.get(unit)!
+          const detail = verdict.status === "failed"
+            ? verdict.error
+            : `${outcome.output}\n${
+              verification.failureReason ??
+                (verdict.status === "unaccounted" ? verdict.reason : "batch report verification failed")
+            }`
+          return recordUnitResult(unit, false, wallMs, detail)
+        })
+      }
+
+      const settled: Array<Result> = []
+      const retryIndividually: Array<Unit> = []
+      for (const unit of batch) {
+        const verdict = verification.verdicts.get(unit)!
+        if (verdict.status === "failed") {
+          // Never retry a unit that already failed in the batch.
+          settled.push(
+            recordUnitResult(unit, false, verdict.durationMs > 0 ? verdict.durationMs : wallMs, verdict.error)
+          )
+        } else {
+          retryIndividually.push(unit)
+        }
+      }
+      for (const unit of retryIndividually) {
+        settled.push(...await runBatch([unit]))
+      }
+      return settled
+    }
+
+    try {
+      const batchResults = await Effect.runPromise(
+        Effect.forEach(
+          batches,
+          (batch) => Effect.promise(() => runBatch(batch)),
+          { concurrency: Math.min(concurrency, batches.length) }
+        )
+      )
+      for (const group of batchResults) results.push(...group)
+    } finally {
+      await NodeFs.rm(reportDir, { recursive: true, force: true })
+    }
+    results.sort((left, right) => order.get(left.label)! - order.get(right.label)!)
+    coverage = results.some((result) => result.status === "failed")
+      ? "a unit failed"
+      : "coverage disabled on target"
   }
+
   const count = (status: Result["status"]) => results.filter((result) => result.status === status).length
   return {
     ok: count("failed") === 0,
@@ -824,6 +1199,7 @@ export interface CommandOptions {
   readonly list: boolean
   readonly closures: boolean
   readonly jobs?: number | undefined
+  readonly batchSize?: number | undefined
   readonly resultsFile?: string | undefined
   readonly signal?: AbortSignal | undefined
   readonly environment?: Readonly<Record<string, string | undefined>> | undefined
@@ -891,6 +1267,7 @@ export const command = async (options: CommandOptions): Promise<Listing | RunRec
     selected: units.units.filter((unit) => reasons.has(unit)),
     cacheDirectory: options.cacheDirectory,
     jobs: options.jobs ?? Math.min(4, NodeOs.availableParallelism()),
+    batchSize: options.batchSize,
     signal: options.signal,
     log: options.log,
     spawn: options.spawn

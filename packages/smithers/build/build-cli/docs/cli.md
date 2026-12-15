@@ -7,8 +7,8 @@ description: "Every smithers-build command, argument, option, exit code, and err
 smithers-build <command> [arguments] [options]
 ```
 
-`makeCli` registers 25 commands, including the alias for `git-hooks` and grouped
-`cache` and `show` surfaces. `normalizeArgv` adds another spelling: an argv
+`makeCli` registers 26 commands, including the alias for `git-hooks` and grouped
+`cache`, `nix`, and `show` surfaces. `normalizeArgv` adds another spelling: an argv
 whose first token starts with `//` or `:` is rewritten to `target <label>`, so
 `smithers-build //packages/api:lint` runs the bare-label form.
 
@@ -657,6 +657,8 @@ state.
 | Command          | Arguments              | Options                                                                                                                                                                                                                                                                                           |
 | ---------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cache`          |                        | Subcommands listed below.                                                                                                                                                                                                                                                                         |
+| `nix`            |                        | Expose native Nix derivations.                                                                                                                                                                                                                                                                    |
+| `nix export`     |                        | Write `.smithers/nix.json`. Use `--check` to verify it without writing. Accepts `--workspace` (`-w`).                                                                                                                                                                                             |
 | `show`           |                        | Subcommands listed below.                                                                                                                                                                                                                                                                         |
 | `cache status`   |                        | `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                                                                                                  |
 | `cache prune`    |                        | `--older-than-days`, `--max-size`, `--keep-used-minutes`, `--dry-run`, `--yes`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                  |

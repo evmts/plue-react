@@ -27,7 +27,9 @@ export type {
 export {
   attended,
   closureResultDigest,
+  declarationDepSentinel,
   graphKeySentinel,
+  keyMaterialWithDeclarationDeps,
   keyMaterialWithGraph,
   PACKAGE_EXECUTION_FORMAT,
   plan,

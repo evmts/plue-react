@@ -111,8 +111,8 @@ publication stops publication only; it never fails the run.
 Publishing pays when results are shareable. A result is shared only when an
 enforced confined run produced it. Even when a workspace sets its default
 sandbox to `S.Sandbox.None()`, evidence-cached targets (`Vitest`,
-`VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`, and
-`TsBuild`) attempt a confined run first on Linux hosts with `bwrap`, and publish
+`VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`,
+`DtsBuild`, and `TsBuild`) attempt a confined run first on Linux hosts with `bwrap`, and publish
 to the remote cache when that confined run succeeds. Targets that run unconfined
 (such as `sandbox: "none"`, `Bundler.Rspack`, `S.Repo.Target`, or an evidence
 target whose confined attempt fell back to an unconfined run) stay in the local

@@ -97,6 +97,24 @@ per-process entropy and could never answer a cross-process hit.
 names a file every node's key material is appended to when a hit you expected
 did not happen.
 
+### Declaration-boundary early cutoff (`declarationDeps`)
+
+`Typecheck` (with `buildMode: false` and `incremental: false`), `DtsBuild` (with
+`tool.name === "tsc"`), and non-bundling `TsBuild` (with `tool.name === "tsc"`)
+accept opt-in `declarationDeps` naming upstream `DtsBuild` or `tsc` `TsBuild`
+producers. Once a confined, proven producer settles, the runner hashes its
+complete `package.json` manifest, normalized emitted `.d.{ts,mts,cts}` files
+(stripping only an EOF `//# sourceMappingURL=...` comment and CRLF), and
+transitive upstream closed declaration units. When both producer and consumer
+satisfy the enforced boundary (no source-first entrypoints, no incremental or
+composite `.tsbuildinfo`, no symlinks or stray outputs, and no consumer input or
+`tsconfig` escape into producer sources), the consumer's action key substitutes
+the closed declaration-unit digest and its sandbox grants only those exact
+declaration and manifest files. Every unclosed, unproven, or source-first edge
+promotes to the producer's full runtime key, and every non-declaration consumer
+(`Vitest`, `NodeTest`, bundlers, linters) always receives the producer's full
+transitive runtime key.
+
 Go test and fuzz keys include compiler inputs from dependencies imported only
 by internal or external test files, including local replacement modules.
 Workspace files in that closure also enter the sandbox read set.

@@ -26,6 +26,14 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   srcs: Schema.Array(Input.Declared),
   deps: Schema.Array(Target.Target),
+  /**
+   * Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) whose closed
+   * declaration unit keys this typecheck for early cutoff at an enforced
+   * boundary. Requires `buildMode: false` and `incremental: false` (no stale
+   * build info); any unclosed boundary fails closed to the producer's full
+   * runtime key.
+   */
+  declarationDeps: Schema.optional(Schema.Array(Target.Target)),
   tsconfig: Input.File,
   buildMode: Schema.Boolean,
   incremental: Schema.Boolean,
@@ -37,7 +45,13 @@ export const Attrs = Schema.Struct({
    */
   cache: Schema.optional(Schema.Literal(false)),
   cwd: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed(".")))
-})
+}).check(
+  Schema.makeFilter((attrs) =>
+    (attrs.declarationDeps?.length ?? 0) > 0 && (attrs.buildMode || attrs.incremental)
+      ? "declarationDeps early cutoff requires buildMode: false and incremental: false"
+      : undefined
+  )
+)
 
 /**
  * Attributes for {@link Typecheck}.
