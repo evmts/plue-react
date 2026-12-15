@@ -7,7 +7,10 @@ import { resolve } from "node:path"
 export const profile = ".smithers/affected.json"
 export const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
+    .filter((e) => {
+      if (e.isSymbolicLink()) throw Error("Unexpected symbolic link " + resolve(e.parentPath, e.name))
+      return e.isFile()
+    })
     .map((e) => resolve(e.parentPath, e.name))
     .sort()
 export const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex")
@@ -19,10 +22,11 @@ export const diff = (before, after) =>
 // reuse the graph. Additions, deletions and configuration changes cannot.
 export function fingerprint(includeContents = false) {
   const root = readdirSync(".", { withFileTypes: true })
-    .filter((e) => e.isFile() && /\.(json|[cm]?[jt]s|ya?ml)$|^\.env|^\.npmrc$/.test(e.name))
+    .filter((e) => (e.isFile() || e.isSymbolicLink()) && /\.(json|[cm]?[jt]s|ya?ml)$|^\.env|^\.npmrc$/.test(e.name))
     .map((e) => e.name).sort()
+  if (!root.includes("pnpm-lock.yaml")) throw Error("Expected a root pnpm-lock.yaml")
   const configs = [profile, ...root, "node_modules/.modules.yaml",
-    "node_modules/typescript/package.json", "node_modules/vitest/package.json"].filter(existsSync)
+    "node_modules/typescript/package.json", "node_modules/vitest/package.json"]
   const paths = existsSync("src") ? files("src") : []
   return JSON.stringify([[...tree(configs)], includeContents ? [...tree(paths)] : paths])
 }

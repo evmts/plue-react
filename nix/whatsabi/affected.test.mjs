@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { execFile, execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
-import { readFileSync, writeFileSync, unlinkSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
@@ -27,6 +27,15 @@ test("affected reuses a clean check, repairs outputs and recovers from failures"
     const edit = run()
     assert.deepEqual(edit.selected, [spec])
     assert.equal(edit.emitted, 0)
+    writeFileSync(source, original + "\n// source edit\n")
+    const rebuilt = run()
+    assert.equal(rebuilt.cold, false)
+    assert.ok(rebuilt.emitted > 0)
+    assert.ok(rebuilt.selected.length > 0)
+    writeFileSync(source, original + '\nthrow Error("warm source failure")\n')
+    assert.throws(run, /warm source failure/)
+    writeFileSync(source, original)
+    assert.equal(run().passed, 83)
     unlinkSync("lib.types/abi.d.ts")
     assert.equal(run().cold, true)
     assert.ok(readFileSync("lib.types/abi.d.ts").length)
@@ -71,4 +80,33 @@ test("only --watch reruns on disk changes with stdin closed", { timeout: 60000 }
     if (watcher.signalCode === null && watcher.exitCode === null) await once(watcher, "exit")
     writeFileSync(spec, original)
   }
+})
+
+test("affected rejects untracked TypeScript inputs and repairs separate declarations", (t) => {
+  assert.equal(process.env.SMITHERS_REPLAY_ROOT, process.cwd())
+  const profile = ".smithers/affected.json"
+  const original = readFileSync(profile)
+  const dir = mkdtempSync("affected-")
+  const config = dir + ".json"
+  const file = "src/" + dir + ".ts"
+  const declaration = dir + "/types/" + dir + ".d.ts"
+  const compilerOptions = { outDir: dir + "/js", declaration: true, declarationDir: dir + "/types", types: [] }
+  t.after(() => rmSync(dir, { recursive: true }))
+  writeFileSync(file, "export const value = 1", { flag: "wx" })
+  t.after(() => unlinkSync(file))
+  writeFileSync(config, JSON.stringify({ compilerOptions, files: [file], include: [dir + "/examples/**/*"] }), { flag: "wx" })
+  t.after(() => unlinkSync(config))
+  t.after(() => writeFileSync(profile, original))
+  writeFileSync(profile, JSON.stringify({ ...JSON.parse(original), projects: [{ config }] }))
+  assert.throws(run, /Expected input under src/)
+  writeFileSync(dir + "/base.json", "{}")
+  writeFileSync(config, JSON.stringify({ compilerOptions, files: [file], extends: "./" + dir + "/base.json" }))
+  assert.throws(run, /Expected a root tsconfig/)
+  writeFileSync(config, JSON.stringify({ compilerOptions, files: [file] }))
+  assert.equal(run().cold, true)
+  assert.equal(run().cold, false)
+  const expected = readFileSync(declaration)
+  unlinkSync(declaration)
+  assert.equal(run().cold, true)
+  assert.deepEqual(readFileSync(declaration), expected)
 })

@@ -15,25 +15,48 @@ if (!Array.isArray(projects) || !projects.length || projects.some((p) =>
 export const offlinePattern = testNamePattern ?? ""
 // Reuse compiler ASTs inside one fixed project and toolchain. The builder
 // invalidates affected dependents according to TypeScript declaration shapes.
+const source = resolve("src")
+const canonical = ts.createGetCanonicalFileName(ts.sys.useCaseSensitiveFileNames)
+const dependency = resolve("node_modules") + sep
+function checkSource(file) {
+  if (!resolve(file).startsWith(source + sep)) throw Error("Expected input under src/: " + file)
+}
+
 function parse({ config }) {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     config,
     {},
     {
       ...ts.sys,
+      readFile(file) {
+        if (dirname(resolve(file)) !== process.cwd() || !file.endsWith(".json"))
+          throw Error("Expected a root tsconfig: " + file)
+        return ts.sys.readFile(file)
+      },
       onUnRecoverableConfigFileDiagnostic(d) {
         throw Error(String(d.messageText))
       }
     }
   )
   if (parsed.errors.length) throw Error(ts.formatDiagnostics(parsed.errors, ts.createCompilerHost({})))
-  const out = parsed.options.emitDeclarationOnly ? parsed.options.declarationDir ?? parsed.options.outDir : parsed.options.outDir
-  if (!out || !out.startsWith(process.cwd() + sep) || out.startsWith(resolve("src") + sep) || out === resolve("src"))
-    throw Error("Expected a dedicated output directory in " + config)
-  return { parsed, out }
+  parsed.fileNames.forEach(checkSource)
+  // An empty include outside src could acquire its first file on a warm hit.
+  for (const dir of Object.keys(parsed.wildcardDirectories ?? {})) {
+    const path = canonical(resolve(dir))
+    if (path !== canonical(source) && !path.startsWith(canonical(source) + sep))
+      throw Error("Expected input under src/: " + dir)
+  }
+  const { outDir, declarationDir, emitDeclarationOnly } = parsed.options
+  const out = emitDeclarationOnly ? declarationDir ?? outDir : outDir
+  const dirs = declarationDir && declarationDir !== out ? [out, declarationDir] : [out]
+  for (const dir of dirs) {
+    if (!dir || !dir.startsWith(process.cwd() + sep) || dir.startsWith(source + sep) || dir === source)
+      throw Error("Expected a dedicated output directory in " + config)
+  }
+  return { parsed, out, dirs }
 }
 const parsedProjects = projects.map(parse)
-const dirs = parsedProjects.map(({ out }) => out)
+const dirs = parsedProjects.flatMap(({ dirs }) => dirs)
 const roots = new Set(parsedProjects.flatMap(({ parsed }) => parsed.fileNames.map((p) => resolve(p))))
 export const products = () => tree(dirs.flatMap(files))
 
@@ -44,7 +67,11 @@ function compiler(project) {
   const cache = new Map()
   host.getSourceFile = (file, ...args) => {
     const path = resolve(file)
-    if (!cache.has(path)) cache.set(path, load(file, ...args))
+    if (!cache.has(path)) {
+      const loaded = load(file, ...args)
+      if (loaded && !path.startsWith(dependency)) checkSource(path)
+      cache.set(path, loaded)
+    }
     return cache.get(path)
   }
   let previous
@@ -100,7 +127,7 @@ function startCompiler(project) {
   }
 }
 
-export async function session() {
+export async function session(config = fingerprint()) {
   if (process.env.ONLINE || process.env.SKIP_CACHED !== "1") throw Error("Unset ONLINE and set SKIP_CACHED=1")
   const pkg = require("vitest/package.json")
   if (!["0.34.5", "0.34.6"].includes(pkg.version)) throw Error("The affected adapter requires Vitest 0.34.5 or 0.34.6")
@@ -120,7 +147,6 @@ export async function session() {
   )
 
   let snapshot, outputs
-  const config = fingerprint()
   const runners = projects.map(startCompiler)
   const tests = () => {
     const rows = []
@@ -166,8 +192,10 @@ export async function session() {
       const runTests = async () => {
         let selected
         if (!snapshot) {
+          for (const file of vitest.config.setupFiles ?? []) checkSource(file)
           await vitest.start()
           selected = vitest.state.getFilepaths()
+          selected.forEach(checkSource)
         } else {
           // Use Vite's actual runtime importers. Unknown modules invalidate the suite.
           let all = false
@@ -192,7 +220,7 @@ export async function session() {
         // sources, or delete unrelated files in a checkout to make it pass.
         const expected = new Set(emitted.map((path) => resolve(path)))
         projects.forEach((project, index) => {
-          if (project.manifest) expected.add(join(dirs[index], "package.json"))
+          if (project.manifest) expected.add(join(parsedProjects[index].out, "package.json"))
         })
         for (const file of outputs.keys()) {
           if (!expected.has(file)) throw Error("Unexpected build output " + file + ". Clean generated directories and retry.")

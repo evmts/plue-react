@@ -49,7 +49,11 @@ target selector is independent of this profile.
 
 Use a trusted checkout with locked dependencies, Unix sockets, source files
 under `src/`, tests in `src/__tests__/`, root configuration and dedicated
-output directories. Reinstall dependencies after a lockfile change. Changes
+output directories. Keep the pnpm lockfile and installed modules marker
+in place. The adapter rejects symbolic links below the source directory,
+TypeScript inputs outside it (except dependencies), and inherited configs
+outside the project root. It checks separate declaration outputs too.
+Reinstall dependencies after a lockfile change. Changes
 to configuration, installed package metadata or source membership start a
 fresh check. A failed run discards the worker. Missing or modified outputs
 trigger a rebuild. Clean obsolete generated files after deleting a source.
