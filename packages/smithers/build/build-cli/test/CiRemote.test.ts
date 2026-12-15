@@ -485,4 +485,229 @@ exec node ${JSON.stringify(main)} "$@"`
     }
     expect(await Fs.readdir(guest)).toEqual([])
   }, 300_000)
+
+  describe("--workers dynamic work sharing", () => {
+    const dynamicPlanOf = (stdout: string) =>
+      JSON.parse(stdout) as {
+        readonly roots: ReadonlyArray<string>
+        readonly remote: {
+          readonly name: string
+          readonly mode: "dynamic"
+          readonly workers: number
+          readonly maxWorkers: number
+          readonly queue: ReadonlyArray<string>
+          readonly exclusive: ReadonlyArray<string>
+        }
+      }
+
+    it("prints dynamic queue and worker cap under --plan without contacting machines", async () => {
+      const { guest, root } = await fixture(
+        pair,
+        `const shared = S.Shell.Test({ shell: "true" })
+const a = S.Shell.Test({ shell: "true", data: [shared] })
+const b = S.Shell.Test({ shell: "true", data: [shared] })
+const ex = S.Shell.Test({ shell: "true", exclusive: true })
+export const Package = S.Package({ targets: { shared, a, b, ex } })
+`
+      )
+      await write(root, "timings.json", timings({ "//:a": 900, "//:b": 200, "//:shared": 10, "//:ex": 500 }))
+      const planned = await serve(root, [
+        "ci",
+        "//...",
+        "--include-exclusive",
+        "--remote",
+        "pair",
+        "--workers",
+        "2",
+        "--timings",
+        "timings.json",
+        "--plan",
+        "--format",
+        "json"
+      ])
+      expect(planned.exitCode, planned.stderr).toBe(0)
+      expect(dynamicPlanOf(planned.stdout).remote).toEqual({
+        name: "pair",
+        mode: "dynamic",
+        workers: 2,
+        maxWorkers: 2,
+        queue: ["//:a", "//:b", "//:shared"],
+        exclusive: ["//:ex"]
+      })
+      expect(await Fs.readdir(guest)).toEqual([])
+    }, 120_000)
+
+    it.each([
+      [["--workers", "2"], "--workers needs --remote"],
+      [["--remote", "pair", "--workers", "3"], "--workers 3 exceeds --remote pair's 2 declared machines"],
+      [["--remote", "pair", "--workers", "0"], ""],
+      [["--remote", "pair", "--workers", "2", "--shard", "0/2"], "--remote and --shard are exclusive"],
+      [["--remote", "pair", "--workers", "2", "--known-red", "known.json"], "--remote does not take --known-red yet"]
+    ])("refuses invalid --workers combination %j before running a target", async (flags, message) => {
+      const { guest, root } = await fixture(pair)
+      const served = await serve(root, ["ci", "//...", ...flags])
+      expect(served.exitCode).toBe(1)
+      if (message !== "") expect(served.stderr + served.stdout).toContain(message)
+      expect(await Fs.readdir(guest)).toEqual([])
+    }, 120_000)
+
+    it(
+      "sets up each worker session once, shares multiple batches dynamically with --jobs, and merges deterministically",
+      async () => {
+        const setupLog = NodePath.join(await temporary("smthrs-ci-dyn-setup-"), "setups")
+        const { guest, root } = await fixture(
+          `pool: S.Remote.Command({
+          machines: [[], []],
+          workdir,
+          cli,
+          setup: ["echo setup >> ${setupLog}"]
+        })`
+        )
+        await write(
+          root,
+          "timings.json",
+          timings({ "//:a": 900, "//:b": 400, "//:c": 300, "//:d": 200, "//:shared": 5 })
+        )
+        const file = NodePath.join(root, "out", "dynamic.json")
+        const served = await serve(root, [
+          "ci",
+          "//...",
+          "--remote",
+          "pool",
+          "--workers",
+          "2",
+          "--jobs",
+          "1",
+          "--timings",
+          "timings.json",
+          "--results-file",
+          file,
+          "--verbose"
+        ])
+        expect(served.exitCode, served.stderr + served.stdout).toBe(0)
+        // Two worker sessions set up once each, even though 5 roots ran across multiple batches.
+        expect(await calls(setupLog)).toBe(2)
+        const merged = await results(file)
+        expect(merged.ok).toBe(true)
+        expect(merged.results.map((row) => [row.label, row.status])).toEqual([
+          ["//:shared", "ran"],
+          ["//:a", "ran"],
+          ["//:b", "ran"],
+          ["//:c", "ran"],
+          ["//:d", "ran"]
+        ])
+        expect(await Fs.readdir(guest)).toEqual([])
+      },
+      300_000
+    )
+
+    it("lets a fast worker pick up more roots than a delayed worker while running setup once per session", async () => {
+      const trialDir = await temporary("smthrs-ci-dyn-trial-")
+      const setupLog = NodePath.join(trialDir, "setups")
+      const fastLog = NodePath.join(trialDir, "fast-done")
+      const slowFlag = NodePath.join(trialDir, "slow-once")
+      // Delay one actual CI invocation. Provider transport arguments are
+      // opaque and can encode a whole script, including the CLI name.
+      const slowCli = NodePath.join(trialDir, "skew.sh")
+      await Fs.writeFile(fastLog, "")
+      await Fs.writeFile(
+        slowCli,
+        `#!/bin/sh
+if mkdir ${JSON.stringify(slowFlag)} 2>/dev/null; then
+  i=0
+  while [ "$(wc -l < ${JSON.stringify(fastLog)})" -lt 4 ]; do
+    i=$((i + 1))
+    if [ "$i" -gt 1800 ]; then exit 1; fi
+    sleep 0.05
+  done
+fi
+"$@" || exit $?
+echo done >> ${JSON.stringify(fastLog)}
+`,
+        { mode: 0o755 }
+      )
+      const { guest, root } = await fixture(
+        `mixed: S.Remote.Command({
+          machines: [[], []],
+          workdir,
+          cli: [${JSON.stringify(slowCli)}, ...cli],
+          setup: ["echo setup >> ${setupLog}"]
+        })`,
+        `const shared = S.Shell.Test({ shell: "true" })
+const a = S.Shell.Test({ shell: "true", data: [shared] })
+const b = S.Shell.Test({ shell: "true", data: [shared] })
+const c = S.Shell.Test({ shell: "true" })
+const d = S.Shell.Test({ shell: "true" })
+const e = S.Shell.Test({ shell: "true" })
+const f = S.Shell.Test({ shell: "true" })
+export const Package = S.Package({ targets: { shared, a, b, c, d, e, f } })
+`
+      )
+      const file = NodePath.join(root, "out", "skewed.json")
+      const served = await serve(root, [
+        "ci",
+        "//...",
+        "--remote",
+        "mixed",
+        "--workers",
+        "2",
+        "--jobs",
+        "1",
+        "--results-file",
+        file,
+        "--verbose"
+      ])
+      expect(served.exitCode, served.stderr + served.stdout).toBe(0)
+      expect(await calls(setupLog)).toBe(2)
+      const byMachine = ranOn(served.stderr)
+      const counts = Object.values(byMachine).map((labels) => new Set(labels).size).sort((a, b) => a - b)
+      expect(counts).toHaveLength(2)
+      expect(counts[1]).toBeGreaterThan(counts[0]!)
+      const merged = await results(file)
+      expect(merged.ok).toBe(true)
+      expect(merged.results.map((row) => [row.label, row.status])).toEqual([
+        ["//:shared", "ran"],
+        ["//:a", "ran"],
+        ["//:b", "ran"],
+        ["//:c", "ran"],
+        ["//:d", "ran"],
+        ["//:e", "ran"],
+        ["//:f", "ran"]
+      ])
+      expect(await Fs.readdir(guest)).toEqual([])
+    }, 300_000)
+
+    it("runs dynamically over the HTTP sandbox provider and cleans up every machine", async () => {
+      const service = await machineService("machines-token")
+      try {
+        const { guest, root } = await fixture(
+          `web: S.Remote.Http({ url: ${
+            JSON.stringify(service.url)
+          }, token: S.Secret("SMITHERS_TEST_MACHINES_TOKEN"), machines: 4, workdir, cli })`
+        )
+        const file = NodePath.join(root, "out", "http-dynamic.json")
+        const served = await serve(
+          root,
+          ["ci", "//...", "--remote", "web", "--workers", "2", "--jobs", "1", "--results-file", file, "--verbose"],
+          undefined,
+          ["--no-cache"],
+          { SMITHERS_TEST_MACHINES_TOKEN: "machines-token" }
+        )
+        expect(served.exitCode, served.stderr + served.stdout).toBe(0)
+        const merged = await results(file)
+        expect(merged.ok).toBe(true)
+        expect(merged.results.map((row) => [row.label, row.status])).toEqual([
+          ["//:shared", "ran"],
+          ["//:a", "ran"],
+          ["//:b", "ran"],
+          ["//:c", "ran"],
+          ["//:d", "ran"]
+        ])
+        expect(await Fs.readdir(guest)).toEqual([])
+        expect(await Fs.readdir(service.machines)).toEqual([])
+      } finally {
+        await service.close()
+      }
+    }, 300_000)
+  })
 })

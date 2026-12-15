@@ -76,7 +76,17 @@ describe("live CI", () => {
       expect(stale.code, stale.stderr).toBe(2)
       expect(JSON.parse(stale.stdout)).toMatchObject({ ok: false, stale: true })
       expect(readFileSync(summary, "utf8")).toBe(oldSummary)
-      for (const options of [["--jobs", "0"], ["--remote", "-bad"], ["--unknown"]]) {
+      for (
+        const options of [
+          ["--jobs", "0"],
+          ["--remote", "-bad"],
+          ["--workers", "2"],
+          ["--remote", "pool", "--workers", "0"],
+          ["--remote", "pool", "--workers", "1.5"],
+          ["--remote", "pool", "--workers", "1025"],
+          ["--unknown"]
+        ]
+      ) {
         expect((await run(...options)).code).not.toBe(0)
       }
     } finally {

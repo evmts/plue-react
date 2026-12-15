@@ -123,10 +123,11 @@ policy in `.smithers/factory.json`.
 
 `ci` also takes:
 
-| Option      | Type             | Default | Meaning                                                                                               |
-| ----------- | ---------------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `--remote`  | name             | none    | Run the parts on the machines an `S.Remotes` entry declares; see [Remote machines](#remote-machines). |
-| `--timings` | path, repeatable | none    | Earlier `--results-file` files whose durations weigh the `--remote` split.                            |
+| Option      | Type             | Default | Meaning                                                                                                       |
+| ----------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `--remote`  | name             | none    | Run the parts on the machines an `S.Remotes` entry declares; see [Remote machines](#remote-machines).         |
+| `--timings` | path, repeatable | none    | Earlier `--results-file` files whose durations weigh the `--remote` split or dynamic queue.                   |
+| `--workers` | integer          | none    | Opt into dynamic work sharing across up to this many machines of `--remote` (`1` to the declared pool count). |
 
 Exclusive targets run alone after ready ordinary work drains, regardless of
 `--jobs`. Dependencies keep their ordering. Explicit labels, including
@@ -191,7 +192,8 @@ smthrs ci //... --shard 1/2   # second machine
   prints the shard: its own targets as `roots`, with their dependencies.
 
 A value that is not `<index>/<count>` with `0 <= index < count <= 1024` is
-refused before any declaration loads. So is `--timings` without `--remote`.
+refused before any declaration loads. So are `--timings` and `--workers`
+without `--remote`.
 
 ### Remote machines
 
@@ -232,10 +234,23 @@ streamed prefixed with `machine <n>:`.
   the part's roots `failed` with `machine <n> was lost: <reason>`.
 - `--plan` prints the plan and `remote.machines`, the roots each machine would
   run, and contacts no machine.
-- Interrupting the run ends every machine's command and closes its session.
+- With `--workers <n>`, the coordinator switches from static splitting to
+  dynamic work sharing across at most `n` worker sessions (capped at both the
+  selected root count and the remote's declared machines). Each worker unpacks
+  the tree and runs `setup` once per session, then pulls longest-estimated
+  batches as it finishes earlier ones while `--jobs` independently controls
+  target concurrency inside each worker. Each worker executes every claimed
+  root's dependencies locally; reuse across workers uses existing remote cache
+  support rather than separate distributed artifact transfer. Exclusive roots
+  run alone in singleton batches after ready ordinary work drains. Under
+  `--plan`, `remote` reports `{ name, mode: "dynamic", workers, maxWorkers, queue, exclusive }`.
+- Interrupting the run ends every machine's command and closes every session.
+  In dynamic mode, `--fail-fast` also stops starting new batches, cancels
+  in-flight commands, and marks uncompleted roots `cancelled`.
 
-An undeclared name, `--remote` with `--shard`, and `--remote` with
-`--known-red` refuse the run before any target runs. `--known-red` is refused
+An undeclared name, `--remote` with `--shard`, `--remote` with `--known-red`,
+`--workers` without `--remote`, and `--workers` outside `1..machines` refuse
+the run before any target runs. `--known-red` is refused
 because a machine's results file carries no failure diagnostics to
 fingerprint. See [Run CI on other machines](./guides/run-ci-on-other-machines.md)
 for every option and the limits.
@@ -357,17 +372,17 @@ Each takes one or more patterns and workspace options. Commands other than
 `review` also accept the execution options. Several patterns run their union
 in one plan.
 
-| Command  | Argument        | Options                                                                                                                                                                                                                                                  |
-| -------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build`  | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--shard`                                                     |
-| `test`   | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`                                      |
-| `bench`  | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--compare`, `--fail-on-regression` |
-| `lint`   | `<patterns...>` | `--fix`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--shard`                                            |
-| `docs`   | `<patterns...>` | `--write`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`                           |
-| `review` | `<patterns...>` | `--policy-revision` (required), `--revision`, `--plan`, `--required`, `--findings-store`, `--credential-receiver`, `--workspace`, `--cache-dir`                                                                                                          |
-| `ci`     | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--timings`, `--remote`             |
-| `run`    | `<patterns...>` | `--name, -n`, `--message, -m`, `--sweep`, `--input, -i`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`       |
-| `target` | `<labels...>`   | `--write`, `--fix`, `--message, -m`, `--sweep`, `--input, -i`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file` |
+| Command  | Argument        | Options                                                                                                                                                                                                                                                   |
+| -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`  | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--shard`                                                      |
+| `test`   | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`                                       |
+| `bench`  | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--compare`, `--fail-on-regression`  |
+| `lint`   | `<patterns...>` | `--fix`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--shard`                                             |
+| `docs`   | `<patterns...>` | `--write`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`                            |
+| `review` | `<patterns...>` | `--policy-revision` (required), `--revision`, `--plan`, `--required`, `--findings-store`, `--credential-receiver`, `--workspace`, `--cache-dir`                                                                                                           |
+| `ci`     | `<patterns...>` | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--timings`, `--remote`, `--workers` |
+| `run`    | `<patterns...>` | `--name, -n`, `--message, -m`, `--sweep`, `--input, -i`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`        |
+| `target` | `<labels...>`   | `--write`, `--fix`, `--message, -m`, `--sweep`, `--input, -i`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`  |
 
 ### build, test, lint
 

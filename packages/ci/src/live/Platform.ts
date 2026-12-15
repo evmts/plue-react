@@ -52,6 +52,7 @@ export const parse = (args: ReadonlyArray<string>) =>
       shadow: { type: "boolean" },
       stage: { type: "string" },
       remote: { type: "string" },
+      workers: { type: "string" },
       "no-cache": { type: "boolean" },
       json: { type: "boolean" },
       help: { type: "boolean" }

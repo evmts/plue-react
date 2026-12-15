@@ -153,10 +153,13 @@ const benchCompareOptions = {
 
 const ciOptions = lifecycleOptions.extend({
   timings: z.array(z.string()).optional().describe(
-    "A --results-file of an earlier run whose durations weigh the --remote split; repeatable, later files win"
+    "A --results-file of an earlier run whose durations weigh the --remote split or dynamic queue; repeatable, later files win"
   ),
   remote: z.string().optional().describe(
-    "Run the selection across the machines this S.Remotes entry declares, one part each, and merge their results"
+    "Run the selection across the machines this S.Remotes entry declares, one part each (or dynamically with --workers), and merge their results"
+  ),
+  workers: z.number().int().min(1).max(RemoteCi.maximumWorkers).optional().describe(
+    "Opt into dynamic work sharing across up to this many machines of --remote, pulling longest-estimated batches as workers finish"
   )
 })
 
@@ -226,10 +229,11 @@ export interface ExecutionFlags extends WorkspaceFlags {
   readonly shard?: string | undefined
 }
 
-/** The flags `ci` adds: how its selection is split across machines. */
+/** The flags `ci` adds: how its selection is split or dynamically shared across machines. */
 interface CiFlags extends ExecutionFlags {
   readonly timings?: ReadonlyArray<string> | undefined
   readonly remote?: string | undefined
+  readonly workers?: number | undefined
 }
 
 /**
@@ -770,8 +774,18 @@ const packageGraph = async (
 interface CiPlan extends Executor.MergedPlan {
   readonly verb: "ci"
   readonly pattern: string
-  /** Under `--remote`, the roots each declared machine would run. */
-  readonly remote?: { readonly name: string; readonly machines: ReadonlyArray<RemoteCi.Part> } | undefined
+  /** Under `--remote`, how the declared machines would run the plan. */
+  readonly remote?:
+    | { readonly name: string; readonly machines: ReadonlyArray<RemoteCi.Part> }
+    | {
+      readonly name: string
+      readonly mode: "dynamic"
+      readonly workers: number
+      readonly maxWorkers: number
+      readonly queue: ReadonlyArray<string>
+      readonly exclusive: ReadonlyArray<string>
+    }
+    | undefined
 }
 
 /** Removes executor-private fields from the stable plan envelope. */
@@ -1048,6 +1062,19 @@ const runCi = async (
   if (flags.remote === undefined && flags.timings !== undefined) {
     throw new CommandRefused({ message: "--timings needs --remote" })
   }
+  if (flags.remote === undefined && flags.workers !== undefined) {
+    throw new CommandRefused({ message: "--workers needs --remote" })
+  }
+  if (
+    flags.workers !== undefined &&
+    (!Number.isInteger(flags.workers) || flags.workers < 1 || flags.workers > RemoteCi.maximumWorkers)
+  ) {
+    throw new CommandRefused({
+      message: `--workers must be a whole number from 1 to ${RemoteCi.maximumWorkers}, received ${
+        String(flags.workers)
+      }`
+    })
+  }
   const shard = shardOf(flags)
   const measured = new Map<string, number>()
   for (const path of flags.timings ?? []) {
@@ -1062,6 +1089,16 @@ const runCi = async (
   const index = await openPackageIndex(flags, config)
   const pattern = patterns.join(" ")
   const remote = flags.remote === undefined ? undefined : remoteOf(index, flags.remote)
+  if (remote !== undefined && flags.workers !== undefined) {
+    const available = RemoteCi.machineCount(remote.declaration)
+    if (flags.workers > available) {
+      throw new CommandRefused({
+        message: `--workers ${flags.workers} exceeds --remote ${remote.name}'s ${available} declared machine${
+          available === 1 ? "" : "s"
+        }`
+      })
+    }
+  }
   const knownRed = await knownRedOf(index, flags)
   {
     const cacheDirectory = cacheDirectoryOf(index, flags, config)
@@ -1203,9 +1240,11 @@ const remoteOf = (
 }
 
 /**
- * `ci --remote`: splits the merged plan's roots across the declared machines,
- * ships the workspace tree to each, runs `ci` there on its roots, and merges
- * the results files into one summary in the local plan's order.
+ * `ci --remote`: without `--workers`, statically splits the merged plan's roots
+ * across the declared machines; with `--workers N`, opens up to `N` persistent
+ * worker sessions and dynamically distributes longest-estimated batches as
+ * workers finish. In both modes, merges every results file into one summary in
+ * the local plan's order.
  */
 const runRemote = async (
   index: PackageIndex.PackageIndex,
@@ -1218,15 +1257,32 @@ const runRemote = async (
   config: RuntimeConfig,
   reporter: Reporter.Reporter
 ): Promise<CiPlan | Executor.Summary> => {
-  const parts = Shards.split(whole.roots, measured, RemoteCi.machineCount(remote.declaration))
-    .map((roots, position) => ({ machine: position + 1, roots }))
+  const workers = flags.workers
+  const metadata = workers === undefined ? undefined : RemoteCi.rootMetadata(whole)
+  const dynamicPlan = workers === undefined
+    ? undefined
+    : RemoteCi.planDynamic({
+      remote: remote.declaration,
+      roots: whole.roots,
+      workers,
+      jobs: flags.jobs,
+      measured,
+      estimates: metadata!.estimates,
+      exclusiveRoots: metadata!.exclusiveRoots
+    })
+  const parts = workers === undefined
+    ? Shards.split(whole.roots, measured, RemoteCi.machineCount(remote.declaration))
+      .map((roots, position) => ({ machine: position + 1, roots }))
+    : undefined
   if (flags.plan) {
     return {
       verb: "ci",
       pattern,
       ...whole,
       targets: whole.targets.map(plannedTarget),
-      remote: { name: remote.name, machines: parts }
+      remote: dynamicPlan === undefined
+        ? { name: remote.name, machines: parts! }
+        : { name: remote.name, mode: "dynamic", ...dynamicPlan }
     }
   }
   // An unset token is refused here, before the tree is packed or any machine contacted.
@@ -1242,28 +1298,49 @@ const runRemote = async (
   }))
   const jobs = Executor.resolveJobs(flags.jobs)
   reporter.begin({ verb: "ci", pattern, jobs, targets: whole.targets })
-  const rows = await Effect.runPromise(
-    RemoteCi.run({
-      remote: remote.declaration,
-      runId: randomUUID(),
-      tree: RemoteCi.pack(files),
-      parts,
-      // A machine reports to a person: plain status lines, whatever its own environment detects.
-      flags: [
-        "--audience",
-        "human",
-        "--ui",
-        "plain",
-        ...(flags.cache ? [] : ["--no-cache"]),
-        ...(flags.cacheDir === undefined ? [] : ["--cache-dir", flags.cacheDir]),
-        ...(flags.jobs === undefined ? [] : ["--jobs", String(flags.jobs)]),
-        ...(flags.failFast === true ? ["--fail-fast"] : [])
-      ],
-      output: reporter.note,
-      provider
-    }).pipe(Effect.provide(Layer.mergeAll(layerNonInteractiveNodeServices, FetchHttpClient.layer))),
-    { signal: config.signal }
-  )
+  // A machine reports to a person: plain status lines, whatever its own environment detects.
+  const remoteFlags = [
+    "--audience",
+    "human",
+    "--ui",
+    "plain",
+    ...(flags.cache ? [] : ["--no-cache"]),
+    ...(flags.cacheDir === undefined ? [] : ["--cache-dir", flags.cacheDir]),
+    ...(flags.jobs === undefined ? [] : ["--jobs", String(flags.jobs)]),
+    ...(flags.failFast === true ? ["--fail-fast"] : [])
+  ]
+  const services = Layer.mergeAll(layerNonInteractiveNodeServices, FetchHttpClient.layer)
+  const rows = workers === undefined
+    ? await Effect.runPromise(
+      RemoteCi.run({
+        remote: remote.declaration,
+        runId: randomUUID(),
+        tree: RemoteCi.pack(files),
+        parts: parts!,
+        flags: remoteFlags,
+        output: reporter.note,
+        provider
+      }).pipe(Effect.provide(services)),
+      { signal: config.signal }
+    )
+    : (await Effect.runPromise(
+      RemoteCi.runDynamic({
+        remote: remote.declaration,
+        runId: randomUUID(),
+        tree: RemoteCi.pack(files),
+        roots: whole.roots,
+        workers,
+        jobs: flags.jobs,
+        measured,
+        estimates: metadata!.estimates,
+        exclusiveRoots: metadata!.exclusiveRoots,
+        failFast: flags.failFast === true,
+        flags: remoteFlags,
+        output: reporter.note,
+        provider
+      }).pipe(Effect.provide(services)),
+      { signal: config.signal }
+    )).rows
   const summary = RemoteCi.merge(whole.targets, rows, { pattern, jobs, durationMs: Date.now() - started })
   for (const report of summary.results) reporter.targetFinished(report)
   reporter.summary(summary)

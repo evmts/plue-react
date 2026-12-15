@@ -147,6 +147,36 @@ describe("Shards.split", () => {
   })
 })
 
+describe("Shards.orderLongestFirst", () => {
+  it("orders measured roots longest first with median fallback and deterministic tie-breakers", () => {
+    const measured = new Map([["//:short", 10], ["//:mid", 50], ["//:long", 200], ["//:outside", 99_999]])
+    expect(
+      Shards.orderLongestFirst(["//:short", "//:unmeasured", "//:mid", "//:long", "//:short"], measured)
+    ).toEqual(["//:long", "//:mid", "//:unmeasured", "//:short"])
+  })
+
+  it("uses fallback structural estimates when unmeasured and as a tie-breaker", () => {
+    const fallback = new Map([["//:a", 2], ["//:b", 6], ["//:c", 6], ["//:d", 1]])
+    expect(Shards.orderLongestFirst(["//:d", "//:a", "//:c", "//:b"], new Map(), fallback)).toEqual([
+      "//:b",
+      "//:c",
+      "//:a",
+      "//:d"
+    ])
+    const measured = new Map([["//:a", 50], ["//:d", 50]])
+    expect(Shards.orderLongestFirst(["//:d", "//:a", "//:c", "//:b"], measured, fallback)).toEqual([
+      "//:b",
+      "//:c",
+      "//:a",
+      "//:d"
+    ])
+  })
+
+  it("returns an empty array for empty roots", () => {
+    expect(Shards.orderLongestFirst([], new Map())).toEqual([])
+  })
+})
+
 describe("Shards.select", () => {
   // Among two shards, shard 0 owns //:shared, //:lib, //:a and //:c; shard 1 owns //:b and //:only-c.
   const plan: Executor.MergedPlan = {

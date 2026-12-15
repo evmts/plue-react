@@ -109,16 +109,59 @@ each run can weigh the next one's split.
 `--plan` prints the merged plan plus `remote.machines`, the roots each machine
 would run, and contacts no machine.
 
+## Dynamic work sharing (`--workers`)
+
+Without `--workers`, `ci --remote` keeps its static split (one part per
+declared machine). Pass `--workers <n>` to opt into coordinator-driven dynamic
+work sharing across up to `n` machines in the same declared `S.Remotes` pool
+(command or HTTP), while `--jobs <j>` independently controls concurrent targets
+inside each worker:
+
+```sh
+smthrs ci //... --remote cloudflare --workers 8 --jobs 4 --timings last-run.json --results-file this-run.json
+```
+
+- **Bounds.** `--workers` requires `--remote` and accepts a whole number from
+  `1` up to the remote's declared machine count (at most `1024`). When a plan
+  has fewer roots than `--workers`, only `min(workers, roots)` worker sessions
+  start.
+- **One setup per worker session.** Each worker acquires one session, unpacks
+  the shipped tree once, and runs `setup` once, then loops pulling batches from
+  the coordinator until the queue drains. Each batch writes to its own
+  `--results-file` inside the session directory.
+- **Longest estimate first.** The coordinator orders roots descending by
+  `--timings` duration (with the measured median for unmeasured roots, or local
+  dependency closure size when no timings are given). Batch width starts at up
+  to `--jobs` when the queue is deep and tapers down to one root so faster
+  workers pick up extra batches from slower ones.
+- **Local dependency execution.** Each worker runs real `ci` on the roots it
+  claims, executing their dependencies locally. Within one worker session,
+  subsequent batches can hit that worker's local cache; across different
+  workers, sharing happens only through an existing configured
+  [remote cache](./share-a-remote-cache.md). There is no separate distributed
+  dependency artifact transfer.
+- **Exclusive roots.** Roots declaring `exclusive: true` (or depending on an
+  exclusive target) are isolated in singleton batches and run one at a time
+  after ready ordinary work drains.
+- **Deterministic reports and `--fail-fast`.** Batch results merge in local plan
+  order regardless of which worker finished which batch. With `--fail-fast`, the
+  first blocking failure stops new batch dispatch, interrupts in-flight worker
+  commands, closes every session, and records uncompleted roots as `cancelled`.
+- **`--plan`.** Prints `remote: { name, mode: "dynamic", workers, maxWorkers, queue, exclusive }`
+  without contacting any machine.
+
 ## When a machine is lost
 
 A machine is lost when its transport fails, or when it writes no readable
 results file that reports every root it was given (a `ci` that fails before
-planning writes an empty one). The coordinator runs that part once more, on a fresh session in a
-fresh directory, through the flow engine's retry policy. A second loss reports
-each of the part's roots `failed` with
-`machine <n> was lost: <reason>`; the other machines' results still stand. A
-`setup` command that exits non-zero is not a loss: the part's roots fail with
-the command and its exit code, and the part is not run again.
+planning writes an empty one). The coordinator runs that part (or dynamic batch)
+once more, on a fresh session in a fresh directory, through the flow engine's
+retry policy. A second loss reports each of the part's or batch's roots `failed`
+with `machine <n> was lost: <reason>`; the other machines' results still stand.
+In dynamic mode, a worker that cannot establish its initial session after two
+attempts retires so healthy workers finish the remaining queue. A `setup`
+command that exits non-zero is not a loss: it is not retried, and if no worker
+can set up, the roots fail with the command and its exit code.
 
 Interrupting the coordinator ends every machine's command and closes every
 session.

@@ -196,3 +196,41 @@ it("packs only complete priority labels that the runner can consume", () => {
   expect(packPriorityEnv(["é", "é", "é"], 6)).toBe("é\né")
   expect(packPriorityEnv(["é", "a"], 2)).toBe("")
 })
+
+it("keeps machine count independent of per-machine parallelism for affected CI", async () => {
+  const root = makeOwnWith("true")
+  const home = temporary("pool-home")
+  const env = { PATH: process.env.PATH, HOME: home }
+  try {
+    const calls: string[][] = []
+    const capture: typeof processes.capture = (exe, args, cwd, environment) =>
+      args.includes("--list")
+        ? Effect.succeed(JSON.stringify({ targets: [{ label: "//:a" }, { label: "//:b" }] }))
+        : processes.capture(exe, args, cwd, environment)
+    const monitor: typeof processes.monitor = (_exe, args) => {
+      calls.push([...args])
+      return Effect.succeed(0)
+    }
+    const run = (args: string[]) => checkWith({ capture, monitor }, args, root, env)
+    for (
+      const args of [["--workers", "2"], ["--remote", "boxes", "--workers", "0"], [
+        "--remote",
+        "boxes",
+        "--workers",
+        "1.5"
+      ]]
+    ) {
+      expect(await run(args)).not.toBe(0)
+    }
+    expect(calls).toEqual([])
+    const flags = ["--remote", "boxes", "--workers", "8", "--jobs", "2"]
+    // The fake coordinator never writes a receipt. The command must fail closed.
+    expect(await run(["--base", "HEAD", ...flags])).toBe(4)
+    expect(calls).toHaveLength(1)
+    const args = calls[0]!
+    const i = args.indexOf("ci")
+    expect(args.slice(i, i + 3 + flags.length)).toEqual(["ci", "//:a", "//:b", ...flags])
+  } finally {
+    for (const path of [home, root]) rmSync(path, { recursive: true, force: true })
+  }
+})

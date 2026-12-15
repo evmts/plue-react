@@ -148,6 +148,7 @@ const executableFlags: Readonly<Record<string, ReadonlyArray<string>>> = {
     "shadow",
     "stage",
     "remote",
+    "workers",
     "no-cache",
     "json",
     "help"
@@ -248,7 +249,7 @@ describe("every docs page", () => {
 
   it("checks executable examples separately from pinned replay commands", () => {
     const problems = (line: string) => surfaceProblems("guide.md", "`smithers-ci" + line + "`").problems
-    expect(problems(" check --base HEAD --jobs 4 --fast --remote workers --no-cache --json")).toEqual([])
+    expect(problems(" check --base HEAD --jobs 4 --fast --remote workers --workers 8 --no-cache --json")).toEqual([])
     expect(problems(" bench --commits 3 --background --json")).toEqual([])
     expect(problems(" bench --mode both")).toEqual([])
     expect(problems(" resume ID --json")).toEqual([])

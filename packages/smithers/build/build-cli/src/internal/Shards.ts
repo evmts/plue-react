@@ -19,6 +19,7 @@
 import * as Data from "effect/Data"
 import type * as Executor from "../Executor.ts"
 import type { PackagePlan } from "./PackageOptions.ts"
+import { byCodeUnit } from "./Text.ts"
 
 /**
  * One machine's share: shard `index` of `count`, counted from zero.
@@ -120,6 +121,40 @@ const weigh = (roots: ReadonlyArray<string>, measured: ReadonlyMap<string, numbe
   const unmeasured = known.length === 0 ? 1 : known[Math.floor((known.length - 1) / 2)]!
   // A zero weight would let one part collect every instant target.
   return new Map(roots.map((root) => [root, Math.max(1, measured.get(root) ?? unmeasured)]))
+}
+
+/**
+ * Orders unique roots longest estimated duration first, breaking ties by any
+ * fallback structural estimate and then by UTF-16 code unit.
+ *
+ * When `measured` records durations for at least one root in `roots`, each
+ * measured root weighs its recorded duration and each unmeasured root weighs
+ * the measured roots' median (matching {@link split}). When no root is
+ * measured, `fallbackWeights` (such as dependency closure size) supplies the
+ * estimate; absent that, every root weighs one.
+ *
+ * @category planning
+ * @since 1.0.0
+ */
+export const orderLongestFirst = (
+  roots: ReadonlyArray<string>,
+  measured: ReadonlyMap<string, number>,
+  fallbackWeights?: ReadonlyMap<string, number>
+): ReadonlyArray<string> => {
+  const unique = [...new Set(roots)]
+  const hasMeasured = unique.some((root) => measured.has(root))
+  const fallbackOf = (root: string): number => {
+    const raw = fallbackWeights?.get(root)
+    return raw !== undefined && Number.isFinite(raw) && raw > 0 ? raw : 1
+  }
+  const weights = hasMeasured
+    ? weigh(unique, measured)
+    : new Map(unique.map((root) => [root, fallbackOf(root)]))
+  return unique.sort((left, right) =>
+    weights.get(right)! - weights.get(left)! ||
+    fallbackOf(right) - fallbackOf(left) ||
+    byCodeUnit(left, right)
+  )
 }
 
 /**

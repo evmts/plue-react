@@ -411,10 +411,20 @@ edits trigger affected checks against HEAD.
 | --------------- | ---------------------------------------------------------------------------- |
 | `--base REF`    | Check changes since the merge base with REF.                                 |
 | `--fast`        | Run likely failures early using history and duration. Verify all checks.     |
-| `--jobs N`      | Limit parallel jobs.                                                         |
+| `--jobs N`      | Limit concurrent targets per machine.                                        |
+| `--workers N`   | Let up to N machines in the remote pool take work as they finish.            |
 | `--remote POOL` | Use an already configured worker pool. Review what leaves the machine first. |
 | `--no-cache`    | Run without cached results.                                                  |
 | `--json`        | Emit a machine-readable report.                                              |
+
+For a workspace with a configured pool named `boxes`, use one coordinator
+step in GitHub Actions. Each free machine takes more work until the queue
+is empty. This example uses up to eight machines and two concurrent targets
+per machine. The test runner may use additional threads within each target.
+
+```sh
+smithers-ci check --remote boxes --workers 8 --jobs 2
+```
 
 The first failure appears on stderr with a retry command while other
 checks finish. With `--json`, stdout stays a single final report.

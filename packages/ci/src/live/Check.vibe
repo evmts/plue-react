@@ -25,7 +25,7 @@ import * as Processes from "./Progress.vibe"
 import { type Observations, priority, readHistory, selected, verified } from "./Selection.vibe"
 
 const usage =
-  "smithers-ci check [--base REF] [--jobs N] [--fast] [--predict] [--shadow] [--stage STAGE] [--remote POOL] [--no-cache] [--json]"
+  "smithers-ci check [--base REF] [--jobs N] [--fast] [--predict] [--shadow] [--stage STAGE] [--remote POOL [--workers N]] [--no-cache] [--json]"
 const stages = new Set<string>(["agent", "local", "draft", "pr", "merge", "release"])
 error CheckFailed { message: string }
 const log = (message: string) => Console.error("Smithers CI · " + message)
@@ -148,6 +148,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   }
   if (
     (opts.jobs !== undefined && !/^[1-9][0-9]{0,3}$/.test(opts.jobs)) ||
+    (opts.workers !== undefined && (!opts.remote || !/^[1-9][0-9]{0,3}$/.test(opts.workers) || Number(opts.workers) > 1024)) ||
     (opts.remote !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(opts.remote)) ||
     (opts.stage !== undefined && !stages.has(opts.stage))
   ) {
@@ -282,6 +283,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   }
 
   if (opts.remote) execution.push("--remote", opts.remote)
+  if (opts.workers) execution.push("--workers", opts.workers)
   if (opts.jobs) execution.push("--jobs", opts.jobs)
   if (opts["no-cache"]) execution.push("--no-cache")
   let firstFailureMs: number | undefined
