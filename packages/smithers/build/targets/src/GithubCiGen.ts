@@ -519,7 +519,7 @@ export const actions = {
   setupNode: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", // v4
   setupBun: "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6", // v2.2.0
   setupPnpm: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86", // v6
-  installTool: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b", // v2
+  installTool: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c", // v2.91.2 supports 7z on Windows without unzip
   setupGo: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff", // v5
   foundryToolchain: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09", // v1
   rustCache: "Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6", // v2

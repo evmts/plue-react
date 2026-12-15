@@ -95,13 +95,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -245,13 +245,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -629,13 +629,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -996,13 +996,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -1141,13 +1141,13 @@ jobs:
       - name: "Install pinned Rust toolchain"
         run: "rustup toolchain install"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -1358,13 +1358,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -1521,13 +1521,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -1684,13 +1684,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -1847,13 +1847,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -2010,13 +2010,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -2173,13 +2173,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -2336,13 +2336,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -2499,13 +2499,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
@@ -2662,13 +2662,13 @@ jobs:
           esac
         shell: "bash"
       - name: "Install jj"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
       - name: "Install ripgrep"
-        uses: "taiki-e/install-action@e67fa11c4b9316fa714ddf0abed07a0c3143b95b"
+        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
