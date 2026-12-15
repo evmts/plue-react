@@ -19,6 +19,7 @@
  * @since 0.1.0
  */
 
+import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import * as Yaml from "yaml"
 import * as Input from "./Input.ts"
@@ -333,9 +334,8 @@ export const pnpmRegistry = (lockfile: string): Record<string, string> => {
   const lock = Schema.decodeUnknownSync(Lock)(Yaml.parse(lockfile))
   if (Object.keys(lock.importers).join() !== ".") throw new Error("Expected one root pnpm importer")
   const result: Record<string, string> = {}
-  for (
-    const [key, { resolution }] of Object.entries(lock.packages ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-  ) {
+  const entries = Object.entries(lock.packages ?? {})
+  for (const [key, { resolution }] of entries.sort(([a], [b]) => Order.String(a, b))) {
     if (
       resolution.tarball !== undefined ||
       !/^(?:@[\w.-]+\/)?[\w.-]+@\d+[\w.+-]*$/.test(key) ||

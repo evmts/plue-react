@@ -4,18 +4,29 @@
  *
  * @since 1.0.0
  */
+
 import type * as Attr from "./Attr.ts"
 import * as Input from "./Input.ts"
 import * as InstallRule from "./Install.ts"
 import * as PackageManager from "./PackageManager.ts"
 import * as Shell from "./Shell.ts"
 
-/** Install the root package from its checked-in lockfile. */
+/**
+ * Install the root package from its checked-in lockfile.
+ *
+ * @category targets
+ * @since 1.0.0
+ */
 export const Install = () => InstallRule.Install({ lockfilePath: "pnpm-lock.yaml" })
 
 type Data = typeof Attr.Data.Type
 
-/** Run a package script against the installed tree. Include Install in data. */
+/**
+ * Run a package script against the installed tree. Include Install in data.
+ *
+ * @category targets
+ * @since 1.0.0
+ */
 export const Build = (options: {
   readonly script: string
   readonly data: Data
@@ -28,7 +39,12 @@ export const Build = (options: {
     outDirs: options.outDirs
   })
 
-/** Produce the npm archive under pack/ without publishing it. */
+/**
+ * Produce the npm archive under pack/ without publishing it.
+ *
+ * @category targets
+ * @since 1.0.0
+ */
 export const Pack = (options: { readonly data: Data }) =>
   Shell.Build({
     bin: PackageManager.bin,

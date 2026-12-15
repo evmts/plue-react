@@ -13,6 +13,7 @@ import { actions, GithubCiGen, render as renderWorkflow } from "../src/GithubCiG
 import * as Input from "../src/Input.ts"
 import * as Nix from "../src/Nix.ts"
 import * as PackageManager from "../src/PackageManager.ts"
+import * as Pnpm from "../src/Pnpm.ts"
 import * as Runtime from "../src/Runtime.ts"
 import { Secret } from "../src/Secret.ts"
 import * as Target from "../src/Target.ts"
@@ -346,4 +347,34 @@ packages:
     )
     expect(() => Nix.pnpmRegistry(lock("integrity: invalid").replace(".: {}", "other: {}"))).toThrow("one root")
   })
+})
+
+describe("pnpm targets", () => {
+  it("preserves install, compile and pack dependencies and output declarations", () => {
+    const deps = Pnpm.Install()
+    const lib = Pnpm.Build({ script: "compile", data: [deps], outDirs: ["dist"] })
+    const pack = Pnpm.Pack({ data: [lib] })
+    expect(Target.metadata(deps).attrs).toMatchObject({ lockfilePath: "pnpm-lock.yaml" })
+    expect(Target.metadata(lib).dependencies).toEqual([deps])
+    expect(Target.metadata(lib).attrs).toMatchObject({ args: ["run", "compile"], outDirs: ["dist"] })
+    expect(Target.metadata(pack).dependencies).toEqual([lib])
+    expect(Target.metadata(pack).attrs).toMatchObject({
+      args: ["pack", "--pack-destination", "pack"],
+      outDirs: ["pack"]
+    })
+  })
+  it("accepts an empty registry and rejects non-registry package names", () => {
+    const lock = "lockfileVersion: '9.0'\nimporters: { .: {} }\n"
+    expect(Nix.pnpmRegistry(lock)).toEqual({})
+    expect(() => Nix.pnpmRegistry(lock + "packages: { 'file:local': { resolution: { integrity: abc } } }")).toThrow(
+      "Unsupported registry resolution"
+    )
+  })
+})
+
+it("resolves root-relative Nix files and checks the shell attribute type", () => {
+  const flake = Input.file("flake.nix")
+  expect(Nix.Environment({ flake }).lock).toEqual(Input.file("flake.lock"))
+  expect(Nix.flakeDirectory(Nix.Environment({ file: Input.file("shell.nix") }))).toBe("")
+  expect(() => Nix.Environment({ flake, attr: 3 as never })).toThrow("attr must be a string")
 })

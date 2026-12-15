@@ -1,6 +1,9 @@
-/** Portable, declaration-only input to the Nix backend.
+/**
+ * Portable, declaration-only input to the Nix backend.
+ *
  * @since 1.0.0
  */
+
 import * as Input from "@smthrs/targets/Input"
 import * as Nix from "@smthrs/targets/Nix"
 import * as PackageManager from "@smthrs/targets/PackageManager"
@@ -12,14 +15,27 @@ import * as Fs from "node:fs/promises"
 import * as Path from "node:path"
 import type { PackageIndex } from "./PackageIndex.ts"
 
-const action = z.object({
-  bin: z.object({ _tag: z.literal("PackageManagerBin") }).optional(),
-  args: z.array(z.string()).optional(),
-  shell: z.string().optional(),
+const install = z.object({
+  lockfilePath: z.literal("pnpm-lock.yaml"),
+  lockfile: z.null(),
+  manifest: z.null(),
+  workspace: z.null(),
+  workspaceManifest: z.null()
+}).strict()
+
+const inputs = {
   data: z.array(z.unknown()).optional(),
   outDirs: z.array(z.string()).optional(),
   outFiles: z.array(z.string()).optional()
-}).strict()
+}
+const action = z.union([
+  z.object({ ...inputs, shell: z.string() }).strict(),
+  z.object({
+    ...inputs,
+    bin: z.object({ _tag: z.literal("PackageManagerBin") }),
+    args: z.array(z.string()).default([])
+  }).strict()
+])
 
 const manifest = z.object({ packageManager: z.string().regex(/^pnpm@\d+\.\d+\.\d+$/) })
 
@@ -44,8 +60,7 @@ const text = async (root: string, path: string) => {
 export const plan = async (index: PackageIndex) => {
   const root = index.root
   const manager = index.workspace.packageManager
-  const usesPnpm = PackageManager.isPnpmDeclaration(manager) ||
-    (manager !== undefined && "name" in manager && manager.name === "pnpm")
+  const usesPnpm = PackageManager.isPnpmDeclaration(manager)
   const targets: Record<string, unknown> = {}
   let pnpm: { version: string; lockHash: string; registry: Record<string, string> } | undefined
   let needsPnpm = false
@@ -92,10 +107,7 @@ export const plan = async (index: PackageIndex) => {
       }
     }
     if (metadata.target === "Install") {
-      if (
-        !usesPnpm || metadata.dependencies.length ||
-        !metadata.inputs.some((input) => input._tag === "File" && input.path === "pnpm-lock.yaml")
-      ) {
+      if (!usesPnpm || !install.safeParse(metadata.attrs).success) {
         throw new Error(`${label}: expected S.Pnpm.Install() with a checked-in pnpm-lock.yaml`)
       }
       for (const file of [".npmrc", ".pnpmfile.mjs", ".pnpmfile.cjs"]) {
@@ -122,14 +134,12 @@ export const plan = async (index: PackageIndex) => {
     if (!parsed.success) throw new Error(`${label}: unsupported Nix action: ${parsed.error.message}`)
     const attrs = parsed.data
     await visit(target)
-    if (attrs.bin) needsPnpm = true
-    if (attrs.bin && !usesPnpm) throw new Error(`${label}: expected pnpm`)
-    if (!attrs.bin && !attrs.shell) throw new Error(`${label}: expected shell text or S.PackageManager.bin`)
+    if ("bin" in attrs) needsPnpm = true
     targets[label] = {
       kind: metadata.target === "Shell.Test" ? "test" : "build",
       inputs: [...inputs].sort(),
       deps: [...deps].sort(),
-      argv: attrs.shell ? ["sh", "-c", attrs.shell] : ["pnpm", ...(attrs.args ?? [])],
+      argv: "shell" in attrs ? ["sh", "-c", attrs.shell] : ["pnpm", ...attrs.args],
       directories: (attrs.outDirs ?? []).map(pathOf),
       files: (attrs.outFiles ?? []).map(pathOf)
     }

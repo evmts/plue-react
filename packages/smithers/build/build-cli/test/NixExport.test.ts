@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -91,4 +91,58 @@ it("refuses undeclared local registry configuration", async () => {
   await declare(`export const Package = S.Package({ targets: { deps: S.Pnpm.Install() } })`)
   await write(".npmrc", "color=false")
   expect((await run()).output).toContain("unsupported .npmrc")
+})
+
+it("flattens shared groups once and includes workspace policy and shell outputs", async () => {
+  await write("pnpm-workspace.yaml", "minimumReleaseAge: 60\n")
+  await write("a.txt", "a")
+  await declare(`
+const deps = S.Pnpm.Install()
+const src = S.Filegroup({ srcs: [S.file("a.txt")] })
+const group = S.Filegroup({ srcs: [src] })
+const build = S.Shell.Build({ shell: "cp a.txt b.txt", data: [src, group], outFiles: ["b.txt"] })
+export const Package = S.Package({ targets: { deps, src, build } })`)
+  const result = await run()
+  expect(result.exitCode, result.output).toBe(0)
+  const { targets } = JSON.parse(await readFile(graph(), "utf8"))
+  expect(targets["//:src"]).toBeUndefined()
+  expect(targets["//:deps"].inputs).toContain("pnpm-workspace.yaml")
+  expect(targets["//:build"]).toMatchObject({
+    inputs: ["a.txt"],
+    files: ["b.txt"],
+    argv: ["sh", "-c", "cp a.txt b.txt"]
+  })
+})
+
+it.each([
+  ["S.Shell.Test({ shell: \"true\", data: [S.link(\"link\")] })", "cannot export Link"],
+  ["S.Shell.Test({ shell: \"true\", data: [S.nodeModules(\".\")] })", "include S.Pnpm.Install"],
+  ["S.Shell.Test({ shell: \"true\", data: [S.Target.subtree(\"//...\", \"x\")] })", "unsupported dependency selector"],
+  ["S.Shell.Build({ shell: \"true\", outFiles: [\".git/obj\"] })", "Invalid Nix input or output path"],
+  ["S.Install({ lockfilePath: \"other.yaml\" })", "expected S.Pnpm.Install"],
+  ["S.Shell.Run({ shell: \"true\" })", "unsupported Nix rule"],
+  ["S.Shell.Test({ bin: S.PackageManager.bin })", "Include S.Pnpm.Install"],
+  ["S.Pnpm.Install(), second: S.Pnpm.Install()", "single root pnpm install"]
+])("refuses non-portable target %s", async (target, reason) => {
+  await declare(`export const Package = S.Package({ targets: { x: ${target} } })`)
+  const result = await run()
+  expect(result.output).toContain(reason)
+  expect(result.exitCode).toBe(1)
+})
+
+it("requires the actual lockfile", async () => {
+  await declare("export const Package = S.Package({ targets: { deps: S.Pnpm.Install() } })")
+  await rm(join(root, "pnpm-lock.yaml"))
+  expect((await run()).output).toContain("Missing pnpm-lock.yaml")
+})
+
+it("rejects nested package targets rather than resolving inputs against the wrong root", async () => {
+  await declare("export const Package = S.Package({ targets: {} })")
+  await mkdir(join(root, "child"))
+  await write(
+    "child/PACKAGE.ts",
+    `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: { x: S.Shell.Test({ shell: "true" }) } })`
+  )
+  expect((await run()).output).toContain("only root packages")
 })
