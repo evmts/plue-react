@@ -5,6 +5,25 @@ description: "Runs a non-watch vitest run over a declared test set."
 
 Runs a non-watch `vitest run` over a declared test set.
 
+For a single root package with code and tests in `src/`, use the workspace
+package manager and let Vitest find the config. The example assumes the
+project honors `SKIP_CACHED` for tests that depend on a provider.
+
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const deps = S.Pnpm.Install()
+const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+
+export const Package = S.Package({ targets: { deps, offline } })
+```
+
+The Nix exporter supports this root Node invocation. Choose the same target
+in `.smithers/affected.json` with `"vitest": "//:offline"`. The exported
+environment is public. Keep secrets out of it.
+
+For another layout, declare the complete test and source inputs explicitly.
+
 ```ts
 import { Smithers } from "@smthrs/targets"
 import { packageManager } from "../../PACKAGE.ts"
@@ -29,14 +48,14 @@ export const Package = Smithers.Package({
 
 | Name              | Type                            | Default  | Description                                                                                                                                                     |
 | ----------------- | ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packageManager`  | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material.                                                                      |
-| `tests`           | `Array<Input.Declared>`         | required | Test file declarations. Digested as key material.                                                                                                               |
-| `sources`         | `Array<Input.Declared>`         | required | Source declarations, so a source edit re-keys the run.                                                                                                          |
+| `packageManager`  | `PackageManager.PackageManager` | workspace | The declared package manager and its version contribute to the cache key. |
+| `tests`           | `Array<Input.Declared>`         | under `src/` | Defaults to `src/**/*.test.*` and `src/**/*.spec.*`. |
+| `sources`         | `Array<Input.Declared>`         | root inputs | Defaults to `src/**`, `package.json`, `pnpm-workspace.yaml`, `tsconfig*.json`, `vite.config.*` and `vitest.config.*`. |
 | `deps`            | `Array<Target.Target>`          | required | Dependency targets, usually the package's `lib`.                                                                                                                |
-| `config`          | `Input.File \| null`            | required | The Vitest config, or `null` to pass no `--config`.                                                                                                             |
-| `environment`     | `string`                        | required | The Vitest environment, for example `node` or `jsdom`.                                                                                                          |
+| `config`          | `Input.File \| null`            | `null` | Use an explicit Vitest config or let Vitest discover one. |
+| `environment`     | `string`                        | `"node"` | The Vitest environment, for example `node` or `jsdom`. |
 | `coverage`        | `boolean`                       | `true`   | Whether the run may compute coverage. `false` renders `--coverage.enabled=false`, which a config with coverage enabled needs on an engine with no V8 inspector. |
-| `passWithNoTests` | `boolean`                       | required | Succeed when the suite matches no files.                                                                                                                        |
+| `passWithNoTests` | `boolean`                       | `false` | Succeed when the suite matches no files. |
 | `bail`            | `number`                        | none     | Stop once this many cases have failed, as `--bail`. The executor sets 1 on a confined attempt whose failure it discards.                                        |
 | `cache`           | `false`                         | none     | `false` never reuses the result and runs the target as the workspace declares, with no confined attempt. Set it when the run must leave a report behind.                                                                                                              |
 | `tools` | `Array<Reference.HostBin>` | none | The host programs the suite starts by name that its packages do not install, such as `S.Host.bin("zig")`. Each is keyed by the bytes it runs. See [Programs the suite starts](#programs-the-suite-starts). |

@@ -121,9 +121,15 @@ container, run `docker exec -w /work whatsabi-ci nix flake check` and
 
 [Seven merged PRs](cli-results.jsonl) share the workflow at 2918184. On an
 M3 Max with Node 26.5.0, offline build and test time averaged **3,098 ms
-clean and 737 ms with the CLI** (4.20×). The five warm calls averaged
-302 ms. Two lockfile changes required cold runs. For #234 the process took
-273 ms, including startup, and reran only `proxies.test.ts`.
+clean and 898 ms with the CLI** (3.45×). The five warm calls averaged
+358 ms. Two lockfile changes required cold runs. For #234 the process took
+342 ms, including startup, and reran only `proxies.test.ts`.
+
+The CLI replay used [Smithers 226ad128](https://github.com/smithersai/smithers/commit/226ad1284f7d8f0587ddd796c48ab572e28d28db)
+with the Vitest target and the `describe_cached` change applied to each
+checkout. Each used a copy of its frozen install. The clean timings come
+from the earlier runs on those revisions with the same tests selected by
+name. All seven test inventories and generated outputs matched.
 
 Each CLI measurement times one invocation through process exit. For warm
 calls the previous invocation checked the exact first parent. The reference
