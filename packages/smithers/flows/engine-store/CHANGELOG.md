@@ -37,6 +37,8 @@
 
 ### Fixed
 
+- Event recovery now skips an incompatible run state and continues waking
+  later ready runs. The skipped run keeps its completion for a compatible worker.
 - A declared action error keeps its tag and fields on a host with no proxy
   detector, such as a browser. It was persisted as `null`, so replay took a
   different catch branch and lost its non-retryable classification.

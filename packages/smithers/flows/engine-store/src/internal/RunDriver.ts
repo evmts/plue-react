@@ -811,11 +811,12 @@ const retainedRuns = (driver: Driver) => Effect.sync(() => new Set(driver.retain
 const encodeState = (state: RunState): Effect.Effect<string> =>
   Schema.encodeEffect(RunStateJson)(state).pipe(Effect.orDie)
 
-const decodeState = (stateJson: string): Effect.Effect<RunState> =>
+const readState = (stateJson: string) =>
   Schema.decodeUnknownEffect(RunStateJson)(stateJson).pipe(
-    Effect.catch(() => Effect.flatMap(JournalDecode.report("@smthrs/engine-store/run-state", "state"), Effect.fail)),
-    Effect.orDie
+    Effect.catch(() => Effect.flatMap(JournalDecode.report("@smthrs/engine-store/run-state", "state"), Effect.fail))
   )
+
+const decodeState = (stateJson: string): Effect.Effect<RunState> => readState(stateJson).pipe(Effect.orDie)
 
 /** A run's row, or `undefined` when the store holds none; any other read failure is a defect. */
 const findRun = (driver: Driver, runId: string): Effect.Effect<RunStore.RunRow | undefined> =>
@@ -3639,9 +3640,11 @@ const sweepReadyEvents = (driver: Driver): Effect.Effect<void> =>
     Effect.gen(function*() {
       const row = yield* readSweptRow(driver, waiting.runId, "skipping unreadable event wait", {})
       if (row?.status !== "suspended") return
-      const state = yield* decodeState(row.stateJson)
-      if (!driver.registrations.has(state.flowName)) return
-      const ready = yield* driver.engineState.completedDeferreds(state.flowName, row.runId)
+      // A schema mismatch belongs to this row. Leave its completion for a compatible
+      // worker and continue the page. Store failures still retry the whole page.
+      const state = yield* readState(row.stateJson).pipe(Effect.annotateLogs({ runId: row.runId }), Effect.option)
+      if (Option.isNone(state) || !driver.registrations.has(state.value.flowName)) return
+      const ready = yield* driver.engineState.completedDeferreds(state.value.flowName, row.runId)
       if (ready.length > 0) yield* driver.coordinator.schedule(row.runId, { resumed: true })
     }))
 

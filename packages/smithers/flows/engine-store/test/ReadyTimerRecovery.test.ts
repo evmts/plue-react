@@ -4,6 +4,7 @@ import { Jj } from "@smthrs/kernel"
 import { Node } from "@smthrs/plan"
 import { RunStore } from "@smthrs/run-store"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient } from "effect/sql/SqlClient"
 import { TestClock } from "effect/testing"
 import * as DurableEngineState from "../src/DurableEngineState.ts"
 import * as EngineStore from "../src/EngineStore.ts"
@@ -109,5 +110,34 @@ it.effect("#3408 excludes future/uncompleted/consumed timers and ordinary event/
       for (const id of ["future", "uncompleted", "consumed", "event", "released"]) {
         expect((yield* runs.get(id)).status).toBe("suspended")
       }
+    })).pipe(Effect.provide(stores))
+  ))
+
+it.effect("a ready event with incompatible run state does not block the next ready event", () =>
+  withCrypto(
+    Effect.scoped(Effect.gen(function*() {
+      const engine = yield* EngineStore.make({
+        owner: { hostId: "replacement" },
+        journalSource: "ready-event-recovery"
+      })
+      let calls = 0
+      yield* engine.register(flow, () =>
+        Effect.sync(() => {
+          calls++
+          return "done"
+        }))
+      // Both completions arrive after registration, without notifying the worker.
+      yield* seed("a-incompatible", "event", 0, true)
+      yield* seed("b-ready", "event", 0, true)
+      const sql = yield* SqlClient
+      yield* sql`UPDATE flows_runs SET state_json = '{}' WHERE run_id = 'a-incompatible'`
+      yield* tick
+      const runs = yield* RunStore.RunStore
+      const state = yield* DurableEngineState.DurableEngineState
+      expect((yield* runs.get("b-ready")).status).toBe("completed")
+      expect((yield* runs.get("a-incompatible")).status).toBe("suspended")
+      expect(yield* state.completedDeferreds(flow._tag, "a-incompatible")).toHaveLength(1)
+      yield* tick
+      expect(calls).toBe(1)
     })).pipe(Effect.provide(stores))
   ))
