@@ -19,7 +19,21 @@ both runs failed. For more history, repeat with `--commits 20`.
 
 ## Run it
 
-The default replay uses Linux with bubblewrap. On macOS, use a Linux VM or runner with bubblewrap. For file recording, use **Linux 5.19 or newer** on x86_64 or aarch64, or install `strace` on older Linux.
+The default replay uses Linux with bubblewrap. On macOS or Windows, use a
+Linux VM or runner. Before downloading the CLI, run this in the same environment
+and as the same user that will run the replay.
+
+```sh
+bwrap --ro-bind / / true
+```
+
+Success prints nothing. If the command is missing, install `bubblewrap` and try
+again. If it cannot create a namespace, use a Linux VM or runner where the check
+passes. Docker can block this step even with `--cap-add SYS_PTRACE`. That
+capability is for file recording.
+
+For file recording, use **Linux 5.19 or newer** on x86_64 or aarch64, or install
+`strace` on older Linux.
 
 Run the published release candidate from any directory of a Git repository:
 
