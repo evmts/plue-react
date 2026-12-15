@@ -5,11 +5,10 @@
  * `<out>/build-receipt.json`.
  */
 import { execFileSync } from "node:child_process"
-import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseStepArgs } from "./args.mjs"
+import { evaluatorInputs } from "./receipt.mjs"
 
 const opts = parseStepArgs(process.argv.slice(2))
 mkdirSync(opts.outDir, { recursive: true })
@@ -58,25 +57,18 @@ if (!existsSync(smthrsBin)) throw new Error(`Missing smthrs binary at ${smthrsBi
 const ciVerifyMs = run(process.execPath, [ciBin, "predict", "--help"])
 const smthrsVerifyMs = run(process.execPath, [smthrsBin, "--help"])
 
-const built = join(opts.repoRoot, "packages/ci/dist/esm/predictive")
-const source = join(opts.repoRoot, "packages/ci/src/predictive")
-const library = opts.skipBuild ? source : built
-const artifactHash = createHash("sha256")
-for (const name of readdirSync(library).sort()) {
-  if (/\.(js|ts|vibe)$/.test(name)) artifactHash.update(name).update(readFileSync(join(library, name)))
-}
-const dirty = gitHead !== "unknown" &&
+const dirty = gitHead === "unknown" ?
+  null :
   execFileSync("git", [
-      "status",
-      "--porcelain",
-      "--",
-      "packages/ci/src/predictive",
-      ".smithers/flows/bench/predictive-ci"
-    ], { cwd: opts.repoRoot, encoding: "utf8" }).length > 0
+    "status",
+    "--porcelain",
+    "--",
+    "packages/ci/src/predictive",
+    ".smithers/flows/bench/predictive-ci"
+  ], { cwd: opts.repoRoot, encoding: "utf8" }).length > 0
 const receipt = {
   dirty,
-  benchmarkCode: opts.skipBuild ? "source" : "built",
-  predictorSha256: artifactHash.digest("hex"),
+  ...evaluatorInputs(opts),
   smithersCommit: gitHead,
   builtFromScratch: !opts.skipBuild,
   buildMs: Number(buildMs.toFixed(2)),

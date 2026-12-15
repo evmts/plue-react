@@ -17,7 +17,7 @@ pnpm exec smthrs flow start bench/predictive-ci --data '{"scope":"full","out":".
 
 The [four-step Smithers flow](../../../.smithers/flows/bench/predictive-ci/flow.ts) rebuilds the smithers-ci package, verifies the CLIs, prepares checked inputs, executes the benchmark and writes reports. Choose a new output directory for each run. Read `summary.md` first. Keep `report.json`, `exclusions.json`, `build-receipt.json`, `prepared-corpus.json` and the per-repository bundles together. To compare a new run, set `"compareWith":".artifacts/ci-fast/report.json"` on another fast run with identical settings. With `"failOnRedGates":true`, both current modes exit unsuccessfully after writing the preview report.
 
-The build receipt records whether the measured checkout was dirty, the evaluator input and its SHA-256. The default replay loads the compiled evaluator. With `skipBuild` it loads the TypeScript source. A new predictor configuration changes the report configuration digest and makes a comparison non-equivalent.
+The build receipt records changes in the predictor and flow directories. A missing Git revision leaves `dirty` null. The default replay uses compiled code for historical evaluation and source for preparation, aggregation and reporting. Fresh pairs and `skipBuild` use source for evaluation. The receipt hashes the predictor source, flow files and any compiled historical evaluator separately and records a combined digest. A new predictor configuration changes the report configuration digest and makes a comparison non-equivalent.
 
 ## Optimize a schedule on recorded jobs
 

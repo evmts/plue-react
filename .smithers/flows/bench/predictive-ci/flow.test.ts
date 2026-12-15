@@ -168,7 +168,11 @@ test("runs all four durable steps end-to-end with repeatable reports and preview
     assert.equal(reportA.aggregate.totalExcludedRuns, 2)
     assert.ok(existsSync(join(outA, "summary.md")))
     assert.ok(existsSync(join(outA, "exclusions.json")))
-    assert.ok(existsSync(join(outA, "build-receipt.json")))
+    const receipt = JSON.parse(readFileSync(join(outA, "build-receipt.json"), "utf8"))
+    assert.equal(receipt.benchmarkCode, "source")
+    assert.equal(receipt.inputSha256.compiledHistory, null)
+    assert.match(receipt.predictorSha256, /^[0-9a-f]{64}$/)
+    if (receipt.smithersCommit === "unknown") assert.equal(receipt.dirty, null)
 
     // Second run comparing against first must be repeatable across deterministic metrics & gate statuses.
     const exitB = await runFlow(

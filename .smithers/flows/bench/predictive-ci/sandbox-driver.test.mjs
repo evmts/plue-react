@@ -3,8 +3,11 @@
  * `recipes.json`. Zero third-party repository execution on host.
  */
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, it } from "node:test"
+import { evaluatorInputs } from "./receipt.mjs"
 import { buildResourceProfile, containerArgs, image, recipeFor, runArm } from "./sandbox-driver.mjs"
 
 const recipes = JSON.parse(readFileSync(new URL("./recipes.json", import.meta.url), "utf8"))
@@ -138,4 +141,30 @@ describe("sandbox-driver isolation policy and pinned recipes", () => {
       /Forbidden repository/i
     )
   })
+})
+
+it("distinguishes compiled historical evaluation from package builds and source-only replay", (t) => {
+  const repoRoot = mkdtempSync(join(tmpdir(), "benchmark-inputs-"))
+  t.after(() => rmSync(repoRoot, { recursive: true, force: true }))
+  const write = (folder, name, value) => {
+    mkdirSync(join(repoRoot, folder), { recursive: true })
+    writeFileSync(join(repoRoot, folder, name), value)
+  }
+  const src = "packages/ci/src/predictive", dist = "packages/ci/dist/esm/predictive"
+  write(src, "Policy.ts", "export const revision = 1")
+  write(".smithers/flows/bench/predictive-ci", "flow.ts", "export const flow = 1")
+  const request = { repoRoot, mode: "historical-replay", skipBuild: false }
+  const fresh = evaluatorInputs({ ...request, mode: "fresh-paired" })
+  assert.equal(fresh.benchmarkCode, "source")
+  assert.equal(fresh.inputSha256.compiledHistory, null)
+  assert.deepEqual(evaluatorInputs({ ...request, skipBuild: true }), fresh)
+  write(dist, "BenchmarkHistorical.js", "export const revision = 2")
+  const built = evaluatorInputs(request)
+  assert.equal(built.benchmarkCode, "source+compiled-history")
+  assert.match(built.inputSha256.compiledHistory, /^[0-9a-f]{64}$/)
+  assert.notEqual(built.predictorSha256, fresh.predictorSha256)
+  write(src, "Policy.ts", "export const revision = 3")
+  assert.notEqual(evaluatorInputs(request).predictorSha256, built.predictorSha256)
+  write(dist, "BenchmarkHistorical.js", "export const revision = 4")
+  assert.notEqual(evaluatorInputs(request).inputSha256.compiledHistory, built.inputSha256.compiledHistory)
 })

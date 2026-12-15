@@ -11,6 +11,7 @@ import {
   blockedRepoBenchmarkBundle,
   evaluateFreshPairedRepoBenchmark
 } from "../../../../packages/ci/src/predictive/BenchmarkFresh.ts"
+import { useCompiledHistory } from "./receipt.mjs"
 
 import { ExclusionAccounting, FreshPairedCommitRecord } from "../../../../packages/ci/src/predictive/BenchmarkSchema.ts"
 import { trainPredictiveModel } from "../../../../packages/ci/src/predictive/Calibrate.ts"
@@ -24,7 +25,7 @@ const decodeObs = Schema.decodeUnknownSync(PredictiveObservation)
 const decodeExcl = Schema.decodeUnknownSync(ExclusionAccounting)
 
 const opts = parseStepArgs(process.argv.slice(2))
-const { evaluateHistoricalRepoBenchmark } = opts.skipBuild
+const { evaluateHistoricalRepoBenchmark } = !useCompiledHistory(opts)
   ? await import("../../../../packages/ci/src/predictive/BenchmarkHistorical.ts")
   : await import("../../../../packages/ci/dist/esm/predictive/BenchmarkHistorical.js")
 const preparedPath = join(opts.outDir, "prepared-corpus.json")
