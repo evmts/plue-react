@@ -392,7 +392,8 @@ export effect function settle<R>(
   rounds: number,
   last: ReadonlyMap<string, string> = new Map(),
   tally: RerunTally = { count: 0, ms: 0 },
-  firstRuns = { ms: 0 }
+  firstRuns = { ms: 0 },
+  tidy: void!!R = Effect.void
 ): ReadonlyArray<TargetResult>!Failure!R {
   let settled: ReadonlyArray<TargetResult> = first.map(firstAttempt)
   // A `while`, not `for (let rerun = 0; ...)`: V8's coverage gives the statements after a `for (let ...)` loop the
@@ -412,6 +413,9 @@ export effect function settle<R>(
     const again = new Map((try execute([...failing])).map((result) => [result.label, result]))
     tally.count += failing.size
     tally.ms += (try Clock.currentTimeMillis) - start
+    // Baseline jobs reuse stable directories. Drain cleanup outside the measured time
+    // before another attempt can recreate a job home still being removed.
+    try tidy
     settled = settled.map((result) => failing.has(result.label) ? addRerun(result, again.get(result.label)) : result)
   }
   const remaining = new Set(settled.filter((result) => result.status === "failed").map((result) => result.label))
@@ -422,7 +426,8 @@ export effect function settle<R>(
   const start = try Clock.currentTimeMillis
   const ran = (try execute(waiting)).filter((result) => waiting.includes(result.label))
   firstRuns.ms += (try Clock.currentTimeMillis) - start
-  const next = new Map((try settle(execute, ran, reruns, rounds - 1, last, tally, firstRuns)).map((result) => [result.label, result]))
+  try tidy
+  const next = new Map((try settle(execute, ran, reruns, rounds - 1, last, tally, firstRuns, tidy)).map((result) => [result.label, result]))
   return settled.map((result) => next.get(result.label) ?? result)
 }
 
@@ -463,7 +468,7 @@ effect function measure<R>(
     tidy
   )
   const firstRuns = { ms: pass.wallMs }
-  const results = try ensuring(settle(execute, pass.first, reruns, pass.first.length, last, tally, firstRuns), tidy)
+  const results = try ensuring(settle(execute, pass.first, reruns, pass.first.length, last, tally, firstRuns, tidy), tidy)
   remember(last, results)
   return { results, wallMs: firstRuns.ms, cpuMs: usedBy(used), checkoutMs: checkedOut - start } satisfies Measured
 }

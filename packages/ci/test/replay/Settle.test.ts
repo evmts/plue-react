@@ -41,6 +41,18 @@ const settled = <R>(execute: Execute<R>, first: ReadonlyArray<TargetResult>) =>
   Effect.runPromise(settle(execute, first, maxReruns, first.length) as Effect.Effect<ReadonlyArray<TargetResult>>)
 
 describe("settle", () => {
+  it("finishes removing job homes before reusing them for reruns and newly unblocked jobs", async () => {
+    const first = [result("a", "failed"), result("b", "skipped")]
+    const { calls, execute } = scripted({ a: ["failed", "ran"], b: ["failed", "ran"] })
+    const cleaned: Array<number> = []
+    const tidy = Effect.sync(() => {
+      cleaned.push(calls.length)
+    })
+    await Effect.runPromise(settle(execute, first, 2, first.length, new Map(), { count: 0, ms: 0 }, { ms: 0 }, tidy))
+    expect(calls).toEqual([["a"], ["a"], ["b"], ["b"]])
+    expect(cleaned).toEqual([1, 2, 3, 4])
+  })
+
   it("does not run again a target stopped for making no progress", async () => {
     const { calls, execute } = scripted({ a: ["failed"], b: ["ran"] })
     const stalled = { ...result("a", "failed"), error: noProgress(10) }
