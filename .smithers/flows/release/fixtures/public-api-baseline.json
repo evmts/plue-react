@@ -1019,6 +1019,16 @@
             "default": "./dist/cjs/NixExec.js"
           }
         },
+        "./NixExport": {
+          "import": {
+            "types": "./dist/esm/NixExport.d.ts",
+            "default": "./dist/esm/NixExport.js"
+          },
+          "require": {
+            "types": "./dist/cjs/NixExport.d.ts",
+            "default": "./dist/cjs/NixExport.js"
+          }
+        },
         "./OutputStream": {
           "import": {
             "types": "./dist/esm/OutputStream.d.ts",
@@ -1292,7 +1302,7 @@
         "BenchReport.d.ts": "0df3601ed7ae8eeb229c0c451947afa28947a567522f5c0d15683014ce15a937",
         "Cache.d.ts": "aa611b52fc3233785d5282b96c2916e928876b20544a0fd240338d3fc42746e4",
         "CacheAdmin.d.ts": "7ea44500142b444530bf50684a9d2b6baa5cd318e45e06eed34199bf3923d4c6",
-        "Cli.d.ts": "558a8e0d1178f42b1e06601eb7fd4e79bdd0b3dff69128f5bed6031369938ff0",
+        "Cli.d.ts": "7bbf825ff8f59d7b0180d97c7534a9032f425d87e1c668c819db8d546e2f9b35",
         "Diagnostic.d.ts": "1fe2b24da2728997b9398369924ff673444993218e8d9ac7e612d6c5c80bbca7",
         "DockerExec.d.ts": "77f9ab75d4336d6b59a57e13fe834032a311a148da3a8f1f587df1ee0a82a367",
         "Entry.d.ts": "0b75767463668c0ab2141fa08e5bb8e7c4b8a337daf3d888813a5c028c7696a1",
@@ -1314,6 +1324,7 @@
         "MemoryBackend.d.ts": "55b445da9d4e3d1b4c275dca497887d5aefb999e52e29f62720cd22400cb4ab4",
         "Mount.d.ts": "38e783f7e881cb36fad16061910d1cf0079ac5ee2d8d9a1599dec86d88bdb74b",
         "NixExec.d.ts": "9723f9a1f5b4417f7f88c3b2f166cfda41d0e5543356c4f96b24e16a13016533",
+        "NixExport.d.ts": "f97260cfa90d3c2c8a99d3805028c252fde1240e1248ad346a85b97390c5ccab",
         "OutputStream.d.ts": "531d22624cd9decb4dbf27e786cb9d4b820bbc7eea9c9748d9357f5d7b80457f",
         "OverlayExec.d.ts": "cb68b64526ce801c30a2baed9aa44d3cd37414c70db2fa4695b6c3a0ce9fe714",
         "Owners.d.ts": "f8a86266201f23e3e5f52ea0481a60b9747af8802345ae2d59171952c990042b",
@@ -11840,6 +11851,16 @@
             "default": "./dist/cjs/PackageManager.js"
           }
         },
+        "./Pnpm": {
+          "import": {
+            "types": "./dist/esm/Pnpm.d.ts",
+            "default": "./dist/esm/Pnpm.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Pnpm.d.ts",
+            "default": "./dist/cjs/Pnpm.js"
+          }
+        },
         "./PnpmWorkspaceFile": {
           "import": {
             "types": "./dist/esm/PnpmWorkspaceFile.d.ts",
@@ -12188,7 +12209,7 @@
         "ModelEngine.d.ts": "7de3dfd5ed5427600a67e5ce591a3c5c1e08f2e03c73c8fc776f798b526f5746",
         "Mount.d.ts": "f13e47f393abfe3a0d5dfe6dbf152072ff2c4de4fdc73c68fa738d4ab8b9c46f",
         "NewPackage.d.ts": "9d83ef436e5d55efa29191c01c6c523488d654d9756c01e2d37a10dc7d3d67cc",
-        "Nix.d.ts": "98f3cd359b49e4da11033f423ea4741cbc9faef8e65bf9917b5830f3dacea8a8",
+        "Nix.d.ts": "555ba303242489e1726ae10a5d6572b8b1af076e62c46aca257704b658b2dc82",
         "NodeArtifact.d.ts": "ce70689593c11884df1a82ccc704d70658cb6b9e6b7066a2c1504bca505462d4",
         "NodeBench.d.ts": "2ce4ceb9b0a10a30eafb3b5e46b70f8c09b947983659ce14a30f2615f98a5616",
         "NodeBinary.d.ts": "8cb66ef115935e76fb69e0a0101b5932c7c236a3538939dc91b20643e64cdbb1",
@@ -12203,6 +12224,7 @@
         "PackageJsonTemplate.d.ts": "56c3131a4fe174087d8bb5e43e54ade7d86e2e93f4bd624932efca19aaf7d8c4",
         "PackageLint.d.ts": "c4f7d7be36b2246c5dbec9e2516c754eab8d97dbb62873935c2a99411e4e9e44",
         "PackageManager.d.ts": "804e72c848913aa53b4dcfcd367b142b884e21d54ac3a4a2429cac0f2c597510",
+        "Pnpm.d.ts": "a0bf5a2d7fb92a5add9a30761328f6e1b98703461f155bac9d264695f84e0fde",
         "PnpmWorkspaceFile.d.ts": "21eb58e41c8661cd11327f2959978734d848a31739311a38d4154ae9040f8abd",
         "Reference.d.ts": "9ff247cfc662e9b75db74010d591e8c9b0a71a1c70fe9cc408c69fa27081064b",
         "RemoteCache.d.ts": "b4895a427d36d6be5e1078232b7565d81e6775c780e6343ed3765671a7cc82ba",
@@ -12215,7 +12237,7 @@
         "SecurityReview.d.ts": "33ef9ef128ef4b1e99524c3cf3cce12dbc6f2770da0e392b5b24a1a394554af2",
         "Shell.d.ts": "46506776df8cf335fe90463ee0e33156fcea1143987add146daed812f151bace",
         "Skills.d.ts": "ad8f76ce74e555e7cf23a99771786f97191e064bf90270d020d0318282d89731",
-        "Smithers.d.ts": "e7fc4a2abb15f291f315a556dbbd43b1bafb9cfa690fc0b64e94c8fdca9c5e5d",
+        "Smithers.d.ts": "c1dc40c856e642c03ee00d3eb5062467c022fdc3e4a0f5c392ea290c425f5e31",
         "SortPackageJson.d.ts": "c947c969e96ede1214b23d20a2ed79ed2258b86d33bfbe8da3ad6762ec28231b",
         "Stamp.d.ts": "7def0b8ff615d2750837c5551c642446b74033320d8749009a2d5ff9c6220487",
         "Target.d.ts": "e2700c03b4c9605d8cd367d331ec86ac819ee92b083abcb4a40c6b7fb4b658a9",
