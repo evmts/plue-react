@@ -97,7 +97,7 @@
         "mermaid": "^11.17.2",
         "microsandbox": "0.6.16",
         "playwright": "1.62.1",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@eslint/js": "9.39.5",
@@ -181,7 +181,7 @@
         "@smthrs/ui-styleguide": "workspace:*",
         "effect": "4.1.1",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-vite": "0.0.13",
         "vite": "8.3.4",
       },
@@ -262,7 +262,7 @@
         "react": "19.2.8",
         "react-dom": "19.2.8",
         "sucrase": "3.35.1",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.85",
@@ -318,7 +318,7 @@
         "@smthrs/run-store": "workspace:*",
         "@smthrs/sandbox": "workspace:*",
         "effect": "4.1.1",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "ws": "8.22.0",
       },
       "devDependencies": {
@@ -470,7 +470,7 @@
         "@smthrs/ui-styleguide": "workspace:*",
         "effect": "4.1.1",
         "foldkit": "0.170.0",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.85",
@@ -526,6 +526,8 @@
         "@smthrs/engine": "1.0.0-rc.24",
         "@smthrs/evals": "1.0.0-rc.24",
         "@smthrs/flow": "1.0.0-rc.24",
+        "@smthrs/harness": "workspace:*",
+        "@smthrs/integrations": "1.0.0-rc.24",
         "@smthrs/model": "1.0.0-rc.24",
         "@smthrs/plan": "1.0.0-rc.24",
         "@smthrs/platform-node": "1.0.0-rc.24",
@@ -535,7 +537,7 @@
         "jsonc-parser": "3.3.1",
         "redis": "6.2.1",
         "undici": "8.12.4",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "ws": "8.22.0",
         "yaml": "2.9.0",
       },
@@ -545,6 +547,7 @@
         "@effect/language-service": "0.87.2",
         "@effect/platform-node": "4.1.1",
         "@effect/platform-node-shared": "4.1.1",
+        "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40",
         "@effect/vitest": "4.1.1",
         "@eslint/js": "9.39.5",
         "@smthrs/cli": "1.0.0-rc.24",
@@ -692,7 +695,7 @@
       "name": "@smthrs/errors",
       "version": "1.0.0-rc.24",
       "dependencies": {
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@effect/language-service": "0.87.2",
@@ -765,7 +768,7 @@
         "@vitest/coverage-v8": "5.0.0",
         "fast-check": "4.9.0",
         "typescript": "5.9.3",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-unplugin": "0.0.13",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
@@ -881,7 +884,7 @@
         "madge": "8.0.0",
         "typescript-eslint": "8.69.0",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-unplugin": "0.0.13",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
@@ -948,7 +951,7 @@
         "typescript": "5.9.3",
         "typescript-eslint": "8.69.0",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
       },
@@ -1038,7 +1041,7 @@
         "@smthrs/registry": "workspace:*",
         "effect": "4.1.1",
         "incur": "0.5.1",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@effect/language-service": "0.87.2",
@@ -1084,6 +1087,7 @@
         "@smthrs/registry": "1.0.0-rc.24",
         "quickjs-emscripten-core": "0.32.0",
         "sucrase": "3.35.1",
+        "zembed": "0.6.0",
       },
       "devDependencies": {
         "@effect/language-service": "0.87.2",
@@ -1172,7 +1176,7 @@
         "@smthrs/jj": "1.0.0-rc.24",
         "@smthrs/notifications": "1.0.0-rc.24",
         "@smthrs/plan": "1.0.0-rc.24",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@effect/language-service": "0.87.2",
@@ -1363,7 +1367,7 @@
         "@smthrs/core": "1.0.0-rc.24",
         "@smthrs/flow": "1.0.0-rc.24",
         "@smthrs/plan": "1.0.0-rc.24",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "yaml": "2.9.0",
       },
       "devDependencies": {
@@ -1667,7 +1671,7 @@
         "madge": "8.0.0",
         "typescript-eslint": "8.69.0",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
       },
@@ -2048,7 +2052,7 @@
         "typescript": "5.9.3",
         "typescript-eslint": "8.69.0",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
       },
@@ -2073,7 +2077,7 @@
         "@smthrs/journal": "1.0.0-rc.24",
         "@smthrs/keys": "1.0.0-rc.24",
         "@smthrs/plan": "1.0.0-rc.24",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "devDependencies": {
         "@effect/language-service": "0.87.2",
@@ -2613,7 +2617,7 @@
         "@types/ws": "8.18.2",
         "redis": "6.2.1",
         "undici": "8.12.4",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "ws": "8.22.0",
       },
       "devDependencies": {
@@ -2752,7 +2756,7 @@
         "typescript": "5.9.3",
         "typescript-eslint": "8.69.0",
         "vibelang": "0.0.13",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
         "vibelang-unplugin": "0.0.13",
         "vibelang-vite": "0.0.13",
         "vitest": "5.0.0",
@@ -3254,7 +3258,7 @@
         "react": "19.2.8",
         "react-dom": "19.2.8",
         "typescript": "~5.9.3",
-        "vibelang-runtime": "0.0.13",
+        "vibelang-runtime": "0.0.16",
       },
       "peerDependencies": {
         "react": "^19.2.8",
@@ -3449,6 +3453,9 @@
   "overrides": {
     "@alchemy.run/frontend-frameworks": "2.0.0-beta.85",
     "@alchemy.run/node-utils": "2.0.0-beta.85",
+    "@effect/ai-anthropic": "4.1.1",
+    "@effect/ai-openai": "4.1.1",
+    "@effect/ai-openai-compat": "4.1.1",
     "@effect/opentelemetry": "4.1.1",
     "@effect/platform-bun": "4.1.1",
     "@effect/platform-node": "4.1.1",
@@ -3463,7 +3470,7 @@
     "alchemy": "2.0.0-beta.85",
     "effect": "4.1.1",
     "vibelang": "0.0.13",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.16",
     "vibelang-unplugin": "0.0.13",
     "vibelang-vite": "0.0.13",
     "vitest@5.0.0": {
@@ -4134,6 +4141,12 @@
     "@dprint/win32-x64": ["@dprint/win32-x64@0.57.1", "", { "os": "win32", "cpu": "x64" }, "sha512-Tq2YkN41cXHBNHNuSTevo1QQ2qj6DbvW1bDDkusad1XA3tSuiedudFqLe1QV7W1n0369ofG6N36zJuGKJKWz2Q=="],
 
     "@e18e/eslint-plugin": ["@e18e/eslint-plugin@0.5.1", "", { "dependencies": { "empathic": "2.1.0", "module-replacements": "3.4.0", "semver": "7.8.5" }, "peerDependencies": { "eslint": "^9.0.0 || ^10.0.0", "oxlint": "^1.68.0" }, "optionalPeers": ["eslint", "oxlint"] }, "sha512-mqUozeyNI9xvJbjrOO7y765dT7Kud3bwCm/DHwctxdEngPdJWQaS9BNGgpM1wCCzZfOtlKQh4ZRhm3VRomT9KA=="],
+
+    "@effect/ai-anthropic": ["@effect/ai-anthropic@4.1.1", "", { "peerDependencies": { "effect": "^4.1.1" } }, "sha512-tBJ4JCeoiyxxVwgTwbU9BZ8/Mshg6LufdsHBF/N/uXIM+Uq0ogSaHSG+BomDEx2uBDCF8/FPhuHp2dQAgSoWqA=="],
+
+    "@effect/ai-openai": ["@effect/ai-openai@4.1.1", "", { "peerDependencies": { "effect": "^4.1.1" } }, "sha512-oUuoOj05IogfTy6KlQgsr8gN86bdtznruEa3dZSa8lFddBkYubA4dvwDqPOBp0MhoRilh4FRPN7NIDZnOIML2w=="],
+
+    "@effect/ai-openai-compat": ["@effect/ai-openai-compat@4.1.1", "", { "peerDependencies": { "effect": "^4.1.1" } }, "sha512-uy9AGjCUquw1/EVrQdeZ1Zlidn9dQeUkkmq9S2xAFiwTnVKpmzZrpK7CcceT7tt+uzLX1DHUJsbIO6P3GmPKrA=="],
 
     "@effect/language-service": ["@effect/language-service@0.87.2", "", { "bin": { "effect-language-service": "cli.js" } }, "sha512-CfiSoaVQO8pZgaMZGw5VvMvRGybsJ2LaSDoLYaqiVGvo/YYPYVR2GzUKY0h1NtIweq/+SQ5XLrvtzPIttWQ0GQ=="],
 
@@ -5723,7 +5736,7 @@
 
     "bun-ffi-structs": ["bun-ffi-structs@0.3.1", "", { "peerDependencies": { "typescript": "^5" } }, "sha512-3gM7PpVWLyrwxWjcilSiGuhWanhZivvo6l0u573NziPH6f/gwk6McbaYgn7oJWov6pKGRTDbrg94W5DcJsKTtQ=="],
 
-    "bun-types": ["bun-types@1.4.3", "", { "dependencies": { "@types/node": "26.4.1", "undici-types": "8.3.0" } }, "sha512-tinRJNGOmUN+tEAsn2y2e942n9JHRHR42iUYzDH75NmhJqVBokGSQkkfSFdNWwsANIdrK6ACH9t01M452YyTwg=="],
+    "bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "26.4.1", "undici-types": "8.9.0" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
 
     "bytes": ["bytes@3.1.2", "", {}, "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg=="],
 
@@ -7771,7 +7784,7 @@
 
     "vibelang-linux-x64": ["vibelang-linux-x64@0.0.13", "", { "os": "linux", "cpu": "x64" }, "sha512-PqO0bAm2QrsWkySwF2v2XtzGiXYaYYyTwqBT3NMagk9HNSCLGC0Q9k0zBBQtg9Bk9xpiYLI0PlGYue0ocXZmsQ=="],
 
-    "vibelang-runtime": ["vibelang-runtime@0.0.13", "", { "peerDependencies": { "@effect/platform-browser": "4.1.1", "@effect/platform-bun": "4.1.1", "@effect/platform-node": "4.1.1", "effect": "4.1.1" }, "optionalPeers": ["@effect/platform-browser", "@effect/platform-bun", "@effect/platform-node"] }, "sha512-E7Yn+k8ElL9ZYGj5aT1e1h60Zb3W3nZZPlgJgJC+Ce7IQkxH2uTRLotApVuOQpD2U+p9AbrMzXWjQPi5zMKb3g=="],
+    "vibelang-runtime": ["vibelang-runtime@0.0.16", "", { "dependencies": { "@effect/ai-anthropic": "4.1.6", "@effect/ai-openai": "4.1.6", "@effect/ai-openai-compat": "4.1.6", "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0", "quickjs-emscripten-core": "0.32.0" }, "peerDependencies": { "@effect/platform-browser": "^4.1.0", "@effect/platform-bun": "^4.1.0", "@effect/platform-node": "^4.1.0", "@effect/sql-pg": "^4.1.0", "effect": "^4.1.0" }, "optionalPeers": ["@effect/platform-browser", "@effect/platform-bun", "@effect/platform-node", "@effect/sql-pg"] }, "sha512-Vqo9btdlJBGgCbuXVdqcVEog5WHU00Fo/Xi2lp9oMpuJdl176UaB6VXMHYA5n8fXf9pk336EMHHIdDwmHq4vOQ=="],
 
     "vibelang-unplugin": ["vibelang-unplugin@0.0.13", "", { "dependencies": { "@jridgewell/remapping": "2.3.5", "magic-string": "1.4.3", "unplugin": "3.4.0" }, "peerDependencies": { "vibelang": "0.0.13" } }, "sha512-YGFIYDG2IYok6fSGFdskkwL6TwAtHoVCOigXFa0AXjIgZRlLVe6WpynV/bz+wgwayNxyqpm9Ke+eJZ+r3qkbTg=="],
 
@@ -7938,6 +7951,8 @@
     "youch": ["youch@4.1.0-beta.10", "", { "dependencies": { "@poppinss/colors": "4.1.6", "@poppinss/dumper": "0.6.5", "@speed-highlight/core": "1.2.24", "cookie": "1.1.1", "youch-core": "0.3.3" } }, "sha512-rLfVLB4FgQneDr0dv1oddCVZmKjcJ6yX6mS4pU82Mq/Dt9a3cLZQ62pDBL4AUO+uVrCvtWz3ZFUL2HFAFJ/BXQ=="],
 
     "youch-core": ["youch-core@0.3.3", "", { "dependencies": { "@poppinss/exception": "1.2.3", "error-stack-parser-es": "1.0.5" } }, "sha512-ho7XuGjLaJ2hWHoK8yFnsUGy2Y5uDpqSTq1FkHLK4/oqKtyUU1AFbOOxY4IpC9f0fTLjwYbslUz0Po5BpD1wrA=="],
+
+    "zembed": ["zembed@0.6.0", "", {}, "sha512-Vu8uUlxBSFCW1nJK+1HEwDMzLa1MDUfgUiPei8OA7WMRUYwiI83cbcjjzmaQj3P0B5siGU6JqTkV2tmlqA7Z3Q=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
@@ -8129,8 +8144,6 @@
 
     "@types/babel__traverse/@babel/types": ["@babel/types@7.29.8", "", { "dependencies": { "@babel/helper-string-parser": "7.29.7", "@babel/helper-validator-identifier": "7.29.7" } }, "sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg=="],
 
-    "@types/bun/bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "26.4.1", "undici-types": "8.9.0" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
-
     "@typescript-eslint/project-service/@typescript-eslint/tsconfig-utils": ["@typescript-eslint/tsconfig-utils@8.73.0", "", { "peerDependencies": { "typescript": ">=4.8.4 <6.1.0" } }, "sha512-lmtCFOfYaJfpqZywGuXi4FpNtE+NQ+YLe3T0K9rtEDcW8ZuGWvfI++pj8r05sYMI8vWT2CYK4rWyedmD6Rp4og=="],
 
     "@typescript-eslint/project-service/@typescript-eslint/types": ["@typescript-eslint/types@8.73.0", "", {}, "sha512-O/1ytYzflF16QDKXx4/qOXg1IuZp+n7hr9t+S0nv7N/2Tl8rJiNCshztV1gcSUvHbPtoX3+zmNbtSAyVbzxVfw=="],
@@ -8190,6 +8203,8 @@
     "bl/buffer": ["buffer@5.7.1", "", { "dependencies": { "base64-js": "1.5.1", "ieee754": "1.2.1" } }, "sha512-EHcyIPBQ4BSGlvjB16k5KgAJ27CIsHY/2JBmCRReo48y9rQ3MaUzWX3KVlBa4U7MyX02HdVj0K7C3WaB3ju7FQ=="],
 
     "body-parser/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
+
+    "bun-types/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "chalk-template/chalk": ["chalk@5.6.2", "", {}, "sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA=="],
 
@@ -8806,8 +8821,6 @@
     "@types/babel__template/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.7", "", {}, "sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw=="],
 
     "@types/babel__traverse/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.7", "", {}, "sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw=="],
-
-    "@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "@vitest/eslint-plugin/@typescript-eslint/scope-manager/@typescript-eslint/types": ["@typescript-eslint/types@8.73.0", "", {}, "sha512-O/1ytYzflF16QDKXx4/qOXg1IuZp+n7hr9t+S0nv7N/2Tl8rJiNCshztV1gcSUvHbPtoX3+zmNbtSAyVbzxVfw=="],
 
