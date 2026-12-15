@@ -131,6 +131,16 @@ export const serve = async (
       [file.path, { type: "text/javascript", body: file.contents }] as const
     )
   ])
+  if (options.agent === true) {
+    // esbuild leaves the worker’s static new URL(...) intact. Serve the same
+    // image as the harness dependency that the agent bundle actually uses.
+    const fromAgent = createRequire(require.resolve("@smthrs/agent"))
+    const fromHarness = createRequire(fromAgent.resolve("@smthrs/harness/ZembedSandbox"))
+    files.set("/zembed/zembed-cell.wasm", {
+      type: "application/wasm",
+      body: readFileSync(fromHarness.resolve("#zembed.wasm"))
+    })
+  }
   const server: Server = createServer((request, response) => {
     const file = files.get(new URL(request.url!, "http://localhost").pathname)
     if (file === undefined) {
