@@ -53,7 +53,7 @@ export const repository = (files: Readonly<Record<string, string>>): string => {
 export const workflow = `on: [push]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"}
     steps:
       - run: sh test.sh
 `

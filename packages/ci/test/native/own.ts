@@ -101,7 +101,11 @@ export const installScript = (command: string): string =>
   `import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 mkdirSync("node_modules/.bin", { recursive: true })
 mkdirSync("node_modules/@smthrs", { recursive: true })
-writeFileSync("node_modules/.bin/smthrs", ${JSON.stringify(`#!/bin/sh\nexec ${command} "$@"\n`)})
+// This shell-only fixture uses neither the host developer SDK nor the runner’s jj exporter.
+// Either path can be outside the temporary workspace, where it has no cache identity.
+writeFileSync("node_modules/.bin/smthrs", ${
+    JSON.stringify(`#!/bin/sh\nunset SDKROOT DEVELOPER_DIR SMITHERS_WORKSPACE_JJ_EXPORT_BINARY\nexec ${command} "$@"\n`)
+  })
 chmodSync("node_modules/.bin/smthrs", 0o755)
 symlinkSync(${JSON.stringify(targetsPackage)}, "node_modules/@smthrs/targets")
 `
