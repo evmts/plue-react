@@ -1,30 +1,21 @@
-// WhatsABI's offline edit loop. Run from the repository root with its locked dependencies.
-// The online provider matrix keeps running independently on every PR.
-import { createHash } from "node:crypto"
-import { copyFileSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs"
-import { dirname, resolve, relative } from "node:path"
-import { createInterface } from "node:readline"
+// A project-local TypeScript and Vitest engine shared by the CLI and replay.
+import { copyFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
+import { dirname, resolve, relative, join, sep } from "node:path"
+import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
-import ts from "typescript"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
+import { diff, tree, files, profile, fingerprint } from "./inputs.mjs"
 
-const formats = ["esm", "cjs", "types"]
-const dirs = formats.map((f) => "lib." + f)
-const files = (dir) =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => resolve(e.parentPath, e.name))
-    .sort()
-const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex")
-const tree = (paths) => new Map(paths.map((p) => [p, digest(p)]))
-const diff = (before, after) =>
-  [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path))
-export const products = () => tree(dirs.flatMap(files))
-
+const require = createRequire(resolve("package.json"))
+const ts = require("typescript")
+const { projects, testNamePattern } = JSON.parse(readFileSync(profile))
+if (!Array.isArray(projects) || !projects.length || projects.some((p) =>
+  !/^[-.\w]+\.json$/.test(p?.config) || (p.manifest !== undefined && !/^[-.\w]+\.json$/.test(p.manifest))))
+  throw Error("Expected projects with root tsconfig and optional manifest filenames in " + profile)
+export const offlinePattern = testNamePattern ?? ""
 // Reuse compiler ASTs inside one fixed project and toolchain. The builder
 // invalidates affected dependents according to TypeScript declaration shapes.
-function compiler(format) {
-  const config = "tsconfig." + format + ".json"
+function parse({ config }) {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     config,
     {},
@@ -36,6 +27,18 @@ function compiler(format) {
     }
   )
   if (parsed.errors.length) throw Error(ts.formatDiagnostics(parsed.errors, ts.createCompilerHost({})))
+  const out = parsed.options.emitDeclarationOnly ? parsed.options.declarationDir ?? parsed.options.outDir : parsed.options.outDir
+  if (!out || !out.startsWith(process.cwd() + sep) || out.startsWith(resolve("src") + sep) || out === resolve("src"))
+    throw Error("Expected a dedicated output directory in " + config)
+  return { parsed, out }
+}
+const parsedProjects = projects.map(parse)
+const dirs = parsedProjects.map(({ out }) => out)
+const roots = new Set(parsedProjects.flatMap(({ parsed }) => parsed.fileNames.map((p) => resolve(p))))
+export const products = () => tree(dirs.flatMap(files))
+
+function compiler(project) {
+  const { parsed, out } = parse(project)
   const host = ts.createIncrementalCompilerHost(parsed.options)
   const load = host.getSourceFile.bind(host)
   const cache = new Map()
@@ -68,8 +71,7 @@ function compiler(format) {
     })
     if (result.emitSkipped || result.diagnostics.length)
       throw Error(ts.formatDiagnostics(result.diagnostics, host))
-    if (!previous && format !== "types")
-      copyFileSync("package." + format + ".json", "lib." + format + "/package.json")
+    if (!previous && project.manifest) copyFileSync(project.manifest, join(out, "package.json"))
     previous = program
     return emitted
   }
@@ -82,8 +84,8 @@ if (!isMainThread) {
   parentPort.on("message", (paths) => parentPort.postMessage(run(paths)))
 }
 
-function startCompiler(format) {
-  const worker = new Worker(new URL(import.meta.url), { workerData: format })
+function startCompiler(project) {
+  const worker = new Worker(new URL(import.meta.url), { workerData: project })
   return {
     run: (paths) =>
       new Promise((accept, reject) => {
@@ -98,10 +100,12 @@ function startCompiler(format) {
   }
 }
 
-export const offlinePattern = "^(?!.*detecting zero selector)"
 export async function session() {
   if (process.env.ONLINE || process.env.SKIP_CACHED !== "1") throw Error("Unset ONLINE and set SKIP_CACHED=1")
-  const { createVitest } = await import("vitest/node")
+  const pkg = require("vitest/package.json")
+  if (!["0.34.5", "0.34.6"].includes(pkg.version)) throw Error("The affected adapter requires Vitest 0.34.5 or 0.34.6")
+  const entry = join(dirname(require.resolve("vitest/package.json")), pkg.exports["./node"].import)
+  const { createVitest } = await import(pathToFileURL(entry).href)
   const vitest = await createVitest(
     "test",
     {
@@ -116,26 +120,17 @@ export async function session() {
   )
 
   let snapshot, outputs
-  const config = tree([
-    "package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "vite.config.ts",
-    "tsconfig.json",
-    "package.esm.json",
-    "package.cjs.json",
-    "tsconfig.base.json",
-    ...formats.map((f) => "tsconfig." + f + ".json")
-  ])
-  const runners = formats.map(startCompiler)
+  const config = fingerprint()
+  const runners = projects.map(startCompiler)
   const tests = () => {
     const rows = []
     function visit(task, names) {
       if (task.type === "suite") {
+        if (task.result?.errors?.length) throw Error("Vitest failed: " + task.name + "\n" + task.result.errors[0].message)
         for (const child of task.tasks) visit(child, [...names, task.name])
       } else {
         const state = task.result?.state ?? task.mode
-        if (!["pass", "skip", "todo"].includes(state)) throw Error("Test failed: " + task.name)
+        if (!["pass", "skip", "todo"].includes(state)) throw Error("Test failed: " + [...names, task.name].join(" ") + "\n" + (task.result?.errors?.[0]?.message ?? state))
         rows.push([names[0], [...names.slice(1), task.name].join(" "), state])
       }
     }
@@ -145,10 +140,17 @@ export async function session() {
     return rows.sort()
   }
   return {
+    intact: () => {
+      try {
+        return !outputs || diff(outputs, products()).length === 0
+      } catch {
+        return false
+      }
+    },
     close: () => Promise.all([vitest.close(), ...runners.map((r) => r.close())]),
     async validate() {
       const started = performance.now()
-      if (diff(config, tree([...config.keys()])).length)
+      if (config !== fingerprint())
         throw Error("Configuration changed. Restart validation.")
       const next = tree(files("src"))
       const changed = diff(snapshot ?? new Map(), next)
@@ -156,7 +158,7 @@ export async function session() {
         throw Error("Source set changed. Restart validation.")
       if (outputs && diff(outputs, products()).length)
         throw Error("Build outputs changed. Restart validation.")
-      const rebuild = !snapshot || changed.some((p) => !relative(".", p).startsWith("src/__tests__/"))
+      const rebuild = !snapshot || changed.some((p) => roots.has(p) || !p.startsWith(resolve("src/__tests__") + sep))
       const build = Promise.all(rebuild ? runners.map((r) => r.run(changed)) : []).then((files) => ({
         emitted: files.flat(),
         buildMs: performance.now() - started
@@ -182,10 +184,21 @@ export async function session() {
         return { inventory: tests(), selected }
       }
       const [{ emitted, buildMs }, { inventory, selected }] = await Promise.all([build, runTests()])
-      if (diff(next, tree(files("src"))).length)
+      if (config !== fingerprint() || diff(next, tree(files("src"))).length)
         throw Error("Inputs changed during validation. Restart validation.")
-      snapshot = next
       outputs = products()
+      if (!snapshot) {
+        // Never claim a successful build with leftover files from deleted
+        // sources, or delete unrelated files in a checkout to make it pass.
+        const expected = new Set(emitted.map((path) => resolve(path)))
+        projects.forEach((project, index) => {
+          if (project.manifest) expected.add(join(dirs[index], "package.json"))
+        })
+        for (const file of outputs.keys()) {
+          if (!expected.has(file)) throw Error("Unexpected build output " + file + ". Clean generated directories and retry.")
+        }
+      }
+      snapshot = next
       return {
         ms: performance.now() - started,
         buildMs,
@@ -194,30 +207,5 @@ export async function session() {
         selected: selected.map((path) => relative(".", path)).sort()
       }
     }
-  }
-}
-
-if (isMainThread && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.env.SKIP_CACHED = "1"
-  const worker = await session()
-  async function check() {
-    const { inventory, emitted, selected, ms } = await worker.validate()
-    console.log(
-      JSON.stringify({
-        ms,
-        emitted: emitted.length,
-        selected,
-        passed: inventory.filter((t) => t[2] === "pass").length
-      })
-    )
-  }
-  try {
-    await check()
-    if (process.argv.includes("--watch")) {
-      console.log("Press enter after each edit. Restart for configuration, file set or dependency changes.")
-      for await (const line of createInterface({ input: process.stdin })) await check()
-    }
-  } finally {
-    await worker.close()
   }
 }

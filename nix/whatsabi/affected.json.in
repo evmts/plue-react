@@ -1,0 +1,8 @@
+{
+  "projects": [
+    { "config": "tsconfig.esm.json", "manifest": "package.esm.json" },
+    { "config": "tsconfig.cjs.json", "manifest": "package.cjs.json" },
+    { "config": "tsconfig.types.json" }
+  ],
+  "testNamePattern": "^(?!.*detecting zero selector)"
+}

@@ -2,7 +2,7 @@
 // a type error, an assertion failure, or a missing declaration artifact.
 import assert from "node:assert/strict"
 import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
-import { session } from "./validate.mjs"
+import { session } from "./engine.mjs"
 
 assert.equal(process.cwd(), process.env.SMITHERS_REPLAY_ROOT)
 process.env.SKIP_CACHED = "1"

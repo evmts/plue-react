@@ -16,6 +16,6 @@
         if [[ ! -d node_modules ]]; then pnpm install --frozen-lockfile; fi
         if [[ -f .env ]]; then source .env; fi
       '';
-      devShell = pkgs: [ pkgs.graphviz pkgs.gnumake ];
+      devShell = pkgs: [ pkgs.graphviz pkgs.gnumake (smithers.lib.affectedCli pkgs) ];
     };
 }

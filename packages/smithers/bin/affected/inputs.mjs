@@ -1,0 +1,28 @@
+// The opt-in adapter covers projects with sources and tests under src/,
+// root configs, locked pnpm dependencies and Vitest 0.34.5 or 0.34.6.
+import { createHash } from "node:crypto"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { resolve } from "node:path"
+
+export const profile = ".smithers/affected.json"
+export const files = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => resolve(e.parentPath, e.name))
+    .sort()
+export const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex")
+export const tree = (paths) => new Map(paths.map((p) => [p, digest(p)]))
+export const diff = (before, after) =>
+  [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path))
+
+// Include source membership in the generation. Edits to existing files can
+// reuse the graph. Additions, deletions and configuration changes cannot.
+export function fingerprint(includeContents = false) {
+  const root = readdirSync(".", { withFileTypes: true })
+    .filter((e) => e.isFile() && /\.(json|[cm]?[jt]s|ya?ml)$|^\.env|^\.npmrc$/.test(e.name))
+    .map((e) => e.name).sort()
+  const configs = [profile, ...root, "node_modules/.modules.yaml",
+    "node_modules/typescript/package.json", "node_modules/vitest/package.json"].filter(existsSync)
+  const paths = existsSync("src") ? files("src") : []
+  return JSON.stringify([[...tree(configs)], includeContents ? [...tree(paths)] : paths])
+}

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, rmSync } from "node:fs"
 import { relative } from "node:path"
-import { offlinePattern, products, session } from "./validate.mjs"
+import { offlinePattern, products, session } from "./engine.mjs"
 
 const [repo, revision, order] = process.argv.slice(2)
 const git = (...args) => execFileSync("git", ["-C", repo, ...args])

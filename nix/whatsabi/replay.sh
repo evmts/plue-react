@@ -7,7 +7,9 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 export SMITHERS_REPLAY_ROOT="$(pwd -P)"
-cp "$here/"{validate,replay}.mjs .
+mkdir .smithers
+cp "$here/affected.json.in" .smithers/affected.json
+cp "$here/../../packages/smithers/bin/affected/"{engine,inputs}.mjs "$here/replay.mjs" .
 order=${FIRST_ARM:-second}
 for sha in $(git -C "$repo" log --first-parent --merges -5 --format=%H 2918184f3945ba70bf46f8acbf57c55a55c63ca6); do
   git -C "$repo" diff --exit-code "$sha^1" "$sha" -- package.json pnpm-lock.yaml pnpm-workspace.yaml

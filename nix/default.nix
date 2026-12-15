@@ -73,6 +73,15 @@ let
       };
 in {
   inherit mkProject;
+  # The same entry point as @smthrs/cli. This small distribution only ships
+  # the affected adapter, which loads TypeScript and Vitest from the project.
+  affectedCli = pkgs: pkgs.writeShellScriptBin "smithers" ''
+    if [[ "$1" != affected || "$#" -gt 2 || ( "$#" -eq 2 && "$2" != --watch ) || ! -f .smithers/affected.json ]]; then
+      echo "This shell provides smithers affected [--watch] in a configured project. Install @smthrs/cli for other commands." >&2
+      exit 2
+    fi
+    exec ${pkgs.nodejs_26}/bin/node ${../packages/smithers/bin}/smithers.mjs "$@"
+  '';
   mkFlake = { src, packages, checks ? {}, devShell ? _: [], shellHook ? "", toolchains ? _: {},
               nixpkgs ? defaultNixpkgs, systems ? defaultSystems }:
     let

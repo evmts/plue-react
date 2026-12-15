@@ -1,7 +1,7 @@
 # WhatsABI with Smithers and Nix
 
 This example targets [shazow/whatsabi at 2918184](https://github.com/shazow/whatsabi/tree/2918184f3945ba70bf46f8acbf57c55a55c63ca6).
-Use a fresh checkout of that revision. Copy the three `.in` files to its
+Use a fresh checkout of that revision. Copy the two `.ts.in` files and `flake.nix.in` to its
 root, removing the suffixes. The flake replaces its existing dev shell
 definition and preserves the interactive install and .env loading.
 From a Smithers source checkout with dependencies installed, run
@@ -11,8 +11,9 @@ cli="$PWD/packages/smithers/build/build-cli/src/main.js"
 example="$PWD/nix/whatsabi"
 cd /path/to/whatsabi
 node "$cli" nix export
+cp "$example/affected.json.in" .smithers/affected.json
 git add PACKAGE.ts WORKSPACE.ts flake.nix
-git add -f .smithers/nix.json
+git add -f .smithers/nix.json .smithers/affected.json
 nix flake lock
 nix build
 nix build .#esm .#cjs .#types
@@ -26,14 +27,33 @@ pnpm executable on PATH, run `node "$cli" build //:whatsabi`,
 A package manager shim that downloads pnpm on every invocation cannot run
 inside a network-denied action. Use the development shell's pinned pnpm.
 
-## Warm validation
+## Check an edit
 
-Copy `validate.mjs` into WhatsABI's `.smithers/` directory. After installing
-the frozen dependencies, run `node .smithers/validate.mjs --watch`. Press
-Enter after an edit. Use a fresh session after a failure, installing packages,
-changing the file set, changing configuration or replacing generated outputs.
-Use a trusted checkout with stable dependencies. This worker writes the three
-build directories directly. Do not run concurrent builds in that checkout.
+Enter `nix develop` once. After each edit, run `smithers affected`. It prints
+one JSON result and exits with a nonzero status on failure. The first call
+builds all three formats and runs every offline test file. Later calls check
+what changed since the last successful run in this checkout. An unchanged
+checkout returns an empty `selected` list and emits zero files. The pass and
+skip counts cover the whole suite, including reused results.
+
+The worker stays warm for two idle minutes. It runs checks only on request.
+If you want to rerun automatically on saves, use `smithers affected --watch`.
+It checks the contents of source files and project configuration every 200 ms.
+Stop it with Ctrl-C. No command reads stdin.
+
+The shell pins the affected command from the Smithers flake. The full
+`@smthrs/cli` also supports the command from this revision. The opt-in
+[profile](affected.json.in) lists TypeScript projects, optional package
+manifests and a Vitest name filter. The existing `smithers affected <verb>`
+target selector is independent of this profile.
+
+Use a trusted checkout with locked dependencies, Unix sockets, source files
+under `src/`, tests in `src/__tests__/`, root configuration and dedicated
+output directories. Reinstall dependencies after a lockfile change. Changes
+to configuration, installed package metadata or source membership start a
+fresh check. A failed run discards the worker. Missing or modified outputs
+trigger a rebuild. Clean obsolete generated files after deleting a source.
+Avoid concurrent writers to the output directories.
 
 The worker keeps three TypeScript compiler programs in memory. Each owns its
 own syntax trees and declaration signatures. TypeScript selects affected
@@ -44,6 +64,38 @@ invalidate multiple files. This adapter assumes the example's tsconfigs,
 ordinary static imports and no reads of undeclared runtime data. It is
 separate from Nix target caching. Use clean builds as the reference.
 
+## Run in a sandbox
+
+For a persistent Docker container named `whatsabi-ci` with Nix flakes enabled
+and the edited checkout at `/work`, configure the agent to run this after edits.
+
+```sh
+docker exec -w /work whatsabi-ci nix develop -c smithers affected
+```
+
+Keep dependencies and generated files inside the container. The edit loop
+runs wherever you launch it. For a clean package and offline check in that
+container, run `docker exec -w /work whatsabi-ci nix flake check` and
+`docker exec -w /work whatsabi-ci nix build`. For the full CLI's
+`smithers ci //... --remote <name>`, see
+[named remotes, including Cloudflare](../../packages/smithers/build/build-cli/docs/guides/run-ci-on-other-machines.md).
+
+## CLI measurements
+
+[Seven merged PRs](cli-results.jsonl) share the workflow at 2918184. On an
+M3 Max with Node 26.5.0, offline build and test time averaged **3,098 ms
+clean and 792 ms with the CLI** (3.91×). The five warm calls averaged
+311 ms. Two lockfile changes required cold runs. For #234 the process took
+266 ms, including startup, and reran only `proxies.test.ts`.
+
+Each CLI measurement times one invocation through process exit. For warm
+calls the previous invocation checked the exact first parent. The reference
+is the mean of two clean runs per PR in opposite orders. Each run verifies
+output paths and content hashes plus test names and outcomes. Timings exclude
+installing dependencies, entering the dev shell, priming the worker and the
+GitHub Actions provider matrix. The older in-process results below exclude
+CLI startup too.
+
 ## Replay
 
 Run `./replay.sh /path/to/whatsabi` from this directory with pnpm 11.22.0.
@@ -52,8 +104,12 @@ The script fails on a lockfile change or deleted path in a pair. Set
 `FIRST_ARM=first` to reverse which arm runs first. On macOS sandbox-exec
 denies the test and compiler processes network access. On Linux run the
 validation processes in an isolated environment. The dependency installation
-uses the network. Run `faults.mjs` only in a disposable copy with the worker
-beside it, setting SMITHERS_REPLAY_ROOT to its physical working directory.
+uses the network. To test failure recovery and file watching, run
+`SMITHERS_REPLAY_ROOT="$(pwd -P)" node --test "$example/affected.test.mjs"`
+in a disposable copy of the configured checkout. It deliberately breaks files.
+For the engine fault checks, copy `engine.mjs` and `inputs.mjs` from
+`packages/smithers/bin/affected/` beside `faults.mjs` in that disposable
+checkout and run `SMITHERS_REPLAY_ROOT="$(pwd -P)" node faults.mjs`.
 
 [15 paired measurements](results.jsonl) on an Apple M3 Max, Node 26.5.0,
 three alternating sweeps, took 2,883 ms clean and 230 ms warm on average

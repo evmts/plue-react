@@ -144,7 +144,14 @@ const keepCompiledCode = () => {
   if (directory !== undefined) Module.enableCompileCache(directory)
 }
 
-if (await bundled()) {
+// Only opted-in workspaces have a default affected selection. Preserve
+// affected <verb> and all of its flags in the normal build CLI.
+const [, , command, option] = process.argv
+if (command === "affected" && process.argv.length <= 4 &&
+    (option === undefined || option === "--watch") && existsSync(".smithers/affected.json")) {
+  const { run } = await import("./affected/run.mjs")
+  await run(option === "--watch")
+} else if (await bundled()) {
   if (process.argv.length === 3 && process.argv[2] === "--version") {
     const { packageVersion } = await import(new URL("../dist/esm/Version.js", import.meta.url).href)
     process.stdout.write(`${packageVersion}\n`)
