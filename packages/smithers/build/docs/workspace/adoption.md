@@ -64,8 +64,8 @@ change still invalidates dependency resolution.
 
 **Builds, type checks, tests, lints, formatters, and benchmarks are cached once
 they pass confined.** `Vitest`, `VitestBench`, `NodeTest`, `NodeBench`,
-`Typecheck`, `EsLint`, `Dprint`, and `TsBuild` results are reused (locally and
-remotely, with declared outputs restored for `TsBuild`) after a run confined to
+`Typecheck`, `EsLint`, `Dprint`, `DtsBuild`, and `TsBuild` results are reused (locally and
+remotely, with declared outputs restored for both build rules) after a run confined to
 the target's declared inputs proved it read nothing else. This workspace
 declares `S.Sandbox.None()`, so each target gets one confined attempt on a host
 with `bwrap` and keeps its unconfined verdict when the attempt fails.

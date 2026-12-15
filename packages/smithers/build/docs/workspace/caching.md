@@ -144,16 +144,16 @@ boolean or a function of decoded attrs. This fails safe for custom targets and f
 catalog targets that invoke an external tool whose complete toolchain identity is
 not yet key material.
 
-| Target                                                                                       | Cacheable                                                                                               |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `DocsParity`, `Filegroup`                                                                    | Always; each is a bounded in-process check over declared content                                        |
-| `PackageJsonCheck`                                                                           | Only with no generated fields; generated-field checks consult host-local state                          |
-| `GithubCiGen`                                                                                | In `check` mode; never in `write` mode                                                                  |
-| `Vitest`, `VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`, `TsBuild` | After a confined run; see [Results reused with evidence](#results-reused-with-evidence)                 |
-| `ToolBuild`, `NodeTest`, `NodeBench`                                                         | Also when the declaration sets `cache: true`                                                            |
-| Rules the executor runs natively                                                             | As their rule policy says; `Shell.Test` caches in `execute` mode                                        |
-| `Shell.Test` with `observe`                                                                  | From what its run read; see [Results reused from what a run read](#results-reused-from-what-a-run-read) |
-| Every other catalog target                                                                   | Never                                                                                                   |
+| Target                                                                                                   | Cacheable                                                                                               |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DocsParity`, `Filegroup`                                                                                | Always; each is a bounded in-process check over declared content                                        |
+| `PackageJsonCheck`                                                                                       | Only with no generated fields; generated-field checks consult host-local state                          |
+| `GithubCiGen`                                                                                            | In `check` mode; never in `write` mode                                                                  |
+| `Vitest`, `VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`, `DtsBuild`, `TsBuild` | After a confined run; see [Results reused with evidence](#results-reused-with-evidence)                 |
+| `ToolBuild`, `NodeTest`, `NodeBench`                                                                     | Also when the declaration sets `cache: true`                                                            |
+| Rules the executor runs natively                                                                         | As their rule policy says; `Shell.Test` caches in `execute` mode                                        |
+| `Shell.Test` with `observe`                                                                              | From what its run read; see [Results reused from what a run read](#results-reused-from-what-a-run-read) |
+| Every other catalog target                                                                               | Never                                                                                                   |
 
 Mutation, long-lived processes, model calls, and external publication are never
 cached. `cache: true` on a `NodeTest` is the declaration's assertion that `srcs`
@@ -175,8 +175,8 @@ A test runner, a type checker, a linter, a formatter and a build each start a
 program that can read any file it can reach. The declared inputs key the result,
 so a read the declaration does not name leaves the key unchanged while the
 verdict moves. A stale green test is the worst thing a build cache can return.
-`Vitest`, `VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`
-and `TsBuild` are therefore reused on one condition: the run that produced the
+`Vitest`, `VitestBench`, `NodeTest`, `NodeBench`, `Typecheck`, `EsLint`, `Dprint`,
+`DtsBuild`, and `TsBuild` are therefore reused on one condition: the run that produced the
 result was confined to what its key covers. A build's declared outputs are stored
 with its result and put back on a hit.
 
@@ -279,7 +279,7 @@ modes, and it differs from an unconfined run in two ways a declaration has to
 know about:
 
 - A file the run writes outside its declared outputs is discarded: a coverage
-  report, a JUnit file, a snapshot. `TsBuild` declares `outDir` and restores its
+  report, a JUnit file, a snapshot. `TsBuild` and `DtsBuild` declare `outDir` and restore their
   outputs on a hit; the check, lint, format, test, and benchmark targets declare
   no outputs, so a hit restores none.
 - A file the declaration does not name does not exist for the run. A case that

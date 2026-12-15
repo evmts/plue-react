@@ -44,7 +44,7 @@ bare Flow runtime and are dispatched natively by `@smthrs/build-cli`. See
 | Target                         | Kinds   | Cacheable         | Status   | Summary                                                                            |
 | ------------------------------ | ------- | ----------------- | -------- | ---------------------------------------------------------------------------------- |
 | [TsBuild](ts-build.md)         | `build` | Confined evidence | Executes | Builds a JavaScript distribution with `vibelang -p`, `tsup`, or a build program.   |
-| [DtsBuild](dts-build.md)       | `build` | Never             | Executes | Emits type declarations with `vibelang --emitDeclarationOnly` or `tsup --dts-only`. |
+| [DtsBuild](dts-build.md)       | `build` | Confined evidence | Executes | Emits type declarations with `vibelang --emitDeclarationOnly` or `tsup --dts-only`. |
 | [Typecheck](typecheck.md)      | `build` | Confined evidence | Executes | Checks a package with `vibelang --noEmit` or TypeScript build mode.                |
 | [ToolBuild](tool-build.md)     | `build` | `cache` attr      | Executes | Runs an arbitrary command for a non-TypeScript toolchain.                          |
 | [TypedocDocs](typedoc-docs.md) | `build` | Never             | Executes | Generates API documentation with TypeDoc.                                          |
