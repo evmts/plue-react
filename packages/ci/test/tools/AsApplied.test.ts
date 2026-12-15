@@ -21,7 +21,7 @@ const workflow = (jobs: Readonly<Record<string, string | ReadonlyArray<string>>>
     "jobs:",
     ...Object.entries(jobs).flatMap(([id, commands]) => [
       `  ${id}:`,
-      "    runs-on: ubuntu-latest",
+      `    runs-on: ${process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"}`,
       "    steps:",
       "      - uses: actions/checkout@v4",
       ...(typeof commands === "string" ? [commands] : commands).map((command) =>
@@ -129,12 +129,13 @@ describe("a repository with a tool that reads every file", () => {
     // A program that writes down the commit it is given, by a name no shell text holds.
     const writes = (file: string): string =>
       `require("fs").writeFileSync(${JSON.stringify(file)}, process.env["GITHUB" + "_SHA"])\n`
-    const kept = `/tmp/smithers-ci-as-applied-${process.pid}`
+    const kept = `smithers-ci-as-applied-${process.pid}`
     const head = `"$(git rev-parse HEAD)"`
     const root = project({
       "docs/r.md": "1\n",
       "count.txt": "1\n",
-      "w.js": writes(kept),
+      "w.js":
+        `require("fs").writeFileSync(require("path").join(require("os").tmpdir(), "${kept}"), process.env["GITHUB" + "_SHA"])\n`,
       "w2.js": writes("sha.out"),
       ".github/workflows/ci.yml": workflow({
         // The commit a step is given is the one checked out, as a variable and in the workflow's own words.
@@ -144,7 +145,7 @@ describe("a repository with a tool that reads every file", () => {
         message: "git log -1 --format=%s | grep -qE '^(feat|fix|docs|chore)(\\(.+\\))?: '",
         count: `test "$(git rev-list --count HEAD)" = "$(cat count.txt)"`,
         // A step writes down the commit it was given, and the next compares it with the one checked out.
-        shatmp: ["node w.js", `test "$(cat ${kept})" = ${head}`],
+        shatmp: ["node w.js", `test "$(cat "\${TMPDIR:-/tmp}/${kept}")" = ${head}`],
         shafile: ["node w2.js", `test "$(cat sha.out)" = ${head}`],
         // A step that truly fails beside the files: the repository then holds `.smithers`.
         layout: `test -z "$(ls -A | grep -E '^\\.smithers$')"`

@@ -30,3 +30,7 @@ and reused the unchanged target afterward.
 The Linux workers need a fresh run. Native macOS fixtures that link the host
 CLI or TypeScript tools from outside the copy still need a self-contained
 installation. No production or test confinement setting was relaxed.
+
+The applied-workflow tests also use the host runner and the job's own temporary
+directory. Three selected AsApplied tests passed with the macOS offline profile,
+including commit identity across steps and the unchanged checkout after apply.
