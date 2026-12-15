@@ -15,6 +15,17 @@ If cached replay disagrees with baseline CI on even one commit, it exits `1`
 and hides the speedup. Your working tree, `.gitignore`, and workflows stay
 untouched until you run `bunx smithers-ci@1.0.0-rc.23 apply`.
 
+## Find likely failures first
+
+In a trusted Smithers workspace, `smithers-ci check --shadow` prioritizes likely failures
+and records which checks the local model would have skipped. **All required checks still
+run or need a valid cache hit.** After collecting history, use `smithers-ci predict train`
+to fit a model and `smithers-ci predict evaluate` to review simulated misses and costs.
+See [Predictive CI](docs/predictive-ci.md) for the input format and limitations.
+
+The commands above describe this source revision. Check the installed CLI's help before
+using them with a published package. The replay timings below measure caching alone.
+
 ## Platform requirements
 
 - **Linux x86_64 or aarch64, kernel 5.19+ (recommended):** `smthrs-observe`

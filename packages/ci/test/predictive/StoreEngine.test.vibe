@@ -1,0 +1,350 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { describe, expect, it } from "@effect/vitest"
+import { WebCrypto } from "@smthrs/crypto"
+import { FlowEngine } from "@smthrs/engine"
+import { Flow } from "@smthrs/flow"
+import * as Predictive from "../../src/predictive/index.ts"
+
+const sampleObs = (c: number, failed: boolean): Predictive.PredictiveObservation => ({
+  commit: `c-${c}`,
+  at: 1_700_000_000_000 + c * Predictive.DAY_MS,
+  target: failed ? "//pkg/a:unit" : "//pkg/b:unit",
+  project: failed ? "pkg/a" : "pkg/b",
+  files: [failed ? "pkg/a/src/app.ts" : "pkg/b/src/other.ts"],
+  attempts: failed ? [false] : [true],
+  failed,
+  flaky: false,
+  durationMs: failed ? 500 : 2500,
+  graphDistance: failed ? 0 : 2
+})
+
+const faultyStore = Layer.succeed(Predictive.Store.PredictiveStore, {
+  readObservations: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  appendObservations: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  readModel: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  writeModel: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  readConfig: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  writeConfig: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  readVerifications: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" })),
+  appendVerifications: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "disk offline" }))
+})
+
+describe("PredictiveStore and Engine durable flows", () => {
+  it.effect("decodes native and legacy Contract 6 JSONL observations safely", () => effect {
+    const obs = sampleObs(1, true)
+    const legacy = {
+      at: 1_700_000_000_000,
+      row: {
+        commit: "leg-1",
+        target: "//pkg/a:unit",
+        attempts: [true],
+        failed: false,
+        flaky: false,
+        features: {
+          project: "pkg/a",
+          extensions: [".ts"],
+          graphDistance: 0,
+          testCount: 2,
+          failureRates: { d7: 0, d14: 0, d28: 0, d56: 0 },
+          fileChanges: { d3: 0, d14: 1, d56: 2 }
+        }
+      }
+    }
+    const text = `\n${JSON.stringify(obs)}\n${JSON.stringify(legacy)}\n{"truncated":`
+    const parsed = try Predictive.Store.parseObservationsJsonl(text)
+    const bad = try Effect.result(Predictive.Store.parseObservationsJsonl(`not-json\n${JSON.stringify(obs)}`))
+    try Effect.try(() => {
+      expect(parsed).toHaveLength(2)
+      expect(parsed[1]!.commit).toBe("leg-1")
+      expect(bad._tag).toBe("Failure")
+    })
+  })
+
+  it.effect("runs layerMemory, TrainModelFlow and Engine fail-closed/fail-open workflows", () => effect {
+    const observations = Array.from({ length: 16 }, (_, i) => sampleObs(i, i % 2 === 0))
+
+    provide Predictive.Store.layerMemory() {
+      const store = try Predictive.Store.PredictiveStore
+      const emptyObs = try store.readObservations()
+      const emptyModel = try store.readModel()
+      const emptyVer = try store.readVerifications()
+      try store.appendObservations(observations)
+      try store.writeConfig({ ...Predictive.defaultPredictiveConfig, enabled: false })
+      const disabledCfg = try store.readConfig()
+      try store.writeConfig(Predictive.defaultPredictiveConfig)
+      const trained = try Predictive.Engine.trainFromStore({ numTrees: 6, seed: 42 })
+      const verification: Predictive.VerificationRecord = {
+        commit: "v1",
+        at: trained.receipt.trainingCutoffAt + 1000,
+        stage: "local",
+        modelDigest: trained.receipt.modelDigest,
+        fullVerification: true,
+        target: "//pkg/a:unit",
+        probability: 0.2,
+        shadowDecision: "run",
+        failed: false,
+        flaky: false
+      }
+      try store.appendVerifications([verification])
+      const reloaded = try store.readModel()
+      const evalRes = try Predictive.Engine.evaluateFromStore({
+        provenance: "controlled-synthetic",
+        trainOptions: { numTrees: 4, seed: 42 }
+      })
+      const explicitEval = try Predictive.Engine.evaluateFromStore({
+        config: Predictive.defaultPredictiveConfig,
+        trainOptions: { numTrees: 4, seed: 42 }
+      })
+      const status = try Predictive.Engine.statusFromStore("local")
+      const disabledStatus = try Predictive.Engine.statusFromStore("local", { SMITHERS_PREDICTIVE_CI: "off" })
+      const planned = try Predictive.Engine.planFromStore(
+        {
+          commit: "head",
+          at: 1_700_020_000_000,
+          files: ["pkg/a/src/app.ts"],
+          candidates: [{ target: "//pkg/a:unit", project: "pkg/a", graphDistance: 0 }]
+        },
+        { stage: "local", mode: "shadow" }
+      )
+      const recorded = try Predictive.Engine.recordObservationsSafely([sampleObs(99, false)])
+      try Effect.try(() => {
+        expect(emptyObs).toEqual([])
+        expect(emptyModel).toBeUndefined()
+        expect(emptyVer).toEqual([])
+        expect(disabledCfg.enabled).toBe(false)
+        expect(reloaded?.receipt.modelDigest).toBe(trained.receipt.modelDigest)
+        expect(evalRes.audit.productionSkippingAllowed).toBe(false)
+        expect(explicitEval.report.totalChanges).toBe(16)
+        expect(status.modelLoaded).toBe(true)
+        expect(status.enabled).toBe(true)
+        expect(disabledStatus.killSwitch).toBe(true)
+        expect(planned.selectedTargets).toEqual(["//pkg/a:unit"])
+        expect(planned.skippedTargets).toEqual([])
+        expect(recorded).toBe(true)
+      })
+    }
+
+    provide Predictive.Store.layerMemory() {
+      const status = try Predictive.Engine.statusFromStore("pr")
+      try Effect.try(() => {
+        expect(status.modelLoaded).toBe(false)
+        expect(status.prospectiveShadowDays).toBe(0)
+        expect(status.drift).toBeUndefined()
+      })
+    }
+
+    // Durable @smthrs/flow execution on FlowEngine.layerMemory (success and failure propagation)
+    provide FlowEngine.layerMemory, WebCrypto.layer, Predictive.Store.layerMemory({ observations }) {
+      provide Predictive.Engine.layerTrainFlow, Flow.layerExecutionIds(Flow.derived) {
+        const flowOut = try Predictive.Engine.TrainModelFlow.execute({ seed: 42 })
+        try Effect.try(() => {
+          expect(flowOut.trainingChanges).toBe(16)
+        })
+      }
+    }
+
+    provide FlowEngine.layerMemory, WebCrypto.layer, faultyStore {
+      provide Predictive.Engine.layerTrainFlow, Flow.layerExecutionIds(Flow.derived) {
+        const failed = try Effect.result(Predictive.Engine.TrainModelFlow.execute({ seed: 42 }))
+        try Effect.try(() => {
+          expect(failed._tag).toBe("Failure")
+        })
+      }
+    }
+
+    // P1-5 & P1-8: Faulty store fails closed on unreadable config (effectiveMode = off) and fails open on unreadable verifications
+    provide faultyStore {
+      const plan = try Predictive.Engine.planFromStore(
+        {
+          commit: "safe",
+          at: 1000,
+          files: ["a.ts"],
+          candidates: [{ target: "//a:unit", project: "a", graphDistance: 0 }]
+        },
+        { stage: "pr", mode: "select" }
+      )
+      const recorded = try Predictive.Engine.recordObservationsSafely([sampleObs(1, false)])
+      try Effect.try(() => {
+        expect(plan.fallback).toBe(true)
+        expect(plan.effectiveMode).toBe("off")
+        expect(plan.selectedTargets).toEqual(["//a:unit"])
+        expect(recorded).toBe(false)
+      })
+    }
+
+    // P1-5: Valid model + unreadable verifications synthesizes drifted fail-open (never empty [])
+    const trainedModel = Predictive.trainPredictiveModel(observations, Predictive.defaultPredictiveConfig, { numTrees: 4 })
+    const unreadableVerificationsStore = Layer.succeed(Predictive.Store.PredictiveStore, {
+      readObservations: () => Effect.succeed(observations),
+      appendObservations: () => Effect.void,
+      readModel: () => Effect.succeed(trainedModel),
+      writeModel: () => Effect.void,
+      readConfig: () => Effect.succeed(Predictive.defaultPredictiveConfig),
+      writeConfig: () => Effect.void,
+      readVerifications: () => Effect.fail(new Predictive.Store.PredictiveStoreError({ message: "corrupt verifications" })),
+      appendVerifications: () => Effect.void
+    })
+    provide unreadableVerificationsStore {
+      const plan = try Predictive.Engine.planFromStore(
+        {
+          commit: "safe-ver",
+          at: 1_700_020_000_000,
+          files: ["pkg/a/src/app.ts"],
+          candidates: [{ target: "//pkg/a:unit", project: "pkg/a", graphDistance: 0 }]
+        },
+        { stage: "pr", mode: "select" }
+      )
+      try Effect.try(() => {
+        expect(plan.fallback).toBe(true)
+        expect(plan.fallbackReason).toContain("Verification history unreadable")
+        expect(plan.skippedTargets).toEqual([])
+      })
+    }
+
+    // Legacy Contract 6 zero-network adapter
+    const legacyRows = [
+      {
+        commit: "c1",
+        target: "//pkg/a:unit",
+        attempts: [false],
+        failed: true,
+        flaky: false,
+        features: {
+          project: "pkg/a",
+          extensions: [".ts"],
+          graphDistance: 0,
+          testCount: 10,
+          failureRates: { d7: 0.9, d14: 0.8, d28: 0.7, d56: 0.6 },
+          fileChanges: { d3: 2, d14: 5, d56: 10 }
+        }
+      },
+      {
+        commit: "c1",
+        target: "//pkg/b:unit",
+        attempts: [true],
+        failed: false,
+        flaky: false,
+        features: {
+          project: "pkg/b",
+          extensions: [".md"],
+          graphDistance: -1,
+          testCount: 1,
+          failureRates: { d7: 0, d14: 0, d28: 0, d56: 0 },
+          fileChanges: { d3: 0, d14: 0, d56: 0 }
+        }
+      }
+    ]
+    const scored = try Predictive.Engine.scoreLocalLegacy(legacyRows)
+    const zeroSlope = { ...trainedModel, calibrator: { slope: 0, intercept: -4 } }
+    const scoredZero = try Predictive.Engine.scoreLocalLegacy([legacyRows[1]!], zeroSlope)
+    try Effect.try(() => {
+      expect(scored[0]!.score).toBeGreaterThan(0.1)
+      expect(scored[0]!.reason).toBeUndefined()
+      expect(scored[1]!.score).toBeLessThan(0.1)
+      expect(scored[1]!.reason).toContain("Estimated")
+      expect(scoredZero[0]!.reason).toContain("All required checks still run")
+    })
+  })
+
+  it.live("persists privately with layerFile and rejects corrupt or tampered models cleanly", () => effect {
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const dir = try fs.makeTempDirectory({ prefix: "predictive-store-" })
+      const sub = path.join(dir, "private")
+      const work = effect {
+        provide Predictive.Store.layerFile(sub) {
+          const store = try Predictive.Store.PredictiveStore
+          const o0 = try store.readObservations()
+          const m0 = try store.readModel()
+          const c0 = try store.readConfig()
+          const v0 = try store.readVerifications()
+          try store.appendObservations([])
+          try store.appendVerifications([])
+          try store.appendObservations([sampleObs(1, true), sampleObs(2, false)])
+          const model = Predictive.trainPredictiveModel([sampleObs(1, true), sampleObs(2, false)])
+          try store.writeModel(model)
+          try store.writeConfig({ ...Predictive.defaultPredictiveConfig, enabled: false })
+          try store.appendVerifications([
+            {
+              commit: "c1",
+              at: 1000,
+              stage: "local",
+              modelDigest: model.receipt.modelDigest,
+              fullVerification: true,
+              target: "//pkg/a:unit",
+              probability: 0.4,
+              shadowDecision: "run",
+              failed: false,
+              flaky: false
+            }
+          ])
+          const o1 = try store.readObservations()
+          const m1 = try store.readModel()
+          const c1 = try store.readConfig()
+          const v1 = try store.readVerifications()
+          try Effect.try(() => {
+            expect(o0).toEqual([])
+            expect(m0).toBeUndefined()
+            expect(c0).toEqual(Predictive.defaultPredictiveConfig)
+            expect(v0).toEqual([])
+            expect(o1).toHaveLength(2)
+            expect(m1?.receipt.modelDigest).toBe(model.receipt.modelDigest)
+            expect(c1.enabled).toBe(false)
+            expect(v1).toHaveLength(1)
+          })
+        }
+
+        // Corrupt JSON, cyclic tree, and tampered digest all produce PredictiveStoreError (P1-8)
+        try fs.writeFileString(path.join(sub, "model.json"), "{not-json")
+        provide Predictive.Store.layerFile(sub) {
+          const res = try Effect.result((try Predictive.Store.PredictiveStore).readModel())
+          try Effect.try(() => { expect(res._tag).toBe("Failure") })
+        }
+        const tampered = {
+          ...Predictive.trainPredictiveModel([sampleObs(1, true), sampleObs(2, false)]),
+          baseLogOdds: 42
+        }
+        try fs.writeFileString(path.join(sub, "model.json"), JSON.stringify(tampered))
+        provide Predictive.Store.layerFile(sub) {
+          const res = try Effect.result((try Predictive.Store.PredictiveStore).readModel())
+          try Effect.try(() => { expect(res._tag).toBe("Failure") })
+        }
+        try fs.writeFileString(path.join(sub, "config.json"), JSON.stringify({ enabled: "bad" }))
+        provide Predictive.Store.layerFile(sub) {
+          const res = try Effect.result((try Predictive.Store.PredictiveStore).readConfig())
+          try Effect.try(() => { expect(res._tag).toBe("Failure") })
+        }
+        try fs.writeFileString(
+          path.join(sub, "verifications.jsonl"),
+          `\n{"commit":"v1","at":1,"stage":"local","modelDigest":"abc","fullVerification":true,"target":"//a:t","probability":0.2,"shadowDecision":"run","failed":false,"flaky":false}\n{"trunc":`
+        )
+        provide Predictive.Store.layerFile(sub) {
+          const res = try (try Predictive.Store.PredictiveStore).readVerifications()
+          try Effect.try(() => { expect(res).toHaveLength(1) })
+        }
+        try fs.writeFileString(
+          path.join(sub, "verifications.jsonl"),
+          `bad\n{"commit":"v1","at":1,"stage":"local","modelDigest":"abc","fullVerification":true,"target":"//a:t","probability":0.2,"shadowDecision":"run","failed":false,"flaky":false}\n`
+        )
+        provide Predictive.Store.layerFile(sub) {
+          const res = try Effect.result((try Predictive.Store.PredictiveStore).readVerifications())
+          try Effect.try(() => { expect(res._tag).toBe("Failure") })
+        }
+
+        const blockingFile = path.join(dir, "not-a-dir")
+        try fs.writeFileString(blockingFile, "x")
+        provide Predictive.Store.layerFile(blockingFile) {
+          const store = try Predictive.Store.PredictiveStore
+          const a = try Effect.result(store.appendObservations([sampleObs(1, false)]))
+          const b = try Effect.result(store.writeConfig(Predictive.defaultPredictiveConfig))
+          try Effect.try(() => {
+            expect(a._tag).toBe("Failure")
+            expect(b._tag).toBe("Failure")
+          })
+        }
+      }
+      try Effect.ensuring(work, Effect.ignore(fs.remove(dir, { recursive: true })))
+    }
+  })
+})

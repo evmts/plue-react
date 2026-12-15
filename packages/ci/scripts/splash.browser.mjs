@@ -58,6 +58,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   assert.equal(await page.locator("#benchmarks, #worktrees, details, footer, figcaption").count(), 0)
   assert.deepEqual(await page.locator(".race strong").allTextContents(), ["7m 14s", "4m 10s"])
+  assert.equal(await page.getByRole("link", { name: "Prioritize likely failures" }).getAttribute("href"), "/docs/predictive-ci")
   await cta.hover()
   assert.equal(await preview.isVisible(), true)
   assert.match(await preview.innerText(), /--commits 3/)
@@ -110,7 +111,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     }
   }
   await page.goto(origin + "/docs/getting-started/quickstart")
-  assert.equal(await page.locator(".prompt").count(), 8)
+  assert.equal(await page.locator(".prompt").count(), 9)
+  assert.match(await page.locator("#prompt-predict").textContent(), /Keep all required checks enabled/)
   await page.locator("summary").first().click()
   assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")

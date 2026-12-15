@@ -1,0 +1,257 @@
+/**
+ * Effect workflows, `@smthrs/flow` durable steps and local Contract 6 adapter
+ * for Smithers Predictive CI.
+ *
+ * Runs 100% locally with zero network dependencies and guarantees fail-open
+ * fallback to full incremental CI whenever storage or model state is missing,
+ * corrupt, stale or drifting.
+ *
+ * @since 1.0.0
+ */
+
+import { Action, Flow, Interpreter } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
+import type { Row as LegacyRow, Score as LegacyScore } from "../contract/Selection.vibe"
+import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
+import { trainPredictiveModel } from "./Calibrate.ts"
+import type {
+  PendingChange,
+  PredictiveConfig,
+  PredictiveMode,
+  PredictiveObservation,
+  Stage
+} from "./Contract.ts"
+import { computeProspectiveShadowDays, evaluateDrift, type VerificationRecord } from "./Drift.ts"
+import { evaluateChronological, type EvaluateOptions } from "./Evaluate.ts"
+import { type PredictiveModel, predictVector, type TrainOptions } from "./Gbdt.ts"
+import { type ChangePlan, planChange, planChangeFailOpen } from "./Policy.ts"
+import { defaultPredictiveConfig, killSwitchActive } from "./Rules.ts"
+import { vectorFromLegacyFeatures } from "./Signals.ts"
+import { PredictiveStore, type PredictiveStoreError } from "./Store.vibe"
+
+/**
+ * Durable flow action that trains and persists a calibrated local model from
+ * private store observations.
+ *
+ * @category flows
+ * @since 1.0.0
+ */
+export const TrainModelAction = Action.make("ci/predictive/TrainModel", {
+  payload: { seed: Schema.Int },
+  success: Schema.Struct({
+    modelDigest: Schema.NonEmptyString,
+    trainingChanges: Schema.Int,
+    trainingObservations: Schema.Int,
+    weeklyPointEstimateWithinTarget: Schema.Boolean
+  }),
+  error: Schema.String
+})
+
+/**
+ * Durable flow orchestrating local Predictive CI training.
+ *
+ * @category flows
+ * @since 1.0.0
+ */
+export const TrainModelFlow = Flow.make("ci/predictive/Train", {
+  payload: { seed: Schema.Int },
+  success: Schema.Struct({
+    modelDigest: Schema.NonEmptyString,
+    trainingChanges: Schema.Int,
+    trainingObservations: Schema.Int,
+    weeklyPointEstimateWithinTarget: Schema.Boolean
+  }),
+  error: Schema.String,
+  body: Node.capture({}, (payload) => TrainModelAction.call(payload))
+})
+
+/**
+ * Train a new model from `PredictiveStore` observations, persist it atomically
+ * and return the trained model artifact.
+ *
+ * @category workflows
+ * @since 1.0.0
+ */
+export effect function trainFromStore(
+  overrides: Partial<TrainOptions> = {}
+): PredictiveModel!PredictiveStoreError!PredictiveStore {
+  const store = try PredictiveStore
+  const config = try store.readConfig()
+  const observations = try store.readObservations()
+  const model = trainPredictiveModel(observations, config, overrides, "real-local-workspace")
+  try store.writeModel(model)
+  return model
+}
+
+/**
+ * Flow interpreter layer binding `TrainModelFlow` to `PredictiveStore`.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layerTrainFlow = Interpreter.layerWithImplementations(
+  TrainModelFlow,
+  TrainModelAction.toLayer(({ seed }) =>
+    effect {
+      const model = trainFromStore({ seed }) catch effect (cause) => {
+        throw cause.message
+      }
+      return {
+        modelDigest: model.receipt.modelDigest,
+        trainingChanges: model.receipt.trainingChanges,
+        trainingObservations: model.receipt.trainingObservations,
+        weeklyPointEstimateWithinTarget: model.evidence.weeklyPointEstimateWithinTarget
+      }
+    }
+  )
+)
+
+/**
+ * Run strict chronological unseen-holdout evaluation, cold-start curve and
+ * evidence audit over observations stored in `PredictiveStore`.
+ *
+ * @category workflows
+ * @since 1.0.0
+ */
+export effect function evaluateFromStore(
+  options: EvaluateOptions = {}
+) {
+  const store = try PredictiveStore
+  const config = options.config ?? (try store.readConfig())
+  const observations = try store.readObservations()
+  const report = evaluateChronological(observations, { ...options, config })
+  const coldStart = evaluateColdStartCurve(observations, config, options.trainOptions, options.provenance)
+  const audit = auditEvidence([report])
+  return { report, coldStart, audit }
+}
+
+/**
+ * Plan a pending change using the locally stored model, config and rolling
+ * verification drift state. Guaranteed 100% fail-open: any store read error
+ * falls back cleanly to full normal incremental CI.
+ *
+ * @category workflows
+ * @since 1.0.0
+ */
+export effect function planFromStore(
+  change: PendingChange,
+  options: {
+    readonly stage: Stage
+    readonly mode: PredictiveMode
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  }
+): ChangePlan!!PredictiveStore {
+  const store = try PredictiveStore
+  const config: PredictiveConfig = store.readConfig() catch () => ({ ...defaultPredictiveConfig, enabled: false })
+  const model = store.readModel() catch () => undefined
+  const verifications: ReadonlyArray<VerificationRecord> | undefined = store.readVerifications() catch () => undefined
+  const nowMs = try Clock.currentTimeMillis
+  return planChangeFailOpen(
+    change,
+    model,
+    { stage: options.stage, mode: options.mode, config, env: options.env },
+    (pending, loaded, opts) => {
+      const drift = loaded === undefined
+        ? undefined
+        : verifications === undefined
+        ? {
+          status: "drifted" as const,
+          windowHours: config.driftWindowHours,
+          evaluatedAt: nowMs,
+          observedChanges: 0,
+          observedFailedChanges: 0,
+          missedFailedChanges: 0,
+          scorePsi: 0,
+          brierScore: loaded.baselineBrier,
+          baselineBrierScore: loaded.baselineBrier,
+          reason: "Verification history unreadable; failing open to full incremental CI."
+        }
+        : evaluateDrift(loaded, verifications, opts.stage, nowMs, config)
+      return planChange(pending, loaded, { ...opts, drift })
+    }
+  )
+}
+
+/**
+ * Inspect model health, drift status, evidence eligibility and kill-switch
+ * state for the local repository.
+ *
+ * @category workflows
+ * @since 1.0.0
+ */
+export effect function statusFromStore(
+  stage: Stage,
+  env: Readonly<Record<string, string | undefined>> = {}
+) {
+  const store = try PredictiveStore
+  const config = try store.readConfig()
+  const model = try store.readModel()
+  const verifications = try store.readVerifications()
+  const observations = try store.readObservations()
+  const nowMs = try Clock.currentTimeMillis
+  const drift = model === undefined ? undefined : evaluateDrift(model, verifications, stage, nowMs, config)
+  const prospectiveShadowDays = model === undefined
+    ? 0
+    : computeProspectiveShadowDays(verifications, model.receipt.modelDigest, stage)
+  const killSwitch = killSwitchActive(env, config)
+  return {
+    enabled: !killSwitch,
+    killSwitch,
+    stage,
+    mode: config.mode,
+    observationsCount: observations.length,
+    verificationsCount: verifications.length,
+    prospectiveShadowDays,
+    modelLoaded: model !== undefined,
+    modelDigest: model?.receipt.modelDigest,
+    trainingChanges: model?.receipt.trainingChanges ?? 0,
+    evidence: model?.evidence,
+    drift
+  }
+}
+
+/**
+ * Local zero-network Contract 6 estimate adapter: turns legacy `Selection.Row`
+ * inputs into calibrated `Selection.Score` values with deterministic plain
+ * explanations in milliseconds.
+ *
+ * @category adapters
+ * @since 1.0.0
+ */
+export effect function scoreLocalLegacy(
+  entries: ReadonlyArray<LegacyRow>,
+  model?: PredictiveModel
+): ReadonlyArray<LegacyScore>!! {
+  const active = model ?? { baseLogOdds: -3.4, trees: [], gbdtWeight: 0, calibrator: { slope: 1, intercept: 0 } }
+  return entries.map((entry): LegacyScore => {
+    const vec = vectorFromLegacyFeatures(entry.target, entry.features)
+    const detail = predictVector(active, vec)
+    const top = detail.topSignals[0]
+    const reason = top === undefined
+      ? "Low estimated risk in replay. All required checks still run."
+      : `Estimated ${(detail.probability * 100).toFixed(2)}% failure risk (${top.feature.replaceAll("_", " ")}).`
+    return {
+      commit: entry.commit,
+      target: entry.target,
+      score: detail.probability,
+      ...(detail.probability < 0.1 ? { reason } : {})
+    }
+  })
+}
+
+/**
+ * Record a batch of completed normal-mode observations into `PredictiveStore`
+ * without failing the caller if storage is temporarily unavailable.
+ *
+ * @category workflows
+ * @since 1.0.0
+ */
+export effect function recordObservationsSafely(
+  entries: ReadonlyArray<PredictiveObservation>
+): boolean!!PredictiveStore {
+  const store = try PredictiveStore
+  return (effect {
+    try store.appendObservations(entries)
+    return true
+  }) catch () => false
+}

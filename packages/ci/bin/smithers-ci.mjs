@@ -32,6 +32,7 @@ const run = async () => {
   stop, resume        Control a saved benchmark by ID
   compare             Print a comparison workflow (optional --whatsabi)
   check               Run the workspace graph locally or on configured workers
+  predict             Train, evaluate and inspect local Predictive CI models
   worktree, sandbox   Manage isolated local workspaces
   mcp                 Start a read-only code mode server on stdio
 
@@ -49,6 +50,10 @@ const run = async () => {
   if (args[0] === "check") {
     const { check } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
     return await check(args.slice(1), process.cwd(), environment)
+  }
+  if (args[0] === "predict") {
+    const { predict } = await import(at(checkout ? "../predictive/Cli.vibe" : "../predictive/Cli.js"))
+    return await predict(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "bench") {
     args[0] = "replay"

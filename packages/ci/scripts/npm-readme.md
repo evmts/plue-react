@@ -17,4 +17,7 @@ bunx smithers-ci@1.0.0-rc.23 apply       # Write the faster CI into the reposito
 
 `npx smithers-ci@1.0.0-rc.23` works the same way. You need Git and Node.js 22.19 or newer.
 
+The default replay measures caching. [Predictive test selection](https://github.com/smithersai/smithers/blob/main/packages/ci/docs/fast-mode.md)
+is a separate experiment. Compare its missed failures and elapsed time on your own history before changing any checks.
+
 Read the [documentation](https://github.com/smithersai/smithers/blob/main/packages/ci/docs/README.md).

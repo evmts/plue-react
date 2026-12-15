@@ -99,3 +99,12 @@ export * as Worktree from "./worktree/Workspace.ts"
  */
 export { check } from "./live/Check.vibe"
 export { comparisonWorkflow } from "./live/Compare.vibe"
+
+/**
+ * Local, private, calibrated Predictive CI engine, stage policies, drift
+ * monitoring, chronological evaluation and CLI.
+ *
+ * @category predictive
+ * @since 1.0.0
+ */
+export * as Predictive from "./predictive/index.ts"

@@ -1,0 +1,396 @@
+/**
+ * Change planning, mandatory-check enforcement, kill-switch handling,
+ * grounded per-target explanations and 100% fail-open fallback.
+ *
+ * Live predictive skipping is disabled in this release until independent
+ * multi-repository production evidence is earned. Every live plan executes
+ * 100% of required checks (`decision: "run"`) while supplying risk-density
+ * prioritization and shadow counterfactual telemetry (`shadowDecision`).
+ *
+ * @throws {never}
+ * @since 1.0.0
+ */
+
+import type {
+  DecisionReasonCode,
+  DriftState,
+  FeatureContribution,
+  PendingChange,
+  PredictiveConfig,
+  PredictiveMode,
+  Stage,
+  TargetDecision
+} from "./Contract.ts"
+import { riskDensityOf } from "./Cutoffs.ts"
+import { HistoryIndex } from "./Features.ts"
+import { type PredictiveModel, predictVector } from "./Gbdt.ts"
+import {
+  compareText,
+  defaultPredictiveConfig,
+  hasCriticalFileChange,
+  isMandatoryTarget,
+  killSwitchActive,
+  stagePolicies
+} from "./Rules.ts"
+import { FI } from "./Signals.ts"
+import { validatePredictiveModel } from "./Validate.ts"
+
+/**
+ * Options controlling live or simulated change planning.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PlanOptions {
+  readonly stage: Stage
+  readonly mode: PredictiveMode
+  readonly config?: PredictiveConfig | undefined
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  readonly drift?: DriftState | undefined
+  readonly index?: HistoryIndex | undefined
+}
+
+/**
+ * Full deterministic decision plan for one pending change.
+ *
+ * Live execution always runs all required checks (`skippedTargets` is always
+ * empty); `shadowWouldSkipTargets` records counterfactual shadow telemetry.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ChangePlan {
+  readonly commit: string
+  readonly stage: Stage
+  readonly requestedMode: PredictiveMode
+  readonly effectiveMode: PredictiveMode
+  readonly fallback: boolean
+  readonly fallbackReason: string | undefined
+  readonly criticalFileEscalation: boolean
+  readonly diffUnavailable: boolean
+  readonly decisions: ReadonlyArray<TargetDecision>
+  readonly selectedTargets: ReadonlyArray<string>
+  readonly skippedTargets: ReadonlyArray<string>
+  readonly shadowWouldSkipTargets: ReadonlyArray<string>
+  readonly priorityOrder: ReadonlyArray<string>
+  readonly estimatedComputeSavedFraction: number
+  readonly simulatedShadowComputeFraction: number
+  readonly predictionLatencyMs: number
+  readonly modelDigest: string
+}
+
+const signalLabel = (signal: FeatureContribution | undefined): string =>
+  signal === undefined
+    ? "combined structural and historical signals"
+    : `${signal.feature.replaceAll("_", " ")} (${signal.value})`
+
+/**
+ * Format a grounded plain-English explanation for any `DecisionReasonCode`.
+ *
+ * @category explainability
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const explainDecision = (
+  reasonCode: DecisionReasonCode,
+  probability: number,
+  topSignals: ReadonlyArray<FeatureContribution>
+): string => {
+  const pct = `${(probability * 100).toFixed(2)}%`
+  const primary = signalLabel(topSignals[0])
+  switch (reasonCode) {
+    case "mandatory":
+      return "Mandatory critical check; never skipped."
+    case "stage-release":
+      return "Release stage requires deterministic full coverage."
+    case "kill-switch":
+      return "Predictive CI disabled by kill switch; running full incremental set."
+    case "skipping-disabled":
+      return `Live skipping disabled pending independent multi-repo evidence; running in shadow mode (${pct} risk).`
+    case "diff-unavailable-fallback":
+      return "Changed-file diff could not be determined; running full incremental set."
+    case "uncalibrated-fallback":
+      return `Evidence gate not yet met; running in shadow mode (estimated failure risk ${pct}).`
+    case "drift-fallback":
+      return `Drift protection active or unverified; running full incremental set (estimated failure risk ${pct}).`
+    case "model-fallback":
+      return "Valid predictive model unavailable; falling back to full incremental CI."
+    case "critical-file-change":
+      return "Change modifies critical build, workflow or security files; running full set."
+    case "new-target-protection":
+      return `New target with minimal history; running for coverage (estimated failure risk ${pct}).`
+    case "above-score-cutoff":
+      return `Selected: failure risk ${pct} meets cutoff, driven by ${primary}.`
+    case "above-density-cutoff":
+      return `Selected: risk density meets compute-weighted cutoff, driven by ${primary}.`
+    case "top-k-floor":
+      return `Selected in top-K safety floor for change recall (failure risk ${pct}).`
+    case "shadow-would-skip":
+      return `Shadow mode: counterfactual skip at ${pct} failure risk (${primary}); running full check.`
+    case "prioritize-only":
+      return `Prioritize-only mode: ordered by risk density (${pct} failure risk, ${primary}).`
+    case "predicted-safe":
+      return `Counterfactual predicted safe at ${pct} failure risk; lowest risk signal ${primary}.`
+  }
+}
+
+/**
+ * Produce a complete, deterministic, 100%-explained execution and shadow plan
+ * for `change`.
+ *
+ * Enforces zero live skipping, deep model validation, mandatory-check
+ * protection, diff-failure escalation, kill-switch handling and strict drift
+ * checks (`insufficient-data`, `drifted` and `stale` all trigger drift fallback).
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const planChange = (
+  change: PendingChange,
+  model: PredictiveModel | undefined,
+  options: PlanOptions
+): ChangePlan => {
+  const started = performance.now()
+  const config = options.config ?? defaultPredictiveConfig
+  const env = options.env ?? {}
+  const policy = stagePolicies[options.stage]
+  const diffUnavailable = change.diffUnknown === true
+  const criticalEscalation = config.mandatory.escalateAllOnCriticalFile &&
+    hasCriticalFileChange(change.files, config.mandatory)
+  const validModel = model !== undefined && validatePredictiveModel(model)
+  const history = options.index ?? (validModel ? HistoryIndex.fromSummary(model.history) : new HistoryIndex())
+  const activeDrift = validModel ? (options.drift ?? model.drift) : undefined
+
+  let effectiveMode: PredictiveMode = options.mode
+  let fallback = false
+  let fallbackReason: string | undefined
+  let skipBlockReason: DecisionReasonCode = "shadow-would-skip"
+
+  if (killSwitchActive(env, config) || options.mode === "off") {
+    effectiveMode = "off"
+    if (options.mode !== "off") {
+      fallback = true
+      fallbackReason = "Predictive CI disabled by configuration or environment."
+    }
+  } else if (!policy.allowSkipping) {
+    effectiveMode = "prioritize"
+  } else if (diffUnavailable) {
+    effectiveMode = "shadow"
+    fallback = true
+    fallbackReason = "Changed-file diff unavailable; running full incremental CI."
+    skipBlockReason = "diff-unavailable-fallback"
+  } else if (!validModel) {
+    effectiveMode = "shadow"
+    if (options.mode === "select") {
+      fallback = true
+      fallbackReason = "No valid calibrated local model available; running full checks in shadow mode."
+      skipBlockReason = "model-fallback"
+    }
+  } else if (
+    activeDrift!.status === "drifted" ||
+    activeDrift!.status === "stale" ||
+    activeDrift!.status === "insufficient-data"
+  ) {
+    effectiveMode = "shadow"
+    if (options.mode === "select") {
+      fallback = true
+      fallbackReason = activeDrift!.reason
+      skipBlockReason = "drift-fallback"
+    }
+  } else if (options.mode === "select") {
+    effectiveMode = "shadow"
+    fallback = true
+    if (!model.evidence.eligibleStages.includes(options.stage)) {
+      fallbackReason = model.evidence.blockers[0] ??
+        `Stage "${options.stage}" has not passed independent shadow evidence gate; running full checks in shadow mode.`
+      skipBlockReason = "uncalibrated-fallback"
+    } else {
+      fallbackReason =
+        "Live predictive skipping is disabled until independent multi-repository production authorization exists; running full checks in shadow mode."
+      skipBlockReason = "skipping-disabled"
+    }
+  }
+
+  const stageCal = validModel ? model.stageCalibrations[options.stage] : undefined
+  const scoreCutoff = stageCal !== undefined ? stageCal.scoreCutoff : 0.03
+  const densityCutoff = stageCal !== undefined ? stageCal.densityCutoff : 0
+  const countCutoff = stageCal !== undefined ? stageCal.countCutoff : 5
+  const densityExponent = policy.densityExponent
+  const activeModel = validModel
+    ? model
+    : { baseLogOdds: -3.4, trees: [], gbdtWeight: 0, calibrator: { slope: 1, intercept: 0 } }
+
+  const evaluated = change.candidates.map((candidate) => {
+    const vector = history.extract(change, candidate)
+    const detail = predictVector(activeModel, vector)
+    const mandatory = isMandatoryTarget(candidate, config.mandatory)
+    const durationMs = Math.max(1, candidate.expectedDurationMs ?? history.expectedDurationMs(candidate.target, 1000))
+    const density = riskDensityOf(detail.probability, durationMs, densityExponent)
+    const isNewTarget = validModel && model.receipt.trainingObservations > 0 && vector[FI.targetNovelty]! >= 0.99
+    return { candidate, detail, mandatory, durationMs, density, isNewTarget }
+  })
+
+  if (effectiveMode !== "off") {
+    evaluated.sort((a, b) =>
+      Number(b.mandatory) - Number(a.mandatory) ||
+      b.density - a.density ||
+      b.detail.probability - a.detail.probability ||
+      compareText(a.candidate.target, b.candidate.target)
+    )
+  }
+
+  const decisions: Array<TargetDecision> = []
+  const selectedTargets: Array<string> = []
+  const shadowWouldSkipTargets: Array<string> = []
+  const priorityOrder: Array<string> = []
+  let totalDuration = 0
+  let shadowSkippedDuration = 0
+  let nonMandatoryRank = 0
+
+  for (let i = 0; i < evaluated.length; i++) {
+    const item = evaluated[i]!
+    const target = item.candidate.target
+    if (effectiveMode !== "off") priorityOrder.push(target)
+    selectedTargets.push(target)
+    totalDuration += item.durationMs
+    const nmRank = item.mandatory ? -1 : nonMandatoryRank++
+
+    let shadowDecision: "run" | "skip" = "run"
+    let shadowReason: DecisionReasonCode = "predicted-safe"
+
+    if (effectiveMode === "off") {
+      shadowReason = "kill-switch"
+    } else if (item.mandatory) {
+      shadowDecision = "run"
+      shadowReason = "mandatory"
+    } else if (!policy.allowSkipping) {
+      shadowDecision = "run"
+      shadowReason = "stage-release"
+    } else if (diffUnavailable) {
+      shadowDecision = "run"
+      shadowReason = "diff-unavailable-fallback"
+    } else if (criticalEscalation) {
+      shadowDecision = "run"
+      shadowReason = "critical-file-change"
+    } else if (item.isNewTarget) {
+      shadowDecision = "run"
+      shadowReason = "new-target-protection"
+    } else if (densityCutoff > 0 && item.density >= densityCutoff) {
+      shadowDecision = "run"
+      shadowReason = "above-density-cutoff"
+    } else if (densityCutoff === 0 && item.detail.probability >= scoreCutoff) {
+      shadowDecision = "run"
+      shadowReason = "above-score-cutoff"
+    } else if (nmRank < countCutoff) {
+      shadowDecision = "run"
+      shadowReason = "top-k-floor"
+    } else {
+      shadowDecision = "skip"
+      shadowReason = "predicted-safe"
+    }
+
+    if (shadowDecision === "skip") {
+      shadowWouldSkipTargets.push(target)
+      shadowSkippedDuration += item.durationMs
+    }
+
+    let reasonCode: DecisionReasonCode = shadowReason
+    if (effectiveMode === "off") {
+      reasonCode = "kill-switch"
+    } else if (effectiveMode === "prioritize") {
+      reasonCode = shadowReason === "mandatory" || shadowReason === "stage-release" ? shadowReason : "prioritize-only"
+    } else if (shadowDecision === "skip") {
+      reasonCode = skipBlockReason
+    }
+
+    decisions.push({
+      target,
+      decision: "run",
+      shadowDecision,
+      mandatory: item.mandatory,
+      probability: item.detail.probability,
+      riskDensity: item.density,
+      expectedDurationMs: item.durationMs,
+      priorityRank: i + 1,
+      reasonCode,
+      summary: explainDecision(reasonCode, item.detail.probability, item.detail.topSignals),
+      topSignals: item.detail.topSignals
+    })
+  }
+
+  return {
+    commit: change.commit,
+    stage: options.stage,
+    requestedMode: options.mode,
+    effectiveMode,
+    fallback,
+    fallbackReason,
+    criticalFileEscalation: criticalEscalation,
+    diffUnavailable,
+    decisions,
+    selectedTargets,
+    skippedTargets: [],
+    shadowWouldSkipTargets,
+    priorityOrder,
+    estimatedComputeSavedFraction: 0,
+    simulatedShadowComputeFraction: totalDuration === 0 ? 0 : shadowSkippedDuration / totalDuration,
+    predictionLatencyMs: Math.max(0, performance.now() - started),
+    modelDigest: validModel ? model.receipt.modelDigest : "cold-start-structural"
+  }
+}
+
+/**
+ * 100% fail-open wrapper around `planChange`: on any unexpected runtime error
+ * returns a safe full-run plan covering every candidate target.
+ *
+ * @category safety
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const planChangeFailOpen = (
+  change: PendingChange,
+  model: PredictiveModel | undefined,
+  options: PlanOptions,
+  planner: typeof planChange = planChange
+): ChangePlan => {
+  const started = performance.now()
+  try {
+    return planner(change, model, options)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const decisions: Array<TargetDecision> = change.candidates.map((candidate, index) => ({
+      target: candidate.target,
+      decision: "run",
+      shadowDecision: "run",
+      mandatory: isMandatoryTarget(candidate, options.config?.mandatory),
+      probability: 1,
+      riskDensity: 1,
+      expectedDurationMs: candidate.expectedDurationMs ?? 1000,
+      priorityRank: index + 1,
+      reasonCode: "model-fallback",
+      summary: "Valid predictive model unavailable; falling back to full incremental CI.",
+      topSignals: []
+    }))
+    const all = change.candidates.map((candidate) => candidate.target)
+    return {
+      commit: change.commit,
+      stage: options.stage,
+      requestedMode: options.mode,
+      effectiveMode: "off",
+      fallback: true,
+      fallbackReason: `Fail-open fallback after planner error: ${message}`,
+      criticalFileEscalation: false,
+      diffUnavailable: change.diffUnknown === true,
+      decisions,
+      selectedTargets: all,
+      skippedTargets: [],
+      shadowWouldSkipTargets: [],
+      priorityOrder: [],
+      estimatedComputeSavedFraction: 0,
+      simulatedShadowComputeFraction: 0,
+      predictionLatencyMs: Math.max(0, performance.now() - started),
+      modelDigest: "fallback"
+    }
+  }
+}

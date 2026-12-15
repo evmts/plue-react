@@ -1,0 +1,263 @@
+/**
+ * Command-line interface for `smithers-ci predict`: train, evaluate, score,
+ * inspect status, and toggle the one-setting local kill switch.
+ *
+ * @since 1.0.0
+ */
+
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
+import { type Environment, split } from "../cli/Restart.ts"
+import { platform } from "../live/Platform.ts"
+import { capture } from "../live/Progress.vibe"
+import { selected } from "../live/Selection.vibe"
+import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
+import { trainPredictiveModel } from "./Calibrate.ts"
+import { parsePredictArgs, type PredictCliOptions } from "./CliArgs.ts"
+import type { PredictiveObservation } from "./Contract.ts"
+import { evaluateChronological } from "./Evaluate.ts"
+import { planFromStore, statusFromStore, trainFromStore } from "./Engine.vibe"
+import { renderChangePlan, renderChronologicalReport } from "./Report.ts"
+import { inferEnvironmentStage, resolveStage } from "./Rules.ts"
+import { extractTargetMetadata, projectOfLabel } from "./Signals.ts"
+import { layerFile, parseObservationsJsonl, PredictiveStore } from "./Store.vibe"
+
+const usage = [
+  "smithers-ci predict <train|evaluate|score|status|enable|disable> [options]",
+  "  train      Train and calibrate a local predictive model from recorded observations",
+  "  evaluate   Run strict chronological unseen-holdout evaluation and evidence audit",
+  "  score      Predict risk, priority order and skip decisions for the current change",
+  "  status     Inspect model digest, drift health, evidence gate and kill-switch state",
+  "  enable     Enable Predictive CI in local repository configuration",
+  "  disable    Disable Predictive CI immediately (one-setting kill switch)"
+].join("\n")
+
+error PredictCliError { message: string }
+
+const jsonUnknown = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
+
+effect function mapCliError<A, R>(
+  program: A!({ readonly message: string })!R,
+  prefix = ""
+): A!PredictCliError!R {
+  return program catch effect (cause) => {
+    throw new PredictCliError({ message: prefix === "" ? cause.message : `${prefix}${cause.message}` })
+  }
+}
+
+effect function defaultStoreDir(cwd: string, env: Record<string, string>) {
+  const path = try Path.Path
+  const gitDir = capture("git", ["rev-parse", "--absolute-git-dir"], cwd, env) catch () => undefined
+  if (gitDir !== undefined && gitDir.trim() !== "") return path.join(gitDir.trim(), "smithers-ci", "predictive")
+  return path.join(cwd, ".smithers-predictive")
+}
+
+effect function readDataFile(file: string): ReadonlyArray<PredictiveObservation>!PredictCliError!FileSystem.FileSystem {
+  const fs = try FileSystem.FileSystem
+  const text = try mapCliError(fs.readFileString(file), `Could not read ${file}: `)
+  return try mapCliError(parseObservationsJsonl(text))
+}
+
+effect function captureOptional(
+  cmd: string,
+  args: ReadonlyArray<string>,
+  cwd: string,
+  env: Record<string, string>
+) {
+  return capture(cmd, args, cwd, env) catch () => undefined
+}
+
+effect function parsePlan(raw: string) {
+  const parsed = try jsonUnknown(raw)
+  const labels = try selected(parsed)
+  return { labels, meta: extractTargetMetadata(parsed) }
+}
+
+effect function buildCurrentChange(
+  cwd: string,
+  env: Record<string, string>,
+  baseOpt: string | undefined
+) {
+  const git = effect (...args: Array<string>) =>
+    capture("git", args, cwd, env) catch effect () => {
+      throw new PredictCliError({ message: "Could not inspect git repository state." })
+    }
+  const commit = (try git("rev-parse", "--verify", "HEAD")).trim()
+  const base = baseOpt !== undefined ? (try git("merge-base", commit, baseOpt)).trim() : undefined
+  const diffArgs = base !== undefined
+    ? ["diff", "--name-only", base, "--"]
+    : ["diff", "--name-only", "HEAD~1", "HEAD", "--"]
+  const rawDiff = try captureOptional("git", diffArgs, cwd, env)
+  const statusRaw = try captureOptional("git", ["status", "--porcelain=v1", "--no-renames"], cwd, env)
+  const diffUnknown = rawDiff === undefined || statusRaw === undefined
+  const dirtyFiles = (statusRaw ?? "").split("\n").filter((line) => line.length > 3).map((line) => line.slice(3).trim())
+  const files = [...new Set([...(rawDiff ?? "").split("\n").map((line) => line.trim()).filter(Boolean), ...dirtyFiles])]
+  const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
+  const listArgs = base !== undefined
+    ? [...prefix, "affected", "ci", "//...", "--base", base, "--list", "--format", "json"]
+    : [...prefix, "affected", "ci", "//...", "--base", "HEAD~1", "--list", "--format", "json"]
+  const affectedPlan = try captureOptional(exe, listArgs, cwd, env)
+  const rawPlan = affectedPlan ?? (try captureOptional(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env)) ?? ""
+  const decodedPlan = parsePlan(rawPlan) catch () => ({ labels: [] as ReadonlyArray<string>, meta: new Map() })
+  const now = try Clock.currentTimeMillis
+  return {
+    commit,
+    at: now,
+    files,
+    ...(diffUnknown ? { diffUnknown: true } : {}),
+    candidates: decodedPlan.labels.map((label) => ({
+      target: label,
+      project: projectOfLabel(label),
+      graphDistance: 0,
+      ...decodedPlan.meta.get(label)
+    }))
+  }
+}
+
+effect function dispatch(opts: PredictCliOptions, directory: string, environment: Environment) {
+  if (opts.help || opts.subcommand === "") {
+    try Console.log(usage)
+    return 0
+  }
+  const path = try Path.Path
+  const fs = try FileSystem.FileSystem
+  const cwd = checkoutOf(directory)
+  const env = split(environment, try sync(platform)).short
+  const storeDir = opts.dir !== undefined ? path.resolve(directory, opts.dir) : try defaultStoreDir(cwd, env)
+
+  provide layerFile(storeDir) {
+    const store = try PredictiveStore
+    switch (opts.subcommand) {
+      case "train": {
+        const seedOverride = opts.seed === undefined ? {} : { seed: opts.seed }
+        const dataOpt = opts.data
+        const model = dataOpt !== undefined
+          ? try effect {
+            const outOpt = opts.out
+            if (outOpt === undefined) {
+              throw new PredictCliError({
+                message: "Models trained from --data must specify an isolated --out file and cannot overwrite the live local store."
+              })
+            }
+            const config = try mapCliError(store.readConfig())
+            const data = try readDataFile(path.resolve(directory, dataOpt))
+            const trained = trainPredictiveModel(data, config, seedOverride, "imported-external")
+            const outPath = path.resolve(directory, outOpt)
+            // Resolve parent aliases before comparing. Exclusive creation also
+            // rejects existing symlinks, hard links and concurrent writers.
+            const parent = try mapCliError(fs.realPath(path.dirname(outPath)))
+            const live = try defaultStoreDir(cwd, env)
+            for (const reserved of [live, storeDir]) {
+              const canonical = fs.realPath(reserved) catch () => reserved
+              if (parent === canonical) {
+                throw new PredictCliError({ message: "Choose an export outside the predictive store." })
+              }
+            }
+            try mapCliError(fs.writeFileString(outPath, `${JSON.stringify(trained, null, 2)}\n`, { flag: "wx", mode: 0o600 }), `Could not write ${outPath}: `)
+            return trained
+          }
+          : try mapCliError(trainFromStore(seedOverride))
+        if (opts.json) try Console.log(JSON.stringify({ receipt: model.receipt, evidence: model.evidence }, null, 2))
+        else {
+          try Console.log(
+            `Trained local predictive model ${model.receipt.modelDigest.slice(0, 16)} (${model.receipt.provenance}) over ${model.receipt.trainingChanges} runs (${model.receipt.trainingObservations} observations, ${model.receipt.trainingGenuineFailures} recorded failures). Weekly validation point estimate: ${
+              model.evidence.weeklyPointEstimateWithinTarget ? "within range on this sample" : "outside range or insufficient data"
+            }. Eligible skipping stages: none (shadow + prioritize only).`
+          )
+        }
+        return 0
+      }
+
+      case "evaluate": {
+        const config = try mapCliError(store.readConfig())
+        const observations = opts.data !== undefined
+          ? try readDataFile(path.resolve(directory, opts.data))
+          : try mapCliError(store.readObservations())
+        const provenance = opts.provenance ?? (opts.data !== undefined ? "imported-external" : "real-local-workspace")
+        const evalOpts = {
+          repository: opts.repo ?? path.basename(cwd),
+          ecosystem: opts.ecosystem ?? "unknown",
+          provenance,
+          holdoutFraction: opts.holdout,
+          config,
+          trainOptions: opts.seed === undefined ? undefined : { seed: opts.seed }
+        }
+        const report = evaluateChronological(observations, evalOpts)
+        const coldStart = evaluateColdStartCurve(observations, config, evalOpts.trainOptions, provenance)
+        const audit = auditEvidence([report])
+        if (opts.json) try Console.log(JSON.stringify({ report, coldStart, audit }, null, 2))
+        else try Console.log(renderChronologicalReport(report, coldStart, audit))
+        return 0
+      }
+
+      case "score": {
+        const stage = resolveStage(inferEnvironmentStage(environment), opts.stage)
+        const mode = opts.mode ?? "shadow"
+        const change = try buildCurrentChange(cwd, env, opts.base)
+        const plan = try planFromStore(change, {
+          stage,
+          mode,
+          env: environment
+        })
+        if (opts.json) try Console.log(JSON.stringify(plan, null, 2))
+        else try Console.log(renderChangePlan(plan))
+        return 0
+      }
+
+      case "status": {
+        const stage = resolveStage(inferEnvironmentStage(environment), opts.stage)
+        const status = try mapCliError(statusFromStore(stage, environment))
+        if (opts.json) try Console.log(JSON.stringify(status, null, 2))
+        else {
+          try Console.log(
+            `Smithers Predictive CI · ${status.enabled ? "enabled" : "disabled (kill switch)"} · mode ${status.mode} · stage ${status.stage} · ${status.observationsCount} observations · ${status.prospectiveShadowDays.toFixed(1)}d shadow · model ${
+              status.modelDigest?.slice(0, 16) ?? "none"
+            } · drift ${status.drift?.status ?? "n/a"}`
+          )
+        }
+        return 0
+      }
+
+      case "enable":
+      case "disable": {
+        const enabled = opts.subcommand === "enable"
+        const current = try mapCliError(store.readConfig())
+        const next = { ...current, enabled }
+        try mapCliError(store.writeConfig(next))
+        if (opts.json) try Console.log(JSON.stringify({ enabled, storeDir }, null, 2))
+        else try Console.log(`Smithers Predictive CI ${enabled ? "enabled" : "disabled"} in ${storeDir}.`)
+        return 0
+      }
+
+      default:
+        throw new PredictCliError({ message: `Unknown subcommand "${opts.subcommand}".\n${usage}` })
+    }
+  }
+}
+
+/**
+ * Entry point for `smithers-ci predict`.
+ *
+ * @category commands
+ * @since 1.0.0
+ */
+export async function predict(
+  args: ReadonlyArray<string>,
+  directory: string,
+  environment: Environment
+): Promise<number> {
+  return await runPromise(effect {
+    provide NodeServices.layer {
+      return (effect {
+        const parsed = try Effect.try({
+          try: () => parsePredictArgs(args),
+          catch: (cause) => new PredictCliError({ message: (cause as Error).message })
+        })
+        return try dispatch(parsed, directory, environment)
+      }) catch effect (cause) => {
+        try Console.error(`smithers-ci: predict: ${cause.message}`)
+        return 2
+      }
+    }
+  })
+}

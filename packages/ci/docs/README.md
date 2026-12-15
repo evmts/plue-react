@@ -20,13 +20,15 @@ replays your past commits, and prints how long each commit took your way and the
 Smithers way. It writes nothing to the repository. When the report shows what
 you want, `smithers-ci apply` writes the files that make it your CI.
 
-## Two modes
+## Two replay modes
 
 - **Normal mode** runs every target a change affects and reuses a result only
   when its key matches. The replay checks its pass or fail against your CI's.
-- **Fast mode** also skips targets the model that predicts which tests a change cannot break
-  says are safe to skip, and the replay
-  counts every failure that skipping would have missed.
+- **Fast mode** can skip targets with low predicted failure risk. The replay
+  reports which failures that decision would have missed.
+
+For live verification, `smithers-ci check --fast` prioritizes likely failures
+and keeps every required check. [Read the measured results](fast-mode.md).
 
 See [Normal mode and fast mode](concepts/modes.md).
 
@@ -40,6 +42,7 @@ See [Normal mode and fast mode](concepts/modes.md).
 | [GitHub Actions workflows](concepts/github-actions.md) | How a workflow's expressions, conditions, runner variables and actions are run on your machine. |
 | [Splitting a step](concepts/splitting.md)              | How one step over a whole workspace becomes one step per package.                               |
 | [Fast mode](fast-mode.md)                              | What fast mode skips, what its three numbers mean, and their limits.                            |
+| [Predictive CI](predictive-ci.md)                      | Order checks with a local model and evaluate which failures it would have missed.               |
 | [Its own targets](concepts/own-targets.md)             | What happens on a repository that already builds with Smithers build.                           |
 | [The cache](concepts/cache.md)                         | What is cached, when it is reused, hosting it, and pointing CI at it.                           |
 | [Benchmarks](about/benchmarks.md)                      | Verified repository speedups, recording overhead, and soundness measurements.                   |

@@ -1,5 +1,8 @@
 /**
- * Live verification against the existing Smithers workspace graph.
+ * Live verification against the existing Smithers workspace graph with
+ * optional local, private, evidence-gated Predictive CI prioritization,
+ * full verification and hypothetical selection.
+ *
  * @since 1.0.0
  */
 
@@ -8,12 +11,21 @@ import { FetchHttpClient } from "effect/http"
 import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
 import { RunRecord } from "../contract/RunRecord.vibe"
+import type { PredictiveMode, PredictiveObservation, Stage } from "../predictive/Contract.ts"
+import type { VerificationRecord } from "../predictive/Drift.ts"
+import { planFromStore, recordObservationsSafely } from "../predictive/Engine.vibe"
+import type { ChangePlan } from "../predictive/Policy.ts"
+import { inferEnvironmentStage, resolveStage } from "../predictive/Rules.ts"
+import { extractTargetMetadata, projectOfLabel } from "../predictive/Signals.ts"
+import { layerFile, PredictiveStore } from "../predictive/Store.vibe"
 import { publish } from "./GitHub.vibe"
 import { fingerprint, parse, platform } from "./Platform.ts"
-import { capture, monitor } from "./Progress.vibe"
+import * as Processes from "./Progress.vibe"
 import { type Observations, priority, readHistory, selected, verified } from "./Selection.vibe"
 
-const usage = "smithers-ci check [--base REF] [--jobs N] [--fast] [--remote POOL] [--no-cache] [--json]"
+const usage =
+  "smithers-ci check [--base REF] [--jobs N] [--fast] [--predict] [--shadow] [--stage STAGE] [--remote POOL] [--no-cache] [--json]"
+const stages = new Set<string>(["agent", "local", "draft", "pr", "merge", "release"])
 error CheckFailed { message: string }
 const log = (message: string) => Console.error("Smithers CI · " + message)
 const json = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
@@ -23,11 +35,11 @@ effect function historyAt(file: string) {
   return try readHistory(try json(try fs.readFileString(file)))
 }
 
-effect function save(directory: string, file: string, rows: Observations[number]) {
+effect function save(directory: string, file: string, items: Observations[number]) {
   const fs = try FileSystem.FileSystem
   try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
   const prior = historyAt(file) catch () => []
-  const data = [...prior.slice(-19), rows.map(({ label, status, durationMs }) => ({ label, status, durationMs }))]
+  const data = [...prior.slice(-19), items.map(({ label, status, durationMs }) => ({ label, status, durationMs }))]
   const staging = try fs.makeTempFileScoped({ directory, prefix: "history-" })
   try fs.writeFileString(staging, try Effect.try(() => JSON.stringify(data)))
   try fs.rename(staging, file)
@@ -38,21 +50,92 @@ effect function receiptAt(file: string) {
   const contents = try fs.readFileString(file)
   const receipt = try Schema.decodeUnknownEffect(Schema.fromJsonString(RunRecord))(contents)
   const counts = { ran: 0, hit: 0, failed: 0, skipped: 0 }
-  for (const row of receipt.results) counts[row.status]++
+  for (const item of receipt.results) counts[item.status]++
   for (const status of ["ran", "hit", "failed", "skipped"] as const) {
     if (counts[status] !== receipt.counts[status]) throw new CheckFailed({ message: "Inconsistent check totals" })
   }
   return receipt
 }
 
-effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment) {
+const changedFilesFrom = (statusRaw: string, diffRaw: string): ReadonlyArray<string> => {
+  const dirty = statusRaw.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3))
+  const committed = diffRaw.split("\n").map((line) => line.trim()).filter((line) => line !== "")
+  return [...new Set([...committed, ...dirty])]
+}
+
+effect function recordPredictive(
+  predictiveDir: string,
+  revision: string,
+  at: number,
+  files: ReadonlyArray<string>,
+  results: RunRecord["results"],
+  targetMeta: ReturnType<typeof extractTargetMetadata>,
+  plan: ChangePlan
+) {
+  provide layerFile(predictiveDir) {
+    const completedAt = try Clock.currentTimeMillis
+    const observations: Array<PredictiveObservation> = []
+    for (const item of results) {
+      if (item.status !== "ran" && item.status !== "failed") continue
+      const passed = item.status === "ran"
+      observations.push({
+        commit: revision,
+        runId: String(at),
+        completedAt,
+        at,
+        target: item.label,
+        project: projectOfLabel(item.label),
+        files: [...files],
+        attempts: [passed],
+        failed: !passed,
+        flaky: false,
+        durationMs: Math.max(0, item.durationMs),
+        graphDistance: -1,
+        ...targetMeta.get(item.label)
+      })
+    }
+    if (observations.length > 0) try recordObservationsSafely(observations)
+    // A partial receipt cannot be used to validate hypothetical skips.
+    const completed = new Set(observations.map((row) => row.target))
+    if (plan.decisions.every((decision) => completed.has(decision.target))) {
+      const store = try PredictiveStore
+      const decisionMap = new Map(plan.decisions.map((decision) => [decision.target, decision]))
+      const verifications: Array<VerificationRecord> = []
+      for (const item of observations) {
+        const decision = decisionMap.get(item.target)
+        if (decision === undefined) continue
+        verifications.push({
+          commit: revision,
+          at: completedAt,
+          stage: plan.stage,
+          modelDigest: plan.modelDigest,
+          fullVerification: true,
+          target: item.target,
+          probability: decision.probability,
+          shadowDecision: decision.shadowDecision,
+          failed: item.failed,
+          flaky: false
+        })
+      }
+      store.appendVerifications(verifications) catch () => undefined
+    }
+  }
+}
+
+type Runner = Pick<typeof Processes, "capture" | "monitor">
+
+effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment, runner: Runner) {
+  const { capture, monitor } = runner
   const opts = try Effect.try({ try: () => parse(args), catch: () => new CheckFailed({ message: usage }) })
   if (opts.help) {
     try Console.log(usage)
     return 0
   }
-  if ((opts.jobs !== undefined && !/^[1-9][0-9]{0,3}$/.test(opts.jobs)) ||
-    (opts.remote !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(opts.remote))) {
+  if (
+    (opts.jobs !== undefined && !/^[1-9][0-9]{0,3}$/.test(opts.jobs)) ||
+    (opts.remote !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(opts.remote)) ||
+    (opts.stage !== undefined && !stages.has(opts.stage))
+  ) {
     throw new CheckFailed({ message: usage })
   }
   const fs = try FileSystem.FileSystem
@@ -68,6 +151,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const before = try tryPromise(() => fingerprint(cwd, changes))
   const state = path.join(try git("rev-parse", "--absolute-git-dir"), "smithers-ci")
   const file = path.join(state, "history.json")
+  const predictiveDir = path.join(state, "predictive")
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
   const start = try Clock.currentTimeMillis
   const temp = try fs.makeTempDirectoryScoped({ prefix: "smithers-live-" })
@@ -87,19 +171,86 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
       }
     }
   } else if (!environment.CI && !environment.GITHUB_ACTIONS && changes) base = revision
-  const order = opts.fast ? priority(historyAt(file) catch () => []) : []
-  if (order.length && order.join("\n").length < 16000) {
-    env.SMITHERS_CI_PRIORITY = order.join("\n")
-    try log("Fast · prioritizing recent failures. All required checks still run.")
-  } else if (opts.fast) try log("Fast · no strong failure signal. Using normal order.")
+
+  const stage = resolveStage(inferEnvironmentStage(environment), opts.stage as Stage | undefined)
+  const usePredictive = opts.predict === true || opts.shadow === true
+  // Safer shadow mode takes precedence whenever both --shadow and --predict are set.
+  const requestedMode: PredictiveMode = opts.shadow === true
+    ? "shadow"
+    : opts.predict === true
+    ? "select"
+    : "prioritize"
+
   const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
   let labels: Array<string> | undefined
+  let targetMeta: ReturnType<typeof extractTargetMetadata> = new Map()
   let execution = affected ?? ["ci", "//..."]
   if (affected) {
     const plan = try capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env)
-    labels = try selected(try json(plan))
+    const parsedPlan = try json(plan)
+    labels = try selected(parsedPlan)
+    targetMeta = extractTargetMetadata(parsedPlan)
     if (opts.remote) execution = ["ci", ...labels]
+  } else if (usePredictive) {
+    const listed = capture(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env) catch () => undefined
+    if (listed !== undefined) {
+      const parsed = json(listed) catch () => undefined
+      if (parsed !== undefined) {
+        // A missing or empty optional plan must never suppress full verification.
+        const planned = selected(parsed) catch () => []
+        if (planned.length > 0) labels = planned
+        targetMeta = extractTargetMetadata(parsed)
+      }
+    }
   }
+
+  const diffRaw = !usePredictive ? undefined : base !== undefined
+    ? capture("git", ["diff", "--name-only", base, "--"], cwd, env) catch () => undefined
+    : capture("git", ["diff", "--name-only", "HEAD~1", "HEAD", "--"], cwd, env) catch () => undefined
+  const diffUnknown = diffRaw === undefined
+  const changedFiles = changedFilesFrom(changes, diffRaw ?? "")
+
+  let predictivePlan: ChangePlan | undefined
+  if (usePredictive && labels !== undefined && labels.length > 0) {
+    const pending = {
+      commit: revision,
+      at: start,
+      files: changedFiles,
+      ...(diffUnknown ? { diffUnknown: true } : {}),
+      candidates: labels.map((label) => ({
+        target: label,
+        project: projectOfLabel(label),
+        graphDistance: -1,
+        ...targetMeta.get(label)
+      }))
+    }
+    predictivePlan = try effect {
+      provide layerFile(predictiveDir) {
+        return try planFromStore(pending, {
+          stage,
+          mode: requestedMode,
+          env: environment
+        })
+      }
+    }
+    // Keep the highest ranked prefix when an entire monorepo plan cannot fit in the environment.
+    const order = predictivePlan.priorityOrder.slice(0, 100).join("\n")
+    if (order && order.length < 16000) env.SMITHERS_CI_PRIORITY = order
+    if (predictivePlan.fallback && predictivePlan.fallbackReason !== undefined) {
+      try log(`Predictive (${stage}, ${predictivePlan.effectiveMode}) · ${predictivePlan.fallbackReason}`)
+    } else {
+      try log(
+        `Predictive (${stage}, ${predictivePlan.effectiveMode}) · prioritizing all ${labels.length} required checks.`
+      )
+    }
+  } else {
+    const order = opts.fast ? priority(historyAt(file) catch () => []) : []
+    if (order.length && order.join("\n").length < 16000) {
+      env.SMITHERS_CI_PRIORITY = order.join("\n")
+      try log("Fast · prioritizing recent failures. All required checks still run.")
+    } else if (opts.fast) try log("Fast · no strong failure signal. Using normal order.")
+  }
+
   if (opts.remote) execution.push("--remote", opts.remote)
   if (opts.jobs) execution.push("--jobs", opts.jobs)
   if (opts["no-cache"]) execution.push("--no-cache")
@@ -119,15 +270,54 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const stale = before !== (try tryPromise(() => fingerprint(cwd, after))) || (try git("rev-parse", "--verify", "HEAD")) !== revision
   const ok = !stale && verified(code, record, labels)
   if (stale) try log("Checkout changed during verification. Rerun checks against the current files.")
+  const shadowWouldSkip = predictivePlan === undefined
+    ? []
+    : predictivePlan.decisions
+      .filter((decision) => decision.shadowDecision === "skip")
+      .map((decision) => ({
+        label: decision.target,
+        probability: decision.probability,
+        reasonCode: decision.reasonCode,
+        summary: decision.summary
+      }))
   const summary = {
-    schema: 1, kind: "check", revision, elapsedMs: (try Clock.currentTimeMillis) - start, ok, stale,
-    ...(firstFailureMs !== undefined && record.results.some((row) => row.status === "failed") ? { firstFailureMs } : {}),
+    schema: 1,
+    kind: "check",
+    revision,
+    elapsedMs: (try Clock.currentTimeMillis) - start,
+    ok,
+    stale,
+    ...(firstFailureMs !== undefined && record.results.some((item) => item.status === "failed") ? { firstFailureMs } : {}),
+    ...(predictivePlan === undefined
+      ? {}
+      : {
+        predictive: {
+          stage: predictivePlan.stage,
+          requestedMode: predictivePlan.requestedMode,
+          effectiveMode: predictivePlan.effectiveMode,
+          fallback: predictivePlan.fallback,
+          ...(predictivePlan.fallbackReason === undefined ? {} : { fallbackReason: predictivePlan.fallbackReason }),
+          modelDigest: predictivePlan.modelDigest,
+          predictionLatencyMs: predictivePlan.predictionLatencyMs,
+          selectedCount: predictivePlan.selectedTargets.length,
+          skippedCount: 0,
+          shadowWouldSkipCount: shadowWouldSkip.length,
+          shadowWouldSkip
+        }
+      }),
     results: record.results.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
   }
-  if (!stale) save(state, file, record.results) catch effect () => { try log("Could not save local failure history.") }
+  if (!stale) {
+    save(state, file, record.results) catch effect () => {
+      try log("Could not save local failure history.")
+    }
+    if (predictivePlan !== undefined && predictivePlan.effectiveMode !== "off") {
+      try recordPredictive(predictiveDir, revision, start, changedFiles, record.results, targetMeta, predictivePlan)
+    }
+  }
   if (opts.json) try Console.log(try Effect.try(() => JSON.stringify(summary)))
   else {
-    for (const row of summary.results) try Console.log("  " + row.status.padEnd(8) + " " + row.label.replace(/\p{Cc}/gu, "?"))
+    for (const item of summary.results) try Console.log("  " + item.status.padEnd(8) + " " + item.label.replace(/\p{Cc}/gu, "?"))
     try log((ok ? summary.results.length ? "Passed" : "No affected checks" : "Failed or stale") +
       " · " + summary.results.length + " checks · " + summary.elapsedMs + "ms")
   }
@@ -141,9 +331,17 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
  * @category commands
  */
 export async function check(args: ReadonlyArray<string>, directory: string, environment: Environment): Promise<number> {
+  return await checkWith(Processes, args, directory, environment)
+}
+
+/** Run verification with an explicit process adapter so interrupted workers can be tested.
+ * @category verification
+ * @since 1.0.0
+ */
+export async function checkWith(runner: Runner, args: ReadonlyArray<string>, directory: string, environment: Environment): Promise<number> {
   return await runPromise(effect {
     provide NodeServices.layer, FetchHttpClient.layer {
-      return scoped(verify(args, directory, environment)) catch effect (cause) => {
+      return scoped(verify(args, directory, environment, runner)) catch effect (cause) => {
         try log(cause._tag === "CheckFailed" || cause._tag === "CheckStopped" ? cause.message : "Unable to verify this checkout. Check the revision, workspace and local tools.")
         return 4
       }

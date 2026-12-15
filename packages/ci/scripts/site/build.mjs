@@ -15,6 +15,7 @@ const prompts = [
   ["activate", "Switch after comparison", "Check that Smithers and the original checks agree on this pull request. If they do, show me the activation diff and rollback. Wait for approval before editing."],
   ["affected", "Run affected checks", "Use the existing Smithers workspace to list checks affected by my changes. Show me the plan and ask before running them with configured workers. Explain what ran and why."],
   ["resume", "Resume a benchmark", "Find the last local Smithers benchmark for this repo. Check whether this version supports resuming it. Ask before resuming, and explain if any inputs changed. Explain which checks must run again."],
+  ["predict", "Evaluate predictive checks", "Check which prediction modes my installed Smithers CI supports. Explain what would run, what could be skipped and what data would leave this machine. Keep all required checks enabled. Ask before running a replay or contacting a model."],
   ["diagnose", "Investigate a failure", "Explain the first failing Smithers check on this revision and show how to reproduce it locally. Do not edit files."],
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
@@ -33,8 +34,9 @@ function landing(h) {
   )
   return h.main.class("hero").children(
     h.h1.children("Faster CI for coding agents."),
-    h.p.class("lead").children("Smithers gives your agents CI backpressure up to ",
-      h.a.attr("href", "/docs/about/benchmarks").children("74% faster"), " than traditional CI in our benchmarks."),
+    h.p.class("lead").children("Reusing unchanged work cut CI time from 7m 14s to 4m 10s ",
+      h.a.attr("href", "/docs/about/benchmarks").children("across four Commander.js commits"), ". ",
+      h.a.attr("href", "/docs/predictive-ci").children("Prioritize likely failures"), " while keeping every required check."),
     copyPrompt(h, "benchmark", benchmark, "Copy prompt to try for free"),
     h.figure.class("race").attr("aria-label", "Commander.js, four commits. Traditional CI took 434 seconds. Smithers took 250 seconds.").children(
       lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s")

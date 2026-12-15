@@ -1,0 +1,234 @@
+/**
+ * Local private persistence for Smithers Predictive CI observations,
+ * verification logs, calibrated models and repository-local configuration.
+ *
+ * All files stay strictly local in a private 0700 directory (never written
+ * into the repository working tree and never sent over a network).
+ *
+ * @since 1.0.0
+ */
+
+import * as Entry from "../select/Ledger.vibe"
+import {
+  PredictiveConfig,
+  PredictiveObservation,
+  Stage
+} from "./Contract.ts"
+import type { VerificationRecord } from "./Drift.ts"
+import type { PredictiveModel } from "./Gbdt.ts"
+import { defaultPredictiveConfig } from "./Rules.ts"
+import { observationFromLegacyEntry } from "./Signals.ts"
+import { sealVerifiedModel } from "./Validate.ts"
+
+/**
+ * Typed storage error for private local Predictive CI persistence.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export error PredictiveStoreError { message: string }
+
+/**
+ * Abstract persistence service for Predictive CI, implemented in memory for
+ * portable tests/workers and on the local filesystem for CLI hosts.
+ *
+ * @category services
+ * @since 1.0.0
+ */
+export service PredictiveStore {
+  readObservations(): ReadonlyArray<PredictiveObservation>!PredictiveStoreError
+  appendObservations(entries: ReadonlyArray<PredictiveObservation>): void!PredictiveStoreError
+  readModel(): (PredictiveModel | undefined)!PredictiveStoreError
+  writeModel(model: PredictiveModel): void!PredictiveStoreError
+  readConfig(): PredictiveConfig!PredictiveStoreError
+  writeConfig(config: PredictiveConfig): void!PredictiveStoreError
+  readVerifications(): ReadonlyArray<VerificationRecord>!PredictiveStoreError
+  appendVerifications(records: ReadonlyArray<VerificationRecord>): void!PredictiveStoreError
+}
+
+const VerificationSchema = Schema.Struct({
+  commit: Schema.NonEmptyString,
+  at: Schema.Finite,
+  stage: Stage,
+  modelDigest: Schema.NonEmptyString,
+  fullVerification: Schema.Boolean,
+  target: Schema.NonEmptyString,
+  probability: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1)),
+  shadowDecision: Schema.Literals(["run", "skip"]),
+  failed: Schema.Boolean,
+  flaky: Schema.Boolean
+})
+
+const decodeObservation = Schema.decodeUnknownEffect(Schema.fromJsonString(PredictiveObservation))
+const decodeLegacyEntry = Schema.decodeUnknownEffect(Schema.fromJsonString(Entry.Entry))
+const decodeConfig = Schema.decodeUnknownEffect(Schema.fromJsonString(PredictiveConfig))
+const decodeVerification = Schema.decodeUnknownEffect(Schema.fromJsonString(VerificationSchema))
+const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
+
+/**
+ * Decode JSONL text holding either `PredictiveObservation` entries or legacy
+ * Contract 6 `Ledger.Entry` entries. Blank lines and an incomplete trailing
+ * write are skipped safely.
+ *
+ * @category decoding
+ * @since 1.0.0
+ */
+export effect function parseObservationsJsonl(text: string): ReadonlyArray<PredictiveObservation>!PredictiveStoreError {
+  const lines = text.split("\n")
+  const out: Array<PredictiveObservation> = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim()
+    if (line === "") continue
+    const parsed = decodeObservation(line) catch effect () => {
+      const legacy = decodeLegacyEntry(line) catch effect () => undefined
+      if (legacy !== undefined) return observationFromLegacyEntry(legacy)
+      if (i === lines.length - 1) return undefined
+      throw new PredictiveStoreError({ message: `Malformed observation at line ${i + 1}.` })
+    }
+    if (parsed !== undefined) out.push(parsed)
+  }
+  return out
+}
+
+/**
+ * In-memory `PredictiveStore` layer for portable tests and workers.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layerMemory = (seed: {
+  readonly observations?: ReadonlyArray<PredictiveObservation>
+  readonly model?: PredictiveModel
+  readonly config?: PredictiveConfig
+  readonly verifications?: ReadonlyArray<VerificationRecord>
+} = {}) =>
+  Layer.sync(PredictiveStore, () => {
+    const observations: Array<PredictiveObservation> = [...(seed.observations ?? [])]
+    const verifications: Array<VerificationRecord> = [...(seed.verifications ?? [])]
+    let model: PredictiveModel | undefined = seed.model
+    let config: PredictiveConfig = seed.config ?? defaultPredictiveConfig
+    return {
+      readObservations: () => sync(() => [...observations]),
+      appendObservations: (entries) =>
+        sync(() => {
+          observations.push(...entries)
+        }),
+      readModel: () => sync(() => model),
+      writeModel: (next) =>
+        sync(() => {
+          model = next
+        }),
+      readConfig: () => sync(() => config),
+      writeConfig: (next) =>
+        sync(() => {
+          config = next
+        }),
+      readVerifications: () => sync(() => [...verifications]),
+      appendVerifications: (records) =>
+        sync(() => {
+          verifications.push(...records)
+        })
+    }
+  })
+
+const storeError = (detail: string) => (cause: { readonly message: string }) =>
+  new PredictiveStoreError({ message: `${detail}: ${cause.message}` })
+
+/**
+ * Local private filesystem `PredictiveStore` layer storing state under
+ * `directory` with `0o700` permissions and atomic temp-rename writes.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layerFile = (directory: string) =>
+  Layer.effect(PredictiveStore, effect {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const observationsFile = path.join(directory, "observations.jsonl")
+    const modelFile = path.join(directory, "model.json")
+    const configFile = path.join(directory, "config.json")
+    const verificationsFile = path.join(directory, "verifications.jsonl")
+
+    const readOptional = effect (file: string) => {
+      const present = try Effect.mapError(fs.exists(file), storeError(`Could not inspect ${file}`))
+      if (!present) return undefined
+      return try Effect.mapError(fs.readFileString(file), storeError(`Could not read ${file}`))
+    }
+
+    const writeAtomic = effect (file: string, content: string) => {
+      try Effect.mapError(
+        scoped(effect {
+          try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
+          const staging = try fs.makeTempFileScoped({ directory, prefix: "predictive-" })
+          try fs.writeFileString(staging, content)
+          try fs.rename(staging, file)
+        }),
+        storeError(`Could not write ${file}`)
+      )
+    }
+
+    const appendJsonl = effect (file: string, lines: ReadonlyArray<string>) => {
+      if (lines.length === 0) return
+      const payload = `${lines.join("\n")}\n`
+      try Effect.mapError(
+        effect {
+          try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
+          try fs.writeFileString(file, payload, { flag: "a" })
+        },
+        storeError(`Could not append ${file}`)
+      )
+    }
+
+    return {
+      readObservations: () =>
+        effect {
+          const text = try readOptional(observationsFile)
+          if (text === undefined) return []
+          return try parseObservationsJsonl(text)
+        },
+      appendObservations: (entries) => appendJsonl(observationsFile, entries.map((entry) => JSON.stringify(entry))),
+      readModel: () =>
+        effect {
+          const text = try readOptional(modelFile)
+          if (text === undefined) return undefined
+          const decoded = decodeJson(text) catch effect () => {
+            throw new PredictiveStoreError({ message: `Corrupt predictive model at ${modelFile}.` })
+          }
+          const sealed = sealVerifiedModel(decoded)
+          if (sealed === undefined || sealed.receipt.provenance !== "real-local-workspace") {
+            throw new PredictiveStoreError({ message: `Invalid or tampered predictive model at ${modelFile}.` })
+          }
+          return sealed
+        },
+      writeModel: (model) => writeAtomic(modelFile, `${JSON.stringify(model, null, 2)}\n`),
+      readConfig: () =>
+        effect {
+          const text = try readOptional(configFile)
+          if (text === undefined) return defaultPredictiveConfig
+          return decodeConfig(text) catch effect () => {
+            throw new PredictiveStoreError({ message: `Invalid predictive configuration at ${configFile}.` })
+          }
+        },
+      writeConfig: (config) => writeAtomic(configFile, `${JSON.stringify(config, null, 2)}\n`),
+      readVerifications: () =>
+        effect {
+          const text = try readOptional(verificationsFile)
+          if (text === undefined) return []
+          const lines = text.split("\n")
+          const out: Array<VerificationRecord> = []
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i]!.trim()
+            if (line === "") continue
+            const decoded = decodeVerification(line) catch effect () => {
+              if (i === lines.length - 1) return undefined
+              throw new PredictiveStoreError({ message: `Malformed verification entry at line ${i + 1}.` })
+            }
+            if (decoded !== undefined) out.push(decoded)
+          }
+          return out
+        },
+      appendVerifications: (records) =>
+        appendJsonl(verificationsFile, records.map((record) => JSON.stringify(record)))
+    }
+  })
