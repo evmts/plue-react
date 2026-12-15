@@ -252,7 +252,7 @@
     "@smthrs/core": "1.0.0-rc.24",
     "@smthrs/flow": "1.0.0-rc.24",
     "@smthrs/plan": "1.0.0-rc.24",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.16",
     "yaml": "2.9.0"
   },
   "devDependencies": {

@@ -63,6 +63,6 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "typescript": "~5.9.3",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   }
 }

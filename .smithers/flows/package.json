@@ -46,7 +46,7 @@
     "@smthrs/platform-bun": "workspace:*",
     "@smthrs/jj": "workspace:*",
     "@smthrs/fs": "workspace:*",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

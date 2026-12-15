@@ -127,7 +127,7 @@
       "happy-dom": "20.13.2"
     },
     "vibelang": "0.0.13",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.16",
     "vibelang-vite": "0.0.13",
     "vibelang-unplugin": "0.0.13",
     "alchemy": "2.0.0-beta.85",

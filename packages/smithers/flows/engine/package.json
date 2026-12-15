@@ -158,7 +158,7 @@
     "@smthrs/journal": "1.0.0-rc.24",
     "@smthrs/keys": "1.0.0-rc.24",
     "@smthrs/plan": "1.0.0-rc.24",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

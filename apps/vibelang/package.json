@@ -65,7 +65,7 @@
     "@smthrs/ui-styleguide": "workspace:*",
     "effect": "4.1.1",
     "foldkit": "0.170.0",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",

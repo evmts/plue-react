@@ -96,7 +96,7 @@
     "@smthrs/registry": "workspace:*",
     "effect": "4.1.1",
     "incur": "0.5.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

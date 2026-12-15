@@ -110,7 +110,7 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

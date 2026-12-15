@@ -93,7 +93,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sucrase": "3.35.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@babel/types": "7.29.8",
