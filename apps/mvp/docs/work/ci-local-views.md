@@ -1,6 +1,6 @@
 ---
 title: Local Smithers CI worktrees and sandboxes
-status: in-review
+status: in-progress
 area: ci
 owner: codex-worktrees
 updated: 2026-12-13

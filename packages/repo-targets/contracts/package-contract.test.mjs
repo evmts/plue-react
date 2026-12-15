@@ -30,7 +30,8 @@ import { repoRoot as root } from "../scripts/workspace-packages.mjs"
  * asserting the previous line.
  */
 const releaseManifest = "packages/smithers/package.json"
-const releaseVersion = JSON.parse(readFileSync(join(root, releaseManifest), "utf8")).version
+const cli = JSON.parse(readFileSync(join(root, releaseManifest), "utf8"))
+const releaseVersion = cli.version
 
 /**
  * The release-line rule, over any set of manifests: the version is the CLI
@@ -327,6 +328,9 @@ describe("the workspace package contract", () => {
       "@types/bun": "1.4.4",
       ...Object.fromEntries([
         "effect",
+        "@effect/ai-anthropic",
+        "@effect/ai-openai",
+        "@effect/ai-openai-compat",
         "@effect/opentelemetry",
         "@effect/platform-bun",
         "@effect/platform-node",
@@ -338,7 +342,9 @@ describe("the workspace package contract", () => {
         "@effect/sql-sqlite-node",
         "@effect/vitest"
       ].map((name) => [name, effectVersion])),
-      ...Object.fromEntries(["vibelang", "vibelang-runtime", "vibelang-vite", "vibelang-unplugin"]
+      // The bundled runtime follows the CLI pin independently of the compiler.
+      "vibelang-runtime": cli.devDependencies["vibelang-runtime"],
+      ...Object.fromEntries(["vibelang", "vibelang-vite", "vibelang-unplugin"]
         .map((name) => [name, vibelangVersion])),
       ...Object.fromEntries(["alchemy", "@alchemy.run/node-utils", "@alchemy.run/frontend-frameworks"]
         .map((name) => [name, "2.0.0-beta.85"])),

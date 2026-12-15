@@ -1,6 +1,39 @@
 {
   "version": 1,
   "added": [
+  {
+    "name": "@smthrs/build-cli",
+    "subpath": "./NixExport",
+    "development": "./src/NixExport.ts",
+    "published": {
+      "types": "./dist/esm/NixExport.d.ts",
+      "import": "./dist/esm/NixExport.js",
+      "require": "./dist/cjs/NixExport.js"
+    },
+    "reason": "Expose the portable input declarations for consumers exporting the build graph to Nix."
+  },
+    {
+      "name": "@smthrs/harness",
+      "subpath": "./ZembedSandbox",
+      "development": "./src/ZembedSandbox.ts",
+      "published": {
+        "types": "./dist/esm/ZembedSandbox.d.ts",
+        "import": "./dist/esm/ZembedSandbox.js",
+        "require": "./dist/cjs/ZembedSandbox.js"
+      },
+      "reason": "Expose the persistent zembed cell engine as an opt-in harness entry point."
+    },
+    {
+      "name": "@smthrs/harness",
+      "subpath": "./ZembedWorkerd",
+      "development": "./src/ZembedWorkerd.ts",
+      "published": {
+        "types": "./dist/esm/ZembedWorkerd.d.ts",
+        "import": "./dist/esm/ZembedWorkerd.js",
+        "require": "./dist/cjs/ZembedWorkerd.js"
+      },
+      "reason": "Accept the precompiled zembed module that a Worker bundler supplies."
+    },
     {
       "name": "@smthrs/cli",
       "subpath": "./tui-native",

@@ -1,9 +1,10 @@
 import { Effect, Layer, Option } from "effect"
+import { execFileSync } from "node:child_process"
 import { once } from "node:events"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import * as Cell from "../src/Cell.ts"
 import * as bridge from "../src/internal/zembedBridge.ts"
 import * as Sandbox from "../src/Sandbox.ts"
@@ -36,14 +37,21 @@ const run = (sources: ReadonlyArray<string>, limits?: Sandbox.Limits) =>
   }).pipe(Effect.scoped, Effect.runPromise)
 
 describe("zembed Code Mode", () => {
-  it("loads the npm image when Bun exposes self without a browser location", async () => {
-    vi.stubGlobal("self", globalThis)
-    try {
-      const { frames } = await run(["ctx.done(42)"])
-      expect(frames[0]?.outcome).toMatchObject({ transition: { value: 42 } })
-    } finally {
-      vi.unstubAllGlobals()
-    }
+  it("loads the npm image when Bun exposes self without a browser location", () => {
+    const result = execFileSync("bun", [
+      "-e",
+      `
+        import { Effect } from "effect"
+        import * as Cell from "./src/Cell.ts"
+        import * as ZembedSandbox from "./src/ZembedSandbox.ts"
+        const frame = await Effect.gen(function*() {
+          const realm = yield* (yield* ZembedSandbox.make).openRealm({ flows: {} })
+          return yield* realm.evaluate({ frame: 0, cell: Cell.source("ctx.done(42)"), call: () => Effect.never })
+        }).pipe(Effect.scoped, Effect.runPromise)
+        console.log(JSON.stringify({ self: self === globalThis, location: "location" in globalThis, outcome: frame.outcome }))
+      `
+    ], { cwd: new URL("../", import.meta.url), encoding: "utf8", timeout: 20_000 })
+    expect(JSON.parse(result)).toMatchObject({ self: true, location: false, outcome: { transition: { value: 42 } } })
   })
 
   it("retains closures and verification identity, orders effects and seals completion", async () => {
