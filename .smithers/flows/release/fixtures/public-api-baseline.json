@@ -4049,7 +4049,7 @@
         "internal/PlanInputs.d.ts": "0fac13eb3872a2518b77019d5f924e5f3f4d2dbd2c3c5507302f642762ab075c",
         "internal/PlanMerges.d.ts": "e80b9b092807ac7a43b3d2f9ba4857bc0f5780ee665b283e0d20dede4582812e",
         "internal/ProvenanceSlot.d.ts": "d5b09ef6fca0496acc7ddd06739c3a3d26e3be00ffc0296e9309df1d69bd1d1e",
-        "internal/ReplayOutputs.d.ts": "49ebd630a85f2bd6da297e3eef096309911220cb8afcb4e2bc8426cfb4770f18",
+        "internal/ReplayOutputs.d.ts": "439d7ca01a7753faed4502eb15eeb2aeca2eb15397ef41389172f5dd97ca7bbd",
         "internal/ReplaySeed.d.ts": "1cb7e4fd269df78a56db0b454dfe8c8f7a7e3fed9a7a0120c52ade8a1f6a8562",
         "internal/ResultEnvelope.d.ts": "39c02f48b5a1b870e84e0b9039c6ba248c57e4dcd49f4c15490a60311da9e853",
         "internal/RetentionOps.d.ts": "131b6dee9405c1f496b90de9b7633873bc57c389d52cf6e147a3baffebf8b6b2",
