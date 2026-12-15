@@ -1,6 +1,6 @@
 # Materialize registry tarballs as fixed-output inputs. Only fetchurl uses
 # the network. pnpm verifies the same integrity hashes again during install.
-{ pkgs, node, version, registry }:
+{ pkgs, node, version, registry, integrity ? null }:
 let
   hashes = {
     "11.22.0" = "sha512-H/hwxMYTPf2I+yr8Rt0T1H8JyXlLQ4xv20fKmMrzvBY4HuC+k6CRuOOCTPAfiJ9G19niCRD7C+GrD7W6qA3WIQ==";
@@ -8,7 +8,7 @@ let
   };
   tarball = pkgs.fetchurl {
     url = "https://registry.npmjs.org/pnpm/-/pnpm-${version}.tgz";
-    hash = hashes.${version} or (throw "Unsupported pnpm ${version}, supply toolchains.pnpm");
+    hash = if integrity != null then integrity else hashes.${version} or (throw "Unsupported pnpm ${version}, supply toolchains.pnpm");
   };
   fetch = key: hash:
     let

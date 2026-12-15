@@ -34,8 +34,12 @@ declared files, globs and file groups. Unsupported rules and options
 
 Run `smithers nix export` from the trusted workspace containing
 `WORKSPACE.ts` and `PACKAGE.ts`. Commit `.smithers/nix.json` alongside the
-flake and lock. The CLI expands globs, so rerun export when names, declarations
-or dependencies change. A source content edit alone needs no export. Use
+flake and lock. With `mkFlake`, `nix run .#export` works even before the
+first export. Its first call installs the pinned exporter dependencies
+in the user cache. The version 2 graph stores portable glob patterns.
+Nix matches `*`, `?` and `**` path segments against tracked paths at
+evaluation, so adding a test or editing source needs no export. Rerun
+export when declarations, the package manager or the lockfile change. Use
 `smithers nix export --check` to detect a stale graph without rewriting it.
 Nix reads the graph as JSON during evaluation. It doesn't load TypeScript,
 invoke a nested Nix build or consult Smithers' action cache.
@@ -64,7 +68,7 @@ The Nix store is readable by other users. Keep secrets outside tracked source.
 The initial backend supports a single root importer, lockfile format 9,
 public npm tarballs pinned with SHA-512 and exact packageManager pins
 `pnpm@11.22.0` or `pnpm@11.25.0`. Other compatible pnpm 11 releases require
-a matching `toolchains.pnpm`. Keep custom registries, patches, workspace
+a Corepack `+sha512.<hex>` suffix or a matching `toolchains.pnpm`. Keep custom registries, patches, workspace
 links and lifecycle scripts requiring network access out of this build.
 Nix fetches the verified archives. Smithers seeds pnpm's v11 store by
 matching the integrity of each local archive, then performs a frozen offline

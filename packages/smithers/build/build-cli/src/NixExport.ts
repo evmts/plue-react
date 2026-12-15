@@ -40,7 +40,9 @@ const action = z.union([
   }).strict()
 ])
 
-const manifest = z.object({ packageManager: z.string().regex(/^pnpm@\d+\.\d+\.\d+$/) })
+const manifest = z.object({ packageManager: z.string() })
+const pnpmPin = /^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([\da-f]{128}))?$/i
+const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 
 const pathOf = (value: string) => {
   const path = Input.resolvePath("", value)
@@ -48,6 +50,31 @@ const pathOf = (value: string) => {
     throw new NixExportError({ message: `Invalid Nix input or output path: ${value}` })
   }
   return path
+}
+
+// Nix receives a POSIX ERE for the portable subset of S.glob. Match whole
+// relative paths, including dot files. Refuse syntax that needs minimatch.
+const expression = (glob: string) => {
+  const pattern = pathOf(glob)
+  if (
+    /[^a-zA-Z0-9_.@+*/? -]/.test(pattern) || pattern.split("/").some((part) => part.includes("**") && part !== "**")
+  ) {
+    throw new NixExportError({ message: `Unsupported Nix glob: ${glob}. Use *, ? or a ** path segment.` })
+  }
+  return pattern.replace(/\*\*\/|\*\*|[.*?+]/g, (token) => {
+    switch (token) {
+      case "**/":
+        return "([^/]+/)*"
+      case "**":
+        return ".*"
+      case "*":
+        return "[^/]*"
+      case "?":
+        return "[^/]"
+      default:
+        return "\\" + token
+    }
+  })
 }
 
 const text = async (root: string, path: string) => {
@@ -74,6 +101,7 @@ export const plan = async (index: PackageIndex) => {
     const metadata = Target.metadata(target)
     if (metadata.target === "Filegroup") continue
     const inputs = new Set<string>()
+    const globs: Array<{ include: string; exclude: Array<string> }> = []
     const deps = new Set<string>()
     const seen = new Set<Target.AnyTarget>()
     let installed = false
@@ -103,7 +131,7 @@ export const plan = async (index: PackageIndex) => {
             inputs.add(pathOf(item.path))
             break
           case "Glob":
-            for (const file of await Input.expandGlob(root, "", item)) inputs.add(pathOf(file))
+            globs.push({ include: expression(item.pattern), exclude: item.exclude.map(expression) })
             break
           case "NodeModules":
             if (item.path !== "." || !installed) {
@@ -125,11 +153,28 @@ export const plan = async (index: PackageIndex) => {
         }
       }
       const lock = await text(root, "pnpm-lock.yaml")
-      const { packageManager } = manifest.parse(JSON.parse(await text(root, "package.json")))
+      const parsed = manifest.safeParse(JSON.parse(await text(root, "package.json")))
+      const pin = parsed.success && pnpmPin.exec(parsed.data.packageManager)
+      if (!pin) {
+        throw new NixExportError({ message: "Set packageManager to pnpm@x.y.z with an optional Corepack SHA-512 pin" })
+      }
+      const version = pin[1]!
+      if (
+        pathOf(manager.manifest.path) !== "package.json" || pathOf(manager.lockfile.path) !== "pnpm-lock.yaml" ||
+        (manager.workspaces && pathOf(manager.workspaces.path) !== "pnpm-workspace.yaml") ||
+        (manager.version && manager.version !== version)
+      ) {
+        throw new NixExportError({
+          message: "Use the root pnpm files and the package.json pnpm version in WORKSPACE.ts"
+        })
+      }
       if (pnpm) throw new NixExportError({ message: "Expected a single root pnpm install" })
       pnpm = {
-        version: packageManager.slice(5),
-        lockHash: createHash("sha256").update(lock).digest("hex"),
+        version,
+        ...(pin[2]
+          ? { packageManager: pin[0], integrity: "sha512-" + Buffer.from(pin[2], "hex").toString("base64") }
+          : {}),
+        lockHash: hash(lock),
         registry: Nix.pnpmRegistry(lock)
       }
       inputs.add("package.json")
@@ -151,6 +196,7 @@ export const plan = async (index: PackageIndex) => {
     targets[label] = {
       kind: metadata.target === "Shell.Test" ? "test" : "build",
       inputs: [...inputs].sort(),
+      globs,
       deps: [...deps].sort(),
       argv: "shell" in attrs ? ["sh", "-c", attrs.shell] : ["pnpm", ...attrs.args],
       directories: (attrs.outDirs ?? []).map(pathOf),
@@ -158,7 +204,7 @@ export const plan = async (index: PackageIndex) => {
     }
   }
   if (needsPnpm && !pnpm) throw new NixExportError({ message: "Include S.Pnpm.Install() in the package targets" })
-  return { version: 1, pnpm, targets }
+  return { version: 2, pnpm, targets }
 }
 
 /** Atomically update the graph, or compare without writing for CI.
@@ -166,7 +212,13 @@ export const plan = async (index: PackageIndex) => {
  * @since 1.0.0
  */
 export const exportGraph = async (index: PackageIndex, check: boolean) => {
-  const graph = await plan(index)
+  const graph = {
+    ...await plan(index),
+    declarations: {
+      "WORKSPACE.ts": hash(await text(index.root, "WORKSPACE.ts")),
+      "PACKAGE.ts": hash(await text(index.root, "PACKAGE.ts"))
+    }
+  }
   const bytes = JSON.stringify(graph, null, 2) + "\n"
   const path = ".smithers/nix.json"
   const file = Path.join(index.root, path)

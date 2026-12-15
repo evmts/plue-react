@@ -7,5 +7,7 @@
 Use `S.Pnpm.Install`, `S.Pnpm.Build` and `S.Pnpm.Pack` to declare single-package
 pnpm builds. Run `smithers nix export` to generate a graph for native Nix
 packages, checks and development shells. Use `smithers nix export --check`
-to catch stale declarations and changed file lists. The first version accepts
-one root importer with integrity-pinned public npm archives.
+to catch stale declarations. The Nix reader matches the current tracked files
+against exported glob patterns. The first version accepts one root importer
+with integrity-pinned public npm archives. Set `affected = true` to include
+`smithers affected` in the dev shell for supported TypeScript projects.

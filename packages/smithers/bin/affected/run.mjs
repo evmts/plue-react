@@ -46,7 +46,7 @@ export async function affected() {
     if (error.code !== "ENOENT" && error.code !== "ECONNREFUSED") throw error
   }
   const child = spawn(process.execPath, [fileURLToPath(new URL("./server.mjs", import.meta.url)), socket], {
-    detached: true, stdio: "ignore", env: { PATH: process.env.PATH, HOME: process.cwd(), CI: "1", SKIP_CACHED: "1" }
+    detached: true, stdio: "ignore", env: { PATH: process.env.PATH, HOME: socket + ".home", CI: "1" }
   })
   child.unref()
   for (let i = 0; i < 100; i++) {

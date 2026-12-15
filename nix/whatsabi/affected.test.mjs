@@ -66,6 +66,26 @@ test("concurrent requests serialize and configuration edits start a new worker",
   }
 })
 
+test("rejects stale dependencies and releases the queue after a deadline", () => {
+  assert.equal(process.env.SMITHERS_REPLAY_ROOT, process.cwd())
+  const config = ".smithers/affected.json"
+  const lock = "pnpm-lock.yaml"
+  const settings = readFileSync(config)
+  const before = readFileSync(lock)
+  try {
+    writeFileSync(lock, before + "\n# stale\n")
+    assert.throws(run, /Stale pnpm dependencies/)
+    writeFileSync(lock, before)
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(settings), timeoutMs: 1 }))
+    assert.throws(run, /timed out after 1 ms/)
+  } finally {
+    writeFileSync(lock, before)
+    writeFileSync(config, settings)
+  }
+  assert.equal(run().cold, true)
+  assert.equal(run().cold, false)
+})
+
 test("only --watch reruns on disk changes with stdin closed", { timeout: 60000 }, async () => {
   assert.equal(process.env.SMITHERS_REPLAY_ROOT, process.cwd())
   const original = readFileSync(spec)
@@ -90,7 +110,7 @@ test("affected rejects untracked TypeScript inputs and repairs separate declarat
   const config = dir + ".json"
   const file = "src/" + dir + ".ts"
   const declaration = dir + "/types/" + dir + ".d.ts"
-  const compilerOptions = { outDir: dir + "/js", declaration: true, declarationDir: dir + "/types", types: [] }
+  const compilerOptions = { rootDir: "src", outDir: dir + "/js", declaration: true, declarationDir: dir + "/types", types: [] }
   t.after(() => rmSync(dir, { recursive: true }))
   writeFileSync(file, "export const value = 1", { flag: "wx" })
   t.after(() => unlinkSync(file))

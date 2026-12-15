@@ -2,9 +2,9 @@
 // so a generation change also replaces Node's module cache and Vite's graph.
 import { fork } from "node:child_process"
 import { createServer, connect } from "node:net"
-import { unlinkSync } from "node:fs"
+import { existsSync, readFileSync, unlinkSync } from "node:fs"
 import { once } from "node:events"
-import { fingerprint } from "./inputs.mjs"
+import { digest, fingerprint, profile } from "./inputs.mjs"
 
 const socket = process.argv[2]
 let child, generation, idle
@@ -18,22 +18,36 @@ async function reset() {
   child = undefined
 }
 async function check() {
+  const { timeoutMs = 120_000 } = JSON.parse(readFileSync(profile, "utf8"))
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+    throw Error("Expected a positive timeoutMs up to 2147483647 in " + profile)
+  }
+  // A changed lock invalidates the graph but cannot update an existing install.
+  const installed = "node_modules/.pnpm/lock.yaml"
+  if (existsSync("pnpm-lock.yaml") && (!existsSync(installed) || digest(installed) !== digest("pnpm-lock.yaml"))) {
+    throw Error("Stale pnpm dependencies. Re-enter nix develop or run pnpm install --frozen-lockfile.")
+  }
   const next = fingerprint()
   if (generation !== next || !child?.connected) {
     await reset()
     generation = next
     child = fork(new URL("./check.mjs", import.meta.url), [], { stdio: ["ignore", "ignore", "ignore", "ipc"] })
   }
-  return new Promise((accept, reject) => {
+  const current = child
+  return new Promise((accept) => {
     const done = (result) => {
-      child.off("exit", failed)
-      child.off("error", failed)
-      child.off("message", done)
+      clearTimeout(timer)
+      current.off("exit", failed)
+      current.off("error", failed)
+      current.off("message", done)
       accept(result)
     }
     const failed = (why) => done({ error: "Affected worker stopped: " + why })
-    child.once("exit", failed).once("error", failed).once("message", done)
-    child.send("validate", (error) => { if (error) reject(error) })
+    // Keep the deadline outside the subprocess. Even a blocked event loop
+    // must release the queue and discard its partial state.
+    const timer = setTimeout(() => done({ error: "Affected checks timed out after " + timeoutMs + " ms" }), timeoutMs)
+    current.once("exit", failed).once("error", failed).once("message", done)
+    current.send("validate", (error) => { if (error) failed(error) })
   })
 }
 function scheduleExit() {

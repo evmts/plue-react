@@ -1,6 +1,7 @@
 // A project-local TypeScript and Vitest engine shared by the CLI and replay.
-import { copyFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
+import { copyFileSync, readFileSync, realpathSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname, resolve, relative, join, sep } from "node:path"
+import { availableParallelism } from "node:os"
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
@@ -8,7 +9,7 @@ import { diff, tree, files, profile, fingerprint } from "./inputs.mjs"
 
 const require = createRequire(resolve("package.json"))
 const ts = require("typescript")
-const { projects, testNamePattern } = JSON.parse(readFileSync(profile))
+const { projects, env, testTimeout, testNamePattern } = JSON.parse(readFileSync(profile))
 if (!Array.isArray(projects) || !projects.length || projects.some((p) =>
   !/^[-.\w]+\.json$/.test(p?.config) || (p.manifest !== undefined && !/^[-.\w]+\.json$/.test(p.manifest))))
   throw Error("Expected projects with root tsconfig and optional manifest filenames in " + profile)
@@ -18,6 +19,7 @@ export const offlinePattern = testNamePattern ?? ""
 const source = resolve("src")
 const canonical = ts.createGetCanonicalFileName(ts.sys.useCaseSensitiveFileNames)
 const dependency = resolve("node_modules") + sep
+const physical = realpathSync("node_modules") + sep
 function checkSource(file) {
   if (!resolve(file).startsWith(source + sep)) throw Error("Expected input under src/: " + file)
 }
@@ -69,7 +71,7 @@ function compiler(project) {
     const path = resolve(file)
     if (!cache.has(path)) {
       const loaded = load(file, ...args)
-      if (loaded && !path.startsWith(dependency)) checkSource(path)
+      if (loaded && !path.startsWith(dependency) && !path.startsWith(physical)) checkSource(path)
       cache.set(path, loaded)
     }
     return cache.get(path)
@@ -128,18 +130,22 @@ function startCompiler(project) {
 }
 
 export async function session(config = fingerprint()) {
-  if (process.env.ONLINE || process.env.SKIP_CACHED !== "1") throw Error("Unset ONLINE and set SKIP_CACHED=1")
+  Object.assign(process.env, env)
   const pkg = require("vitest/package.json")
   if (!["0.34.5", "0.34.6"].includes(pkg.version)) throw Error("The affected adapter requires Vitest 0.34.5 or 0.34.6")
   const entry = join(dirname(require.resolve("vitest/package.json")), pkg.exports["./node"].import)
   const { createVitest } = await import(pathToFileURL(entry).href)
+  const threads = Math.min(8, availableParallelism())
   const vitest = await createVitest(
     "test",
     {
       watch: false,
       experimentalVmThreads: true,
-      minThreads: 8,
-      maxThreads: 8,
+      config: false,
+      testTimeout,
+      cache: false,
+      minThreads: threads,
+      maxThreads: threads,
       reporters: [{}],
       testNamePattern: new RegExp(offlinePattern)
     },

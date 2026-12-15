@@ -21,16 +21,19 @@ const whatsabi = S.Pnpm.Pack({
 })
 
 const offline = S.Shell.Test({
-  shell: `SKIP_CACHED=1 node --input-type=module -e '
-    import { createVitest } from "vitest/node"
+  shell: `node --input-type=module -e '
+    import { readFileSync } from "node:fs"
+    const profile = JSON.parse(readFileSync(".smithers/affected.json", "utf8"))
+    Object.assign(process.env, profile.env)
+    const { createVitest } = await import("vitest/node")
     const ctx = await createVitest("test", {
       dir: "src/__tests__", watch: false, threads: false, cache: false, config: false,
-      testTimeout: 15000, testNamePattern: /^(?!.*detecting zero selector)/
+      testTimeout: profile.testTimeout, testNamePattern: new RegExp(profile.testNamePattern)
     })
     try { await ctx.start() } finally { await ctx.close() }
   '`,
   data: [
-    deps, S.nodeModules("."), S.file("package.json"), S.file("pnpm-workspace.yaml"),
+    deps, S.file(".smithers/affected.json"), S.nodeModules("."), S.file("package.json"), S.file("pnpm-workspace.yaml"),
     S.glob(["src/**", "tsconfig*.json", "vite.config.ts"])
   ]
 })

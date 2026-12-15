@@ -2,30 +2,28 @@
 
 This example targets [shazow/whatsabi at 2918184](https://github.com/shazow/whatsabi/tree/2918184f3945ba70bf46f8acbf57c55a55c63ca6).
 Use a fresh checkout of that revision. Copy the two `.ts.in` files and `flake.nix.in` to its
-root, removing the suffixes. The flake replaces its existing dev shell
-definition and preserves the interactive install and .env loading.
-From a Smithers source checkout with dependencies installed, run
+root, removing the suffixes. Copy `affected.json.in` into
+`.smithers/affected.json`. Add the files to Git so the flake sees them.
 
 ```sh
-cli="$PWD/packages/smithers/build/build-cli/src/main.js"
-example="$PWD/nix/whatsabi"
-cd /path/to/whatsabi
-node "$cli" nix export
-cp "$example/affected.json.in" .smithers/affected.json
 git add PACKAGE.ts WORKSPACE.ts flake.nix
-git add -f .smithers/nix.json .smithers/affected.json
+git add -f .smithers/affected.json
 nix flake lock
+nix run .#export
+git add -f .smithers/nix.json flake.lock
 nix build
 nix build .#esm .#cjs .#types
 nix flake check
 nix develop
 ```
 
-The source CLI supplies its own matching `@smthrs/targets`. With the pinned
-pnpm executable on PATH, run `node "$cli" build //:whatsabi`,
-`node "$cli" test //:offline` or `node "$cli" nix export --check`.
-A package manager shim that downloads pnpm on every invocation cannot run
-inside a network-denied action. Use the development shell's pinned pnpm.
+Maintainers can regenerate the graph with `nix run .#export` even if it
+is missing or stale. The first export downloads the pinned Smithers
+workspace dependencies and caches the tool. Use
+`nix run .#export -- --check` for a read-only comparison.
+Rerun the exporter after changing the target declarations or lockfile.
+Adding a tracked test, renaming a source or editing its contents needs no
+export. The version 2 graph keeps globs live in Nix.
 
 ## Check an edit
 
@@ -41,7 +39,10 @@ If you want to rerun automatically on saves, use `smithers affected --watch`.
 It checks the contents of source files and project configuration every 200 ms.
 Stop it with Ctrl-C. No command reads stdin.
 
-The shell pins the affected command from the Smithers flake. The full
+The shell provides `smithers affected` and `smithers nix export` from the
+pinned flake. It links the immutable install into a fresh checkout. It
+preserves local installs, skips networked setup scripts and leaves
+`.env` alone. The full
 `@smthrs/cli` also supports the command from this revision. The opt-in
 [profile](affected.json.in) lists TypeScript projects, optional package
 manifests and a Vitest name filter. The existing `smithers affected <verb>`
@@ -49,11 +50,14 @@ target selector is independent of this profile.
 
 Use a trusted checkout with locked dependencies, Unix sockets, source files
 under `src/`, tests in `src/__tests__/`, root configuration and dedicated
-output directories. Keep the pnpm lockfile and installed modules marker
-in place. The adapter rejects symbolic links below the source directory,
-TypeScript inputs outside it (except dependencies), and inherited configs
-outside the project root. It checks separate declaration outputs too.
-Reinstall dependencies after a lockfile change. Changes
+output directories. The adapter rejects symbolic links below the source
+directory, TypeScript inputs outside it (except dependencies), and
+inherited configs outside the project root. It checks separate declaration
+outputs too. After a lockfile change, re-export and re-enter the shell
+or refresh your local install with `pnpm install --frozen-lockfile`.
+The adapter compares pnpm's installed lock with the checkout. It cancels
+a stalled check after two minutes. Set `timeoutMs` in the profile to
+override the deadline. Changes
 to configuration, installed package metadata or source membership start a
 fresh check. A failed run discards the worker. Missing or modified outputs
 trigger a rebuild. Clean obsolete generated files after deleting a source.
@@ -77,6 +81,11 @@ and the edited checkout at `/work`, configure the agent to run this after edits.
 docker exec -w /work whatsabi-ci nix develop -c smithers affected
 ```
 
+For repeated commands in the same box, save the development shell once
+with `nix develop --profile /tmp/whatsabi-shell -c smithers affected`.
+Then use `nix develop /tmp/whatsabi-shell -c smithers affected` in the box
+to avoid re-evaluating the flake. Refresh the profile after changing pins.
+
 Keep dependencies and generated files inside the container. The edit loop
 runs wherever you launch it. For a clean package and offline check in that
 container, run `docker exec -w /work whatsabi-ci nix flake check` and
@@ -88,9 +97,9 @@ container, run `docker exec -w /work whatsabi-ci nix flake check` and
 
 [Seven merged PRs](cli-results.jsonl) share the workflow at 2918184. On an
 M3 Max with Node 26.5.0, offline build and test time averaged **3,098 ms
-clean and 792 ms with the CLI** (3.91×). The five warm calls averaged
-311 ms. Two lockfile changes required cold runs. For #234 the process took
-266 ms, including startup, and reran only `proxies.test.ts`.
+clean and 737 ms with the CLI** (4.20×). The five warm calls averaged
+302 ms. Two lockfile changes required cold runs. For #234 the process took
+273 ms, including startup, and reran only `proxies.test.ts`.
 
 Each CLI measurement times one invocation through process exit. For warm
 calls the previous invocation checked the exact first parent. The reference
@@ -102,6 +111,12 @@ CLI startup too.
 
 ## Replay
 
+Run `./flake.test.sh /path/to/configured-whatsabi` to build the package,
+check that a new failing test reaches Nix without changing the ESM
+derivation, and verify that editing a declaration requires a new export.
+The script uses a disposable archive of the supplied repository's HEAD.
+
+Set `example` to the absolute path of this directory.
 Run `./replay.sh /path/to/whatsabi` from this directory with pnpm 11.22.0.
 It uses temporary directories and needs the five merges and their first parents.
 The script fails on a lockfile change or deleted path in a pair. Set

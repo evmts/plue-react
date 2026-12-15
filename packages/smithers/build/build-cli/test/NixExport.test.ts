@@ -37,7 +37,7 @@ export const Workspace = S.Workspace("whatsabi", {
 })
 afterEach(() => rm(root, { recursive: true, force: true }))
 
-it("exports declared inputs without installing or resolving host tools and detects stale glob membership", async () => {
+it("exports declared inputs without installing or resolving host tools and keeps globs live across additions", async () => {
   await declare(`
 const deps = S.Pnpm.Install()
 const src = S.Filegroup({ srcs: S.glob(["*.txt", "!ignored.txt"]) })
@@ -54,7 +54,8 @@ export const Package = S.Package({ targets: { deps, esm, pack } })`)
   const data = JSON.parse(bytes)
   expect(data.pnpm.version).toBe("11.22.0")
   expect(data.targets["//:esm"]).toMatchObject({
-    inputs: ["input.txt", "package.json"],
+    inputs: ["package.json"],
+    globs: [{ include: "[^/]*\\.txt", exclude: ["ignored\\.txt"] }, { include: "pnpm-workspace\\.yaml", exclude: [] }],
     deps: ["//:deps"],
     directories: ["lib.esm"],
     argv: ["pnpm", "run", "build:esm"]
@@ -63,6 +64,8 @@ export const Package = S.Package({ targets: { deps, esm, pack } })`)
   await write("input.txt", "two")
   expect((await run("--check")).exitCode).toBe(0)
   await write("added.txt", "three")
+  expect((await run("--check")).exitCode).toBe(0)
+  await write("PACKAGE.ts", (await readFile(join(root, "PACKAGE.ts"), "utf8")) + "\n// changed declaration")
   expect((await run("--check")).exitCode).toBe(1)
   expect(await readFile(graph(), "utf8")).toBe(bytes)
 })
@@ -145,4 +148,41 @@ it("rejects nested package targets rather than resolving inputs against the wron
 export const Package = S.Package({ targets: { x: S.Shell.Test({ shell: "true" }) } })`
   )
   expect((await run()).output).toContain("only root packages")
+})
+
+it("exports live nested globs and Corepack tarball integrity", async () => {
+  await write("package.json", JSON.stringify({ packageManager: "pnpm@11.22.0+sha512." + "ab".repeat(64) }))
+  await declare(`export const Package = S.Package({ targets: {
+    deps: S.Pnpm.Install(), test: S.Shell.Test({ shell: "true", data: [S.glob("src/**/*.ts"), S.glob("x?/**")] })
+  } })`)
+  expect((await run()).exitCode).toBe(0)
+  const result = JSON.parse(await readFile(graph(), "utf8"))
+  expect(result.pnpm.integrity).toBe("sha512-" + Buffer.alloc(64, 171).toString("base64"))
+  const include = new RegExp("^" + result.targets["//:test"].globs[0].include + "$")
+  expect(["src/x.ts", "src/deeper/y.ts", "src/z.js"].filter((path) => include.test(path))).toEqual([
+    "src/x.ts",
+    "src/deeper/y.ts"
+  ])
+})
+
+it("rejects globs the Nix reader cannot represent", async () => {
+  await declare(
+    "export const Package = S.Package({ targets: { test: S.Shell.Test({ shell: \"true\", data: [S.glob(\"a[bc]\")] }) } })"
+  )
+  expect((await run()).output).toContain("Unsupported Nix glob")
+})
+
+it("explains invalid pins and incompatible workspace declarations", async () => {
+  await declare("export const Package = S.Package({ targets: { deps: S.Pnpm.Install() } })")
+  await write("package.json", "{}")
+  expect((await run()).output).toContain("Set packageManager")
+  await write("package.json", JSON.stringify({ packageManager: "pnpm@11.22.0" }))
+  const workspace = await readFile(join(root, "WORKSPACE.ts"), "utf8")
+  await write(
+    "WORKSPACE.ts",
+    workspace.replace("Pnpm({ manifest", "Pnpm({ workspaces: S.file(\"//other.yaml\"), manifest")
+  )
+  expect((await run()).output).toContain("root pnpm files")
+  await write("WORKSPACE.ts", workspace.replace("Pnpm({ manifest", "Pnpm({ version: \"11.25.0\", manifest"))
+  expect((await run()).output).toContain("root pnpm files")
 })

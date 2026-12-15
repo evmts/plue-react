@@ -11,11 +11,7 @@
         types = "//:types";
       };
       checks.offline = "//:offline";
-      shellHook = ''
-        export PATH="$PWD/node_modules/.bin:$PATH"
-        if [[ ! -d node_modules ]]; then pnpm install --frozen-lockfile; fi
-        if [[ -f .env ]]; then source .env; fi
-      '';
-      devShell = pkgs: [ pkgs.graphviz pkgs.gnumake (smithers.lib.affectedCli pkgs) ];
+      affected = true;
+      devShell = pkgs: [ pkgs.graphviz pkgs.gnumake ];
     };
 }

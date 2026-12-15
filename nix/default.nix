@@ -6,11 +6,35 @@ let
   defaultSystems = systems;
   mkProject = { pkgs, src, toolchains ? {} }:
     let
-      graph = builtins.fromJSON (builtins.readFile (src + "/.smithers/nix.json"));
+      file = src + "/.smithers/nix.json";
+      graph = if builtins.pathExists file then builtins.fromJSON (builtins.readFile file)
+        else throw "Missing .smithers/nix.json. Run nix run .#export and git add -f .smithers/nix.json";
+      refresh = "Run nix run .#export or smithers nix export";
+      fresh =
+        assert lib.assertMsg (builtins.elem graph.version [ 1 2 ]) "Unsupported Smithers graph. ${refresh}";
+        assert lib.assertMsg (graph.version == 1 || builtins.all (path:
+          builtins.pathExists (src + ("/" + path)) &&
+          graph.declarations.${path} == builtins.hashFile "sha256" (src + ("/" + path)))
+          [ "WORKSPACE.ts" "PACKAGE.ts" ]) "Smithers declarations changed. ${refresh}";
+        assert lib.assertMsg (!(graph ? pnpm) || (
+          graph.pnpm.lockHash == builtins.hashFile "sha256" (src + "/pnpm-lock.yaml") &&
+          (builtins.fromJSON (builtins.readFile (src + "/package.json"))).packageManager ==
+            (graph.pnpm.packageManager or "pnpm@${graph.pnpm.version}")))
+          "pnpm lockfile or package manager changed. ${refresh}";
+        true;
+      # Flakes expose tracked files. Filtering names here keeps new matches
+      # live without putting the full checkout in any derivation's inputs.
+      paths = map (path: lib.removePrefix (toString src + "/") (toString path))
+        (lib.filesystem.listFilesRecursive src);
+      matches = glob: builtins.filter (path:
+        builtins.match glob.include path != null &&
+        !builtins.any (exclude: builtins.match exclude path != null) glob.exclude) paths;
+      inputsOf = target: target.inputs ++ lib.concatMap matches (target.globs or []);
       node = toolchains.node or pkgs.nodejs_26;
       manager = import ./pnpm.nix {
         inherit pkgs node;
         inherit (graph.pnpm) registry version;
+        integrity = graph.pnpm.integrity or null;
       };
       pnpm = toolchains.pnpm or manager.pnpm;
       tools = [ node ] ++ lib.optional (graph ? pnpm) pnpm;
@@ -29,7 +53,7 @@ let
         node ${./seed-store.cjs} ${manager.paths}
         # The default age check needs live metadata. Only default it for
         # this offline, fixed-input install. Keep explicit workspace policy.
-        if ! grep -q 'minimumReleaseAge:' pnpm-workspace.yaml 2>/dev/null; then
+        if ! grep -Eq '^minimumReleaseAge[[:space:]]*:' pnpm-workspace.yaml 2>/dev/null; then
           printf '\nminimumReleaseAge: 0\n' >> pnpm-workspace.yaml
         fi
         pnpm install --offline --frozen-lockfile --store-dir "$store"
@@ -43,6 +67,7 @@ let
         cp -R --parents -- ${lib.escapeShellArg path} "$out/"
       '') paths;
       build = label: target:
+        let inputs = inputsOf target; in
         pkgs.runCommand "smithers-${lib.removePrefix "//:" label}" {
           nativeBuildInputs = tools;
           pnpm_config_verify_deps_before_run = "false";
@@ -50,53 +75,66 @@ let
           export HOME="$TMPDIR/home"
           mkdir -p "$HOME" "$out" work
           cd work
-          ${lib.optionalString (target.inputs != []) "cp -R ${source target.inputs}/. ."}
+          ${lib.optionalString (inputs != []) "cp -R ${source inputs}/. ."}
           chmod -R u+w .
         '' + (if target.kind == "install" then install else ''
           ${lib.concatMapStringsSep "\n" (dep:
             if graph.targets.${dep}.kind == "install"
             then "ln -s ${targets.${dep}}/node_modules node_modules"
-            else "cp -R ${targets.${dep}}/. .") target.deps}
+            else "cp -R --no-preserve=mode ${targets.${dep}}/. .") target.deps}
           ${lib.escapeShellArgs target.argv}
           ${collect "-d" target.directories}
           ${collect "-f" target.files}
         ''));
-      targets = builtins.mapAttrs build graph.targets;
-    in
-      assert lib.assertMsg (graph.version == 1) "Unsupported Smithers graph. Run smithers nix export";
-      assert lib.assertMsg (!(graph ? pnpm) ||
-        graph.pnpm.lockHash == builtins.hashFile "sha256" (src + "/pnpm-lock.yaml"))
-        "pnpm-lock.yaml changed. Run smithers nix export";
-      {
-        inherit targets tools;
-        build = label: targets.${label} or (throw "Unknown Smithers target ${label}");
-      };
+      targets = assert fresh; builtins.mapAttrs build graph.targets;
+    in {
+      inherit targets tools;
+      # Keep the exporter available when a stale project cannot build.
+      install = if (builtins.tryEval fresh).success then
+        let name = lib.findFirst (label: graph.targets.${label}.kind == "install") null
+              (builtins.attrNames graph.targets);
+        in if name == null then null else targets.${name}
+        else null;
+      build = label: targets.${label} or (throw "Unknown Smithers target ${label}");
+    };
+  commands = pkgs: node: import ./cli.nix { inherit pkgs node; };
 in {
   inherit mkProject;
-  # The same entry point as @smthrs/cli. This small distribution only ships
-  # the affected adapter, which loads TypeScript and Vitest from the project.
-  affectedCli = pkgs: pkgs.writeShellScriptBin "smithers" ''
-    if [[ "$1" != affected || "$#" -gt 2 || ( "$#" -eq 2 && "$2" != --watch ) || ! -f .smithers/affected.json ]]; then
-      echo "This shell provides smithers affected [--watch] in a configured project. Install @smthrs/cli for other commands." >&2
-      exit 2
-    fi
-    exec ${pkgs.nodejs_26}/bin/node ${../packages/smithers/bin}/smithers.mjs "$@"
-  '';
+  affectedCli = pkgs: (commands pkgs pkgs.nodejs_26).cli;
   mkFlake = { src, packages, checks ? {}, devShell ? _: [], shellHook ? "", toolchains ? _: {},
-              nixpkgs ? defaultNixpkgs, systems ? defaultSystems }:
+              affected ? false, nixpkgs ? defaultNixpkgs, systems ? defaultSystems }:
     let
       projects = lib.genAttrs systems (system:
         let pkgs = nixpkgs.legacyPackages.${system};
-        in (mkProject { inherit pkgs src; toolchains = toolchains pkgs; }) // { inherit pkgs; });
+            pins = toolchains pkgs;
+            cli = commands pkgs (pins.node or pkgs.nodejs_26);
+        in (mkProject { inherit pkgs src; toolchains = pins; }) // { inherit pkgs cli; });
       select = labels: builtins.mapAttrs (_: project:
         builtins.mapAttrs (_: project.build) labels) projects;
     in {
       packages = select packages;
       checks = select checks;
+      apps = builtins.mapAttrs (_: project: {
+        export = {
+          type = "app";
+          program = "${project.cli.export}/bin/smithers-export";
+          meta.description = "Regenerate the Smithers Nix graph from package declarations";
+        };
+      }) projects;
       devShells = builtins.mapAttrs (_: project: {
         default = project.pkgs.mkShell {
-          inherit shellHook;
-          packages = project.tools ++ devShell project.pkgs;
+          # Only manage links to a Smithers install. Preserve local installs
+          # and links owned by the user. Never source project secrets here.
+          shellHook = lib.optionalString (affected && project.install != null) ''
+            deps="${project.install}/node_modules"
+            if [[ ! -e node_modules && ! -L node_modules ]]; then
+              ln -s "$deps" node_modules
+            elif [[ -L node_modules && $(readlink node_modules) == /nix/store/*-smithers-*/node_modules ]]; then
+              ln -sfn "$deps" node_modules
+            fi
+            export PATH="$PWD/node_modules/.bin:$PATH"
+          '' + shellHook;
+          packages = project.tools ++ lib.optional affected project.cli.cli ++ devShell project.pkgs;
         };
       }) projects;
     };

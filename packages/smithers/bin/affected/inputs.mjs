@@ -1,7 +1,7 @@
 // The opt-in adapter covers projects with sources and tests under src/,
 // root configs, locked pnpm dependencies and Vitest 0.34.5 or 0.34.6.
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs"
 import { resolve } from "node:path"
 
 export const profile = ".smithers/affected.json"
@@ -25,8 +25,13 @@ export function fingerprint(includeContents = false) {
     .filter((e) => (e.isFile() || e.isSymbolicLink()) && /\.(json|[cm]?[jt]s|ya?ml)$|^\.env|^\.npmrc$/.test(e.name))
     .map((e) => e.name).sort()
   if (!root.includes("pnpm-lock.yaml")) throw Error("Expected a root pnpm-lock.yaml")
-  const configs = [profile, ...root, "node_modules/.modules.yaml",
-    "node_modules/typescript/package.json", "node_modules/vitest/package.json"]
+  const installed = "node_modules/.pnpm/lock.yaml"
+  // The Nix install strips .modules.yaml because it records temporary
+  // builder paths. Its immutable store path identifies the installation.
+  const store = realpathSync("node_modules")
+  const configs = [profile, ...root, "node_modules/typescript/package.json", "node_modules/vitest/package.json"]
+  if (!store.startsWith("/nix/store/")) configs.push("node_modules/.modules.yaml")
+  if (existsSync(installed)) configs.push(installed)
   const paths = existsSync("src") ? files("src") : []
-  return JSON.stringify([[...tree(configs)], includeContents ? [...tree(paths)] : paths])
+  return JSON.stringify([store, [...tree(configs)], includeContents ? [...tree(paths)] : paths])
 }
