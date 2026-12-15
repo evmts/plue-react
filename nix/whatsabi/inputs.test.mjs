@@ -64,3 +64,10 @@ test("a linked root config invalidates the generation when its content changes",
   writeFileSync("base", '{"compilerOptions":{"strict":true}}')
   assert.notEqual(fingerprint(), before)
 })
+
+test("replacing the checkout's Vitest manifest invalidates the worker", (t) => {
+  checkout(t)
+  const before = fingerprint()
+  writeFileSync("node_modules/vitest/package.json", '{"version":"0.34.6"}')
+  assert.notEqual(fingerprint(), before)
+})

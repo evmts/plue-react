@@ -5,7 +5,7 @@ import { availableParallelism } from "node:os"
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
-import { diff, tree, files, profile, fingerprint } from "./inputs.mjs"
+import { diff, tree, files, profile, fingerprint, vitestManifest } from "./inputs.mjs"
 
 const require = createRequire(resolve("package.json"))
 const ts = require("typescript")
@@ -131,9 +131,11 @@ function startCompiler(project) {
 
 export async function session(config = fingerprint()) {
   Object.assign(process.env, env)
-  const pkg = require("vitest/package.json")
+  // Load the checkout’s fingerprinted runner, even when the CLI ships with a different Vitest.
+  const manifest = realpathSync(vitestManifest)
+  const pkg = JSON.parse(readFileSync(manifest, "utf8"))
   if (!["0.34.5", "0.34.6"].includes(pkg.version)) throw Error("The affected adapter requires Vitest 0.34.5 or 0.34.6")
-  const entry = join(dirname(require.resolve("vitest/package.json")), pkg.exports["./node"].import)
+  const entry = join(dirname(manifest), pkg.exports["./node"].import)
   const { createVitest } = await import(pathToFileURL(entry).href)
   const threads = Math.min(8, availableParallelism())
   const vitest = await createVitest(

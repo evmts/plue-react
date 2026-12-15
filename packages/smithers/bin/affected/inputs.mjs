@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs"
 import { resolve } from "node:path"
 
 export const profile = ".smithers/affected.json"
+export const vitestManifest = "node_modules/vitest/package.json"
 export const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => {
@@ -29,7 +30,7 @@ export function fingerprint(includeContents = false) {
   // The Nix install strips .modules.yaml because it records temporary
   // builder paths. Its immutable store path identifies the installation.
   const store = realpathSync("node_modules")
-  const configs = [profile, ...root, "node_modules/typescript/package.json", "node_modules/vitest/package.json"]
+  const configs = [profile, ...root, "node_modules/typescript/package.json", vitestManifest]
   if (!store.startsWith("/nix/store/")) configs.push("node_modules/.modules.yaml")
   if (existsSync(installed)) configs.push(installed)
   const paths = existsSync("src") ? files("src") : []
