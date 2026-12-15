@@ -43,6 +43,7 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { parse as parseJsonc, type ParseError, printParseErrorCode } from "jsonc-parser"
 import { Minimatch } from "minimatch"
@@ -1845,6 +1846,7 @@ export const computeClosure = async (options: {
       if (misses.has(item.key)) cached += 1
       else misses.set(item.key, item)
     }
+    const writes: Array<CachedResult> = []
     const sources = parseModules([...misses.values()])
     const extracted = new Map<string, ReadonlyArray<ExtractedImport>>()
     let index = 0
@@ -1861,8 +1863,18 @@ export const computeClosure = async (options: {
           output: { digest: item.digest, specifiers },
           storedAt: new Date().toISOString()
         }
-        await cache.put(key, row)
+        writes.push(row)
       }
+    }
+    if (cache !== undefined && writes.length > 0) {
+      // Keys are unique in this bounded frontier. Finish all publications
+      // before the caller closes the store, even when one of them fails.
+      const outcomes = await Effect.runPromise(Effect.forEach(
+        writes,
+        (row) => Effect.result(Effect.tryPromise({ try: () => cache.put(row.key, row), catch: (error) => error })),
+        { concurrency: 8 }
+      ))
+      for (const outcome of outcomes) if (Result.isFailure(outcome)) throw outcome.failure
     }
     for (const item of pending) {
       const { path, edges, manifest } = item

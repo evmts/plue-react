@@ -286,3 +286,30 @@ it("reuses compiler observations across unrelated edits and invalidates a missin
     await cache.close()
   }
 })
+
+it("bounds cache publications and drains them before propagating the original error", async () => {
+  const entries = Array.from({ length: 25 }, (_, i) => "file" + i + ".ts")
+  await Promise.all(entries.map((name, i) => write(name, "export const n = " + i)))
+  const config = await loadResolverConfig({ workspaceRoot: root })
+  let active = 0
+  let peak = 0
+  const completed = new Set<string>()
+  const refusal = new Error("cannot publish")
+  const cache: CacheStore = {
+    get: () => Promise.resolve(null),
+    close: () => Promise.resolve(),
+    put: async (key, row) => {
+      active++
+      peak = Math.max(peak, active)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      active--
+      completed.add(key)
+      if (row.label === entries[0]) throw refusal
+    }
+  }
+  await expect(computeClosure({ config, entries, cache })).rejects.toBe(refusal)
+  expect(active).toBe(0)
+  expect(peak).toBeGreaterThan(1)
+  expect(peak).toBeLessThanOrEqual(8)
+  expect(completed.size).toBe(entries.length)
+})
