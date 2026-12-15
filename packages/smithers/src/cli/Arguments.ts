@@ -17,6 +17,7 @@ const targets = new Set([
   "target",
   "targets",
   "query",
+  "nix",
   "graph",
   "owners",
   "install",
@@ -71,7 +72,7 @@ export const normalizeArguments = (args: ReadonlyArray<string>): Array<string> =
     const end = separator < 0 ? args.length : separator
     return [...args.slice(index, end), ...args.slice(0, index), ...args.slice(end)]
   }
-  const depth = generator || command === "show" || command === "cache" ? 2 : 1
+  const depth = generator || command === "show" || command === "cache" || command === "nix" ? 2 : 1
   const commandPath = bare ? ["target", command] : args.slice(index, index + depth)
   const roots = new Set(parsed.rootIndices)
   const normalized = args.map((argument, position) => {

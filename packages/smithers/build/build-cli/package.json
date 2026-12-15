@@ -78,6 +78,7 @@
     "./MemoryBackend": "./src/MemoryBackend.ts",
     "./Mount": "./src/Mount.ts",
     "./NixExec": "./src/NixExec.ts",
+    "./NixExport": "./src/NixExport.ts",
     "./OutputStream": "./src/OutputStream.ts",
     "./OverlayExec": "./src/OverlayExec.ts",
     "./Owners": "./src/Owners.ts",
@@ -443,6 +444,16 @@
         "require": {
           "types": "./dist/cjs/NixExec.d.ts",
           "default": "./dist/cjs/NixExec.js"
+        }
+      },
+      "./NixExport": {
+        "import": {
+          "types": "./dist/esm/NixExport.d.ts",
+          "default": "./dist/esm/NixExport.js"
+        },
+        "require": {
+          "types": "./dist/cjs/NixExport.d.ts",
+          "default": "./dist/cjs/NixExport.js"
         }
       },
       "./OutputStream": {

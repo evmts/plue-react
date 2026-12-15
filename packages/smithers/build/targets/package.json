@@ -107,6 +107,7 @@
     "./PackageJsonTemplate": "./src/PackageJsonTemplate.ts",
     "./PackageLint": "./src/PackageLint.ts",
     "./PackageManager": "./src/PackageManager.ts",
+    "./Pnpm": "./src/Pnpm.ts",
     "./PnpmWorkspaceFile": "./src/PnpmWorkspaceFile.ts",
     "./Reference": "./src/Reference.ts",
     "./RemoteCache": "./src/RemoteCache.ts",
@@ -848,6 +849,16 @@
         "require": {
           "types": "./dist/cjs/PackageManager.d.ts",
           "default": "./dist/cjs/PackageManager.js"
+        }
+      },
+      "./Pnpm": {
+        "import": {
+          "types": "./dist/esm/Pnpm.d.ts",
+          "default": "./dist/esm/Pnpm.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Pnpm.d.ts",
+          "default": "./dist/cjs/Pnpm.js"
         }
       },
       "./PnpmWorkspaceFile": {

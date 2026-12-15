@@ -326,3 +326,24 @@ describe("Nix environment partial input discovery", () => {
     expect(Nix.environmentInputs({ _tag: "NixEnvironment", lock })).toEqual([lock])
   })
 })
+
+describe("Nix pnpm registry", () => {
+  const hash = "sha512-" + "A".repeat(86) + "=="
+  const lock = (resolution: string) =>
+    `lockfileVersion: '9.0'
+importers: { .: {} }
+packages:
+  '@scope/project@1.0.0':
+    resolution: { ${resolution} }
+  abc@1.0.0:
+    resolution: { integrity: ${hash} }
+`
+  it("accepts only integrity-pinned registry entries", () => {
+    expect(Nix.pnpmRegistry(lock(`integrity: ${hash}`))).toEqual({ "@scope/project@1.0.0": hash, "abc@1.0.0": hash })
+    expect(() => Nix.pnpmRegistry(lock("integrity: invalid"))).toThrow("Unsupported registry resolution")
+    expect(() => Nix.pnpmRegistry(lock(`integrity: ${hash}, tarball: file:local`))).toThrow(
+      "Unsupported registry resolution"
+    )
+    expect(() => Nix.pnpmRegistry(lock("integrity: invalid").replace(".: {}", "other: {}"))).toThrow("one root")
+  })
+})

@@ -52,6 +52,7 @@
         '';
       };
     in {
+      lib = import ./nix { inherit nixpkgs systems; };
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = [

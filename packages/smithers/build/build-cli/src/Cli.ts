@@ -46,6 +46,7 @@ import * as RemoteCi from "./internal/RemoteCi.ts"
 import * as Shards from "./internal/Shards.ts"
 import { requireRecorded } from "./internal/UnrecordedGates.ts"
 import * as KnownRed from "./KnownRed.ts"
+import * as NixExport from "./NixExport.ts"
 import * as Label from "./Label.ts"
 import * as Mount from "./Mount.ts"
 import * as Owners from "./Owners.ts"
@@ -1153,7 +1154,7 @@ const runCi = async (
     for (const target of merged.targets) nodes.set(target.label, target as PackageExec.PackageNode)
     const closures = new Map(packagePlans.flatMap(({ plan }) => [...plan.closures]))
     const installedTrees = new Map(packagePlans.flatMap(({ plan }) => [...plan.installedTrees]))
-    return rememberExecution(
+    return rememberExecution<Executor.Summary>(
       index,
       knownRed,
       PackageExec.execute(
@@ -1863,6 +1864,21 @@ const makeCommands = (config: RuntimeConfig) =>
     sync: config.sync
   })
     .command(cacheCli(config))
+    .command(
+      Cli.create("nix", { description: "Expose native Nix derivations" })
+        .command("export", {
+          description: "Write .smithers/nix.json or check that it is current",
+          options: workspaceOption.extend({ check: z.boolean().default(false) }),
+          alias: { workspace: "w" },
+          async run(context) {
+            try {
+              return await NixExport.exportGraph(await openPackageIndex(context.options, config), context.options.check)
+            } catch (cause) {
+              return context.error({ code: "nix_export_failed", exitCode: 1, message: failureText(context, cause) })
+            }
+          }
+        })
+    )
     .command(
       Cli.create("show", { description: "Inspect targets and workspace configuration" })
         .command("target", {

@@ -22,3 +22,57 @@ with no `nix` on `PATH`, planning records the typed refusal
 `host binary "nix" is not present on PATH`. It never reports a successful
 no-op, and it never falls back to a host tool of the same name, because a
 silent fallback would run a version the declaration never authorized.
+
+## Export native packages and checks
+
+Declare root targets with `S.Pnpm.Install()`, `S.Pnpm.Build({ script, data, outDirs })`
+and `S.Pnpm.Pack({ data })`. Include the install target in each script's
+data and export it alongside the build targets. Pack writes the tarball to
+`pack/`. A plain `S.Shell.Build` or `S.Shell.Test` can use shell text and
+declared files, globs and file groups. Unsupported rules and options
+(including credentials and network access) stop the export.
+
+Run `smithers nix export` from the trusted workspace containing
+`WORKSPACE.ts` and `PACKAGE.ts`. Commit `.smithers/nix.json` alongside the
+flake and lock. The CLI expands globs, so rerun export when names, declarations
+or dependencies change. A source content edit alone needs no export. Use
+`smithers nix export --check` to detect a stale graph without rewriting it.
+Nix reads the graph as JSON during evaluation. It doesn't load TypeScript,
+invoke a nested Nix build or consult Smithers' action cache.
+
+```nix
+{
+  inputs.smithers.url = "github:smithersai/smithers";
+  outputs = { smithers, ... }: smithers.lib.mkFlake {
+    src = ./.;
+    packages.default = "//:whatsabi";
+    packages.esm = "//:esm";
+    checks.offline = "//:offline";
+    devShell = pkgs: [ pkgs.graphviz pkgs.gnumake ];
+  };
+}
+```
+
+Run `nix build`, `nix build .#esm`, `nix flake check` or `nix develop`.
+For an existing flake, use `(smithers.lib.mkProject { inherit pkgs src; }).build "//:esm"`.
+The flake wrapper accepts `systems`, `nixpkgs`, `shellHook` and a function
+`toolchains = pkgs: { node = pkgs.nodejs_26; };`. Keep the build sandbox enabled.
+The Nix store is readable by other users. Keep secrets outside tracked source.
+
+### Scope of pnpm support
+
+The initial backend supports a single root importer, lockfile format 9,
+public npm tarballs pinned with SHA-512 and exact packageManager pins
+`pnpm@11.22.0` or `pnpm@11.25.0`. Other compatible pnpm 11 releases require
+a matching `toolchains.pnpm`. Keep custom registries, patches, workspace
+links and lifecycle scripts requiring network access out of this build.
+Nix fetches the verified archives. Smithers seeds pnpm's v11 store by
+matching the integrity of each local archive, then performs a frozen offline
+install with the original lockfile. The default release-age lookup needs
+live registry metadata, so the offline derivation sets the default to zero
+when the workspace sets no explicit minimum. Review lockfile changes through
+your usual online installation policy before exporting them. Explicit age
+requirements can cause the offline install to fail.
+
+See the [WhatsABI example](../../../../../../nix/whatsabi/README.md)
+for local builds, a warm TypeScript validation session and historical replay.

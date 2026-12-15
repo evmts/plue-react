@@ -20,6 +20,7 @@
  */
 
 import * as Schema from "effect/Schema"
+import * as Yaml from "yaml"
 import * as Input from "./Input.ts"
 import * as Reference from "./Reference.ts"
 import * as Toolchain from "./Toolchain.ts"
@@ -312,3 +313,35 @@ export const Environment: (options: EnvironmentOptions) => Environment = makeEnv
  * @since 0.1.0
  */
 export const bin = Reference.nixBin
+
+const Lock = Schema.Struct({
+  lockfileVersion: Schema.Literal("9.0"),
+  importers: Schema.Record(Schema.String, Schema.Unknown),
+  packages: Schema.optional(Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      resolution: Schema.Struct({ integrity: Schema.String, tarball: Schema.optional(Schema.String) })
+    })
+  ))
+})
+
+/** Extract only public, integrity-pinned registry packages for Nix fetchurl.
+ * @category planning
+ * @since 1.0.0
+ */
+export const pnpmRegistry = (lockfile: string): Record<string, string> => {
+  const lock = Schema.decodeUnknownSync(Lock)(Yaml.parse(lockfile))
+  if (Object.keys(lock.importers).join() !== ".") throw new Error("Expected one root pnpm importer")
+  const result: Record<string, string> = {}
+  for (
+    const [key, { resolution }] of Object.entries(lock.packages ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  ) {
+    if (
+      resolution.tarball !== undefined ||
+      !/^(?:@[\w.-]+\/)?[\w.-]+@\d+[\w.+-]*$/.test(key) ||
+      !/^sha512-[A-Za-z0-9+/]{86}==$/.test(resolution.integrity)
+    ) throw new Error(`Unsupported registry resolution for ${key}`)
+    result[key] = resolution.integrity
+  }
+  return result
+}
