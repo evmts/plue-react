@@ -848,3 +848,48 @@ describe("edges and bounds", () => {
     expect(paths(outcome)).toEqual(["a.ts", "entry.ts"])
   })
 })
+
+describe("syntax cache boundaries", () => {
+  it("never reuses parse results across TS and TSX for identical bytes", async () => {
+    const text = "export const load = <T>(x:T) => import(\"./resource\");"
+    await write("entry.ts", text)
+    await write("entry.tsx", text)
+    await write("resource.ts", "export const n = 1")
+    const config = await loadResolverConfig({ workspaceRoot: root })
+    const cache = await openCache({ workspaceRoot: root })
+    try {
+      const ts = await computeClosure({ config, entries: ["entry.ts"], cache })
+      const tsx = await computeClosure({ config, entries: ["entry.tsx"], cache })
+      expect(ts.result.files.map((f) => f.path)).toContain("resource.ts")
+      expect(tsx.result).toEqual((await computeClosure({ config, entries: ["entry.tsx"] })).result)
+      expect(tsx.stats.parsed).toBe(1)
+      expect(tsx.result.files.map((f) => f.path)).not.toContain("resource.ts")
+      expect((await computeClosure({ config, entries: ["entry.ts"], cache })).stats.cached).toBe(2)
+    } finally {
+      await cache.close()
+    }
+  })
+
+  it("keeps per-path resolution across a wide frontier, cache hits and identical imports", async () => {
+    const entries = Array.from({ length: 70 }, (_, i) => `d${i}/index.ts`)
+    for (const [i, entry] of entries.entries()) {
+      await write(entry, "import \"./child\"")
+      await write(`d${i}/child.ts`, `export const value = ${i}`)
+    }
+    const config = await loadResolverConfig({ workspaceRoot: root })
+    const cache = await openCache({ workspaceRoot: root })
+    try {
+      const cold = await computeClosure({ config, entries, cache })
+      expect(cold.result.files).toHaveLength(140)
+      expect(cold.result.unresolved).toEqual([])
+      expect(cold.stats).toEqual({ parsed: 71, cached: 69 })
+      const warm = await computeClosure({ config, entries, cache })
+      expect(warm.result).toEqual(cold.result)
+      expect(warm.stats).toEqual({ parsed: 0, cached: 140 })
+      await write("d65/child.ts", "export const value = 777")
+      expect((await computeClosure({ config, entries, cache })).stats).toEqual({ parsed: 1, cached: 139 })
+    } finally {
+      await cache.close()
+    }
+  })
+})

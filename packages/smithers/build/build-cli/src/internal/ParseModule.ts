@@ -1,7 +1,7 @@
 /**
  * Syntax-only parsing with TypeScript's native compiler.
  *
- * The compiler sees a closed, two-file virtual project, never the caller's
+ * The compiler sees a closed virtual project, never the caller's
  * tsconfig, imports, libraries, or filesystem. It does not check types or emit.
  * Each call owns and closes its compiler process; the returned tree is backed
  * by the already transferred source buffer and survives closing the session.
@@ -35,20 +35,44 @@ export const parseModule = (
   text: string,
   open: (options: APIOptions) => SyntaxSession = (options) => new API(options)
 ): SourceFile => {
+  return parseModules([{ path, text }], open)[0]!
+}
+
+/**
+ * The grammar used for both parsing and row caching.
+ *
+ * @since 1.0.0-rc.0
+ * @private
+ */
+export const syntaxExtension = (path: string): string =>
+  /\.(tsx|jsx|mts|cts|mjs|cjs|js)$/i.exec(path)?.[1]?.toLowerCase() ?? "ts"
+
+/**
+ * Parse one bounded group of cache misses in a single syntax-only session.
+ *
+ * @since 1.0.0-rc.0
+ * @private
+ */
+export const parseModules = (
+  inputs: ReadonlyArray<{ readonly path: string; readonly text: string }>,
+  open: (options: APIOptions) => SyntaxSession = (options) => new API(options)
+): ReadonlyArray<SourceFile> => {
+  if (inputs.length === 0) return []
   const directory = resolve(".__smithers_syntax__").replace(/\\/g, "/")
-  const extension = /\.(tsx|jsx|mts|cts|mjs|cjs|js)$/i.exec(path)?.[1]?.toLowerCase() ?? "ts"
-  const file = `${directory}/input.${extension}`
   const config = `${directory}/tsconfig.json`
-  const files = new Map([
-    [file, text],
-    [
-      config,
-      JSON.stringify({
-        files: [`input.${extension}`],
-        compilerOptions: { noLib: true, noResolve: true, allowJs: true, types: [] }
-      })
-    ]
-  ])
+  const files = new Map<string, string>()
+  const names = inputs.map(({ path, text }, index) => {
+    const name = `input${index || ""}.${syntaxExtension(path)}`
+    files.set(`${directory}/${name}`, text)
+    return name
+  })
+  files.set(
+    config,
+    JSON.stringify({
+      files: names,
+      compilerOptions: { noLib: true, noResolve: true, allowJs: true, types: [] }
+    })
+  )
   const api = open({
     cwd: directory,
     fs: {
@@ -61,9 +85,12 @@ export const parseModule = (
   })
   try {
     const snapshot = api.updateSnapshot({ openProjects: [config] })
-    const source = snapshot.getProject(config)?.program.getSourceFile(file)
-    if (source === undefined) throw new Error(`TypeScript did not return a syntax tree for ${path}`)
-    return source
+    const project = snapshot.getProject(config)
+    return names.map((name, index) => {
+      const source = project?.program.getSourceFile(`${directory}/${name}`)
+      if (source === undefined) throw new Error(`TypeScript did not return a syntax tree for ${inputs[index]!.path}`)
+      return source
+    })
   } finally {
     api.close()
   }

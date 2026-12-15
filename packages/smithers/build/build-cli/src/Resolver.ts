@@ -53,7 +53,7 @@ import { version as typescriptVersion } from "typescript"
 import * as ts from "typescript/unstable/ast"
 import type { CachedResult, CacheStore } from "./Cache.ts"
 import { jsExtensionSiblings } from "./internal/js-extension-siblings.js"
-import { parseModule } from "./internal/ParseModule.ts"
+import { parseModule, parseModules, syntaxExtension } from "./internal/ParseModule.ts"
 import * as Path from "./internal/Path.ts"
 import { posix, sha256Hex as sha256 } from "./internal/Text.ts"
 import { isWorkspaceFileName } from "./internal/WorkspaceFiles.ts"
@@ -67,7 +67,7 @@ import { isWorkspaceFileName } from "./internal/WorkspaceFiles.ts"
  * @category constants
  * @since 0.1.0
  */
-export const implementationFingerprint = "smthrs-resolver/5"
+export const implementationFingerprint = "smthrs-resolver/6"
 
 /**
  * Maximum files one closure may reach before it refuses loudly.
@@ -427,8 +427,10 @@ const isImportMetaUrl = (node: ts.Expression): boolean =>
  * @category extraction
  * @since 0.1.0
  */
-export const extractSpecifiers = (path: string, text: string): ReadonlyArray<ExtractedImport> => {
-  const source = parseModule(path, text)
+export const extractSpecifiers = (path: string, text: string): ReadonlyArray<ExtractedImport> =>
+  importsOf(parseModule(path, text))
+
+const importsOf = (source: ts.SourceFile): ReadonlyArray<ExtractedImport> => {
   const found: Array<ExtractedImport> = []
   const literalText = (expression: ts.Expression): string | undefined =>
     ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression) ? expression.text : undefined
@@ -988,17 +990,17 @@ export const rowCacheTarget = "ImportClosureRow"
 /**
  * The cache key of one resolver row: file digest, resolver-config digest
  * (which already covers the implementation fingerprint and TypeScript
- * version), bound under a row-namespace prefix.
+ * version), and effective syntax extension, bound under a row-namespace prefix.
  *
  * @category caching
  * @since 0.1.0
  */
-export const rowCacheKey = (fileDigest: string, configDigest: string): string =>
-  sha256(`smthrs-resolver-row\u0000${fileDigest}\u0000${configDigest}`)
+export const rowCacheKey = (fileDigest: string, configDigest: string, path = "input.ts"): string =>
+  sha256(`smthrs-resolver-row\u0000${syntaxExtension(path)}\u0000${fileDigest}\u0000${configDigest}`)
 
 /**
  * Work counters for one closure: `parsed` files went through extraction,
- * `cached` answered from stored rows.
+ * `cached` answered from stored rows or a matching row in the same batch.
  *
  * @category models
  * @since 0.1.0
@@ -1083,8 +1085,96 @@ export const computeClosure = async (options: {
   const entrySet = new Set(options.entries)
   const queue: Array<string> = [...options.entries]
   const queued = new Set(queue)
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    const path = queue[cursor]!
+  // Batch one breadth-first frontier at a time. Retain at most one additional
+  // bounded source beyond the byte budget. A cache hit never enters the compiler.
+  const pending: Array<{
+    path: string
+    text: string
+    key: string
+    digest: string
+    edges: Array<RowEdge>
+    manifest: ImportsManifest | null
+    specifiers: ReadonlyArray<ExtractedImport> | undefined
+  }> = []
+  let bytes = 0
+  const flush = async () => {
+    const misses = new Map<string, (typeof pending)[number]>()
+    for (const item of pending) {
+      if (item.specifiers !== undefined) continue
+      if (misses.has(item.key)) cached += 1
+      else misses.set(item.key, item)
+    }
+    const sources = parseModules([...misses.values()])
+    const extracted = new Map<string, ReadonlyArray<ExtractedImport>>()
+    let index = 0
+    for (const [key, item] of misses) {
+      const specifiers = importsOf(sources[index++]!)
+      extracted.set(key, specifiers)
+      parsed += 1
+      if (cache !== undefined) {
+        const row: CachedResult = {
+          key,
+          target: rowCacheTarget,
+          label: item.path,
+          exitOk: true,
+          output: { digest: item.digest, specifiers },
+          storedAt: new Date().toISOString()
+        }
+        await cache.put(key, row)
+      }
+    }
+    for (const item of pending) {
+      const { path, edges, manifest } = item
+      const specifiers = item.specifiers ?? extracted.get(item.key)!
+      if (manifest !== null && specifiers.some((site) => !site.dynamic && site.specifier.startsWith("#"))) {
+        if (!files.has(manifest.path) && files.size >= maximumFiles) {
+          throw new ClosureError("too_many_files", `import closure exceeds ${maximumFiles} files`)
+        }
+        files.set(manifest.path, manifest.digest)
+        edges.push({ specifier: "#", status: "resolved-file", resolved: manifest.path })
+        if (options.rows?.has(manifest.path) === false) {
+          options.rows.set(manifest.path, { path: manifest.path, digest: manifest.digest, edges: [] })
+        }
+      }
+      for (const site of specifiers) {
+        if (site.mode === "reference" && options.references !== true) continue
+        const edge = await resolveSpecifier(config, reader, path, site)
+        edges.push(edge)
+        switch (edge.status) {
+          case "resolved-file": {
+            if (!queued.has(edge.resolved!)) {
+              queued.add(edge.resolved!)
+              queue.push(edge.resolved!)
+            }
+            break
+          }
+          case "package": {
+            packages.add(edge.packageName!)
+            break
+          }
+          case "builtin": {
+            break
+          }
+          case "unresolved": {
+            unresolved.set(`${path}\u0000${edge.specifier}`, { file: path, specifier: edge.specifier })
+            break
+          }
+          case "dynamic": {
+            dynamic.set(`${path}\u0000${edge.specifier}`, { file: path, specifier: edge.specifier })
+            break
+          }
+        }
+      }
+    }
+    pending.length = 0
+    bytes = 0
+  }
+  for (let cursor = 0; cursor < queue.length || pending.length > 0;) {
+    if (cursor === queue.length || pending.length >= 64 || bytes >= maximumModuleBytes) {
+      await flush()
+      continue
+    }
+    const path = queue[cursor++]!
     if (files.has(path)) continue
     if (files.size >= maximumFiles) {
       throw new ClosureError("too_many_files", `import closure exceeds ${maximumFiles} files`)
@@ -1132,7 +1222,7 @@ export const computeClosure = async (options: {
       config: config.configDigest,
       importsManifest: { path: manifest.path, digest: manifest.digest }
     }))
-    const key = rowCacheKey(digest, configDigest)
+    const key = rowCacheKey(digest, configDigest, path)
     let specifiers: ReadonlyArray<ExtractedImport> | undefined
     if (cache !== undefined) {
       const stored = await cache.get(key)
@@ -1144,60 +1234,8 @@ export const computeClosure = async (options: {
         }
       }
     }
-    if (specifiers === undefined) {
-      specifiers = extractSpecifiers(path, text)
-      parsed += 1
-      if (cache !== undefined) {
-        const row: CachedResult = {
-          key,
-          target: rowCacheTarget,
-          label: path,
-          exitOk: true,
-          output: { digest, specifiers },
-          storedAt: new Date().toISOString()
-        }
-        await cache.put(key, row)
-      }
-    }
-    if (manifest !== null && specifiers.some((site) => !site.dynamic && site.specifier.startsWith("#"))) {
-      if (!files.has(manifest.path) && files.size >= maximumFiles) {
-        throw new ClosureError("too_many_files", `import closure exceeds ${maximumFiles} files`)
-      }
-      files.set(manifest.path, manifest.digest)
-      edges.push({ specifier: "#", status: "resolved-file", resolved: manifest.path })
-      if (options.rows?.has(manifest.path) === false) {
-        options.rows.set(manifest.path, { path: manifest.path, digest: manifest.digest, edges: [] })
-      }
-    }
-    for (const site of specifiers) {
-      if (site.mode === "reference" && options.references !== true) continue
-      const edge = await resolveSpecifier(config, reader, path, site)
-      edges.push(edge)
-      switch (edge.status) {
-        case "resolved-file": {
-          if (!queued.has(edge.resolved!)) {
-            queued.add(edge.resolved!)
-            queue.push(edge.resolved!)
-          }
-          break
-        }
-        case "package": {
-          packages.add(edge.packageName!)
-          break
-        }
-        case "builtin": {
-          break
-        }
-        case "unresolved": {
-          unresolved.set(`${path}\u0000${edge.specifier}`, { file: path, specifier: edge.specifier })
-          break
-        }
-        case "dynamic": {
-          dynamic.set(`${path}\u0000${edge.specifier}`, { file: path, specifier: edge.specifier })
-          break
-        }
-      }
-    }
+    pending.push({ path, text, digest, edges, manifest, key, specifiers })
+    bytes += Buffer.byteLength(text)
   }
   return {
     result: {
