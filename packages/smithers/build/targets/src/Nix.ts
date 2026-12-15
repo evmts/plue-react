@@ -19,6 +19,7 @@
  * @since 0.1.0
  */
 
+import * as Data from "effect/Data"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import * as Yaml from "yaml"
@@ -315,6 +316,8 @@ export const Environment: (options: EnvironmentOptions) => Environment = makeEnv
  */
 export const bin = Reference.nixBin
 
+class PnpmRegistryError extends Data.TaggedError("smithers-build/PnpmRegistryError")<{ readonly message: string }> {}
+
 const Lock = Schema.Struct({
   lockfileVersion: Schema.Literal("9.0"),
   importers: Schema.Record(Schema.String, Schema.Unknown),
@@ -332,7 +335,9 @@ const Lock = Schema.Struct({
  */
 export const pnpmRegistry = (lockfile: string): Record<string, string> => {
   const lock = Schema.decodeUnknownSync(Lock)(Yaml.parse(lockfile))
-  if (Object.keys(lock.importers).join() !== ".") throw new Error("Expected one root pnpm importer")
+  if (Object.keys(lock.importers).join() !== ".") {
+    throw new PnpmRegistryError({ message: "Expected one root pnpm importer" })
+  }
   const result: Record<string, string> = {}
   const entries = Object.entries(lock.packages ?? {})
   for (const [key, { resolution }] of entries.sort(([a], [b]) => Order.String(a, b))) {
@@ -340,7 +345,7 @@ export const pnpmRegistry = (lockfile: string): Record<string, string> => {
       resolution.tarball !== undefined ||
       !/^(?:@[\w.-]+\/)?[\w.-]+@\d+[\w.+-]*$/.test(key) ||
       !/^sha512-[A-Za-z0-9+/]{86}==$/.test(resolution.integrity)
-    ) throw new Error(`Unsupported registry resolution for ${key}`)
+    ) throw new PnpmRegistryError({ message: `Unsupported registry resolution for ${key}` })
     result[key] = resolution.integrity
   }
   return result

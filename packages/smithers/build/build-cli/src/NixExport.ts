@@ -9,11 +9,14 @@ import * as Nix from "@smthrs/targets/Nix"
 import * as PackageManager from "@smthrs/targets/PackageManager"
 import * as SafeFs from "@smthrs/targets/SafeFs"
 import * as Target from "@smthrs/targets/Target"
+import * as Data from "effect/Data"
 import { z } from "incur"
 import { createHash, randomUUID } from "node:crypto"
 import * as Fs from "node:fs/promises"
 import * as Path from "node:path"
 import type { PackageIndex } from "./PackageIndex.ts"
+
+class NixExportError extends Data.TaggedError("smithers-build/NixExportError")<{ readonly message: string }> {}
 
 const install = z.object({
   lockfilePath: z.literal("pnpm-lock.yaml"),
@@ -42,14 +45,14 @@ const manifest = z.object({ packageManager: z.string().regex(/^pnpm@\d+\.\d+\.\d
 const pathOf = (value: string) => {
   const path = Input.resolvePath("", value)
   if (!path || path.split("/").some((part) => ["", ".", "..", ".git", "node_modules"].includes(part))) {
-    throw new Error(`Invalid Nix input or output path: ${value}`)
+    throw new NixExportError({ message: `Invalid Nix input or output path: ${value}` })
   }
   return path
 }
 
 const text = async (root: string, path: string) => {
   const content = await SafeFs.readText(Path.join(root, path), { root, limit: SafeFs.maximumTextBytes })
-  if (content === undefined) throw new Error(`Missing ${path}`)
+  if (content === undefined) throw new NixExportError({ message: `Missing ${path}` })
   return content
 }
 
@@ -65,7 +68,9 @@ export const plan = async (index: PackageIndex) => {
   let pnpm: { version: string; lockHash: string; registry: Record<string, string> } | undefined
   let needsPnpm = false
   for (const { label, packagePath, target } of index.targets()) {
-    if (packagePath !== "") throw new Error(`${label}: only root packages are supported by nix export`)
+    if (packagePath !== "") {
+      throw new NixExportError({ message: `${label}: only root packages are supported by nix export` })
+    }
     const metadata = Target.metadata(target)
     if (metadata.target === "Filegroup") continue
     const inputs = new Set<string>()
@@ -76,12 +81,14 @@ export const plan = async (index: PackageIndex) => {
       if (seen.has(current)) return
       seen.add(current)
       const rule = Target.metadata(current)
-      if (rule.dependencySelectors.length) throw new Error(`${label}: unsupported dependency selector`)
+      if (rule.dependencySelectors.length) {
+        throw new NixExportError({ message: `${label}: unsupported dependency selector` })
+      }
       for (const dep of rule.dependencies) {
         if (Target.metadata(dep).target === "Filegroup") await visit(dep)
         else {
           const name = index.labelOf(dep)
-          if (!name) throw new Error(`${label}: give each build dependency a public target label`)
+          if (!name) throw new NixExportError({ message: `${label}: give each build dependency a public target label` })
           deps.add(name)
           if (Target.metadata(dep).target === "Install") installed = true
         }
@@ -99,23 +106,27 @@ export const plan = async (index: PackageIndex) => {
             for (const file of await Input.expandGlob(root, "", item)) inputs.add(pathOf(file))
             break
           case "NodeModules":
-            if (item.path !== "." || !installed) throw new Error(`${label}: include S.Pnpm.Install() in data`)
+            if (item.path !== "." || !installed) {
+              throw new NixExportError({ message: `${label}: include S.Pnpm.Install() in data` })
+            }
             break
           default:
-            throw new Error(`${label}: cannot export ${item._tag} inputs`)
+            throw new NixExportError({ message: `${label}: cannot export ${item._tag} inputs` })
         }
       }
     }
     if (metadata.target === "Install") {
       if (!usesPnpm || !install.safeParse(metadata.attrs).success) {
-        throw new Error(`${label}: expected S.Pnpm.Install() with a checked-in pnpm-lock.yaml`)
+        throw new NixExportError({ message: `${label}: expected S.Pnpm.Install() with a checked-in pnpm-lock.yaml` })
       }
       for (const file of [".npmrc", ".pnpmfile.mjs", ".pnpmfile.cjs"]) {
-        if (await SafeFs.resolveFile(Path.join(root, file), { root })) throw new Error(`${label}: unsupported ${file}`)
+        if (await SafeFs.resolveFile(Path.join(root, file), { root })) {
+          throw new NixExportError({ message: `${label}: unsupported ${file}` })
+        }
       }
       const lock = await text(root, "pnpm-lock.yaml")
       const { packageManager } = manifest.parse(JSON.parse(await text(root, "package.json")))
-      if (pnpm) throw new Error("Expected a single root pnpm install")
+      if (pnpm) throw new NixExportError({ message: "Expected a single root pnpm install" })
       pnpm = {
         version: packageManager.slice(5),
         lockHash: createHash("sha256").update(lock).digest("hex"),
@@ -128,10 +139,12 @@ export const plan = async (index: PackageIndex) => {
       continue
     }
     if (metadata.target !== "Shell.Build" && metadata.target !== "Shell.Test") {
-      throw new Error(`${label}: unsupported Nix rule ${metadata.target}`)
+      throw new NixExportError({ message: `${label}: unsupported Nix rule ${metadata.target}` })
     }
     const parsed = action.safeParse(metadata.attrs)
-    if (!parsed.success) throw new Error(`${label}: unsupported Nix action: ${parsed.error.message}`)
+    if (!parsed.success) {
+      throw new NixExportError({ message: `${label}: unsupported Nix action: ${parsed.error.message}` })
+    }
     const attrs = parsed.data
     await visit(target)
     if ("bin" in attrs) needsPnpm = true
@@ -144,7 +157,7 @@ export const plan = async (index: PackageIndex) => {
       files: (attrs.outFiles ?? []).map(pathOf)
     }
   }
-  if (needsPnpm && !pnpm) throw new Error("Include S.Pnpm.Install() in the package targets")
+  if (needsPnpm && !pnpm) throw new NixExportError({ message: "Include S.Pnpm.Install() in the package targets" })
   return { version: 1, pnpm, targets }
 }
 
@@ -160,11 +173,13 @@ export const exportGraph = async (index: PackageIndex, check: boolean) => {
   const directory = Path.dirname(file)
   if (check) {
     if (await SafeFs.readText(file, { root: index.root, limit: SafeFs.maximumTextBytes }) !== bytes) {
-      throw new Error(`${path} is missing or stale. Run smithers nix export`)
+      throw new NixExportError({ message: `${path} is missing or stale. Run smithers nix export` })
     }
   } else {
     await Fs.mkdir(directory, { recursive: true })
-    if ((await Fs.lstat(directory)).isSymbolicLink()) throw new Error("Refusing a symlinked .smithers directory")
+    if ((await Fs.lstat(directory)).isSymbolicLink()) {
+      throw new NixExportError({ message: "Refusing a symlinked .smithers directory" })
+    }
     const tmp = file + "." + randomUUID()
     try {
       await Fs.writeFile(tmp, bytes, { flag: "wx" })
