@@ -4,7 +4,5 @@
     { "config": "tsconfig.cjs.json", "manifest": "package.cjs.json" },
     { "config": "tsconfig.types.json" }
   ],
-  "env": { "SKIP_CACHED": "1" },
-  "testTimeout": 15000,
-  "testNamePattern": "^(?!.*detecting zero selector)"
+  "vitest": "//:offline"
 }

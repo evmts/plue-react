@@ -80,9 +80,15 @@ let
         '' + (if target.kind == "install" then install else ''
           ${lib.concatMapStringsSep "\n" (dep:
             if graph.targets.${dep}.kind == "install"
-            then "ln -s ${targets.${dep}}/node_modules node_modules"
+            then if target ? vitest then ''
+              # Vitest writes a cache under node_modules. Only the directory
+              # itself is writable. Keep every installed package immutable.
+              mkdir node_modules
+              (shopt -s dotglob; ln -s ${targets.${dep}}/node_modules/* node_modules/)
+            '' else "ln -s ${targets.${dep}}/node_modules node_modules"
             else "cp -R --no-preserve=mode ${targets.${dep}}/. .") target.deps}
-          ${lib.escapeShellArgs target.argv}
+          ${lib.escapeShellArgs (lib.optionals (target ? vitest)
+            ([ "env" ] ++ lib.mapAttrsToList (name: value: "${name}=${value}") target.vitest.env) ++ target.argv)}
           ${collect "-d" target.directories}
           ${collect "-f" target.files}
         ''));

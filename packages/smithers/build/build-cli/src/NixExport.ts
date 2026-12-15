@@ -40,6 +40,23 @@ const action = z.union([
   }).strict()
 ])
 
+// Only export the single-root, non-watch Node invocation. Refuse any
+// service, host, sandbox or runtime override the derivation cannot honor.
+const vitest = z.object({
+  tests: z.array(z.unknown()),
+  sources: z.array(z.unknown()),
+  deps: z.array(z.unknown()),
+  config: z.null(),
+  environment: z.literal("node"),
+  passWithNoTests: z.literal(false),
+  exclusive: z.literal(false),
+  coverage: z.literal(true),
+  units: z.literal("target"),
+  cwd: z.literal("."),
+  timeoutMs: z.literal(1_200_000),
+  env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z_0-9]*$/), z.string()).default({})
+}).strict()
+
 const manifest = z.object({ packageManager: z.string() })
 const pnpmPin = /^pnpm@(\d+\.\d+\.\d+)(?:\+sha512\.([\da-f]{128}))?$/i
 const hash = (value: string) => createHash("sha256").update(value).digest("hex")
@@ -181,6 +198,25 @@ export const plan = async (index: PackageIndex) => {
       inputs.add("pnpm-lock.yaml")
       if (await SafeFs.resolveFile(Path.join(root, "pnpm-workspace.yaml"), { root })) inputs.add("pnpm-workspace.yaml")
       targets[label] = { kind: "install", inputs: [...inputs] }
+      continue
+    }
+    if (metadata.target === "Vitest") {
+      const parsed = vitest.safeParse(metadata.attrs)
+      if (!parsed.success) {
+        throw new NixExportError({ message: `${label}: unsupported Nix Vitest options: ${parsed.error.message}` })
+      }
+      await visit(target)
+      if (!installed) throw new NixExportError({ message: `${label}: include S.Pnpm.Install() in deps` })
+      targets[label] = {
+        kind: "test",
+        vitest: { env: parsed.data.env },
+        inputs: [...inputs].sort(),
+        globs,
+        deps: [...deps].sort(),
+        argv: ["pnpm", "exec", "vitest", "run", "--environment", "node"],
+        directories: [],
+        files: []
+      }
       continue
     }
     if (metadata.target !== "Shell.Build" && metadata.target !== "Shell.Test") {

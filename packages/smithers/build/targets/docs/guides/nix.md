@@ -32,6 +32,26 @@ data and export it alongside the build targets. Pack writes the tarball to
 declared files, globs and file groups. Unsupported rules and options
 (including credentials and network access) stop the export.
 
+For a root project with tests and code under `src/`, declare the offline
+check in `PACKAGE.ts`. Vitest discovers its own config and runs in Node.
+
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const deps = S.Pnpm.Install()
+const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+export const Package = S.Package({ targets: { deps, offline } })
+```
+
+The default inputs include `src/**`, root TypeScript, Vite and Vitest configs,
+`package.json` and `pnpm-workspace.yaml`. Declare `tests` and `sources` explicitly
+for other layouts. The portable rule requires the root install and standard
+Node settings. The example uses a project-defined flag to skip provider
+checks. Only put public values in `env`. They appear in the graph and store.
+For the affected adapter, reference the exported target with
+`"vitest": "//:offline"` alongside `projects` in `.smithers/affected.json`.
+Set `affected = true;` on the flake to include the command.
+
 Run `smithers nix export` from the trusted workspace containing
 `WORKSPACE.ts` and `PACKAGE.ts`. Commit `.smithers/nix.json` alongside the
 flake and lock. With `mkFlake`, `nix run .#export` works even before the

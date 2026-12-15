@@ -181,6 +181,22 @@ describe("Vitest rules", () => {
     cwd: "packages/example"
   }
 
+  it("defaults to the root Node suite and auto-detects the Vitest config", () => {
+    const deps = Install({ lockfilePath: "pnpm-lock.yaml" })
+    const target = Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+    const metadata = Target.metadata(target)
+    expect(metadata.dependencies).toEqual([deps])
+    expect(metadata.attrs).toMatchObject({
+      config: null,
+      environment: "node",
+      passWithNoTests: false,
+      env: { SKIP_CACHED: "1" }
+    })
+    expect(metadata.inputs).toContainEqual(Input.glob("src/**"))
+    expect(metadata.inputs).toContainEqual(Input.glob("vite.config.*"))
+    expect(metadata.inputs).toContainEqual(Input.glob("src/**/*.test.*"))
+  })
+
   it.each([{}, { coverage: true }] as const)("Vitest preserves configured coverage for %j", (options) => {
     expect(plannedArgv(Vitest({ ...base, ...options, passWithNoTests: false }))).toEqual([
       "pnpm",

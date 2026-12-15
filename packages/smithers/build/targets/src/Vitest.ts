@@ -36,12 +36,25 @@ export const Attrs = Schema.Struct({
    * workspace package manager.
    */
   runtime: Schema.optional(Runtime.Runtime),
-  tests: Schema.Array(Input.Declared),
-  sources: Schema.Array(Input.Declared),
+  /** Defaults to test and spec files under src. */
+  tests: Schema.Array(Input.Declared).pipe(
+    Schema.withConstructorDefault(Effect.succeed(Input.glob(["src/**/*.test.*", "src/**/*.spec.*"])))
+  ),
+  /** Default inputs for a single root TypeScript package. Supply all inputs for other layouts. */
+  sources: Schema.Array(Input.Declared).pipe(
+    Schema.withConstructorDefault(Effect.succeed(Input.glob([
+      "src/**",
+      "package.json",
+      "pnpm-workspace.yaml",
+      "tsconfig*.json",
+      "vitest.config.*",
+      "vite.config.*"
+    ])))
+  ),
   deps: Schema.Array(Target.Target),
-  config: Schema.NullOr(Input.File),
-  environment: Schema.NonEmptyString,
-  passWithNoTests: Schema.Boolean,
+  config: Schema.NullOr(Input.File).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
+  environment: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed("node"))),
+  passWithNoTests: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
   /** Whether this target requires explicit selection and runs alone in the executor. */
   exclusive: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
   /**

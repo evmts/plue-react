@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { fingerprint } from "../../packages/smithers/bin/affected/inputs.mjs"
+import { digest, fingerprint, settings } from "../../packages/smithers/bin/affected/inputs.mjs"
 
 function checkout(t) {
   const cwd = process.cwd()
@@ -70,4 +70,37 @@ test("replacing the checkout's Vitest manifest invalidates the worker", (t) => {
   const before = fingerprint()
   writeFileSync("node_modules/vitest/package.json", '{"version":"0.34.6"}')
   assert.notEqual(fingerprint(), before)
+})
+
+test("affected reads the exported Vitest environment and refuses a stale or ambiguous profile", (t) => {
+  checkout(t)
+  const profile = (options) => writeFileSync(".smithers/affected.json", JSON.stringify(options))
+  profile({ env: { LEGACY: "1" } })
+  assert.deepEqual(settings().env, { LEGACY: "1" })
+  profile({ vitest: "//:offline" })
+  assert.throws(settings, /Missing .*nix.json/)
+  const initial = fingerprint()
+  const declarations = {}
+  for (const file of ["WORKSPACE.ts", "PACKAGE.ts"]) {
+    writeFileSync(file, "fixture")
+    declarations[file] = digest(file)
+  }
+  const env = { SKIP_CACHED: "1" }
+  const graph = {
+    declarations,
+    pnpm: { lockHash: digest("pnpm-lock.yaml") },
+    targets: { "//:offline": { vitest: { env } } }
+  }
+  writeFileSync(".smithers/nix.json", JSON.stringify(graph))
+  assert.notEqual(fingerprint(), initial)
+  assert.deepEqual(settings().env, env)
+  profile({ vitest: "//:bad" })
+  assert.throws(settings, /Expected an exported S.Vitest/)
+  profile({ vitest: "//:offline", env: {} })
+  assert.throws(settings, /Set env on S.Vitest/)
+  profile({ vitest: "//:offline" })
+  writeFileSync("pnpm-lock.yaml", "changed")
+  assert.throws(settings, /Changed pnpm-lock.yaml/)
+  writeFileSync("PACKAGE.ts", "changed")
+  assert.throws(settings, /Changed PACKAGE.ts/)
 })

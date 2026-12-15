@@ -3,10 +3,20 @@
 This example targets [shazow/whatsabi at 2918184](https://github.com/shazow/whatsabi/tree/2918184f3945ba70bf46f8acbf57c55a55c63ca6).
 Use a fresh checkout of that revision. Copy the two `.ts.in` files and `flake.nix.in` to its
 root, removing the suffixes. Copy `affected.json.in` into
-`.smithers/affected.json`. Add the files to Git so the flake sees them.
+`.smithers/affected.json`. In `src/__tests__/env.ts`, make `describe_cached`
+honor the same switch as `cached_test` so offline tests never need a
+filter on suite names. Keep the existing function signature and replace
+its body with
+
+```ts
+const suite = process.env["SKIP_CACHED"] ? describe.skip : describe
+return suite(d, () => fn({ provider, env, withCache }))
+```
+
+Add the files to Git so the flake sees them.
 
 ```sh
-git add PACKAGE.ts WORKSPACE.ts flake.nix
+git add PACKAGE.ts WORKSPACE.ts flake.nix src/__tests__/env.ts
 git add -f .smithers/affected.json
 nix flake lock
 nix run .#export
@@ -39,13 +49,27 @@ If you want to rerun automatically on saves, use `smithers affected --watch`.
 It checks the contents of source files and project configuration every 200 ms.
 Stop it with Ctrl-C. No command reads stdin.
 
+The only test declaration in `PACKAGE.ts` is
+
+```ts
+const offline = S.Vitest({
+  deps: [deps],
+  env: { SKIP_CACHED: "1" }
+})
+```
+
+`nix flake check` runs the full offline suite. The worker reads the same
+target through `"vitest": "//:offline"` in `.smithers/affected.json`.
+Both use the existing timeout in `vite.config.ts`. The online provider
+workflow leaves `SKIP_CACHED` unset and still runs those suites.
+
 The shell provides `smithers affected` and `smithers nix export` from the
 pinned flake. It links the immutable install into a fresh checkout. It
 preserves local installs, skips networked setup scripts and leaves
 `.env` alone. The full
 `@smthrs/cli` also supports the command from this revision. The opt-in
 [profile](affected.json.in) lists TypeScript projects, optional package
-manifests and a Vitest name filter. The existing `smithers affected <verb>`
+manifests and the Vitest target label. The existing `smithers affected <verb>`
 target selector is independent of this profile.
 
 Use a trusted checkout with locked dependencies, Unix sockets, source files
@@ -119,6 +143,7 @@ The script uses a disposable archive of the supplied repository's HEAD.
 Set `example` to the absolute path of this directory.
 Run `./replay.sh /path/to/whatsabi` from this directory with pnpm 11.22.0.
 It uses temporary directories and needs the five merges and their first parents.
+The replay uses `historical.json` for older commits that predate the helper fix.
 The script fails on a lockfile change or deleted path in a pair. Set
 `FIRST_ARM=first` to reverse which arm runs first. On macOS sandbox-exec
 denies the test and compiler processes network access. On Linux run the

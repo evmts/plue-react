@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs"
 import { resolve } from "node:path"
 
 export const profile = ".smithers/affected.json"
+const graph = ".smithers/nix.json"
 export const vitestManifest = "node_modules/vitest/package.json"
 export const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -31,8 +32,28 @@ export function fingerprint(includeContents = false) {
   // builder paths. Its immutable store path identifies the installation.
   const store = realpathSync("node_modules")
   const configs = [profile, ...root, "node_modules/typescript/package.json", vitestManifest]
+  if (existsSync(graph)) configs.push(graph)
   if (!store.startsWith("/nix/store/")) configs.push("node_modules/.modules.yaml")
   if (existsSync(installed)) configs.push(installed)
   const paths = existsSync("src") ? files("src") : []
   return JSON.stringify([store, [...tree(configs)], includeContents ? [...tree(paths)] : paths])
+}
+
+// A target reference uses the same checked-in plan as the flake. Never fall
+// back to running every test if a graph or a target is stale.
+export function settings() {
+  const options = JSON.parse(readFileSync(profile, "utf8"))
+  if (options.vitest === undefined) return options
+  const stale = (reason) => Error(reason + ". Run nix run .#export or smithers nix export")
+  if (!existsSync(graph)) throw stale("Missing " + graph)
+  const plan = JSON.parse(readFileSync(graph, "utf8"))
+  for (const file of ["WORKSPACE.ts", "PACKAGE.ts"]) {
+    if (!existsSync(file) || plan.declarations?.[file] !== digest(file)) throw stale("Changed " + file)
+  }
+  if (plan.pnpm?.lockHash !== digest("pnpm-lock.yaml")) throw stale("Changed pnpm-lock.yaml")
+  const test = plan.targets?.[options.vitest]?.vitest
+  if (!test) throw stale("Expected an exported S.Vitest target " + options.vitest)
+  if (["env", "testTimeout", "testNamePattern"].some((key) => key in options))
+    throw Error("Set env on S.Vitest and test options in the Vitest config when using a vitest target")
+  return { ...options, env: test.env }
 }

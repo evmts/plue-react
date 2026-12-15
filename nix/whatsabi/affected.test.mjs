@@ -130,3 +130,24 @@ test("affected rejects untracked TypeScript inputs and repairs separate declarat
   assert.equal(run().cold, true)
   assert.deepEqual(readFileSync(declaration), expected)
 })
+
+test("the exported Vitest target loads the checkout config and honors SKIP_CACHED", (t) => {
+  assert.equal(process.env.SMITHERS_REPLAY_ROOT, process.cwd())
+  const file = "src/__tests__/smithers-profile.test.ts"
+  const config = "vite.config.ts"
+  const original = readFileSync(config)
+  writeFileSync(file, `
+    import { expect, test } from "vitest"
+    import { describe_cached } from "./env"
+    test("uses project config", () => expect(process.env.PROFILE_TEST).toBe("loaded"))
+    describe_cached("renamed provider checks", () => {
+      test("uses a provider", () => { throw Error("unexpected network test") })
+    })
+  `, { flag: "wx" })
+  t.after(() => unlinkSync(file))
+  t.after(() => writeFileSync(config, original))
+  writeFileSync(config, 'export default { test: { env: { PROFILE_TEST: "loaded" }, testTimeout: 15000 } }')
+  const result = run()
+  assert.equal(result.passed, 84)
+  assert.equal(result.skipped, 83)
+})

@@ -5,11 +5,11 @@ import { availableParallelism } from "node:os"
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
-import { diff, tree, files, profile, fingerprint, vitestManifest } from "./inputs.mjs"
+import { diff, tree, files, profile, fingerprint, settings, vitestManifest } from "./inputs.mjs"
 
 const require = createRequire(resolve("package.json"))
 const ts = require("typescript")
-const { projects, env, testTimeout, testNamePattern } = JSON.parse(readFileSync(profile))
+const { projects, env, testTimeout, testNamePattern, vitest: target } = settings()
 if (!Array.isArray(projects) || !projects.length || projects.some((p) =>
   !/^[-.\w]+\.json$/.test(p?.config) || (p.manifest !== undefined && !/^[-.\w]+\.json$/.test(p.manifest))))
   throw Error("Expected projects with root tsconfig and optional manifest filenames in " + profile)
@@ -143,13 +143,11 @@ export async function session(config = fingerprint()) {
     {
       watch: false,
       experimentalVmThreads: true,
-      config: false,
-      testTimeout,
+      ...(target ? { environment: "node" } : { config: false, testTimeout, testNamePattern: new RegExp(offlinePattern) }),
       cache: false,
       minThreads: threads,
       maxThreads: threads,
-      reporters: [{}],
-      testNamePattern: new RegExp(offlinePattern)
+      reporters: [{}]
     },
     { server: { watch: null } }
   )

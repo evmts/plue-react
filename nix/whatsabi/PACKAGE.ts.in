@@ -20,22 +20,9 @@ const whatsabi = S.Pnpm.Pack({
   data: [esm, cjs, types, S.glob(["src/**", "examples/**", "*config.*", "README.md", "LICENSE"])]
 })
 
-const offline = S.Shell.Test({
-  shell: `node --input-type=module -e '
-    import { readFileSync } from "node:fs"
-    const profile = JSON.parse(readFileSync(".smithers/affected.json", "utf8"))
-    Object.assign(process.env, profile.env)
-    const { createVitest } = await import("vitest/node")
-    const ctx = await createVitest("test", {
-      dir: "src/__tests__", watch: false, threads: false, cache: false, config: false,
-      testTimeout: profile.testTimeout, testNamePattern: new RegExp(profile.testNamePattern)
-    })
-    try { await ctx.start() } finally { await ctx.close() }
-  '`,
-  data: [
-    deps, S.file(".smithers/affected.json"), S.nodeModules("."), S.file("package.json"), S.file("pnpm-workspace.yaml"),
-    S.glob(["src/**", "tsconfig*.json", "vite.config.ts"])
-  ]
+const offline = S.Vitest({
+  deps: [deps],
+  env: { SKIP_CACHED: "1" }
 })
 
 export const Package = S.Package({ targets: { deps, esm, cjs, types, whatsabi, offline } })

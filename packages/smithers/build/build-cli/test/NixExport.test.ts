@@ -186,3 +186,36 @@ it("explains invalid pins and incompatible workspace declarations", async () => 
   await write("WORKSPACE.ts", workspace.replace("Pnpm({ manifest", "Pnpm({ version: \"11.25.0\", manifest"))
   expect((await run()).output).toContain("root pnpm files")
 })
+
+it("exports Vitest with the project install, live TypeScript inputs and literal environment", async () => {
+  await declare(`const deps = S.Pnpm.Install()
+    const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+    const unit = S.Vitest({ deps: [deps] })
+    export const Package = S.Package({ targets: { deps, offline, unit } })`)
+  const result = await run()
+  expect(result.exitCode, result.output).toBe(0)
+  const { targets } = JSON.parse(await readFile(graph(), "utf8"))
+  const offline = targets["//:offline"]
+  expect(offline).toMatchObject({
+    kind: "test",
+    vitest: { env: { SKIP_CACHED: "1" } },
+    deps: ["//:deps"],
+    argv: ["pnpm", "exec", "vitest", "run", "--environment", "node"]
+  })
+  expect(targets["//:unit"].vitest.env).toEqual({})
+  for (const path of ["src/index.ts", "src/__tests__/new.test.ts", "tsconfig.json", "vite.config.ts", "package.json"]) {
+    expect(offline.globs.some(({ include }: { include: string }) => new RegExp("^" + include + "$").test(path))).toBe(
+      true
+    )
+  }
+})
+
+it.each([
+  ["deps: []", "include S.Pnpm.Install() in deps"],
+  ["deps: [deps], sandbox: { network: true }", "unsupported Nix Vitest options"],
+  ["deps: [deps], env: { 'a=b': '1' }", "unsupported Nix Vitest options"]
+])("rejects incomplete or unsupported Nix Vitest options %s", async (options, reason) => {
+  await declare(`const deps = S.Pnpm.Install()
+    export const Package = S.Package({ targets: { deps, unit: S.Vitest({ ${options} }) } })`)
+  expect((await run()).output).toContain(reason)
+})
