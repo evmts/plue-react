@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process"
 import { rmSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { Failure, ReplayParts, ReplayRequest, RunReplay } from "../../src/contract/Parts.vibe"
-import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { type ReplayCommit, ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { read } from "../../src/inventory/index.vibe"
 import {
   committedWorkspace,
@@ -93,6 +93,7 @@ const neverGeneric: RunReplay<Host> = () =>
 describe("replaying six real commits of a repository's own targets", () => {
   let repo: Own
   let report: ReplayReport
+  const completed: Array<ReplayCommit> = []
 
   // This setup runs all three modes at six commits with real installs and child-process coverage.
   beforeAll(async () => {
@@ -102,7 +103,10 @@ describe("replaying six real commits of a repository's own targets", () => {
       run(neverGeneric)(
         request(repo.root, { commits: 6, modes: ["normal", "fast"], settings: { scoreCutoff: 0.5, countCutoff: 0 } }),
         partsFor(repo.commits[0]!)
-      )
+      ).pipe(Effect.provideService(Progress, {
+        say: (line) => Effect.sync(() => void said.push(line)),
+        completed: (pair) => Effect.sync(() => void completed.push(pair))
+      }))
     )
   }, 2_700_000)
 
@@ -114,6 +118,11 @@ describe("replaying six real commits of a repository's own targets", () => {
     expect(report.commits.map((entry) => entry.commit)).toEqual(repo.commits)
     expect(report.commits.map((entry) => entry.changedFiles)).toEqual([1, 1, 1, 1, 1, 1])
     expect(report.speedup).toBe(report.baselineWallMs / report.normalWallMs)
+  })
+
+  it("publishes each completed pair once in report order, including failures and fast-mode results", () => {
+    expect(completed.map((pair) => pair.commit)).toEqual(repo.commits)
+    expect(completed).toEqual(report.commits)
   })
 
   it("names the repository, not the copy it ran in", () => {
@@ -640,7 +649,9 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     const first = head(root)
     commit(root, "next", { "notes.txt": "next" })
     let full = false
+    const completed: Array<ReplayCommit> = []
     const progress = {
+      completed: (pair: ReplayCommit) => Effect.sync(() => void completed.push(pair)),
       say: (line: string) => {
         if (!line.startsWith(`${stopAt}/2 `) || !line.endsWith(" baseline")) return Effect.void
         return Effect.flatMap(
@@ -669,11 +680,13 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     )
     if (stopAt === 1) {
       expect((await failureOf(run)).message).toContain("the replay stopped before the disk filled")
+      expect(completed).toEqual([])
       return
     }
     const report = await run
     expect(report.stopped).toContain("the replay stopped before the disk filled")
     expect(report.commits.map((row) => row.commit)).toEqual([first])
+    expect(completed).toEqual(report.commits)
     expect(report.speedupCommits).toBe(1)
     expect(report.diskHeldBytes).toBe(42)
   })
