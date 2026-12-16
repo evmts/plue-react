@@ -223,7 +223,11 @@ test("every publish plan, a dry run's included, reads each package name from npm
   contexts.env = jobEnv(contexts)
   for (const lane of ["candidate", "release"]) assert.equal(condition(plan.if, { ...contexts, matrix: { lane } }), true, lane)
   assert.equal(plan.env.PACK_DIR, "${{ runner.temp }}/release-packs")
-  assert.match(plan.run, /\nnode \.smithers\/flows\/release\/publish-release\.mjs --check-names "\$PACK_DIR"\n$/)
+  assert.match(plan.run, /\nnode \.smithers\/flows\/release\/publish-release\.mjs --check-names "\$PACK_DIR"\n/)
+  for (const report of [plan, step("Report the skipped publication")]) {
+    assert.match(report.run, /cat "\$PUBLISH_ORDER"/)
+    assert.doesNotMatch(report.run, /PUBLISH_DIST_TAG|publish_tag=/)
+  }
   // The allow input reaches every step that reads names, empty unless dispatched with it.
   assert.equal(release.on.workflow_dispatch.inputs.allowNewNames.default, "")
   assert.equal(release.jobs.publish.env.RELEASE_ALLOW_NEW_NAMES, "${{ inputs.allowNewNames }}")
@@ -355,7 +359,6 @@ test("a prerelease runs the candidate and gates as separate lanes, and only the 
   })
   // The gates lane fails red and the run does not; no other lane is excused.
   assert.equal(job["continue-on-error"], "${{ matrix.lane == 'gates' }}")
-  assert.match(step("Compute the publish plan").run, /case "\$release_version" in \*-\*\) publish_tag="next" ;; esac/)
 
   const runs = (candidate, lane, contexts) => {
     if (candidate.if === undefined) return true
@@ -478,7 +481,7 @@ test("a prerelease runs the candidate and gates as separate lanes, and only the 
     .map((candidate) => candidate.with.name)
   assert.deepEqual(hidden, [])
 
-  // A prerelease publishes to npm `next` only: nothing signs installers for
+  // A prerelease skips installer promotion: nothing signs installers for
   // it, and the installer check runs in a rehearsal too.
   assert.equal(
     release.jobs["installer-publish"].if,

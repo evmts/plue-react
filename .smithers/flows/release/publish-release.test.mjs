@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { consumerTags, maintainerReleasePlan, integrity, parseAllowNewNames, preflight, publishCandidate, recordSmokeSuccess, registryPublisher } from "./publish-release.mjs"
+import { consumerTags, maintainerReleasePlan, integrity, parseAllowNewNames, preflight, publishCandidate, publishPlan, recordSmokeSuccess, registryPublisher } from "./publish-release.mjs"
 
 const fixture = async (body, names = ["a", "b"]) => {
   const directory = await mkdtemp(join(tmpdir(), "smithers-publish-"))
@@ -376,12 +376,20 @@ test("a dry run reads every name and names each one the credentials cannot creat
       "case \" $UNKNOWN \" in *\" $2 \"*) echo \"npm error code E404\" >&2; echo \"npm error 404 Not Found - GET https://registry.npmjs.org/$2 - Not found\" >&2; exit 1 ;; esac",
       "printf '\"%s\"\\n' \"$2\""
     ].join("\n") + "\n", { mode: 0o755 })
-    const check = (unknown, allow = "") => spawnSync(process.execPath, [fileURLToPath(new URL("./publish-release.mjs", import.meta.url)), "--check-names", directory], {
+    const order = join(bin, "publish-order.txt")
+    const check = (unknown, allow = "", tag = candidate.source.tag) => spawnSync(process.execPath, [fileURLToPath(new URL("./publish-release.mjs", import.meta.url)), "--check-names", directory], {
       encoding: "utf8", timeout: 60_000,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, UNKNOWN: unknown, NPM_CALLS: join(bin, "calls"), RELEASE_ALLOW_NEW_NAMES: allow }
+      env: {
+        ...process.env, PATH: `${bin}:${process.env.PATH}`, UNKNOWN: unknown, NPM_CALLS: join(bin, "calls"),
+        RELEASE_ALLOW_NEW_NAMES: allow, RELEASE_TAG: tag, PUBLISH_ORDER: order
+      }
     })
     const fuzz = "New npm name @smthrs/fuzz: its scope @smthrs already holds packages of this candidate, so the release token creates it.\n"
     const done = `The release credentials can publish all ${candidate.packages.length} package names.\n`
+    const wrongTag = check("", "", "v1.0.0")
+    assert.equal(wrongTag.status, 1)
+    assert.match(wrongTag.stderr, /Release tag mismatch/)
+    await assert.rejects(readFile(order), { code: "ENOENT" })
     const refused = check("@smthrs/fuzz smithers-ci c")
     assert.equal(refused.status, 1, refused.stderr)
     assert.equal(refused.stdout, fuzz)
@@ -396,6 +404,12 @@ test("a dry run reads every name and names each one the credentials cannot creat
     const known = check("")
     assert.equal(known.status, 0, known.stderr)
     assert.equal(known.stdout, done)
+    assert.equal(await readFile(order, "utf8"), [
+      "@smthrs/core@1.0.0-rc.0 smthrs-core.tgz -> next",
+      "@smthrs/fuzz@1.0.0-rc.0 smthrs-fuzz.tgz -> next",
+      "smithers-ci@1.0.0-rc.0 smithers-ci.tgz -> next, latest",
+      "c@1.0.0-rc.0 c.tgz -> next"
+    ].join("\n") + "\n")
     const reads = candidate.packages.map((entry) => `view ${entry.name} name --json`)
     assert.deepEqual((await readFile(join(bin, "calls"), "utf8")).trim().split("\n"), [...reads, ...reads, ...reads])
   } finally { await rm(bin, { recursive: true, force: true }) }
@@ -592,6 +606,17 @@ for (const eventuallyServed of [true, false]) {
     }
   }))
 }
+
+test("the plan lists stable promotions with smthrs last and refuses mixed versions", () => {
+  const candidate = {
+    source: { tag: "v1.0.0" },
+    packages: ["smthrs", "smithers-ci"].map((name) => ({ name, version: "1.0.0", filename: name + ".tgz" }))
+  }
+  assert.equal(publishPlan(candidate, "v1.0.0"),
+    "smithers-ci@1.0.0 smithers-ci.tgz -> latest\nsmthrs@1.0.0 smthrs.tgz -> latest\n")
+  candidate.packages[0].version = "1.0.0-rc.1"
+  assert.throws(() => publishPlan(candidate, "v1.0.0"), /Invalid release entry: smthrs/)
+})
 
 test("a package people run by name takes latest with every prerelease", () => {
   assert.deepEqual(consumerTags({ name: "smithers-ci", version: "1.0.0-rc.2" }), ["next", "latest"])

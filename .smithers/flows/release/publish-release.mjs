@@ -39,6 +39,27 @@ export const runByName = new Set(["smithers-ci"])
 export const consumerTags = ({ name, version }) =>
   !version.includes("-") ? ["latest"] : runByName.has(name) ? ["next", "latest"] : ["next"]
 
+/** The CLI alias moves only after its dependencies have their consumer tags. */
+const promotionOrder = (packages) => [
+  ...packages.filter((entry) => entry.name !== "smthrs"),
+  ...packages.filter((entry) => entry.name === "smthrs")
+]
+
+/** Show the same per-package tag policy in the local approval and the workflow. */
+export const consumerTagSummary = (packages) => {
+  const [primary] = consumerTags(packages[0])
+  const extras = packages.flatMap((entry) => consumerTags(entry).slice(1).map((tag) => `${tag} for ${entry.name}`))
+  return [primary, ...extras].join(", plus ")
+}
+
+export const publishPlan = (candidate, releaseTag) => {
+  if (!releaseTag || candidate.source.tag !== releaseTag) throw new Error("Release tag mismatch in the publish plan")
+  return promotionOrder(candidate.packages).map((entry) => {
+    if (`v${entry.version}` !== releaseTag) throw new Error(`Invalid release entry: ${entry.name}`)
+    return `${entry.name}@${entry.version} ${entry.filename} -> ${consumerTags(entry).join(", ")}\n`
+  }).join("")
+}
+
 /** Record the relative release date without treating a clock or a build as shipment.
  * The Mac lifecycle and authenticated artifact receipt providers are not mounted
  * in this publisher yet (T-INS-07 / T-MNT-05). Keep stage M dark until they are.
@@ -235,7 +256,7 @@ export const publishCandidate = async (directory, candidate, options) => {
     if (!verified) throw new Error(`Published version is not served: ${entry.name}@${entry.version}`)
   }
   await record()
-  for (const entry of [...candidate.packages.filter((entry) => entry.name !== "smthrs"), ...candidate.packages.filter((entry) => entry.name === "smthrs")]) {
+  for (const entry of promotionOrder(candidate.packages)) {
     // Idempotent tag writes recover a partial promotion without trusting a
     // local receipt over the registry or publishing immutable versions twice.
     // A resumed older train never moves a consumer tag back: a newer version
@@ -321,9 +342,11 @@ if (isMain(import.meta) && process.argv[2] === "--check-names") {
   const directory = resolve(process.argv[3] ?? "dist/release-packs")
   const candidate = JSON.parse(await readFile(join(directory, "release-manifest.json"), "utf8"))
   await verifyLocalCandidate(directory, candidate)
+  const plan = publishPlan(candidate, process.env.RELEASE_TAG ?? candidate.source.tag)
   await requireCreatableNames(candidate.packages, candidate.packages, {
     readName: registryName, allowNewNames: parseAllowNewNames(process.env.RELEASE_ALLOW_NEW_NAMES)
   })
+  if (process.env.PUBLISH_ORDER) await writeFile(process.env.PUBLISH_ORDER, plan)
   console.log(`The release credentials can publish all ${candidate.packages.length} package names.`)
 } else if (isMain(import.meta)) {
   const directory = resolve(process.argv[2] ?? "dist/release-packs")

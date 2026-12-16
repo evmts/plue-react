@@ -16,9 +16,16 @@ The workflow-run source SHA can differ from the candidate's SHA when a workflow 
 
 `restore-evidence.json` records the original run/artifact IDs, archive digest, workflow source, candidate source, and packages still missing from the registry. The resumed workflow also archives the verified directory under its own run ID. Each retry can therefore use an immutable archive without repacking.
 
-Publication uploads every tarball under the `staging` dist-tag, leaving `next` and `latest` unchanged. `staging` is a word, not a semver range, so npm accepts it as a tag. After every package passes its integrity read and `npm view <name>@<version> version`, publication reads `next` for a suffixed version or `latest` for an unsuffixed version and moves it only when the current version is not newer by semver. A missing tag can be created; an unreadable or invalid current version fails publication. Resuming an older candidate preserves a newer consumer tag. The local release flow applies the same comparison. These tag writes follow the tested dependency-ordered roster, with `smthrs` last. Version reads retry with bounded backoff for registry propagation. The publish job supplies `NODE_AUTH_TOKEN` from `NPM_TOKEN`, the same credential used by `npm-dist-tag.yml`; promotion uses `npm dist-tag add` with that token and does not require OIDC dist-tag support or new trusted-publisher permissions.
+The workflow prints each package version, tarball and planned consumer tags in promotion order. Publication uploads missing tarballs under `staging`. It verifies every package’s integrity and `npm view <name>@<version> version` before promoting any consumer tag.
 
-Publication rewrites `publish-receipt.json` after every package it publishes or promotes, and the run uploads that file as `release-publish-receipt-<run-id>` after the publish step, on failure as well. A train that stopped halfway therefore leaves a record of which names landed, next to the registry preflight the resume runs anyway. `promoted` lists successful consumer-tag writes in this attempt. A resume verifies all existing package bytes and versions again, skips identical tarballs, and repeats the idempotent tag writes, including after a partial promotion, unless a newer version now holds the tag. The registry remains the authority; the receipt records progress. `awaiting` lists names whose upload npm accepted and has not served yet; a name whose upload failed is never in it. npm serves a version minutes after it accepts the upload (82 to 498 s on the v1.0.0-rc.18 run), so publication reads each version once after its upload, uploads the next without waiting, then re-reads every awaiting name for up to 30 minutes after the last upload. Different bytes still stop it at once.
+| Release    | `smithers-ci`       | Other packages |
+| ---------- | ------------------- | -------------- |
+| Prerelease | `next` and `latest` | `next`         |
+| Stable     | `latest`            | `latest`       |
+
+`bunx smithers-ci` follows `latest`, so this package also takes that tag on a prerelease. Publication compares each planned tag independently and preserves any newer version by semver. It creates a missing tag and stops on an unreadable or invalid current version. The local release flow applies the same comparison. These tag writes follow the tested dependency-ordered roster, with `smthrs` last. Version reads retry with bounded backoff for registry propagation. The publish job supplies `NODE_AUTH_TOKEN` from `NPM_TOKEN`, the same credential used by `npm-dist-tag.yml`. Promotion uses `npm dist-tag add` with that token and does not require OIDC dist-tag support or new trusted-publisher permissions.
+
+Publication rewrites `publish-receipt.json` after every package it publishes or promotes, and the run uploads that file as `release-publish-receipt-<run-id>` after the publish step, on failure as well. A train that stopped halfway therefore leaves a record of which names landed, next to the registry preflight the resume runs anyway. `promoted` lists each package once after its first successful tag write. Verify both `next` and `latest` for a prerelease of `smithers-ci` with `npm view smithers-ci dist-tags --json`. A partial promotion can leave one tag unchanged. A resume verifies all existing package bytes and versions again, skips identical tarballs, and repeats the idempotent tag writes, including after a partial promotion, unless a newer version now holds the tag. The registry remains the authority; the receipt records progress. `awaiting` lists names whose upload npm accepted and has not served yet; a name whose upload failed is never in it. npm serves a version minutes after it accepts the upload (82 to 498 s on the v1.0.0-rc.18 run), so publication reads each version once after its upload, uploads the next without waiting, then re-reads every awaiting name for up to 30 minutes after the last upload. Different bytes still stop it at once.
 
 All publishing jobs in the Release workflow share the `npm-publication` concurrency group across release tags, with in-progress cancellation disabled. This keeps each consumer-tag read and write inside one publishing job. Gates, dry runs and source rehearsals use separate groups. GitHub retains only one pending job per group, so dispatch a release again if a later dispatch cancels it while pending.
 
@@ -52,20 +59,23 @@ To publish a candidate with a new name the token cannot create, the npm account 
 
 ## Rehearse an untagged main commit
 
-For a fresh candidate before creating a release tag, dispatch **Release** from `main` with `dryRun=true`, an explicit `sourceRef` containing the full 40- or 64-character commit SHA already pushed to main, and `releaseTag` naming the intended `v<version>`. Leave both archived-candidate IDs empty. For example, after setting `SOURCE_SHA` to the chosen full SHA:
+For a fresh candidate before creating a release tag, dispatch **Release** from `main` with `dryRun=true`, an explicit `sourceRef` containing the full 40- or 64-character commit SHA already pushed to main, and `releaseTag` naming the intended `v<version>`. Leave both archived-candidate IDs empty. From a clean checkout of the chosen commit, check the version across the synchronized manifests, sources and changelog before dispatching the rehearsal.
 
 ```bash
+SOURCE_SHA="$(git rev-parse HEAD)"
+VERSION="$(node -p "require('./packages/ci/package.json').version")"
+node .smithers/flows/release/set-release-version.mjs --check "$VERSION" &&
 gh workflow run release.yml --ref main \
-  -f releaseTag=v1.0.0-rc.0 \
+  -f releaseTag="v$VERSION" \
   -f sourceRef="$SOURCE_SHA" \
   -F dryRun=true
 ```
 
-This path checks out that exact commit and verifies its ancestry to `origin/main`. It runs every existing version, changelog, source, build, and smoke gate, archives the tested candidate, installs and starts the packed CLI on the four installer platforms, and skips publication. The intended tag need not exist; a stale changelog still fails and must be corrected in a new source commit before certification. The candidate records the checked-out source SHA and intended release label.
+This path checks out that exact commit and verifies its ancestry to `origin/main`. It runs every existing version, changelog, source, build, and smoke gate, archives the tested candidate, installs and starts the packed CLI on the four installer platforms, and skips publication. The intended tag need not exist. A stale changelog fails its gate. The release lanes below determine whether this stops publication. The candidate records the checked-out source SHA and intended release label.
 
 ### Prereleases
 
-A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the npm `next` dist-tag, and only what proves it builds, installs and starts can block it (`AGENTS.md`, "Doneish first; release continuously"). The publish job therefore runs as two parallel lanes:
+A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the npm `next` dist-tag, and `smithers-ci` also takes `latest`. The publish job runs two parallel lanes.
 
 | Lane        | Runs                                                                       | A failure                                   |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------- |
@@ -74,7 +84,7 @@ A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the 
 
 A rehearsal of a prerelease is green when the `candidate` lane, the native helpers and the installer jobs pass. Read the `gates` lane for what is red on that commit; its results are in `release-gate-results-<run-id>-gates`. Installer signing does not run for a suffixed version.
 
-A prerelease never moves `latest`. To point a dist-tag of one `@smthrs/*` package at a version already on npm, dispatch `.github/workflows/npm-dist-tag.yml`. It uses the `NPM_TOKEN` repository secret, refuses unscoped names and versions that are not on npm, and refuses to move a 0.x `latest` unless `replaceZeroLatest` is true:
+To move a tag manually for a package in the release roster, dispatch `.github/workflows/npm-dist-tag.yml`. It uses the `NPM_TOKEN` repository secret and requires an exact published version. Moving `latest` from a 0.x version requires `replaceZeroLatest=true`.
 
 ```sh
 gh workflow run npm-dist-tag.yml -f package=@smthrs/flows -f version=1.0.0-rc.8 -f tag=latest

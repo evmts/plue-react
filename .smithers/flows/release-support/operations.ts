@@ -10,7 +10,13 @@ import * as Content from "../release-content/workflow.ts"
 import { npmOverrides } from "../release/cut-release.mjs"
 import { gateReceipt, type ReleaseGateSet, runReleaseGates } from "../release/gates/flow.ts"
 import { readWorkspaceManifests } from "../release/pack-release.mjs"
-import { candidateIntegrity, preflight, publishCandidate, verifyLocalCandidate } from "../release/publish-release.mjs"
+import {
+  candidateIntegrity,
+  consumerTagSummary,
+  preflight,
+  publishCandidate,
+  verifyLocalCandidate
+} from "../release/publish-release.mjs"
 import { releaseGateSetForHost } from "../release/release-gates.mjs"
 import { readVersionedManifests, retarget, retargetSource, versionedSources } from "../release/set-release-version.mjs"
 import * as Release from "../release/workflow.ts"
@@ -758,7 +764,7 @@ export const operations = (
     const verified = {
       ...candidate,
       approvalPrompt: `Publish Smithers ${input.version} to npm (${
-        input.version.includes("-") ? "next" : "latest"
+        consumerTagSummary(manifest.packages)
       })?\n${pending.length} pending of ${candidate.packageCount} packages.\nSource: ${candidate.sourceSha}\nCandidate integrity: ${candidate.digest}\nGates: ${receipt.ran.length} passed. ${exceptions}\nReview ${candidate.directory}/release-manifest.json, gate-evidence.json and smoke-node-26.4.0.json.\nProvenance: ${
         input.provenance ? "required" : "explicitly disabled"
       }.\nOnly these exact tested tarballs will be published.`
