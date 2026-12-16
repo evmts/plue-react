@@ -36,6 +36,16 @@
             "default": "./dist/cjs/AgentAction.js"
           }
         },
+        "./AgentFiles": {
+          "import": {
+            "types": "./dist/esm/AgentFiles.d.ts",
+            "default": "./dist/esm/AgentFiles.js"
+          },
+          "require": {
+            "types": "./dist/cjs/AgentFiles.d.ts",
+            "default": "./dist/cjs/AgentFiles.js"
+          }
+        },
         "./AgentSession": {
           "import": {
             "types": "./dist/esm/AgentSession.d.ts",
@@ -104,6 +114,16 @@
           "require": {
             "types": "./dist/cjs/EventSink.d.ts",
             "default": "./dist/cjs/EventSink.js"
+          }
+        },
+        "./GenerationEvidence": {
+          "import": {
+            "types": "./dist/esm/GenerationEvidence.d.ts",
+            "default": "./dist/esm/GenerationEvidence.js"
+          },
+          "require": {
+            "types": "./dist/cjs/GenerationEvidence.d.ts",
+            "default": "./dist/cjs/GenerationEvidence.js"
           }
         },
         "./FlowEngineLike": {
@@ -361,6 +381,7 @@
         "Acp.d.ts": "057adf2a706bcf30e7e68a87df7c67ff0c2171f4b40c42f563e1aa7b1835b393",
         "Agent.d.ts": "5411fee505b6eacdb8b4bd4dd55ddaac0c0a02457d6f5af51dbe162574909adb",
         "AgentAction.d.ts": "e5f85ec34b73bfe523dea8a2592fbf1667b45233a7529cd0cd562e08f460c16e",
+        "AgentFiles.d.ts": "2287827871ea551adf959c996563052c04d1a40bc9298410365671a611456e9c",
         "AgentRunner.d.ts": "a3fe795551f96192cd9b59cd398a35de2f4f29aab05683418e8f2fcae49758f1",
         "AgentSession.d.ts": "ad20dd2745061da914401b3eeb67a57dcc174defaa1a23109e7268a016376b8f",
         "Budget.d.ts": "6133c9cb1b5e51d6bd485404fa92593aa0480bb049b216112e1a35dbe7b6593b",
@@ -372,6 +393,7 @@
         "ExternalAgent.d.ts": "1102e6ceefe95c99980126f9979e29ad8f33fb355e91481247e942a39c4ed746",
         "FlowEngineLike.d.ts": "b60c53172a5c94d59a09475961562c2f63f2aceeed83846ab6b591d372bb08b2",
         "FlowStore.d.ts": "2fcc0ef14db8a6b29ff7760759806550ec10601b18987190fa2cfbb7b179e707",
+        "GenerationEvidence.d.ts": "46b49b6cdd2ec6471fe6fa3349278dccf26874db98d0677e95a66964fc565ee2",
         "InMemoryWorkspaceSandbox.d.ts": "449a2d4ed4f8068cc9d816621ba6ae8882dbd772995e987579dc900ba6a81ed5",
         "Memory.d.ts": "fe9152eacb11e08c85df60f681c8d1e2ddc40d3aa1cbf23bc6054b713ba21e62",
         "MemoryCalibration.d.ts": "e5cede188ef011c4acb8a48e9267e3379d1bb5d3961903ae85c73fbfeb47d118",
@@ -392,7 +414,7 @@
         "Transcript.d.ts": "614735b8c180e236cd4cc12dd040483e53728b89794623c6b8c9be16c5cfdf12",
         "WorkspaceObservation.d.ts": "b3869cb4116ddb1387f307173b73ef8ffa73302bef852a13267b14f9a2e85293",
         "WorkspaceSandbox.d.ts": "b41f75f68889108f82660ef6ed2940c0470241ea87c8af2a1d5e34fa945614ad",
-        "index.d.ts": "4bb09639cc53b788896969015e2ac849144aab07fb258eaf945d90b8c56405e2",
+        "index.d.ts": "afd6fd871a3a23e27c9c445696d68cabd8cfdae285a9bd789a920e4943ea8dc0",
         "internal/AgentOutcome.d.ts": "b1dc9f7d0759a9402f8fba6cd58eeaa71a8cf15b9117c10425556c8c21e3a718",
         "internal/AgentTerminal.d.ts": "01c9cd9aae5c2e78f028fba869a68eb8e8bd1a4d6281b1e7556d1e594165b15e",
         "internal/AgentTerminalCommand.d.ts": "a80f1e3bc314087f0891045a962108329f89dae1f97ed9e0cc212842fd59751a",
