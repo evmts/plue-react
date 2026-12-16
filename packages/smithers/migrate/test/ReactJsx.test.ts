@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url"
 import { copyFixture } from "./fixtures/helpers.ts"
 
 const workspace = fileURLToPath(new URL("../../../../", import.meta.url))
-const tsc = fileURLToPath(new URL("../node_modules/typescript/bin/tsc", import.meta.url))
+const tsc = join(dirname(createRequire(import.meta.url).resolve("typescript-7/package.json")), "bin", "tsc")
 // Use the UI package's declared React dependencies through normal resolution.
 const uiRequire = createRequire(join(workspace, "apps", "app", "package.json"))
 const reactTypes = dirname(uiRequire.resolve("@types/react/package.json"))
