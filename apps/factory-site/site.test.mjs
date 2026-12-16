@@ -29,6 +29,8 @@ test("a keyboard user can copy the brief, VibeLang example and offline replay", 
   const requests = []
   page.on("request", request => requests.push(request.url()))
   await page.goto(origin)
+  assert.equal(await page.locator('.comparison [aria-live="polite"]').count(), 1)
+  assert.equal(await page.locator("button[aria-describedby]").count(), 0)
   assert.equal(await page.locator("h1").innerText(), "Build a coding factory")
   assert.equal(await page.getByRole("link", { name: /VibeLang/ }).getAttribute("href"),
     "https://factory.smithers.sh/smithersai/vibelang/-/factory")
@@ -43,7 +45,7 @@ test("a keyboard user can copy the brief, VibeLang example and offline replay", 
     const expected = await page.locator("#" + id).textContent()
     assert.match(expected, pattern)
     assert.doesNotMatch(expected, /--author/)
-    const button = page.locator('button[aria-describedby="' + id + '"]')
+    const button = page.locator('button[data-copy-target="' + id + '"]')
     await button.press("Enter")
     await button.getByText("Copied").waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
@@ -84,6 +86,14 @@ test("the recorded run comparison works without scripts and fits small screens",
     }
     await page.keyboard.press("ArrowRight")
   }
-  await page.locator("summary").click()
-  assert.ok(await page.locator("#prompt").isVisible())
+  await page.locator("summary").press("Enter")
+  await page.keyboard.press("Tab")
+  assert.ok(await page.getByRole("region", { name: "Starter prompt" }).isVisible())
+  assert.ok(await page.locator("#prompt:focus").isVisible())
+  await page.keyboard.press("Tab")
+  assert.ok(await page.locator(".preview-link:focus").isVisible())
+  const preview = await page.locator("#prompt").boundingBox()
+  const guide = await page.locator(".preview-link").boundingBox()
+  assert.ok(preview.y + preview.height < guide.y)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
 })

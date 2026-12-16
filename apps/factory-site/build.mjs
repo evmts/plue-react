@@ -26,7 +26,7 @@ const cases = [
 ]
 
 function button(h, id, label) {
-  return h.button.attr("type", "button").attr("aria-describedby", id).attr("hidden", "")
+  return h.button.attr("type", "button").attr("data-copy-target", id).attr("hidden", "")
     .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
 }
 
@@ -52,7 +52,7 @@ function comparison(h) {
         )
       )
     ),
-    h.div.class("breakdown").attr("aria-live", "polite").children(
+    h.div.class("breakdown").children(
       ...cases.map(([id, , changed, explanation]) =>
         h.div.class("trace " + id).children(
           h.div.class("stages").children(...steps.map((name, i) =>
@@ -105,7 +105,7 @@ function view(h) {
           h.div.class("dock").children(
             h.div.class("prompt").children(
               button(h, "prompt", "Copy starter prompt"),
-              h.details.children(h.summary.children("Preview prompt"), h.p.attr("id", "prompt").children(prompt))
+              h.details.children(h.summary.children("Preview prompt"), h.p.attr("id", "prompt").attr("role", "region").attr("aria-label", "Starter prompt").attr("tabindex", "0").children(prompt))
             ),
             h.a.class("preview-link").attr("href", "#guide").children("Read the guide")
           )

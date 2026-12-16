@@ -1,5 +1,5 @@
 for (const button of document.querySelectorAll(".prompt button")) {
-  const prompt = document.getElementById(button.getAttribute("aria-describedby"))
+  const prompt = document.getElementById(button.getAttribute("data-copy-target"))
   const status = button.querySelector("span")
   const label = status.textContent
   let reset

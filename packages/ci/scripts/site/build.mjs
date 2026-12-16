@@ -22,7 +22,7 @@ const prompts = [
 
 function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   const text = h.p.attr("id", "prompt-" + id).children(message)
-  const button = h.button.attr("type", "button").attr("aria-describedby", "prompt-" + id).attr("hidden", "")
+  const button = h.button.attr("type", "button").attr("data-copy-target", "prompt-" + id).attr("hidden", "")
     .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
   if (!preview) return h.div.class("prompt").children(text, button)
   return h.div.class("prompt").children(

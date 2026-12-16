@@ -1,7 +1,10 @@
 .factory .pitch { padding-top: clamp(58px, 8vh, 100px) }
 .factory h1 { font-size: clamp(55px, 7.25vw, 94px) }
 .factory .pitch .lead { max-width: 38em }
-.factory .dock { z-index: 3 }
+/* Keep the split button still while opening a keyboard-scrollable preview. */
+.factory .dock .prompt:has(details[open]) { padding-bottom: 234px }
+.factory .dock #prompt { height: 220px; overflow-wrap: anywhere }
+.factory .dock #prompt:focus-visible { outline-offset: 1px }
 .factory .circuit { margin: 20px 0 10px }
 .factory .decisions { width: min(270px, 90%) }
 .factory .edits { width: min(208px, 90%) }
