@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import { check } from "../../src/index.ts"
 import { parsePredictArgs } from "../../src/predictive/CliArgs.ts"
 import * as Predictive from "../../src/predictive/index.ts"
-import { bin, spawn } from "../cli/repo.ts"
+import { bin, compilerCaches, spawn } from "../cli/repo.ts"
 import { makeOwnWith } from "../native/own.ts"
 import { commit, git } from "../native/repo.ts"
 
@@ -109,7 +109,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
     const storeDir = join(outside, "store")
     const dataFile = join(outside, "data.jsonl")
     const outModel = join(outside, "trained.json")
-    const env = { PATH: process.env.PATH ?? "", HOME: outside }
+    const env = { ...compilerCaches, PATH: process.env.PATH ?? "", HOME: outside }
 
     try {
       mkdirSync(join(root, "node_modules/@smthrs"), { recursive: true })
@@ -195,15 +195,15 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       for (const destination of [current, join(alias, "model.json"), outModel]) {
         expect(
           await Predictive.predict(["train", "--dir", storeDir, "--data", dataFile, "--out", destination], root, env)
-        ).toBe(2)
+        ).toBe(destination === outModel ? 4 : 2)
         expect(readFileSync(current)).toEqual(original)
       }
       writeFileSync(current, readFileSync(outModel))
-      expect(await Predictive.predict(["status", "--dir", storeDir], root, env)).toBe(2)
+      expect(await Predictive.predict(["status", "--dir", storeDir], root, env)).toBe(4)
       const relabeled = JSON.parse(readFileSync(outModel, "utf8"))
       relabeled.receipt.provenance = "real-local-workspace"
       writeFileSync(current, JSON.stringify(relabeled))
-      expect(await Predictive.predict(["status", "--dir", storeDir], root, env)).toBe(2)
+      expect(await Predictive.predict(["status", "--dir", storeDir], root, env)).toBe(4)
       writeFileSync(current, original)
       for (const source of ["real-local-workspace", "real-production-ci"]) {
         expect(() => parsePredictArgs(["evaluate", "--data", dataFile, "--provenance", source])).toThrow(/Imported/)
@@ -249,18 +249,23 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       writeFileSync(join(singleCommitRepo, "README.md"), "hi\n")
       git(singleCommitRepo, "add", "README.md")
       git(singleCommitRepo, "commit", "--quiet", "-m", "init")
-      expect(await Predictive.predict(["score", "--dir", storeDir], singleCommitRepo, env)).toBe(2)
+      expect(await Predictive.predict(["score", "--dir", storeDir], singleCommitRepo, env)).toBe(4)
+
+      const missingPlan = await spawn(bin, ["check", "--predict", "--json"], singleCommitRepo, env)
+      expect(missingPlan.code).toBe(4)
+      expect(missingPlan.stderr).toContain("Predictive plan unavailable or empty. Running the full graph.")
+      expect(missingPlan.stderr).toContain("No valid check receipt")
 
       const bareGit = join(outside, "true-bare.git")
       git(outside, "clone", "--bare", "--quiet", singleCommitRepo, bareGit)
-      expect(await Predictive.predict(["score", "--dir", storeDir, "--json"], bareGit, env)).toBe(2)
+      expect(await Predictive.predict(["score", "--dir", storeDir, "--json"], bareGit, env)).toBe(4)
 
       // Error handling paths
       const malformedFile = join(outside, "malformed.jsonl")
       writeFileSync(malformedFile, "bad-json\n{}\n")
       expect(
         await Predictive.predict(["train", "--dir", storeDir, "--data", malformedFile, "--out", outModel], root, env)
-      ).toBe(2)
+      ).toBe(4)
       expect(await Predictive.predict(["unknown-cmd", "--dir", storeDir], root, env)).toBe(2)
       expect(await Predictive.predict(["status", "--stage", "bad"], root, env)).toBe(2)
       expect(
@@ -269,15 +274,15 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
           root,
           env
         )
-      ).toBe(2)
-      expect(await Predictive.predict(["score", "--dir", storeDir], outside, env)).toBe(2)
+      ).toBe(4)
+      expect(await Predictive.predict(["score", "--dir", storeDir], outside, env)).toBe(4)
       expect(
         await Predictive.predict(
           ["train", "--dir", storeDir, "--data", dataFile, "--out", join(outside, "no-such-dir/m.json")],
           root,
           env
         )
-      ).toBe(2)
+      ).toBe(4)
     } finally {
       rmSync(root, { recursive: true, force: true })
       rmSync(outside, { recursive: true, force: true })
@@ -295,13 +300,14 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
           fileURLToPath(new URL("../../node_modules/@smthrs/targets", import.meta.url)),
           join(root, "node_modules/@smthrs/targets")
         )
-        const env = { HOME: home, PATH: process.env.PATH ?? "" }
+        const env = { ...compilerCaches, HOME: home, PATH: process.env.PATH ?? "" }
 
         // 1. Live shadow run executes all 3 checks and records full-verification telemetry privately
         const shadow = await spawn(bin, ["check", "--shadow", "--json"], root, env)
         expect(shadow.code, shadow.stderr).toBe(0)
         const shadowJson = JSON.parse(shadow.stdout)
         expect(shadowJson.predictive.effectiveMode).toBe("shadow")
+        expect(shadowJson.predictive.fallbackReason).toContain("diff unavailable")
         expect(shadowJson.predictive.skippedCount).toBe(0)
         expect(shadowJson.predictive.snapshotMs).toBeGreaterThanOrEqual(0)
         expect(shadowJson.results).toHaveLength(3)
@@ -319,6 +325,8 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         expect(typeof firstVer.modelDigest).toBe("string")
 
         // 2. P0-1: Even with a fresh local model, --predict NEVER skips required checks (runs all 3 in shadow + prioritize)
+        // Give this check a parent revision so lack of a diff cannot trigger a separate fallback.
+        commit(root, "change a", { "a.sh": "true\n# changed\n" })
         const now = Date.now()
         const seededObs: Array<Predictive.PredictiveObservation> = [
           { ...sampleObs(1, true), at: now - 180_000 },
@@ -337,8 +345,10 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         )
         expect(predictRun.code, predictRun.stderr).toBe(0)
         const predictJson = JSON.parse(predictRun.stdout)
+        expect(predictJson.predictive.requestedMode).toBe("prioritize")
         expect(predictJson.predictive.effectiveMode).toBe("shadow")
-        expect(predictJson.predictive.fallback).toBe(true)
+        expect(predictJson.predictive.fallback).toBe(false)
+        expect(predictRun.stderr).not.toContain("skipping is disabled")
         expect(predictJson.predictive.skippedCount).toBe(0)
         expect(predictJson.results).toHaveLength(3)
         expect(predictJson.results.every((r: { status: string }) => r.status === "ran")).toBe(true)
@@ -362,7 +372,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         const ciPush = await spawn(bin, ["check", "--predict", "--json"], root, { ...env, CI: "true" })
         expect(ciPush.code, ciPush.stderr).toBe(0)
         expect(JSON.parse(ciPush.stdout).predictive.stage).toBe("merge")
-        expect(await check(["--predict", "--allow-local-skip"], root, env)).toBe(4)
+        expect(await check(["--predict", "--allow-local-skip"], root, env)).toBe(2)
 
         // 5. One-setting kill switch disables predictive CI immediately
         const killed = await spawn(bin, ["check", "--predict", "--no-cache", "--json"], root, {
@@ -388,10 +398,10 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         expect(full.code, full.stderr).toBe(0)
         expect(JSON.parse(full.stdout).results).toHaveLength(3)
         expect(JSON.parse(full.stdout).predictive).toBeUndefined()
-        expect(await Predictive.predict(["score"], root, env)).toBe(2)
+        expect(await Predictive.predict(["score"], root, env)).toBe(4)
 
-        // 7. Invalid --stage fails cleanly with exit 4
-        expect(await check(["--stage", "invalid"], root, env)).toBe(4)
+        // 7. Invalid --stage is a usage error
+        expect(await check(["--stage", "invalid"], root, env)).toBe(2)
       } finally {
         rmSync(root, { recursive: true, force: true })
         rmSync(home, { recursive: true, force: true })
@@ -404,7 +414,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
     const root = makeOwnWith("true")
     const outside = mkdtempSync(join(tmpdir(), "predict-cli-impact-"))
     const storeDir = join(outside, "store")
-    const env = { PATH: process.env.PATH ?? "", HOME: outside }
+    const env = { ...compilerCaches, PATH: process.env.PATH ?? "", HOME: outside }
 
     try {
       const idxPath = join(outside, "target-index.json")
@@ -510,7 +520,7 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       expect(await Predictive.predict(["compare", "--dir", storeDir], root, env)).toBe(2)
       const mismatched = join(outside, "different.jsonl")
       writeFileSync(mismatched, "")
-      expect(await Predictive.predict(["compare", "--baseline", rawPath, "--candidate", mismatched], root, env)).toBe(2)
+      expect(await Predictive.predict(["compare", "--baseline", rawPath, "--candidate", mismatched], root, env)).toBe(4)
       expect(
         await Predictive.predict(
           [

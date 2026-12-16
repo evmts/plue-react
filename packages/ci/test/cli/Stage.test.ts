@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   broken,
+  interrupted,
   nothingTold,
   reasonOf,
   replayClock,
@@ -65,6 +66,12 @@ describe("the line of a program that stopped without an exit code of its own", (
   it("says the replay stopped without an answer, and at which stage and commit", () => {
     expect(unanswered(at)).toBe("smithers-ci: replay: stopped without an answer while running normal mode at adbc881")
     expect(unanswered(preparing)).toBe("smithers-ci: replay: stopped without an answer while preparing the replay")
+  })
+
+  it("closes timed updates with the stage and revision that were interrupted", () => {
+    expect(interrupted(at)).toBe("smithers-ci: replay: interrupted while running normal mode at adbc881")
+    expect(interrupted(preparing)).toBe("smithers-ci: replay: interrupted while preparing the replay")
+    expect(interrupted(nothingTold)).toBe("smithers-ci: interrupted")
   })
 
   it("names no replay when none had begun", () => {

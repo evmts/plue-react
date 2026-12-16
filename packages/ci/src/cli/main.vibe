@@ -13,7 +13,7 @@ import { cli, type Parts, shown } from "./Cli.vibe"
 import { type Environment, type Host, layer } from "./Host.vibe"
 import { parts } from "./parts.vibe"
 import { deaf, exitCodes, idle, type Listen, type Signal, uncaught } from "./Signals.ts"
-import { broken, nothingTold, stoppedCode, type Told, unanswered } from "./Stage.vibe"
+import { broken, interrupted, nothingTold, stoppedCode, type Told, unanswered } from "./Stage.vibe"
 
 /**
  * The top directory of the repository that holds `directory`, as git names
@@ -134,6 +134,7 @@ export async function run(
       if (first._tag === "answered") return first.code
       if (first._tag === "signalled") {
         try ended(working, told, listen)
+        try Console.error(interrupted(try Ref.get(told)))
         return first.code
       }
       const said = try Ref.get(told)

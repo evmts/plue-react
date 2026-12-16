@@ -375,7 +375,10 @@ describe("a signal", () => {
       const outcome = await running.done
       expect(outcome.code, outcome.stderr).toBe(signalExitCodes[signal])
       expect(outcome.stdout).toBe("")
-      expect(outcome.stderr.trim().split("\n").at(-1)).toMatch(phase === "the baseline" ? / baseline$/ : / normal$/)
+      const commitId = git(root, "rev-parse", "HEAD").trim().slice(0, 7)
+      const lines = outcome.stderr.trim().split("\n")
+      expect(lines).toContain(`smithers-ci: 1/1 ${commitId} ${phase === "the baseline" ? "baseline" : "normal"}`)
+      expect(lines.at(-1)).toBe(`smithers-ci: replay: interrupted while running ${phase} at ${commitId}`)
       expect(replays()).toEqual([])
       await until(() => named().length === 0, "the step and its child to stop")
     }, 300_000)

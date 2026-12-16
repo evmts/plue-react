@@ -83,6 +83,15 @@ const speaker = (told: Told): string =>
   told.stage !== undefined || told.directories.length > 0 ? `${name}: replay:` : `${name}:`
 
 /**
+ * Confirm interruption after cleanup, even if the last timed update promised
+ * another progress report.
+ *
+ * @category rendering
+ * @since 1.0.0
+ */
+export const interrupted = (told: Told): string => `${speaker(told)} interrupted${where(told)}`
+
+/**
  * The line for a program whose work stopped with nothing left that could
  * wake it: something it waited for will never answer.
  *

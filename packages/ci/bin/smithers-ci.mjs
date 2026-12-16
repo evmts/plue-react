@@ -16,18 +16,40 @@ import { existsSync } from "node:fs"
 
 const checkout = existsSync(new URL("../src/cli/main.vibe", import.meta.url))
 const at = (file) => new URL(checkout ? `../src/cli/${file}` : `../dist/esm/cli/${file}`, import.meta.url).href
+// These commands have no Effect CLI help page. Resolve help before opening a
+// workspace, starting a benchmark or attaching the stdio server.
+const localHelp = new Map([
+  ["bench", "bench [replay flags]\nsmithers-ci bench --background [--commits 1..100] [--json]\nBoth default to 3 commits. See smithers-ci replay --help for foreground flags."],
+  ["status", "status ID [--json]"],
+  ["report", "report ID [--json]\nsmithers-ci report list [--json]"],
+  ["stop", "stop ID [--json]"],
+  ["resume", "resume ID [--json]"],
+  ["compare", "compare [--whatsabi]"],
+  ["mcp", "mcp [--allow-run]"]
+])
 const run = async () => {
   const { own } = await import(at(checkout ? "Restart.ts" : "Restart.js"))
   const environment = await own(process)
-  if (process.argv[2] === "worktree" || process.argv[2] === "sandbox") {
+  const args = process.argv.slice(2)
+  const isHelp = (arg) => arg === "--help" || arg === "-h"
+  // Flags after `--` belong to the program launched by sandbox exec.
+  const end = args.indexOf("--")
+  if (args.slice(1, end === -1 ? undefined : end).some(isHelp)) {
+    const help = localHelp.get(args[0])
+    if (help !== undefined) {
+      process.stdout.write(`smithers-ci ${help}\n`)
+      return 0
+    }
+    if (["check", "predict", "worktree", "sandbox"].includes(args[0])) args.splice(1, args.length, "--help")
+  }
+  if (args[0] === "worktree" || args[0] === "sandbox") {
     if (checkout) await import("vibelang/register")
     const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.vibe" : "../worktree/Command.js"))
-    return await runWorkspaceCommand(process.argv.slice(2), process.cwd(), environment)
+    return await runWorkspaceCommand(args, process.cwd(), environment)
   }
-  const args = process.argv.slice(2)
-  if (args.length === 1 && args[0] === "--help") {
+  if (args.length === 1 && isHelp(args[0])) {
     process.stdout.write(`Local tools
-  bench               Compare the last three commits
+  bench               Compare three commits here or with --background
   status, report      Inspect a saved benchmark by ID
   stop, resume        Control a saved benchmark by ID
   compare             Print a comparison workflow (optional --whatsabi)
@@ -59,9 +81,9 @@ const run = async () => {
     args[0] = "replay"
     if (!args.some((arg) => arg === "--commits" || arg.startsWith("--commits="))) args.push("--commits", "3")
   }
-  if (process.argv[2] === "mcp") {
+  if (args[0] === "mcp") {
     const { serve } = await import(at(checkout ? "../mcp/Server.vibe" : "../mcp/Server.js"))
-    return await serve(process.argv.slice(3), process.cwd(), process.argv[1], {
+    return await serve(args.slice(1), process.cwd(), process.argv[1], {
       state: environment.XDG_STATE_HOME,
       strict: environment.SMITHERS_CI_REQUIRE_JAIL === "1"
     })

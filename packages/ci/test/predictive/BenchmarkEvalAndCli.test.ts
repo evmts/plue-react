@@ -854,14 +854,14 @@ describe("BenchmarkCli and smithers-ci predict benchmark/convert-gh/compare-repo
     const badCorpus = join(dir, "bad.json")
     writeFileSync(badCorpus, "{not-json")
     expect(() => runHistoricalCorpusBenchmark({ corpusPath: badCorpus, repoRoot: dir })).toThrow(/Invalid corpus JSON/)
-    expect(await predict(["benchmark", "--dir", storeDir, "--corpus", badCorpus], dir, {})).toBe(2)
+    expect(await predict(["benchmark", "--dir", storeDir, "--corpus", badCorpus], dir, {})).toBe(4)
     expect(
       await predict(
         ["compare-reports", "--dir", storeDir, "--baseline", badCorpus, "--candidate", report2Path],
         dir,
         {}
       )
-    ).toBe(2)
+    ).toBe(4)
 
     // Gzipped archive + SHA-256 verification + fail-closed mismatch checks
     const gzText = `${ghRuns.map((r) => JSON.stringify(r)).join("\n")}\n`
@@ -1195,7 +1195,7 @@ describe("BenchmarkCli and smithers-ci predict benchmark/convert-gh/compare-repo
     expect(renderBenchmarkComparison(cmpImp)).toContain("improved")
 
     // Cover convert-gh error catch, implicit .jsonl.gz lookup, runId-less observations, partial target catch, fresh edge branches & historical skip fallback
-    expect(await predict(["convert-gh", "--dir", storeDir, "--data", badObsPath, "--out", outObs], dir, {})).toBe(2)
+    expect(await predict(["convert-gh", "--dir", storeDir, "--data", badObsPath, "--out", outObs], dir, {})).toBe(4)
 
     const noRunIdObsPath = join(dir, "observations", "norunid.jsonl")
     const noRunIdObs = obsRepo2.map(({ runId: _drop, ...rest }) => rest)

@@ -175,6 +175,13 @@ const packageRoot = fileURLToPath(new URL("../../", import.meta.url))
 export const observes = process.platform === "linux" &&
   spawnSync("strace", ["-f", "--seccomp-bpf", "-e", "trace=openat", "-o", "/dev/null", "true"]).status === 0
 
+/** The content-addressed caches warmed by toolCaches. Tests isolating HOME
+ * can reuse the compiler output without inheriting any credentials. */
+export const compilerCaches = {
+  VIBELANG_CACHE_DIR: process.env.VIBELANG_CACHE_DIR,
+  NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE
+}
+
 /** The published executable. */
 export const bin = join(packageRoot, "bin", "smithers-ci.mjs")
 

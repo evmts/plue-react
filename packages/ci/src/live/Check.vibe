@@ -28,6 +28,7 @@ const usage =
   "smithers-ci check [--base REF] [--jobs N] [--fast] [--predict] [--shadow] [--stage STAGE] [--remote POOL [--workers N]] [--no-cache] [--json]"
 const stages = new Set<string>(["agent", "local", "draft", "pr", "merge", "release"])
 error CheckFailed { message: string }
+error CheckUsage
 const log = (message: string) => Console.error("Smithers CI · " + message)
 const json = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
 
@@ -141,7 +142,7 @@ type Runner = Pick<typeof Processes, "capture" | "monitor">
 
 effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment, runner: Runner) {
   const { capture, monitor } = runner
-  const opts = try Effect.try({ try: () => parse(args), catch: () => new CheckFailed({ message: usage }) })
+  const opts = try Effect.try({ try: () => parse(args), catch: () => new CheckUsage() })
   if (opts.help) {
     try Console.log(usage)
     return 0
@@ -152,7 +153,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     (opts.remote !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(opts.remote)) ||
     (opts.stage !== undefined && !stages.has(opts.stage))
   ) {
-    throw new CheckFailed({ message: usage })
+    throw new CheckUsage()
   }
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
@@ -191,11 +192,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const stage = resolveStage(inferEnvironmentStage(environment), opts.stage as Stage | undefined)
   const usePredictive = opts.predict === true || opts.shadow === true
   // Safer shadow mode takes precedence whenever both --shadow and --predict are set.
-  const requestedMode: PredictiveMode = opts.shadow === true
-    ? "shadow"
-    : opts.predict === true
-    ? "select"
-    : "prioritize"
+  const requestedMode: PredictiveMode = opts.shadow === true ? "shadow" : "prioritize"
 
   const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
   let labels: Array<string> | undefined
@@ -218,6 +215,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
         parsedPlanDoc = parsed
       }
     }
+    if (labels === undefined) try log("Predictive plan unavailable or empty. Running the full graph.")
   }
 
   const diffRaw = !usePredictive ? undefined : base !== undefined
@@ -395,6 +393,10 @@ export async function checkWith(runner: Runner, args: ReadonlyArray<string>, dir
   return await runPromise(effect {
     provide NodeServices.layer, FetchHttpClient.layer {
       return scoped(verify(args, directory, environment, runner)) catch effect (cause) => {
+        if (cause._tag === "CheckUsage") {
+          try log(usage)
+          return 2
+        }
         try log(cause._tag === "CheckFailed" || cause._tag === "CheckStopped" ? cause.message : "Unable to verify this checkout. Check the revision, workspace and local tools.")
         return 4
       }

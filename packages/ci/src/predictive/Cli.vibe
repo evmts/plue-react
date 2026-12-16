@@ -39,6 +39,7 @@ const usage = [
   "  disable          Disable Predictive CI immediately (one-setting kill switch)"
 ].join("\n")
 
+error PredictUsage { message: string }
 error PredictCliError { message: string }
 
 const jsonUnknown = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
@@ -93,7 +94,7 @@ effect function writeIsolatedExport(
   for (const reserved of reservedDirs) {
     const canonical = fs.realPath(reserved) catch () => reserved
     if (parent === canonical) {
-      throw new PredictCliError({ message: "Choose an export outside the predictive store." })
+      throw new PredictUsage({ message: "Choose an export outside the predictive store." })
     }
   }
   try mapCliError(fs.writeFileString(outPath, content, { flag: "wx", mode: 0o600 }), `Could not write ${outPath}: `)
@@ -168,7 +169,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
           ? try effect {
             const outOpt = opts.out
             if (outOpt === undefined) {
-              throw new PredictCliError({
+              throw new PredictUsage({
                 message: "Models trained from --data must specify an isolated --out file and cannot overwrite the live local store."
               })
             }
@@ -234,7 +235,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
         const commitRef = opts.commit ?? "HEAD"
         for (const ref of opts.base === undefined ? [commitRef] : [commitRef, opts.base]) {
           const verified = try captureOptional("git", ["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], repoRoot, env)
-          if (!verified) throw new PredictCliError({ message: "Unknown Git revision " + ref })
+          if (!verified) throw new PredictUsage({ message: "Unknown Git revision " + ref })
         }
         const snapshot = extractSnapshotFromGit({
           repoRoot,
@@ -267,13 +268,13 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
 
       case "enrich": {
         if (opts.data === undefined || opts.out === undefined) {
-          throw new PredictCliError({
+          throw new PredictUsage({
             message: "predict enrich requires both --data <observations.jsonl> and an isolated --out <enriched.jsonl>."
           })
         }
         const input = try readDataFile(path.resolve(directory, opts.data))
         if (opts.targetIndex !== undefined) {
-          throw new PredictCliError({ message: "Use --target-index-dir with a separate graph for each revision." })
+          throw new PredictUsage({ message: "Use --target-index-dir with a separate graph for each revision." })
         }
         const targetIndexDir = opts.targetIndexDir !== undefined ? path.resolve(directory, opts.targetIndexDir) : undefined
         const enriched = enrichObservationsFromGit(input, {
@@ -305,7 +306,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
 
       case "compare": {
         if (opts.baseline === undefined || opts.candidate === undefined) {
-          throw new PredictCliError({
+          throw new PredictUsage({
             message: "predict compare requires both --baseline <baseline.jsonl> and --candidate <candidate.jsonl>."
           })
         }
@@ -339,7 +340,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
 
       case "convert-gh": {
         if (opts.data === undefined || opts.out === undefined) {
-          throw new PredictCliError({
+          throw new PredictUsage({
             message: "predict convert-gh requires both --data <gh-runs.jsonl> and an isolated --out <observations.jsonl>."
           })
         }
@@ -376,7 +377,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
 
       case "benchmark": {
         if (opts.corpus === undefined) {
-          throw new PredictCliError({
+          throw new PredictUsage({
             message: "predict benchmark requires --corpus <path/to/predictive-repos.json>."
           })
         }
@@ -409,7 +410,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
 
       case "compare-reports": {
         if (opts.baseline === undefined || opts.candidate === undefined) {
-          throw new PredictCliError({
+          throw new PredictUsage({
             message: "predict compare-reports requires both --baseline <report-a.json> and --candidate <report-b.json>."
           })
         }
@@ -452,7 +453,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
       }
 
       default:
-        throw new PredictCliError({ message: `Unknown subcommand "${opts.subcommand}".\n${usage}` })
+        throw new PredictUsage({ message: `Unknown subcommand "${opts.subcommand}".\n${usage}` })
     }
   }
 }
@@ -473,12 +474,12 @@ export async function predict(
       return (effect {
         const parsed = try Effect.try({
           try: () => parsePredictArgs(args),
-          catch: (cause) => new PredictCliError({ message: (cause as Error).message })
+          catch: (cause) => new PredictUsage({ message: (cause as Error).message })
         })
         return try dispatch(parsed, directory, environment)
       }) catch effect (cause) => {
         try Console.error(`smithers-ci: predict: ${cause.message}`)
-        return 2
+        return cause._tag === "PredictUsage" ? 2 : 4
       }
     }
   })
