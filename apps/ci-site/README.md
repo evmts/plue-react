@@ -1,7 +1,7 @@
 # Smithers CI public site
 
 Effect UI renders the landing page and public CI docs at build time.
-The only browser script copies prompts. The benchmark charts use the
+Browser scripts copy prompts and highlight matching jobs on both timelines. The benchmark charts use the
 `@effect/ui` server renderer from the library catalog and native radio buttons.
 The build also generates the sitemap, robots file and agent index. Edit the view and assets in
 `packages/ci/scripts/site` or the Markdown in `packages/ci/docs`.
@@ -25,7 +25,11 @@ The home page and benchmark reference share the same comparisons. See
 Commander.js times come from the four-commit replay in the reference table.
 The predictive charts use the all-checks series from the [full historical
 report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
-The skipping experiment is separate. Keep the sample, units and slower
+Generate `confidence.json` with the adjacent `confidence.mjs` against the same full run.
+The Vite example uses recorded durations and two simulated orders for the same jobs.
+The controller in `inspect.js` highlights pairs. Native radio buttons work even with scripts disabled.
+The landing page embeds the Latin IBM Plex Sans and Mono fonts from Fontsource
+(5.3.1 and 5.3.2) with their OFL licenses. The skipping experiment is separate. Keep the sample, units and slower
 results visible when updating a figure.
 
 To refresh the snapshot, [run the full benchmark](../../packages/ci/docs/predictive-benchmark.md).

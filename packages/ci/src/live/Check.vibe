@@ -286,6 +286,9 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   if (opts.workers) execution.push("--workers", opts.workers)
   if (opts.jobs) execution.push("--jobs", opts.jobs)
   if (opts["no-cache"]) execution.push("--no-cache")
+  // The CLI suppresses successful target lines when piped. Request the
+  // plain progress stream for the monitor only. Never forward raw logs.
+  if (predictivePlan && predictivePlan.effectiveMode !== "off") execution.push("--verbose")
   let firstFailureMs: number | undefined
   let code = 0
   let record: Pick<RunRecord, "ok" | "results"> = { ok: true, results: [] }
@@ -293,7 +296,10 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     code = try monitor(exe, [...prefix, ...execution, "--ui", "plain", "--results-file", result], cwd, env, effect (label) => {
       firstFailureMs = (try Clock.currentTimeMillis) - start
       try log(`Failed ${label} after ${firstFailureMs}ms · finishing verification. Retry with smthrs ci ${label}`)
-    })
+    }, predictivePlan && predictivePlan.effectiveMode !== "off" ? {
+      scores: predictivePlan.decisions,
+      report: (percent: number) => log(`At least ${percent}% of predicted risk checked · awaiting full verification.`)
+    } : undefined)
     record = receiptAt(result) catch effect () => {
       throw new CheckFailed({ message: "No valid check receipt. Verify your workspace, target definitions and worker pool." })
     }

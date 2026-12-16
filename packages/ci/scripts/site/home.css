@@ -1,0 +1,159 @@
+.home {
+  --paper: #f7f5ed; --surface: #fffef9; --ink: #11251b; --muted: #526457; --lead: #35483c;
+  --green: #155539; --fill: #287455; --soft: #e9efe6; --rule: #abb7a8; --line: #cdd3c6;
+  --bad: #b63521; --preview: #86500d; --mono: plex-mono, Menlo, monospace;
+  background: var(--paper); font: 16px/1.5 plex-sans, Arial, sans-serif;
+  width: min(1200px, calc(100% - 80px)); font-variant-numeric: tabular-nums
+}
+@media (prefers-color-scheme: dark) {
+  .home {
+    --paper: #0c1511; --surface: #131f19; --soft: #1d3026; --ink: #f4f5ed; --green: #83e4ae;
+    --lead: #cedbd1; --muted: #aabcd0; --line: #30473a; --rule: #486154; --bad: #ff8370;
+    --fill: #469569; --preview: #f2c37b
+  }
+}
+.home header { padding: 20px 0; border-color: var(--rule) }
+.home .logo b { border: 1px solid; padding: 2px 5px; font: 600 14px/1.2 var(--mono) }
+.home nav a { font-weight: 600 }
+.home a { text-decoration: none }
+.home a:hover, .home a:focus-visible { text-decoration: underline }
+.home .intro { display: grid; grid-template-columns: 40fr 60fr; gap: clamp(38px, 6vw, 92px);
+  padding: clamp(42px, 7vh, 78px) 0; align-items: center }
+.pitch, .display, .instrument, .metric { min-width: 0 }
+.kicker, .metadata, .dock > p, .schedule-name span, .inspection, .scale,
+.track b, .hero .notes, .preview-link small, .metric > a, .closing, .milestone {
+  font: 400 12px/1.5 var(--mono); color: var(--muted)
+}
+.kicker, .metric > a { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
+.home h1 { font: 600 clamp(54px, 5.65vw, 82px)/.99 plex-sans, Arial, sans-serif; letter-spacing: -.057em; margin: 15px 0 21px }
+.home .lead { font: 400 clamp(17px, 1.46vw, 20px)/1.42 plex-sans, Arial, sans-serif; max-width: 38ch; text-wrap: pretty }
+.preview-link { display: inline-flex; gap: 12px; align-items: center; font-weight: 600; margin-top: 17px }
+.preview-link small { color: var(--preview); font-size: 11px; padding-left: 10px; border-left: 1px solid var(--rule) }
+.dock { margin-top: 30px; scroll-margin-top: 18px }
+.dock > p { border-top: 1px solid var(--line); padding: 14px 0 10px; display: flex; justify-content: space-between }
+.dock > p, .metadata a { color: var(--ink); font-weight: 600 }
+.dock > p span { color: var(--muted); font-weight: 400 }
+.dock .prompt { padding: 0; background: none; margin: 0; gap: 10px }
+.dock .prompt p { border: 1px solid var(--line); padding: 10px 12px; background: var(--surface); color: var(--lead);
+  font: 12px/1.55 var(--mono); height: calc(4.65em + 22px); overflow: auto; scrollbar-width: thin; user-select: text }
+.dock .prompt p.manual { height: 170px }
+.dock button { background: var(--green); color: var(--paper); padding: 14px; width: 100%; border-radius: 2px;
+  font: 600 16px/1.25 plex-sans, sans-serif; justify-content: center }
+.dock button:hover { filter: brightness(1.13) }
+.dock > div:last-child { font-size: 13px; margin-top: 9px; color: var(--muted); text-align: center }
+.visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+.instrument { margin: 0; border: 1px solid var(--rule); padding: 0; position: relative;
+  background: var(--surface); box-shadow: 4px 4px var(--soft); width: 100%; min-inline-size: 0 }
+.instrument::before, .instrument::after {
+  content: ""; width: 15px; height: 15px; position: absolute; pointer-events: none;
+  background: linear-gradient(var(--muted),var(--muted)) center/1px 100% no-repeat,
+    linear-gradient(var(--muted),var(--muted)) center/100% 1px no-repeat
+}
+.instrument::before { top: -8px; left: -8px }
+.instrument::after { bottom: -8px; right: -8px }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-bottom: 1px solid var(--rule) }
+.modes label { display: grid; position: relative; cursor: pointer; text-align: center }
+.modes label + label { border-left: 1px solid var(--line) }
+.modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
+.modes label span { padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
+.modes input:checked + span { color: var(--green); background: var(--surface); box-shadow: inset 0 3px var(--green), 0 1px var(--surface) }
+.modes input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -5px }
+.modes label:hover span { color: var(--green) }
+.display { display: none; padding: 20px clamp(22px, 2.4vw, 36px) 24px; min-height: 480px }
+.instrument:has([value="failure"]:checked) .failure, .instrument:has([value="confidence"]:checked) .confidence,
+.instrument:has([value="reuse"]:checked) .display.reuse { display: block }
+.metadata, .schedule-name, .inspection, .closing { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+.metadata { justify-content: start; padding-bottom: 16px; border-bottom: 1px solid var(--line) }
+.metadata span { margin-left: auto; color: var(--preview) }
+.schedule-name { margin: 17px 0 10px }
+.schedule-name strong { letter-spacing: -.025em }
+.schedule-name span { font-weight: 600; color: var(--bad) }
+.tracks, .scale { margin-left: 31px }
+.tracks { position: relative; border-right: 1px solid var(--line);
+  background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--minute)) }
+.tracks::after { content: ""; position: absolute; inset: -4px auto -4px var(--red);
+  border-left: 2px dashed var(--bad); pointer-events: none }
+.track { position: relative; height: 19px; background: color-mix(in srgb,var(--muted) 6%,transparent) }
+.track + .track { margin-top: 5px }
+.track b { position: absolute; left: -31px; font-size: 11px; line-height: 19px }
+.job { position: absolute; border-right: 2px solid var(--surface); height: 100%; background: var(--fill); cursor: crosshair }
+.job.broken { background: var(--bad); border-right: 0; color: var(--surface); text-align: center; font: bold 18px/18px var(--mono) }
+.job:is(.selected,:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1 }
+.scale { display: flex; justify-content: space-between; padding-top: 9px; font-size: 11px }
+.scale span { width: 0; display: flex; justify-content: center }
+.inspection { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 11px }
+.inspection b { color: var(--ink); font-weight: 400 }
+.result { font-size: 14px; margin-top: 12px; color: var(--muted) }
+.result strong { color: var(--green); font-size: 19px; letter-spacing: -.02em }
+.display > a { display: inline-block; font-weight: 600; margin-top: 20px }
+.cohort { display: flex; gap: 8%; align-items: center; margin: 25px 0 }
+.samples { display: grid; grid-template-columns: repeat(19, 1fr); gap: 3px; width: min(48%, 236px) }
+.samples i { aspect-ratio: 1; background: var(--fill) }
+.samples .late { background: var(--bad); border-radius: 50% }
+.cohort strong { font-size: clamp(32px,4vw,60px); line-height: 1.1; letter-spacing: -.05em }
+.cohort h3 { margin: 6px 0 15px }
+.cohort b { color: var(--bad) }
+.display.reuse .timing { margin: 34px 0 }
+.display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
+.home .highlights { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 28px 0;
+  border-block: 1px solid var(--rule) }
+.metric { padding-right: clamp(15px, 2.3vw, 36px) }
+.metric + .metric { padding-left: clamp(15px, 2.3vw, 36px); border-left: 1px solid var(--line) }
+.metric:last-child { padding-right: 0 }
+.metric p { font-size: 17px; margin: 9px 0 7px; color: var(--green) }
+.metric strong { margin-right: 5px; font: 600 clamp(26px,2.6vw,38px)/1.25 var(--mono); letter-spacing: -.055em; color: var(--ink); white-space: nowrap }
+.metric div { font-size: 14px; line-height: 1.45; color: var(--lead); max-width: 39ch }
+.hero .notes { font-size: 11px; max-width: none; margin-top: 12px; text-wrap: pretty }
+.mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 76px 0 }
+.mechanism h2 { font-size: clamp(32px,3.6vw,50px); letter-spacing: -.045em; margin: 12px 0 18px }
+.mechanism p + p, .mechanism a { margin-top: 16px }
+.mechanism a { display: inline-block; font-weight: 600 }
+.milestones { padding: 26px 32px; border: 1px solid var(--line); background: var(--surface) }
+.milestones h3 { font-size: 22px; margin: 0; letter-spacing: -.03em }
+.milestones p, .milestones small { color: var(--muted); font-size: 14px }
+.milestone { display: grid; grid-template-columns: 94px 1fr 50px; gap: 10px; align-items: center; margin: 21px 0 }
+.milestone i { height: 12px; background: var(--soft) }
+.milestone b { display: block; height: 100%; background: var(--fill) }
+.milestone strong { text-align: right; color: var(--ink) }
+.closing { padding: 24px 0 50px; border-top: 1px solid var(--rule); font-size: 14px }
+@media(max-width:1050px) {
+  .home { width: calc(100% - 48px) }
+  .inspection { flex-direction: column; align-items: start }
+  .metric p { font-size: 15px }
+  .metric strong { font-size: 25px }
+}
+@media(max-width:860px) {
+  .home { width: min(650px, calc(100% - 36px)) }
+  .home .intro, .mechanism { grid-template-columns: 1fr; gap: 32px; padding: 36px 0 }
+  .home .lead { max-width: 48ch }
+  .home .highlights { grid-template-columns: 1fr; padding: 0 }
+  .metric, .metric + .metric { padding: 20px 0; border: 0 }
+  .metric + .metric { border-top: 1px solid var(--line) }
+  .metric div { max-width: 55ch }
+  .metric strong { font-size: 31px }
+  .milestones { padding: 20px }
+  .inspection { flex-direction: initial }
+}
+@media(max-width:550px) {
+  .home .logo b { font-size: 11px; padding: 2px 3px }
+  .home nav { gap: 12px; font-size: 13px }
+  .home h1 { font-size: clamp(44px, 13.7vw, 65px); margin: 12px 0 16px }
+  .preview-link { font-size: 14px; gap: 8px }
+  .dock { margin-top: 20px }
+  .dock .prompt p { font-size: 11px }
+  .modes label span { font-size: 13px }
+  .display { padding: 15px; min-height: 480px }
+  .metadata, .inspection, .scale, .track b { font-size: 10px }
+  .inspection { flex-direction: column }
+  .cohort { gap: 15px; font-size: 13px }
+  .samples { gap: 1px }
+  .milestone { grid-template-columns: 82px 1fr 43px; font-size: 11px }
+  .closing { font-size: 12px }
+}
+@media(max-width:365px) {
+  .home nav { font-size: 12px; gap: 8px }
+  .preview-link small { font-size: 10px; padding-left: 6px }
+  .preview-link { font-size: 13px }
+  .metadata { font-size: 9px }
+  .scale span:nth-child(even) { display: none }
+}

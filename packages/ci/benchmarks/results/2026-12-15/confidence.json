@@ -1,0 +1,129 @@
+{
+  "smithersCommit": "4b04c7b03ae755822783aeded97a66c05198599d",
+  "corpusDigest": "1cbe4be5973ac2cd59975d6b9d21f1872ac846af7b0202c78285a19e07692db7",
+  "workers": 4,
+  "example": {
+    "repo": "vitejs/vite",
+    "run": "49480016594",
+    "jobs": [
+      {
+        "target": "//:build-test-node-26-windows-latest",
+        "usual": 6,
+        "durationMs": 126000,
+        "failed": true
+      },
+      {
+        "target": "//:build-test-failed",
+        "usual": 8,
+        "durationMs": 6000,
+        "failed": false
+      },
+      {
+        "target": "//:lint-node-26-ubuntu-latest",
+        "usual": 0,
+        "durationMs": 50000,
+        "failed": false
+      },
+      {
+        "target": "//:get-changed-files",
+        "usual": 1,
+        "durationMs": 11000,
+        "failed": false
+      },
+      {
+        "target": "//:build-test-node-26-macos-latest",
+        "usual": 7,
+        "durationMs": 297000,
+        "failed": false
+      },
+      {
+        "target": "//:build-test-node-22-ubuntu-latest",
+        "usual": 3,
+        "durationMs": 133000,
+        "failed": false
+      },
+      {
+        "target": "//:build-test-node-20-ubuntu-latest",
+        "usual": 2,
+        "durationMs": 155000,
+        "failed": false
+      },
+      {
+        "target": "//:build-test-node-26-ubuntu-latest",
+        "usual": 5,
+        "durationMs": 116000,
+        "failed": false
+      },
+      {
+        "target": "//:build-test-node-24-ubuntu-latest",
+        "usual": 4,
+        "durationMs": 149000,
+        "failed": false
+      }
+    ]
+  },
+  "usual": [
+    {
+      "risk": 0,
+      "active": 565,
+      "green": 429,
+      "medianElapsedFraction": 0
+    },
+    {
+      "risk": 25,
+      "active": 436,
+      "green": 395,
+      "medianElapsedFraction": 0.30544886971466656
+    },
+    {
+      "risk": 50,
+      "active": 396,
+      "green": 379,
+      "medianElapsedFraction": 0.5195004598308866
+    },
+    {
+      "risk": 75,
+      "active": 337,
+      "green": 331,
+      "medianElapsedFraction": 0.7398463227222832
+    },
+    {
+      "risk": 90,
+      "active": 280,
+      "green": 279,
+      "medianElapsedFraction": 0.866441400987876
+    }
+  ],
+  "ranked": [
+    {
+      "risk": 0,
+      "active": 565,
+      "green": 429,
+      "medianElapsedFraction": 0
+    },
+    {
+      "risk": 25,
+      "active": 424,
+      "green": 395,
+      "medianElapsedFraction": 0.17951061922019118
+    },
+    {
+      "risk": 50,
+      "active": 392,
+      "green": 379,
+      "medianElapsedFraction": 0.37057374512281127
+    },
+    {
+      "risk": 75,
+      "active": 342,
+      "green": 339,
+      "medianElapsedFraction": 0.6179846938775511
+    },
+    {
+      "risk": 90,
+      "active": 304,
+      "green": 304,
+      "medianElapsedFraction": 0.8188580460337844
+    }
+  ]
+}

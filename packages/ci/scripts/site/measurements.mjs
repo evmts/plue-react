@@ -1,5 +1,6 @@
 // Effect UI server views (docs/libraries.md). Keep one source for the landing
 // page, the docs and the interactive, script-free benchmark comparison.
+import { instrument } from "./instrument.mjs"
 import { readFileSync } from "node:fs"
 
 const snapshot = "benchmarks/results/2026-12-15"
@@ -7,6 +8,8 @@ const load = name => JSON.parse(readFileSync(new URL("../../" + snapshot + "/" +
 const report = load("report.json")
 const previous = load("prior-report.json")
 const graph = load("live-impact.json")
+const evidence = load("confidence.json")
+const checkpoint = evidence.ranked.find(x => x.risk === 75)
 const data = report.aggregate
 const primary = data.allChecks.find(row => row.workers === report.workers)
 const earlier = previous.aggregate.allChecks.find(row => row.workers === report.workers)
@@ -18,7 +21,9 @@ if (report.mode !== "historical-replay" || report.scope !== "full" || graph.comm
   previous.corpusDigest !== report.corpusDigest || previous.workers !== report.workers ||
   previous.aggregate.totalAttributedRegressionChanges !== signals ||
   report.certification.status !== "preview-only" || !report.certification.liveRequiredChecksMandatory ||
-  !primary || !earlier || data.allChecks.map(row => row.workers).join() !== "1,4,16" || recall.sampleSize !== signals || data.allChecks.some(row =>
+  evidence.smithersCommit !== report.smithersCommit || evidence.corpusDigest !== report.corpusDigest ||
+  evidence.workers !== report.workers || evidence.ranked[0].active !== data.totalEvaluatedHoldoutRuns ||
+  !checkpoint || checkpoint.green > checkpoint.active || !primary || !earlier || data.allChecks.map(row => row.workers).join() !== "1,4,16" || recall.sampleSize !== signals || data.allChecks.some(row =>
     [row.control, row.prioritized].some(t => t.sampleSize !== signals || !(t.p50Ms > 0 && t.p95Ms >= t.p50Ms)))) {
   throw new Error("Expected a complete, matched preview replay")
 }
@@ -73,18 +78,52 @@ function chart(h, values, title, extra, kind, id) {
   )
 }
 
+export const heroTrace = h => instrument(h, evidence, reuse, chart)
+
 export function highlights(h) {
-  const tail = timing(primary, "p95Ms").difference
-  const slow = tail === 0 ? "Same time" : elapsed(Math.abs(tail)) + (tail > 0 ? " sooner" : " later")
-  return h.section.class("highlights").attr("aria-label", "CI comparisons").children(
-    chart(h, reuse, "Reuse work", [
-      "Total time · " + reuse.commits + " Commander.js commits", h.br, "All results matched."
-    ], "reuse", "reuse-work"),
-    chart(h, timing(primary, "p50Ms"), "Fail fast", [
-      "Median first failure · " + primary.workers + " workers", h.br,
-      slow + " at the 95th percentile.", h.br,
-      signals + " of " + data.totalEvaluatedHoldoutRuns + " changes had new failures."
-    ], "fail", "fail-fast")
+  const median = timing(primary, "p50Ms")
+  const tail = timing(primary, "p95Ms")
+  const rate = point => (100 * point.green / point.active).toFixed(1) + "%"
+  const metric = (name, link, value, qualifier, caption) => h.div.class("metric").children(
+    h.a.attr("href", link).children(name, h.span.attr("aria-hidden", "true").children(" ↗")),
+    h.p.children(h.strong.children(value), " " + qualifier),
+    h.div.children(caption)
+  )
+  return h.div.children(
+    h.section.class("highlights").attr("aria-label", "Benchmark results").children(
+      metric("Fail fast", measurements + "#fail-fast", elapsed(median.difference), "sooner",
+        "Median first new failure in " + time(median.after) + " instead of " + time(median.before) + "."),
+      metric("Early confidence", "/docs/predictive-benchmark#early-confidence", rate(checkpoint), "stayed green",
+        checkpoint.green + " of " + checkpoint.active + " ongoing runs finished cleanly after passing checks covered 75% of predicted risk."),
+      metric("Reuse work", measurements + "#reuse-work", time(reuse.before - reuse.after), "saved",
+        time(reuse.before) + " → " + time(reuse.after) + " across " + reuse.commits + " Commander.js commits. All results matched.")
+    ),
+    h.p.class("notes").children("Predictive CI simulation · " + data.repositoriesEvaluated + " repos · " +
+      primary.workers + " workers · " + signals + " of " + data.totalEvaluatedHoldoutRuns + " changes had new failures. " +
+      "95th percentile " + time(tail.before) + " → " + time(tail.after) + " (within uncertainty). ",
+      h.a.attr("href", measurements).children("Method →")),
+    h.section.class("mechanism").children(
+      h.div.children(
+        h.p.class("kicker").children("Predictive CI · Source preview"),
+        h.h2.children("What runs first?"),
+        h.p.children("A local classifier uses your code changes, dependencies and past results to put likely failures first."),
+        h.p.children("You see the first failure immediately. As checks pass, Smithers shows how much predicted risk they cover. Every required check still runs."),
+        h.a.attr("href", "/docs/predictive-ci").children("Run the classifier →")
+      ),
+      h.div.class("milestones").children(
+        h.h3.children("How often did runs stay green?"),
+        h.p.children("Among runs still going with no failures"),
+        ...evidence.ranked.slice(0, 4).map(point => h.div.class("milestone").children(
+          h.span.children(point.risk ? point.risk + "% checked" : "Start"),
+          h.i.attr("aria-hidden", "true").children(h.b.attr("style", "width:" + rate(point)).children("")),
+          h.strong.children(rate(point))
+        )),
+        h.small.children("At 75% of predicted risk checked, the median run was " + Math.round(100 * checkpoint.medianElapsedFraction) +
+          "% complete. " + (checkpoint.active - checkpoint.green) + " runs failed or flaked later.")
+      )
+    ),
+    h.div.class("closing").children(h.a.attr("href", "#benchmark").children("Benchmark your repo ↑"),
+      h.a.attr("href", "/docs/getting-started/quickstart").children("Quickstart →"))
   )
 }
 

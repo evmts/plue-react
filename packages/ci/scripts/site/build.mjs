@@ -2,7 +2,7 @@ import { Html, HtmlServer, Markdown, MarkdownParser } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
-import { comparisons, highlights } from "./measurements.mjs"
+import { comparisons, heroTrace, highlights } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
 const asset = name => readFileSync(join(import.meta.dirname, name), "utf8").trim()
@@ -31,13 +31,33 @@ function copyPrompt(h, id, message, label = "Copy prompt") {
 
 function landing(h) {
   return h.main.class("hero").children(
-    h.h1.children("Faster CI for coding agents."),
-    h.p.class("lead").children("Reuse unchanged work across commits. ", h.a.attr("href", "/docs/predictive-ci").children("Preview predictive CI"), "."),
-    copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt"),
-    h.p.class("how-to").children("Paste into your agent. Compare 3 commits for free."),
+    h.div.class("intro").children(
+      h.div.class("pitch").children(
+        h.p.class("kicker").children("Local CI for coding agents"),
+        h.h1.children("Fail fast.", h.br, "Reuse work."),
+        h.p.class("lead").children("Smithers predicts which checks to run first and reuses results when inputs stay the same."),
+        h.a.class("preview-link").attr("href", "/docs/predictive-ci").children("Set up Predictive CI →", h.small.children("Source preview")),
+        h.div.class("dock").attr("id", "benchmark").children(
+          h.p.children("Cache benchmark", h.span.children("3 commits · Free")),
+          copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt"),
+          h.div.children("Paste into your coding agent. No account needed.")
+        )
+      ),
+      heroTrace(h)
+    ),
     highlights(h)
   )
 }
+
+const typography = () => ["sans", "mono"].map(family => {
+  const license = asset("fonts/OFL-" + family + ".txt")
+  const faces = [400, 600].map(weight => {
+    const file = join(import.meta.dirname, "fonts/ibm-plex-" + family + "-" + weight + ".woff2")
+    return "@font-face{font-family:plex-" + family + ";font-weight:" + weight +
+      ";font-display:swap;src:url(data:font/woff2;base64," + readFileSync(file).toString("base64") + ") format('woff2')}"
+  })
+  return ["/* " + license + " */", ...faces].join("\n")
+}).join("\n")
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")
 async function render(title, description, path, content) {
@@ -76,11 +96,12 @@ async function render(title, description, path, content) {
 <title>Smithers CI · ${escape(title)}</title>
 <style>
 ${asset("style.css")}
+${path === "/" ? typography() + "\n" + asset("home.css") : ""}
 </style>
 </head>
-<body id="top">
+<body id="top"${path === "/" ? ' class="home"' : ""}>
 ${body}
-${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + "\n</script>" : ""}
+${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + (path === "/" ? "\n" + asset("inspect.js") : "") + "\n</script>" : ""}
 </body>
 </html>
 `
@@ -120,7 +141,7 @@ function article(file, md) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render("Faster CI for coding agents", "Reuse unchanged work. Compare your last three commits for free or explore the opt-in Predictive CI preview.", "/", landing))
+  pages.set("index.html", await render("Faster CI for coding agents", "Predict which checks to run first. Reuse unchanged work. Benchmark three commits for free.", "/", landing))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }

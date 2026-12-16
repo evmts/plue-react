@@ -111,41 +111,10 @@
   .docs table { display: block; overflow: auto; font-size: 15px }
   .docs td, .docs th { text-align: left; vertical-align: top; padding-right: 14px; font-weight: 400 }
   .docs th { font-weight: 600 }
-  .hero { text-align: center; padding: clamp(50px, 9vh, 98px) 0 44px }
-  .hero h1 { font-size: clamp(42px, 6.1vw, 65px); letter-spacing: -.046em }
-  .hero .lead { font-size: clamp(18px, 2vw, 22px); margin: auto; max-width: 610px; text-wrap: balance }
-  .hero .prompt {
-    position: relative; width: fit-content; margin: 28px auto 0;
-    padding: 0; background: transparent; z-index: 1;
-  }
-  .hero button {
-    background: var(--green); color: var(--paper); padding: 17px 23px; gap: 11px;
-    font: 600 16px/1.2 "Helvetica Neue", Arial, sans-serif; border-radius: 6px;
-  }
-  .hero button:hover { filter: brightness(1.09) }
-  .hero .prompt p {
-    padding: 16px 19px; border-radius: 8px; text-align: left;
-    color: var(--ink); background: var(--paper); border: 1px solid var(--line);
-    width: min(560px, 88vw); box-shadow: 0 10px 34px #0002; font-size: 15px;
-  }
-  .hero .prompt:has(button:not([hidden])) p {
-    position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%);
-
-    max-height: min(42svh, 420px); overflow-y: auto; visibility: hidden;
-  }
-  .hero .prompt::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px }
-  .hero .prompt:has(button:not([hidden])):is(:hover,:focus-within) p:not(.dismissed),
-  .hero .prompt:has(button:not([hidden])) p.manual { visibility: visible }
-  .hero .how-to { margin: 12px auto 0; font-size: 14px; color: var(--muted); text-wrap: balance }
-  .hero button { min-width: 248px; justify-content: center }
   .timing figcaption small { vertical-align: middle; margin-left: 10px; letter-spacing: 0; color: var(--muted); font: 12px Menlo, monospace }
-  .highlights, .worker-result {
+  .worker-result {
     display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
     column-gap: clamp(42px, 7vw, 82px); text-align: left
-  }
-  .highlights {
-    margin-top: clamp(42px, 7vh, 84px); padding-top: 32px;
-    border-top: 1px solid var(--line)
   }
   .timing {
     position: relative; margin: 0; text-align: left; font-variant-numeric: tabular-nums;
@@ -230,19 +199,15 @@
     .timing .context { font-size: 13px }
   }
   @media (max-width: 700px) {
-    .highlights, .worker-result { grid-template-columns: minmax(0,1fr); gap: 28px }
-    .highlights { margin-top: 46px; padding-top: 26px }
-    .timing + .timing { border-top: 1px solid var(--line); padding-top: 24px }
+    .worker-result { grid-template-columns: minmax(0,1fr); gap: 28px }
+      .timing + .timing { border-top: 1px solid var(--line); padding-top: 24px }
     .timing .context { margin-top: 14px }
     .difference { margin: 4px 0 18px }
   }
   @media (max-width: 510px) {
     .compare legend { float: none; line-height: 1.5; margin: 0 0 10px }
     .choice { justify-content: start }
-    .hero { padding-top: 44px }
-    .hero h1 { font-size: clamp(38px, 10vw, 46px) }
-    .hero button { font-size: 15px; padding: 16px }
-    header nav { gap: 14px; font-size: 14px }
+          header nav { gap: 14px; font-size: 14px }
     header .logo svg { width: 92px }
     header .logo { gap: 6px }
     header .logo b { padding-left: 6px }

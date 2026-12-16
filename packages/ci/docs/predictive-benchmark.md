@@ -11,6 +11,35 @@ We used this history to tune the order. The [earlier version](../benchmarks/resu
 
 With four workers, the 95th percentile fell from 28m 33s with the earlier version to 23m 32s. With one worker, the median got worse, from 7m 59s to 8m 24s. Both beat the usual one-worker median of 13m 41s.
 
+## Early confidence
+
+We replayed every check with four workers. At each checkpoint we counted
+only runs still in progress with no failed or flaky jobs so far. A run
+finished cleanly if every job passed without a flaky result. This includes
+existing failures in the analysis, unlike the time to first **new** failure.
+
+| Predicted risk checked | Finished cleanly | Later failed or flaked | Median time elapsed |
+| ---------------------- | ---------------- | ---------------------- | ------------------- |
+| Start                  | 429 of 565       | 136                    | 0%                  |
+| 25%                    | 395 of 424       | 29                     | 18%                 |
+| 50%                    | 379 of 392       | 13                     | 37%                 |
+| 75%                    | 339 of 342       | 3                      | 62%                 |
+| 90%                    | 304 of 304       | 0                      | 82%                 |
+
+At 75%, **99.1%** of those runs finished cleanly. In the usual order, 331 of
+337 did, at a median of 74% of total job execution time. The groups differ.
+This comparison describes the replay and cannot predict your own pass rate.
+
+We sum the model scores of completed checks and divide by the total for that
+change. Jobs that finish at the same time count together. Elapsed time is the
+fraction of simulated execution time through the checkpoint, excluding startup.
+The [checkpoint data](../benchmarks/results/2026-12-15/confidence.json) use the
+same history we used for tuning. To reproduce them, run this after the full benchmark.
+
+```sh
+node packages/ci/benchmarks/results/2026-12-15/confidence.mjs .artifacts/ci-full
+```
+
 ## Run from a clean Smithers checkout
 
 Use the repository's Node 26 toolchain, pnpm 11.25.0 and a working Smithers native workspace exporter. If the source checkout cannot locate the exporter, set `SMITHERS_WORKSPACE_JJ_EXPORT_BINARY` to the absolute path of the platform's `smithers-jj-export` executable. Run at the repository root.

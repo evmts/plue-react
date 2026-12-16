@@ -17,24 +17,53 @@ export effect function monitor(
   args: ReadonlyArray<string>,
   cwd: string,
   env: Readonly<Record<string, string | undefined>>,
-  notify: (label: string) => void!!
+  notify: (label: string) => void!!,
+  risk?: {
+    readonly scores: ReadonlyArray<{ readonly target: string, readonly probability: number }>
+    readonly report: (percent: number) => void!!
+  }
 ) {
   const spawner = try ChildProcessSpawner
   return try scoped(effect {
     const child = try spawner.spawn(ChildProcess.make(exe, [...args], { cwd, env, extendEnv: false, stdin: "ignore" }))
-    const sent = try Ref.make(false)
+    // Both drains share the same event loop. Set this before yielding so
+    // concurrent output cannot report a second failure or later progress.
+    let sent = false
+    // This is the fraction of predicted risk already checked, never a
+    // probability of passing. Count each planned label once across both pipes.
+    const remaining = new Map(risk?.scores.map(item => [item.target, item.probability] as const))
+    const total = [...remaining.values()].reduce((sum, value) => sum + value, 0)
+    let checked = 0
+    let reported = 0
     effect function drain(pipe: typeof child.stdout) {
       let prefix = ""
       for try (const chunk of Stream.decodeText(pipe)) {
-        if (try Ref.get(sent)) continue
         for (const part of chunk.split(/(?<=\n)/)) {
+          if (sent) break
           prefix += part.slice(0, 512 - prefix.length)
           const found = /^(\/\/[\w./-]*:[\w.+/-]+) {2}failed {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
           if (found) {
-            if (!(try Ref.getAndSet(sent, true))) try notify(found[1]!)
-            break
+            sent = true
+            try notify(found[1]!)
+            continue
           }
-          if (part.endsWith("\n")) prefix = ""
+          if (part.endsWith("\n")) {
+            const pass = /^(\/\/[\w./-]*:[\w.+/-]+) {2}(?:ran|hit) {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
+            prefix = ""
+            if (risk && pass && total > 0) {
+              const label = pass[1]!
+              const value = remaining.get(label)
+              if (value !== undefined) {
+                remaining.delete(label)
+                checked += value
+                const percent = [90, 75, 50, 25].find(n => checked * 100 >= n * total)
+                if (percent !== undefined && percent > reported) {
+                  reported = percent
+                  try risk.report(percent)
+                }
+              }
+            }
+          }
         }
       }
     }

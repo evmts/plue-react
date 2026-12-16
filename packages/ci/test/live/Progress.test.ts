@@ -1,8 +1,11 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as Effect from "effect/Effect"
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
 import { fingerprint } from "../../src/live/Platform.ts"
+import { capture } from "../../src/live/Progress.vibe"
 import { monitor } from "./Boundary.vibe"
 
 it(
@@ -60,3 +63,46 @@ it("detects edits even when the Git status and byte length stay identical", asyn
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("reports only passed risk once per label, never a pass verdict, and stops on the first red", async () => {
+  const scores = [0.1, 0.2, 0.02, 0.44, 0.16, 0.08].map((probability, i) => ({ target: "//:t" + i, probability }))
+  const events: Array<string | number> = []
+  const script = [
+    "//:unknown  ran  4ms",
+    "//:t0  ran  1ms",
+    "//:t0  ran  1ms",
+    "//:t1  hit  0ms",
+    "//:t2  ran  2ms",
+    "//:t3  skipped  0ms",
+    "//:t3  ran  1.5s",
+    "//:t4  ran  0ms",
+    "//:t5  failed  5ms",
+    "//:t5  ran  5ms"
+  ].join("\n")
+  const run = () =>
+    monitor(
+      process.execPath,
+      ["-e", "console.log(" + JSON.stringify(script) + ")"],
+      process.cwd(),
+      {},
+      (label) => events.push(label),
+      scores,
+      (n) => events.push(n)
+    )
+  await run()
+  expect(events).toEqual([25, 75, 90, "//:t5"])
+  events.length = 0
+  for (const s of scores) s.probability = 0
+  await run()
+  expect(events).toEqual(["//:t5"])
+})
+
+it("stops a planner that exceeds the bounded output budget", async () => {
+  const read = capture(
+    process.execPath,
+    ["-e", "process.stdout.write(Buffer.alloc(64 * 1024 * 1024 + 1, 97))"],
+    process.cwd(),
+    {}
+  )
+  await expect(Effect.runPromise(Effect.provide(read, NodeServices.layer))).rejects.toThrow(/64 MiB/)
+}, 30000)

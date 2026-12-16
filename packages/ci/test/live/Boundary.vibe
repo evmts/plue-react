@@ -9,8 +9,12 @@ import * as Comment from "../../src/live/Comment.vibe"
 export const selected = (value: unknown) => runSync(Selection.selected(value))
 export const readHistory = (value: unknown) => runSync(Selection.readHistory(value))
 export const monitor = (
-  exe: string, args: Array<string>, cwd: string, env: Record<string, string>, notify: (label: string) => void
-) => runPromise(Effect.provide(Live.monitor(exe, args, cwd, env, (label) => sync(() => notify(label))), NodeServices.layer))
+  exe: string, args: Array<string>, cwd: string, env: Record<string, string>, notify: (label: string) => void,
+  scores?: ReadonlyArray<{ target: string, probability: number }>,
+  report?: (percent: number) => void
+) => runPromise(Effect.provide(Live.monitor(exe, args, cwd, env, (label) => sync(() => notify(label)),
+  scores && report ? { scores, report: (percent: number) => sync(() => report(percent)) } : undefined
+), NodeServices.layer))
 export const publish = (...args: Parameters<typeof GitHub.publish>) =>
   runPromise(Effect.provide(GitHub.publish(...args), Layer.merge(NodeServices.layer, FetchHttpClient.layer)))
 export const updateComment = (...args: Parameters<typeof Comment.updateComment>) =>

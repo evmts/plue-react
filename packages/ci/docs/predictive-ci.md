@@ -3,6 +3,10 @@ title: "Predictive CI"
 description: "Opt-in preview. Run likely failures first and keep all required checks."
 ---
 
+Smithers uses your code changes and past results to predict which checks to run first.
+It reports the first failure immediately. If checks keep passing, it shows how much
+predicted risk they covered. Only a complete, verified run can pass.
+
 [See the benchmarks](about/benchmarks.md). In a four-worker simulation, the median time to a new failure
 fell from 3m 47s to 1m 49s. At the 95th percentile it fell from 24m to 23m 32s.
 We tuned the order on the same history. The 28-second difference at the 95th
@@ -16,8 +20,20 @@ turn a prediction into a passing result.** Normal cache and dependency rules
 still apply. The same restriction holds for every stage, including local and
 agent runs.
 
-Use a checkout or build that lists `predict` in its help. From the repository
-root, start collecting results on real changes.
+## Run the preview
+
+The benchmark prompt uses `smithers-ci@1.0.0-rc.23` for cache replays.
+For the classifier, use a Smithers source checkout or a build with `predict`.
+From the [Smithers repository](https://github.com/smithersai/smithers), install
+the workspace dependencies and check the preview command.
+
+```sh
+pnpm install --frozen-lockfile
+node packages/ci/bin/smithers-ci.mjs predict --help
+```
+
+From a trusted Smithers workspace, use that executable in place of
+`smithers-ci` below. Start collecting results on real changes.
 
 ```sh
 smithers-ci check --shadow --json
@@ -38,6 +54,19 @@ smithers-ci predict train
 smithers-ci predict evaluate --holdout 0.30 --json
 smithers-ci check --shadow --stage pr --json
 ```
+
+## Read the early signal
+
+With predictive ordering enabled, the terminal reports progress as checks pass
+or return cached results. Each check contributes its predicted failure score
+once. Smithers reports the highest threshold crossed at 25%, 50%, 75% and 90%
+of the total score. It stops reporting progress on the first observed failure.
+The run keeps going to verify the remaining checks.
+
+For example, if the scores add up to 0.40 and checks worth 0.30 have passed,
+you have checked 75% of predicted risk. **This percentage measures coverage.**
+It cannot tell you the probability that your change will pass.
+[See how often runs stayed green in the replay](predictive-benchmark.md#early-confidence).
 
 ## How prioritization works
 
