@@ -219,6 +219,10 @@ export const planChange = (
   const densityCutoff = stageCal !== undefined ? stageCal.densityCutoff : 0
   const countCutoff = stageCal !== undefined ? stageCal.countCutoff : 5
   const densityExponent = policy.densityExponent
+  // Cap the duration discount at half the most latency-sensitive stage.
+  // Keep short checks competitive in large queues, without increasing
+  // the duration penalty beyond a stage's own calibrated exponent.
+  const dispatchExponent = Math.min(densityExponent, 0.275)
   const activeModel = validModel
     ? model
     : { baseLogOdds: -3.4, trees: [], gbdtWeight: 0, calibrator: { slope: 1, intercept: 0 } }
@@ -239,7 +243,7 @@ export const planChange = (
     // passing streak suppress change-specific risk. The 10:1 weight was
     // tuned on historical replay and only affects dispatch order.
     const dispatchRisk = (10 * detail.probability + schedulingRisk) / 11
-    const schedulingDensity = riskDensityOf(dispatchRisk, durationMs, densityExponent / 2)
+    const schedulingDensity = riskDensityOf(dispatchRisk, durationMs, dispatchExponent)
     return {
       candidate,
       detail,
