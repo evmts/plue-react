@@ -770,6 +770,10 @@ jobs:
           PACK_DIR: ${{ runner.temp }}/release-packs
           PUBLISH_ORDER: ${{ runner.temp }}/publish-order.txt
         run: |
+          # Keep the consumer smoke toolchain unchanged. Trusted dist-tags
+          # need npm >=11.21 in the npm 11 line, including on archive resumes.
+          npm install --prefix "$RUNNER_TEMP/trusted-npm" --ignore-scripts --no-audit --no-fund npm@11.21.3
+          test "$(node "$RUNNER_TEMP/trusted-npm/node_modules/npm/bin/npm-cli.js" --version)" = '11.21.3'
           # The release token creates new names only in the scope it was
           # granted, so a new name outside it would stop the publish step. A
           # dry run reports it here, while the owner can still create it
@@ -781,15 +785,9 @@ jobs:
         if: env.DRY_RUN != 'true' && !inputs.sourceRef && matrix.lane != 'gates'
         env:
           PACK_DIR: ${{ runner.temp }}/release-packs
-          # Trusted publishing (id-token: write) is the primary credential and
-          # needs nothing here. First publication of a new package name needs
-          # the repository token because npm cannot preconfigure trusted
-          # publishing for a name that does not exist yet. The token creates
-          # names only in the scope it was granted, so the preflight refuses
-          # an unscoped or foreign-scope new name before the first upload
-          # (release-resume.md, "A package name that is new to npm"). The token
-          # remains a fallback for existing names, and provenance stays enabled
-          # below.
+          # Only smithers-ci has confirmed both trusted grants. Other
+          # names still need the token for bootstrap or tag changes.
+          RELEASE_TRUSTED_NPM: ${{ runner.temp }}/trusted-npm/node_modules/npm/bin/npm-cli.js
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
         run: |

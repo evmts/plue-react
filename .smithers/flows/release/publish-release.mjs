@@ -276,11 +276,32 @@ export const publishCandidate = async (directory, candidate, options) => {
 }
 
 /** Keep registry throttling and detached-tag publication behind the verified candidate boundary. */
-export const registryPublisher = ({ run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]) } = {}) => {
+export const registryPublisher = ({
+  run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]), env = process.env
+} = {}) => {
+  // The release workflow installs a separate npm for the one package with
+  // both OIDC grants. A successful publish grant alone cannot authorize tags.
+  const trustedNpm = env.RELEASE_TRUSTED_NPM
+  if (trustedNpm && (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)) {
+    throw new Error("Trusted npm publishing requires GitHub Actions id-token: write")
+  }
+  const trusted = (entry) => entry.name === "smithers-ci" && trustedNpm
+  // setup-node's user config interpolates NODE_AUTH_TOKEN. Exclude both it
+  // and the repository credential from the trusted publisher's children.
+  const trustedEnv = {
+    ...Object.fromEntries(Object.entries(env).filter(([key]) =>
+      /^(?:PATH|HOME|CI|GITHUB_[A-Z_]+|RUNNER_ENVIRONMENT|ACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL))$/.test(key) && key !== "GITHUB_TOKEN"
+    )),
+    NPM_CONFIG_USERCONFIG: "/dev/null"
+  }
   const invoke = (args, allowMissing, recovered, command = "pnpm") => {
     for (let attempt = 0;; attempt++) {
       try {
-        return run(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 })
+        const options = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 }
+        if (command === "trusted-npm") {
+          return run(process.execPath, [trustedNpm, ...args], { ...options, env: trustedEnv })
+        }
+        return run(command, args, options)
       } catch (error) {
         const diagnostic = `${error.code ?? ""}\n${error.stdout ?? ""}\n${error.stderr ?? ""}\n${error.message ?? ""}`
         // A new name answers 404; a missing version of an existing name answers
@@ -315,21 +336,19 @@ export const registryPublisher = ({ run = execFileSync, pause = (seconds) => exe
       const output = invoke(["view", `${entry.name}@${entry.version}`, "version", "--json"], true, undefined, "npm")
       return output !== undefined && JSON.parse(output) === entry.version
     },
-    // The publish job supplies the same NODE_AUTH_TOKEN as npm-dist-tag.yml.
-    // Use the same npm command and token path as npm-dist-tag.yml.
     // A new name answers 404 and a name without the tag prints nothing.
     readTag: (entry, tag) => {
       const output = invoke(["view", entry.name, `dist-tags.${tag}`, "--json"], true, undefined, "npm")
       return output?.trim() ? JSON.parse(output) : undefined
     },
-    promote: (entry, tag = entry.version.includes("-") ? "next" : "latest") => invoke(["dist-tag", "add", `${entry.name}@${entry.version}`, tag], false, undefined, "npm"),
+    promote: (entry, tag = entry.version.includes("-") ? "next" : "latest") => invoke(["dist-tag", "add", `${entry.name}@${entry.version}`, tag], false, undefined, trusted(entry) ? "trusted-npm" : "npm"),
     publish: (tarball, entry) =>
-    invoke(["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", "--no-git-checks"], false, () => {
+    invoke(["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", ...(trusted(entry) ? [] : ["--no-git-checks"])], false, () => {
       const existing = readRegistry(`${entry.name}@${entry.version}`)
       if (existing === undefined) return false
       if (existing !== entry.integrity) throw new Error(`Registry integrity mismatch or unavailable: ${entry.name}`)
       return true
-    }) }
+    }, trusted(entry) ? "trusted-npm" : "pnpm") }
 }
 
 export const registryIntegrity = (spec) => registryPublisher().readRegistry(spec)
@@ -347,7 +366,7 @@ if (isMain(import.meta) && process.argv[2] === "--check-names") {
     readName: registryName, allowNewNames: parseAllowNewNames(process.env.RELEASE_ALLOW_NEW_NAMES)
   })
   if (process.env.PUBLISH_ORDER) await writeFile(process.env.PUBLISH_ORDER, plan)
-  console.log(`The release credentials can publish all ${candidate.packages.length} package names.`)
+  console.log(`Name preflight passed for ${candidate.packages.length} packages. Write permissions remain unverified.`)
 } else if (isMain(import.meta)) {
   const directory = resolve(process.argv[2] ?? "dist/release-packs")
   const candidate = JSON.parse(await readFile(join(directory, "release-manifest.json"), "utf8"))

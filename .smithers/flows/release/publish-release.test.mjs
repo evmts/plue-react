@@ -385,7 +385,7 @@ test("a dry run reads every name and names each one the credentials cannot creat
       }
     })
     const fuzz = "New npm name @smthrs/fuzz: its scope @smthrs already holds packages of this candidate, so the release token creates it.\n"
-    const done = `The release credentials can publish all ${candidate.packages.length} package names.\n`
+    const done = `Name preflight passed for ${candidate.packages.length} packages. Write permissions remain unverified.\n`
     const wrongTag = check("", "", "v1.0.0")
     assert.equal(wrongTag.status, 1)
     assert.match(wrongTag.stderr, /Release tag mismatch/)

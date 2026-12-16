@@ -165,3 +165,53 @@ test("consumer tag reads use npm and distinguish absent tags from failed reads",
     assert.throws(() => adapter.readTag(entry, "next"), (cause) => cause === error)
   }
 })
+
+const oidcEnv = {
+  RELEASE_TRUSTED_NPM: "/runner/trusted-npm/node_modules/npm/bin/npm-cli.js",
+  GITHUB_ACTIONS: "true",
+  GITHUB_REPOSITORY: "smithersai/smithers",
+  ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.invalid/oidc",
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-request",
+  NPM_CONFIG_USERCONFIG: "/runner/setup-node.npmrc",
+  npm_config_userconfig: "/runner/other.npmrc",
+  NODE_AUTH_TOKEN: "synthetic-node-auth",
+  NPM_TOKEN: "synthetic-registry",
+  GITHUB_TOKEN: "synthetic-gh"
+}
+
+test("smithers-ci publishes and moves both tags using the trusted npm without repository credentials", () => {
+  const calls = []
+  const adapter = registryPublisher({ env: oidcEnv, run: (command, args, options) => {
+    calls.push([command, args, options.env])
+    return ""
+  } })
+  const entry = { name: "smithers-ci", version: "1.0.0-rc.24" }
+  adapter.publish("ci.tgz", entry)
+  adapter.promote(entry, "next")
+  adapter.promote(entry, "latest")
+  const { RELEASE_TRUSTED_NPM: cli, GITHUB_ACTIONS, GITHUB_REPOSITORY, ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN } = oidcEnv
+  const clean = { GITHUB_ACTIONS, GITHUB_REPOSITORY, ACTIONS_ID_TOKEN_REQUEST_URL, ACTIONS_ID_TOKEN_REQUEST_TOKEN, NPM_CONFIG_USERCONFIG: "/dev/null" }
+  assert.deepEqual(calls, [
+    [process.execPath, [cli, "publish", "ci.tgz", "--provenance", "--access", "public", "--tag", "staging"], clean],
+    [process.execPath, [cli, "dist-tag", "add", "smithers-ci@1.0.0-rc.24", "next"], clean],
+    [process.execPath, [cli, "dist-tag", "add", "smithers-ci@1.0.0-rc.24", "latest"], clean]
+  ])
+  for (const name of ["smthrs", "@smthrs/cli"]) {
+    adapter.publish("other.tgz", { ...entry, name })
+    adapter.promote({ ...entry, name })
+    assert.deepEqual(calls.slice(-2).map(([command, , env]) => [command, env]), [["pnpm", undefined], ["npm", undefined]])
+  }
+})
+
+test("missing OIDC or a forbidden tag stops trusted publication without falling back to the token", () => {
+  for (const key of ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"]) {
+    assert.throws(() => registryPublisher({ env: { ...oidcEnv, [key]: "" } }), /id-token: write/)
+  }
+  const commands = []
+  const adapter = registryPublisher({ env: oidcEnv, run: (command) => {
+    commands.push(command)
+    throw new Error("E403")
+  } })
+  assert.throws(() => adapter.promote({ name: "smithers-ci", version: "1.0.0" }), /E403/)
+  assert.deepEqual(commands, [process.execPath])
+})

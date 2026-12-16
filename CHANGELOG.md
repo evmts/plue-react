@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-243 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+245 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -202,6 +202,8 @@ the release notes at
 
 ### 📦 Other changes
 
+- Add standalone smithers-ci skill for single-command Bun setup ([5a4ff83263](https://github.com/smithersai/smithers/commit/5a4ff832635f8a43360556b6c6a7b247933b5f01))
+- Offer one-command Bun setup on the CI homepage and teach the Smithers skill to split custom discovery ([cfcaa21840](https://github.com/smithersai/smithers/commit/cfcaa2184039045e4ec5cb774bd7572328ca8921))
 - **style(ci):** give Fail fast and Reuse work distinct headline treatments ([f5eea8a807](https://github.com/smithersai/smithers/commit/f5eea8a807edfdeabdfb6dafd09b3c269f27f9f1))
 - Verify the plan, pin the preview and ignore local cache in one setup command ([10361623e3](https://github.com/smithersai/smithers/commit/10361623e38676912af46b7e53ff6ac1d4d27bf9))
 - Add a configuration-only Bun workspace preview with verified incremental CI and affected tests ([0c01546c05](https://github.com/smithersai/smithers/commit/0c01546c05b7fc3296143d15562742ac18346604))

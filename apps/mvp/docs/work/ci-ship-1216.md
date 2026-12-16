@@ -41,7 +41,9 @@ ranking and report tests address the missing coverage. Hosted checks still
 need to verify the combined release.
 
 The registry serves 0.0.0 as latest and rc.23 under staging at preflight.
-The npm login check could not identify package permissions. Confirm the
-publisher can write tags on smithers-ci, smthrs and the @smthrs scope.
+The maintainer confirmed trusted publishing and dist-tag permissions for
+smithers-ci on release.yml in npm-publish. The release uses npm 11.21.3
+for these writes. Verify both tags from the registry after publication.
+Other packages still use the repository token for tag writes.
 Keep public install examples on rc.23 until the promoted artifacts and
 matching CLI pass clean install and replay checks.

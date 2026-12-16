@@ -242,6 +242,18 @@ test("publication keeps provenance and uses the repository token for first publi
   assert.equal(publish.env.NPM_CONFIG_PROVENANCE, "true")
 })
 
+test("the fresh and restored publish lanes install the OIDC-capable npm before publication", () => {
+  const plan = step("Compute the publish plan")
+  const publish = step("Publish packages in dependency order")
+  assert.equal(release.jobs.publish.environment, "npm-publish")
+  assert.equal(release.jobs.publish.permissions["id-token"], "write")
+  assert.equal(plan.if, "matrix.lane != 'gates'")
+  assert.match(plan.run, /npm install --prefix "\$RUNNER_TEMP\/trusted-npm" --ignore-scripts --no-audit --no-fund npm@11\.21\.3/)
+  assert.ok(plan.run.includes('node "$RUNNER_TEMP/trusted-npm/node_modules/npm/bin/npm-cli.js" --version'))
+  assert.equal(publish.env.RELEASE_TRUSTED_NPM, "${{ runner.temp }}/trusted-npm/node_modules/npm/bin/npm-cli.js")
+  assert.ok(release.jobs.publish.steps.indexOf(plan) < release.jobs.publish.steps.indexOf(publish))
+})
+
 test("publication tolerates tag checkouts and bounded registry throttling", () => {
   const command = step("Publish packages in dependency order").run
 
