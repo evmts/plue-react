@@ -1,0 +1,16 @@
+[
+  {
+    "name": "tinycloud-web-sdk",
+    "config": "tinycloud.json",
+    "scope": "Workspace build, lint, Node floor, CLI smoke, reference clients, exports and Web SDK Bun tests. Browser, release and service jobs stay in their existing workflows.",
+    "sha256": {
+      "turbo.json": "81f52bedc2133f4141cb06983390759b6da5ba85d25ddfe15800c0d160e685f9",
+      ".github/workflows/workspace.yml": "caba61eec9f432dd6c5d480a1435b59612a006d46acb2266004a4b38cb9f1c25",
+      ".github/workflows/web-sdk-tests.yml": "622fa5badc0c8e53c3c27c5166109e5aad23d67c0420f3c9f2755051819f6534",
+      ".github/scripts/run-private-tests.sh": "b2e8f145a6ebc9574fd02bd02eea0d37d5eea69ef3d2f5b3062aa6fd0753ec2d",
+      ".github/scripts/cli-node20-smoke.mjs": "e1cbad902e59ba9f7891e009865cf186b147c16735baf2069628b3de4ac414e4",
+      ".github/scripts/check-package-exports-exist.mjs": "d2d8338aab6a55be81f706d6f116600813fa2a5c853dd34a45d9d1c012f737a1",
+      ".github/scripts/check-node-floor.mjs": "4b8ee0373500d51efae9af3dd13d656d5d1fff1fd6596878e078857365ec8172"
+    }
+  }
+]
