@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs"
 import { resolve } from "node:path"
 
-export const profile = ".smithers/affected.json"
+export const profile = existsSync(".smithers/affected.json") ? ".smithers/affected.json" : "package.json"
 const graph = ".smithers/nix.json"
 export const vitestManifest = "node_modules/vitest/package.json"
 export const files = (dir) =>
@@ -42,7 +42,8 @@ export function fingerprint(includeContents = false) {
 // A target reference uses the same checked-in plan as the flake. Never fall
 // back to running every test if a graph or a target is stale.
 export function settings() {
-  const options = JSON.parse(readFileSync(profile, "utf8"))
+  const document = JSON.parse(readFileSync(profile, "utf8"))
+  const options = profile === "package.json" ? document.smithers : document
   if (options.vitest === undefined) return options
   const stale = (reason) => Error(reason + ". Run nix run .#export or smithers nix export")
   if (!existsSync(graph)) throw stale("Missing " + graph)
