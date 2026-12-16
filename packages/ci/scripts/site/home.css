@@ -40,6 +40,10 @@
   font: 12px/1.55 var(--mono); max-height: 180px; overflow: auto; user-select: text }
 .dock button { background: var(--green); color: var(--paper); padding: 14px; width: 100%; border-radius: 2px;
   font: 600 16px/1.25 plex-sans, sans-serif; justify-content: center }
+.bun-setup { margin-top: 12px }
+.bun-setup button { background: var(--soft); color: var(--green); box-shadow: inset 0 0 0 1px currentColor }
+.bun-setup .preview-link { color: var(--muted); font-weight: 400 }
+#prompt-bun { white-space: pre-wrap }
 .dock button:hover { filter: brightness(1.13) }
 .dock:has(button[hidden]) .preview-link { top: 0 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
