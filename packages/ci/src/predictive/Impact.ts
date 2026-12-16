@@ -1239,7 +1239,10 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
         names: new Set(),
         namespaceOrDefault: true
       })
-    } else if (tok.text === "import" && sliceText(tokens, j, j + 5) === "import . meta . glob") {
+    } else if (
+      (tok.text === "import" && sliceText(tokens, j, j + 5) === "import . meta . glob") ||
+      (tok.text === "createRequire" && tokens[j + 1]?.text === "(")
+    ) {
       hasOpenImport = true
     } else if (tok.text === "new" && tokens[j + 1]?.text === "URL" && tokens[j + 2]?.text === "(") {
       const endCall = skipBalanced(tokens, j + 2, "(", ")")
@@ -1257,6 +1260,15 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
       const path = literal === undefined ? modulePath(tokens, at) : normalizePosix(literal)
       if (!path || literal?.startsWith("/")) hasOpenImport = true
       else references.add(path)
+    } else if (
+      (readers.has(tok.value) && ([".", "?.", "[", "="].includes(tokens[j - 1]?.text ?? "") ||
+        tokens[j + 1]?.text === ":")) ||
+      ((tok.text === "fs" || tok.text === "promises") && tokens[j + 1]?.text === "[" &&
+        tokens[j + 2]?.kind !== "string")
+    ) {
+      // A reader passed by value, renamed by destructuring, or chosen by
+      // computed property can read arbitrary files through the new binding.
+      hasOpenImport = true
     } else if (tok.text === "join" || tok.text === "resolve") {
       const path = modulePath(tokens, j)
       if (path !== undefined) references.add(path)
@@ -1719,32 +1731,36 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
           open = true
           continue
         }
+        let resolved: string | undefined
         if (imp.form === "reference") {
-          const moduleRelative = imp.specifier.startsWith("./") || imp.specifier.startsWith("../")
-          const path = moduleRelative
-            ? normalizePosix(posixDirname(file) + "/" + imp.specifier)
-            : imp.specifier
-          if (path === undefined) open = true
-          else {
+          if (!imp.specifier.startsWith("./") && !imp.specifier.startsWith("../")) {
+            // A working-directory-relative read is possible, not a proven import.
+            if (changedFiles.some((path) => ("/" + path + "/").includes("/" + imp.specifier + "/"))) open = true
+            continue
+          }
+          resolved = normalizePosix(posixDirname(file) + "/" + imp.specifier)
+          if (resolved === undefined) {
+            open = true
+            continue
+          }
+          if (!fileSet.has(resolved)) {
+            // A directory reference covers every changed path below it.
             for (const changed of changedFiles) {
-              if (moduleRelative) {
-                if (path === "" || changed === path || changed.startsWith(path + "/")) {
-                  bestDist = 1
-                  reachedChanged.add(changed)
-                }
-              } else if (("/" + changed + "/").includes("/" + path + "/")) {
-                // A working-directory-relative read is possible, not a proven import.
-                open = true
+              if (resolved === "" || changed.startsWith(resolved + "/")) {
+                bestDist = 1
+                reachedChanged.add(changed)
               }
             }
+            continue
           }
-          continue
-        }
-        const specifier = imp.specifier.split(/[?#]/, 1)[0]!
-        const resolved = resolveImportSpecifier(file, specifier, fileSet, workspacePackages)
-        if (resolved === undefined) {
-          if (specifier.startsWith(".") || imp.specifier.startsWith("#")) open = true
-          continue
+          // A referenced script can itself read files or load further modules.
+        } else {
+          const specifier = imp.specifier.split(/[?#]/, 1)[0]!
+          resolved = resolveImportSpecifier(file, specifier, fileSet, workspacePackages)
+          if (resolved === undefined) {
+            if (specifier.startsWith(".") || imp.specifier.startsWith("#")) open = true
+            continue
+          }
         }
         if (changedSet.has(resolved)) {
           bestDist = 1

@@ -479,6 +479,32 @@ describe("Predictive CI compiler-syntax, import-closure, target-graph and test-u
     expect(analyze(["data/change.txt"], 0)[0]?.affectedTestPaths).toHaveLength(7)
   })
 
+  it("keeps indirect file access open and follows module-relative scripts transitively", () => {
+    const indirect = [
+      "const { readFile: load } = require('node:fs'); load(path)",
+      "const use = fs.promises.readFile; use(path)",
+      "const load = createRequire(import.meta.url); load(name)",
+      "fs.promises[method](path)",
+      "fs.promises['readFile'](path)"
+    ]
+    for (const source of indirect) expect(analyzeModuleSyntax(source).hasOpenImport, source).toBe(true)
+    const files: Record<string, string> = {
+      "tests/child.test.ts": "Bun.spawn(['bun', resolve(import.meta.dir, '../helper.ts')])",
+      "helper.ts": "import './lib/hot.js'",
+      "lib/hot.ts": "export const hot = 1"
+    }
+    const result = analyzeSnapshotImpact({
+      graph: parseTargetGraph([]),
+      allFiles: Object.keys(files),
+      changedFiles: ["lib/hot.ts"],
+      candidateLabels: ["//:test"],
+      readBefore: () => undefined,
+      readAfter: (file) => files[file]
+    })
+    expect(result.candidates[0]?.affectedTestPaths).toEqual(["tests/child.test.ts"])
+    expect(result.candidates[0]?.impact).toMatchObject({ importDistance: 2, hasOpenImport: false })
+  })
+
   it("follows fixtures by path without consulting their contents, including deleted and shared files", () => {
     const files: Record<string, string> = {
       "sdk/src/load.ts": "export const load = () => readFileSync(new URL('../../assets/one.json', import.meta.url))",
