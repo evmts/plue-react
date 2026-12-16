@@ -163,6 +163,15 @@ test("staged VibeLang modules share their ABI and the consumer's Effect across E
     assert.equal(cjs.Effect.succeed, user.Effect.succeed)
     assert.equal(user.Effect.runSync(second.Effect.succeed("one Effect")), "one Effect")
     assert.equal(cjs.Effect.runSync(user.Effect.succeed(42)), 42)
+    // An application can compile its own VibeLang using a separate runtime.
+    // Services cross that boundary through Effect's ordinary Context keys.
+    for (const [provider, reader] of [[cjs, user], [user, second]]) {
+      const Service = reader.$service("@test/consumer-service")
+      const instance = { id: 42 }
+      const layer = provider.$provideService(Service, "Service", instance)
+      const read = reader.Effect.gen(function*() { return yield* Service })
+      assert.equal(provider.Effect.runSync(reader.$provideEntries(read, [layer])), instance)
+    }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
@@ -170,14 +179,17 @@ test("packing refuses new VibeLang runtime surfaces, public declaration edges an
   const directory = await mkdtemp(join(tmpdir(), "smithers-vibe-unsupported-"))
   try {
     for (const [file, specifier, problem] of [
-      ["index.js", "vibelang-runtime", /Unsupported VibeLang runtime import/],
-      ["index.js", "vibelang-runtime/experimental", /Unsupported VibeLang runtime import/],
-      ["index.d.ts", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
-      ["index.js", "vibelang-runtime/internal", /Expected MIT-licensed/]
+      ["dist/esm/index.js", "vibelang-runtime", /Unsupported VibeLang runtime import/],
+      ["dist/esm/index.js", "vibelang-runtime/experimental", /Unsupported VibeLang runtime import/],
+      ["dist/esm/index.d.ts", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
+      ["dist/vendor/index.js", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
+      ["dist/bundle/bin.js", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
+      ["bin/start.mjs", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
+      ["dist/esm/index.js", "vibelang-runtime/internal", /Expected MIT-licensed/]
     ]) {
       const source = await mkdtemp(join(directory, "input-"))
-      await mkdir(join(source, "dist/esm"), { recursive: true })
-      await writeFile(join(source, "dist/esm", file), `export * from "${specifier}"`)
+      await mkdir(dirname(join(source, file)), { recursive: true })
+      await writeFile(join(source, file), `export * from "${specifier}"`)
       await assert.rejects(stagePackage(source, source + "-stage", {
         name: "fixture", dependencies: { "vibelang-runtime": "0.0.0" }, publishConfig: { exports: {} }
       }), problem)

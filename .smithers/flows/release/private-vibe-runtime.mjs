@@ -64,8 +64,8 @@ export const stageVibeRuntime = async (staged, manifest) => {
   const dist = join(staged, "dist")
   const target = join(dist, "vibe-core.js")
   let found = false
-  for await (const file of glob("{esm,cjs}/**/*.{js,d.ts}", { cwd: dist })) {
-    const path = join(dist, file)
+  for await (const file of glob("{dist,bin}/**/*.{js,mjs,cjs,ts,mts,cts}", { cwd: staged })) {
+    const path = join(staged, file)
     const text = await readFile(path, "utf8")
     if (!text.includes(runtime)) continue
     let result = text
@@ -75,7 +75,10 @@ export const stageVibeRuntime = async (staged, manifest) => {
       const matcher = fileName === runtime && manifest.name === "@smthrs/errors" &&
         (text.includes('import { $schemaErrorMatcher } from "vibelang-runtime"') ||
           text.includes('require("vibelang-runtime")') && text.includes(".$schemaErrorMatcher"))
-      if (file.endsWith(".d.ts") || (!matcher && fileName !== runtime + "/internal")) {
+      // Only compiler output can be rewritten. A bin or a bundled adapter
+      // with an external runtime edge would fail in a clean consumer.
+      const generated = /^dist\/(esm|cjs)\/.+\.js$/.test(file.split(sep).join("/"))
+      if (!generated || (!matcher && fileName !== runtime + "/internal")) {
         throw new Error(`Unsupported VibeLang runtime import in ${file}: ${fileName}`)
       }
       const specifier = relative(dirname(path), target).split(sep).join("/")

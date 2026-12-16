@@ -526,7 +526,7 @@ export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeH
       : source
     await writeFile(join(stagedPackage, "README.md"), readme)
   }
-  if (existsSync(join(stagedPackage, "dist"))) {
+  if (existsSync(join(stagedPackage, "dist")) || existsSync(join(stagedPackage, "bin"))) {
     const { stageVibeRuntime } = await import("./private-vibe-runtime.mjs")
     await stageVibeRuntime(stagedPackage, manifest)
   }

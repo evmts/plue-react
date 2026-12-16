@@ -1,12 +1,15 @@
 import assert from "node:assert/strict"
 import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
+import { dirname, isAbsolute, join } from "node:path"
+import { pathToFileURL } from "node:url"
 
 const require = createRequire(import.meta.url)
 const mode = process.argv[2]
 assert.ok(mode === "esm" || mode === "cjs")
-const load = mode === "cjs" ? async (name) => require(name) : (name) => import(name)
+const esm = (name) => import(isAbsolute(name) ? pathToFileURL(name).href : name)
+const cjs = async (name) => require(name)
+const load = mode === "cjs" ? cjs : esm
 const { Smithers: targets } = await load("@smthrs/targets")
 const Target = await load("@smthrs/targets/Target")
 const Input = await load("@smthrs/targets/Input")
@@ -60,4 +63,17 @@ original.path = "caller-mutated.sh"
 assert.equal(metadata.attrs.script.path, "retained.sh")
 assert.throws(() => { metadata.attrs.script.path = "metadata-mutated.sh" }, TypeError)
 assert.equal(metadata.inputs[0].path, "retained.sh")
+
+// Exercise both module systems in one process, in both load orders. Requiring
+// each entry in isolation would miss duplicate compiler state or a cycle.
+const other = mode === "esm" ? cjs : esm
+const errors = await load("@smthrs/errors")
+const consumer = await other("@smthrs/errors")
+assert.ok(consumer.hasSmithersErrorShape(new errors.SmithersError(errors.smithersErrorCodes[0], "example", {})))
+const corePath = (name) => join(dirname(require.resolve(name + "/package.json")), "dist/vibe-core.js")
+const first = await load(corePath("@smthrs/errors"))
+const second = await other(corePath("@smthrs/engine"))
+assert.equal(first.TaggedError, second.TaggedError)
+assert.equal(first.$service, second.$service)
+assert.equal(first.Effect.succeed, (await load("effect/Effect")).succeed)
 console.log(`Public API contracts passed under ${mode}`)
