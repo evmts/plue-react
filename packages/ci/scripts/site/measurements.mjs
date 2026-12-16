@@ -23,7 +23,8 @@ if (report.mode !== "historical-replay" || report.scope !== "full" || graph.comm
   report.certification.status !== "preview-only" || !report.certification.liveRequiredChecksMandatory ||
   evidence.smithersCommit !== report.smithersCommit || evidence.corpusDigest !== report.corpusDigest ||
   evidence.workers !== report.workers || evidence.ranked[0].active !== data.totalEvaluatedHoldoutRuns ||
-  !checkpoint || checkpoint.green > checkpoint.active || !primary || !earlier || data.allChecks.map(row => row.workers).join() !== "1,4,16" || recall.sampleSize !== signals || data.allChecks.some(row =>
+  evidence.ranked.some(point => point.alreadyFailed + point.alreadyPassed + point.active !== data.totalEvaluatedHoldoutRuns ||
+    point.green > point.active) || !checkpoint || !primary || !earlier || data.allChecks.map(row => row.workers).join() !== "1,4,16" || recall.sampleSize !== signals || data.allChecks.some(row =>
     [row.control, row.prioritized].some(t => t.sampleSize !== signals || !(t.p50Ms > 0 && t.p95Ms >= t.p50Ms)))) {
   throw new Error("Expected a complete, matched preview replay")
 }
@@ -93,8 +94,9 @@ export function highlights(h) {
     h.section.class("highlights").attr("aria-label", "Benchmark results").children(
       metric("Fail fast", measurements + "#fail-fast", elapsed(median.difference), "sooner",
         "Median first new failure in " + time(median.after) + " instead of " + time(median.before) + "."),
-      metric("Early confidence", "/docs/predictive-benchmark#early-confidence", rate(checkpoint), "stayed green",
-        checkpoint.green + " of " + checkpoint.active + " ongoing runs finished cleanly after passing checks covered 75% of predicted risk."),
+      metric("Will it pass?", "/docs/predictive-benchmark#early-confidence", rate(checkpoint), "passed",
+        "After the riskiest checks passed, " + checkpoint.green + " of " + checkpoint.active + " runs passed the rest. " +
+        (checkpoint.active - checkpoint.green) + " failed later."),
       metric("Reuse work", measurements + "#reuse-work", time(reuse.before - reuse.after), "saved",
         time(reuse.before) + " → " + time(reuse.after) + " across " + reuse.commits + " Commander.js commits. All results matched.")
     ),
@@ -106,20 +108,18 @@ export function highlights(h) {
       h.div.children(
         h.p.class("kicker").children("Predictive CI · Source preview"),
         h.h2.children("What runs first?"),
-        h.p.children("A local classifier uses your code changes, dependencies and past results to put likely failures first."),
-        h.p.children("You see the first failure immediately. As checks pass, Smithers shows how much predicted risk they cover. Every required check still runs."),
+        h.p.children("A local classifier looks at what you changed, which code depends on it and which checks failed before."),
+        h.p.children("It moves likely failures to the front of the queue. If a check fails, your agent can start fixing it while the others finish."),
         h.a.attr("href", "/docs/predictive-ci").children("Run the classifier →")
       ),
       h.div.class("milestones").children(
-        h.h3.children("How often did runs stay green?"),
-        h.p.children("Among runs still going with no failures"),
-        ...evidence.ranked.slice(0, 4).map(point => h.div.class("milestone").children(
-          h.span.children(point.risk ? point.risk + "% checked" : "Start"),
-          h.i.attr("aria-hidden", "true").children(h.b.attr("style", "width:" + rate(point)).children("")),
-          h.strong.children(rate(point))
-        )),
-        h.small.children("At 75% of predicted risk checked, the median run was " + Math.round(100 * checkpoint.medianElapsedFraction) +
-          "% complete. " + (checkpoint.active - checkpoint.green) + " runs failed or flaked later.")
+        h.h3.children("What does “75% of predicted risk checked” mean?"),
+        h.p.children("Imagine two checks. Smithers thinks the first is three times as likely to fail as the second."),
+        h.div.class("example-score").attr("aria-hidden", "true").children(
+          h.b.children("First check · 75%"), h.span.children("25%")
+        ),
+        h.p.children("When the first check passes, you’ve checked half the jobs and covered three quarters of the predicted risk. The second check can still fail."),
+        h.a.attr("href", "/docs/predictive-ci#read-the-early-signal").children("Read the progress messages →")
       )
     ),
     h.div.class("closing").children(h.a.attr("href", "#benchmark").children("Benchmark your repo ↑"),
@@ -165,7 +165,7 @@ export function comparisons(h) {
   )
   return h.section.class("evidence").attr("id", "fail-fast").children(
     h.div.class("section-heading").children(h.h2.children("Fail fast"), h.span.children("Opt-in preview · Simulation")),
-    h.p.class("explain").children("Run likely failures first. Keep every check."),
+    h.p.class("explain").children("How long did we wait for the first new failure? We replayed the same checks in two orders using recorded job times."),
     h.fieldset.class("compare").children(
       h.legend.children("Time to first failure"),
       h.div.class("choice").children(h.span.children("Workers"), ...data.allChecks.map(choice)),
@@ -199,7 +199,7 @@ export function comparisons(h) {
     h.a.class("action-link").attr("href", "/docs/predictive-ci").children("Set up Predictive CI ↗"),
     h.div.class("reuse-section").attr("id", "reuse-work").children(
       h.div.class("section-heading").children(h.h2.children("Reuse work"), h.span.children("Measured")),
-      h.p.class("explain").children("Reuse checks when their inputs stay the same."),
+      h.p.class("explain").children("How long did all four commits take? We ran the same commands with and without caching."),
       chart(h, reuse, "Commander.js", [
         "Total time · " + reuse.commits + " commits · Same outcomes · ",
         h.a.attr("href", "#verified-repository-replays").children("Replay data")

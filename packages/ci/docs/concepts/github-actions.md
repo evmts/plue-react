@@ -1,15 +1,16 @@
 ---
-title: "GitHub Actions workflows"
-description: "What Smithers CI does with each part of a workflow: the event a replay stands for, expressions, conditions, the runner's variables and files, actions, and what leaves a job out."
+title: "Replay GitHub Actions locally"
+description: "See which event Smithers uses, how it evaluates conditions and why a job might be missing."
 ---
 
-A workflow step is a script and everything a GitHub runner does around it: the
-runner fills `${{ }}` into the script, decides `if:`, sets variables, and passes
-what one step wrote on to the next. Smithers CI does the same on your machine,
-so a step replayed here does what it does on GitHub.
+Suppose your tests run only on pull requests. To decide whether to run them,
+Smithers first picks an event for each commit. It evaluates conditions,
+expands expressions such as `${{ github.ref }}` and passes files and
+variables between steps.
 
-Nothing is guessed. A value Smithers CI cannot know leaves the job that reads it
-out of the replay, and the report lists the job with what it read.
+If a job needs a value Smithers can't determine locally, Smithers leaves
+the job out. Look for the job and the missing value in the report. Keep
+running that job on GitHub.
 
 ## The event a replay stands for
 
@@ -22,10 +23,10 @@ starts its workflow:
 | `push`, and no pull request      | a push to the default branch         |
 | `merge_group`, and neither above | a merge group for the default branch |
 
-The default branch is the one your remote names, or the branch you are on when
-it names none. An event whose `branches` or `branches-ignore` keep the default
-branch out does not start the workflow for it, so the next event in the table
-is taken.
+Smithers uses the default branch reported by your remote. If the remote
+doesn't name one, Smithers uses your current branch. When a workflow's
+`branches` or `branches-ignore` filters exclude that branch, Smithers checks
+the next event in the table.
 
 | Event        | What is known                                                                                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |

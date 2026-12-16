@@ -1,24 +1,27 @@
 ---
 title: "Predictive CI"
-description: "Opt-in preview. Run likely failures first and keep all required checks."
+description: "Run likely failures first. Learn what progress means while the remaining checks run."
 ---
 
-Smithers uses your code changes and past results to predict which checks to run first.
-It reports the first failure immediately. If checks keep passing, it shows how much
-predicted risk they covered. Only a complete, verified run can pass.
+When you change a file, which check is most likely to fail? Smithers uses your
+changes, dependencies and past failures to answer that question on your machine.
+It runs likely failures early so you can start fixing them sooner.
 
-[See the benchmarks](about/benchmarks.md). In a four-worker simulation, the median time to a new failure
-fell from 3m 47s to 1m 49s. At the 95th percentile it fell from 24m to 23m 32s.
-We tuned the order on the same history. The 28-second difference at the 95th
-percentile is within the margin of uncertainty.
+**A failure shows up as soon as the check reports it.** A passing result takes
+longer. Smithers waits for every required check and verifies that your checkout
+didn’t change.
 
 ## What changes in a live check
 
-Predictive CI is an opt-in preview for trusted Smithers workspaces. It can
-change the order of ready jobs. **The model cannot remove a required job or
-turn a prediction into a passing result.** Normal cache and dependency rules
-still apply. The same restriction holds for every stage, including local and
+Predictive CI is an opt-in preview for trusted Smithers workspaces. It changes
+the order of ready jobs. Dependencies still run first, and normal cache rules
+still apply. The classifier cannot waive a required job, even on local or
 agent runs.
+
+In a [simulation with four workers](about/benchmarks.md), the median time to a
+new failure fell from 3m 47s to 1m 49s. The smaller difference for slow runs
+(24m to 23m 32s at the 95th percentile) was within the margin of uncertainty.
+We used the same history to tune the order.
 
 ## Run the preview
 
@@ -42,7 +45,8 @@ smithers-ci predict status --json
 
 Repeat the shadow check as you work. The JSON report lists actual outcomes in
 `results`. When a plan is available, `predictive.shadowWouldSkip` lists what
-the policy would have omitted, including heuristic suggestions before training. Compare those labels with the failed checks.
+the policy would have omitted, including heuristic suggestions before training.
+Compare those labels with the failed checks.
 A missing prediction leaves the regular run in place.
 
 After collecting a history of passes and failures, train the local model.
@@ -55,18 +59,33 @@ smithers-ci predict evaluate --holdout 0.30 --json
 smithers-ci check --shadow --stage pr --json
 ```
 
+To see progress in the terminal, run the preview without `--json`.
+
+```sh
+smithers-ci check --predict --stage pr
+```
+
+Look for the line starting with `Predictive`. It tells you whether Smithers
+sent priorities to the runner or why it fell back to the usual order. Both
+`--shadow` and `--predict` keep all required checks enabled.
+
 ## Read the early signal
 
-With predictive ordering enabled, the terminal reports progress as checks pass
-or return cached results. Each check contributes its predicted failure score
-once. Smithers reports the highest threshold crossed at 25%, 50%, 75% and 90%
-of the total score. It stops reporting progress on the first observed failure.
-The run keeps going to verify the remaining checks.
+Suppose Smithers shows **75% of predicted risk checked**. Can you stop the run?
+No. Other checks can still fail.
 
-For example, if the scores add up to 0.40 and checks worth 0.30 have passed,
-you have checked 75% of predicted risk. **This percentage measures coverage.**
-It cannot tell you the probability that your change will pass.
-[See how often runs stayed green in the replay](predictive-benchmark.md#early-confidence).
+Imagine two checks. Smithers estimates that the first is three times as
+likely to fail as the second. Give the first check three points and the
+second one point. When the first passes, three of four points are covered.
+That is 75% of the predicted risk, even though only one of two checks is done.
+
+The terminal reports progress at 25%, 50%, 75% and 90%. Each passing or cached
+check counts once. If a check crosses several thresholds, you see the highest
+one. After the first failure, progress messages stop and verification continues.
+
+[In the simulation](predictive-benchmark.md#early-confidence), 342 runs reached
+the 75% mark with checks still outstanding and no failures. Three failed later.
+Only the final result tells you whether your change passed.
 
 ## How prioritization works
 

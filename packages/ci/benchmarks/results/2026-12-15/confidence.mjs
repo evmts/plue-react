@@ -15,7 +15,7 @@ const report = load("report.json")
 const corpus = load("prepared-corpus.json")
 assert.equal(report.corpusDigest, corpus.corpusDigest)
 assert.equal(report.scope, "full")
-const checkpoints = () => [0, 25, 50, 75, 90].map(risk => ({ risk, active: 0, green: 0, fractions: [] }))
+const checkpoints = () => [0, 25, 50, 75, 90].map(risk => ({ risk, alreadyFailed: 0, alreadyPassed: 0, active: 0, green: 0, fractions: [] }))
 const usual = checkpoints()
 const ranked = checkpoints()
 let example
@@ -39,7 +39,14 @@ function observe(order, scores, series) {
       seen += job.risk
       time = job.end
     }
-    if (time >= finish || time >= firstRed) continue
+    if (time >= firstRed) {
+      point.alreadyFailed++
+      continue
+    }
+    if (time >= finish) {
+      point.alreadyPassed++
+      continue
+    }
     point.active++
     if (firstRed === Infinity) point.green++
     point.fractions.push(time / finish)
@@ -85,11 +92,12 @@ for (const repo of corpus.repos) {
   }
 }
 
-const summarize = ({ risk, active, green, fractions }) => {
+const summarize = ({ risk, alreadyFailed, alreadyPassed, active, green, fractions }) => {
+  assert.equal(alreadyFailed + alreadyPassed + active, report.aggregate.totalEvaluatedHoldoutRuns)
   fractions.sort((a, b) => a - b)
   const mid = active / 2
   const median = (fractions[Math.floor(mid)] + fractions[Math.ceil(mid) - 1]) / 2
-  return { risk, active, green, medianElapsedFraction: median }
+  return { risk, alreadyFailed, alreadyPassed, active, green, medianElapsedFraction: median }
 }
 assert.equal(ranked[0].active, report.aggregate.totalEvaluatedHoldoutRuns)
 const { smithersCommit, corpusDigest, workers } = report

@@ -1,22 +1,21 @@
 ---
 title: "Command reference"
-description: "Adoption commands, flags, exit codes and predictive checks."
+description: "Find commands, flags, exit codes and environment variables for Smithers CI."
 ---
 
-```text
-smithers-ci [command] [flags]
-```
+Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
+Smithers finds the repository root and works on the whole project.
 
-Run it with `bunx smithers-ci@1.0.0-rc.23` in any directory of a Git repository. It works on
-the whole repository: the root is the repository's top directory, found from
-the directory you run it in.
-A partial clone (`--filter`) and a shallow clone (`--depth`) work too: the
-replay fetches what a partial clone lacks from its remote, and replays the
-commits a shallow clone holds.
+- **Inspect CI** with `smithers-ci inventory`.
+- **Compare three commits** with `bunx smithers-ci@1.0.0-rc.23 --commits 3`.
+  Check the [requirements](../getting-started/quickstart.md) first.
+- **Prioritize live checks** with the [source preview](../predictive-ci.md).
+  Check for `predict` in your build's help before using those examples.
 
-The four tables on this page are checked against the command surface in
-`src/contract/Command.ts` by `test/docs.test.ts`: a command, flag, default or
-exit code or variable that one has and the other lacks fails the package's tests.
+A shallow clone limits the replay to the commits you have. For a partial
+clone, Smithers fetches missing files from the remote.
+
+The package tests check the reference tables against `src/contract/Command.ts`.
 
 ## Commands
 

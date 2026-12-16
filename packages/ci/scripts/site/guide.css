@@ -1,0 +1,39 @@
+.guide { width: min(1100px, 90%); line-height: 1.62 }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr) 222px; gap: clamp(36px, 6vw, 84px); align-items: start; margin: 52px 0 88px }
+.reader .docs { min-width: 0; margin: 0 }
+.docs h1 { max-width: 26ch; text-wrap: balance; line-height: 1.1; letter-spacing: -.045em; margin: 0 0 22px }
+.docs h2[id] { margin: 2em 0 .65em; font-size: clamp(24px, 3vw, 30px); letter-spacing: -.035em; line-height: 1.2 }
+.docs h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.02em }
+.docs :is(h2,h3,h4) { scroll-margin-top: 26px; text-wrap: pretty }
+.docs :is(p,ul,ol) { max-width: 68ch; color: var(--lead) }
+.docs strong { color: var(--ink) }
+.docs :is(ul,ol) { padding-inline-start: 1.35em }
+.docs li + li { margin-top: .55em }
+.docs li::marker { color: var(--green); font-weight: bold }
+.docs pre { font-size: 14px; line-height: 1.6 }
+.docs :not(pre) > code { font-size: .88em; background: color-mix(in srgb, var(--green) 7%, transparent); border-radius: 4px; padding: .08em .26em }
+.docs table { line-height: 1.45; padding-bottom: 8px }
+.docs :is(td,th) { min-width: 11ch; overflow-wrap: normal; padding: 13px 16px 13px 0 }
+.docs th { color: var(--ink); border-bottom-color: var(--muted) }
+.docs .prompt { max-width: 68ch; gap: 14px; padding: 18px }
+.docs .prompt p { color: #fbfaf6; font-size: 14px; line-height: 1.6; margin: 0; max-height: 8em; overflow-y: auto; padding-right: 12px }
+.docs blockquote :is(p,strong) { color: inherit }
+.outline { position: sticky; top: 32px; max-height: calc(100vh - 64px); overflow: auto; border-left: 1px solid var(--line); padding-left: 22px; display: block; font-size: 14px; line-height: 1.4 }
+.outline strong { display: block; margin-bottom: 12px }
+.outline a, .jump a { display: block; padding: 6px 0; color: var(--muted); text-decoration: none; overflow-wrap: anywhere }
+.outline a:hover, .jump a:hover { text-decoration: underline; color: var(--green) }
+.outline .back { margin-top: 16px; color: var(--green) }
+.jump { display: none }
+@media (max-width: 960px) {
+  .reader { display: block; margin: 32px 0 64px }
+  .outline { display: none }
+  .docs .jump { display: block; padding: 10px 0; margin: 0 0 22px; border-block: 1px solid var(--line); font-size: 15px }
+  .jump summary { font-weight: 600 }
+  .jump a { padding-block: 9px }
+  .docs pre { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere }
+  .docs table { font-size: 14px }
+}
+@media (max-width: 540px) {
+  .guide { font-size: 16px }
+  .guide header { padding: 22px 0 }
+}

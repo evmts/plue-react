@@ -21,7 +21,7 @@
   padding: clamp(42px, 7vh, 78px) 0; align-items: center }
 .pitch, .display, .instrument, .metric { min-width: 0 }
 .kicker, .metadata, .dock > p, .schedule-name span, .inspection, .scale,
-.track b, .hero .notes, .preview-link small, .metric > a, .closing, .milestone {
+.track b, .hero .notes, .preview-link small, .metric > a, .closing, .example-score {
   font: 400 12px/1.5 var(--mono); color: var(--muted)
 }
 .kicker, .metric > a { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
@@ -88,13 +88,15 @@
 @media(max-width:1080px) { .result small { display: none } }
 .result strong { color: var(--green); font-size: 19px; letter-spacing: -.02em }
 .display > a { display: inline-block; font-weight: 600; margin-top: 20px }
-.cohort { display: flex; gap: 8%; align-items: center; margin: 25px 0 }
-.samples { display: grid; grid-template-columns: repeat(19, 1fr); gap: 3px; width: min(48%, 236px) }
+.confidence h2 { font-size: clamp(25px, 2.3vw, 34px); max-width: 27ch; margin: 4px 0 12px; line-height: 1.12 }
+.confidence > p { color: var(--lead); max-width: 52ch; text-wrap: pretty }
+.cohort { display: grid; grid-template-columns: minmax(0,43%) 1fr; align-items: center; gap: 8%; margin: 20px 0 }
+.samples { display: grid; grid-template-columns: repeat(19,1fr); gap: 2px; width: min(100%,200px) }
 .samples i { aspect-ratio: 1; background: var(--fill) }
 .samples .late { background: var(--bad); border-radius: 50% }
-.cohort strong { font-size: clamp(32px,4vw,60px); line-height: 1.1; letter-spacing: -.05em }
-.cohort h3 { margin: 6px 0 15px }
-.cohort b { color: var(--bad) }
+.cohort strong, .cohort b { display: block; color: var(--green); font-size: clamp(21px,2.3vw,32px); letter-spacing: -.04em }
+.cohort b { color: var(--bad); font-size: clamp(17px,1.65vw,22px) }
+.cohort p { color: var(--muted); margin-top: 12px; font-size: 14px; max-width: 19ch }
 .display.reuse .timing { margin: 34px 0 }
 .display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
 .home .highlights { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 28px 0;
@@ -112,11 +114,10 @@
 .mechanism a { display: inline-block; font-weight: 600 }
 .milestones { padding: 26px 32px; border: 1px solid var(--line); background: var(--surface) }
 .milestones h3 { font-size: 22px; margin: 0; letter-spacing: -.03em }
-.milestones p, .milestones small { color: var(--muted); font-size: 14px }
-.milestone { display: grid; grid-template-columns: 94px 1fr 50px; gap: 10px; align-items: center; margin: 21px 0 }
-.milestone i { height: 12px; background: var(--soft) }
-.milestone b { display: block; height: 100%; background: var(--fill) }
-.milestone strong { text-align: right; color: var(--ink) }
+.milestones p { color: var(--lead); font-size: 16px; margin-top: 12px }
+.example-score { display: flex; align-items: stretch; margin: 20px 0; text-align: center }
+.example-score b { background: var(--green); color: var(--paper); width: 75%; padding: 8px 0 }
+.example-score span { background: var(--soft); color: var(--ink); width: 25%; padding: 8px 0 }
 .closing { padding: 24px 0 50px; border-top: 1px solid var(--rule); font-size: 14px }
 @media(max-width:1050px) {
   .home { width: calc(100% - 48px) }
@@ -149,7 +150,8 @@
   .inspection { flex-direction: column }
   .cohort { gap: 15px; font-size: 13px }
   .samples { gap: 1px }
-  .milestone { grid-template-columns: 82px 1fr 43px; font-size: 11px }
+  .confidence { font-size: 15px }
+  .cohort p { font-size: 12px }
   .closing { font-size: 12px }
 }
 @media(max-width:365px) {

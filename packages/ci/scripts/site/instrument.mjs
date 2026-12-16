@@ -48,11 +48,11 @@ export function instrument(h, evidence, reuse, chart) {
   const matrix = Array.from({ length: point.active }, (_, i) => h.i.class(i < point.green ? "clean" : "late").children(""))
   return h.fieldset.class("instrument").children(
     h.legend.class("visually-hidden").children("Explore Smithers CI"),
-    h.div.class("modes").children(tab("Fail fast", "failure"), tab("Confidence", "confidence"), tab("Reuse work", "reuse")),
+    h.div.class("modes").children(tab("Fail fast", "failure"), " ", tab("Will it pass?", "confidence"), " ", tab("Reuse work", "reuse")),
     h.div.class("display failure").children(
       h.div.class("metadata").children(
         h.a.attr("href", "https://github.com/" + repo + "/actions/runs/" + run).children("Vite ↗"),
-        " · " + jobs.length + " checks · " + workers + " workers", h.span.children("Simulated run")
+        " · " + jobs.length + " checks · " + workers + " workers", " ", h.span.children("Simulation")
       ),
       lanes("Usual order", usual),
       h.div.class("scale").attr("aria-hidden", "true").children(
@@ -66,18 +66,23 @@ export function instrument(h, evidence, reuse, chart) {
         " · Same " + jobs.length + " checks", h.small.children("Select a bar to compare"))
     ),
     h.div.class("display confidence").children(
-      h.div.class("metadata").children("4 workers · 18 repos", h.span.children("Simulation")),
+      h.h2.children("The riskiest checks passed. What happened next?"),
+      h.p.children("We simulated " + ranked[0].active + " CI runs. In " + point.active +
+        ", the checks most likely to fail had passed. Other checks were still running."),
       h.div.class("cohort").children(
         h.div.class("samples").attr("aria-hidden", "true").children(...matrix),
-        h.div.children(h.strong.children((100 * point.green / point.active).toFixed(1) + "%"),
-          h.h3.children("Finished cleanly"),
-          h.p.children(point.green + " of " + point.active + " runs"), h.b.children(point.active - point.green + " failed later"))
+        h.div.children(
+          h.strong.children(point.green + " passed"),
+          h.b.children(point.active - point.green + " failed later"),
+          h.p.children("Each mark represents one CI run.")
+        )
       ),
-      h.p.children("At 75% of predicted risk checked, these runs were still going with no failures. Each mark is one run."),
-      h.a.attr("href", "/docs/predictive-benchmark#early-confidence").children("See all checkpoints →")
+      h.p.class("takeaway").children("The remaining checks passed in " +
+        (100 * point.green / point.active).toFixed(1) + "% of those runs. Smithers still waits for every required check."),
+      h.a.attr("href", "/docs/predictive-benchmark#early-confidence").children("How we picked the " + point.active + " runs →")
     ),
     h.div.class("display reuse").children(
-      h.div.class("metadata").children("Commander.js · 4 commits", h.span.children("Measured")),
+      h.div.class("metadata").children("Commander.js · 4 commits", " ", h.span.children("Measured")),
       chart(h, reuse, "Reuse work", "Total time across all four commits. All results matched.", "reuse"),
       h.a.attr("href", "/docs/about/benchmarks#verified-repository-replays").children("See replay data →")
     )

@@ -65,30 +65,40 @@
   "usual": [
     {
       "risk": 0,
+      "alreadyFailed": 0,
+      "alreadyPassed": 0,
       "active": 565,
       "green": 429,
       "medianElapsedFraction": 0
     },
     {
       "risk": 25,
+      "alreadyFailed": 95,
+      "alreadyPassed": 34,
       "active": 436,
       "green": 395,
       "medianElapsedFraction": 0.30544886971466656
     },
     {
       "risk": 50,
+      "alreadyFailed": 119,
+      "alreadyPassed": 50,
       "active": 396,
       "green": 379,
       "medianElapsedFraction": 0.5195004598308866
     },
     {
       "risk": 75,
+      "alreadyFailed": 130,
+      "alreadyPassed": 98,
       "active": 337,
       "green": 331,
       "medianElapsedFraction": 0.7398463227222832
     },
     {
       "risk": 90,
+      "alreadyFailed": 135,
+      "alreadyPassed": 150,
       "active": 280,
       "green": 279,
       "medianElapsedFraction": 0.866441400987876
@@ -97,30 +107,40 @@
   "ranked": [
     {
       "risk": 0,
+      "alreadyFailed": 0,
+      "alreadyPassed": 0,
       "active": 565,
       "green": 429,
       "medianElapsedFraction": 0
     },
     {
       "risk": 25,
+      "alreadyFailed": 107,
+      "alreadyPassed": 34,
       "active": 424,
       "green": 395,
       "medianElapsedFraction": 0.17951061922019118
     },
     {
       "risk": 50,
+      "alreadyFailed": 123,
+      "alreadyPassed": 50,
       "active": 392,
       "green": 379,
       "medianElapsedFraction": 0.37057374512281127
     },
     {
       "risk": 75,
+      "alreadyFailed": 133,
+      "alreadyPassed": 90,
       "active": 342,
       "green": 339,
       "medianElapsedFraction": 0.6179846938775511
     },
     {
       "risk": 90,
+      "alreadyFailed": 136,
+      "alreadyPassed": 125,
       "active": 304,
       "green": 304,
       "medianElapsedFraction": 0.8188580460337844

@@ -1,50 +1,41 @@
 ---
-title: "The cache"
-description: "What Smithers CI caches, when a result is reused, where the cache is on a machine, how to host the cache yourself, and how to point CI at it."
+title: "When can Smithers reuse a check?"
+description: "Learn what a cache hit restores, where Smithers stores results and how to share them between runners."
 ---
 
-A CI runner starts empty. The cache lets a run reuse what an earlier run
-proved, on any machine: a step whose files did not change is not run again.
+Suppose your job installs dependencies and then runs tests. You edit a test.
+If the install inputs still match, Smithers can restore the installed files
+and run the tests immediately. Change the lockfile and the install runs again.
 
 ## What is cached
 
-The result of each step that passed. A step is one command of your CI, or one
-package's share of a command that runs over a whole workspace (see
-[Splitting a step](splitting.md)).
+Smithers saves results for individual steps. A step can be a command or one
+package's share of a [workspace command](splitting.md).
 
-A result is stored only after the step ran held to the files it names. A step
-held to its files fails when it reads any other file, so a stored result never
-depends on a file the cache did not see.
+- **Declared inputs.** Smithers restricts the step to the files it declares.
+  Reading an undeclared input fails the step. A passing result can go into
+  the shared cache.
+- **Recorded inputs.** If a step declares no files, Smithers records what it
+  reads. It can reuse the result locally while those files stay unchanged.
+  The generated workflow uses `actions/cache` to carry these results and the
+  compiled Smithers build code between runs.
 
-A step that names no files runs in the open with its reads recorded. Its
-result stays on the machine that ran it and is reused there while every file
-it read is unchanged. The generated workflow carries those results from one
-run to the next with `actions/cache`. It carries the compiled code of Smithers
-build the same way, so each run starts sooner than the first.
+When a later step needs to run, Smithers restores files the earlier step left
+in the checkout and home directory. It never restores a step's own outputs
+before running that step. The last step has no downstream files to restore.
 
-With the result of a step that another step of its job comes after, it
-carries what the step left in the job's checkout and home. When the later
-step has to run and this one is reused, those files are put back and the
-later step finds what it would have found on a runner. A step's own files are
-never put back for the step itself, and nothing is carried for a step that no
-step comes after. What is carried includes what a tool wrote in its own cache
-while the step ran: a `go vet` step before a `go test` step, in a Go module
-with no dependencies, leaves about 42 MB, most of it the standard library `go`
-compiled.
+These files can take space. Even in a Go module with no dependencies, running
+`go vet` before `go test` can leave about 42 MB of compiled standard library
+files for the test step.
 
-The cache never holds:
+**What stays out of the result cache?**
 
-- **A failed step.** It runs again.
-- **A step fast mode skipped.** It did not run, so it has no result. It is
-  reported as skipped and never becomes a cache hit.
-- **A secret's value.** Smithers CI records the secrets a CI step uses by name
-  only.
-- **A tool's own cache.** Go, Zig, npm and Cargo each keep a cache in the home
-  directory or beside the build file. Each stays where its tool puts it, in
-  the step's own job: empty when the job starts and gone when it ends, as on
-  a runner. A step that runs so builds and tests for real. What your CI saves
-  itself, with a cache step or a setup action, is there at the next run, as on
-  GitHub: see [Caches](github-actions.md#caches).
+- Failed steps run again. A step skipped by prediction has no result to save.
+- Smithers records the names of secrets used by a step. Keep secret values
+  out of the files your commands write.
+- A tool's own cache starts fresh with each job unless your workflow saves
+  and restores it. Files can still pass between steps of the same job.
+  See [GitHub Actions caches](github-actions.md#caches).
 
 ## When a result is reused
 

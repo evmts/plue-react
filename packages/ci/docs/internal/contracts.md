@@ -1,11 +1,12 @@
 ---
 title: "Internal contracts"
-description: "Internal module contracts, contract-change log, and directory ownership for maintainers working on smithers-ci."
+description: "Find the contract for each module, its owner and the history of changes."
 ---
 
-This document records the internal contracts that every part of `smithers-ci`
-builds against. Each part reads and writes these documents and never calls
-another part directly, so parts can develop in parallel.
+Use this table to find the document a module produces or consumes.
+For example, when changing how a replay reports a skipped check, start with
+`RunRecord` and follow that result into `ReplayReport`. Modules exchange
+these documents so their implementations can change independently.
 
 | #  | Contract           | Module                                                                     | What it fixes                                                                                  |
 | -- | ------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

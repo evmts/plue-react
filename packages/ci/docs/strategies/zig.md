@@ -1,10 +1,14 @@
 ---
-title: "The Zig strategy"
-description: "Which files a Zig build step or entry file reaches, read from what the Zig toolchain reports: the step graph, the build server and the cache manifests of the compiler."
+title: "Find the inputs to a Zig build"
+description: "Trace build steps and source files with Zig 0.17 to see which changes affect a check."
 ---
 
-Contract 9 for Zig: given build steps or entry files, every file they reach.
-Code: `src/closure/zig`. Needs Zig 0.17; any other release is refused.
+Which files can change the result of `zig build test`? Use `Zig.ofSteps`
+with the step name `test`. To trace a single file such as `src/main.zig`,
+use `Zig.ofFiles`. Both return the files reachable from each entry.
+
+These examples use the internal API from the Smithers CI package.
+**Use Zig 0.17.** The strategy rejects other releases.
 
 ```ts
 import * as Zig from "./src/closure/zig/index.ts"

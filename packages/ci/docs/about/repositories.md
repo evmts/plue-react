@@ -1,7 +1,12 @@
 ---
-title: "Repositories"
-description: "Which CI sources and languages smithers-ci reads, the repositories it is built on, and what it does not run."
+title: "Will Smithers run my CI?"
+description: "Find out which workflow files Smithers reads and which jobs it can replay."
 ---
+
+Start with `smithers-ci inventory` in your repository. Look for the commands
+you normally run on a pull request. Then [run a replay](../getting-started/quickstart.md)
+and check the report for jobs Smithers left out. A successful replay only
+covers the jobs that ran.
 
 ## CI it reads
 
@@ -17,11 +22,13 @@ Any other CI system, such as Jenkins, CircleCI or GitLab CI, is not read.
 
 ## Languages
 
-A target's dependency closure, the files it reads, comes from one strategy per
-language. TypeScript and Zig each have one; another language adds its own, with
-the same shape. A closure with an import its strategy cannot follow is marked
-affected by every change, so its target falls back to running more work instead
-of skipping a step with unverified inputs.
+Smithers can replay shell commands in many languages. To decide which
+checks an edit affects, it can also follow imports in TypeScript and
+[trace Zig builds](../strategies/zig.md).
+
+For example, editing a shared TypeScript module can affect tests in several
+packages. If Smithers can't follow an import, it treats the check that uses
+it as affected by every change.
 
 ## The repositories it is built on
 

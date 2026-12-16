@@ -1,22 +1,42 @@
 ---
-title: "Predictive CI benchmark"
-description: "Compare schedules on pinned Actions histories and time clean builds of TypeScript projects."
+title: "How we measured Predictive CI"
+description: "See how soon failures surfaced and what happened to runs that passed their early checks."
 ---
 
-**Preview. Keep every required check running.** Optimize elapsed time to the first actionable regression, subject to recall and cost limits. The current suite provides a historical simulation and a cold package build experiment. Neither proves a production speedup, verifies the cause of a failure or authorizes skipping CI.
+We replayed recorded check times from 18 repositories. For each change we
+compared the usual order with the order Smithers predicted. Both schedules
+ran the same checks with four workers. We also tested one and 16 workers.
 
-[Compare worker counts](about/benchmarks.md) or [inspect the measured data](../benchmarks/results/2026-12-15/report.json).
+- **How soon did a failure appear?** Among 90 changes with a newly failing
+  check, the median wait fell from 3m 47s to 1m 49s.
+- **Did the remaining checks pass?** Of 342 runs that passed the early checks
+  described below and still had work left, 339 passed the rest. Three failed later.
 
-We used this history to tune the order. The [earlier version](../benchmarks/results/2026-12-15/prior-report.json) often ran several variants of the same check before starting an independent one. Smithers now gives other checks an earlier turn and gives more weight to short jobs. The replay includes the changes we used to choose those settings. We need new runs to measure how well they generalize.
-
-With four workers, the 95th percentile fell from 28m 33s with the earlier version to 23m 32s. With one worker, the median got worse, from 7m 59s to 8m 24s. Both beat the usual one-worker median of 13m 41s.
+[Compare worker counts](about/benchmarks.md) or [inspect the data](../benchmarks/results/2026-12-15/report.json).
+We tuned the scheduler on this history. We need fresh runs to find out how
+well the results carry over to other projects.
 
 ## Early confidence
 
-We replayed every check with four workers. At each checkpoint we counted
-only runs still in progress with no failed or flaky jobs so far. A run
-finished cleanly if every job passed without a flaky result. This includes
-existing failures in the analysis, unlike the time to first **new** failure.
+**What counted as an early check?** We gave each check a weight based on
+how likely the model thought it was to fail. A check three times as likely
+to fail carried three times the weight. We looked at each run when completed
+checks first accounted for at least 75% of its total weight. That point can
+come well before 75% of the checks finish.
+
+**Where did the 342 runs come from?** We started with 565 changes. By that
+point, 133 runs had already seen a failed or flaky check and 90 had finished
+successfully. That left **342 runs still in progress with no failures**.
+
+Of those 342, **339 passed every remaining check**. Dividing 339 by 342 gives
+the 99.1% on the homepage. The other three runs show why Smithers keeps
+checking. This rate describes a group of past runs. It cannot tell you the
+odds that your own change will pass.
+
+We repeated the count at several points. Each group includes only runs that
+were still going and had no failures at that point. A flaky result counts as
+a failure here, as does a check that failed on an earlier change and fails
+again. The time-to-first-new-failure comparison uses a narrower definition.
 
 | Predicted risk checked | Finished cleanly | Later failed or flaked | Median time elapsed |
 | ---------------------- | ---------------- | ---------------------- | ------------------- |
@@ -26,9 +46,10 @@ existing failures in the analysis, unlike the time to first **new** failure.
 | 75%                    | 339 of 342       | 3                      | 62%                 |
 | 90%                    | 304 of 304       | 0                      | 82%                 |
 
-At 75%, **99.1%** of those runs finished cleanly. In the usual order, 331 of
-337 did, at a median of 74% of total job execution time. The groups differ.
-This comparison describes the replay and cannot predict your own pass rate.
+With Smithers, the typical run reached the 75% mark after 62% of its execution
+time. In the usual order it took 74%. The usual order left 337 runs in
+progress with no failures at that point. Of those, 331 passed the rest.
+The two groups contain different changes.
 
 We sum the model scores of completed checks and divide by the total for that
 change. Jobs that finish at the same time count together. Elapsed time is the
@@ -50,20 +71,72 @@ pnpm exec smthrs flow start bench/predictive-ci --data '{"scope":"fast","out":".
 pnpm exec smthrs flow start bench/predictive-ci --data '{"scope":"full","out":".artifacts/ci-full"}' --wait
 ```
 
-The [four-step Smithers flow](../../../.smithers/flows/bench/predictive-ci/flow.ts) rebuilds the smithers-ci package, verifies the CLIs, prepares checked inputs, executes the benchmark and writes reports. Choose a new output directory for each run. Read `summary.md` first. Keep `report.json`, `exclusions.json`, `build-receipt.json`, `prepared-corpus.json` and the per-repository bundles together. To compare a new run, set `"compareWith":".artifacts/ci-fast/report.json"` on another fast run with identical settings. With `"failOnRedGates":true`, both current modes exit unsuccessfully after writing the preview report.
+The [Smithers flow](../../../.smithers/flows/bench/predictive-ci/flow.ts)
+builds the package, checks the CLIs, prepares the inputs and runs the benchmark.
+Give each run a new output directory.
 
-The build receipt records changes in the predictor and flow directories. A missing Git revision leaves `dirty` null. The default replay uses compiled code for historical evaluation and source for preparation, aggregation and reporting. Fresh pairs and `skipBuild` use source for evaluation. The receipt hashes the predictor source, flow files and any compiled historical evaluator separately and records a combined digest. A new predictor configuration changes the report configuration digest and makes a comparison non-equivalent.
+1. **Read `summary.md` first.** Look for missing projects and slowdowns.
+2. **Keep the evidence together.** Save `report.json`, `exclusions.json`,
+   `build-receipt.json`, `prepared-corpus.json` and the per-repository files.
+3. **Compare like with like.** Set `"compareWith":".artifacts/ci-fast/report.json"`
+   on a second fast run with the same settings. A predictor configuration
+   change alters the configuration digest and invalidates a direct comparison.
+
+The build receipt identifies the source and compiled code used. It records
+changes to the predictor and flow directories. If Git can't identify the
+revision, `dirty` is null. By default, historical evaluation uses compiled
+code. Preparation, aggregation, reporting, fresh pairs and `skipBuild` runs
+use source. The receipt records separate hashes and a combined digest.
 
 ## Optimize a schedule on recorded jobs
 
 The [frozen corpus](../benchmarks/README.md) contains 2,100 revisions from 18 repositories. No GitHub access or external project checkout is needed for replay.
 
-- **Fast** uses the earliest 48 runs in each of six designated projects. Use it for iteration. The frozen development limits are computed after incomplete schedules are excluded. The normal 30% final split is protected even with a custom fast run limit. Narrow it with `"repos":["wevm/viem"]` or `"maxFastRuns":24`. Set `"skipBuild":true` once the predictor is built.
-- **Full** evaluates the entire snapshot. Keep later outcomes out of development. Fit on the first 70% of usable runs per project, withholding any unfinished at the split. Score the final 30% in order. A job only enters rolling history after its run completes. Use a new time window for independent confirmation once results have informed tuning.
-- **Control** follows recorded job start order. Ties use job names. Missing start times fall back to submission time. Simulate both schedules with the same four workers and observed durations. The dispatch timestamp is withheld from the predictor. Cancellations invalidate the entire measured roster. Smithers uses eight non-matrix jobs fixed in the manifest because its shard matrices usually cancel partway through. Historical jobs are independent in this simulation. Real workflow dependencies, queues, cache interactions and extraction costs can change the result. Both candidate schedules pay scoring and amortized training. Simulation assumes zero additional startup. Missing graph extraction and actual submission costs prevent production claims.
-- **Best possible ordering** puts the shortest newly failing job first on each affected change. It assumes perfect knowledge, no overhead and unchanged job durations. Divide the control median or p95 by the matching `aggregate.bestPossibleFeedback` percentile for the maximum speedup from scheduling alone. This diagnostic uses outcomes only after scoring and never enters training. Actual GitHub times exclude ambiguous retries and missing start times.
-- **Failure signal** means the last completed observation for the same job passed and this one failed. Jobs may come from different branches. Flakes, outages and preexisting failures complicate attribution. The report separates previously failing and first-seen failures. It tracks changes with any failure caught and individual failing targets caught. The more conservative lower confidence bound governs the recall gate. Missing evidence stays unmeasured.
-- **Comparison** uses the ratio of the two medians and the ratio of the two p95s, each control divided by candidate. Values below one indicate slower feedback. The pooled ratios weight projects by sample count. Inspect per-repository results for regressions. Timings vary by machine, so report hashes can change even with the same corpus digest.
+### Choose how much history to use
+
+- **Fast** starts with the earliest 48 runs in each of six projects. Use
+  `"repos":["wevm/viem"]` or `"maxFastRuns":24` to narrow the sample.
+  The flow removes incomplete schedules and protects the final 30% of usable
+  runs even with a custom limit. Use `"skipBuild":true` after building once.
+- **Full** trains on the first 70% of usable runs per project. It excludes
+  runs still in progress at the split. It then scores the final 30% in order.
+  Each result enters the history only after its run finishes. Once you tune
+  against these results, use a new time window for independent confirmation.
+
+### What counts as a new failure?
+
+The same job passed last time and failed this time. The two runs may come
+from different branches. A flaky test or an outage can also cause a failure.
+The report separates jobs with no history and jobs that already failed.
+
+The report counts both failing changes detected and individual failing checks
+detected. It uses the lower confidence bound for the recall requirement.
+Missing evidence stays unmeasured.
+
+### How we compare the schedules
+
+The usual order follows recorded start times. We use submission time for
+missing starts and job names to break ties. The predictor cannot see dispatch
+times. Both schedules use the same recorded durations and, by default, four
+workers. We exclude runs with cancelled jobs. For Smithers itself we use the
+eight non-matrix jobs listed in the manifest because its matrices often cancel.
+
+The simulation treats jobs as independent and assumes no extra startup time.
+It includes scoring and a share of training time for each predicted schedule.
+A live run also has dependencies, queues, cache effects, graph extraction and
+submission costs. These can change the result.
+
+- **Speedup.** Divide the usual wait by the predicted order's wait. Compare
+  medians with medians and 95th percentiles with 95th percentiles. Below 1×
+  means a longer wait. Larger samples have more influence on the combined
+  result. Check each repository for slowdowns. Machine timing can change
+  report hashes even with identical inputs.
+- **Best possible ordering.** How much could ordering alone save? Imagine
+  knowing which job will fail first. Run the shortest newly failing job
+  immediately with zero overhead. Divide the usual wait by the matching
+  `aggregate.bestPossibleFeedback` percentile to find the upper limit.
+  We calculate it after scoring and keep it out of training. For actual
+  GitHub times we exclude ambiguous retries and jobs with missing starts.
 
 ### Read the two schedule comparisons separately
 
@@ -87,21 +160,44 @@ Start Docker locally and allow downloads from GitHub and npm. This example build
 pnpm exec smthrs flow start bench/predictive-ci --data '{"mode":"fresh-paired","repos":["wevm/abitype"],"out":".artifacts/ci-abi"}' --wait
 ```
 
-Each arm gets an empty Docker volume, the same digest-pinned Node image and a frozen pnpm install with lifecycle scripts disabled. Build and check commands run as an unprivileged user with networking off. Nothing mounts the operator's checkout. One arm runs the declared package order. The second uses Smithers cold-start priority for checks. Both build first except on Incur, where packaging replaces the source manifest and must come last. Both run every script serially. Commit parity determines which arm runs first. Installation, training and scoring are timed. Network variability and machine load affect wall time.
+Each run starts with an empty Docker volume, the same pinned Node image
+and a frozen pnpm install with lifecycle scripts disabled. The build and
+checks run as an unprivileged user with networking off. The local checkout
+stays outside the container.
 
-The image is acquired before timing. Each receipt identifies whether the order changed. Identical orders provide a noise comparison. Neither package wall times nor their differences receive speedup or compute credit.
+1. Run the scripts in the package's declared order.
+2. Repeat with the order Smithers predicts without local history.
 
-The [recipe list](../../../.smithers/flows/bench/predictive-ci/recipes.json) covers 14 pinned project revisions. Use `"scope":"full"` to request all projects. This mode measures one pinned revision per project, regardless of the historical window. Missing recipes, failed commands and incomplete pairs appear as constraints and earn no savings. Inspect `repos/*.pair.json` for the exact image, revision, scripts and timings. Only complete green pairs count. Package scripts differ from Actions jobs, so this diagnostic uses no imported job labels or graph latency and cannot certify a release. To add a recipe, review the exact source, lockfile, package manager and scripts, pin the matching commit and first-parent change data, and run both arms.
+Both runs execute every script serially and build first, except on Incur,
+where packaging replaces the source manifest and must run last. The commit
+determines which order goes first. Timing starts after pulling the image and
+includes installation, training and scoring. Network and machine load can
+affect the comparison. If both orders match, the difference helps estimate
+that noise.
 
-## Binding hard product gates
+The [recipe list](../../../.smithers/flows/bench/predictive-ci/recipes.json)
+covers 14 projects. Set `"scope":"full"` for all projects. This experiment
+uses one pinned revision per project regardless of the historical window.
+Inspect `repos/*.pair.json` for the image, commit, scripts, order and timings.
 
-These are acceptance criteria for a future verified production study. Both included modes always yield `preview-only`. No score can change live policy. The submission, extraction and verification requirements in this table apply to future production evidence.
+Only pairs where both runs passed count. Missing recipes, failed commands
+and incomplete pairs appear in the report. These package scripts differ from
+Actions jobs. We leave out imported job labels and graph latency and give
+these timings no credit toward speed or compute targets.
 
-Every report (`schemaVersion: "predictive-ci-benchmark/v1"`) evaluates these
-eight gates with sample sizes and, where applicable, 95% uncertainty intervals
-(Wilson 95% CI for recall, deterministic seeded paired percentile bootstrap 95%
-CI for speedups and compute reduction, empirical nearest-rank percentiles with
-`p95` requiring at least 20 samples and `p99` at least 100 samples):
+To add a project, review the source, lockfile, package manager and scripts.
+Pin the commit and its changes from the first parent, then run both orders.
+
+## What would qualify for production?
+
+**These are targets for a future study.** Both experiments report
+`preview-only`. Neither can enable skipping in live CI. With
+`"failOnRedGates":true`, the command writes the report and exits unsuccessfully.
+
+Each `predictive-ci-benchmark/v1` report includes sample sizes. We use 95%
+Wilson intervals for recall and a seeded paired bootstrap for speedups and
+compute reduction. We use nearest-rank percentiles and require at least 20
+samples for p95 and 100 for p99.
 
 | Gate                                         | Requirement  | Notes                                                                                                                                                       |
 | -------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -35,8 +35,8 @@ function landing(h) {
       h.div.class("pitch").children(
         h.p.class("kicker").children("Local CI for coding agents"),
         h.h1.children("Fail fast.", h.br, "Reuse work."),
-        h.p.class("lead").children("A local classifier predicts which checks to run first. Smithers reuses results when inputs stay the same."),
-        h.a.class("preview-link").attr("href", "/docs/predictive-ci").children("Set up Predictive CI →", h.small.children("Source preview")),
+        h.p.class("lead").children("Smithers predicts which checks are most likely to fail and runs them first. When inputs stay the same, it reuses passing results."),
+        h.a.class("preview-link").attr("href", "/docs/predictive-ci").children("Set up the classifier →", " ", h.small.children("Source preview")),
         h.div.class("dock").attr("id", "benchmark").children(
           h.p.children("Cache benchmark", h.span.children("3 commits · Free")),
           copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt"),
@@ -96,10 +96,10 @@ async function render(title, description, path, content) {
 <title>Smithers CI · ${escape(title)}</title>
 <style>
 ${asset("style.css")}
-${path === "/" ? typography() + "\n" + asset("home.css") : ""}
+${path === "/" ? typography() + "\n" + asset("home.css") : asset("guide.css")}
 </style>
 </head>
-<body id="top"${path === "/" ? ' class="home"' : ""}>
+<body id="top"${path === "/" ? ' class="home"' : ' class="guide"'}>
 ${body}
 ${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + (path === "/" ? "\n" + asset("inspect.js") : "") + "\n</script>" : ""}
 </body>
@@ -114,28 +114,50 @@ function article(file, md) {
   const description = md.match(/^description: "(.+)"/m)?.[1] ?? title
   if (file === "docs/README.md" && !text.includes("> " + benchmark)) throw new Error("Sync the agent prompt in docs/README.md with the quickstart.")
   const document = MarkdownParser.parseMarkdown(text)
-  const ids = [...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-"))
-  return render(title, description, route(file), h => h.main.class("docs").children(
-    h.h1.children(title),
-    ...(file === "docs/about/benchmarks.md" ? [comparisons(h)] : []),
-    Markdown.view(h, document, { views: {
-      Blockquote: (h, quote, children) => quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("") === benchmark
-        ? copyPrompt(h, "benchmark", benchmark)
-        : Markdown.defaultViews.Blockquote(h, quote, children),
-      Heading: (h, { level }, children) => h["h" + level].attr("id", ids.shift()).children(children),
-      Link: (h, { url }, children) => {
-        if (/^(?:https?:|mailto:|#|\/)/.test(url)) return h.a.attr("href", url).children(children)
-        const [target, hash] = url.split("#")
-        const path = posix.join(posix.dirname(file), target)
-        const to = path.startsWith("docs/") && !path.startsWith("docs/internal/") ? route(path) :
-          repo + "/blob/main/" + posix.join("packages/ci", path)
-        return h.a.attr("href", to + (hash ? "#" + hash : "")).children(children)
-      }
-    } }),
-    ...(file === "docs/getting-started/quickstart.md" ? [
-      h.h2.attr("id", "prompts").children("More agent prompts"),
-      ...prompts.map(([id, title, message]) => h.details.children(h.summary.children(title), copyPrompt(h, id, message)))
-    ] : [])
+  const plain = nodes => nodes.map(node => node.value ?? plain(node.content ?? [])).join("")
+  const used = new Set()
+  const headings = document.blocks.filter(block => block._tag === "Heading").map(({ content, level }) => {
+    const label = plain(content)
+    const slug = label.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-")
+    let id = slug
+    for (let i = 1; used.has(id); i++) id = slug + "-" + i
+    used.add(id)
+    return { label, level, id }
+  })
+  const sections = headings.filter(heading => heading.level === 2)
+  if (file === "docs/about/benchmarks.md") {
+    sections.unshift({ label: "Fail fast", id: "fail-fast" }, { label: "Reuse work", id: "reuse-work" })
+  }
+  if (file === "docs/getting-started/quickstart.md") sections.push({ label: "More agent prompts", id: "prompts" })
+  const links = h => sections.map(({ label, id }) => h.a.attr("href", "#" + id).children(label))
+  return render(title, description, route(file), h => h.main.class("reader").children(
+    h.div.class("docs").children(
+      h.h1.children(title),
+      h.details.class("jump").children(h.summary.children("On this page"), ...links(h)),
+      ...(file === "docs/about/benchmarks.md" ? [comparisons(h)] : []),
+      Markdown.view(h, document, { views: {
+        Blockquote: (h, quote, children) => quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("") === benchmark
+          ? copyPrompt(h, "benchmark", benchmark)
+          : Markdown.defaultViews.Blockquote(h, quote, children),
+        Heading: (h, { level }, children) => h["h" + level].attr("id", headings.shift().id).children(children),
+        Link: (h, { url }, children) => {
+          if (/^(?:https?:|mailto:|#|\/)/.test(url)) return h.a.attr("href", url).children(children)
+          const [target, hash] = url.split("#")
+          const path = posix.join(posix.dirname(file), target)
+          const to = path.startsWith("docs/") && !path.startsWith("docs/internal/") ? route(path) :
+            repo + "/blob/main/" + posix.join("packages/ci", path)
+          return h.a.attr("href", to + (hash ? "#" + hash : "")).children(children)
+        }
+      } }),
+      ...(file === "docs/getting-started/quickstart.md" ? [
+        h.h2.attr("id", "prompts").children("More agent prompts"),
+        ...prompts.map(([id, title, message]) => h.details.children(h.summary.children(title), copyPrompt(h, id, message)))
+      ] : [])
+    ),
+    h.nav.class("outline").attr("aria-label", "On this page").children(
+      h.strong.children("On this page"), ...links(h),
+      h.a.class("back").attr("href", "#top").children("Back to top ↑")
+    )
   ))
 }
 

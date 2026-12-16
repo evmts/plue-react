@@ -37,6 +37,12 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   }
   assert.match(page, /4 Commander.js commits/)
   assert.match(page, /first new failure/)
+  const study = pages.get("docs/predictive-benchmark.html")
+  const { ranked } = JSON.parse(await readFile(new URL("../benchmarks/results/2026-12-15/confidence.json", import.meta.url), "utf8"))
+  const point = ranked.find(item => item.risk === 75)
+  for (const n of [ranked[0].active, point.alreadyFailed, point.alreadyPassed, point.active, point.green]) {
+    assert.ok(study.includes(String(n)), "Missing run count " + n)
+  }
   const guide = pages.get("docs/getting-started/quickstart.html")
   assert.ok(guide.includes("POST https://bugs.smithers.sh/api/bugs"))
   assert.ok(guide.includes("HTTP 201"))
@@ -82,8 +88,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const preview = page.locator("#prompt-benchmark")
   const cta = page.getByRole("button", { name: "Copy benchmark prompt" })
   assert.equal(await preview.isVisible(), true)
-  assert.equal(await page.getByRole("link", { name: /Set up Predictive CI/ }).getAttribute("href"), "/docs/predictive-ci")
-  assert.match(await page.locator(".lead").innerText(), /local classifier predicts which checks to run first/)
+  assert.equal(await page.getByRole("link", { name: /Set up the classifier/ }).getAttribute("href"), "/docs/predictive-ci")
+  assert.match(await page.locator(".lead").innerText(), /predicts which checks are most likely to fail and runs them first/)
   const trace = page.locator(".instrument")
   assert.deepEqual(await trace.locator(".schedule-name span").allTextContents(), ["× Failed at 4:19", "× Failed at 2:06"])
   const ids = n => trace.locator(".schedule").nth(n).locator(".job").evaluateAll(blocks =>
@@ -92,10 +98,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.deepEqual(await ids(0), await ids(1))
   await trace.locator(".job").first().focus()
   assert.equal(await trace.locator(".selected").count(), 2)
-  await trace.getByRole("radio", { name: "Confidence" }).check()
+  await trace.getByRole("radio", { name: "Will it pass?" }).check()
   assert.equal(await trace.locator(".clean:visible").count(), 339)
   assert.equal(await trace.locator(".late:visible").count(), 3)
-  assert.match(await trace.locator(".confidence").innerText(), /99.1%/)
+  const story = await trace.locator(".confidence").innerText()
+  for (const phrase of ["565 CI runs", "342 runs", "339 passed", "3 failed later", "99.1% of those runs"]) assert.ok(story.includes(phrase), story)
   await trace.getByRole("radio", { name: "Reuse work" }).check()
   assert.deepEqual(await trace.locator(".timing-lane b").allTextContents(), ["7m 14s", "4m 10s"])
   assert.deepEqual(await page.locator(".metric strong").allTextContents(), ["1m 58s", "99.1%", "3m 04s"])
@@ -120,7 +127,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     await page.setViewportSize({ width, height: 860 })
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme })
-      for (const name of ["Fail fast", "Confidence", "Reuse work"]) {
+      for (const name of ["Fail fast", "Will it pass?", "Reuse work"]) {
         await trace.getByRole("radio", { name }).check()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
       }
@@ -143,6 +150,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     if (path === "index.html" || !path.endsWith(".html")) continue
     await page.goto(origin + "/" + path.slice(0, -5))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, path)
+    const mobile = page.locator(".jump")
+    await mobile.locator("summary").click()
+    assert.ok(await mobile.locator("a").first().isVisible(), path)
+    assert.deepEqual(await mobile.locator("a").allTextContents(), await page.locator(".outline a:not(.back)").allTextContents())
+    assert.deepEqual(await page.locator(".docs h2[id]").evaluateAll(nodes =>
+      nodes.filter(node => !document.querySelector('.jump a[href="#' + node.id + '"]')).map(node => node.id)), [], path)
     if (path === "docs.html" || path === "docs/getting-started/quickstart.html") {
       await page.getByRole("button", { name: "Copy prompt" }).click()
       await page.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
@@ -152,7 +165,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.goto(origin + "/docs/getting-started/quickstart")
   assert.equal(await page.locator(".prompt").count(), 9)
   assert.match(await page.locator("#prompt-predict").textContent(), /Keep all required checks enabled/)
-  await page.locator("summary").first().click()
+  await page.locator(".docs details:has(#prompt-worktree) summary").click()
   assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")
   await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
@@ -165,7 +178,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await plain.locator("button:visible").count(), 0)
   assert.equal(await plain.locator("#prompt-benchmark").isVisible(), true)
   assert.equal(await plain.locator(".highlights").isVisible(), true)
-  await plain.getByRole("radio", { name: "Confidence" }).check()
+  await plain.getByRole("radio", { name: "Will it pass?" }).check()
   assert.equal(await plain.locator(".samples").isVisible(), true)
   await plain.getByRole("link", { name: "Fail fast" }).click()
   assert.ok(plain.url().endsWith("/docs/about/benchmarks#fail-fast"))

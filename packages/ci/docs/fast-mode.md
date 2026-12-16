@@ -1,7 +1,11 @@
 ---
-title: "Fast mode"
-description: "What fast mode skips, how each target gets its score, what test recall, change recall and selection rate mean, and what a small history can and cannot show."
+title: "What would skipping tests miss?"
+description: "Use a historical replay to count missed failures and measure the cost of selecting tests."
 ---
+
+Suppose a change breaks two tests and the model runs only one of them.
+You still see a red build, but you learn about only half the failures.
+Fast replay measures both outcomes against past commits.
 
 ## What runs today
 
@@ -119,9 +123,10 @@ same line goes to standard error, and the command exits `4`.
 | Change recall  | Of all changes with a failure, the share where fast mode ran a failing target. |
 | Selection rate | Targets fast mode ran, divided by the targets normal mode ran.                 |
 
-A missed failure lowers test recall. A change whose every failure was missed
-lowers change recall: that change would have looked green. A selection rate of
-0.3 means fast mode ran three targets in ten.
+For the example above, test recall is 50% (one of two failures) and
+change recall is 100% (one of one failing changes). If the model ran
+three of ten targets, the selection rate is 30%. A change looks green
+by mistake when the model skips every failing target for that change.
 
 Every number is reported with its counts: failures caught of failures, changes
 caught of failed changes, targets run of targets. When no entry failed, no recall

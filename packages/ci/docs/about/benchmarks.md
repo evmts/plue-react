@@ -1,9 +1,19 @@
 ---
 title: "Benchmarks"
-description: "Compare time to first failure in a simulation across 18 repositories and total CI time in measured replays."
+description: "Compare the wait for a failure, the time to finish CI and the time to check a local edit."
 ---
 
-The replay table measures elapsed time across commits. The WhatsABI experiment measures the next edit in a running session. Neither measures time to the first failure.
+## Which time matters?
+
+- **Time to the first failure.** We simulated different orders for the same
+  checks. [See how we measured the wait](../predictive-benchmark.md).
+- **Time to finish CI.** We ran real commands across several commits. Look
+  for a repository like yours in the table below.
+- **Time to check the next edit.** The WhatsABI experiment kept a worker
+  running between edits. It excludes startup and online tests.
+
+[Measure your own repository](../getting-started/quickstart.md) before using
+these numbers to estimate your savings.
 
 ## Verified repository replays
 

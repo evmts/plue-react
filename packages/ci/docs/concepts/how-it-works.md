@@ -1,24 +1,26 @@
 ---
-title: "How it works"
-description: "The four stages of smithers-ci: the inventory of today's CI, the Smithers build targets, the replay of past commits, and the report."
+title: "How a replay works"
+description: "Follow a check from your workflow file to the final timing and result comparison."
 ---
 
-`smithers-ci` runs four stages in order. Each stage writes one document the next
-one reads.
+Imagine your workflow builds a library and tests two packages. You edit just
+one test. How much work does the next run repeat?
 
-```text
-your CI files ──> inventory ──> targets ──> replay ──> report
-(workflows,        what CI     Smithers     past       times,
- Justfile, ...)    does today  build        commits    speedup,
-                               targets      3 ways     mismatches
-```
+1. **Find the commands.** Smithers reads your workflow and lists the build and tests.
+2. **Identify the inputs.** It turns each unit of work into a target, with
+   the files and other targets it depends on.
+3. **Run the commits.** It compares a baseline with a run that can reuse
+   earlier results. If the library's inputs match, it can reuse the build.
+4. **Compare the results.** Look for missing jobs and disagreements first.
+   Then compare how long the two runs took.
+
+[Run a three-commit comparison](../getting-started/quickstart.md) or follow
+the steps below to understand the report.
 
 ## 1. Inventory
 
-The inventory is what the repository's CI does today, written as shell
-commands. `smithers-ci inventory` prints it.
-
-It reads five sources:
+Run `smithers-ci inventory` to see the shell commands Smithers found in
+these files.
 
 | Source           | Read from                |
 | ---------------- | ------------------------ |

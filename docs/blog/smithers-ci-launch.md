@@ -1,8 +1,12 @@
 # Smithers CI for coding agents
 
-An agent can fix a failing test as soon as it knows which test broke. Why wait for the rest of the build?
+On four Commander.js commits, 18 of 25 CI steps could reuse a passing
+result. That cut the total wait from 7 minutes 14 seconds to 4 minutes
+10 seconds. Would it help on your project?
 
-Smithers CI reuses work when its inputs haven't changed. You can measure the difference on your own commits before changing a workflow.
+You can measure the difference on your own commits before changing a workflow.
+If you mostly wait for the first failure, you can also
+[change which checks run first](#get-the-first-failure-sooner).
 
 ## Try it on three commits
 
@@ -16,7 +20,9 @@ This published version replays your existing commands in temporary copies, once 
 
 ## Where the time goes
 
-Across four Commander.js commits, Smithers reused 18 of 25 steps. The replay took 4 minutes 10 seconds instead of 7 minutes 14 seconds. That's 42% less time, with zero observed mismatches. On Click's short Python checks, recording took more time than reuse saved.
+The Commander.js replay took 42% less time. We saw no disagreements between
+the two runs. On Click's short Python checks, recording took more time than
+reuse saved. Look at your slowest steps first. How often do their inputs change?
 
 A different experiment measured the next edit in an already running development session. Across five WhatsABI pull requests, warm TypeScript builds and offline tests averaged 230 ms against 2,883 ms clean. That 12.56× result excludes setup, warmup and online tests. See the [measurements and limits](https://ci.smithers.sh/docs/about/benchmarks).
 

@@ -1,19 +1,24 @@
 ---
-title: "Quickstart"
-description: "Run smithers-ci in a repository: what it reads, what it prints, and what it never touches."
+title: "Benchmark your first three commits"
+description: "Compare your current CI with caching, check that the results agree and decide whether to change your workflow."
 ---
+
+You can measure the time caching saves before changing CI. Smithers runs your
+repository’s commands in temporary copies and leaves your checkout unchanged.
+Use a repository you trust. For other code, follow the
+[Cloudflare Container guide](../about/untrusted.md).
 
 ## Start with your agent
 
-Paste this into a coding agent in a trusted checkout. The benchmark runs the
-repository’s scripts in an isolated local environment and may download dependencies.
-No Smithers account is required.
+On Linux with working bubblewrap, paste the prompt below into your coding
+agent. On macOS or Windows, use a Linux VM or runner. The benchmark can
+download dependencies. You do not need a Smithers account.
 
 > Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI, and offer a comparison PR plan for a trusted branch. Never substitute offline tests or claim a speedup from partial CI. Otherwise continue locally. Check Linux with working bubblewrap, Git, Node.js 22.19+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
-Allow a few minutes. Short jobs can get slower. Check how many jobs ran and
-whether the two runs agreed before comparing times. A match can mean that
-both runs failed. For more history, repeat with `--commits 20`.
+In the report, check **which jobs ran** and **whether their results match**.
+Two failures count as a match. A short job can take longer to record than to
+run again. To compare more history, use `--commits 20`.
 
 [More prompts for GitHub, worktrees and troubleshooting](#prompts).
 
@@ -41,29 +46,21 @@ Run the published release candidate from any directory of a Git repository:
 npx smithers-ci@1.0.0-rc.23 --commits 3
 ```
 
-With these options, `smithers-ci` does four things:
+Smithers reads your CI configuration and turns each command into a build
+target in memory. It then runs each commit twice. The baseline runs
+your existing commands. Normal mode can reuse earlier passing results.
+The report compares elapsed time and pass or fail outcomes.
 
-1. Reads what the repository's CI does today: its GitHub Actions workflows,
-   Justfile, Makefile, `package.json` scripts or Turborepo configuration.
-2. Turns each CI command into a Smithers build target. It keeps these in
-   memory; it does not write them.
-3. Replays the last three commits in a copy of the repository: once as your CI
-   runs them today (the baseline), and once in normal mode.
-4. Prints the report.
+Smithers records which files each command reads. Docker can block the
+recorder even when bubblewrap works. On supported Linux hosts, the recorder
+needs `--cap-add SYS_PTRACE` inside Docker. If you cannot change the container,
+install `strace` first (on Debian or Ubuntu, `sudo apt-get install strace`).
+Without a recorder, commands that declare no inputs run on every commit.
+Smithers prints the reason to standard error.
 
-Smithers CI records the files each CI command reads, so a command runs again
-only when one of them changes. On x86_64 or aarch64 Linux 5.19 or newer it
-needs no additional file recorder. In a Docker container, run it with `--cap-add SYS_PTRACE`:
-Docker's default profile refuses the recorder a call it needs without that
-capability. On other Linux hosts, or in a container you cannot change, install
-`strace` first (`sudo apt-get install strace`). Where nothing can record, on
-an older Linux system without `strace`, a command that names no inputs runs on
-every commit, and the replay says so on standard error, and why.
-
-Your CI starts each run with the caches the run before it left, and so does the
-replay. Before the first commit it counts, each way runs once at the commit
-before it. That first run is in no number; the report gives its time. `--cold`
-skips it and counts from an empty cache.
+By default, both runs start with a warmup run on the preceding
+commit. The report lists the warmup separately and excludes it from the
+measured total. Use `--cold` to start with an empty cache.
 
 The baseline runs your CI's commands once per replayed commit, so the command
 takes a while. The default is 20 commits. Set the sample size with `--commits`:

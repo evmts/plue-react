@@ -1,10 +1,14 @@
 ---
-title: "Normal mode and fast mode"
-description: "Normal mode runs every target a change affects; fast mode also skips targets the model predicts a change cannot break, and the replay measures what that skipping misses."
+title: "Choose a replay mode"
+description: "Compare cached results with the baseline or measure what skipping checks would miss."
 ---
 
-`--mode` picks which modes the replay measures: `normal` (the default), `fast`,
-or `both`.
+Start with `smithers-ci replay`. It defaults to normal mode. To see which
+failures a prediction could miss, run `smithers-ci replay --mode both`.
+Use `--mode fast` to measure fast replay on its own.
+
+**Running live checks?** The source preview's [`check --fast`](../predictive-ci.md)
+changes the order of checks. Every required check still needs a result.
 
 |                  | Normal mode                              | Fast mode                                                |
 | ---------------- | ---------------------------------------- | -------------------------------------------------------- |
@@ -14,13 +18,10 @@ or `both`.
 
 ## Normal mode
 
-Normal mode is the Bazel way. A change selects the targets whose dependency
-closure it reaches, and each of those targets either is a cache hit, because
-its key matches a result already stored, or runs. A target that does not run
-because a dependency failed is reported as skipped for that reason.
-
-Normal mode reuses a result only when the target's key matches, and an equal
-key means an equal verdict.
+If you edit a shared library, Smithers selects the checks that depend on
+it. For each check it looks for a passing result with the same inputs.
+If the cache key differs, Smithers runs the check. If a dependency failed,
+the report explains why Smithers skipped the check.
 
 ### A first run
 
@@ -46,10 +47,9 @@ time for a commit,
 
 ## Fast mode
 
-Fast mode starts from the targets normal mode selects, then skips the ones
-the model that predicts which tests a change cannot break
-says are safe to skip. It can miss a failure; the replay counts every one it
-would have missed.
+Fast replay starts with the same targets as normal mode. It skips targets
+the model considers unlikely to fail. The replay compares those predictions
+with actual results and counts missed failures.
 
 A target fast mode skips is reported as skipped, with the reason
 `predicted-safe`. It is never reported as passed and never written to the

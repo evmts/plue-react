@@ -1,12 +1,15 @@
 ---
-title: "Splitting a step"
-description: "How smithers-ci turns one CI step that runs a task over a whole workspace into one step per package, what each of those steps reads, and which steps it never splits."
+title: "Run checks per package"
+description: "See when Smithers can split workspace commands and which packages rerun after an edit."
 ---
 
-A CI step such as `turbo run test` reads every package, so a change to any of
-them reruns it. Smithers CI splits such a step into one step per package, and
-names the files each one reads. A change then reruns only the steps that read a file
-it touched.
+Suppose your workspace has three packages. The web app imports the UI
+library. The docs package depends on neither. With one `pnpm -r run test`
+command, a docs edit can trigger tests across the workspace.
+
+Smithers can split the command into smaller checks. Now a docs edit affects
+only the docs tests. A UI edit affects both UI and web. Each check includes
+the packages it needs.
 
 ```text
 pnpm -r run test                    pnpm --filter=ui run test            reads packages/ui
@@ -14,9 +17,8 @@ pnpm -r run test                    pnpm --filter=ui run test            reads p
                                     pnpm --filter=docs run test          reads packages/docs
 ```
 
-A split is only made when it can be shown to do what the step did. A wrong
-split would report a pass for code that was never run, so every doubt leaves
-the step whole.
+Smithers keeps the original command whenever it can't verify that the
+smaller checks cover the same work.
 
 ## What is split
 

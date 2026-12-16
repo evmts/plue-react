@@ -1,23 +1,30 @@
 ---
-title: "A repository you do not trust"
-description: "Measure Smithers CI on a repository whose code may not run on your machines: the replay runs in a Cloudflare Container and only its text results come back."
+title: "Benchmark an untrusted repository"
+description: "Run repository commands in a Cloudflare Container and bring back the report."
 ---
 
-A replay runs the repository's own commands: its install, its build, its tests.
-When that code is not yours to trust, run the replay in a Cloudflare Container
-instead of on your machine. `scripts/box-replay.mjs` in the Smithers repository
-does it in one command:
+A benchmark runs the project's install scripts, build and tests. Keep
+untrusted code off your machine. Give the helper a repository URL and a
+commit so it can fetch the code inside a Cloudflare Container.
+
+## Prepare the helper
+
+From a trusted Smithers checkout, make sure `cfbox` is available or set
+`CFBOX` to its executable path. Package the built Smithers release in a
+directory named `replay-packs`.
+
+```sh
+node .smithers/flows/release/pack-release.mjs replay-packs --built
+```
+
+## Replay four commits
+
+This example fetches Commander.js inside the container and saves the reports
+under `replay-results` on your machine.
 
 ```sh
 node packages/ci/scripts/box-replay.mjs https://github.com/tj/commander.js a5a7dc0 \
-  --packs <release tarballs> --commits 4 --out <results>
-```
-
-It needs `cfbox` on the machine that runs it, or the program the `CFBOX`
-variable names, and the release tarballs of the Smithers CI you want measured:
-
-```sh
-node .smithers/flows/release/pack-release.mjs <release tarballs> --built
+  --packs replay-packs --commits 4 --out replay-results
 ```
 
 ## What runs where
@@ -28,21 +35,22 @@ node .smithers/flows/release/pack-release.mjs <release tarballs> --built
 | The box              | Installs bubblewrap and strace, installs the tarballs with npm, clones the repository from its URL at the commit, and runs `smithers-ci replay --commits <n> --json` as a user without privileges. |
 | Back on your machine | Only the named text files below, and only as plain files. The repository's code, its dependencies and what it builds stay in the box, which is deleted when the run ends.                          |
 
-The box gets nothing of your machine: no variable, no credential, no cache. The
-command refuses a flag that would carry one in (`--env`, `--env-pass`,
-`--cache`, `--cache-key`, `--add`, `--with-deps`, `--via`), a repository given
-as a path on your machine, a URL that is not `https`, and a URL with a user or
-a password. The replay's own `--cache` is refused too: a shared cache hands the
-repository's steps a token. Flags after `--` go to the replay, as in
-`-- --jobs 1`.
+The helper keeps host credentials, environment variables and caches out
+of the container. It rejects local paths, URLs with credentials and any
+protocol other than HTTPS.
+
+It also rejects `--env`, `--env-pass`, `--cache`, `--cache-key`, `--add`,
+`--with-deps` and `--via`. Flags after `--` go to the replay, for example
+`-- --jobs 1`. The replay's own `--cache` flag is blocked because sharing
+a cache would expose a token to the repository's commands.
 
 `--dry-run` prints the `cfbox` command and starts nothing.
 
 ## One box for each job
 
-A box has 20 GB of disk at most and lives a day at most. A CI too large for one
-box is replayed one job to a box with `--job`, which this command passes to the
-replay's [`--job`](../reference/cli.md#one-job); give it once for each job:
+A container has up to 20 GB of disk and runs for up to a day. If the
+project exceeds those limits, use [`--job`](../reference/cli.md#one-job)
+once per job to run each in a separate container.
 
 ```sh
 node packages/ci/scripts/box-replay.mjs https://github.com/example/monorepo <commit> \
@@ -50,13 +58,14 @@ node packages/ci/scripts/box-replay.mjs https://github.com/example/monorepo <com
   --job ci.yml:test
 ```
 
-At most four boxes run at once. Each job's results are in `<results>/<n>`, and
-the command prints a table of them: for each job its exit code, its baseline and
-normal-mode seconds over the commits, the steps it reused and its mismatches.
-Under the table it adds the seconds up as `job seconds, each job alone in a 4
-vCPU box`. That sum is no speedup: each box fills its own cache, so a step two
-jobs share is reused in neither, and the seconds of jobs that ran apart are no
-replay's wall time.
+Up to four containers run at once. Each saves its report in `<results>/<n>`.
+The summary lists each job's exit code, baseline and cached times, reused
+steps and mismatches.
+
+The total adds up time spent on individual jobs. Each container fills its
+own cache, so two jobs can't share a result. Jobs can also overlap.
+Use the individual timings to compare jobs. The sum can't tell you how long
+a full workflow would take.
 
 ## The results
 
