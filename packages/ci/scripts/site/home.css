@@ -50,7 +50,6 @@
 }
 .home .lead { font-size: clamp(16px, 1.36vw, 18px); line-height: 1.52; letter-spacing: -.022em; color: var(--lead); text-wrap: pretty }
 .pitch .lead { margin: auto; max-width: 42em; text-wrap: balance }
-.pitch strong { display: block; font-weight: 500; font-size: 1.18em; color: var(--ink); letter-spacing: -.034em; margin-bottom: 2px }
 .dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 30px auto 0; position: relative }
 .home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
 .home .prompt details { margin: 0 }
@@ -172,7 +171,6 @@
   .features { grid-template-columns: 1fr; gap: 0 }
   .mechanism:nth-child(even) { border-left: 0 }
   .pitch { padding: 58px 16px 0 }
-  .pitch strong { font-size: 18px }
   .home h1 { font-size: clamp(46px,8.5vw,62px) }
   .circuit { margin-block: 26px }
   .circuit svg { aspect-ratio: 700/310 }
@@ -191,7 +189,6 @@
   .home h1 { font-size: min(14.8vw,70px); margin-bottom: 22px }
   .home h1 em, .home h1 span { display: block; padding-right: 0 }
   .pitch .lead { font-size: 15px; max-width: 34ch }
-  .pitch strong { font-size: 17px; margin-bottom: 6px; line-height: 1.35 }
   .dock { flex-direction: column; align-items: center; gap: 6px; margin-top: 24px }
   .home .preview-link { height: 44px; background: none; box-shadow: none; border: none; color: var(--lead) }
   .dock .prompt p { left: 50%; transform: translateX(-50%) }

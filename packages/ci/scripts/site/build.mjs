@@ -32,7 +32,6 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   )
 }
 
-const headline = "CI that lives wherever your agents live."
 const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actions."
 
 function feature(h, id, label, title, copy, href, action) {
@@ -52,10 +51,10 @@ function landing(h) {
     h.div.class("intro").children(
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
-        h.p.class("lead").children(h.strong.children(headline), " ", lead),
+        h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
-          copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt", true),
-          h.a.class("preview-link").attr("href", "/docs/getting-started/quickstart").children("Run it yourself →")
+          copyPrompt(h, "benchmark", benchmark, "Copy prompt", true),
+          h.a.class("preview-link").attr("href", "/docs").children("Read docs as a human")
         )
       ),
       h.div.class("circuit").attr("aria-hidden", "true").children("{{circuit}}")
@@ -203,7 +202,7 @@ function article(file, md) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render(headline, lead, "/", landing))
+  pages.set("index.html", await render("Fail fast. Reuse work.", lead, "/", landing))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }
