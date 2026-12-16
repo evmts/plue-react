@@ -14,4 +14,7 @@ Give the classifier, affected checks, early signal and optional Nix integration
 their own linked diagrams. Use the measured median for the early signal.
 
 Lead with a visual of a change moving through CI. Keep the benchmark
-explorer, both agent prompts and diagrams available by keyboard and touch.
+explorer, agent prompt and diagrams available by keyboard and touch.
+
+Use one benchmark prompt across package managers. Link the Bun instructions
+for agents and introduce the local classifier under “Fail fast”.

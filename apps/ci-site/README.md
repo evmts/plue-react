@@ -18,6 +18,8 @@ writes the static Worker assets to `apps/ci-site/dist`. The tests need
 Playwright Chromium or a local browser set via `CHROMIUM_EXECUTABLE_PATH`.
 Release from a clean checkout to avoid stale assets.
 
+The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
+
 ## Updating benchmark results
 
 The home page and benchmark reference share the same comparisons. See
@@ -28,7 +30,7 @@ report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
 Generate `confidence.json` with the adjacent `confidence.mjs` against the same full run.
 The Vite example uses recorded durations and two simulated orders for the same jobs.
 The controller in `inspect.js` highlights pairs. Native radio buttons work even with scripts disabled.
-The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license. The skipping experiment is separate. Keep the sample, units and slower
+The skipping experiment is separate. Keep the sample, units and slower
 results visible when updating a figure.
 
 To refresh the snapshot, [run the full benchmark](../../packages/ci/docs/predictive-benchmark.md).

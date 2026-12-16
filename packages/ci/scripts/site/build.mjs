@@ -10,8 +10,6 @@ const read = path => readFileSync(join(root, path), "utf8")
 const repo = "https://github.com/smithersai/smithers"
 const quickstart = read("docs/getting-started/quickstart.md")
 const benchmark = quickstart.match(/^> (Benchmark .+)$/m)[1]
-const bunSetup = `Set up incremental checks in this trusted Bun workspace. Execute only the command below at the repository root, then summarize its output. It verifies the plan, adds the pinned Smithers preview, updates bun.lock and ignores the local cache. Leave scripts and CI unchanged. No flow, browsing or extra commands. Suggest any other improvements separately.
-mkdir -p .smithers-cache/tmp && pkg=@smthrs/bun-workspace@https://codeload.github.com/smithersai/smithers/tar.gz/cf8dd2825a38f48b5be8e7e45a0b8b8e986f5c50 && TMPDIR="$PWD/.smithers-cache/tmp" BUN_INSTALL_CACHE_DIR="$PWD/.smithers-cache/bun" bunx --package="$pkg" smithers-bun init --write --pin="$pkg"`
 const prompts = [
   ["worktree", "Try local worktrees", "Check whether this repo and installed Smithers version support local worktrees. Confirm APFS or Linux reflink support. Ask before creating one for my next task. If unsupported, stop."],
   ["setup", "Add to GitHub Actions", "Check this version supports smithers-ci check. Preview one step after install on my GitHub pull requests. Reuse .smithers and PACKAGE.ts. Keep current checks required. Show the diff before editing. Do not grant write permissions."],
@@ -28,10 +26,9 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   const button = h.button.attr("type", "button").attr("aria-describedby", "prompt-" + id).attr("hidden", "")
     .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
   if (!preview) return h.div.class("prompt").children(text, button)
-  const labelText = id === "bun" ? "Preview setup" : "Preview prompt"
   return h.div.class("prompt").children(
     button,
-    h.details.children(h.summary.attr("aria-label", labelText).children(labelText), text)
+    h.details.children(h.summary.children("Preview prompt"), text)
   )
 }
 
@@ -64,8 +61,8 @@ function landing(h) {
       h.div.class("circuit").attr("aria-hidden", "true").children("{{circuit}}")
     ),
     h.div.class("features").children(
-      feature(h, "classifier", "Predictive CI · Preview", "The local classifier",
-        "The classifier learns from your own pull requests to predict which checks will fail.",
+      feature(h, "classifier", "Predictive CI · Preview", "Fail fast",
+        "A local classifier learns from your own pull requests so Smithers can run likely failures first.",
         "/docs/predictive-ci", "How it works"),
       feature(h, "affected", "Incremental CI", "Run only affected checks",
         "Smithers follows dependencies from your changes and reuses results when inputs stay the same.",
@@ -84,10 +81,6 @@ function landing(h) {
         h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data →")
       ),
       heroTrace(h)
-    ),
-    h.section.class("start").attr("id", "bun-setup").children(
-      h.div.children(h.h2.children("Using Bun?"), h.p.children("Try incremental checks in your workspace with Bun 1.4.1 or later.")),
-      copyPrompt(h, "bun", bunSetup, "Copy Bun setup prompt", true)
     )
   )
 }

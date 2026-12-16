@@ -87,7 +87,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator(".pitch strong").innerText(), "CI that lives wherever your agents live.")
   assert.equal(await page.locator("h1 em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
   assert.equal(await page.locator("h1 em svg").count(), 0)
-  assert.equal(await page.locator("button:visible").count(), 2)
+  assert.equal(await page.locator("button:visible").count(), 1)
   assert.equal(await page.locator(".instrument legend").evaluate(el => getComputedStyle(el).position), "absolute")
   const preview = page.locator("#prompt-benchmark")
   const cta = page.getByRole("button", { name: "Copy benchmark prompt" })
@@ -108,7 +108,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.ok(await diagram.getAttribute("aria-labelledby"))
     assert.equal(await section.locator(".diagram").getAttribute("href"), await section.locator(".lead + a").getAttribute("href"))
   }
-  assert.match(await page.locator("#classifier .lead").innerText(), /your own pull requests/)
+  assert.equal(await page.locator("#classifier h2").innerText(), "Fail fast")
+  assert.match(await page.locator("#classifier .lead").innerText(), /local classifier.*your own pull requests/)
   assert.match(await page.locator("#affected .lead").innerText(), /reuses/)
   assert.match(await page.locator("#early .lead").innerText(), /agents wait for the riskiest checks to pass.*every required check/)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
@@ -150,17 +151,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.evaluate(p => p.scrollWidth <= p.clientWidth), true)
   await cta.focus()
   assert.equal(await preview.isVisible(), true)
-  const prompts = page.locator(".prompt")
-  assert.equal(await prompts.count(), 2)
-  const bun = page.locator("#prompt-bun")
-  const setup = await bun.textContent()
-  const skill = await readFile(new URL("../../smithers/skills/smithers/SKILL.md", import.meta.url), "utf8")
-  assert.match(setup, /Leave scripts and CI unchanged/)
-  assert.match(setup, /smithers-bun init --write --pin=/)
-  assert.ok(skill.includes(setup.split("\n").at(-1)))
-  await page.locator("#bun-setup summary").click()
-  assert.equal(await bun.isVisible(), true)
-  await page.locator("#bun-setup summary").click()
+  assert.equal(await page.locator(".prompt").count(), 1)
+  assert.equal(await page.locator("#bun-setup").count(), 0)
+  assert.match(instructions, /Detect the package manager from the manifest and lockfile/)
+  assert.ok(instructions.includes("https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup"))
+  assert.doesNotMatch(instructions, /smithers-bun init --write/)
   for (const width of [320, 390, 900, 1440]) {
     await page.setViewportSize({ width, height: 860 })
     for (const colorScheme of ["light", "dark"]) {
@@ -177,13 +172,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       )), true)
     }
   }
-  for (const prompt of await prompts.all()) {
-    const button = prompt.locator("button")
-    await button.focus()
-    await page.keyboard.press("Enter")
-    await button.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await prompt.locator("p").textContent())
-  }
+  await cta.focus()
+  await page.keyboard.press("Enter")
+  await page.getByRole("button", { name: "Copied", exact: true }).waitFor({ timeout: 2000 })
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), instructions)
   await page.setViewportSize({ width: 320, height: 860 })
   for (const path of pages.keys()) {
     if (path === "index.html" || !path.endsWith(".html")) continue
@@ -228,8 +220,6 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.locator("#classifier .diagram").click()
   assert.ok(plain.url().endsWith("/docs/predictive-ci"))
   await plain.goto(origin)
-  await plain.locator("#bun-setup summary").click()
-  assert.equal(await plain.locator("#prompt-bun").isVisible(), true)
   await plain.locator("#benchmark summary").click()
   assert.equal(await plain.locator("#prompt-benchmark").isVisible(), true)
   await plain.getByRole("radio", { name: "Will it pass?" }).check()
