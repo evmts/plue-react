@@ -27,6 +27,7 @@ If you use a coding agent, give it this prompt instead.
 
 ## What do you want to do?
 
+- [Run affected checks after an edit](getting-started/affected.md) with your coding agent.
 - [Run your first benchmark](getting-started/quickstart.md) and read the report.
 - [Check which workflows and languages Smithers supports](about/repositories.md).
 - [Replay a repository you don’t trust](about/untrusted.md) in a Cloudflare Container.

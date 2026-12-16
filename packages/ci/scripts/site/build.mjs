@@ -9,6 +9,7 @@ const read = path => readFileSync(join(root, path), "utf8")
 const repo = "https://github.com/smithersai/smithers"
 const quickstart = read("docs/getting-started/quickstart.md")
 const benchmark = quickstart.match(/^> (Benchmark .+)$/m)[1]
+const setup = read("docs/getting-started/affected.md").match(/^> (Use \$smithers-ci .+)$/m)[1]
 const prompts = [
   ["worktree", "Try local worktrees", "Check whether this repo and installed Smithers version support local worktrees. Confirm APFS or Linux reflink support. Ask before creating one for my next task. If unsupported, stop."],
   ["setup", "Add to GitHub Actions", "Check this version supports smithers-ci check. Preview one step after install on my GitHub pull requests. Reuse .smithers and PACKAGE.ts. Keep current checks required. Show the diff before editing. Do not grant write permissions."],
@@ -125,7 +126,7 @@ function landing(h) {
         "/docs/predictive-ci", "How it works"),
       feature(h, "affected", "Incremental CI", "Succeed fast",
         "Smithers follows dependencies from your changes and reuses results when inputs stay the same.",
-        "/docs/getting-started/quickstart#report-a-live-check-on-github", "Run affected checks"),
+        "/docs/getting-started/affected", "Run affected checks"),
       feature(h, "early", "Predictive CI · Preview", "Move on before CI finishes",
         "Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
@@ -223,9 +224,12 @@ function article(file, md) {
       h.details.class("jump").children(h.summary.children("On this page"), ...links(h)),
       ...(file === "docs/about/benchmarks.md" ? [comparisons(h)] : []),
       Markdown.view(h, document, { views: {
-        Blockquote: (h, quote, children) => quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("") === benchmark
-          ? copyPrompt(h, "benchmark", benchmark)
-          : Markdown.defaultViews.Blockquote(h, quote, children),
+        Blockquote: (h, quote, children) => {
+          const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("")
+          if (message === benchmark) return copyPrompt(h, "benchmark", benchmark)
+          if (message === setup) return copyPrompt(h, "pnpm", setup)
+          return Markdown.defaultViews.Blockquote(h, quote, children)
+        },
         Heading: (h, { level }, children) => h["h" + level].attr("id", headings.shift().id).children(children),
         Link: (h, { url }, children) => {
           if (/^(?:https?:|mailto:|#|\/)/.test(url)) return h.a.attr("href", url).children(children)

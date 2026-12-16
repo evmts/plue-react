@@ -221,6 +221,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
     }
   }
+  await page.goto(origin + "/docs/getting-started/affected")
+  assert.equal(await page.locator("#prompt-pnpm").textContent(),
+    "Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Run setup once and report its summary.")
+  assert.ok(await page.getByRole("button", { name: "Copy prompt", exact: true }).isVisible())
   await page.goto(origin + "/docs/getting-started/quickstart")
   assert.equal(await page.locator(".prompt").count(), 9)
   assert.match(await page.locator("#prompt-predict").textContent(), /Keep all required checks enabled/)
@@ -244,7 +248,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     const href = await image.getAttribute("href")
     await image.click()
     assert.equal(plain.url(), origin + href)
-    assert.ok(await plain.locator(plain.url().slice(plain.url().indexOf("#"))).isVisible())
+    if (id === "affected") assert.ok(await plain.locator("#prompt-pnpm").isVisible())
+    else assert.ok(await plain.locator(new URL(plain.url()).hash).isVisible())
     await plain.goto(origin)
   }
   await plain.locator("#classifier .diagram").click()
