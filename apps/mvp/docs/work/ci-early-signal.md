@@ -9,3 +9,6 @@ links: [../../../../packages/ci/docs/predictive-ci.md]
 
 Show where the same checks run and how the local classifier orders them.
 Distinguish the optional wait for early progress from final verification.
+
+Give the classifier, affected checks, early signal and optional Nix integration
+their own linked diagrams. Use the measured median for the early signal.

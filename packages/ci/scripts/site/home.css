@@ -27,7 +27,6 @@
 .home h1 { font: 600 clamp(46px, 5.15vw, 72px)/1.03 plex-sans, Arial, sans-serif; letter-spacing: -.055em; margin-bottom: 21px }
 .home h1 em, .home h1 span { display: block; white-space: nowrap }
 .home h1 svg { width: .65em; height: .65em; margin-left: .18em; vertical-align: .025em }
-.home h1 em svg { color: var(--preview); width: .75em }
 .home h1 span { color: var(--green) }
 .pitch strong { display: block; color: var(--ink); margin-bottom: 4px }
 .home .lead { font-size: clamp(17px, 1.46vw, 20px); line-height: 1.42; max-width: 38ch; text-wrap: pretty }
@@ -99,8 +98,10 @@
 .mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 52px 0; align-items: center; border-top: 1px solid var(--rule) }
 .mechanism h2 { font-size: clamp(32px,3.6vw,50px); letter-spacing: -.045em; margin: 12px 0 18px }
 .mechanism a { display: inline-block; font-weight: 600 }
+.mechanism code { font-family: var(--mono); white-space: nowrap }
 .mechanism .lead + a { margin-top: 16px }
 .diagram svg { width: 100%; display: block }
+.diagram { min-width: 0 }
 .diagram:hover { filter: contrast(1.15) }
 @media(max-width:1050px) {
   .home { width: calc(100% - 48px) }

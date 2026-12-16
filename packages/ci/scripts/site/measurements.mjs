@@ -75,6 +75,9 @@ function chart(h, values, title, extra, kind) {
   )
 }
 
+export const earlyPercent = Math.round(checkpoint.medianElapsedFraction * 100)
+if (!(earlyPercent > 0 && earlyPercent < 100)) throw new Error("Missing early signal timing")
+
 export const heroTrace = h => instrument(h, evidence, reuse, chart)
 
 function skipping(h) {
