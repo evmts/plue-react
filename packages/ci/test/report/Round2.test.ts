@@ -104,13 +104,16 @@ describe("the failed steps of a commit", () => {
 })
 
 describe("paired timing summaries", () => {
+  const jobs = { replayed: 1, total: 1 }
   const pair = (baseline: number, normal: number): ReplayCommit => ({
     ...green,
+    jobs,
     baseline: { ...green.baseline, wallMs: baseline },
     normal: { ...green.normal, wallMs: normal }
   })
   const report = {
     ...none,
+    jobs,
     commits: [pair(32000, 33000), pair(24000, 4000), pair(24000, 3000)],
     baselineWallMs: 80000,
     normalWallMs: 40000,
@@ -145,7 +148,8 @@ describe("paired timing summaries", () => {
     const failed = { ...green.baseline, ok: false }
     expect(comparisonOf({
       ...none,
-      commits: [pair(5000, 5000), { ...green, baseline: failed, normal: failed }, pair(10000, 5001)]
+      jobs,
+      commits: [pair(5000, 5000), { ...green, jobs, baseline: failed, normal: failed }, pair(10000, 5001)]
     })).toMatchObject({
       commits: 2,
       normalMedianMs: 5000.5,
@@ -153,6 +157,36 @@ describe("paired timing summaries", () => {
       withinFiveSeconds: 1,
       slower: 0
     })
+  })
+
+  it("reads older reports but cannot infer historical workflow coverage from the newest commit", () => {
+    const legacy = { ...none, commits: [green, green], comparison: comparisonOf(report) }
+    for (
+      const saved of [
+        legacy,
+        { ...legacy, jobs },
+        { ...legacy, jobs, commits: [green, pair(2000, 1000)] },
+        { ...legacy, jobs, commits: [{ ...green, jobs: { replayed: 2, total: 2 } }] },
+        { ...legacy, targets: [] }
+      ]
+    ) {
+      const decoded = Schema.decodeUnknownSync(ReplayReport)(saved)
+      expect(decoded.comparison).toEqual(legacy.comparison)
+      expect(comparisonOf(decoded)).toBeNull()
+      for (const rendered of [text(decoded), html(decoded)]) {
+        expect(rendered).not.toContain("Median CI time")
+        expect(rendered).toContain("replayed work only")
+      }
+    }
+  })
+
+  it("compares native targets with or without a trial and still checks reported omissions", () => {
+    const native = { ...none, targets: ["//:test"], commits: [green] }
+    expect(comparisonOf(native)?.commits).toBe(1)
+    expect(comparisonOf({ ...native, jobs })?.commits).toBe(1)
+    expect(comparisonOf({ ...native, jobs: { replayed: 1, total: 2 } })).toBeNull()
+    expect(comparisonOf({ ...native, commits: [{ ...green, notReplayed: [{ job: "other", reasons: [] }] }] }))
+      .toBeNull()
   })
 
   it("does not promote a partial, empty, or inconsistent result", () => {
@@ -175,9 +209,9 @@ describe("paired timing summaries", () => {
         {
           ...report,
           jobs: { replayed: 1, total: 1 },
-          commits: [{ ...green, notReplayed: [{ job: "some-variants", reasons: [] }] }, green]
+          commits: [{ ...green, jobs, notReplayed: [{ job: "some-variants", reasons: [] }] }, pair(5000, 5000)]
         },
-        { ...report, commits: [{ ...green, normal: { ...green.normal, ok: false } }] },
+        { ...report, commits: [{ ...green, jobs, normal: { ...green.normal, ok: false } }] },
         { ...example, mismatches: 0 }
       ]
     ) {

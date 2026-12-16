@@ -517,8 +517,8 @@ const mean = (values: ReadonlyArray<number>): number =>
   values.reduce((average, value, index) => average + (value - average) / (index + 1), 0)
 
 // A job can have some matrix variants replayed and others omitted, even when the counts agree.
-const incomplete = (sample: Pick<ReplayCommit, keyof typeof coverage>): boolean =>
-  (sample.jobs !== undefined && (sample.jobs.total === 0 || sample.jobs.replayed !== sample.jobs.total)) ||
+const incomplete = (sample: Pick<ReplayCommit, keyof typeof coverage>, native: boolean): boolean =>
+  (sample.jobs === undefined ? !native : sample.jobs.total === 0 || sample.jobs.replayed !== sample.jobs.total) ||
   [sample.notRead, sample.notReplayed, sample.stepsLeftOut, sample.runnerSteps].some((entries) => (entries?.length ?? 0) > 0)
 
 /**
@@ -530,11 +530,17 @@ const incomplete = (sample: Pick<ReplayCommit, keyof typeof coverage>): boolean 
  * @since 1.0.0
  */
 export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["comparison"]> | null => {
+  // Native target replays record job counts only for the trial. Older imported
+  // reports could count only the newest workflow, which cannot prove coverage.
+  const native = (report.targets?.length ?? 0) > 0
   if (
     report.stopped !== undefined || report.speedupCommits === 0 || report.mismatches !== 0 ||
     (report.flaky ?? 0) !== 0 || report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
-    incomplete(report) ||
-    report.commits.some((pair) => incomplete(pair) || pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok)
+    incomplete(report, native) ||
+    report.commits.some((pair) =>
+      incomplete(pair, native) || pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok ||
+      (report.jobs !== undefined && pair.jobs !== undefined && pair.jobs.total > report.jobs.total)
+    )
   ) return null
   const pairs = report.commits.filter((pair) => pair.baseline.ok)
   if (pairs.length === 0 || (report.speedupCommits ?? pairs.length) !== pairs.length) return null

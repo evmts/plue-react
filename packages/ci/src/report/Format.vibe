@@ -7,6 +7,7 @@
 
 import type { NotReplayed, ToolVersion, Unsupported } from "../contract/Inventory.vibe"
 import { reasonsSentence } from "../contract/Reasons.vibe"
+import { comparisonOf } from "../contract/ReplayReport.vibe"
 import type {
   FirstRun,
   ModelUse,
@@ -334,10 +335,14 @@ export const askedFor = (report: ReplayReport): string | undefined => {
  */
 export const coverage = (report: ReplayReport): string => {
   const covered = speedupCommits(report)
+  const jobs = jobsCovered(report)
   const parts = [
     ...(covered === report.commits.length ? [] : [`${covered} of ${count(report.commits.length, "commit")}`]),
-    ...(jobsCovered(report) === "" ? [] : [jobsCovered(report)])
+    ...(jobs === "" ? [] : [jobs])
   ]
+  if (jobs === "" && comparisonOf(report) === null) {
+    return parts.length === 0 ? "over replayed work only" : `over ${parts[0]} · replayed work only`
+  }
   return parts.length === 0 ? "" : `over ${parts.join(" and ")}`
 }
 

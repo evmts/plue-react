@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { workflowPath, workspacePath } from "../src/generate/Render.ts"
 
 const program = fileURLToPath(new URL("../bin/smithers-ci.mjs", import.meta.url))
@@ -50,28 +50,35 @@ describe("the real program, with a file where its directory goes", () => {
 })
 
 describe("the real program, applied twice", () => {
-  it("writes byte-equal files the second time, with its own workflow in the tree", () => {
-    const root = repository()
-    try {
-      const apply = (): Readonly<Record<string, string>> => {
-        const outcome = run(root, process.execPath, [program, "apply"])
-        expect(outcome.status, outcome.output).toBe(0)
-        return Object.fromEntries(generated.map((path) => [path, readFileSync(join(root, path), "utf8")]))
-      }
-      const first = apply()
-      // The second run reads an inventory that holds the first run's workflow: its Node and its `just`.
-      const inventory = run(root, process.execPath, [program, "inventory", "--json"])
-      expect(inventory.output).toContain(`"source": ${JSON.stringify(workflowPath)}`)
-      expect(apply()).toEqual(first)
-      // The workflow installs the Node smithers-ci runs on and checks the generated files, before the repository's
-      // tools. The files apply wrote twice pass that check.
-      expect(first[workflowPath]).toContain(
-        `node-version: 26\n      - name: Generated files are up to date\n        run: >-\n          npx --yes --package=smithers-ci@`
-      )
-      expect(first[workflowPath]).toMatch(/ apply --check\n      - uses: extractions\/setup-just@v3\n/)
-      expect(run(root, process.execPath, [program, "apply", "--check"]).status).toBe(0)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+  let root: string
+  let first: Readonly<Record<string, string>>
+  const apply = (): Readonly<Record<string, string>> => {
+    const outcome = run(root, process.execPath, [program, "apply"])
+    expect(outcome.status, outcome.output).toBe(0)
+    return Object.fromEntries(generated.map((path) => [path, readFileSync(join(root, path), "utf8")]))
+  }
+
+  beforeAll(() => {
+    root = repository()
+    first = apply()
+  }, 180_000)
+  afterAll(() => {
+    if (root) rmSync(root, { recursive: true, force: true })
+  })
+
+  it("includes the generated workflow in the next inventory", () => {
+    const inventory = run(root, process.execPath, [program, "inventory", "--json"])
+    expect(inventory.status, inventory.output).toBe(0)
+    expect(inventory.output).toContain(`"source": ${JSON.stringify(workflowPath)}`)
+  }, 180_000)
+
+  it("writes byte-equal files the second time and accepts them with --check", () => {
+    expect(apply()).toEqual(first)
+    expect(first[workflowPath]).toContain(
+      `node-version: 26\n      - name: Generated files are up to date\n        run: >-\n          npx --yes --package=smithers-ci@`
+    )
+    expect(first[workflowPath]).toMatch(/ apply --check\n      - uses: extractions\/setup-just@v3\n/)
+    const check = run(root, process.execPath, [program, "apply", "--check"])
+    expect(check.status, check.output).toBe(0)
   }, 180_000)
 })

@@ -9,7 +9,8 @@ const example: ReplayReport = Schema.decodeUnknownSync(ReplayReport)(
   JSON.parse(readFileSync(new URL("./fixtures/replay-report.example.json", import.meta.url), "utf8"))
 )
 
-const [green, red] = example.commits as [ReplayCommit, ReplayCommit]
+const jobs = { replayed: 2, total: 2 }
+const [green, red] = example.commits.map((commit) => ({ ...commit, jobs })) as [ReplayCommit, ReplayCommit]
 
 /** What marks a run as failed, for a commit that names no failed step. */
 const counted = { ok: false } as const
@@ -36,6 +37,7 @@ const normalOnly = (): ReplayReport => {
   return {
     version: 1,
     repository: "refcell/needlefish",
+    jobs,
     commits: [{ ...first, commit: "a1b2c3d4e5f6" }],
     baselineWallMs: 1_320_000,
     normalWallMs: 240_000,
@@ -81,7 +83,7 @@ describe("text", () => {
     expect(text(example)).toBe([
       "✗ 1 mismatch",
       "",
-      "5.5× faster over 1 of 2 commits",
+      "5.5× faster over 1 of 2 commits · replayed work only",
       "",
       "baseline  ████████████████████████  22m 00s",
       "normal    ████▍                      4m 00s   5.5×",
@@ -162,13 +164,13 @@ describe("text", () => {
     // A commit fast mode did not run has an empty cell.
     const { fast: _fast, model: _model, skipped: _skipped, ...plain } = red
     const unnamed = { ...plain, baseline: { ...green.baseline, ...counted }, normal: { ...green.normal, ...counted } }
-    expect(text({ ...clean, commits: [green, { ...unnamed, mismatches: [] }] }).split("\n")).toContain(
+    expect(text({ ...clean, jobs, commits: [green, { ...unnamed, mismatches: [] }] }).split("\n")).toContain(
       "0000000      1  fail 22m 00s  fail 4m 00s               ██████████  █▉"
     )
   })
 
   it("leads with the median when nothing mismatched", () => {
-    const lines = text(clean).split("\n")
+    const lines = text({ ...clean, jobs }).split("\n")
     expect(lines[0]).toBe("Median CI time · 1 passing commit")
     expect(lines).toContain("5.5× faster over 1 of 2 commits")
     expect(lines).toContain("2 commits · 0 mismatches")
@@ -946,7 +948,7 @@ describe("failed steps", () => {
       commits: measured.commits.map((commit) => ({ ...commit, mismatches: [mismatch] }))
     }
     const shown = text(report)
-    expect(shown.split("\n").slice(0, 3)).toEqual(["✗ 1 mismatch", "", "5.5× faster"])
+    expect(shown.split("\n").slice(0, 3)).toEqual(["✗ 1 mismatch", "", "5.5× faster over replayed work only"])
     expect(shown).toContain(`normal  //:check  pass → fail\n  ${cause}`)
     expect(body(html(report))).toContain("<p class=\"hero\">5.5× faster</p>")
     // With no baseline that passed there is no speedup, and the reason given is that one: normal mode's result
@@ -1138,8 +1140,8 @@ describe("failed steps", () => {
     expect(shown).not.toContain("found the jobs")
   })
 
-  it("keeps a report that says nothing about coverage as it was", () => {
-    expect(text(normalOnly())).toContain("5.5× faster\n")
+  it("qualifies the speedup of a report that gives no coverage", () => {
+    expect(text(example)).toContain("5.5× faster over 1 of 2 commits · replayed work only")
   })
 
   it("shows the same on the page, escaped", () => {

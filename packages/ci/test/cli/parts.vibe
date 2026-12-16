@@ -31,6 +31,7 @@ const totals = (wallMs: number): RunTotals => ({ ok: true, wallMs, workMs: wallM
 export effect function run<R>(request: ReplayRequest, _parts: ReplayParts<R>) {
   try Console.error(`replay request: ${JSON.stringify(request)}`)
   const log = try git(request.root, ["log", `-n${request.commits}`, "--format=%H%x09%s"])
+  const jobs = { replayed: 1, total: 1 }
   const commits: Array<ReplayCommit> = []
   for (const line of log.split("\n")) {
     const [commit = "", subject = ""] = line.split("\t")
@@ -38,6 +39,7 @@ export effect function run<R>(request: ReplayRequest, _parts: ReplayParts<R>) {
     const fast = request.modes.includes("fast") ? { fast: totals(50) } : {}
     commits.push({
       commit,
+      jobs,
       changedFiles: changed,
       baseline: totals(1000),
       normal: totals(100 * changed),
@@ -51,6 +53,7 @@ export effect function run<R>(request: ReplayRequest, _parts: ReplayParts<R>) {
     version: 1,
     repository: request.root.split("/").at(-1) ?? request.root,
     commits,
+    jobs,
     baselineWallMs,
     normalWallMs,
     speedup: baselineWallMs / normalWallMs,
