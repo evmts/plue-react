@@ -802,6 +802,26 @@ describe("Predictive CI 3-way calibration, drift monitoring and zero-live-skip p
     }
   })
 
+  it("interleaves independent checks before repeating matrix variants without skipping any", () => {
+    const targets = ["//:a-node-22-linux", "//:a-node-24-linux", "//:b-1/2", "//:b-2/2", "//:z"]
+    const candidates = targets.map((target) => ({
+      target,
+      project: "core",
+      graphDistance: 0,
+      expectedDurationMs: 1000
+    }))
+    for (const order of [candidates, [...candidates].reverse()]) {
+      const plan = planChange(
+        { commit: "matrix", at: 1_700_000_000_000, files: ["core/a.ts"], candidates: order },
+        undefined,
+        { stage: "pr", mode: "prioritize" }
+      )
+      expect([...plan.priorityOrder.slice(0, 3)].sort()).toEqual([targets[0], targets[2], targets[4]])
+      expect([...plan.priorityOrder.slice(3)].sort()).toEqual([targets[1], targets[3]])
+      expect(plan.skippedTargets).toEqual([])
+    }
+  })
+
   it("propagates risk density upward to prerequisite DAG targets and preserves affectedTestPaths", () => {
     const change: PendingChange = {
       commit: "dag-1",

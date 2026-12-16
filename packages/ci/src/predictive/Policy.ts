@@ -235,7 +235,11 @@ export const planChange = (
     // imports the very export edited now. Retain that model signal.
     const confirmedOverlap = vector[FI.directInputMatch]! * vector[FI.importReachable]! * vector[FI.symbolOverlapRatio]!
     const schedulingRisk = Math.max(historicalRisk, confirmedOverlap * detail.probability)
-    const schedulingDensity = riskDensityOf(schedulingRisk, durationMs, densityExponent / 2)
+    // Blend recent outcomes with the model instead of letting a long
+    // passing streak suppress change-specific risk. The 10:1 weight was
+    // tuned on historical replay and only affects dispatch order.
+    const dispatchRisk = (10 * detail.probability + schedulingRisk) / 11
+    const schedulingDensity = riskDensityOf(dispatchRisk, durationMs, densityExponent / 2)
     return {
       candidate,
       detail,
@@ -257,6 +261,23 @@ export const planChange = (
       compareText(a.candidate.target, b.candidate.target)
     ).slice(0, countCutoff).map((item) => item.candidate.target)
   )
+
+  // Matrix variants often exercise the same code. Discount each additional
+  // sibling to get independent feedback earlier. Rank within each family
+  // before propagating priority so prerequisites can still move ahead.
+  if (effectiveMode !== "off") {
+    const seen = new Map<string, number>()
+    evaluated.sort((a, b) =>
+      b.schedulingDensity - a.schedulingDensity || compareText(a.candidate.target, b.candidate.target)
+    )
+    for (const item of evaluated) {
+      if (item.mandatory) continue
+      const family = item.candidate.target.replace(/-(?:node-(?:latest|\d+)|\d+\/\d+)(?:-.*)?$/, "")
+      const rank = (seen.get(family) ?? 0) + 1
+      seen.set(family, rank)
+      item.dagDensity /= rank
+    }
+  }
 
   // A blocked task's signal is shared between itself and its immediate
   // prerequisites. Never duplicate its entire risk across the transitive
