@@ -39,6 +39,7 @@
     "./*/index": null,
     "./Agent": "./src/Agent.ts",
     "./AgentAction": "./src/AgentAction.ts",
+    "./AgentFiles": "./src/AgentFiles.vibe",
     "./AgentSession": "./src/AgentSession.ts",
     "./Budget": "./src/Budget.ts",
     "./CellPlugin": "./src/CellPlugin.ts",
@@ -46,6 +47,7 @@
     "./ChildFlows": "./src/ChildFlows.ts",
     "./EngineChildren": "./src/EngineChildren.ts",
     "./EventSink": "./src/EventSink.ts",
+    "./GenerationEvidence": "./src/GenerationEvidence.vibe",
     "./FlowEngineLike": "./src/FlowEngineLike.ts",
     "./FlowStore": "./src/FlowStore.ts",
     "./InMemoryWorkspaceSandbox": "./src/InMemoryWorkspaceSandbox.ts",
@@ -123,6 +125,16 @@
           "default": "./dist/cjs/AgentAction.js"
         }
       },
+      "./AgentFiles": {
+        "import": {
+          "types": "./dist/esm/AgentFiles.d.ts",
+          "default": "./dist/esm/AgentFiles.js"
+        },
+        "require": {
+          "types": "./dist/cjs/AgentFiles.d.ts",
+          "default": "./dist/cjs/AgentFiles.js"
+        }
+      },
       "./AgentSession": {
         "import": {
           "types": "./dist/esm/AgentSession.d.ts",
@@ -191,6 +203,16 @@
         "require": {
           "types": "./dist/cjs/EventSink.d.ts",
           "default": "./dist/cjs/EventSink.js"
+        }
+      },
+      "./GenerationEvidence": {
+        "import": {
+          "types": "./dist/esm/GenerationEvidence.d.ts",
+          "default": "./dist/esm/GenerationEvidence.js"
+        },
+        "require": {
+          "types": "./dist/cjs/GenerationEvidence.d.ts",
+          "default": "./dist/cjs/GenerationEvidence.js"
         }
       },
       "./FlowEngineLike": {

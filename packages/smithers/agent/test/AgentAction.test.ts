@@ -50,6 +50,7 @@ import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vitest"
 import * as Agent from "../src/Agent.ts"
 import * as AgentAction from "../src/AgentAction.ts"
+import * as AgentFiles from "../src/AgentFiles.vibe"
 import * as Budget from "../src/Budget.ts"
 import * as EventSink from "../src/EventSink.ts"
 import type * as FlowEngineLike from "../src/FlowEngineLike.ts"
@@ -184,6 +185,50 @@ const run = (
   )
 
 describe("AgentAction.make", () => {
+  it("binds identical author prompts to the correct owners and replays without a second call", async () => {
+    const left: string[] = []
+    const right: string[] = []
+    const makeJob = (file: string) =>
+      AgentFiles.make({
+        name: "agent/test/" + file,
+        writes: [file],
+        system: ["Author one file."],
+        prompt: "Same task",
+        seat: "anthropic:test-model"
+      })
+    const a = makeJob("a.md")
+    const b = makeJob("b.md")
+    AgentFiles.assertDisjoint([a, b])
+    const flow = Flow.make("agent/test/Authors", {
+      payload: {},
+      success: Schema.Struct({ a: Schema.String, b: Schema.String }),
+      error: AgentAction.AgentFailure,
+      body: () => Node.all({ a: a.node, b: b.node })
+    })
+    const layers = Layer.mergeAll(
+      a.layer.pipe(Layer.provide(seats(scripted([answering("left")], left)))),
+      b.layer.pipe(Layer.provide(seats(scripted([answering("right")], right)))),
+      Interpreter.layer(flow)
+    ).pipe(
+      Layer.provideMerge(AgentAction.layerHost(host)),
+      Layer.provideMerge(Layer.mergeAll(Agent.layer, Agent.layerDefaults, scriptedCompletionJudge)),
+      Layer.provideMerge(Safety.layer),
+      Layer.provideMerge(Action.layerImplementations),
+      Layer.provideMerge(FlowEngine.layerMemory),
+      Layer.provideMerge(Layer.succeed(FlowEngine.SnapshotBoundary, {
+        snapshot: () => Effect.succeed([]),
+        restore: () => Effect.void,
+        diff: () => Effect.succeed([])
+      })),
+      Layer.provideMerge(NodeCrypto.layer)
+    )
+    const task = flow.execute({}, { executionId: "author-files" })
+    const results = await Effect.runPromise(Effect.all([task, task]).pipe(Effect.provide(layers)))
+    expect(results).toEqual([{ a: "left", b: "right" }, { a: "left", b: "right" }])
+    expect(left).toEqual([expect.stringContaining("Output: a.md\nSame task")])
+    expect(right).toEqual([expect.stringContaining("Output: b.md\nSame task")])
+  })
+
   it("uses each step's provided resolver beside the outer default", async () => {
     const specificRequests: Array<string> = []
     const defaultRequests: Array<string> = []

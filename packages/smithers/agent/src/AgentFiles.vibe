@@ -1,0 +1,125 @@
+/**
+ * Vendor-neutral authoring jobs backed by AgentAction and literal file boundaries.
+ *
+ * @since 1.0.0
+ */
+import { Action } from "@smthrs/flow"
+import { FileSet } from "@smthrs/plan"
+import * as AgentAction from "./AgentAction.ts"
+
+const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+const forbidden = /[\\:*?[\]{}()!"<>|]/
+const clean = (s: string) =>
+  s.length > 0 && s.length <= 1024 && s === s.trim() &&
+  !Array.from(s).some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 || /^[\ud800-\udfff]$/.test(c))
+const identifier = Schema.String.check(Schema.makeFilter(clean))
+
+/**
+ * Portable literal files. The host still owns the sandbox and symlink policy.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Path = identifier.check(
+  Schema.makeFilter((path) =>
+    path === path.normalize("NFC") && !forbidden.test(path) && !path.startsWith("~") &&
+      path.split("/").every((part) =>
+        part !== "" && part === part.trim() && !part.endsWith(".") &&
+        !reserved.test(part.split(".")[0]!) && part.toLowerCase() !== ".git"
+      ) || "Expected a literal relative file path"
+  )
+)
+
+const unique = (paths: readonly string[]) => {
+  const files = new Set<string>()
+  const directories = new Set<string>()
+  for (const path of paths) {
+    const key = path.toUpperCase().toLowerCase().normalize("NFC")
+    if (files.has(key) || directories.has(key)) return "Duplicate or conflicting file " + path
+    for (let i = key.indexOf("/"); i >= 0; i = key.indexOf("/", i + 1)) {
+      const prefix = key.slice(0, i)
+      if (files.has(prefix)) return "File used as a directory " + path
+      directories.add(prefix)
+    }
+    files.add(key)
+  }
+  return true
+}
+
+/**
+ * An unambiguous list of portable files with no duplicate or overlapping paths.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Paths = Schema.Array(Path).check(Schema.makeFilter(unique))
+
+/**
+ * A single job can update one of its own inputs. Different writers must
+ * have disjoint outputs, even on a case-insensitive file system.
+ *
+ * @category guards
+ * @since 1.0.0
+ */
+export function assertDisjoint(
+  jobs: ReadonlyArray<{
+    readonly action: { readonly name: string }
+    readonly reads: readonly string[]
+    readonly writes: readonly string[]
+  }>
+) {
+  const names = jobs.map((job) => job.action.name)
+  Schema.asserts(
+    Schema.Array(identifier).check(
+      Schema.makeFilter((ids) => new Set(ids).size === ids.length || "Duplicate action name")
+    ),
+    names
+  )
+  const outputs = jobs.flatMap((job) => job.writes)
+  Schema.asserts(Paths, outputs)
+  Schema.asserts(Paths, [...new Set([...outputs, ...jobs.flatMap((job) => job.reads)])])
+}
+
+/**
+ * Declare one hard-bounded action. Bind the host to the returned layer by
+ * action identity. No routing decision depends on the human-readable prompt.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export function make<const Name extends string>(options: {
+  readonly name: Name
+  readonly reads?: readonly string[]
+  readonly writes: readonly string[]
+  readonly prompt: string
+  readonly system: readonly string[]
+  readonly seat: string
+}) {
+  const reads = Object.freeze([...(options.reads ?? [])])
+  const writes = Object.freeze([...options.writes])
+  Schema.asserts(identifier, options.name)
+  Schema.asserts(identifier.check(Schema.makeFilter((id) => id !== "auto")), options.seat)
+  Schema.asserts(Schema.String.check(Schema.makeFilter((s) => s.trim() !== "")), options.prompt)
+  Schema.asserts(Paths, reads)
+  Schema.asserts(Paths.check(Schema.isMinLength(1)), writes)
+  Schema.asserts(Paths, [...new Set([...reads, ...writes])])
+  const action = Action.make(options.name, {
+    tier: "compensable",
+    effects: { reads, writes, mode: "expected", tier: "compensable", onConflict: "serialize" },
+    fileBoundary: {
+      readSet: reads.map((file) => FileSet.Glob.make({ include: [file] })),
+      writeSet: writes,
+      boundaryMode: "hard"
+    },
+    payload: { prompt: Schema.String },
+    success: Schema.String,
+    error: AgentAction.AgentFailure
+  })
+  const layer = AgentAction.implement(action, {
+    seat: options.seat,
+    system: [...options.system],
+    prompt: ({ prompt }) => "Output: " + writes.join(", ") + "\n" + prompt
+  })
+  const prompt = options.prompt
+  return { path: writes[0]!, reads, writes, prompt, action, layer, node: action.call({ prompt }) }
+}

@@ -209,3 +209,15 @@ export * as Transcript from "./Transcript.ts"
  * @since 1.0.0
  */
 export * as ModelPolicy from "./ModelPolicy.vibe"
+
+/**
+ * @category constructors
+ * @since 1.0.0
+ */
+export * as AgentFiles from "./AgentFiles.vibe"
+
+/**
+ * @category utilities
+ * @since 1.0.0
+ */
+export * as GenerationEvidence from "./GenerationEvidence.vibe"

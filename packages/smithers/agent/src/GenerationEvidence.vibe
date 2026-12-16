@@ -1,0 +1,545 @@
+/**
+ * Digest-only generation recipes, reuse verification, repair/check binding,
+ * and fail-closed journal event helpers built on `@smthrs/journal`.
+ * @since 1.0.0
+ */
+
+import { Fault } from "@smthrs/flow"
+import { Journal, JournalEvent } from "@smthrs/journal"
+import { Paths } from "./AgentFiles.vibe"
+
+const sha256Re = /^[0-9a-f]{64}$/
+
+/**
+ * Journal event type for digest-only generation evidence.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const eventType = "flows.agent.generation-evidence.v1"
+/**
+ * Lowercase 64-hex SHA-256 digest schema.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Sha256 = Schema.String.check(Schema.isPattern(sha256Re))
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const FileDigest = Schema.Struct({ path: JournalEvent.Identifier, sha256: Sha256 })
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type FileDigest = typeof FileDigest.Type
+
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Origin = Schema.Struct({
+  executionId: JournalEvent.Identifier,
+  reused: Schema.Boolean,
+  priorReceiptDigest: Schema.NullOr(Sha256)
+})
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const GenerationReceipt = Schema.Struct({
+  version: Schema.Literal(1),
+  executionId: JournalEvent.Identifier,
+  action: JournalEvent.Identifier,
+  model: JournalEvent.Identifier,
+  promptSha256: Sha256,
+  taskSha256: Sha256,
+  systemSha256: Sha256,
+  inputs: Schema.Array(FileDigest),
+  outputs: Schema.Array(FileDigest),
+  origin: Origin,
+  recipeDigest: Sha256,
+  outputsDigest: Sha256,
+  receiptDigest: Sha256
+})
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type GenerationReceipt = typeof GenerationReceipt.Type
+
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const RepairRecord = Schema.Struct({
+  generationReceiptDigest: Sha256,
+  baseOutputsDigest: Sha256,
+  reason: JournalEvent.Identifier,
+  patchSha256: Sha256,
+  changedPaths: Schema.Array(JournalEvent.Identifier),
+  repairedOutputs: Schema.Array(FileDigest),
+  repairedOutputsDigest: Sha256,
+  repairDigest: Sha256
+})
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type RepairRecord = typeof RepairRecord.Type
+
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const VerificationCheck = Schema.Struct({
+  checkId: JournalEvent.Identifier,
+  executableSha256: Sha256,
+  inputsDigest: Sha256,
+  result: Schema.Literals(["pass", "fail"]),
+  outputSha256: Sha256
+})
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type VerificationCheck = typeof VerificationCheck.Type
+
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const VerificationStatus = Schema.Literals(["failed", "unverified", "raw", "repaired"])
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type VerificationStatus = typeof VerificationStatus.Type
+
+/**
+ * @category schemas
+ * @since 1.0.0
+ */
+export const EvidenceRecord = Schema.Struct({
+  version: Schema.Literal(1),
+  executionId: JournalEvent.Identifier,
+  generation: GenerationReceipt,
+  repairs: Schema.Array(RepairRecord),
+  checks: Schema.Array(VerificationCheck),
+  effectiveOutputs: Schema.Array(FileDigest),
+  effectiveOutputsDigest: Sha256,
+  status: VerificationStatus,
+  evidenceDigest: Sha256
+})
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export type EvidenceRecord = typeof EvidenceRecord.Type
+
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export const EvidenceErrorCode = Schema.Literals([
+  "malformed",
+  "tampered",
+  "recipe_mismatch",
+  "output_mismatch",
+  "invalid_reuse",
+  "invalid_repair",
+  "duplicate_check",
+  "run_mismatch"
+])
+export type EvidenceErrorCode = typeof EvidenceErrorCode.Type
+/**
+ * @category errors
+ * @since 1.0.0
+ */
+export schema error GenerationEvidenceError {
+  code: EvidenceErrorCode
+  message: string
+}
+Fault.register("@smthrs/agent/GenerationEvidence/GenerationEvidenceError", "user")
+
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export interface ReceiptInput {
+  readonly executionId: string
+  readonly action: string
+  readonly model: string
+  readonly prompt: string
+  readonly task: string
+  readonly system: string
+  readonly inputs: ReadonlyArray<FileDigest>
+  readonly outputs: ReadonlyArray<FileDigest>
+}
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export interface RepairInput {
+  readonly reason: string
+  readonly patch: string
+  readonly repairedOutputs: ReadonlyArray<FileDigest>
+}
+/**
+ * @category models
+ * @since 1.0.0
+ */
+export interface CheckInput {
+  readonly checkId: string
+  readonly executableSha256: string
+  readonly result: "pass" | "fail"
+  readonly output: string
+  readonly inputs: ReadonlyArray<FileDigest>
+}
+const invalid = (code: typeof EvidenceErrorCode.Type, message: string) => new GenerationEvidenceError({ code, message })
+const strict = { onExcessProperty: "error" as const }
+const digestJson = (value: unknown): string => JournalEvent.contentDigest(JSON.stringify(value))
+const digestFileList = (files: ReadonlyArray<FileDigest>): string => digestJson(files.map((f) => [f.path, f.sha256]))
+
+/**
+ * SHA-256 hex digest of UTF-8 text.
+ *
+ * @category utilities
+ * @since 1.0.0
+ */
+export const digestText = (text: string): string => JournalEvent.contentDigest(text)
+
+effect function validateFiles(files: ReadonlyArray<FileDigest>, nonEmpty: boolean, requireSorted: boolean) {
+  if (nonEmpty && !files.length) throw invalid("malformed", "Empty file set")
+  if (!Schema.is(Schema.Array(FileDigest))(files)) throw invalid("malformed", "Invalid file digest")
+  if (!Schema.is(Paths)(files.map((f) => f.path))) throw invalid("malformed", "Invalid or overlapping file paths")
+  if (requireSorted && files.some((f, i) => i > 0 && files[i - 1]!.path >= f.path)) {
+    throw invalid("malformed", "Noncanonical file order")
+  }
+  return requireSorted ? files : [...files].sort((a, b) => a.path < b.path ? -1 : 1)
+}
+
+const recipeDigestOf = (
+  r: Pick<GenerationReceipt, "action" | "model" | "promptSha256" | "taskSha256" | "systemSha256" | "inputs">
+) =>
+  digestJson([
+    "recipe.v1",
+    r.action,
+    r.model,
+    r.promptSha256,
+    r.taskSha256,
+    r.systemSha256,
+    r.inputs.map((f) => [f.path, f.sha256])
+  ])
+const receiptDigestOf = (
+  r: Pick<GenerationReceipt, "version" | "executionId" | "recipeDigest" | "outputsDigest" | "origin">
+) =>
+  digestJson([
+    "receipt.v1",
+    r.version,
+    r.executionId,
+    r.recipeDigest,
+    r.outputsDigest,
+    r.origin.executionId,
+    r.origin.reused,
+    r.origin.priorReceiptDigest
+  ])
+const repairDigestOf = (r: Omit<RepairRecord, "repairDigest" | "repairedOutputs">) =>
+  digestJson([
+    "repair.v1",
+    r.generationReceiptDigest,
+    r.baseOutputsDigest,
+    r.reason,
+    r.patchSha256,
+    r.changedPaths,
+    r.repairedOutputsDigest
+  ])
+const evidenceDigestOf = (e: Omit<EvidenceRecord, "evidenceDigest" | "effectiveOutputs">) =>
+  digestJson([
+    "evidence.v1",
+    e.version,
+    e.executionId,
+    e.generation.receiptDigest,
+    e.repairs.map((r) => r.repairDigest),
+    e.checks.map((c) => [c.checkId, c.executableSha256, c.inputsDigest, c.result, c.outputSha256]),
+    e.effectiveOutputsDigest,
+    e.status
+  ])
+const deriveStatus = (
+  repairs: ReadonlyArray<RepairRecord>,
+  checks: ReadonlyArray<VerificationCheck>
+): VerificationStatus =>
+  checks.length === 0
+    ? "unverified"
+    : checks.some((c) => c.result === "fail")
+    ? "failed"
+    : repairs.length > 0
+    ? "repaired"
+    : "raw"
+const diffPaths = (a: ReadonlyArray<FileDigest>, b: ReadonlyArray<FileDigest>): ReadonlyArray<string> => {
+  const ma = new Map(a.map((f) => [f.path, f.sha256])), mb = new Map(b.map((f) => [f.path, f.sha256]))
+  return [...new Set([...ma.keys(), ...mb.keys()])].filter((p) => ma.get(p) !== mb.get(p)).sort()
+}
+
+/**
+ * Decodes and verifies a generation receipt fail-closed.
+ *
+ * @category guards
+ * @since 1.0.0
+ */
+export effect function verifyReceipt(input: unknown) {
+  const r = try Schema.decodeUnknownEffect(GenerationReceipt)(input, strict).pipe(
+    Effect.mapError((e) =>
+      new GenerationEvidenceError({ code: "malformed", message: `Malformed receipt: ${e.message}` })
+    )
+  )
+  try validateFiles(r.inputs, false, true)
+  try validateFiles(r.outputs, true, true)
+  if (![r.action, r.model, r.executionId, r.origin.executionId].every((id) => id && id.trim() === id)) {
+    throw invalid("malformed", "Invalid generation identity")
+  }
+  const originOk = r.origin.reused
+    ? r.origin.priorReceiptDigest !== null && r.origin.executionId !== r.executionId
+    : r.origin.priorReceiptDigest === null && r.origin.executionId === r.executionId
+  if (!originOk) throw invalid("tampered", "Invalid generation origin binding")
+  if (
+    recipeDigestOf(r) !== r.recipeDigest || digestFileList(r.outputs) !== r.outputsDigest ||
+    receiptDigestOf(r) !== r.receiptDigest
+  ) {
+    throw invalid("tampered", "Generation receipt digest mismatch")
+  }
+  return r
+}
+
+effect function buildReceipt(input: ReceiptInput, origin: GenerationReceipt["origin"]) {
+  if (
+    !input.prompt.trim() || !input.task.trim() || !input.system.trim() || !input.model.trim() || !input.action.trim()
+  ) throw invalid("malformed", "Empty generation identity")
+  const inputs = try validateFiles(input.inputs, false, false)
+  const outputs = try validateFiles(input.outputs, true, false)
+  const base = {
+    version: 1 as const,
+    executionId: input.executionId,
+    action: input.action,
+    model: input.model,
+    promptSha256: digestText(input.prompt),
+    taskSha256: digestText(input.task),
+    systemSha256: digestText(input.system),
+    inputs,
+    outputs,
+    origin
+  }
+  const recipeDigest = recipeDigestOf(base), outputsDigest = digestFileList(outputs)
+  return try verifyReceipt({
+    ...base,
+    recipeDigest,
+    outputsDigest,
+    receiptDigest: receiptDigestOf({ ...base, recipeDigest, outputsDigest })
+  })
+}
+
+/**
+ * Creates a sealed digest-only receipt for a fresh generation.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const createReceipt = (input: ReceiptInput): GenerationReceipt!GenerationEvidenceError =>
+  buildReceipt(input, { executionId: input.executionId, reused: false, priorReceiptDigest: null })
+
+/**
+ * Reuses a prior generation only when recipe AND raw outputs match, retaining original origin.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export effect function reuseReceipt(prior: unknown, current: ReceiptInput) {
+  const prev = try verifyReceipt(prior)
+  if (current.executionId === prev.executionId) throw invalid("invalid_reuse", "Reuse requires a new executionId")
+  const next = try buildReceipt(current, {
+    executionId: prev.origin.executionId,
+    reused: true,
+    priorReceiptDigest: prev.receiptDigest
+  })
+  if (next.recipeDigest !== prev.recipeDigest) {
+    throw invalid("recipe_mismatch", "Reuse rejected because the recipe changed")
+  }
+  if (next.outputsDigest !== prev.outputsDigest) {
+    throw invalid("output_mismatch", "Reuse rejected because the raw outputs changed")
+  }
+  return next
+}
+
+/**
+ * Decodes and verifies full generation, repair, and check evidence fail-closed.
+ *
+ * @category guards
+ * @since 1.0.0
+ */
+export effect function verifyEvidence(input: unknown) {
+  const e = try Schema.decodeUnknownEffect(EvidenceRecord)(input, strict).pipe(
+    Effect.mapError((err) =>
+      new GenerationEvidenceError({ code: "malformed", message: `Malformed evidence: ${err.message}` })
+    )
+  )
+  const gen = try verifyReceipt(e.generation)
+  if (e.executionId !== gen.executionId) throw invalid("run_mismatch", "Evidence executionId differs from generation")
+  let prevFiles = gen.outputs, prevDigest = gen.outputsDigest
+  for (const rep of e.repairs) {
+    if (rep.generationReceiptDigest !== gen.receiptDigest || rep.baseOutputsDigest !== prevDigest) {
+      throw invalid("tampered", "Repair is not bound to the prior generation/repair chain")
+    }
+    try validateFiles(rep.repairedOutputs, true, true)
+    const repOutDigest = digestFileList(rep.repairedOutputs)
+    const changed = diffPaths(prevFiles, rep.repairedOutputs)
+    if (
+      repOutDigest !== rep.repairedOutputsDigest || changed.length === 0 ||
+      changed.length !== rep.changedPaths.length || changed.some((p, i) => p !== rep.changedPaths[i]) ||
+      repairDigestOf(rep) !== rep.repairDigest
+    ) {
+      throw invalid("tampered", "Repair record digest or diff mismatch")
+    }
+    prevFiles = rep.repairedOutputs
+    prevDigest = repOutDigest
+  }
+  try validateFiles(e.effectiveOutputs, true, true)
+  if (digestFileList(e.effectiveOutputs) !== prevDigest || e.effectiveOutputsDigest !== prevDigest) {
+    throw invalid("tampered", "Effective outputs do not match generation/repair chain")
+  }
+  const seen = new Set<string>()
+  for (const check of e.checks) {
+    if (seen.has(check.checkId)) throw invalid("duplicate_check", `Duplicate checkId: ${check.checkId}`)
+    seen.add(check.checkId)
+    if (check.inputsDigest !== e.effectiveOutputsDigest) {
+      throw invalid("tampered", `Check ${check.checkId} is not bound to effective outputs`)
+    }
+  }
+  if (e.status !== deriveStatus(e.repairs, e.checks) || evidenceDigestOf(e) !== e.evidenceDigest) {
+    throw invalid("tampered", "Evidence status or seal mismatch")
+  }
+  return e
+}
+
+const sealEvidence = (e: Omit<EvidenceRecord, "status" | "evidenceDigest">) => {
+  const status = deriveStatus(e.repairs, e.checks)
+  return verifyEvidence({ ...e, status, evidenceDigest: evidenceDigestOf({ ...e, status }) })
+}
+
+/**
+ * Initializes an `"unverified"` evidence record from a verified generation receipt.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const createEvidence = (receipt: unknown): EvidenceRecord!GenerationEvidenceError =>
+  Effect.flatMap(
+    verifyReceipt(receipt),
+    (generation) =>
+      sealEvidence({
+        version: 1,
+        executionId: generation.executionId,
+        generation,
+        repairs: [],
+        checks: [],
+        effectiveOutputs: generation.outputs,
+        effectiveOutputsDigest: generation.outputsDigest
+      })
+  )
+
+/**
+ * Binds a repair to generation evidence and resets checks to `"unverified"`.
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export effect function addRepair(evidence: unknown, repair: RepairInput) {
+  const cur = try verifyEvidence(evidence)
+  const repairedOutputs = try validateFiles(repair.repairedOutputs, true, false)
+  if (!repair.patch.trim() || !repair.reason.trim()) throw invalid("invalid_repair", "Missing repair evidence")
+  const changedPaths = diffPaths(cur.effectiveOutputs, repairedOutputs)
+  if (changedPaths.length === 0) throw invalid("invalid_repair", "Repair must change at least one output file")
+  const repairedOutputsDigest = digestFileList(repairedOutputs)
+  const base = {
+    generationReceiptDigest: cur.generation.receiptDigest,
+    baseOutputsDigest: cur.effectiveOutputsDigest,
+    reason: repair.reason,
+    patchSha256: digestText(repair.patch),
+    changedPaths,
+    repairedOutputsDigest
+  }
+  return try sealEvidence({
+    ...cur,
+    repairs: [...cur.repairs, { ...base, repairedOutputs, repairDigest: repairDigestOf(base) }],
+    checks: [],
+    effectiveOutputs: repairedOutputs,
+    effectiveOutputsDigest: repairedOutputsDigest
+  })
+}
+
+/**
+ * Binds a verification check (executable hash, check id, result) to exact effective outputs.
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export effect function addVerification(evidence: unknown, check: CheckInput) {
+  const cur = try verifyEvidence(evidence)
+  if (!check.checkId.trim() || !check.output.trim()) throw invalid("malformed", "Missing verification evidence")
+  const measured = try validateFiles(check.inputs, true, false)
+  if (digestFileList(measured) !== cur.effectiveOutputsDigest) {
+    throw invalid("output_mismatch", "Verified inputs differ from recorded effective outputs")
+  }
+  const next: VerificationCheck = {
+    checkId: check.checkId,
+    executableSha256: check.executableSha256,
+    inputsDigest: cur.effectiveOutputsDigest,
+    result: check.result,
+    outputSha256: digestText(check.output)
+  }
+  return try sealEvidence({ ...cur, checks: [...cur.checks, next] })
+}
+
+const stream = (id: string) => JournalEvent.companionRunId("generation", id)
+const producer = (action: string) => JournalEvent.SourceId.make("agent/" + digestText(action))
+
+/**
+ * Durably publish one immutable record per action and sequence on its own companion stream.
+ *
+ * @category journal
+ * @since 1.0.0
+ */
+export effect function emit(evidence: unknown, sequence = 0) {
+  const journal = try Journal.Journal
+  const valid = try verifyEvidence(evidence)
+  if (!Schema.is(JournalEvent.SourceSeq)(sequence)) throw invalid("malformed", "Invalid producer sequence")
+  return try journal.emitDurableUnfenced(new JournalEvent.Input({
+    runId: stream(valid.executionId),
+    sourceId: producer(valid.generation.action),
+    sourceSeq: sequence,
+    dedupe: "content",
+    eventType,
+    payload: valid
+  }))
+}
+
+/**
+ * Read a complete small batch. Reject truncation and mismatched journal attribution.
+ *
+ * @category journal
+ * @since 1.0.0
+ */
+export effect function readFromJournal(executionId: string) {
+  const journal = try Journal.Journal
+  const page = try journal.entries({ runId: stream(executionId), eventTypes: [eventType], limit: 10000 })
+  if (page.hasMore) throw invalid("malformed", "Incomplete evidence batch")
+  const results: EvidenceRecord[] = []
+  for (const entry of page.entries) {
+    const valid = try verifyEvidence(entry.payload)
+    if (valid.executionId !== executionId || entry.sourceId !== producer(valid.generation.action)) {
+      throw invalid("run_mismatch", "Journal entry belongs to a different action or execution")
+    }
+    results.push(valid)
+  }
+  return results
+}

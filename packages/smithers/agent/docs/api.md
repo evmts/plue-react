@@ -3,7 +3,7 @@ title: "API reference"
 description: "Every public export of @smthrs/agent: the Agent service, the AgentSession and AgentAction adapters, seats, the quota and budget policies, the capability catalog, and the durable engine port."
 ---
 
-`@smthrs/agent` exports thirty-three modules from its root entry point, and each is
+`@smthrs/agent` exports modules from its root entry point, and each is
 also importable from `@smthrs/agent/<Module>`:
 
 ```ts
@@ -21,6 +21,31 @@ flows, actions, and interpreters, see the
 [`@smthrs/flow` reference](/api/flow). For the cell contract, the controller,
 and the sandbox vocabulary the loop runs on, see the
 [`@smthrs/harness` reference](/api/harness).
+
+## File authoring and evidence
+
+`AgentFiles.make({ name, reads, writes, prompt, seat, system })` declares a
+compensable string-valued AgentAction. Give it literal workspace-relative
+paths. Call `AgentFiles.assertDisjoint(jobs)` before composing jobs. Connect
+each returned layer to its own seat resolver. The host must still enforce
+the declared read and write sets, including symlink isolation. Use
+`AgentAction` directly for whole-tree edits or dynamic boundaries.
+
+`GenerationEvidence.createReceipt` binds a model, action, execution, prompt,
+submitted task, system instructions, and exact input and output SHA-256
+digests. Use `reuseReceipt` with a trusted prior receipt and newly measured
+bytes. Reuse retains the original execution and previous receipt digest.
+`createEvidence` starts unverified. `addRepair` records the changed paths
+and resets verification. `addVerification` requires measured inputs,
+an executable digest, check identity, result and report. A passing check
+covers only that check. The host decides which checks are required.
+
+`emit` writes a digest-only record to the execution's generation companion
+stream. Increment the per-action sequence when evidence changes.
+`readFromJournal` validates a complete batch of up to 10,000 entries.
+Keep bytes in the host's ArtifactStore. Compare receipts to the trusted
+journal before reuse. Digests detect inconsistencies and carry no signature.
+Keep secrets out of identifiers and repair reasons.
 
 ## Example
 
