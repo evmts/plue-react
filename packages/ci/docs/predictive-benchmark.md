@@ -5,6 +5,12 @@ description: "Compare schedules on pinned Actions histories and time clean build
 
 **Preview. Keep every required check running.** Optimize elapsed time to the first actionable regression, subject to recall and cost limits. The current suite provides a historical simulation and a cold package build experiment. Neither proves a production speedup, verifies the cause of a failure or authorizes skipping CI.
 
+[Compare worker counts](about/benchmarks.md) or [inspect the measured data](../benchmarks/results/2026-12-15/report.json).
+
+We used this history to tune the order. The [earlier version](../benchmarks/results/2026-12-15/prior-report.json) often ran several variants of the same check before starting an independent one. Smithers now gives other checks an earlier turn and gives more weight to short jobs. The replay includes the changes we used to choose those settings. We need new runs to measure how well they generalize.
+
+With four workers, the 95th percentile fell from 28m 33s with the earlier version to 23m 32s. With one worker, the median got worse, from 7m 59s to 8m 24s. Both beat the usual one-worker median of 13m 41s.
+
 ## Run from a clean Smithers checkout
 
 Use the repository's Node 26 toolchain, pnpm 11.25.0 and a working Smithers native workspace exporter. If the source checkout cannot locate the exporter, set `SMITHERS_WORKSPACE_JJ_EXPORT_BINARY` to the absolute path of the platform's `smithers-jj-export` executable. Run at the repository root.

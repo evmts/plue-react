@@ -1,7 +1,12 @@
 ---
 title: "Predictive CI"
-description: "Prioritize likely failures in a Smithers workspace. Keep all required checks and compare a local model's recommendations with actual results."
+description: "Opt-in preview. Run likely failures first and keep all required checks."
 ---
+
+[See the benchmarks](about/benchmarks.md). In a four-worker simulation, the median time to a new failure
+fell from 3m 47s to 1m 49s. At the 95th percentile it fell from 24m to 23m 32s.
+We tuned the order on the same history. The 28-second difference at the 95th
+percentile is within the margin of uncertainty.
 
 ## What changes in a live check
 

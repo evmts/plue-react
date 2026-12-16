@@ -2,6 +2,7 @@ import { Html, HtmlServer, Markdown, MarkdownParser } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
+import { comparisons, highlights } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
 const asset = name => readFileSync(join(import.meta.dirname, name), "utf8").trim()
@@ -29,18 +30,12 @@ function copyPrompt(h, id, message, label = "Copy prompt") {
 }
 
 function landing(h) {
-  const lane = (name, time) => h.div.class("lane").children(
-    h.span.children(name), h.div.class("track").children(h.div.class("bar").children(h.b.children("✓"))), h.strong.children(time)
-  )
   return h.main.class("hero").children(
     h.h1.children("Faster CI for coding agents."),
-    h.p.class("lead").children("Start fixing the first failure while the other checks run. ",
-      h.a.attr("href", "/docs/predictive-ci").children("Preview predictive CI"), " or measure how much time caching saves on your last three commits."),
-    copyPrompt(h, "benchmark", benchmark, "Copy prompt to try for free"),
-    h.figure.class("race").attr("aria-label", "Commander.js, four commits. Traditional CI took 434 seconds. Smithers took 250 seconds.").children(
-      h.a.class("sample").attr("href", "/docs/about/benchmarks").children("Cache replay on four Commander.js commits"),
-      lane("Traditional CI", "7m 14s"), lane("Smithers", "4m 10s")
-    )
+    h.p.class("lead").children("Reuse unchanged work across commits. ", h.a.attr("href", "/docs/predictive-ci").children("Preview predictive CI"), "."),
+    copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt"),
+    h.p.class("how-to").children("Paste into your agent. Compare 3 commits for free."),
+    highlights(h)
   )
 }
 
@@ -52,7 +47,11 @@ async function render(title, description, path, content) {
     view: h => h.div.children(
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
-        h.nav.attr("aria-label", "Resources").children(h.a.attr("href", "/docs").children("Docs ↗"), h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗"))
+        h.nav.attr("aria-label", "Resources").children(
+          h.a.attr("href", "/docs/about/benchmarks").children("Benchmarks"),
+          h.a.attr("href", "/docs").children("Docs"),
+          h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗")
+        )
       ),
       content(h),
       path === "/" ? "" : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
@@ -73,6 +72,7 @@ async function render(title, description, path, content) {
 <meta property="og:description" content="${escape(description)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ci.smithers.sh${path}">
+<link rel="canonical" href="https://ci.smithers.sh${path}">
 <title>Smithers CI · ${escape(title)}</title>
 <style>
 ${asset("style.css")}
@@ -87,16 +87,16 @@ ${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + "\n</scrip
 }
 
 const route = name => "/" + name.replace(/(?:\/README)?\.md$/, "")
-function article(file, md, links) {
+function article(file, md) {
   const text = md.replace(/^---[^]*?\n---\n|^# .+\n/, "")
   const title = md.match(/^title: "(.+)"/m)?.[1] ?? md.match(/^# (.+)/)?.[1] ?? "Smithers CI"
   const description = md.match(/^description: "(.+)"/m)?.[1] ?? title
-  links.push(`- [${title}](https://ci.smithers.sh${route(file)})${description === title ? "" : ": " + description}`)
   if (file === "docs/README.md" && !text.includes("> " + benchmark)) throw new Error("Sync the agent prompt in docs/README.md with the quickstart.")
   const document = MarkdownParser.parseMarkdown(text)
   const ids = [...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-"))
   return render(title, description, route(file), h => h.main.class("docs").children(
     h.h1.children(title),
+    ...(file === "docs/about/benchmarks.md" ? [comparisons(h)] : []),
     Markdown.view(h, document, { views: {
       Blockquote: (h, quote, children) => quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("") === benchmark
         ? copyPrompt(h, "benchmark", benchmark)
@@ -120,15 +120,41 @@ function article(file, md, links) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render("Faster CI for coding agents", "Compare CI times on your last three commits. Run Smithers locally for free, with no account.", "/", landing))
-  const links = []
-  for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] }).sort()) {
-    pages.set(route(file).slice(1) + ".html", await article(file, read(file), links))
+  pages.set("index.html", await render("Faster CI for coding agents", "Reuse unchanged work. Compare your last three commits for free or explore the opt-in Predictive CI preview.", "/", landing))
+  for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
+    pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }
   const launch = read("../../docs/blog/smithers-ci-launch.md")
-  pages.set("blog/launch.html", await article("blog/launch.md", launch, links))
-  pages.set("llms.txt", ["# Smithers CI", "", "> Start with the quickstart for Linux requirements and troubleshooting.", "", ...links, ""].join("\n"))
+  pages.set("blog/launch.html", await article("blog/launch.md", launch))
   return pages
+}
+
+// Generate the agent index and sitemap from the same public pages as the UI.
+export function indexes(pages) {
+  const origin = "https://ci.smithers.sh"
+  const links = []
+  const urls = []
+  for (const [name, html] of [...pages].sort(([a], [b]) => a.localeCompare(b, "en"))) {
+    const url = origin + (name === "index.html" ? "/" : "/" + name.slice(0, -5))
+    urls.push(url)
+    if (name === "index.html") continue
+    const title = html.match(/<title>Smithers CI · (.+?)<\/title>/)[1]
+    const description = html.match(/<meta name="description" content="(.+?)">/)[1]
+    links.push(("- [" + title + "](" + url + "): " + description)
+      .replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&amp;", "&"))
+  }
+  return {
+    "llms.txt": [
+      "# Smithers CI", "", "> Compare CI times on past commits. Reuse unchanged checks. Predictive ordering is an opt-in preview.",
+      "", "## Documentation", "", ...links, ""
+    ].join("\n"),
+    "sitemap.xml": [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls.map(url => "  <url><loc>" + url + "</loc></url>"), "</urlset>", ""
+    ].join("\n"),
+    "robots.txt": "User-agent: *\nAllow: /\nSitemap: " + origin + "/sitemap.xml\n"
+  }
 }
 
 if (import.meta.main) {
@@ -139,6 +165,7 @@ if (import.meta.main) {
     mkdirSync(dirname(dest), { recursive: true })
     writeFileSync(dest, html)
   }
+  for (const [file, text] of Object.entries(indexes(pages))) writeFileSync(join(out, file), text)
   writeFileSync(join(root, "docs/splash/index.html"), pages.get("index.html"))
   writeFileSync(join(out, "_redirects"), "/benchmarks /docs/about/benchmarks 302\n")
 }

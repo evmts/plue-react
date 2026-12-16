@@ -1,0 +1,4859 @@
+{
+  "schemaVersion": "predictive-ci-benchmark/v1",
+  "generatedAt": "2026-12-15T17:11:26.188Z",
+  "smithersCommit": "4599a424cda6058f81af6224faf95b3bf843abb7",
+  "predictorFeatureVersion": "predictive-features-v2",
+  "configDigest": "50e303ffe1926e8f990e43fa679859d2d83484d4f4bda02af0c28047b3bca357",
+  "mode": "historical-replay",
+  "scope": "full",
+  "stage": "pr",
+  "seed": 20261215,
+  "holdoutFraction": 0.3,
+  "workers": 4,
+  "corpusDigest": "1cbe4be5973ac2cd59975d6b9d21f1872ac846af7b0202c78285a19e07692db7",
+  "reportDigest": "bd7e43fd48a302b8effcd41f404073a01ec8b28ecabd219755db10b239318802",
+  "resourceProfile": null,
+  "repos": [
+    {
+      "repo": "Effect-TS/effect",
+      "slug": "Effect-TS__effect",
+      "commit": "a6b739c299d7b5e52b4e0db5ee2b13ce1b470d95",
+      "workflowId": 74296613,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 84,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 822,
+        "attributedRegressionChanges": 1,
+        "attributedRegressionTargets": 1,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 35
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 120,
+        "excludedRuns": [],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 18,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 48,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.25357127008736446,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineFirstActionableP50Ms": 195000,
+        "predictiveFirstActionableP50Ms": 769014.5651469722,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.2954303842254729,
+          "lower95": 1.2142654830839892,
+          "upper95": 1.3564731097834715,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 35
+        },
+        "baselineGreenP50Ms": 1026000,
+        "predictiveGreenP50Ms": 792014.7716879722
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 4,
+        "predictiveFirstAttributedRankMean": 17,
+        "newlyRedWins": 0,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.7547418335089568,
+        "workFractionToFirstAttributedP90": 0.7547418335089568
+      },
+      "compute": {
+        "baselineComputeMs": 138214000,
+        "predictiveComputeMs": 106000545.700706,
+        "overheadMs": 545.7007059999999,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": 0.23306940179210495,
+          "lower95": 0.18393346432013272,
+          "upper95": 0.28738555552738565,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 1.0570830000001479,
+          "p95Ms": 2.82816600000001,
+          "p99Ms": null,
+          "meanMs": 1.4692059722222237,
+          "maxMs": 9.882540999999947
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 492.8092909999999
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "TanStack/query",
+      "slug": "TanStack__query",
+      "commit": "6a85e7fcc91f1502a9180b47033bab60c2cc4559",
+      "workflowId": 28760881,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 82,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 108,
+        "attributedRegressionChanges": 5,
+        "attributedRegressionTargets": 5,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 31
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 118,
+        "excludedRuns": [
+          {
+            "runId": 47637613373,
+            "commit": "107a2135685ba1639c81d2c0e172235b51e25a3e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48019689151,
+            "commit": "0c13b1831bdfe519fb1ad15f68b0d1d68b0dd514",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 2,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 32,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.5655175352168251,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 5
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.5655175352168251,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 5
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999947008099812,
+          "lower95": 0.9999606951546537,
+          "upper95": 0.9999987168276243,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 5
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 5
+        },
+        "baselineFirstActionableP50Ms": 155000,
+        "predictiveFirstActionableP50Ms": 155000.82137880556,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9999970372761268,
+          "lower95": 0.9999965131749818,
+          "upper95": 0.9999973973107816,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 31
+        },
+        "baselineGreenP50Ms": 285000,
+        "predictiveGreenP50Ms": 285000.84437880554
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 2,
+        "predictiveFirstAttributedRankMean": 1.4,
+        "newlyRedWins": 2,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 2,
+        "workFractionToFirstAttributedP50": 0.7487684729064039,
+        "workFractionToFirstAttributedP90": 0.9043478260869565
+      },
+      "compute": {
+        "baselineComputeMs": 18999000,
+        "predictiveComputeMs": 18999030.284333993,
+        "overheadMs": 30.284334000000648,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000015939962099452314,
+          "lower95": -0.0000017964548955509425,
+          "upper95": -0.000001425052849801681,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 0.11979199999996126,
+          "p95Ms": 0.25670800000011695,
+          "p99Ms": null,
+          "meanMs": 0.1296446944444559,
+          "maxMs": 0.6584589999999935
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 25.617125000000215
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "TanStack/router",
+      "slug": "TanStack__router",
+      "commit": "fa877e3b188994d902421407c71db3dca2c65c68",
+      "workflowId": 19012235,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 79,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 108,
+        "attributedRegressionChanges": 2,
+        "attributedRegressionTargets": 2,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 34
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 120,
+        "excludedRuns": [],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 92,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.34238022750665303,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 2
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.34238022750665303,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 2
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999958889459309,
+          "lower95": 0.9999958889459309,
+          "upper95": 0.9999988414209454,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 2
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 2
+        },
+        "baselineFirstActionableP50Ms": 173000,
+        "predictiveFirstActionableP50Ms": 173000.71121527778,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9999986919375204,
+          "lower95": 0.999997641210306,
+          "upper95": 0.9999987710412345,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 34
+        },
+        "baselineGreenP50Ms": 534000,
+        "predictiveGreenP50Ms": 534000.6985062778
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 1.5,
+        "predictiveFirstAttributedRankMean": 1,
+        "newlyRedWins": 1,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 1,
+        "workFractionToFirstAttributedP50": 0.4516971279373368,
+        "workFractionToFirstAttributedP90": 0.7502679528403001
+      },
+      "compute": {
+        "baselineComputeMs": 25220000,
+        "predictiveComputeMs": 25220027.417916995,
+        "overheadMs": 27.417917000000433,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000010871497618771563,
+          "lower95": -0.0000012365829468077608,
+          "upper95": -9.665031145606577e-7,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 0.10558300000002419,
+          "p95Ms": 0.42037500000014916,
+          "p99Ms": null,
+          "meanMs": 0.1485185277777911,
+          "maxMs": 0.7121250000000146
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 22.071249999999964
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "aomi-labs/aomi",
+      "slug": "aomi-labs__aomi",
+      "commit": "95d69b4fef0e3b636605cc11137a2f2182ea1293",
+      "workflowId": 211542814,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 84,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 396,
+        "attributedRegressionChanges": 12,
+        "attributedRegressionTargets": 42,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 1,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 23
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 120,
+        "excludedRuns": [],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 563,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 39,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.7575059933447592,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 12
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.916201209134296,
+          "upper95": 0.9999999999999999,
+          "method": "wilson-95",
+          "sampleSize": 42
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 62.58827536580618,
+          "lower95": 36.95291355841425,
+          "upper95": 80.9023099924994,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 12
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 12
+        },
+        "baselineFirstActionableP50Ms": 188000,
+        "predictiveFirstActionableP50Ms": 3003.757475361111,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9511824430589471,
+          "lower95": 0.9108739733191913,
+          "upper95": 1.1509953210956618,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 23
+        },
+        "baselineGreenP50Ms": 721000,
+        "predictiveGreenP50Ms": 758003.898475361
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 5.666666666666667,
+        "predictiveFirstAttributedRankMean": 1.5833333333333333,
+        "newlyRedWins": 11,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 1,
+        "workFractionToFirstAttributedP50": 0.001829268292682927,
+        "workFractionToFirstAttributedP90": 0.22497704315886133
+      },
+      "compute": {
+        "baselineComputeMs": 75339000,
+        "predictiveComputeMs": 75339132.313793,
+        "overheadMs": 132.31379299999924,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.000001756245676257438,
+          "lower95": -0.000001917749063664452,
+          "upper95": -0.0000016152290188997421,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 0.46974999999997635,
+          "p95Ms": 0.8627919999998994,
+          "p99Ms": null,
+          "meanMs": 0.5226157777777618,
+          "maxMs": 1.123207999999977
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 113.49962499999992
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "evmts/tevm",
+      "slug": "evmts__tevm",
+      "commit": "ef892d5c3dcd4e28df439c3df15ac376fe9c59dc",
+      "workflowId": 164537260,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 80,
+        "evaluatedRuns": 35,
+        "evaluatedObservations": 35,
+        "attributedRegressionChanges": 13,
+        "attributedRegressionTargets": 13,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 10,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 12
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 116,
+        "excludedRuns": [
+          {
+            "runId": 30973329589,
+            "commit": "cba10616979a5f2ef95215b350da4a7ae7873892",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33983460508,
+            "commit": "985fffcec5b7544160fd412880ce486868c1c694",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 45502445861,
+            "commit": "8137f1927f2c8797f52f7b5072bdd9700cc358a6",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 46008934747,
+            "commit": "6c4cbafda797387dc704d728a16fbbfe4f1b80b0",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 4,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 40,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.7719046276458016,
+          "upper95": 0.9999999999999999,
+          "method": "wilson-95",
+          "sampleSize": 13
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.7719046276458016,
+          "upper95": 0.9999999999999999,
+          "method": "wilson-95",
+          "sampleSize": 13
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999983846788498,
+          "lower95": 0.9999930060860581,
+          "upper95": 0.9999988709681087,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 13
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 13
+        },
+        "baselineFirstActionableP50Ms": 570000,
+        "predictiveFirstActionableP50Ms": 570000.9207345429,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9999990960802875,
+          "lower95": 0.9999988870909596,
+          "upper95": 0.9999991938647755,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 12
+        },
+        "baselineGreenP50Ms": 874000,
+        "predictiveGreenP50Ms": 874000.7900265428
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 1,
+        "predictiveFirstAttributedRankMean": 1,
+        "newlyRedWins": 0,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 13,
+        "workFractionToFirstAttributedP50": 1,
+        "workFractionToFirstAttributedP90": 1
+      },
+      "compute": {
+        "baselineComputeMs": 20743000,
+        "predictiveComputeMs": 20743029.896163996,
+        "overheadMs": 29.896164000000454,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000014412651977201486,
+          "lower95": -0.000001818921985417387,
+          "upper95": -0.000001188020338588857,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 35
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 35,
+          "p50Ms": 0.06662499999993088,
+          "p95Ms": 0.45391600000016297,
+          "p99Ms": null,
+          "meanMs": 0.09794157142858759,
+          "maxMs": 0.601041000000123
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 26.468208999999888
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "microsoft/TypeScript",
+      "slug": "microsoft__TypeScript",
+      "commit": "5b5c3cf247c8da59b67ab5c97e5265fa2990fe45",
+      "workflowId": 73,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 74,
+        "evaluatedRuns": 34,
+        "evaluatedObservations": 1006,
+        "attributedRegressionChanges": 5,
+        "attributedRegressionTargets": 22,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 29
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 112,
+        "excludedRuns": [
+          {
+            "runId": 48144807511,
+            "commit": "36c640670425c0c696b196dd8751a4a6c70c0528",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48345133621,
+            "commit": "158242dd63c4a3a9d9621e6713de098a0eed2b9f",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48470326261,
+            "commit": "e99eb17d7a26110559fb83626aa253868bffc315",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48740112863,
+            "commit": "91ff12738a9140947ba59fea42d2418864829809",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48848614278,
+            "commit": "8255de073a9b4d126793541477a2656c53df1079",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49086774761,
+            "commit": "3d0b6d86cbc56598329d7e72cd2d0d6f5d571cfb",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49087116503,
+            "commit": "1f6c96ee53b708d241f902946154c48b429e3eec",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49089809865,
+            "commit": "3250a35170650834858c64d2069aa53e0eabf9fc",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 8,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 4,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 85,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.5655175352168251,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 5
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.8513451253913791,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 22
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 140.43233275155987,
+          "lower95": 30.20780765481163,
+          "upper95": 205.32947483120637,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 5
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 5
+        },
+        "baselineFirstActionableP50Ms": 704000,
+        "predictiveFirstActionableP50Ms": 5013.090548352941,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.4443473004175518,
+          "lower95": 1.4091607608640275,
+          "upper95": 1.6399056213758039,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 29
+        },
+        "baselineGreenP50Ms": 5230000,
+        "predictiveGreenP50Ms": 3621012.756757353
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 7.4,
+        "predictiveFirstAttributedRankMean": 2,
+        "newlyRedWins": 5,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.07562520476138473,
+        "workFractionToFirstAttributedP90": 0.08110304789550073
+      },
+      "compute": {
+        "baselineComputeMs": 662453000,
+        "predictiveComputeMs": 411697436.16445494,
+        "overheadMs": 436.16445499999975,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": 0.3785258181871696,
+          "lower95": 0.34267782185814705,
+          "upper95": 0.4138438833771454,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 34
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 34,
+          "p50Ms": 1.5668749999999818,
+          "p95Ms": 2.972708000000239,
+          "p99Ms": null,
+          "meanMs": 1.7578589705882384,
+          "maxMs": 3.5987910000003467
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 376.39725
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "pingdotgg/t3code",
+      "slug": "pingdotgg__t3code",
+      "commit": "037e863e16a1429c760aea43366634a1a28e397a",
+      "workflowId": 231950818,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 75,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 553,
+        "attributedRegressionChanges": 0,
+        "attributedRegressionTargets": 0,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 36
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 118,
+        "excludedRuns": [
+          {
+            "runId": 49576093596,
+            "commit": "e8a687ef0980f829640c2498721bf942cf9b46ab",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49579604848,
+            "commit": "9b0eab5d63611d8a51cfc02eb0d35f385875d082",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 2,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 322,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 117,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "actualRegressionTargetRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 0
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 0
+        },
+        "baselineFirstActionableP50Ms": null,
+        "predictiveFirstActionableP50Ms": null,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.8736071486988658,
+          "lower95": 0.800437006802768,
+          "upper95": 1.0055601463734585,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        },
+        "baselineGreenP50Ms": 394000,
+        "predictiveGreenP50Ms": 451003.63542905555
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": null,
+        "predictiveFirstAttributedRankMean": null,
+        "newlyRedWins": 0,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": null,
+        "workFractionToFirstAttributedP90": null
+      },
+      "compute": {
+        "baselineComputeMs": 46608000,
+        "predictiveComputeMs": 46608135.011126,
+        "overheadMs": 135.01112600000178,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000028967371695140077,
+          "lower95": -0.000003348977120993468,
+          "upper95": -0.0000025847923858903913,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 0.37112500000012005,
+          "p95Ms": 1.0084589999996751,
+          "p99Ms": null,
+          "meanMs": 0.44508800000004256,
+          "maxMs": 1.5206250000001091
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 118.98795800000016
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "smithersai/smithers",
+      "slug": "smithersai__smithers",
+      "commit": "a11ed54f042c8d26d854db58e898ee0804c1c0b9",
+      "workflowId": 220971931,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 74,
+        "evaluatedRuns": 33,
+        "evaluatedObservations": 264,
+        "attributedRegressionChanges": 8,
+        "attributedRegressionTargets": 9,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 24,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 1
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 107,
+        "excludedRuns": [
+          {
+            "runId": 44964035348,
+            "commit": "cb352d4647f9fd9beddfb72adb6f4eed35deda1d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 44972397721,
+            "commit": "019f0f2283ca03cef44103282cfae9a145a251c7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45054355385,
+            "commit": "8a2f55ff79b46f1950ee638e7a5c7e0cbc838435",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45162473049,
+            "commit": "33f1d1d1e578bd2d7098f282d83db1e455712e2c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45194004136,
+            "commit": "91fde87f8d1ac8d03e5c6dbd925efc438892e4fe",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45416572241,
+            "commit": "5cf00f29da0aa4424d4ae3c643f648fdc8c46313",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45508281559,
+            "commit": "fcec6768397a81eb39c7112a4886e780ae7ac71f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 45741435540,
+            "commit": "f9ced5d11bf43d7d0008f2cd3d6d34e93b44862c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 46097482123,
+            "commit": "e63cb9943eb7d5edcab8020cab13bfd07c3c0ed5",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 47575705310,
+            "commit": "e4deb8797bc517d54838a6718bfb2f1c05b02cd7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48711961403,
+            "commit": "22e35152356d4d1a9f46e8e93a26be620af7a1a6",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49180422980,
+            "commit": "5ff26161465c68696a0498b660e1a4ba108a6f39",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49189036844,
+            "commit": "df24b36b1ff52c4ccd991377e2d1b971a75c3298",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 13,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 13,
+          "incomplete": 91,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 4320,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 26,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.6755924351161198,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 8
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.7008549515804559,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 9
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999940334475667,
+          "lower95": 0.9999940334475667,
+          "upper95": 1.069464195895518,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 8
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 8
+        },
+        "baselineFirstActionableP50Ms": 1412000,
+        "predictiveFirstActionableP50Ms": 1412008.424822303,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.0627187922402836,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineGreenP50Ms": 2694000,
+        "predictiveGreenP50Ms": 2535007.397696303
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 3,
+        "predictiveFirstAttributedRankMean": 2.5,
+        "newlyRedWins": 4,
+        "newlyRedLosses": 4,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.8261263985485334,
+        "workFractionToFirstAttributedP90": 0.8641052474211391
+      },
+      "compute": {
+        "baselineComputeMs": 214253000,
+        "predictiveComputeMs": 214253255.53645897,
+        "overheadMs": 255.53645900000086,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000011926855585178094,
+          "lower95": -0.00000123848618989264,
+          "upper95": -0.0000011520066049180283,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 33
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 33,
+          "p50Ms": 0.620082999999795,
+          "p95Ms": 1.381916999999703,
+          "p99Ms": null,
+          "meanMs": 0.7006237575757923,
+          "maxMs": 1.9704580000002352
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 232.4158749999997
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "trpc/trpc",
+      "slug": "trpc__trpc",
+      "commit": "5f78df5dc8a689833d593c1fad25422e1b9914b0",
+      "workflowId": 5276470,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 84,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 576,
+        "attributedRegressionChanges": 7,
+        "attributedRegressionTargets": 14,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 1,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 28
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 120,
+        "excludedRuns": [],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 28,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.6456695649333126,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 7
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.7846891972623643,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 14
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 3.745087094327696,
+          "lower95": 2.5545017876277383,
+          "upper95": 4.126867817535859,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 7
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 7
+        },
+        "baselineFirstActionableP50Ms": 206000,
+        "predictiveFirstActionableP50Ms": 55005.396353,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.133804629747957,
+          "lower95": 1.0216728339285408,
+          "upper95": 1.2408591441447598,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 28
+        },
+        "baselineGreenP50Ms": 466000,
+        "predictiveGreenP50Ms": 411005.55402
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 6,
+        "predictiveFirstAttributedRankMean": 1.8571428571428572,
+        "newlyRedWins": 7,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.03761061946902655,
+        "workFractionToFirstAttributedP90": 0.43436578171091444
+      },
+      "compute": {
+        "baselineComputeMs": 54421000,
+        "predictiveComputeMs": 54421193.16887599,
+        "overheadMs": 193.16887600000064,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000035495282334447756,
+          "lower95": -0.0000036398636800372026,
+          "upper95": -0.000003466091703590303,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 0.6002079999998386,
+          "p95Ms": 0.9965830000001006,
+          "p99Ms": null,
+          "meanMs": 0.5848241111111242,
+          "maxMs": 1.0524169999998776
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 172.11520800000017
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "typeorm/typeorm",
+      "slug": "typeorm__typeorm",
+      "commit": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+      "workflowId": 205928609,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 80,
+        "evaluatedRuns": 35,
+        "evaluatedObservations": 1108,
+        "attributedRegressionChanges": 1,
+        "attributedRegressionTargets": 2,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 34
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 115,
+        "excludedRuns": [
+          {
+            "runId": 45513226461,
+            "commit": "da1dda9f419f99d8fbfb14d8cbbcd45674f9640c",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 46290290046,
+            "commit": "8f54e8a2507c0491fc58d6828a7394dc299f8405",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 46349848726,
+            "commit": "6aa0d8820e66427dd333437ec03a8417ca0b6662",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47641376597,
+            "commit": "fb13e5928c8f5922cf0ec5b4218b6882fb92a73e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47644283091,
+            "commit": "d984a605dfe9125d51131320b9109d4fcdbc6865",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 5,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 379,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 39,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.34238022750665303,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 2
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 195.8491800385056,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineFirstActionableP50Ms": 785000,
+        "predictiveFirstActionableP50Ms": 4008.1862984857144,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.0512383012035713,
+          "lower95": 1.002024925133713,
+          "upper95": 1.0960898737729599,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 34
+        },
+        "baselineGreenP50Ms": 2072000,
+        "predictiveGreenP50Ms": 1971008.8546314857
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 21,
+        "predictiveFirstAttributedRankMean": 1,
+        "newlyRedWins": 1,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.0005296610169491525,
+        "workFractionToFirstAttributedP90": 0.0005296610169491525
+      },
+      "compute": {
+        "baselineComputeMs": 222631000,
+        "predictiveComputeMs": 222631303.48541507,
+        "overheadMs": 303.48541499999936,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.000001363176804089498,
+          "lower95": -0.0000016083914440137224,
+          "upper95": -0.0000012100586979486878,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 35
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 35,
+          "p50Ms": 1.3856659999996737,
+          "p95Ms": 2.263500000000022,
+          "p99Ms": null,
+          "meanMs": 1.3104213714285573,
+          "maxMs": 2.5364159999999174
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 257.6206669999997
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "vitejs/vite",
+      "slug": "vitejs__vite",
+      "commit": "c88b7c42d606c79af71a43bb9275f72fdd1145ab",
+      "workflowId": 6990137,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 81,
+        "evaluatedRuns": 35,
+        "evaluatedObservations": 303,
+        "attributedRegressionChanges": 9,
+        "attributedRegressionTargets": 29,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 2,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 24
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 116,
+        "excludedRuns": [
+          {
+            "runId": 49252226001,
+            "commit": "7c3357a5e46db1de9cb5d9f14adafff7e730d9e6",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49252662149,
+            "commit": "6570b943e438c8a0e21d98ff0e66a5d91f99bf03",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49528279849,
+            "commit": "512db3f7facf4b5dbda5987115e4a505f736d449",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49529479650,
+            "commit": "1568abfec624611efbc50b57b60669831e83d895",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 1,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 3,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 1,
+          "incomplete": 8,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 122,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 35,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.7008549515804559,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 9
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.8830302015002593,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 29
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999768030737031,
+          "lower95": 0.21276159244672718,
+          "upper95": 2.047555771902276,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 9
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 9
+        },
+        "baselineFirstActionableP50Ms": 177000,
+        "predictiveFirstActionableP50Ms": 177004.1059512,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.1049439705070152,
+          "lower95": 1.0217871855758436,
+          "upper95": 1.2151359605193843,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 24
+        },
+        "baselineGreenP50Ms": 379000,
+        "predictiveGreenP50Ms": 343003.8174932
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 4.333333333333333,
+        "predictiveFirstAttributedRankMean": 2.888888888888889,
+        "newlyRedWins": 6,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 2,
+        "workFractionToFirstAttributedP50": 0.3072236727589208,
+        "workFractionToFirstAttributedP90": 0.9854838709677419
+      },
+      "compute": {
+        "baselineComputeMs": 37780000,
+        "predictiveComputeMs": 37780150.341708004,
+        "overheadMs": 150.34170800000126,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.000003979399364861689,
+          "lower95": -0.000004610584786924453,
+          "upper95": -0.0000034636116380476827,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 35
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 35,
+          "p50Ms": 0.45962499999996,
+          "p95Ms": 2.466374999999971,
+          "p99Ms": null,
+          "meanMs": 0.801776171428615,
+          "maxMs": 7.470000000000255
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 122.27954199999976
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "vitest-dev/vitest",
+      "slug": "vitest-dev__vitest",
+      "commit": "672f9e2184021b3628531d49e47b2209159a1cf8",
+      "workflowId": 22262042,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 83,
+        "evaluatedRuns": 36,
+        "evaluatedObservations": 792,
+        "attributedRegressionChanges": 13,
+        "attributedRegressionTargets": 18,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 23
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 119,
+        "excludedRuns": [
+          {
+            "runId": 49022689668,
+            "commit": "ab95107a094e7e4b719e476fb74ed72b33cf21d1",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 1,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 1,
+          "incomplete": 21,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 20,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 60,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.7719046276458016,
+          "upper95": 0.9999999999999999,
+          "method": "wilson-95",
+          "sampleSize": 13
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.8241207763533425,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 18
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.8771361287645225,
+          "lower95": 0.20167842126268076,
+          "upper95": 4.183950966248248,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 13
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 13
+        },
+        "baselineFirstActionableP50Ms": 714000,
+        "predictiveFirstActionableP50Ms": 814012.7587786111,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9542642487792371,
+          "lower95": 0.9335474212954321,
+          "upper95": 0.9796525180460388,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 23
+        },
+        "baselineGreenP50Ms": 1732000,
+        "predictiveGreenP50Ms": 1815010.886361611
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 9.846153846153847,
+        "predictiveFirstAttributedRankMean": 11.076923076923077,
+        "newlyRedWins": 5,
+        "newlyRedLosses": 8,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.6139169472502806,
+        "workFractionToFirstAttributedP90": 0.9069297700435053
+      },
+      "compute": {
+        "baselineComputeMs": 227139000,
+        "predictiveComputeMs": 227139404.695044,
+        "overheadMs": 404.69504399999715,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.0000017817065497817531,
+          "lower95": -0.0000018098784750657725,
+          "upper95": -0.0000017546313103186891,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 36
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 36,
+          "p50Ms": 1.0459579999997004,
+          "p95Ms": 2.268417000000227,
+          "p99Ms": null,
+          "meanMs": 1.1895833888888268,
+          "maxMs": 2.706833000000188
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 361.87004199999956
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/abitype",
+      "slug": "wevm__abitype",
+      "commit": "bcc885931a684005d4aa7f606d60c20ebbf26b9b",
+      "workflowId": 72231103,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 60,
+        "historyRuns": 32,
+        "evaluatedRuns": 14,
+        "evaluatedObservations": 238,
+        "attributedRegressionChanges": 1,
+        "attributedRegressionTargets": 1,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 13
+      },
+      "exclusions": {
+        "totalRawRuns": 60,
+        "includedRuns": 46,
+        "excludedRuns": [
+          {
+            "runId": 23870918921,
+            "commit": "4ebb7efdd717d22e1b921f6bda6aa304199163c2",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 23870922655,
+            "commit": "fc4d45199de3f61dd686a8f894728a16996c0138",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29044410330,
+            "commit": "4f686285efd3f779d3190dad20383170b45be057",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29045370199,
+            "commit": "c81f59e038c048c91e66d511ef3d97efe4a80d6f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29046285306,
+            "commit": "2dc2a9a25630b0b431383640a1d443fc1c233d4d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29046398934,
+            "commit": "fc9ee3fc4b2e1677da8c9aaf1f088b44241ab3f9",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29046535759,
+            "commit": "7fba149b2dd651299117e963919dc9a87a13b618",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29046833985,
+            "commit": "25f532531ec25297777699011466412ab296269f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29046962862,
+            "commit": "a073528ee070f21bb7a5337bb21bbd6cab857983",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29047041113,
+            "commit": "be4226d665deb9f9d6f886e5ad5fdd818a08489c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 29049050159,
+            "commit": "cd88b2dfed9a90064b76ff72f075d9e26c4d8a2b",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39628303979,
+            "commit": "ddc5a2a508aa1111ecb41d2f89f30e1ba2a4c1b2",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41513425273,
+            "commit": "240b5f4180a43577e71d54ef0360ff726f99a7ff",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 41514276399,
+            "commit": "a0659b551c32d61d77facba842d85e3128c859f8",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 13,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 1,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 124,
+          "incomplete": 82,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 13,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 6,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.4753875928593484,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineFirstActionableP50Ms": 29000,
+        "predictiveFirstActionableP50Ms": 61002.854167,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9391539949674178,
+          "lower95": 0.8868526972628302,
+          "upper95": 0.9765523256751553,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 13
+        },
+        "baselineGreenP50Ms": 247000,
+        "predictiveGreenP50Ms": 263002.66125
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 1,
+        "predictiveFirstAttributedRankMean": 5,
+        "newlyRedWins": 0,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.2497482376636455,
+        "workFractionToFirstAttributedP90": 0.2497482376636455
+      },
+      "compute": {
+        "baselineComputeMs": 12896000,
+        "predictiveComputeMs": 12896037.961124001,
+        "overheadMs": 37.961123999999465,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.000002943635545988745,
+          "lower95": -0.000003055897158680951,
+          "upper95": -0.0000028256409796926017,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 14
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 14,
+          "p50Ms": 0.3235839999997552,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": 0.3555088571428574,
+          "maxMs": 0.49816699999973935
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 32.98399999999947
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/incur",
+      "slug": "wevm__incur",
+      "commit": "584d287ed6db42cc3bf9704f76de6b4cd5664300",
+      "workflowId": 238812994,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 75,
+        "evaluatedRuns": 33,
+        "evaluatedObservations": 198,
+        "attributedRegressionChanges": 1,
+        "attributedRegressionTargets": 1,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 32
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 109,
+        "excludedRuns": [
+          {
+            "runId": 42672732619,
+            "commit": "ac40e4ce8fd5cab0e4858480c82183304fc73810",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 42915844504,
+            "commit": "76a2d6d1e762e7a2483116ee3ff746dc2c9e633c",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43442644903,
+            "commit": "196f1bb201df8f96123d699022282182845b0003",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 44095353002,
+            "commit": "768e8caf70528dd4149bd1f851f2bf28d774d87a",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 44197207918,
+            "commit": "25a5ead1cf2c1177b581ae353e970ca59c93ad9f",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 44403593937,
+            "commit": "6909a05af7470f396ef3f6d814ddde23ee16dc7d",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 44739944545,
+            "commit": "595a9985697c955c8a1d16a9972353e381fa4822",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 45298169243,
+            "commit": "08ea97b64f78ba01872665ba505833ff03739140",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 45361105967,
+            "commit": "8fa1a1766ea057d48ef2ca4abf3a0e545b82baf3",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48256457015,
+            "commit": "19d5d6061b33f53ffc048c7f716882685e25db29",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48263740235,
+            "commit": "9aad89bc525761eefea558cf90054bcba647098d",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 11,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 70,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999791227938915,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineFirstActionableP50Ms": 54000,
+        "predictiveFirstActionableP50Ms": 54001.12739266667,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9843360087133666,
+          "lower95": 0.9485281890320513,
+          "upper95": 1.0072626921764545,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 32
+        },
+        "baselineGreenP50Ms": 817000,
+        "predictiveGreenP50Ms": 830001.1304756667
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 4,
+        "predictiveFirstAttributedRankMean": 4,
+        "newlyRedWins": 0,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 1,
+        "workFractionToFirstAttributedP50": 0.3264733395696913,
+        "workFractionToFirstAttributedP90": 0.3264733395696913
+      },
+      "compute": {
+        "baselineComputeMs": 53874000,
+        "predictiveComputeMs": 53874039.09045699,
+        "overheadMs": 39.09045699999749,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -7.255903959681437e-7,
+          "lower95": -8.262479305804883e-7,
+          "upper95": -6.554624232067281e-7,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 33
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 33,
+          "p50Ms": 0.239875000000211,
+          "p95Ms": 0.48537499999929423,
+          "p99Ms": null,
+          "meanMs": 0.24954163636357407,
+          "maxMs": 0.4958329999999478
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 30.85558299999957
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/mppx",
+      "slug": "wevm__mppx",
+      "commit": "9a08222952ac034a042790a5d9696bb83ce811cd",
+      "workflowId": 225520888,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 79,
+        "evaluatedRuns": 34,
+        "evaluatedObservations": 408,
+        "attributedRegressionChanges": 3,
+        "attributedRegressionTargets": 9,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 0,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 31
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 113,
+        "excludedRuns": [
+          {
+            "runId": 49025768664,
+            "commit": "21db6f6e329466315d0587cec1f37533d06bb4e3",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49433048727,
+            "commit": "656c2cac7f7a70c523a304f6eca386923f7314cc",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49435588692,
+            "commit": "75cc9bc865ca534132f6b8e67516208f30ce3602",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49466985854,
+            "commit": "54bcb4076a11b4e3000a0c4300ae0529f46d3940",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49474109113,
+            "commit": "c847c380f40046e100852ce2d1ec886e5c957e29",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49487038583,
+            "commit": "e5601684357f56c1a76be6a73fb524d7e49c4475",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49492966848,
+            "commit": "65f679ef04f9f859b98c99c604936593a1680d0b",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 7,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 30,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.4385029682449546,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 3
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.7008549515804559,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 9
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 22.949436972594796,
+          "lower95": 21.445033995892917,
+          "upper95": 88.8124755597619,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 3
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 3
+        },
+        "baselineFirstActionableP50Ms": 46000,
+        "predictiveFirstActionableP50Ms": 2004.4064721470581,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 0.9964244813505931,
+          "lower95": 0.9613885209031775,
+          "upper95": 1.0286573764041014,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 31
+        },
+        "baselineGreenP50Ms": 280000,
+        "predictiveGreenP50Ms": 281004.73768014705
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 3.6666666666666665,
+        "predictiveFirstAttributedRankMean": 1,
+        "newlyRedWins": 3,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.0031779661016949155,
+        "workFractionToFirstAttributedP90": 0.005405405405405406
+      },
+      "compute": {
+        "baselineComputeMs": 31787000,
+        "predictiveComputeMs": 31787157.454501,
+        "overheadMs": 157.45450099999843,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": -0.000004953424387306184,
+          "lower95": -0.000005070564972713172,
+          "upper95": -0.000004833386467587505,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 34
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 34,
+          "p50Ms": 0.6705000000001746,
+          "p95Ms": 1.4003750000001673,
+          "p99Ms": null,
+          "meanMs": 0.747709588235252,
+          "maxMs": 1.6074169999992591
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 132.03237499999977
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/ox",
+      "slug": "wevm__ox",
+      "commit": "b76cea5069ec0a8b185ab2b59f08e241e1c8a490",
+      "workflowId": 113106110,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 75,
+        "evaluatedRuns": 33,
+        "evaluatedObservations": 329,
+        "attributedRegressionChanges": 6,
+        "attributedRegressionTargets": 6,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 1,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 26
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 110,
+        "excludedRuns": [
+          {
+            "runId": 47481999584,
+            "commit": "55405b1824927f85fc151b9d8d2b5387665c6a17",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47482387803,
+            "commit": "4f36e8d13f257d81fd3899bbfbe5f349d1652409",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48048570699,
+            "commit": "55afc138be6a2b23b4b0caa26c46b8c832afe0a7",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48187911908,
+            "commit": "cd5bd96dc07e2a7473c377882687e7558c9d9161",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48450674895,
+            "commit": "a945ab49acdc400586557f6046a3b02490d7025c",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48463921594,
+            "commit": "bb0f6a1867f2c8b854616a8d03b7dd4658645c7e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48646099852,
+            "commit": "efb56411cfdb75af789b68ce561c7e39944e2637",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48652685106,
+            "commit": "df4c00940b2b23d9c4614a2d75c29ef176aae7b2",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48685650296,
+            "commit": "61634f694c69648b24ee6a0b1cb3f639a8bc5681",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48687633311,
+            "commit": "e81eb17fdfdf1d5a22dbd10e7dddb52b3ca5a9c8",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 10,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 0,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 80,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.6096657120978346,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 6
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.6096657120978346,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 6
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 2.101029732103203,
+          "lower95": 1.3931961859935678,
+          "upper95": 3.5367826787837027,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 6
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 6
+        },
+        "baselineFirstActionableP50Ms": 187000,
+        "predictiveFirstActionableP50Ms": 89003.97607072727,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 1.0053500497773162,
+          "lower95": 0.9687634774482232,
+          "upper95": 1.2160628488425442,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 26
+        },
+        "baselineGreenP50Ms": 563000,
+        "predictiveGreenP50Ms": 560003.9509867273
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 6.833333333333333,
+        "predictiveFirstAttributedRankMean": 2.6666666666666665,
+        "newlyRedWins": 5,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.010318331503841932,
+        "workFractionToFirstAttributedP90": 1
+      },
+      "compute": {
+        "baselineComputeMs": 204324000,
+        "predictiveComputeMs": 203940131.932916,
+        "overheadMs": 131.93291599999793,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": 0.0018787223580392632,
+          "lower95": -7.655591197358796e-7,
+          "upper95": 0.005571945367494051,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 33
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 33,
+          "p50Ms": 0.40716600000087055,
+          "p95Ms": 0.7793750000000728,
+          "p99Ms": null,
+          "meanMs": 0.45414642424235685,
+          "maxMs": 1.3320830000002388
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 116.94608400000016
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/viem",
+      "slug": "wevm__viem",
+      "commit": "6427febd93ccd786e54710d11cbe5f7638d09db6",
+      "workflowId": 81148760,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 37,
+        "evaluatedRuns": 16,
+        "evaluatedObservations": 421,
+        "attributedRegressionChanges": 1,
+        "attributedRegressionTargets": 1,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 5,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 10
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 53,
+        "excludedRuns": [
+          {
+            "runId": 47768241455,
+            "commit": "14e2a7fd022260a9309f63a55aa0484c95c9eb87",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 47784720655,
+            "commit": "584374556b315a441a2dae6d54ce7ad587fe76a8",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 47836326693,
+            "commit": "531d370c5a9911bb706a10de30f6c9e2475c9d6d",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47844601880,
+            "commit": "7fdb1f1a1be986ca23c7262b84e31d8a4b8a1d0e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47846399092,
+            "commit": "2c56646a928440f7e2e1cf4ce9633e4ccaffedc0",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47862807387,
+            "commit": "ef52fed2e67b52460902cb263b4c60a08b5031d1",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48007039699,
+            "commit": "edd8854019cfe27abf2d8f0eaa9913fad749ec8a",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48121616117,
+            "commit": "e1e57bf8439e35a0b8bce48aa25d837c30e43168",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48240908855,
+            "commit": "36ce7fa0aaa8993a5ca4034814e8f4fa489e3b48",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48288827358,
+            "commit": "6180fa9372db5d5ef8d33e7cb78eaa63c9b7c28e",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48327425796,
+            "commit": "b9c99490c16e762fa33ead8cc11395f1a03144af",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48331804090,
+            "commit": "c6635080efb1167ba8b8a22acf48c0aadf2964a3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48355161304,
+            "commit": "8d21af5a639ecf98f2ebc24afdfc5c947fded23c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48373149557,
+            "commit": "164edfd6e716ed4878e611eef573bc45740e746e",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48430571690,
+            "commit": "021ef8dc2a1e4f2e6f5e9335de68feb76ec7abcc",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48432872569,
+            "commit": "5a8e22c38562564dc2fd57078771bf9680a4fc9c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48436756117,
+            "commit": "540ae094dfb13557d490b0eb3d593fa3a462f0c5",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48439383669,
+            "commit": "0482f82b8169702fcb0cd33a99cb63d79665936b",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48441817394,
+            "commit": "f7db084886ddcda083b980826eeed0c82683b9cc",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48445564521,
+            "commit": "a5d1a451467bbcb4fd8dccc4d0b60a59b1fa065a",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48446714313,
+            "commit": "e8737bc968abcc4f5fc81e34ad9895d7496082ba",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48448236118,
+            "commit": "885a585cd942ebd47477adb3ce7025968e3f1762",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48448743716,
+            "commit": "c631d95c40a36316582a45fa5b0f86c7911130f3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48449204851,
+            "commit": "c7f08fa5a89fb32a7fab4db4a241f2f064dbf4d5",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48449854764,
+            "commit": "9fe9458c40c3acf6b7ce6a9e46c0298b441697fe",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48455243053,
+            "commit": "c1b03929b354c5d14919787858e1d9c0479de424",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48524267944,
+            "commit": "dd272f0e302b685a4f17587daf4b66cce51e1af4",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48689451115,
+            "commit": "9a24ca3bfeea1296f87d6aaffdd1262ac54e9820",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48720286947,
+            "commit": "f07b57eef29c4e6275a5dd243d8ca36bc7d97ffd",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48735461534,
+            "commit": "64c0f11fb3facb7606d41341d5d1d12930dc11e7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 48843472495,
+            "commit": "f1efc918f96ab311688884e29aade8b01eba71a3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49002007889,
+            "commit": "9972ea3ae97f5fca2e98ae566018362396bf8140",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49009252125,
+            "commit": "8e487d7696f56f9da6d4a1edf3c589bbdc13688e",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49010970400,
+            "commit": "7ea391e187cf55d69be097a4de4092503f10e3bf",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49021369729,
+            "commit": "54e93c90d551b5504475d97434d4f6b26f062b70",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49035210536,
+            "commit": "136f08111e372635d05af437bc9c04d01ff6fe7d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49050268060,
+            "commit": "aa4e4b29b3946bb6c45f33e0dfeab9b87f2f8e97",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49050437725,
+            "commit": "69fcd8d27bb82073b951c8a6e3ec5079903c0b5c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49053272118,
+            "commit": "d7ecaaae412c0f5b341a37b18640348c4b3d6920",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49054365714,
+            "commit": "7a379020a51c724a122dd9cdd9cc5b42542c2545",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49055466814,
+            "commit": "7f618da026ac33bc4525c439ff6d7c95e7d9c0b3",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49087011490,
+            "commit": "5905069ba5dad7763721907f2f1a7bd351d107b8",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49144994350,
+            "commit": "d892c277e834794fb32c3e5280f7d72c76ba8d90",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49176938115,
+            "commit": "092ed9cb90e146b4e758e83d24dc99431c602a90",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49177122587,
+            "commit": "5c79d2d7628e938bbe3229115580e26e8b02503d",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49178108878,
+            "commit": "f7688741e5cffe52ef8e7cffdccc6a14c3aef762",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49181731038,
+            "commit": "473b3c3e09d673b886857b3633ca2945d5b55a36",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49183308358,
+            "commit": "8b7d1d51c27a7905c8dd74186d16d23b0fb61d57",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49240651889,
+            "commit": "54af9968b55ed6649e578001220b228efa698ff8",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49321768981,
+            "commit": "5bf30ed0ada16f6d1e0b3bc91dac46b61f89277d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49338637916,
+            "commit": "4c687eab4b521553532eef5a176443299da10583",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49401615181,
+            "commit": "e8d6ec402e0c688d5c601024818e5f82d7318a19",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49403709239,
+            "commit": "befc61f8eb07f301c001a13ec9b90738c60d5920",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49403837841,
+            "commit": "81e4d042b80293d8647914d6f828dc03b64965a4",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49443042026,
+            "commit": "91a4caf33e96634fa77ebe324806c2242f3da05b",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49445019169,
+            "commit": "8f2ec715073f1b82f5f4f77ad04c0f1668bf5c97",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49451604696,
+            "commit": "035be42dbdbfb3b241896e26de10da5580e8ee0d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49455178906,
+            "commit": "58ea310c48e64eb9fa76c4616718b0ca796b88a7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49475794607,
+            "commit": "9a49f03e4b10c3c595d368dfc9fbfd35cc4cc9a3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49475805802,
+            "commit": "51641673dd107906bafdbb147693808e306835f7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49476742812,
+            "commit": "b5bc87bc489bb7117d716ee9a3412d9c83c5d4d3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49494439092,
+            "commit": "9301b5b1d51dd73562982e0e684c056cabf0a7d6",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49505093212,
+            "commit": "e146643884a41557284d3bd7bed3b03d63f35933",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49531164529,
+            "commit": "4041cd0bffd80a57e7c31601ceee6de62010b421",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49543131190,
+            "commit": "c2892109fd68493090c9c0ccb5ecbf85a5cc25e7",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49559957460,
+            "commit": "0732dc6b2d3e4e0241ebc26bd2542efc1522a7d9",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 49578867753,
+            "commit": "470af97bba3fa9a44787415a59a6381fe304b1a8",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 49,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 18,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 233,
+          "incomplete": 1115,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 137,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 7,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "actualRegressionTargetRecall": {
+          "point": 1,
+          "lower95": 0.20654931437723745,
+          "upper95": 1,
+          "method": "wilson-95",
+          "sampleSize": 1
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 0,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999784085802391,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 1
+        },
+        "baselineFirstActionableP50Ms": 479000,
+        "predictiveFirstActionableP50Ms": 479010.342513375,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 3.586070298239586,
+          "lower95": 3.252195539942706,
+          "upper95": 3.8632795643840008,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 10
+        },
+        "baselineGreenP50Ms": 1811000,
+        "predictiveGreenP50Ms": 505009.620388375
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 4,
+        "predictiveFirstAttributedRankMean": 1,
+        "newlyRedWins": 1,
+        "newlyRedLosses": 0,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.06755041602030744,
+        "workFractionToFirstAttributedP90": 0.06755041602030744
+      },
+      "compute": {
+        "baselineComputeMs": 108396000,
+        "predictiveComputeMs": 26677152.231251,
+        "overheadMs": 152.23125099999834,
+        "missedRegressionFallbackComputeMs": 0,
+        "netComputeReduction": {
+          "point": 0.7538917281887616,
+          "lower95": 0.7442074441547555,
+          "upper95": 0.7644961568641914,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 16
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 16,
+          "p50Ms": 1.0105419999999867,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": 1.1422318124998583,
+          "maxMs": 2.2214590000003227
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 133.9555420000006
+      },
+      "externalConstraints": []
+    },
+    {
+      "repo": "wevm/wagmi",
+      "slug": "wevm__wagmi",
+      "commit": "004f2f88e87188d5f79062d6532f14aec300d84d",
+      "workflowId": 81259223,
+      "ecosystem": "typescript",
+      "mode": "historical-replay",
+      "stage": "pr",
+      "provenance": "historical-gh-replay",
+      "sampleCounts": {
+        "pinnedRunIds": 120,
+        "historyRuns": 23,
+        "evaluatedRuns": 11,
+        "evaluatedObservations": 170,
+        "attributedRegressionChanges": 2,
+        "attributedRegressionTargets": 2,
+        "criticalRegressionChanges": 0,
+        "criticalRegressionTargets": 0,
+        "preexistingFailureChanges": 2,
+        "firstSeenFailureChanges": 0,
+        "flakyObservations": 0,
+        "greenChanges": 7
+      },
+      "exclusions": {
+        "totalRawRuns": 120,
+        "includedRuns": 34,
+        "excludedRuns": [
+          {
+            "runId": 33113257152,
+            "commit": "c880070f198974f78be58e149f402254b1523045",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33211218454,
+            "commit": "398ac378166ee032da85ad85610fab82c30d79f4",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33211325483,
+            "commit": "8dc47b9ec992d6af53739a6deffae9b350219104",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33211451129,
+            "commit": "8eaa20af7a9ce1003a62389d089783ffe60b0a9e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33342973499,
+            "commit": "0b51115f254174300f861c14f35c80c2da36f2ef",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 33405886102,
+            "commit": "4e52348091e9fcdc39ceee989d7025f42308c8c9",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 33484385795,
+            "commit": "fd9ec5d5b78f8cf92f5a3ff5cfe892b4aa32c67f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 34034929527,
+            "commit": "7fa8b39b9e9785d3c027e4ed41bfe475c6fd281b",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 34037086692,
+            "commit": "4b0d7b7576e48b3cc17adf56374d6147fc423624",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 34221500560,
+            "commit": "b9d17afe879e21199af421adcda71697df0fb583",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 34553290208,
+            "commit": "835ad385c7d3433bd7ddcc047ad951c7fcab914f",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 34587058996,
+            "commit": "a8da48ec2ff7f3a0a336f6282b8a513f9ab4d93b",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 34612678654,
+            "commit": "78bf19bba9c783d43b5177b4ae89b9c33d3c889d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 35298696803,
+            "commit": "8d20ecac47fbd939bbb4ad2cbca929171182abbc",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 35554056904,
+            "commit": "082c49cba623ca37f668fa871729ae628230d2bb",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 35610851906,
+            "commit": "3f708ebb0e76ed812cf8902ce836a066c4118b7e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 35615034093,
+            "commit": "e660f1fc9a6cfa74d5b333d88e6dd27c486f40cf",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 35900576473,
+            "commit": "0b4e425b461075ac992f21275d7ba473e26a4b7d",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 36833031562,
+            "commit": "6683c3a9fe6efe56defdcc7454ae88343297a268",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 36833046290,
+            "commit": "105c1c6ec1966746c593757e0e6bca4e3f2148e0",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 37109349460,
+            "commit": "d02bf20928f7e1897ecf772fdd888ead546fe435",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 37269196784,
+            "commit": "f3a01a8310339e4d27547061c7fa51f368dc49f1",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 37936463628,
+            "commit": "4a61b9df0f37983ef1c7064bd4e62fc1b0ec11a4",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 38058435539,
+            "commit": "7fdc44c304d7b05669f83323da15ad146bf618ba",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39146096041,
+            "commit": "b523aa7fc7c9d39546190928fc5ed2a545cf06d0",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39452793237,
+            "commit": "ce1fe0d7f091c1e21e328bf7e34a390a8290797f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39456972955,
+            "commit": "92aba278949006f41c598a2ed46529565e02935f",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39458121218,
+            "commit": "e7e947179596d609945e08057618a053c7c5e27c",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39458130686,
+            "commit": "ce3ea2af1a2725667cb8933dffeb55aa8c0d5a86",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39471074957,
+            "commit": "70929b3cfe690cac952ac733fd6a990258924651",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39491212648,
+            "commit": "c66a61d599674d8ff9a0cdfe72ff20f3cd18dbb7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39521995283,
+            "commit": "705d092a641d1db6ab16664b6477e05fcfd1a48d",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39528635369,
+            "commit": "f021c6551a2d92a75edc27dcbbf72e24ff7f364f",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39628321228,
+            "commit": "1df70b39a3f04f02ace3bdbbbdf384f85cb1223e",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39697289330,
+            "commit": "a1f39f84717c5037a6a5afceb1c09739e11f7f40",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 39787274951,
+            "commit": "5b11e8ddb4b3cd9cc6b35ba366645060eb11cbe1",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 39948704749,
+            "commit": "35b1259843d2162e4b53bf276fd3b0ef62419791",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 40190568434,
+            "commit": "3ad6388c04cfcd4511a030c6033be109bbfb309c",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40313024016,
+            "commit": "24c7892dd3e1d54d157b1a70a9f763145b4f1a23",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40449616198,
+            "commit": "8892665023e4e81955098bf19b66ff02fbaca20b",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40449973583,
+            "commit": "34e4afd479b3e5227ce91514a4f41a7a0656cd8f",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40450793224,
+            "commit": "bd04025d0a9154388158b6de54715d2d0cddd1b4",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40450839321,
+            "commit": "abecdd63904d509fec0319b6da97ee61d162e422",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40451063598,
+            "commit": "d011a18d72060c2cf845ae3054d76b53d440e656",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40541053375,
+            "commit": "c9de21a638a426e2b1aac9e21b8947096a50bada",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 40894012468,
+            "commit": "d6509003fa4bed4c1dfc048e9367077ae7db9bb0",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40894645265,
+            "commit": "61d1ad5d4502c9acec4d5251c7eaa5cf4dba2c6e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 40895988582,
+            "commit": "d4d1120a6ba207ed3267dfbe1afb6802c91215c3",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41134680481,
+            "commit": "54a3fd5aa6c5ee8a0c9ec761d1bfa5b6be11e4ff",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41216288138,
+            "commit": "8a6b81bacab11a04f4c9760e6c5a6079cd4b7713",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 41509714944,
+            "commit": "453a61cdfb03d962b59490aeb8098986359a9445",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41510752692,
+            "commit": "d287f07d77815e00d592202b6e48793b8097cd95",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41513212526,
+            "commit": "8730c97b1ebbd0591aeb620e973142eb232bec7e",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 41514278532,
+            "commit": "1f48155bdea8ebf2f8ca4b5732f18be2381431d3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 41515476370,
+            "commit": "afa9f5e41ab8d64c4b0997a466c5d080bece6f84",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41521564899,
+            "commit": "a56f820b06dfc9e569f192cb671ca725213e01eb",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41522918129,
+            "commit": "ba704386e8b69ef39788aa59a5e9dde0e24e15c1",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41561151272,
+            "commit": "3eb010c11aa396ec3bf19914b76be2eccdf83ae4",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41859728453,
+            "commit": "4bab2964d9e023f3000d30e8856decc8022a60da",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 41988202048,
+            "commit": "f58809f34ab7df5132bec65b92aec85ae3515647",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41988264692,
+            "commit": "c4ea06c79a594238d5748fa6cfdc9ec4e9ff8e12",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 41988422549,
+            "commit": "f30f4a75355e980d062fde07469cd07772bda911",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 42566039893,
+            "commit": "230cda905508ce4aea534757a5bdc4690779ab05",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 42729630384,
+            "commit": "405b5e0006bb953765b309306a518a7142aa7c75",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 43110020286,
+            "commit": "1713f2a7592705bf3831e654b90bea7f76ae98b7",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 43115807408,
+            "commit": "44ba79be759b54f25f338e2fa2ddef5f5c0dac00",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 43162307745,
+            "commit": "9d360494740179d30c038c9a3296b1a2c22341a0",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43167090031,
+            "commit": "1e73a79ecd6211bf25d7da885f2c60b293450aed",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 43170994172,
+            "commit": "9795d7a23cd91750a0fbda0c1fa414c49b2274eb",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43276948575,
+            "commit": "a76c4d91d98ee85aadefbe39e790276e24391ea6",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43306454629,
+            "commit": "e760629c5ed619ce58fa1faace2acadc8c96b206",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43605534439,
+            "commit": "fdaa84e36ad8bc6daed034d08d46babb38f677f2",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43710552239,
+            "commit": "84378529121c26305a80656c05df3922bc9e95cb",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 43930995029,
+            "commit": "bd591718416473f760d8bc38d2c4764cb9d96204",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 44194655534,
+            "commit": "34ac5d3dd28fc6b1bb68b87a06a97c0cad35c33e",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 45134847243,
+            "commit": "9cc1e4379490f498918ad0b0cf422be86f8e3825",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 46377528667,
+            "commit": "a801b3d46e52dd1144d66419b8623dff2a013437",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 46480149620,
+            "commit": "12e13b8bd2aa54cac060b209ee93b8e094b87383",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 47776023052,
+            "commit": "d8137dbf79b6e140aed8a7724eb876212cc47ec3",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 47835459112,
+            "commit": "a98d729e00058f47edb23f39c94843b7c8524950",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47836128599,
+            "commit": "2a49523fe1362742894bf86ed6c703731600bf35",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47846410407,
+            "commit": "469c09a2df459634ffd87a78b436408b80ad0e76",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47847137956,
+            "commit": "a3e015a6a7d159dc2d8dcb0c361144881ffd6d46",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 47863716880,
+            "commit": "0edb514b4789e75a66c9b2f3ab93c5210c66b695",
+            "reason": "missing_jobs",
+            "detail": "Completed run contained zero valid pass/fail jobs"
+          },
+          {
+            "runId": 48621631696,
+            "commit": "130f9365bb73c7ee452e99c0f22954dedf1487ce",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          },
+          {
+            "runId": 49239481436,
+            "commit": "6531917211ef1124945118a6868854b7fa67e2af",
+            "reason": "cancelled",
+            "detail": "Incomplete workflow job roster"
+          }
+        ],
+        "excludedByReason": {
+          "cancelled": 30,
+          "incomplete": 0,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 0,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 56,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "excludedJobsByReason": {
+          "cancelled": 89,
+          "incomplete": 332,
+          "timed_out": 0,
+          "startup_failure": 0,
+          "outage": 0,
+          "skipped": 56,
+          "neutral": 0,
+          "action_required": 0,
+          "missing_commit": 0,
+          "missing_jobs": 0,
+          "duplicate_attempt": 0,
+          "pairing_mismatch": 0,
+          "stale_checkout": 0,
+          "other": 0
+        },
+        "accountingValid": true
+      },
+      "chronology": {
+        "strictlyMonotonic": true,
+        "overlappingRunsBuffered": 1,
+        "inversionsDetected": 0,
+        "preHoldoutCutoffFrozen": true,
+        "noFinalTestTuning": false
+      },
+      "pairingIntegrityValid": true,
+      "recall": {
+        "actualRegressionChangeRecall": {
+          "point": 0.5,
+          "lower95": 0.09453120573423074,
+          "upper95": 0.9054687942657693,
+          "method": "wilson-95",
+          "sampleSize": 2
+        },
+        "actualRegressionTargetRecall": {
+          "point": 0.5,
+          "lower95": 0.09453120573423074,
+          "upper95": 0.9054687942657693,
+          "method": "wilson-95",
+          "sampleSize": 2
+        },
+        "criticalRegressionRecall": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "wilson-95",
+          "sampleSize": 0
+        },
+        "criticalSkips": 0,
+        "missedAttributedRegressionChanges": 1,
+        "missedCriticalRegressionChanges": 0
+      },
+      "feedbackTiming": {
+        "firstActionableMedianSpeedup": {
+          "point": 0.9999167156220095,
+          "lower95": 0.5739073609188747,
+          "upper95": 0.9999167156220095,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 2
+        },
+        "firstActionableP95Speedup": {
+          "point": null,
+          "lower95": null,
+          "upper95": null,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 2
+        },
+        "baselineFirstActionableP50Ms": 41000,
+        "predictiveFirstActionableP50Ms": 41003.41494390909,
+        "baselineFirstActionableP95Ms": null,
+        "predictiveFirstActionableP95Ms": null,
+        "greenMedianSpeedup": {
+          "point": 3.738637550095886,
+          "lower95": 3.5587683818488136,
+          "upper95": 4.621032188893033,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 7
+        },
+        "baselineGreenP50Ms": 744000,
+        "predictiveGreenP50Ms": 199002.97635990908
+      },
+      "rankingDiagnostics": {
+        "baselineFirstAttributedRankMean": 2.5,
+        "predictiveFirstAttributedRankMean": 5.5,
+        "newlyRedWins": 1,
+        "newlyRedLosses": 1,
+        "newlyRedTies": 0,
+        "workFractionToFirstAttributedP50": 0.020276953511374877,
+        "workFractionToFirstAttributedP90": 0.9453376205787781
+      },
+      "compute": {
+        "baselineComputeMs": 26084000,
+        "predictiveComputeMs": 4052034.4301690003,
+        "overheadMs": 34.43016900000021,
+        "missedRegressionFallbackComputeMs": 1555000,
+        "netComputeReduction": {
+          "point": 0.8446544076763917,
+          "lower95": 0.6972406680863487,
+          "upper95": 0.9121065761318037,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 11
+        }
+      },
+      "latency": {
+        "scoring": {
+          "sampleSize": 11,
+          "p50Ms": 0.42991600000004837,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": 0.4564054545455127,
+          "maxMs": 0.7424170000003869
+        },
+        "graphExtraction": {
+          "sampleSize": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "meanMs": null,
+          "maxMs": null
+        },
+        "trainMs": 29.409708999999566
+      },
+      "externalConstraints": []
+    }
+  ],
+  "aggregate": {
+    "repositoriesEvaluated": 18,
+    "repositoriesWithAttributedRegressions": 17,
+    "maxSingleRepoRegressionShare": 0.14444444444444443,
+    "totalRawRuns": 2100,
+    "totalIncludedRuns": 1866,
+    "totalExcludedRuns": 234,
+    "totalEvaluatedHoldoutRuns": 565,
+    "totalAttributedRegressionChanges": 90,
+    "totalCriticalRegressionChanges": 0,
+    "totalGreenChanges": 429,
+    "pooledRecall": {
+      "actualRegressionTargetRecall": {
+        "point": 0.9943502824858758,
+        "lower95": 0.9686964643629431,
+        "upper95": 0.9990019889740985,
+        "method": "wilson-95",
+        "sampleSize": 177
+      },
+      "actualRegressionChangeRecall": {
+        "point": 0.9888888888888889,
+        "lower95": 0.9397159168824657,
+        "upper95": 0.9980359158990818,
+        "method": "wilson-95",
+        "sampleSize": 90
+      },
+      "criticalRegressionRecall": {
+        "point": null,
+        "lower95": null,
+        "upper95": null,
+        "method": "wilson-95",
+        "sampleSize": 0
+      },
+      "criticalSkips": 0
+    },
+    "pooledFeedbackTiming": {
+      "firstActionableMedianSpeedup": {
+        "point": 1.8916534365127933,
+        "lower95": 1.097405476584746,
+        "upper95": 3.0986159594276033,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 90
+      },
+      "firstActionableP95Speedup": {
+        "point": 0.8406268788698394,
+        "lower95": 0.7682218608942812,
+        "upper95": 1.1048418441432268,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 90
+      },
+      "greenMedianSpeedup": {
+        "point": 1.0799212087146077,
+        "lower95": 1.016150965434315,
+        "upper95": 1.2046184806277356,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 429
+      }
+    },
+    "pooledCompute": {
+      "baselineComputeMs": 2181161000,
+      "predictiveComputeMs": 1794059197.1164148,
+      "overheadMs": 3197.116414999993,
+      "netComputeReduction": {
+        "point": 0.17747511663906734,
+        "lower95": 0.14581884283474492,
+        "upper95": 0.20756651784208568,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 565
+      }
+    },
+    "macroAverages": {
+      "actualRegressionRecall": 0.9705882352941176,
+      "netComputeReduction": 0.12288837853675622,
+      "firstActionableMedianSpeedup": 25.721839470856516
+    },
+    "bestPossibleFeedback": {
+      "sampleSize": 90,
+      "p50Ms": 91000,
+      "p95Ms": 1412000,
+      "p99Ms": null,
+      "meanMs": 304144.44444444444,
+      "maxMs": 1883000
+    },
+    "observedFeedback": {
+      "sampleSize": 90,
+      "p50Ms": 225000,
+      "p95Ms": 5166000,
+      "p99Ms": null,
+      "meanMs": 919655.5555555555,
+      "maxMs": 8619000
+    },
+    "allChecks": [
+      {
+        "workers": 1,
+        "control": {
+          "sampleSize": 90,
+          "p50Ms": 821000,
+          "p95Ms": 7410000,
+          "p99Ms": null,
+          "meanMs": 1789788.888888889,
+          "maxMs": 13087000
+        },
+        "prioritized": {
+          "sampleSize": 90,
+          "p50Ms": 479009.472221375,
+          "p95Ms": 5752007.435905303,
+          "p99Ms": null,
+          "meanMs": 1243561.1946773778,
+          "maxMs": 6271011.084487611
+        },
+        "medianSpeedup": {
+          "point": 1.7139535804848836,
+          "lower95": 1.1101959231508256,
+          "upper95": 3.9667465921417797,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        },
+        "p95Speedup": {
+          "point": 1.288245900682454,
+          "lower95": 0.7894451605273827,
+          "upper95": 1.9797291516811177,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        }
+      },
+      {
+        "workers": 4,
+        "control": {
+          "sampleSize": 90,
+          "p50Ms": 227000,
+          "p95Ms": 1440000,
+          "p99Ms": null,
+          "meanMs": 481200,
+          "maxMs": 2038000
+        },
+        "prioritized": {
+          "sampleSize": 90,
+          "p50Ms": 120000.96706754286,
+          "p95Ms": 1713007.435905303,
+          "p99Ms": null,
+          "meanMs": 413694.5280107116,
+          "maxMs": 1883007.537155303
+        },
+        "medianSpeedup": {
+          "point": 1.8916514220442278,
+          "lower95": 1.0974045204699936,
+          "upper95": 3.0986066082456927,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        },
+        "p95Speedup": {
+          "point": 0.8406268238053374,
+          "lower95": 0.7682217808195388,
+          "upper95": 1.1048416705229123,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        }
+      },
+      {
+        "workers": 16,
+        "control": {
+          "sampleSize": 90,
+          "p50Ms": 126000,
+          "p95Ms": 1412000,
+          "p99Ms": null,
+          "meanMs": 324777.77777777775,
+          "maxMs": 1883000
+        },
+        "prioritized": {
+          "sampleSize": 90,
+          "p50Ms": 91003.94277872727,
+          "p95Ms": 1412009.364738303,
+          "p99Ms": null,
+          "meanMs": 307583.41689960036,
+          "maxMs": 1883007.537155303
+        },
+        "medianSpeedup": {
+          "point": 1.384555395653179,
+          "lower95": 1.0336609174542528,
+          "upper95": 2.03439213091289,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        },
+        "p95Speedup": {
+          "point": 0.9999933677930637,
+          "lower95": 0.9999902405254801,
+          "upper95": 0.9999991921457265,
+          "method": "bootstrap-percentile-95",
+          "sampleSize": 90
+        }
+      }
+    ],
+    "pooledLatency": {
+      "scoring": {
+        "sampleSize": 565,
+        "p50Ms": 0.502584000000752,
+        "p95Ms": 2.0200410000002194,
+        "p99Ms": 2.9003750000001673,
+        "meanMs": 0.7058072212389304,
+        "maxMs": 9.882540999999947
+      },
+      "graphExtraction": {
+        "sampleSize": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "meanMs": null,
+        "maxMs": null
+      }
+    }
+  },
+  "hardGates": [
+    {
+      "id": "first_actionable_regression_median_speedup",
+      "label": "Median elapsed speedup to first actionable regression feedback (>=10x)",
+      "status": "fail",
+      "certifiable": false,
+      "comparator": ">=",
+      "threshold": 10,
+      "observed": 1.8916534365127933,
+      "uncertainty": {
+        "point": 1.8916534365127933,
+        "lower95": 1.097405476584746,
+        "upper95": 3.0986159594276033,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 90
+      },
+      "sampleSize": 90,
+      "minRequiredSamples": 20,
+      "gap": 8.108346563487206,
+      "meetsSamplePointEstimate": false,
+      "reason": "Observed 1.892x < required 10x (gap 8.108x, n=90)."
+    },
+    {
+      "id": "first_actionable_regression_p95_speedup",
+      "label": "P95 elapsed speedup to first actionable regression feedback (>=5x)",
+      "status": "fail",
+      "certifiable": false,
+      "comparator": ">=",
+      "threshold": 5,
+      "observed": 0.8406268788698394,
+      "uncertainty": {
+        "point": 0.8406268788698394,
+        "lower95": 0.7682218608942812,
+        "upper95": 1.1048418441432268,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 90
+      },
+      "sampleSize": 90,
+      "minRequiredSamples": 20,
+      "gap": 4.1593731211301606,
+      "meetsSamplePointEstimate": false,
+      "reason": "Observed 0.841x < required 5x (gap 4.159x, n=90)."
+    },
+    {
+      "id": "actual_regression_recall",
+      "label": "Actual regression recall (>=99.9% with 95% Wilson lower bound)",
+      "status": "fail",
+      "certifiable": false,
+      "comparator": ">=",
+      "threshold": 0.999,
+      "observed": 0.9888888888888889,
+      "uncertainty": {
+        "point": 0.9888888888888889,
+        "lower95": 0.9397159168824657,
+        "upper95": 0.9980359158990818,
+        "method": "wilson-95",
+        "sampleSize": 90
+      },
+      "sampleSize": 90,
+      "minRequiredSamples": 1,
+      "gap": 0.01011111111111107,
+      "meetsSamplePointEstimate": false,
+      "reason": "Observed 0.989 < required 0.999 (gap 0.010, n=90)."
+    },
+    {
+      "id": "critical_regression_recall",
+      "label": "Critical regression recall (100%, zero critical skips)",
+      "status": "unmeasured",
+      "certifiable": false,
+      "comparator": "===",
+      "threshold": 1,
+      "observed": null,
+      "uncertainty": {
+        "point": null,
+        "lower95": null,
+        "upper95": null,
+        "method": "wilson-95",
+        "sampleSize": 0
+      },
+      "sampleSize": 0,
+      "minRequiredSamples": 1,
+      "gap": null,
+      "meetsSamplePointEstimate": false,
+      "reason": "Unmeasured: zero verified critical regressions evaluated."
+    },
+    {
+      "id": "net_compute_reduction",
+      "label": "Net compute reduction including overhead (>=70%)",
+      "status": "fail",
+      "certifiable": false,
+      "comparator": ">=",
+      "threshold": 0.7,
+      "observed": 0.17747511663906734,
+      "uncertainty": {
+        "point": 0.17747511663906734,
+        "lower95": 0.14581884283474492,
+        "upper95": 0.20756651784208568,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 565
+      },
+      "sampleSize": 565,
+      "minRequiredSamples": 20,
+      "gap": 0.5225248833609326,
+      "meetsSamplePointEstimate": false,
+      "reason": "Observed 0.177 < required 0.7 (gap 0.523, n=565)."
+    },
+    {
+      "id": "scoring_latency_p95_ms",
+      "label": "Scoring latency p95 (<100 ms)",
+      "status": "not-certifying-mode",
+      "certifiable": false,
+      "comparator": "<",
+      "threshold": 100,
+      "observed": 2.0200410000002194,
+      "uncertainty": {
+        "point": 2.0200410000002194,
+        "lower95": null,
+        "upper95": null,
+        "method": "empirical-nearest-rank",
+        "sampleSize": 565
+      },
+      "sampleSize": 565,
+      "minRequiredSamples": 20,
+      "gap": 0,
+      "meetsSamplePointEstimate": true,
+      "reason": "Observed p95 2.02ms < 100ms (n=565), but non-certifying mode cannot certify release."
+    },
+    {
+      "id": "graph_extraction_latency_p95_ms",
+      "label": "Graph extraction latency p95 (<1000 ms)",
+      "status": "unmeasured",
+      "certifiable": false,
+      "comparator": "<",
+      "threshold": 1000,
+      "observed": null,
+      "uncertainty": {
+        "point": null,
+        "lower95": null,
+        "upper95": null,
+        "method": "empirical-nearest-rank",
+        "sampleSize": 0
+      },
+      "sampleSize": 0,
+      "minRequiredSamples": 20,
+      "gap": null,
+      "meetsSamplePointEstimate": false,
+      "reason": "Unmeasured: zero latency samples recorded."
+    },
+    {
+      "id": "multi_repo_independent_evidence",
+      "label": "Multi-repository fresh independent full-corpus evidence",
+      "status": "not-certifying-mode",
+      "certifiable": false,
+      "comparator": ">=",
+      "threshold": 3,
+      "observed": 18,
+      "uncertainty": null,
+      "sampleSize": 18,
+      "minRequiredSamples": 3,
+      "gap": 0,
+      "meetsSamplePointEstimate": false,
+      "reason": "Mode \"historical-replay\" cannot certify release (requires \"fresh-paired\"). Not all repositories have fresh-verified-real provenance. Chronological isolation audit failed."
+    }
+  ],
+  "ambitiousGoals": [
+    {
+      "id": "median_green_verification_speedup",
+      "label": "Ambitious goal: median green verification speedup (>=5x)",
+      "status": "fail",
+      "threshold": 5,
+      "observed": 1.0799212087146077,
+      "uncertainty": {
+        "point": 1.0799212087146077,
+        "lower95": 1.016150965434315,
+        "upper95": 1.2046184806277356,
+        "method": "bootstrap-percentile-95",
+        "sampleSize": 429
+      },
+      "sampleSize": 429,
+      "minRequiredSamples": 20,
+      "gap": 3.920078791285392,
+      "reason": "Observed 1.08x < ambitious goal 5x (gap 3.92x, n=429)."
+    }
+  ],
+  "certification": {
+    "eligible": false,
+    "status": "preview-only",
+    "liveRequiredChecksMandatory": true,
+    "claimTier": "preview-only",
+    "passedHardGates": 0,
+    "totalHardGates": 8,
+    "blockers": [
+      "Mode \"historical-replay\" is an optimization signal only and cannot certify the product.",
+      "[first_actionable_regression_median_speedup] (fail): Observed 1.892x < required 10x (gap 8.108x, n=90).",
+      "[first_actionable_regression_p95_speedup] (fail): Observed 0.841x < required 5x (gap 4.159x, n=90).",
+      "[actual_regression_recall] (fail): Observed 0.989 < required 0.999 (gap 0.010, n=90).",
+      "[critical_regression_recall] (unmeasured): Unmeasured: zero verified critical regressions evaluated.",
+      "[net_compute_reduction] (fail): Observed 0.177 < required 0.7 (gap 0.523, n=565).",
+      "[scoring_latency_p95_ms] (not-certifying-mode): Observed p95 2.02ms < 100ms (n=565), but non-certifying mode cannot certify release.",
+      "[graph_extraction_latency_p95_ms] (unmeasured): Unmeasured: zero latency samples recorded.",
+      "[multi_repo_independent_evidence] (not-certifying-mode): Mode \"historical-replay\" cannot certify release (requires \"fresh-paired\"). Not all repositories have fresh-verified-real provenance. Chronological isolation audit failed.",
+      "All eight distinct gates require certifying evidence.",
+      "Benchmark results cannot authorize a release or change live checks."
+    ]
+  },
+  "externalConstraints": []
+}

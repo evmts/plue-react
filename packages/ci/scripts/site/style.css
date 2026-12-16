@@ -111,11 +111,11 @@
   .docs table { display: block; overflow: auto; font-size: 15px }
   .docs td, .docs th { text-align: left; vertical-align: top; padding-right: 14px; font-weight: 400 }
   .docs th { font-weight: 600 }
-  .hero { text-align: center; padding: clamp(50px, 11vh, 135px) 0 32px }
-  .hero h1 { font-size: clamp(42px, 6.7vw, 66px); letter-spacing: -.055em }
-  .hero .lead { margin: auto; max-width: 610px; text-wrap: balance }
+  .hero { text-align: center; padding: clamp(50px, 9vh, 98px) 0 44px }
+  .hero h1 { font-size: clamp(42px, 6.1vw, 65px); letter-spacing: -.046em }
+  .hero .lead { font-size: clamp(18px, 2vw, 22px); margin: auto; max-width: 610px; text-wrap: balance }
   .hero .prompt {
-    position: relative; width: fit-content; margin: 32px auto 0;
+    position: relative; width: fit-content; margin: 28px auto 0;
     padding: 0; background: transparent; z-index: 1;
   }
   .hero button {
@@ -136,37 +136,121 @@
   .hero .prompt::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px }
   .hero .prompt:has(button:not([hidden])):is(:hover,:focus-within) p:not(.dismissed),
   .hero .prompt:has(button:not([hidden])) p.manual { visibility: visible }
-  .race {
-    max-width: 650px; margin: clamp(62px, 10vh, 112px) auto 0;
-    font: 14px/1.4 Menlo, monospace; color: var(--muted);
-    display: grid; grid-template-columns: auto 1fr auto;
-    align-items: center; gap: 22px 20px;
+  .hero .how-to { margin: 12px auto 0; font-size: 14px; color: var(--muted); text-wrap: balance }
+  .hero button { min-width: 248px; justify-content: center }
+  .timing figcaption small { vertical-align: middle; margin-left: 10px; letter-spacing: 0; color: var(--muted); font: 12px Menlo, monospace }
+  .highlights, .worker-result {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+    column-gap: clamp(42px, 7vw, 82px); text-align: left
   }
-  .sample { grid-column: 1 / -1; font: 15px/1.4 "Helvetica Neue", Arial, sans-serif; text-align: center }
-  .lane { display: contents }
-  .lane span { text-align: left }
-  .lane:last-child { color: var(--green); font-weight: 700 }
-  .track { height: 26px; display: flex; align-items: center; background: repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12.5%) }
-  .bar {
-    position: relative; width: 100%; height: 14px;
-    background: repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);
-    transform-origin: left;
+  .highlights {
+    margin-top: clamp(42px, 7vh, 84px); padding-top: 32px;
+    border-top: 1px solid var(--line)
   }
-  .lane:last-child .bar { width: 57.6037% }
-  .bar b {
-    position: absolute; right: 0; top: -6px; width: 26px; height: 26px; line-height: 26px;
-    background: var(--muted); color: var(--paper); box-shadow: 0 0 0 4px var(--paper);
-    border-radius: 50%; font-size: 17px;
+  .timing {
+    position: relative; margin: 0; text-align: left; font-variant-numeric: tabular-nums;
+    --signal: var(--green); --baseline: var(--muted)
   }
-  .lane:last-child b { background: var(--green) }
-  @media (prefers-reduced-motion: no-preference) {
-    .bar { animation: run 1.74s linear both }
-    .lane:last-child .bar { animation-duration: 1s }
-    @keyframes run { from { clip-path: inset(-6px 100% -6px 0) } to { clip-path: inset(-6px -6px -6px 0) } }
+  .timing.slower { --signal: #9f481c }
+  @media (prefers-color-scheme: dark) { .timing.slower { --signal: #ffb185 } }
+  .timing figcaption { font-size: 20px; letter-spacing: -.035em; font-weight: 600 }
+  .timing figcaption a { color: var(--ink); text-decoration: none }
+  .timing figcaption a span { font-weight: 400; color: var(--green) }
+  .timing figcaption a::after { position: absolute; inset: 0; content: "" }
+  .timing:has(a:hover) .timing-bar { filter: contrast(130%) }
+  .timing figcaption a:is(:hover, :focus-visible) { text-decoration: underline }
+  .difference { margin: 4px 0 26px; color: var(--signal); font-size: clamp(36px, 4vw, 46px); font-weight: 600;
+    letter-spacing: -.038em; line-height: 1.2; white-space: nowrap }
+  .difference span { margin-left: 3px; font-size: .58em; font-weight: 400; letter-spacing: -.035em }
+  .timing-bars { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center;
+    gap: 16px 16px; font: 13px/1.4 Menlo, monospace; color: var(--baseline) }
+  .timing-lane { display: contents }
+  .timing-lane b { text-align: right; font-weight: inherit }
+  .timing-lane + .timing-lane { color: var(--signal); font-weight: 700 }
+  .timing-rail { background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 10%);
+    display: flex; align-items: center; height: 22px }
+  .timing-bar { position: relative; height: 12px;
+    background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) }
+  .timing-bar i {
+    position: absolute; top: 50%; right: 0; transform: translateY(-50%);
+    background: var(--baseline); color: var(--paper); box-shadow: 0 0 0 3px var(--paper);
+    border-radius: 50%; width: 22px; text-align: center; font: bold 14px/22px Arial, sans-serif
   }
-  @media (max-width: 600px) {
-    .hero .prompt:is(:hover,:focus-within):not(:has(.dismissed)) + .race { visibility: hidden }
-    .race { font-size: 12px; gap: 18px 10px }
-    .hero .lead { font-size: 18px }
+  .fail .timing-bar i { font-size: 18px }
+  .timing-lane + .timing-lane i { background: var(--signal) }
+  .timing .context { margin: 22px 0 0; color: var(--muted); font-size: 14px }
+  .evidence, #reuse-work { scroll-margin-top: 28px }
+  .section-heading { display: flex; align-items: center; gap: 12px }
+  .section-heading h2 { margin: 0; font-size: 30px; letter-spacing: -.04em }
+  .section-heading span { font: 12px/1.4 Menlo, monospace; color: var(--green);
+    background: color-mix(in srgb,var(--green) 9%,transparent); padding: 4px 8px; border-radius: 4px }
+  .evidence .explain { margin: 6px 0 24px; color: var(--lead) }
+  .compare { border: 0; padding: 0; margin: 0; min-width: 0 }
+  .compare legend { float: left; font-size: 17px; font-weight: 600; line-height: 42px; padding: 0 }
+  .choice { display: flex; justify-content: end; align-items: center; font-size: 14px; color: var(--muted) }
+  .choice > span { margin-right: 12px }
+  .choice label { position: relative; cursor: pointer }
+  .choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; width: 100%; height: 100% }
+  .choice label span { display: block; border-radius: 5px; line-height: 42px; width: 44px; font-family: Menlo, monospace;
+    text-align: center; background: color-mix(in srgb, var(--muted) 7%,transparent); color: var(--ink) }
+  .choice label:hover span { background: var(--line) }
+  .choice input:checked + span { font-weight: bold; color: var(--paper); background: var(--green) }
+  .choice input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px }
+  .worker-result, .estimates { display: none }
+  .worker-result { clear: both; margin-top: 14px; padding: 26px 0 0; border-top: 1px solid var(--line) }
+  .compare:has(input[value="1"]:checked) .result-1,
+  .compare:has(input[value="4"]:checked) .result-4,
+  .compare:has(input[value="16"]:checked) .result-16 { display: grid }
+  .evidence:has(input[value="1"]:checked) .estimates.result-1,
+  .evidence:has(input[value="4"]:checked) .estimates.result-4,
+  .evidence:has(input[value="16"]:checked) .estimates.result-16 { display: block }
+  @supports not selector(:has(input:checked)) {
+    .choice { display: none }
+    .worker-result.result-4 { display: grid }
+    .estimates.result-4 { display: block }
+  }
+  .evidence .source-note { padding-top: 18px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 14px; margin: 24px 0 10px; max-width: none }
+  .evidence .method { margin: 0; font-size: 16px }
+  .method summary { font-weight: 500 }
+  .tradeoff { margin: 16px 0 24px; max-width: 540px }
+  .tradeoff figcaption { font-weight: 600; font-size: 20px }
+  .tradeoff p { margin: 5px 0 16px; font-size: 15px }
+  .compute-track { display: flex; height: 12px; margin-top: 14px; background: var(--line) }
+  .compute-track span { background: var(--green) }
+  .change-count { display: grid; grid-template-columns: repeat(30, 1fr); gap: 3px }
+  .change-count i { aspect-ratio: 1; background: var(--green); border-radius: 50% }
+  .change-count .missed { border-radius: 0; background: var(--focus) }
+  .reuse-section { margin-top: 36px; border-top: 1px solid var(--line); padding: 36px 0 4px }
+  .reuse-section .timing { max-width: 650px }
+  .action-link { display: inline-block; margin-top: 22px; font-weight: 600 }
+  @media (max-width: 820px) {
+    .timing-bars { font-size: 12px; gap: 14px 10px }
+    .timing-bar i { width: 18px; line-height: 18px; font-size: 12px }
+    .timing .context { font-size: 13px }
+  }
+  @media (max-width: 700px) {
+    .highlights, .worker-result { grid-template-columns: minmax(0,1fr); gap: 28px }
+    .highlights { margin-top: 46px; padding-top: 26px }
+    .timing + .timing { border-top: 1px solid var(--line); padding-top: 24px }
+    .timing .context { margin-top: 14px }
+    .difference { margin: 4px 0 18px }
+  }
+  @media (max-width: 510px) {
+    .compare legend { float: none; line-height: 1.5; margin: 0 0 10px }
+    .choice { justify-content: start }
+    .hero { padding-top: 44px }
+    .hero h1 { font-size: clamp(38px, 10vw, 46px) }
     .hero button { font-size: 15px; padding: 16px }
+    header nav { gap: 14px; font-size: 14px }
+    header .logo svg { width: 92px }
+    header .logo { gap: 6px }
+    header .logo b { padding-left: 6px }
+  }
+  @media (max-width: 374px) {
+    .section-heading { gap: 8px }
+    .section-heading h2 { font-size: 25px }
+    .section-heading span, .timing figcaption small { font-size: 11px }
+    header nav { gap: 10px; font-size: 13px }
+    header .logo svg { width: 79px }
   }

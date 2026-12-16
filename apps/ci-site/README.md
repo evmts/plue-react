@@ -1,7 +1,9 @@
 # Smithers CI public site
 
 Effect UI renders the landing page and public CI docs at build time.
-The only browser script copies prompts. Edit the view and assets in
+The only browser script copies prompts. The benchmark charts use the
+`@effect/ui` server renderer from the library catalog and native radio buttons.
+The build also generates the sitemap, robots file and agent index. Edit the view and assets in
 `packages/ci/scripts/site` or the Markdown in `packages/ci/docs`.
 
 Run from the repository root with workspace dependencies installed.
@@ -15,6 +17,25 @@ The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
 writes the static Worker assets to `apps/ci-site/dist`. The tests need
 Playwright Chromium or a local browser set via `CHROMIUM_EXECUTABLE_PATH`.
 Release from a clean checkout to avoid stale assets.
+
+## Updating benchmark results
+
+The home page and benchmark reference share the same comparisons. See
+[`measurements.mjs`](../../packages/ci/scripts/site/measurements.mjs). The
+Commander.js times come from the four-commit replay in the reference table.
+The predictive charts use the all-checks series from the [full historical
+report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
+The skipping experiment is separate. Keep the sample, units and slower
+results visible when updating a figure.
+
+To refresh the snapshot, [run the full benchmark](../../packages/ci/docs/predictive-benchmark.md).
+Save the report alongside the earlier `prior-report.json` for the same corpus in a new dated results directory. To reproduce the separate
+graph timing, run the accompanying `live-impact.mjs` from a clean, built
+checkout at the revision recorded in `live-impact.json` and redirect stdout outside the checkout.
+Keep the timing data and script with that report. Update the snapshot path,
+check the captions against the data and run the browser tests above.
+
+## Deployment
 
 Use an authenticated Alchemy environment. Select a stage and review the plan
 before deploying. By default the Worker uses workers.dev. Set

@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { test } from "node:test"
 import { chromium } from "playwright"
-import { build } from "./site/build.mjs"
+import { build, indexes } from "./site/build.mjs"
 
 test("Effect UI renders the public docs, matching copy and reachable local links", async () => {
   const pages = await build()
@@ -16,16 +16,16 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
     assert.ok(pages.get(path).includes(prompt))
   }
-  const index = pages.get("llms.txt")
+  const index = indexes(pages)
   const launch = pages.get("blog/launch.html")
   assert.match(launch, /Linux with working bubblewrap/)
   assert.ok(launch.includes(prompt.match(/npx --yes smithers-ci@[^ ]+ --commits 3/)[0]))
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
-  assert.match(index, /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
-  assert.doesNotMatch(index, /internal|undefined/)
+  assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
+  assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
   for (const file of pages.keys()) {
     if (file.endsWith(".html") && file !== "index.html") {
-      assert.ok(index.includes("(https://ci.smithers.sh/" + file.slice(0, -5) + ")"), file)
+      assert.ok(index["llms.txt"].includes("(https://ci.smithers.sh/" + file.slice(0, -5) + ")"), file)
     }
   }
   const timings = (await readFile(new URL("../../../nix/whatsabi/results.jsonl", import.meta.url), "utf8")).trim().split("\n").map(line => JSON.parse(line))
@@ -35,7 +35,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(text.includes((total("baselineMs") / total("warmMs")).toFixed(2) + "×"))
     assert.match(text, /offline/)
   }
-  assert.match(page, /four Commander.js commits/)
+  assert.match(page, /4 Commander.js commits/)
   assert.match(page, /first failure/)
   const guide = pages.get("docs/getting-started/quickstart.html")
   assert.ok(guide.includes("POST https://bugs.smithers.sh/api/bugs"))
@@ -43,7 +43,12 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const option of ["--base", "--jobs", "--fast", "--remote", "--no-cache", "--json", "SMITHERS_PR_TOKEN"]) {
     assert.ok(guide.includes(option), option)
   }
+  assert.match(index["llms.txt"], /Predictive ordering is an opt-in preview/)
   for (const [name, html] of pages) {
+    const absolute = "https://ci.smithers.sh" + (name === "index.html" ? "/" : "/" + name.slice(0, -5))
+    assert.ok(html.includes('<link rel="canonical" href="' + absolute + '">'))
+    assert.ok(index["sitemap.xml"].includes("<loc>" + absolute + "</loc>"))
+    if (name !== "index.html") assert.ok(index["llms.txt"].includes("(" + absolute + ")"))
     for (const [, path, id] of html.matchAll(/href="(\/[^"#]*|)(?:#([^"]+))?"/g)) {
       const target = !path ? name : path === "/" ? "index.html" : path.slice(1) + ".html"
       assert.ok(pages.has(target), name + " → " + target)
@@ -75,11 +80,17 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("h1").innerText(), "Faster CI for coding agents.")
   assert.equal(await page.locator("button:visible").count(), 1)
   const preview = page.locator("#prompt-benchmark")
-  const cta = page.getByRole("button", { name: "Copy prompt to try for free" })
+  const cta = page.getByRole("button", { name: "Copy benchmark prompt" })
   assert.equal(await preview.isVisible(), false)
-  assert.equal(await page.locator("#benchmarks, #worktrees, details, footer, figcaption").count(), 0)
-  assert.deepEqual(await page.locator(".race strong").allTextContents(), ["7m 14s", "4m 10s"])
+  assert.equal(await page.locator("details, footer").count(), 0)
+  assert.deepEqual(await page.locator(".timing-lane b").allTextContents(), ["7m 14s", "4m 10s", "3m 47s", "1m 49s"])
+  assert.deepEqual(await page.locator(".difference").allTextContents(), ["3m 04s saved", "1m 58s sooner"])
   assert.equal(await page.getByRole("link", { name: "Preview predictive CI" }).getAttribute("href"), "/docs/predictive-ci")
+  assert.equal(await page.locator(".fail small").innerText(), "Opt-in preview · Simulation")
+  assert.match(await page.locator(".fail .context").innerText(), /28s sooner at the 95th percentile/)
+  assert.equal(await page.getByRole("link", { name: "Fail fast" }).getAttribute("href"), "/docs/about/benchmarks#fail-fast")
+  assert.equal(await page.getByRole("link", { name: "Reuse work" }).getAttribute("href"), "/docs/about/benchmarks#reuse-work")
+  assert.match(await page.locator(".fail .context").innerText(), /90 of 565 changes had new failures/)
   await cta.hover()
   assert.equal(await preview.isVisible(), true)
   assert.match(await preview.innerText(), /--commits 3/)
@@ -108,7 +119,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
       const box = await preview.boundingBox()
       assert.ok(box.x >= 0 && box.x + box.width <= width)
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".race, button")].every(
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll(".timing, .timing-bars, header, button")].every(
         (element) => element.scrollWidth <= element.clientWidth
       )), true)
     }
@@ -137,7 +148,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.locator("summary").first().click()
   assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")
-  await page.getByRole("button", { name: "Copy prompt" }).click()
+  await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
   await page.getByText("Selected · copy manually").waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => window.getSelection().toString()), await page.locator("#prompt-benchmark").innerText())
   assert.deepEqual(errors, [])
@@ -146,5 +157,46 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.goto(origin)
   assert.equal(await plain.locator("button:visible").count(), 0)
   assert.equal(await plain.locator("#prompt-benchmark").isVisible(), true)
-  assert.equal(await plain.locator(".race").isVisible(), true)
+  assert.equal(await plain.locator(".highlights").isVisible(), true)
+  await plain.getByRole("link", { name: "Fail fast" }).click()
+  assert.ok(plain.url().endsWith("/docs/about/benchmarks#fail-fast"))
+  assert.equal(await plain.locator("#reuse-work a").first().getAttribute("href"), "#verified-repository-replays")
+  const charts = plain.locator(".worker-result:visible")
+  const validate = async (workers, numbers, deltas) => {
+    assert.equal(await plain.locator(".choice input:checked").inputValue(), String(workers))
+    assert.deepEqual(await charts.locator(".timing-lane b").allTextContents(), numbers)
+    assert.deepEqual(await charts.locator(".difference").allTextContents(), deltas)
+    assert.ok(await charts.evaluate(node => [...node.querySelectorAll(".timing-lane")].every(row => {
+      const [mins, secs] = row.querySelector("b").textContent.match(/\d+/g).map(Number)
+      const pair = row.parentElement.querySelectorAll("b")
+      const scale = Math.max(...[...pair].map(b => {
+        const [m, s] = b.textContent.match(/\d+/g).map(Number)
+        return 60 * m + s
+      }))
+      const observed = row.querySelector(".timing-bar").getBoundingClientRect().width
+      const expected = row.querySelector(".timing-rail").getBoundingClientRect().width * (60 * mins + secs) / scale
+      return Math.abs(observed - expected) < 1
+    })))
+  }
+  await validate(4, ["3m 47s", "1m 49s", "24m 00s", "23m 32s"], ["1m 58s sooner", "28s sooner"])
+  await plain.getByRole("radio", { name: "4 workers" }).focus()
+  await plain.keyboard.press("ArrowRight")
+  await validate(16, ["2m 06s", "1m 31s", "23m 32s", "23m 32s"], ["35s sooner", "Under 1s later"])
+  await plain.getByRole("radio", { name: "1 worker", exact: true }).click()
+  await validate(1, ["13m 41s", "8m 24s", "123m 30s", "92m 40s"], ["5m 17s sooner", "30m 50s sooner"])
+  await plain.getByText("Speedup and uncertainty", { exact: true }).click()
+  assert.match(await plain.locator(".estimates:visible").innerText(), /1\.63×/)
+  await plain.getByText("What if we skipped checks?", { exact: true }).click()
+  const trade = plain.locator(".tradeoff")
+  assert.match(await trade.innerText(), /Missed 1 of 90/)
+  assert.match(await trade.innerText(), /17.75% less compute/)
+  assert.equal(await trade.locator(".found").count(), 89)
+  assert.equal(await trade.locator(".missed").count(), 1)
+  for (const width of [320, 390, 701, 820, 1024]) {
+    await plain.setViewportSize({ width, height: 800 })
+    assert.equal(await plain.evaluate(() => document.documentElement.scrollWidth), width)
+    assert.ok(await charts.evaluate(node => [...node.querySelectorAll(".timing-bars, .difference")].every(
+      el => el.scrollWidth <= el.clientWidth
+    )))
+  }
 })

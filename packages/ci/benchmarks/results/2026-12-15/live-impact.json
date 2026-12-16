@@ -1,0 +1,119 @@
+{
+  "commit": "4599a424cda6058f81af6224faf95b3bf843abb7",
+  "node": "v26.5.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "changedFiles": [
+    ".smithers/flows/bench/predictive-ci/build-step.mjs",
+    ".smithers/flows/bench/predictive-ci/execute-step.mjs",
+    ".smithers/flows/bench/predictive-ci/flow.test.ts",
+    ".smithers/flows/bench/predictive-ci/receipt.mjs",
+    ".smithers/flows/bench/predictive-ci/sandbox-driver.test.mjs",
+    "packages/ci/docs/predictive-benchmark.md"
+  ],
+  "metric": "Repeated local extractLiveSnapshot elapsed milliseconds on one change, including Git and AST analysis. No multi-repo inference.",
+  "p50Ms": 5976.552374999999,
+  "p95Ms": 7734.073082999999,
+  "samples": [
+    {
+      "ms": 7672.974042,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 6409.098292000001,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 6717.9063750000005,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 7734.073082999999,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 7078.577375000001,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 7175.106667,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 8299.570083000006,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 7326.023333999998,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 5939.188333999999,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 6885.220416000004,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 6256.372833000001,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 5976.552374999999,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4318.773457999996,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4336.396415999989,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4428.524707999997,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4175.189916999996,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4276.263041999991,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 5524.702917000002,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4582.997625000004,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    },
+    {
+      "ms": 4301.456625000006,
+      "parsedFiles": 2499,
+      "candidates": 2815
+    }
+  ]
+}

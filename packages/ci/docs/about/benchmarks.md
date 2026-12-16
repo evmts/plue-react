@@ -1,6 +1,6 @@
 ---
 title: "Benchmarks"
-description: "Verified replay speedups, recording overhead, and soundness measurements from packed tarballs on real repositories."
+description: "Compare time to first failure in a simulation across 18 repositories and total CI time in measured replays."
 ---
 
 The replay table measures elapsed time across commits. The WhatsABI experiment measures the next edit in a running session. Neither measures time to the first failure.
