@@ -46,6 +46,67 @@ function feature(h, id, label, title, copy, href, action) {
   )
 }
 
+// A small dependency graph. The checkout suite uses the cart. Every suite
+// reads the compiler config. Radio controls keep the example usable without JS.
+function editExample(h) {
+  const tests = ["cart", "checkout", "profile"]
+  const examples = [
+    ["cart.ts", ["cart", "checkout"], "Checkout imports the cart. Past failures put the cart tests first."],
+    ["profile.ts", ["profile"], "Only the profile tests depend on this file. Smithers reuses the other two results."],
+    ["tsconfig.json", tests, "All three suites use this configuration, so all three run."]
+  ]
+  return h.div.class("circuit").attr("role", "group").attr("aria-label", "Example of affected checks").children(
+    h.div.class("wires").attr("aria-hidden", "true").children("{{circuit}}"),
+    h.div.class("edits").children(
+      h.p.children("Try an edit"),
+      ...examples.map(([file], i) => {
+        const choice = h.input.attr("type", "radio").attr("name", "edit").attr("value", file)
+        return h.label.children(i === 0 ? choice.attr("checked", "") : choice, h.span.children(file))
+      })
+    ),
+    h.div.class("decisions").attr("aria-live", "polite").children(
+      h.p.children("Test plan"),
+      ...examples.map(([file, affected, reason]) => {
+        const reused = tests.filter(test => !affected.includes(test))
+        return h.div.class("plan").attr("data-edit", file).children(
+          ...[...affected, ...reused].map((test, index) =>
+            h.div.class(index < affected.length ? "run" : "reuse").children(
+              h.code.children(test + ".test.ts"),
+              h.span.children(index === 0 ? "Run first" : index < affected.length ? "Run" : "Reused")
+            )),
+          h.small.children(reason)
+        )
+      })
+    )
+  )
+}
+
+const targets = repo + "/blob/main/packages/smithers/build/targets/docs/"
+const recipes = targets + "reference/cheat-sheet.md#"
+const typescript = recipes + "typescript-testing-linting-and-documentation"
+const integrations = [
+  ["TypeScript", "S.TsBuild", "Build JavaScript and declarations as separate targets. Run type checks without emitting files.", typescript],
+  ["Vite and Vitest", "S.Vitest", "Follow Vite’s import graph to rerun affected tests in the WhatsABI example.", repo + "/tree/main/nix/whatsabi#check-an-edit"],
+  ["ESLint, Biome and dprint", "S.EsLint", "Give each linter its own inputs so a formatting change can leave other checks cached.", typescript],
+  ["pnpm", "S.Pnpm.Install", "Install from the lockfile and use the same dependencies to build, test and pack a library.", targets + "guides/nix.md#export-native-packages-and-checks"],
+  ["Bun workspaces", "smithers-bun init", "Preview the build and lint plan from your workspace manifests before writing a config.", repo + "/tree/main/packages/smithers/build/build-cli/bun"],
+  ["GitHub Actions", "S.Github.CiGen", "Generate workflows from your targets and keep the YAML you maintain by hand.", recipes + "git-github-repositories-publishing-and-memory"],
+  ["Rust", "S.Cargo.Test", "Choose Cargo features and test binaries, or run a workspace with nextest.", targets + "reference/targets.md#smitherscargo"],
+  ["Go", "S.Go.Test", "Select packages from a Go module and pin the toolchain that builds and tests them.", targets + "guides/go.md"],
+  ["Docker", "S.Docker.Serve", "Start a service for a test and wait for its readiness check before running the suite.", targets + "reference/targets.md#smithersdocker"]
+]
+
+function integrationCards(h) {
+  return h.section.class("integrations").attr("aria-label", "Build and test integrations").children(
+    ...integrations.map(([name, api, detail, url]) =>
+      h.a.attr("href", url).children(
+        h.h2.children(name, h.span.attr("aria-hidden", "true").children("↗")),
+        h.p.children(detail),
+        h.code.children(api)
+      ))
+  )
+}
+
 function landing(h) {
   return h.main.class("hero").attr("id", "main").children(
     h.div.class("intro").children(
@@ -57,21 +118,22 @@ function landing(h) {
           h.a.class("preview-link").attr("href", "/docs").children("Read docs as a human")
         )
       ),
-      h.div.class("circuit").attr("aria-hidden", "true").children("{{circuit}}")
+      editExample(h)
     ),
     h.div.class("features").children(
       feature(h, "classifier", "Predictive CI · Preview", "Fail fast",
-        "A local classifier learns from your own pull requests so Smithers can run likely failures first.",
+        "A local classifier learns from your own pull requests and runs the checks most likely to fail first.",
         "/docs/predictive-ci", "How it works"),
-      feature(h, "affected", "Incremental CI", "Run only affected checks",
+      feature(h, "affected", "Incremental CI", "Succeed fast",
         "Smithers follows dependencies from your changes and reuses results when inputs stay the same.",
         "/docs/getting-started/quickstart#report-a-live-check-on-github", "Run affected checks"),
       feature(h, "early", "Predictive CI · Preview", "Move on before CI finishes",
-        "You can have agents wait for the riskiest checks to pass. Smithers reuses results to verify every required check faster.",
+        "Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
+      integrationCards(h),
       feature(h, "nix", "Optional integration", "Bring your own Nix flake",
         ["Pin tools with your dev shell or export supported checks to ", h.code.children("nix flake check"), "."],
-        repo + "/blob/main/packages/smithers/build/targets/docs/guides/nix.md", "Set up Nix")
+        targets + "guides/nix.md", "Set up Nix")
     ),
     h.section.class("results").attr("id", "results").children(
       h.div.children(

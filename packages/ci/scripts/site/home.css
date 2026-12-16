@@ -38,7 +38,7 @@
 }
 .hero > div::after, .results::after { left: auto; right: -7px }
 .pitch { padding: clamp(64px, 8.8vh, 108px) 28px 0; text-align: center }
-.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.061em; word-spacing: .035em }
+.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.056em; word-spacing: .035em }
 .home h1 em, .home h1 span { display: inline-block; white-space: nowrap }
 .home h1 em { font-style: italic; padding-right: .16em }
 .home h1 span { color: var(--green) }
@@ -49,7 +49,7 @@
   }
 }
 .home .lead { font-size: clamp(16px, 1.36vw, 18px); line-height: 1.52; letter-spacing: -.022em; color: var(--lead); text-wrap: pretty }
-.pitch .lead { margin: auto; max-width: 42em; text-wrap: balance }
+.pitch .lead { margin: auto; max-width: 29em; text-wrap: balance }
 .dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 30px auto 0; position: relative }
 .home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
 .home .prompt details { margin: 0 }
@@ -70,8 +70,38 @@
 .home .preview-link:hover { background: var(--wash); border-color: var(--rule) }
 .home .prompt button { background: var(--ink); color: var(--paper); border-color: transparent; border-radius: 24px 0 0 24px; padding-right: 16px }
 .home .prompt button:hover, .home .prompt:has(button:not([hidden])) summary:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }
-.circuit { margin: 18px 0 24px; }
-.circuit svg { display: block; width: 100%; aspect-ratio: 1200/310 }
+.circuit { margin: 20px 0 64px; padding: 0; position: relative; isolation: isolate; min-width: 0;
+  display: grid; grid-template-columns: 43% 43%; justify-content: space-between; align-items: center; min-height: clamp(250px,26vw,310px) }
+.wires { position: absolute; inset: 0; z-index: -1 }
+.wires svg { display: block; width: 100%; height: 100% }
+.edits, .decisions { display: grid; gap: 6px; justify-self: center; font: 14px/1.2 var(--mono);
+  padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 8px 24px #10182809, 0 2px 4px #10182806 }
+.circuit p { font: 580 14px/1.25 Geist,sans-serif; margin: 3px 6px 8px; letter-spacing: -.02em }
+.edits { width: min(204px,75%) }
+.edits label { position: relative; display: grid }
+.edits input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.edits span, .plan div { min-height: 42px; padding: 0 11px; display: flex; gap: 10px; align-items: center; border-radius: 8px }
+.edits span::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--rule); border-radius: 50% }
+.edits label:hover span { background: var(--wash) }
+.edits :checked + span { background: var(--soft); color: var(--green) }
+.edits :checked + span::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px var(--soft) }
+.edits :focus-visible + span { outline: 2px solid var(--focus) }
+.decisions { width: min(296px,90%) }
+.plan small { position: absolute; bottom: -20px; left: 0; width: 100%; text-align: center; color: var(--lead); font: 460 14px/1.5 Geist,sans-serif; letter-spacing: -.01em; text-wrap: balance }
+.circuit .plan { display: none; gap: 6px }
+.circuit:has([value="cart.ts"]:checked) [data-edit="cart.ts"],
+.circuit:has([value="profile.ts"]:checked) [data-edit="profile.ts"],
+.circuit:has([value="tsconfig.json"]:checked) [data-edit="tsconfig.json"] { display: grid }
+.plan div { justify-content: space-between; background: var(--wash) }
+.plan code { font: inherit; color: inherit; padding: 0; background: none }
+.plan span { font: 550 12px/1.2 Geist,sans-serif; letter-spacing: -.01em; white-space: nowrap }
+.plan .run:first-child span { background: var(--ink); color: var(--paper); padding: 4px 8px; border-radius: 6px; margin-right: -5px }
+.plan .reuse { background: var(--soft); color: var(--green) }
+.plan .reuse span::before { content: "✓"; margin-right: 4px }
+.circuit:has([value="cart.ts"]:checked) .cart-wire,
+.circuit:has([value="profile.ts"]:checked) .profile-wire,
+.circuit:has([value="tsconfig.json"]:checked) .config-wire { stroke: var(--fill) }
 @media (prefers-reduced-motion: no-preference) {
   .inbound, .outbound { animation: flow 2.2s ease-in-out 2 both; transform-box: fill-box; transform-origin: center }
   .outbound { animation-delay: .45s }
@@ -84,7 +114,19 @@
 .features { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
 .mechanism, .results { border-top: 1px solid var(--line); padding: clamp(30px,4.2vw,62px) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
-.mechanism:nth-child(even) { border-left: 1px solid var(--line) }
+.mechanism:nth-child(2) { border-left: 1px solid var(--line) }
+#early, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+.integrations { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
+.integrations a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: clamp(24px,3.2vw,42px);
+  border-top: 1px solid var(--line); transition: background .18s }
+.integrations a:not(:nth-child(3n+1)) { border-left: 1px solid var(--line) }
+.integrations a:hover, .integrations a:focus-visible { background: var(--wash) }
+.hero .integrations h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-size: clamp(19px,1.75vw,23px); line-height: 1.22; letter-spacing: -.04em; margin: 0 }
+.integrations h2 span { font: 16px Geist,sans-serif; color: var(--muted); transition: transform .18s }
+.integrations a:hover span { transform: translate(2px,-2px); color: var(--green) }
+.integrations p { font-size: 15px; line-height: 1.5; color: var(--lead); margin: 0; text-wrap: pretty }
+.integrations code { font: 13px/1.4 var(--mono); color: var(--green); margin-top: 8px; background: none; padding: 0 }
 .kicker { color: var(--muted); font-size: 14px; font-weight: 480; display: inline-flex; align-items: center; gap: 8px }
 .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
 .hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
@@ -161,6 +203,12 @@
   .results { grid-template-columns: 1fr; gap: 25px }
   .inspection { flex-direction: column; align-items: start }
 }
+@media (min-width:761px) and (max-width:1070px) {
+  .decisions { width: 258px }
+  .edits, .decisions { font-size: 12px; padding: 8px }
+  .circuit { grid-template-columns: 34% 39% }
+  .wires { inset: 28px 0; transform: translateX(-2%); overflow: hidden }
+}
 @media(max-width:760px) {
   .home { width: calc(100% - 32px) }
   .home header, .home footer { padding-inline: 10px }
@@ -169,14 +217,22 @@
   .home .logo { gap: 8px }
   .home .logo b { padding-left: 8px; font-size: 13px }
   .features { grid-template-columns: 1fr; gap: 0 }
-  .mechanism:nth-child(even) { border-left: 0 }
-  .pitch { padding: 58px 16px 0 }
+  .mechanism:nth-child(2) { border-left: 0 }
+  #early, #nix { grid-template-columns: 1fr; gap: 12px }
+  .integrations { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .integrations a:nth-child(n) { border-left: none }
+  .integrations a:nth-child(2n) { border-left: 1px solid var(--line) }
+  .integrations a:last-child { grid-column: 1 / -1 }
+  .pitch { padding: 42px 16px 0 }
   .home h1 { font-size: clamp(46px,8.5vw,62px) }
-  .circuit { margin-block: 26px }
-  .circuit svg { aspect-ratio: 700/310 }
-  .circuit .terminal { transform: translate(307px, 86px) }
-  .circuit .sandbox { transform: translate(317px, 251px) }
-  .circuit .complete { transform: translateX(-76px) }
+  .circuit { grid-template-columns: 100%; gap: 132px; margin: 26px 0 88px }
+  .plan small { bottom: auto; top: calc(100% + 14px); padding-inline: 16px; font-size: 13px }
+  .wires { top: 74px; bottom: auto; height: 136px; overflow: hidden }
+  .edits { display: flex; flex-wrap: wrap; gap: 0; justify-content: center; width: min(340px,94%); padding: 6px 3px }
+  .circuit p { width: 100%; text-align: center }
+  .edits span { padding: 0 7px; font-size: clamp(11px,3.15vw,13px); min-height: 44px }
+  .edits span::before { display: none }
+  .decisions { width: min(340px,94%) }
   .home .prompt p { width: min(380px,76vw) }
 }
 @media(max-width:560px) {
@@ -186,15 +242,19 @@
   .home nav a:first-child { display: none }
   .home footer .mobile { display: inline-flex }
   .home .logo svg { width: 88px }
-  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 22px }
+  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 18px }
   .home h1 em, .home h1 span { display: block; padding-right: 0 }
   .pitch .lead { font-size: 15px; max-width: 34ch }
   .dock { flex-direction: column; align-items: center; gap: 6px; margin-top: 24px }
-  .home .preview-link { height: 44px; background: none; box-shadow: none; border: none; color: var(--lead) }
+  .home .prompt button { min-width: 148px }
+  .home .preview-link { height: 44px; min-width: 188px; justify-content: center }
   .dock .prompt p { left: 50%; transform: translateX(-50%) }
-  .circuit { margin-block: 4px 24px }
+  .circuit { margin-block: 18px 94px }
   .mechanism, .results { padding: 32px 20px }
   .mechanism { gap: 8px }
+  .integrations { grid-template-columns: 1fr }
+  .integrations a:nth-child(n) { border-left: none; padding: 22px 20px; gap: 7px }
+  .integrations code { margin-top: 3px }
   .mechanism .lead, .results .lead { font-size: 15px }
   .diagram { margin: 5px auto }
   .display { padding: 14px; min-height: 406px }
@@ -213,4 +273,7 @@
   .home .prompt button { font-size: 13px; padding-left: 15px; padding-right: 11px }
   .modes label span { font-size: 11px }
 }
-@media(forced-colors: active) { .home h1 span { color: CanvasText } }
+@media(forced-colors: active) {
+  .home h1 span { color: CanvasText }
+  .edits :checked + span { outline: 2px solid Highlight; outline-offset: -3px }
+}

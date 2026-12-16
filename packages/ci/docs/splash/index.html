@@ -373,7 +373,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 }
 .hero > div::after, .results::after { left: auto; right: -7px }
 .pitch { padding: clamp(64px, 8.8vh, 108px) 28px 0; text-align: center }
-.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.061em; word-spacing: .035em }
+.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.056em; word-spacing: .035em }
 .home h1 em, .home h1 span { display: inline-block; white-space: nowrap }
 .home h1 em { font-style: italic; padding-right: .16em }
 .home h1 span { color: var(--green) }
@@ -384,7 +384,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   }
 }
 .home .lead { font-size: clamp(16px, 1.36vw, 18px); line-height: 1.52; letter-spacing: -.022em; color: var(--lead); text-wrap: pretty }
-.pitch .lead { margin: auto; max-width: 42em; text-wrap: balance }
+.pitch .lead { margin: auto; max-width: 29em; text-wrap: balance }
 .dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 30px auto 0; position: relative }
 .home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
 .home .prompt details { margin: 0 }
@@ -405,8 +405,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .home .preview-link:hover { background: var(--wash); border-color: var(--rule) }
 .home .prompt button { background: var(--ink); color: var(--paper); border-color: transparent; border-radius: 24px 0 0 24px; padding-right: 16px }
 .home .prompt button:hover, .home .prompt:has(button:not([hidden])) summary:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }
-.circuit { margin: 18px 0 24px; }
-.circuit svg { display: block; width: 100%; aspect-ratio: 1200/310 }
+.circuit { margin: 20px 0 64px; padding: 0; position: relative; isolation: isolate; min-width: 0;
+  display: grid; grid-template-columns: 43% 43%; justify-content: space-between; align-items: center; min-height: clamp(250px,26vw,310px) }
+.wires { position: absolute; inset: 0; z-index: -1 }
+.wires svg { display: block; width: 100%; height: 100% }
+.edits, .decisions { display: grid; gap: 6px; justify-self: center; font: 14px/1.2 var(--mono);
+  padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 8px 24px #10182809, 0 2px 4px #10182806 }
+.circuit p { font: 580 14px/1.25 Geist,sans-serif; margin: 3px 6px 8px; letter-spacing: -.02em }
+.edits { width: min(204px,75%) }
+.edits label { position: relative; display: grid }
+.edits input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.edits span, .plan div { min-height: 42px; padding: 0 11px; display: flex; gap: 10px; align-items: center; border-radius: 8px }
+.edits span::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--rule); border-radius: 50% }
+.edits label:hover span { background: var(--wash) }
+.edits :checked + span { background: var(--soft); color: var(--green) }
+.edits :checked + span::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px var(--soft) }
+.edits :focus-visible + span { outline: 2px solid var(--focus) }
+.decisions { width: min(296px,90%) }
+.plan small { position: absolute; bottom: -20px; left: 0; width: 100%; text-align: center; color: var(--lead); font: 460 14px/1.5 Geist,sans-serif; letter-spacing: -.01em; text-wrap: balance }
+.circuit .plan { display: none; gap: 6px }
+.circuit:has([value="cart.ts"]:checked) [data-edit="cart.ts"],
+.circuit:has([value="profile.ts"]:checked) [data-edit="profile.ts"],
+.circuit:has([value="tsconfig.json"]:checked) [data-edit="tsconfig.json"] { display: grid }
+.plan div { justify-content: space-between; background: var(--wash) }
+.plan code { font: inherit; color: inherit; padding: 0; background: none }
+.plan span { font: 550 12px/1.2 Geist,sans-serif; letter-spacing: -.01em; white-space: nowrap }
+.plan .run:first-child span { background: var(--ink); color: var(--paper); padding: 4px 8px; border-radius: 6px; margin-right: -5px }
+.plan .reuse { background: var(--soft); color: var(--green) }
+.plan .reuse span::before { content: "✓"; margin-right: 4px }
+.circuit:has([value="cart.ts"]:checked) .cart-wire,
+.circuit:has([value="profile.ts"]:checked) .profile-wire,
+.circuit:has([value="tsconfig.json"]:checked) .config-wire { stroke: var(--fill) }
 @media (prefers-reduced-motion: no-preference) {
   .inbound, .outbound { animation: flow 2.2s ease-in-out 2 both; transform-box: fill-box; transform-origin: center }
   .outbound { animation-delay: .45s }
@@ -419,7 +449,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .features { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
 .mechanism, .results { border-top: 1px solid var(--line); padding: clamp(30px,4.2vw,62px) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
-.mechanism:nth-child(even) { border-left: 1px solid var(--line) }
+.mechanism:nth-child(2) { border-left: 1px solid var(--line) }
+#early, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+.integrations { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
+.integrations a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: clamp(24px,3.2vw,42px);
+  border-top: 1px solid var(--line); transition: background .18s }
+.integrations a:not(:nth-child(3n+1)) { border-left: 1px solid var(--line) }
+.integrations a:hover, .integrations a:focus-visible { background: var(--wash) }
+.hero .integrations h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-size: clamp(19px,1.75vw,23px); line-height: 1.22; letter-spacing: -.04em; margin: 0 }
+.integrations h2 span { font: 16px Geist,sans-serif; color: var(--muted); transition: transform .18s }
+.integrations a:hover span { transform: translate(2px,-2px); color: var(--green) }
+.integrations p { font-size: 15px; line-height: 1.5; color: var(--lead); margin: 0; text-wrap: pretty }
+.integrations code { font: 13px/1.4 var(--mono); color: var(--green); margin-top: 8px; background: none; padding: 0 }
 .kicker { color: var(--muted); font-size: 14px; font-weight: 480; display: inline-flex; align-items: center; gap: 8px }
 .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
 .hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
@@ -496,6 +538,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .results { grid-template-columns: 1fr; gap: 25px }
   .inspection { flex-direction: column; align-items: start }
 }
+@media (min-width:761px) and (max-width:1070px) {
+  .decisions { width: 258px }
+  .edits, .decisions { font-size: 12px; padding: 8px }
+  .circuit { grid-template-columns: 34% 39% }
+  .wires { inset: 28px 0; transform: translateX(-2%); overflow: hidden }
+}
 @media(max-width:760px) {
   .home { width: calc(100% - 32px) }
   .home header, .home footer { padding-inline: 10px }
@@ -504,14 +552,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .home .logo { gap: 8px }
   .home .logo b { padding-left: 8px; font-size: 13px }
   .features { grid-template-columns: 1fr; gap: 0 }
-  .mechanism:nth-child(even) { border-left: 0 }
-  .pitch { padding: 58px 16px 0 }
+  .mechanism:nth-child(2) { border-left: 0 }
+  #early, #nix { grid-template-columns: 1fr; gap: 12px }
+  .integrations { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .integrations a:nth-child(n) { border-left: none }
+  .integrations a:nth-child(2n) { border-left: 1px solid var(--line) }
+  .integrations a:last-child { grid-column: 1 / -1 }
+  .pitch { padding: 42px 16px 0 }
   .home h1 { font-size: clamp(46px,8.5vw,62px) }
-  .circuit { margin-block: 26px }
-  .circuit svg { aspect-ratio: 700/310 }
-  .circuit .terminal { transform: translate(307px, 86px) }
-  .circuit .sandbox { transform: translate(317px, 251px) }
-  .circuit .complete { transform: translateX(-76px) }
+  .circuit { grid-template-columns: 100%; gap: 132px; margin: 26px 0 88px }
+  .plan small { bottom: auto; top: calc(100% + 14px); padding-inline: 16px; font-size: 13px }
+  .wires { top: 74px; bottom: auto; height: 136px; overflow: hidden }
+  .edits { display: flex; flex-wrap: wrap; gap: 0; justify-content: center; width: min(340px,94%); padding: 6px 3px }
+  .circuit p { width: 100%; text-align: center }
+  .edits span { padding: 0 7px; font-size: clamp(11px,3.15vw,13px); min-height: 44px }
+  .edits span::before { display: none }
+  .decisions { width: min(340px,94%) }
   .home .prompt p { width: min(380px,76vw) }
 }
 @media(max-width:560px) {
@@ -521,15 +577,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .home nav a:first-child { display: none }
   .home footer .mobile { display: inline-flex }
   .home .logo svg { width: 88px }
-  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 22px }
+  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 18px }
   .home h1 em, .home h1 span { display: block; padding-right: 0 }
   .pitch .lead { font-size: 15px; max-width: 34ch }
   .dock { flex-direction: column; align-items: center; gap: 6px; margin-top: 24px }
-  .home .preview-link { height: 44px; background: none; box-shadow: none; border: none; color: var(--lead) }
+  .home .prompt button { min-width: 148px }
+  .home .preview-link { height: 44px; min-width: 188px; justify-content: center }
   .dock .prompt p { left: 50%; transform: translateX(-50%) }
-  .circuit { margin-block: 4px 24px }
+  .circuit { margin-block: 18px 94px }
   .mechanism, .results { padding: 32px 20px }
   .mechanism { gap: 8px }
+  .integrations { grid-template-columns: 1fr }
+  .integrations a:nth-child(n) { border-left: none; padding: 22px 20px; gap: 7px }
+  .integrations code { margin-top: 3px }
   .mechanism .lead, .results .lead { font-size: 15px }
   .diagram { margin: 5px auto }
   .display { padding: 14px; min-height: 406px }
@@ -548,13 +608,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .home .prompt button { font-size: 13px; padding-left: 15px; padding-right: 11px }
   .modes label span { font-size: 11px }
 }
-@media(forced-colors: active) { .home h1 span { color: CanvasText } }
+@media(forced-colors: active) {
+  .home h1 span { color: CanvasText }
+  .edits :checked + span { outline: 2px solid Highlight; outline-offset: -3px }
+}
 </style>
 </head>
 <body id="top" class="home">
 <!--[/SmithersCI--><div><a class="skip" href="#main">Skip to content</a><header><a class="logo" href="/" aria-label="Smithers CI home"><svg viewBox="0 0 630 108" aria-hidden="true"><path d="M0 0h10v18H0zM10 0h10v18H10zM20 0h10v18H20zM30 0h10v18H30zM40 0h10v18H40zM50 0h10v18H50zM60 0h10v18H60zM70 5h9v13H77V7H70zM70 11h4v7H72v-5H70zM80 0h10v18H80zM90 0h10v18H90zM100 0h10v18H100zM110 5h9v13H117V7H110zM110 11h4v7H112v-5H110zM150 0h10v18H150zM160 0h10v18H160zM170 0h10v18H170zM180 5h9v13H187V7H180zM180 11h4v7H182v-5H180zM190 0h10v18H190zM200 0h10v18H200zM210 5h9v13H217V7H210zM210 11h4v7H212v-5H210zM220 0h10v18H220zM230 0h10v18H230zM240 0h10v18H240zM250 0h10v18H250zM260 0h10v18H260zM270 0h10v18H270zM280 0h10v18H280zM290 0h10v18H290zM300 5h9v13H307V7H300zM300 11h4v7H302v-5H300zM310 0h10v18H310zM320 0h10v18H320zM330 5h9v13H337V7H330zM330 11h4v7H332v-5H330zM360 0h10v18H360zM370 0h10v18H370zM380 5h9v13H387V7H380zM380 11h4v7H382v-5H380zM390 0h10v18H390zM400 0h10v18H400zM410 0h10v18H410zM420 0h10v18H420zM430 0h10v18H430zM440 0h10v18H440zM450 0h10v18H450zM460 5h9v13H467V7H460zM460 11h4v7H462v-5H460zM470 0h10v18H470zM480 0h10v18H480zM490 0h10v18H490zM500 0h10v18H500zM510 0h10v18H510zM520 0h10v18H520zM530 5h9v13H537V7H530zM530 11h4v7H532v-5H530zM550 0h10v18H550zM560 0h10v18H560zM570 0h10v18H570zM580 0h10v18H580zM590 0h10v18H590zM600 0h10v18H600zM610 0h10v18H610zM620 5h9v13H627V7H620zM620 11h4v7H622v-5H620zM0 18h10v18H0zM10 18h10v18H10zM22 23h8v2H24v11H22zM27 29h3v2H29v5H27zM30 23h10v2H30zM30 29h10v2H30zM40 23h10v2H40zM40 29h10v2H40zM50 23h10v2H50zM50 29h10v2H50zM60 23h10v2H60zM60 29h10v2H60zM77 18h2v13H70v-2h7zM72 18h2v7H70V23h2zM80 18h10v18H80zM90 18h10v18H90zM100 18h10v18H100zM110 18h10v18H110zM120 23h9v13H127V25H120zM120 29h4v7H122v-5H120zM140 18h10v18H140zM150 18h10v18H150zM160 18h10v18H160zM170 18h10v18H170zM182 18h2v18H182zM187 18h2v18H187zM190 18h10v18H190zM200 18h10v18H200zM212 18h2v18H212zM217 18h2v18H217zM222 18h2v11h6v2H222zM227 18h2v5h1v2H227zM230 23h10v2H230zM230 29h10v2H230zM240 23h10v2H240zM240 29h10v2H240zM250 18h10v18H250zM260 18h10v18H260zM272 23h8v2H274v11H272zM277 29h3v2H279v5H277zM280 23h10v2H280zM280 29h10v2H280zM290 23h10v2H290zM290 29h10v2H290zM307 18h2v13H300v-2h7zM302 18h2v7H300V23h2zM310 18h10v18H310zM320 18h10v18H320zM332 18h2v18H332zM337 18h2v18H337zM360 18h10v18H360zM370 18h10v18H370zM382 18h2v18H382zM387 18h2v18H387zM390 18h10v18H390zM400 18h10v18H400zM412 23h8v2H414v11H412zM417 29h3v2H419v5H417zM420 23h10v2H420zM420 29h10v2H420zM430 23h10v2H430zM430 29h10v2H430zM440 23h10v2H440zM440 29h10v2H440zM450 23h10v2H450zM450 29h10v2H450zM467 18h2v13H460v-2h7zM462 18h2v7H460V23h2zM470 18h10v18H470zM480 18h10v18H480zM492 23h8v2H494v11H492zM497 29h3v2H499v5H497zM500 23h10v2H500zM500 29h10v2H500zM510 23h10v2H510zM510 29h10v2H510zM520 18h10v18H520zM530 18h10v18H530zM540 23h9v13H547V25H540zM540 29h4v7H542v-5H540zM550 18h10v18H550zM560 18h10v18H560zM572 23h8v2H574v11H572zM577 29h3v2H579v5H577zM580 23h10v2H580zM580 29h10v2H580zM590 23h10v2H590zM590 29h10v2H590zM600 23h10v2H600zM600 29h10v2H600zM610 23h10v2H610zM610 29h10v2H610zM627 18h2v13H620v-2h7zM622 18h2v7H620V23h2zM0 36h10v18H0zM10 36h10v18H10zM20 36h10v18H20zM30 36h10v18H30zM40 36h10v18H40zM50 36h10v18H50zM60 36h10v18H60zM70 41h9v13H77V43H70zM70 47h4v7H72v-5H70zM80 36h10v18H80zM90 36h10v18H90zM102 41h8v2H104v11H102zM107 47h3v2H109v5H107zM110 36h10v18H110zM120 36h10v18H120zM130 36h10v18H130zM140 36h10v18H140zM152 41h8v2H154v11H152zM157 47h3v2H159v5H157zM160 36h10v18H160zM170 36h10v18H170zM182 36h2v18H182zM187 36h2v18H187zM190 36h10v18H190zM200 36h10v18H200zM212 36h2v18H212zM217 36h2v18H217zM250 36h10v18H250zM260 36h10v18H260zM272 36h2v18H272zM277 36h2v18H277zM310 36h10v18H310zM320 36h10v18H320zM330 36h10v18H330zM340 36h10v18H340zM350 36h10v18H350zM360 36h10v18H360zM370 36h10v18H370zM382 36h2v18H382zM387 36h2v18H387zM390 36h10v18H390zM400 36h10v18H400zM410 36h10v18H410zM420 36h10v18H420zM430 36h10v18H430zM440 41h9v13H447V43H440zM440 47h4v7H442v-5H440zM470 36h10v18H470zM480 36h10v18H480zM490 36h10v18H490zM500 36h10v18H500zM510 36h10v18H510zM520 36h10v18H520zM532 41h8v2H534v11H532zM537 47h3v2H539v5H537zM547 36h2v13H540v-2h7zM542 36h2v7H540V41h2zM550 36h10v18H550zM560 36h10v18H560zM570 36h10v18H570zM580 36h10v18H580zM590 36h10v18H590zM600 36h10v18H600zM610 36h10v18H610zM620 41h9v13H627V43H620zM620 47h4v7H622v-5H620zM2 54h2v11h6v2H2zM7 54h2v5h1v2H7zM10 59h10v2H10zM10 65h10v2H10zM20 59h10v2H20zM20 65h10v2H20zM30 59h10v2H30zM30 65h10v2H30zM40 59h10v2H40zM40 65h10v2H40zM50 54h10v18H50zM60 54h10v18H60zM72 54h2v18H72zM77 54h2v18H77zM80 54h10v18H80zM90 54h10v18H90zM102 54h2v18H102zM107 54h2v18H107zM112 54h2v11h6v2H112zM117 54h2v5h1v2H117zM120 54h10v18H120zM130 54h10v18H130zM142 59h8v2H144v11H142zM147 65h3v2H149v5H147zM157 54h2v13H150v-2h7zM152 54h2v7H150V59h2zM160 54h10v18H160zM170 54h10v18H170zM182 54h2v18H182zM187 54h2v18H187zM190 54h10v18H190zM200 54h10v18H200zM212 54h2v18H212zM217 54h2v18H217zM250 54h10v18H250zM260 54h10v18H260zM272 54h2v18H272zM277 54h2v18H277zM310 54h10v18H310zM320 54h10v18H320zM332 59h8v2H334v11H332zM337 65h3v2H339v5H337zM340 59h10v2H340zM340 65h10v2H340zM350 59h10v2H350zM350 65h10v2H350zM360 54h10v18H360zM370 54h10v18H370zM382 54h2v18H382zM387 54h2v18H387zM390 54h10v18H390zM400 54h10v18H400zM412 59h8v2H414v11H412zM417 65h3v2H419v5H417zM420 59h10v2H420zM420 65h10v2H420zM430 59h10v2H430zM430 65h10v2H430zM447 54h2v13H440v-2h7zM442 54h2v7H440V59h2zM470 54h10v18H470zM480 54h10v18H480zM492 59h8v2H494v11H492zM497 65h3v2H499v5H497zM500 59h10v2H500zM500 65h10v2H500zM510 59h10v2H510zM510 65h10v2H510zM520 54h10v18H520zM530 54h10v18H530zM540 59h9v13H547V61H540zM540 65h4v7H542v-5H540zM552 54h2v11h6v2H552zM557 54h2v5h1v2H557zM560 59h10v2H560zM560 65h10v2H560zM570 59h10v2H570zM570 65h10v2H570zM580 59h10v2H580zM580 65h10v2H580zM590 59h10v2H590zM590 65h10v2H590zM600 54h10v18H600zM610 54h10v18H610zM622 54h2v18H622zM627 54h2v18H627zM0 72h10v18H0zM10 72h10v18H10zM20 72h10v18H20zM30 72h10v18H30zM40 72h10v18H40zM50 72h10v18H50zM60 72h10v18H60zM72 72h2v18H72zM77 72h2v18H77zM80 72h10v18H80zM90 72h10v18H90zM102 72h2v18H102zM107 72h2v18H107zM122 72h2v11h6v2H122zM127 72h2v5h1v2H127zM130 77h10v2H130zM130 83h10v2H130zM147 72h2v13H140v-2h7zM142 72h2v7H140V77h2zM160 72h10v18H160zM170 72h10v18H170zM182 72h2v18H182zM187 72h2v18H187zM190 72h10v18H190zM200 72h10v18H200zM212 72h2v18H212zM217 72h2v18H217zM250 72h10v18H250zM260 72h10v18H260zM272 72h2v18H272zM277 72h2v18H277zM310 72h10v18H310zM320 72h10v18H320zM332 72h2v18H332zM337 72h2v18H337zM360 72h10v18H360zM370 72h10v18H370zM382 72h2v18H382zM387 72h2v18H387zM390 72h10v18H390zM400 72h10v18H400zM410 72h10v18H410zM420 72h10v18H420zM430 72h10v18H430zM440 72h10v18H440zM450 72h10v18H450zM460 77h9v13H467V79H460zM460 83h4v7H462v-5H460zM470 72h10v18H470zM480 72h10v18H480zM492 72h2v18H492zM497 72h2v18H497zM520 72h10v18H520zM530 72h10v18H530zM542 72h2v18H542zM547 72h2v18H547zM550 72h10v18H550zM560 72h10v18H560zM570 72h10v18H570zM580 72h10v18H580zM590 72h10v18H590zM600 72h10v18H600zM610 72h10v18H610zM622 72h2v18H622zM627 72h2v18H627zM2 90h2v11h6v2H2zM7 90h2v5h1v2H7zM10 95h10v2H10zM10 101h10v2H10zM20 95h10v2H20zM20 101h10v2H20zM30 95h10v2H30zM30 101h10v2H30zM40 95h10v2H40zM40 101h10v2H40zM50 95h10v2H50zM50 101h10v2H50zM60 95h10v2H60zM60 101h10v2H60zM77 90h2v13H70v-2h7zM72 90h2v7H70V95h2zM82 90h2v11h6v2H82zM87 90h2v5h1v2H87zM90 95h10v2H90zM90 101h10v2H90zM107 90h2v13H100v-2h7zM102 90h2v7H100V95h2zM162 90h2v11h6v2H162zM167 90h2v5h1v2H167zM170 95h10v2H170zM170 101h10v2H170zM187 90h2v13H180v-2h7zM182 90h2v7H180V95h2zM192 90h2v11h6v2H192zM197 90h2v5h1v2H197zM200 95h10v2H200zM200 101h10v2H200zM217 90h2v13H210v-2h7zM212 90h2v7H210V95h2zM252 90h2v11h6v2H252zM257 90h2v5h1v2H257zM260 95h10v2H260zM260 101h10v2H260zM277 90h2v13H270v-2h7zM272 90h2v7H270V95h2zM312 90h2v11h6v2H312zM317 90h2v5h1v2H317zM320 95h10v2H320zM320 101h10v2H320zM337 90h2v13H330v-2h7zM332 90h2v7H330V95h2zM362 90h2v11h6v2H362zM367 90h2v5h1v2H367zM370 95h10v2H370zM370 101h10v2H370zM387 90h2v13H380v-2h7zM382 90h2v7H380V95h2zM392 90h2v11h6v2H392zM397 90h2v5h1v2H397zM400 95h10v2H400zM400 101h10v2H400zM410 95h10v2H410zM410 101h10v2H410zM420 95h10v2H420zM420 101h10v2H420zM430 95h10v2H430zM430 101h10v2H430zM440 95h10v2H440zM440 101h10v2H440zM450 95h10v2H450zM450 101h10v2H450zM467 90h2v13H460v-2h7zM462 90h2v7H460V95h2zM472 90h2v11h6v2H472zM477 90h2v5h1v2H477zM480 95h10v2H480zM480 101h10v2H480zM497 90h2v13H490v-2h7zM492 90h2v7H490V95h2zM522 90h2v11h6v2H522zM527 90h2v5h1v2H527zM530 95h10v2H530zM530 101h10v2H530zM547 90h2v13H540v-2h7zM542 90h2v7H540V95h2zM552 90h2v11h6v2H552zM557 90h2v5h1v2H557zM560 95h10v2H560zM560 101h10v2H560zM570 95h10v2H570zM570 101h10v2H570zM580 95h10v2H580zM580 101h10v2H580zM590 95h10v2H590zM590 101h10v2H590zM600 95h10v2H600zM600 101h10v2H600zM610 95h10v2H610zM610 101h10v2H610zM627 90h2v13H620v-2h7zM622 90h2v7H620V95h2z"/></svg><b>CI</b></a><nav aria-label="Resources"><a href="/blog/launch">Launch</a><a href="/docs/about/benchmarks">Benchmarks</a><a href="/docs">Docs</a><a href="https://github.com/smithersai/smithers/tree/main/packages/ci">GitHub ↗</a></nav></header><main class="hero" id="main"><div class="intro"><div class="pitch"><h1><em>Fail fast</em> <span>Reuse work</span></h1><p class="lead">Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.</p><div class="dock" id="benchmark"><div class="prompt"><button type="button" aria-describedby="prompt-benchmark" hidden><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
       <rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 3V2H2V10H3"/>
-    </svg><span aria-live="polite">Copy prompt</span></button><details><summary>Preview prompt</summary><p id="prompt-benchmark">Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI, and offer a comparison PR plan for a trusted branch. Never substitute offline tests or claim a speedup from partial CI. Detect the package manager from the manifest and lockfile and use it for project dependencies. For Bun workspaces, consult https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup for prerequisites only. Skip workspace configuration during the benchmark. Check Linux with working bubblewrap, Git, Node.js 26.4+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.</p></details></div><a class="preview-link" href="/docs">Read docs as a human</a></div></div><div class="circuit" aria-hidden="true"><svg viewBox="0 0 1200 310" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true">
+    </svg><span aria-live="polite">Copy prompt</span></button><details><summary>Preview prompt</summary><p id="prompt-benchmark">Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI, and offer a comparison PR plan for a trusted branch. Never substitute offline tests or claim a speedup from partial CI. Detect the package manager from the manifest and lockfile and use it for project dependencies. For Bun workspaces, consult https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup for prerequisites only. Skip workspace configuration during the benchmark. Check Linux with working bubblewrap, Git, Node.js 26.4+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.</p></details></div><a class="preview-link" href="/docs">Read docs as a human</a></div></div><div class="circuit" role="group" aria-label="Example of affected checks"><div class="wires" aria-hidden="true"><svg viewBox="0 0 1200 310" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true">
   <defs>
     <linearGradient id="lid" x2=".85" y2="1">
       <stop stop-color="#505155"/><stop offset=".46" stop-color="#212225"/><stop offset="1" stop-color="#090a0d"/>
@@ -578,9 +641,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <filter id="depth" x="-60%" y="-70%" width="220%" height="260%">
       <feDropShadow dy="12" stdDeviation="14" flood-color="#0a2020" flood-opacity=".22"/>
     </filter>
-    <filter id="chip-shadow" x="-50%" y="-50%" width="200%" height="200%">
-      <feDropShadow dy="3" stdDeviation="3" flood-color="#0b1414" flood-opacity=".08"/>
-    </filter>
     <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
       <circle cx="8" cy="8" r=".85" fill="var(--rule)"/>
     </pattern>
@@ -598,37 +658,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
       <path d="M0 286H353Q367 286 378 280L423 254Q434 248 448 248H470Q485 248 495 242L550 210"/>
       <path d="M0 14H358Q372 14 383 20L514 96" stroke-dasharray="2 4"/>
     </g>
-    <rect id="node" x="-23" y="-23" width="46" height="46" rx="11" fill="var(--paper)" stroke="var(--line)" filter="url(#chip-shadow)"/>
-    <g id="pin"><circle r="5" fill="var(--paper)" stroke="var(--rule)"/><circle r="2" fill="var(--ink)"/></g>
-    <g id="pass"><use href="#node"/><circle r="11" fill="var(--green)"/><path d="m-5 0 3 3 7-7" stroke="var(--paper)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></g>
   </defs>
   <rect width="1200" height="310" fill="url(#dots)" mask="url(#fade)" opacity=".6"/>
   <use href="#channels"/><use href="#channels" transform="translate(1200) scale(-1 1)"/>
-  <g stroke="url(#pulse)" stroke-width="2.2" stroke-linecap="round">
-    <path d="M296 47H306Q319 47 329 53L447 121Q457 127 472 127H500"/>
-    <path d="M90 218H243Q258 218 268 212L287 201Q298 195 311 195H347"/>
-    <path d="M709 178H976" stroke="#00bc83"/>
-    <path d="M710 212H794Q808 212 819 218L866 245Q877 251 891 251H960"/>
+  <g stroke-width="2" stroke-linecap="round">
+    <path class="cart-wire" d="M278 126H452Q460 126 469 131L512 157"/>
+    <path class="profile-wire" d="M278 175H510"/>
+    <path class="config-wire" d="M278 222H376Q389 222 403 214L422 203Q434 196 451 196H541"/>
+    <path d="M712 143H747Q760 143 775 134L791 125Q801 119 817 119H956" stroke="var(--fill)"/>
   </g>
-  <g class="inbound"><path d="M242 160H358v2H242Z" fill="url(#pulse)"/><circle cx="358" cy="161" r="3" fill="#00bc83"/></g>
-  <g class="outbound"><path d="M850 85H952v2H850Z" fill="url(#pulse)"/><circle cx="952" cy="86" r="3" fill="#00bc83"/></g>
-  <use href="#pin" x="197" y="126"/><use href="#pin" x="450" y="248"/>
-  <use href="#pin" x="822" y="144"/><use href="#pin" x="1061" y="218"/>
-  <g stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <g class="terminal" transform="translate(244 86)"><use href="#node"/><path d="m-7-6 6 6-6 6M2 6H9"/></g>
-    <g transform="translate(388 161)">
-      <use href="#node"/><circle cx="-6" cy="-7" r="3"/><circle cx="-6" cy="7" r="3"/><circle cx="7" cy="-7" r="3"/>
-      <path d="M-6-4V4M7-4Q7 2 1 2H0Q-6 2-6 6"/>
-    </g>
-    <g class="sandbox" transform="translate(293 251)">
-      <use href="#node"/><path d="M-10-6 0-11 10-6V6L0 11-10 6ZM-10-6 0 0 10-6M0 0V11"/>
-    </g>
-  </g>
-  <use href="#pass" x="897" y="86"/><use class="complete" href="#pass" x="970" y="251"/>
-  <g transform="translate(812 178)">
-    <use href="#node"/>
-    <path d="M-9-1a9 9 0 0 1 16-5l2 3m0-6v6H3m6 4a9 9 0 0 1-16 5l-2-3m0 6V3h6" stroke="var(--green)" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
-  </g>
+  <g class="inbound"><path d="M320 160H422v2H320Z" fill="url(#pulse)"/><circle cx="422" cy="161" r="3" fill="#00bc83"/></g>
+  <g class="outbound"><path d="M724 177H826v2H724Z" fill="url(#pulse)"/><circle cx="826" cy="178" r="3" fill="#00bc83"/></g>
   <g filter="url(#depth)">
     <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
     <use href="#slab" y="24" fill="url(#light)"/>
@@ -642,7 +682,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <path d="M-32-42H43V-23H-25V-10H32V0H43V32H32V42H-43V23H25V10H-32V0H-43V-32H-32Z"/>
     <path d="M48-19H-20M48-14H-18M-48 14H20M-48 19H18" stroke="white" stroke-width="1.5" opacity=".65"/>
   </g>
-</svg></div></div><div class="features"><section class="mechanism" id="classifier"><div><span class="kicker">Predictive CI · Preview</span><h2>Fail fast</h2><p class="lead">A local classifier learns from your own pull requests so Smithers can run likely failures first.</p><a href="/docs/predictive-ci">How it works →</a></div><a class="diagram" href="/docs/predictive-ci"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="classifier-title">
+</svg></div><div class="edits"><p>Try an edit</p><label><input type="radio" name="edit" value="cart.ts" checked><span>cart.ts</span></label><label><input type="radio" name="edit" value="profile.ts"><span>profile.ts</span></label><label><input type="radio" name="edit" value="tsconfig.json"><span>tsconfig.json</span></label></div><div class="decisions" aria-live="polite"><p>Test plan</p><div class="plan" data-edit="cart.ts"><div class="run"><code>cart.test.ts</code><span>Run first</span></div><div class="run"><code>checkout.test.ts</code><span>Run</span></div><div class="reuse"><code>profile.test.ts</code><span>Reused</span></div><small>Checkout imports the cart. Past failures put the cart tests first.</small></div><div class="plan" data-edit="profile.ts"><div class="run"><code>profile.test.ts</code><span>Run first</span></div><div class="reuse"><code>cart.test.ts</code><span>Reused</span></div><div class="reuse"><code>checkout.test.ts</code><span>Reused</span></div><small>Only the profile tests depend on this file. Smithers reuses the other two results.</small></div><div class="plan" data-edit="tsconfig.json"><div class="run"><code>cart.test.ts</code><span>Run first</span></div><div class="run"><code>checkout.test.ts</code><span>Run</span></div><div class="run"><code>profile.test.ts</code><span>Run</span></div><small>All three suites use this configuration, so all three run.</small></div></div></div></div><div class="features"><section class="mechanism" id="classifier"><div><span class="kicker">Predictive CI · Preview</span><h2>Fail fast</h2><p class="lead">A local classifier learns from your own pull requests and runs the checks most likely to fail first.</p><a href="/docs/predictive-ci">How it works →</a></div><a class="diagram" href="/docs/predictive-ci"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="classifier-title">
   <title id="classifier-title">The classifier ranks checks for a cart change. Cart tests run first, followed by checkout tests and lint.</title>
   <g fill="none" stroke="var(--rule)" stroke-width="1.6">
     <path d="M153 45H168Q180 45 180 57V95Q180 107 192 107H208M153 107H208M153 169H168Q180 169 180 157V119Q180 107 192 107"/>
@@ -677,7 +717,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <text x="357" y="113">2. Checkout tests</text>
     <text x="357" y="175">3. Lint</text>
   </g>
-</svg></a></section><section class="mechanism" id="affected"><div><span class="kicker">Incremental CI</span><h2>Run only affected checks</h2><p class="lead">Smithers follows dependencies from your changes and reuses results when inputs stay the same.</p><a href="/docs/getting-started/quickstart#report-a-live-check-on-github">Run affected checks →</a></div><a class="diagram" href="/docs/getting-started/quickstart#report-a-live-check-on-github"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="affected-title">
+</svg></a></section><section class="mechanism" id="affected"><div><span class="kicker">Incremental CI</span><h2>Succeed fast</h2><p class="lead">Smithers follows dependencies from your changes and reuses results when inputs stay the same.</p><a href="/docs/getting-started/quickstart#report-a-live-check-on-github">Run affected checks →</a></div><a class="diagram" href="/docs/getting-started/quickstart#report-a-live-check-on-github"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="affected-title">
   <title id="affected-title">An edit to cart.ts reruns cart tests and checkout tests that depend on the cart. The unrelated profile tests reuse their cached result.</title>
   <g fill="none" stroke="var(--green)" stroke-width="2">
     <path d="M117 45h57m-6-6 6 6-6 6M137 45q11 0 11 11v40q0 11 11 11h15m-6-6 6 6-6 6"/>
@@ -710,7 +750,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <text x="436" y="113" fill="var(--paper)">Run</text>
     <text x="426" y="175" fill="var(--green)">Reused</text>
   </g>
-</svg></a></section><section class="mechanism" id="early"><div><span class="kicker">Predictive CI · Preview</span><h2>Move on before CI finishes</h2><p class="lead">You can have agents wait for the riskiest checks to pass. Smithers reuses results to verify every required check faster.</p><a href="/docs/predictive-ci#read-the-early-signal">Use the early signal →</a></div><a class="diagram" href="/docs/predictive-ci#read-the-early-signal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="early-title">
+</svg></a></section><section class="mechanism" id="early"><div><span class="kicker">Predictive CI · Preview</span><h2>Move on before CI finishes</h2><p class="lead">Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.</p><a href="/docs/predictive-ci#read-the-early-signal">Use the early signal →</a></div><a class="diagram" href="/docs/predictive-ci#read-the-early-signal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="early-title">
   <title id="early-title">Example passing run. The agent starts its next task at the early signal, a median of 62% through simulated runtime. CI confirms success when every required check passes.</title>
   <g font-size="17" font-weight="600" fill="var(--ink)">
     <text x="14" y="52">CI starts</text>
@@ -730,7 +770,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <text x="14" y="138" fill="var(--ink)">Early signal at 62% of runtime</text>
     <text x="14" y="163" font-weight="400" font-size="15" fill="var(--muted)">Median in simulation</text>
   </g>
-</svg></a></section><section class="mechanism" id="nix"><div><span class="kicker">Optional integration</span><h2>Bring your own Nix flake</h2><p class="lead">Pin tools with your dev shell or export supported checks to <code>nix flake check</code>.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md">Set up Nix →</a></div><a class="diagram" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="nix-title">
+</svg></a></section><section class="integrations" aria-label="Build and test integrations"><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>TypeScript<span aria-hidden="true">↗</span></h2><p>Build JavaScript and declarations as separate targets. Run type checks without emitting files.</p><code>S.TsBuild</code></a><a href="https://github.com/smithersai/smithers/tree/main/nix/whatsabi#check-an-edit"><h2>Vite and Vitest<span aria-hidden="true">↗</span></h2><p>Follow Vite’s import graph to rerun affected tests in the WhatsABI example.</p><code>S.Vitest</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>ESLint, Biome and dprint<span aria-hidden="true">↗</span></h2><p>Give each linter its own inputs so a formatting change can leave other checks cached.</p><code>S.EsLint</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md#export-native-packages-and-checks"><h2>pnpm<span aria-hidden="true">↗</span></h2><p>Install from the lockfile and use the same dependencies to build, test and pack a library.</p><code>S.Pnpm.Install</code></a><a href="https://github.com/smithersai/smithers/tree/main/packages/smithers/build/build-cli/bun"><h2>Bun workspaces<span aria-hidden="true">↗</span></h2><p>Preview the build and lint plan from your workspace manifests before writing a config.</p><code>smithers-bun init</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#git-github-repositories-publishing-and-memory"><h2>GitHub Actions<span aria-hidden="true">↗</span></h2><p>Generate workflows from your targets and keep the YAML you maintain by hand.</p><code>S.Github.CiGen</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smitherscargo"><h2>Rust<span aria-hidden="true">↗</span></h2><p>Choose Cargo features and test binaries, or run a workspace with nextest.</p><code>S.Cargo.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/go.md"><h2>Go<span aria-hidden="true">↗</span></h2><p>Select packages from a Go module and pin the toolchain that builds and tests them.</p><code>S.Go.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smithersdocker"><h2>Docker<span aria-hidden="true">↗</span></h2><p>Start a service for a test and wait for its readiness check before running the suite.</p><code>S.Docker.Serve</code></a></section><section class="mechanism" id="nix"><div><span class="kicker">Optional integration</span><h2>Bring your own Nix flake</h2><p class="lead">Pin tools with your dev shell or export supported checks to <code>nix flake check</code>.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md">Set up Nix →</a></div><a class="diagram" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="nix-title">
   <title id="nix-title">Nix supplies pinned tools to Smithers through a dev shell. Smithers can also export supported checks for nix flake check.</title>
   <g stroke="var(--line)" fill="var(--surface)">
     <rect x="1" y="37" width="116" height="140" rx="7"/>

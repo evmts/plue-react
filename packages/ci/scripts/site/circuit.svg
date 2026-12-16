@@ -22,9 +22,6 @@
     <filter id="depth" x="-60%" y="-70%" width="220%" height="260%">
       <feDropShadow dy="12" stdDeviation="14" flood-color="#0a2020" flood-opacity=".22"/>
     </filter>
-    <filter id="chip-shadow" x="-50%" y="-50%" width="200%" height="200%">
-      <feDropShadow dy="3" stdDeviation="3" flood-color="#0b1414" flood-opacity=".08"/>
-    </filter>
     <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
       <circle cx="8" cy="8" r=".85" fill="var(--rule)"/>
     </pattern>
@@ -42,37 +39,17 @@
       <path d="M0 286H353Q367 286 378 280L423 254Q434 248 448 248H470Q485 248 495 242L550 210"/>
       <path d="M0 14H358Q372 14 383 20L514 96" stroke-dasharray="2 4"/>
     </g>
-    <rect id="node" x="-23" y="-23" width="46" height="46" rx="11" fill="var(--paper)" stroke="var(--line)" filter="url(#chip-shadow)"/>
-    <g id="pin"><circle r="5" fill="var(--paper)" stroke="var(--rule)"/><circle r="2" fill="var(--ink)"/></g>
-    <g id="pass"><use href="#node"/><circle r="11" fill="var(--green)"/><path d="m-5 0 3 3 7-7" stroke="var(--paper)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></g>
   </defs>
   <rect width="1200" height="310" fill="url(#dots)" mask="url(#fade)" opacity=".6"/>
   <use href="#channels"/><use href="#channels" transform="translate(1200) scale(-1 1)"/>
-  <g stroke="url(#pulse)" stroke-width="2.2" stroke-linecap="round">
-    <path d="M296 47H306Q319 47 329 53L447 121Q457 127 472 127H500"/>
-    <path d="M90 218H243Q258 218 268 212L287 201Q298 195 311 195H347"/>
-    <path d="M709 178H976" stroke="#00bc83"/>
-    <path d="M710 212H794Q808 212 819 218L866 245Q877 251 891 251H960"/>
+  <g stroke-width="2" stroke-linecap="round">
+    <path class="cart-wire" d="M278 126H452Q460 126 469 131L512 157"/>
+    <path class="profile-wire" d="M278 175H510"/>
+    <path class="config-wire" d="M278 222H376Q389 222 403 214L422 203Q434 196 451 196H541"/>
+    <path d="M712 143H747Q760 143 775 134L791 125Q801 119 817 119H956" stroke="var(--fill)"/>
   </g>
-  <g class="inbound"><path d="M242 160H358v2H242Z" fill="url(#pulse)"/><circle cx="358" cy="161" r="3" fill="#00bc83"/></g>
-  <g class="outbound"><path d="M850 85H952v2H850Z" fill="url(#pulse)"/><circle cx="952" cy="86" r="3" fill="#00bc83"/></g>
-  <use href="#pin" x="197" y="126"/><use href="#pin" x="450" y="248"/>
-  <use href="#pin" x="822" y="144"/><use href="#pin" x="1061" y="218"/>
-  <g stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <g class="terminal" transform="translate(244 86)"><use href="#node"/><path d="m-7-6 6 6-6 6M2 6H9"/></g>
-    <g transform="translate(388 161)">
-      <use href="#node"/><circle cx="-6" cy="-7" r="3"/><circle cx="-6" cy="7" r="3"/><circle cx="7" cy="-7" r="3"/>
-      <path d="M-6-4V4M7-4Q7 2 1 2H0Q-6 2-6 6"/>
-    </g>
-    <g class="sandbox" transform="translate(293 251)">
-      <use href="#node"/><path d="M-10-6 0-11 10-6V6L0 11-10 6ZM-10-6 0 0 10-6M0 0V11"/>
-    </g>
-  </g>
-  <use href="#pass" x="897" y="86"/><use class="complete" href="#pass" x="970" y="251"/>
-  <g transform="translate(812 178)">
-    <use href="#node"/>
-    <path d="M-9-1a9 9 0 0 1 16-5l2 3m0-6v6H3m6 4a9 9 0 0 1-16 5l-2-3m0 6V3h6" stroke="var(--green)" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
-  </g>
+  <g class="inbound"><path d="M320 160H422v2H320Z" fill="url(#pulse)"/><circle cx="422" cy="161" r="3" fill="#00bc83"/></g>
+  <g class="outbound"><path d="M724 177H826v2H724Z" fill="url(#pulse)"/><circle cx="826" cy="178" r="3" fill="#00bc83"/></g>
   <g filter="url(#depth)">
     <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
     <use href="#slab" y="24" fill="url(#light)"/>

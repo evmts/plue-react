@@ -104,6 +104,24 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.getByRole("link", { name: "Read docs as a human", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
     "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.")
+  const example = page.locator(".circuit")
+  const plan = example.locator(".plan:visible")
+  assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
+  await example.getByRole("radio", { name: "cart.ts" }).focus()
+  await page.keyboard.press("ArrowRight")
+  assert.deepEqual(await plan.locator(".run code").allTextContents(), ["profile.test.ts"])
+  assert.equal(await plan.locator(".reuse").count(), 2)
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await plan.locator(".run").count(), 3)
+  assert.equal(await plan.locator(".reuse").count(), 0)
+  assert.equal(await page.locator("#affected h2").innerText(), "Succeed fast")
+  assert.equal(await page.locator(".features > :last-child").getAttribute("id"), "nix")
+  const cards = page.locator(".integrations a")
+  assert.equal(await cards.count(), 9)
+  for (const card of await cards.all()) {
+    assert.match(await card.getAttribute("href"), /^https:\/\/github.com\/smithersai\/smithers\//)
+    assert.ok(await card.locator("code").innerText())
+  }
   const sections = page.locator(".mechanism")
   assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["classifier", "affected", "early", "nix"])
   for (const section of await sections.all()) {
@@ -160,7 +178,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(instructions, /Detect the package manager from the manifest and lockfile/)
   assert.ok(instructions.includes("https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup"))
   assert.doesNotMatch(instructions, /smithers-bun init --write/)
-  for (const width of [320, 390, 900, 1440]) {
+  for (const width of [320, 390, 560, 600, 760, 768, 900, 982, 1024, 1071, 1440]) {
     await page.setViewportSize({ width, height: 860 })
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme })
@@ -168,7 +186,13 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         await trace.getByRole("radio", { name }).check()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
       }
-      assert.ok(await page.locator(".circuit").evaluate(el => el.scrollWidth <= el.clientWidth))
+      assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth))
+      assert.ok(await example.evaluate(el => {
+        const left = el.querySelector(".edits").getBoundingClientRect()
+        const right = el.querySelector(".decisions").getBoundingClientRect()
+        const chip = el.querySelector("use[href='#tile']").getBoundingClientRect()
+        return left.bottom < chip.top && chip.bottom < right.top || left.right < chip.left && chip.right < right.left
+      }), "Example overlaps at " + width)
       const box = await preview.boundingBox()
       assert.ok(box.x >= 0 && box.x + box.width <= width)
       assert.equal(await page.evaluate(() => [...document.querySelectorAll(".timing, .timing-bars, header, button")].every(
@@ -213,6 +237,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.emulateMedia({ reducedMotion: "reduce" })
   assert.equal(await plain.locator(".circuit").evaluate(el => el.getAnimations({ subtree: true }).length), 0)
   assert.equal(await plain.locator("button:visible").count(), 0)
+  await plain.getByRole("radio", { name: "profile.ts" }).check()
+  assert.equal(await plain.locator(".plan:visible .run code").innerText(), "profile.test.ts")
   for (const id of ["affected", "early"]) {
     const image = plain.locator("#" + id + " .diagram")
     const href = await image.getAttribute("href")
