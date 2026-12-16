@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-236 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+237 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -200,6 +200,7 @@ the release notes at
 
 ### 📦 Other changes
 
+- **test(ci):** verify native replay emits complete pairs and excludes interrupted work ([6e18f6a44a](https://github.com/smithersai/smithers/commit/6e18f6a44a9be802a43d9c5b4c575769a1328d25))
 - **test(release):** check shared services and compiler imports across packed entry points ([cda030aeaa](https://github.com/smithersai/smithers/commit/cda030aeaa6f0d3a000b268f6442c85c633574a7))
 - **test(migrate):** use the isolated compiler in React JSX fixtures ([f928138dd5](https://github.com/smithersai/smithers/commit/f928138dd546fd9d9c65ba98f1440bbab82f3793))
 - **test(cli):** record the native compiler alias in internal declarations ([c5185f5097](https://github.com/smithersai/smithers/commit/c5185f509782e7c2344c0ff2fbc85364be0dd787))
