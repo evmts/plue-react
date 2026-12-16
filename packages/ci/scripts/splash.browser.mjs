@@ -83,7 +83,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const cta = page.getByRole("button", { name: "Copy benchmark prompt" })
   assert.equal(await preview.isVisible(), true)
   assert.equal(await page.getByRole("link", { name: /Set up Predictive CI/ }).getAttribute("href"), "/docs/predictive-ci")
-  assert.match(await page.locator(".lead").innerText(), /predicts which checks to run first/)
+  assert.match(await page.locator(".lead").innerText(), /local classifier predicts which checks to run first/)
   const trace = page.locator(".instrument")
   assert.deepEqual(await trace.locator(".schedule-name span").allTextContents(), ["× Failed at 4:19", "× Failed at 2:06"])
   const ids = n => trace.locator(".schedule").nth(n).locator(".job").evaluateAll(blocks =>

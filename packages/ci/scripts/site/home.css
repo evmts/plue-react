@@ -35,8 +35,8 @@
 .dock > p span { color: var(--muted); font-weight: 400 }
 .dock .prompt { padding: 0; background: none; margin: 0; gap: 10px }
 .dock .prompt p { border: 1px solid var(--line); padding: 10px 12px; background: var(--surface); color: var(--lead);
-  font: 12px/1.55 var(--mono); height: calc(4.65em + 22px); overflow: auto; scrollbar-width: thin; user-select: text }
-.dock .prompt p.manual { height: 170px }
+  font: 12px/1.55 var(--mono); height: calc(4.65em + 12px); padding-bottom: 0; overflow: auto; scrollbar-width: thin; user-select: text }
+.dock .prompt p.manual { height: 170px; padding-bottom: 10px }
 .dock button { background: var(--green); color: var(--paper); padding: 14px; width: 100%; border-radius: 2px;
   font: 600 16px/1.25 plex-sans, sans-serif; justify-content: center }
 .dock button:hover { filter: brightness(1.13) }
@@ -81,9 +81,11 @@
 .job:is(.selected,:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1 }
 .scale { display: flex; justify-content: space-between; padding-top: 9px; font-size: 11px }
 .scale span { width: 0; display: flex; justify-content: center }
-.inspection { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 11px }
+.inspection { min-height: 32px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 11px }
 .inspection b { color: var(--ink); font-weight: 400 }
 .result { font-size: 14px; margin-top: 12px; color: var(--muted) }
+.result small { float: right; font: 11px/28px var(--mono) }
+@media(max-width:1080px) { .result small { display: none } }
 .result strong { color: var(--green); font-size: 19px; letter-spacing: -.02em }
 .display > a { display: inline-block; font-weight: 600; margin-top: 20px }
 .cohort { display: flex; gap: 8%; align-items: center; margin: 25px 0 }

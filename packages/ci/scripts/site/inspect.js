@@ -10,4 +10,7 @@ function show(job) {
 for (const job of jobs) {
   for (const event of ["pointerenter", "focus", "click"]) job.addEventListener(event, () => show(job))
 }
-trace.addEventListener("pointerleave", () => show(jobs.find(job => job === document.activeElement) ?? trace.querySelector(".broken")))
+trace.addEventListener(
+  "pointerleave",
+  () => show(jobs.find((job) => job === document.activeElement) ?? trace.querySelector(".broken"))
+)

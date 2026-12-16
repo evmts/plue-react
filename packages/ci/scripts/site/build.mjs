@@ -35,7 +35,7 @@ function landing(h) {
       h.div.class("pitch").children(
         h.p.class("kicker").children("Local CI for coding agents"),
         h.h1.children("Fail fast.", h.br, "Reuse work."),
-        h.p.class("lead").children("Smithers predicts which checks to run first and reuses results when inputs stay the same."),
+        h.p.class("lead").children("A local classifier predicts which checks to run first. Smithers reuses results when inputs stay the same."),
         h.a.class("preview-link").attr("href", "/docs/predictive-ci").children("Set up Predictive CI →", h.small.children("Source preview")),
         h.div.class("dock").attr("id", "benchmark").children(
           h.p.children("Cache benchmark", h.span.children("3 commits · Free")),

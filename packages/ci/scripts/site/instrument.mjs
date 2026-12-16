@@ -52,7 +52,7 @@ export function instrument(h, evidence, reuse, chart) {
     h.div.class("display failure").children(
       h.div.class("metadata").children(
         h.a.attr("href", "https://github.com/" + repo + "/actions/runs/" + run).children("Vite ↗"),
-        " · " + jobs.length + " checks · " + workers + " workers", h.span.children("Simulation")
+        " · " + jobs.length + " checks · " + workers + " workers", h.span.children("Simulated run")
       ),
       lanes("Usual order", usual),
       h.div.class("scale").attr("aria-hidden", "true").children(
@@ -62,7 +62,8 @@ export function instrument(h, evidence, reuse, chart) {
       h.div.class("inspection").attr("aria-live", "polite").children(
         h.b.children(label(red)), h.span.children("Finish " + finish(red))
       ),
-      h.p.class("result").children(h.strong.children(clock(failure(usual).end - red.end) + " sooner"), " · Same " + jobs.length + " checks")
+      h.p.class("result").children(h.strong.children(clock(failure(usual).end - red.end) + " sooner"),
+        " · Same " + jobs.length + " checks", h.small.children("Select a bar to compare"))
     ),
     h.div.class("display confidence").children(
       h.div.class("metadata").children("4 workers · 18 repos", h.span.children("Simulation")),
