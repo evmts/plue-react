@@ -40,15 +40,15 @@ export function instrument(h, evidence, reuse, chart) {
       ))
     )
   )
-  const tab = (name, id, icon = "") => {
+  const tab = (name, id) => {
     const input = h.input.attr("type", "radio").attr("name", "example").attr("value", id)
-    return h.label.children(id === "reuse" ? input.attr("checked", "") : input, h.span.children(icon, name))
+    return h.label.children(id === "reuse" ? input.attr("checked", "") : input, h.span.children(name))
   }
   const point = ranked.find(x => x.risk === 75)
   const matrix = Array.from({ length: point.active }, (_, i) => h.i.class(i < point.green ? "clean" : "late").children(""))
   return h.fieldset.class("instrument").children(
     h.legend.class("visually-hidden").children("Explore Smithers CI"),
-    h.div.class("modes").children(tab("Reuse work", "reuse", "{{reuse}}"), " ", tab("Fail fast", "failure", "{{bolt}}"), " ", tab("Will it pass?", "confidence")),
+    h.div.class("modes").children(tab("Reuse work", "reuse"), " ", tab("Fail fast", "failure"), " ", tab("Will it pass?", "confidence")),
     h.div.class("display failure").children(
       h.a.class("chart-title").attr("href", "/docs/about/benchmarks#fail-fast").children(
         clock(failure(usual).end - red.end) + " sooner ↗", h.small.children("Vite · Simulation")

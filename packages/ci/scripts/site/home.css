@@ -24,7 +24,12 @@
   font: 400 12px/1.5 var(--mono); color: var(--muted)
 }
 .kicker { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
-.home h1 { font: 600 clamp(46px, 4.8vw, 68px)/1.03 plex-sans, Arial, sans-serif; letter-spacing: -.055em; margin-bottom: 21px }
+.home h1 { font: 600 clamp(46px, 5.15vw, 72px)/1.03 plex-sans, Arial, sans-serif; letter-spacing: -.055em; margin-bottom: 21px }
+.home h1 em, .home h1 span { display: block; white-space: nowrap }
+.home h1 svg { width: .65em; height: .65em; margin-left: .18em; vertical-align: .025em }
+.home h1 em svg { color: var(--preview); width: .75em }
+.home h1 span { color: var(--green) }
+.pitch strong { display: block; color: var(--ink); margin-bottom: 4px }
 .home .lead { font-size: clamp(17px, 1.46vw, 20px); line-height: 1.42; max-width: 38ch; text-wrap: pretty }
 .dock { margin-top: 30px; scroll-margin-top: 18px; position: relative }
 .dock .prompt { padding: 0; background: none; margin: 0; gap: 6px; color: var(--lead) }
@@ -43,16 +48,15 @@
 .modes label { display: grid; position: relative; cursor: pointer; text-align: center }
 .modes label + label { border-left: 1px solid var(--line) }
 .modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
-.modes label span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
+.modes label span { padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
 .modes [value="failure"] + span { font-style: italic }
-.modes [value="failure"] + span svg { color: var(--preview) }
 .modes [value="reuse"] + span { color: var(--green) }
 .modes input:checked + span { color: var(--green); background: var(--surface); box-shadow: inset 0 3px var(--green), 0 1px var(--surface) }
 .modes input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -5px }
 .modes label:hover span { color: var(--green) }
 .display { display: none; padding: 20px clamp(22px, 2.4vw, 36px) 24px; min-height: 425px }
 .instrument:has([value="failure"]:checked) .failure, .instrument:has([value="confidence"]:checked) .confidence,
-.instrument:has([value="reuse"]:checked) .display.reuse { display: block }
+.instrument:has([value="reuse"]:checked) .display.reuse { display: grid; align-content: center }
 .chart-title, .schedule-name, .inspection { display: flex; align-items: center; justify-content: space-between; gap: 5px }
 .chart-title { font-size: 21px; font-weight: 600 }
 .chart-title small { font: 12px var(--mono); color: var(--muted) }
@@ -85,7 +89,7 @@
 .samples .late { background: var(--bad); border-radius: 50% }
 .cohort strong, .cohort b { display: block; color: var(--green); font-size: clamp(21px,2.3vw,32px); letter-spacing: -.04em }
 .cohort b { color: var(--bad); font-size: clamp(17px,1.65vw,22px) }
-.display.reuse .timing { margin: 50px 0; color: var(--ink) }
+.display.reuse .timing { color: var(--ink) }
 .display.reuse .timing figcaption { font-size: 16px; color: var(--green) }
 .display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
 .mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 52px 0; align-items: center; border-top: 1px solid var(--rule) }
@@ -108,15 +112,13 @@
   .home nav { gap: 12px; font-size: 13px }
   .home h1 { font-size: clamp(40px, 11vw, 54px); margin-bottom: 16px }
   .dock { margin-top: 20px }
-  .modes label span { font-size: 13px; gap: 3px }
-  .modes svg { width: 16px }
+  .modes label span { font-size: 13px }
   .display { padding: 15px; min-height: 420px }
   .inspection, .scale, .chart-title small { font-size: 10px }
   .chart-title { font-size: 17px }
   .cohort { gap: 15px }
   .samples { gap: 1px }
   .confidence { font-size: 15px }
-  .display.reuse .timing { margin: 38px 0 }
 }
 @media(max-width:365px) {
   .home nav { font-size: 12px; gap: 8px }

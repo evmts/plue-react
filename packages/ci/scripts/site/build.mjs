@@ -37,8 +37,11 @@ function landing(h) {
   return h.main.class("hero").children(
     h.div.class("intro").children(
       h.div.class("pitch").children(
-        h.h1.children(headline),
-        h.p.class("lead").children(lead),
+        h.h1.children(
+          h.em.children("Fail fast.", "{{bolt}}"),
+          h.span.children("Reuse work.", "{{reuse}}")
+        ),
+        h.p.class("lead").children(h.strong.children(headline), " ", lead),
         h.div.class("dock").attr("id", "benchmark").children(
           copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt", true),
           h.a.class("preview-link").attr("href", "/docs/getting-started/quickstart").children("Run it yourself →")
