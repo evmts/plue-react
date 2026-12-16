@@ -36,7 +36,9 @@ describe("live fast ordering", () => {
 
   it("breaks ties independently of completion order and limits the dispatch hint", () => {
     const tasks = Array.from({ length: 101 }, (_, i) => failure(String(i).padStart(3, "0")))
-    expect(priority([[...tasks].reverse()])).toEqual(tasks.slice(0, 100).map(({ label }) => label))
+    const expected = tasks.slice(0, 100).map(({ label }) => label)
+    expect(priority([tasks])).toEqual(expected)
+    expect(priority([[...tasks].reverse()])).toEqual(expected)
   })
 
   it("exhausts three-run histories for two checks, including hits and skipped prerequisites", () => {

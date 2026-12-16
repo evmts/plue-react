@@ -46,3 +46,13 @@ it("leaves a nested --help after the sandbox command separator alone", async () 
   expect(result.stdout).toBe("")
   expect(result.stderr).toContain("smithers-ci:")
 })
+
+it("keeps stdout empty when recorder validation rejects either help flag", async () => {
+  for (const flag of ["--help", "-h"]) {
+    const result = await spawnWith(bin, [flag], outside, { SMTHRS_OBSERVE_WITH: "unrecognized" })
+    expect(result.code).toBe(2)
+    expect(result.stdout).toBe("")
+    expect(result.stderr).toContain("SMTHRS_OBSERVE_WITH must be")
+    expect(result.stderr).not.toContain("unrecognized")
+  }
+})

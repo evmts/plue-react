@@ -47,19 +47,6 @@ const run = async () => {
     const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.vibe" : "../worktree/Command.js"))
     return await runWorkspaceCommand(args, process.cwd(), environment)
   }
-  if (args.length === 1 && isHelp(args[0])) {
-    process.stdout.write(`Local tools
-  bench               Compare three commits here or with --background
-  status, report      Inspect a saved benchmark by ID
-  stop, resume        Control a saved benchmark by ID
-  compare             Print a comparison workflow (optional --whatsabi)
-  check               Run the workspace graph locally or on configured workers
-  predict             Train, evaluate and inspect local Predictive CI models
-  worktree, sandbox   Manage isolated local workspaces
-  mcp                 Start a read-only code mode server on stdio
-
-`)
-  }
   if (["status", "report", "resume", "stop"].includes(args[0]) || (args[0] === "bench" && args.includes("--background"))) {
     const { runSaved } = await import(at(checkout ? "Saved.ts" : "Saved.js"))
     return await runSaved(args, process.cwd(), environment)
@@ -90,7 +77,21 @@ const run = async () => {
   }
   const { main } = await import(at(checkout ? "main.vibe" : "main.js"))
   const { listenTo } = await import(at(checkout ? "Signals.ts" : "Signals.js"))
-  return await main(args, process.cwd(), environment, listenTo(process))
+  const code = await main(args, process.cwd(), environment, listenTo(process))
+  // A rejected environment must only write the usage error to stderr.
+  if (code === 0 && args.length === 1 && isHelp(args[0])) {
+    process.stdout.write(`\nLocal tools
+  bench               Compare three commits here or with --background
+  status, report      Inspect a saved benchmark by ID
+  stop, resume        Control a saved benchmark by ID
+  compare             Print a comparison workflow (optional --whatsabi)
+  check               Run the workspace graph locally or on configured workers
+  predict             Train, evaluate and inspect local Predictive CI models
+  worktree, sandbox   Manage isolated local workspaces
+  mcp                 Start a read-only code mode server on stdio
+`)
+  }
+  return code
 }
 process.exitCode = await run().catch((cause) => {
   const reason = cause instanceof Error ? cause.message : String(cause)
