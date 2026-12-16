@@ -531,11 +531,15 @@ const jailSteps = (
   ])
 ]
 
-// What the read sandbox needs on a GitHub runner, as Smithers' own workflow installs it. Linux targets are confined
-// by bubblewrap, which an Ubuntu runner lacks, and Ubuntu 24.04 lets it make its namespace only once AppArmor's
-// restriction is lifted. Without the step a confined target fails `sandbox_unenforceable`. macOS confines with
-// seatbelt, which every Mac has. A runner that has bubblewrap already asks its package index for nothing.
-const bubblewrapScript = script([
+/**
+ * Provision bubblewrap on an ephemeral GitHub-hosted Linux runner. Ubuntu
+ * 24.04 also needs permission to create the namespace. Skip the package
+ * index on a runner that already has bubblewrap.
+ *
+ * @category workflow
+ * @since 1.0.0
+ */
+export const bubblewrapScript = script([
   `if ! command -v bwrap >/dev/null 2>&1 &&`,
   `  command -v apt-get >/dev/null 2>&1; then`,
   `  sudo apt-get update -qq &&`,

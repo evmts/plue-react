@@ -162,6 +162,21 @@ describe("paired timing summaries", () => {
         { ...report, stopped: "low disk" },
         { ...report, mismatches: 1 },
         { ...report, speedupCommits: 0 },
+        { ...report, speedupCommits: 2 },
+        { ...report, flaky: 1 },
+        { ...report, asked: { jobs: ["one"], needed: [], notAsked: 2 } },
+        { ...report, notReplayedCommits: [{ commit: "older", reason: "no CI" }] },
+        { ...report, jobs: { replayed: 0, total: 0 } },
+        { ...report, jobs: { replayed: 1, total: 2 } },
+        { ...report, notRead: [{ feature: "malformed-file", detail: "test.yml" }] },
+        { ...report, runnerSteps: [{ job: "one", action: "upload", why: "on runner" }] },
+        { ...report, stepsLeftOut: [{ job: "one", action: "upload", why: "omitted" }] },
+        { ...report, commits: [{ ...green, jobs: { replayed: 1, total: 2 } }, green] },
+        {
+          ...report,
+          jobs: { replayed: 1, total: 1 },
+          commits: [{ ...green, notReplayed: [{ job: "some-variants", reasons: [] }] }, green]
+        },
         { ...report, commits: [{ ...green, normal: { ...green.normal, ok: false } }] },
         { ...example, mismatches: 0 }
       ]

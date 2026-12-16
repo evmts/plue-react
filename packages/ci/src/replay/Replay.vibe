@@ -161,6 +161,7 @@ import {
   recordOf,
   recovered,
   replayable,
+  replayCoverage,
   rightsOf,
   runNames,
   runnerStepsOf,
@@ -1598,6 +1599,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     try leftForRightsNow()
 
     const commitsDone: Array<ReplayCommit> = []
+    const coverage = replayCoverage()
     const commitsLeft: Array<NotReplayedCommit> = []
     const baselines: Array<RunRecord> = []
     const allRows: Array<Row> = []
@@ -1753,6 +1755,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         if (applied !== undefined) appliedMs = applied.ms
         commitsDone.push({
           commit,
+          ...coverage.record(own.inventory, own.units, own.left),
           changedFiles: changed.length,
           baseline: totalsOf(baseRecord, names, base.cpuMs),
           normal: totalsOf(normalRecord, names, ran.cpuMs),
@@ -1792,12 +1795,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       fastAsked: fast !== undefined,
       rows: allRows,
       selected,
-      left: newest.left,
+      ...coverage.summary(commitsDone),
       flaky,
       fastFlaky,
       commitsLeft,
       fastNotMeasured,
-      jobs: jobsCovered(newest.units, newest.left),
       asked: newest.asked,
       trialMs,
       appliedMs,
@@ -1806,8 +1808,6 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       cold: started.cold,
       diskHeldBytes: try disk.most,
       stopped,
-      recorder,
-      runnerSteps: runnerStepsOf(newest.inventory, newest.units),
-      stepsLeftOut: stepsLeftOutOf(newest.inventory, newest.units)
+      recorder
     })
   })

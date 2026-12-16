@@ -99,17 +99,54 @@ it("compares exact passing test sets, suppresses incomplete results and skips st
   )
 })
 
-it("shows a median and a slowdown and refuses partial replay", async () => {
-  const commits = [1000, 3000, 2000].map((wallMs, i) => ({
-    commit: String(i).repeat(40),
-    baseline: { ok: true, wallMs: 2200 },
-    normal: { ok: true, wallMs },
-    mismatches: []
+it("installs isolation on hosted runners and verifies it before a strict replay", () => {
+  const steps = jobs(false).measure.steps
+  expect(steps[1].if).toBe("hashFiles('pnpm-lock.yaml') != ''")
+  expect(jobs(true).measure.steps[1].if).toBeUndefined()
+  const check = steps.findIndex((s: { run?: string }) => s.run?.includes("bwrap --ro-bind / / true"))
+  expect(check).toBeGreaterThan(0)
+  expect(steps[check - 1].if).toBe("runner.environment == 'github-hosted'")
+  expect(steps[check - 1].run).toContain("apt-get install -y -qq --no-install-recommends bubblewrap")
+  expect(steps[check + 1].env.SMITHERS_CI_REQUIRE_JAIL).toBe("1")
+  expect(steps[check + 1].run).toContain("--commits 3 --json")
+  expect(comparisonWorkflow(true)).not.toContain("bwrap")
+})
+
+const commits = [1000, 3000, 2000].map((wallMs, i) => ({
+  commit: String(i).repeat(40),
+  jobs: { total: i + 1, replayed: i + 1 },
+  baseline: { ok: true, wallMs: 2200 },
+  normal: { ok: true, wallMs },
+  mismatches: []
+}))
+const data = { jobs: { total: 3, replayed: 3 }, commits, speedupCommits: 3, mismatches: 0 }
+const partial = [
+  { ...data, notReplayed: ["x"] },
+  { ...data, mismatches: 1 },
+  { ...data, speedupCommits: 2 },
+  { ...data, commits: [{ ...commits[0], jobs: undefined }, ...commits.slice(1)] },
+  { ...data, commits: [{ ...commits[0], jobs: { total: 2, replayed: 1 } }, ...commits.slice(1)] },
+  ...["notRead", "notReplayed", "stepsLeftOut", "runnerSteps"].map((key) => ({
+    ...data,
+    commits: [{ ...commits[0], [key]: ["omitted"] }, ...commits.slice(1)]
   }))
-  const data = { jobs: { total: 3, replayed: 3 }, commits, mismatches: 0 }
+]
+
+it("shows a median and a slowdown and refuses partial replay", async () => {
   const ok = await report(false, () => data)
   expect(ok.body).toContain("Median | 2.20s | 2.00s")
   expect(ok.body).toContain("+0.80s")
-  expect((await report(false, () => ({ ...data, notReplayed: ["x"] }))).failed).toBe(true)
-  expect((await report(false, () => ({ ...data, mismatches: 1 }))).failed).toBe(true)
+  for (const result of partial) expect((await report(false, () => result)).failed).toBe(true)
+})
+
+it.runIf(spawnSync("jq", ["--version"]).status === 0)("filters omissions before upload", () => {
+  const script = jobs(false).measure.steps.find((s: { run?: string }) => s.run?.includes("jq -e")).run
+  const filter = script.split("jq -e '")[1].split("'")[0]
+  const run = (input: unknown) => spawnSync("jq", ["-e", filter], { input: JSON.stringify(input), encoding: "utf8" })
+  const result = run({ ...data, repository: "private" })
+  expect(result.status, result.stderr).toBe(0)
+  expect(JSON.parse(result.stdout)).toEqual(data)
+  for (const rejected of partial) {
+    expect(run(rejected)).toMatchObject({ status: 4, stdout: "" })
+  }
 })

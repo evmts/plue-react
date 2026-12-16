@@ -193,17 +193,51 @@ export const ModelUse = Schema.Struct({
 export type ModelUse = typeof ModelUse.Type
 
 /**
+ * A step of a replayed job that the replay does not run: it uses an action
+ * that only sends the job's results out (`Inventory.KeptStep`), and the
+ * workflow `apply` writes runs it on your runner after the steps it follows.
+ * `why` says what the action does with the results.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export const RunnerStep = Schema.Struct({
+  job: Schema.NonEmptyString,
+  action: Schema.NonEmptyString,
+  why: Schema.NonEmptyString
+})
+
+/**
+ * A decoded `RunnerStep`.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type RunnerStep = typeof RunnerStep.Type
+
+const coverage = {
+  jobs: Schema.optionalKey(Schema.Struct({ replayed: count, total: count })),
+  notReplayed: Schema.optionalKey(Schema.Array(NotReplayed)),
+  notRead: Schema.optionalKey(Schema.Array(Unsupported)),
+  runnerSteps: Schema.optionalKey(Schema.Array(RunnerStep)),
+  stepsLeftOut: Schema.optionalKey(Schema.Array(RunnerStep))
+}
+
+/**
  * One replayed commit. `skipped` lists the targets fast mode did not run at
  * the commit, each with the model's score and reason. `model` is what asking
  * the model about the commit cost; its time is in `fast.wallMs`, because a
  * fast-mode run waits for the model before it starts. Both are absent when
- * fast mode did not run the commit.
+ * fast mode did not run the commit. For imported workflows, the job counts
+ * and omissions describe this commit's own CI, even if the newest commit
+ * has a different set of jobs.
  *
  * @category models
  * @since 0.1.0
  */
 export const ReplayCommit = Schema.Struct({
   commit: Schema.NonEmptyString,
+  ...coverage,
   changedFiles: count,
   baseline: RunTotals,
   normal: RunTotals,
@@ -289,29 +323,6 @@ export const StartCost = Schema.Struct({
 export type StartCost = typeof StartCost.Type
 
 /**
- * A step of a replayed job that the replay does not run: it uses an action
- * that only sends the job's results out (`Inventory.KeptStep`), and the
- * workflow `apply` writes runs it on your runner after the steps it follows.
- * `why` says what the action does with the results.
- *
- * @category models
- * @since 0.1.0
- */
-export const RunnerStep = Schema.Struct({
-  job: Schema.NonEmptyString,
-  action: Schema.NonEmptyString,
-  why: Schema.NonEmptyString
-})
-
-/**
- * A decoded `RunnerStep`.
- *
- * @category models
- * @since 0.1.0
- */
-export type RunnerStep = typeof RunnerStep.Type
-
-/**
  * A job that came with the jobs asked for, because one of them needs it: the
  * job and the asked-for jobs it came for.
  *
@@ -369,7 +380,7 @@ export type Asked = typeof Asked.Type
  * `flaky`, in the baseline and in every mode; they are counted apart from
  * `mismatches`. `notReplayed` lists the CI jobs, or matrix variants, that
  * were not run, and `notRead` what the inventory could not read at all, both
- * at the newest commit, so a speedup is never read as covering them.
+ * across every replayed commit. Each distinct omission is listed once.
  * `toolVersions` lists each tool this machine has at another version than a
  * replayed job's CI sets up, with both versions. `withheld` names the
  * variables a replayed job ran with empty where its CI fills them from a
@@ -386,7 +397,9 @@ export type Asked = typeof Asked.Type
  * or mismatch holds a fast-mode number: part of a measurement is not one.
  *
  * `jobs` says how many of the CI's jobs the numbers cover: those replayed, of
- * those replayed and those in `notReplayed`. `trialMs` is how long the run
+ * those present across the replay. A job counts once and only if it ran
+ * wherever it appeared. Missing matrix variants are named in `notReplayed`
+ * even if another variant of that job ran. `trialMs` is how long the run
  * that found the jobs that pass on this machine took, when there was one. It
  * is in no other time. `appliedMs` is how long the run of the newest commit
  * took in a copy made as `apply` leaves the repository
@@ -442,6 +455,7 @@ export const ReplayReport = Schema.Struct({
   version: Schema.Literal(1),
   repository: Schema.NonEmptyString,
   commits: Schema.Array(ReplayCommit),
+  ...coverage,
   replayElapsedMs: Schema.optionalKey(elapsed),
   comparison: Schema.optionalKey(Schema.NullOr(Schema.Struct({
     commits: count,
@@ -457,7 +471,6 @@ export const ReplayReport = Schema.Struct({
   normalWallMs: elapsed,
   speedup: Schema.Finite,
   speedupCommits: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  jobs: Schema.optionalKey(Schema.Struct({ replayed: count, total: count })),
   trialMs: Schema.optionalKey(elapsed),
   appliedMs: Schema.optionalKey(elapsed),
   reruns: Schema.optionalKey(Schema.Struct({ count: count, ms: elapsed })),
@@ -473,8 +486,6 @@ export const ReplayReport = Schema.Struct({
   model: Schema.optionalKey(ModelUse),
   fastNotMeasured: Schema.optionalKey(Schema.NonEmptyString),
   flaky: Schema.optionalKey(count),
-  notReplayed: Schema.optionalKey(Schema.Array(NotReplayed)),
-  notRead: Schema.optionalKey(Schema.Array(Unsupported)),
   notReplayedCommits: Schema.optionalKey(Schema.Array(NotReplayedCommit)),
   toolVersions: Schema.optionalKey(Schema.Array(ToolVersion)),
   withheld: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
@@ -482,9 +493,7 @@ export const ReplayReport = Schema.Struct({
   diskHeldBytes: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   stopped: Schema.optionalKey(Schema.NonEmptyString),
   recorder: Schema.optionalKey(Recorder),
-  runnerSteps: Schema.optionalKey(Schema.Array(RunnerStep)),
-  asked: Schema.optionalKey(Asked),
-  stepsLeftOut: Schema.optionalKey(Schema.Array(RunnerStep))
+  asked: Schema.optionalKey(Asked)
 })
 
 /**
@@ -507,6 +516,11 @@ const median = (sorted: ReadonlyArray<number>): number => {
 const mean = (values: ReadonlyArray<number>): number =>
   values.reduce((average, value, index) => average + (value - average) / (index + 1), 0)
 
+// A job can have some matrix variants replayed and others omitted, even when the counts agree.
+const incomplete = (sample: Pick<ReplayCommit, keyof typeof coverage>): boolean =>
+  (sample.jobs !== undefined && (sample.jobs.total === 0 || sample.jobs.replayed !== sample.jobs.total)) ||
+  [sample.notRead, sample.notReplayed, sample.stepsLeftOut, sample.runnerSteps].some((entries) => (entries?.length ?? 0) > 0)
+
 /**
  * Compare identical sets of successful baseline and normal runs. A partial run,
  * a verdict disagreement or no comparable sample means there is no summary.
@@ -518,10 +532,12 @@ const mean = (values: ReadonlyArray<number>): number =>
 export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["comparison"]> | null => {
   if (
     report.stopped !== undefined || report.speedupCommits === 0 || report.mismatches !== 0 ||
-    report.commits.some((pair) => pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok)
+    (report.flaky ?? 0) !== 0 || report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
+    incomplete(report) ||
+    report.commits.some((pair) => incomplete(pair) || pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok)
   ) return null
   const pairs = report.commits.filter((pair) => pair.baseline.ok)
-  if (pairs.length === 0) return null
+  if (pairs.length === 0 || (report.speedupCommits ?? pairs.length) !== pairs.length) return null
   const baseline = pairs.map((pair) => pair.baseline.wallMs).sort((a, b) => a - b)
   const normal = pairs.map((pair) => pair.normal.wallMs).sort((a, b) => a - b)
   return {

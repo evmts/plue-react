@@ -1375,7 +1375,9 @@ export const reportOf = (
     measured.reduce((total, commit) => total + wall(commit), 0)
   const baselineWallMs = sum((commit) => commit.baseline.wallMs)
   const normalWallMs = sum((commit) => commit.normal.wallMs)
-  const unread = notRead(inventory)
+  const unread = commits.some((commit) => commit.jobs !== undefined)
+    ? distinct(commits.flatMap((commit) => commit.notRead ?? []))
+    : notRead(inventory)
   const empty = withheldOf(inventory)
   // A way's CPU time is a number only when every commit the wall times cover has one.
   const cpu = (way: (commit: ReplayCommit) => RunTotals | undefined): number | undefined => {
@@ -1467,6 +1469,48 @@ export const stepsLeftOutOf = (
   return inventory.jobs.filter((job) => replayed.has(job.id)).flatMap((job) =>
     (job.unkept ?? []).map((step) => ({ job: job.id, action: step.uses, why: step.why }))
   )
+}
+
+/** Keep the first occurrence of each omission across the replay. */
+const distinct = <A extends NotReplayed | Unsupported | RunnerStep>(entries: ReadonlyArray<A>): ReadonlyArray<A> =>
+  [...new Map(entries.map((entry) => [JSON.stringify(entry), entry])).values()]
+
+/**
+ * Record coverage only after a commit finishes, so a discarded retry or warm-up
+ * never contributes jobs. A job absent from a commit's CI is not an omission.
+ *
+ * @category report
+ * @since 1.0.0
+ */
+export const replayCoverage = () => {
+  const jobs = new Set<string>()
+  const omitted = new Set<string>()
+  return {
+    record: (inventory: Inventory, units: ReadonlyArray<Pick<Unit, "job">>, left: ReadonlyArray<NotReplayed>) => {
+      const ran = new Set(units.map((unit) => unit.job))
+      for (const job of ran) jobs.add(job)
+      for (const { job } of left) {
+        jobs.add(job)
+        if (!ran.has(job)) omitted.add(job)
+      }
+      const unread = notRead(inventory)
+      const runnerSteps = runnerStepsOf(inventory, units)
+      const stepsLeftOut = stepsLeftOutOf(inventory, units)
+      return {
+        jobs: jobsCovered(units, left),
+        ...(left.length === 0 ? {} : { notReplayed: left }),
+        ...(unread.length === 0 ? {} : { notRead: unread }),
+        ...(runnerSteps.length === 0 ? {} : { runnerSteps }),
+        ...(stepsLeftOut.length === 0 ? {} : { stepsLeftOut })
+      }
+    },
+    summary: (commits: ReadonlyArray<ReplayCommit>) => ({
+      jobs: { replayed: jobs.size - omitted.size, total: jobs.size },
+      left: distinct(commits.flatMap((commit) => commit.notReplayed ?? [])),
+      runnerSteps: distinct(commits.flatMap((commit) => commit.runnerSteps ?? [])),
+      stepsLeftOut: distinct(commits.flatMap((commit) => commit.stepsLeftOut ?? []))
+    })
+  }
 }
 
 /**

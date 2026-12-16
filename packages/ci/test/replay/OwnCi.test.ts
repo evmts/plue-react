@@ -7,7 +7,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts } from "../../src/contract/Parts.vibe"
-import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { comparisonOf, type ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { run } from "../../src/replay/index.vibe"
 import { job, makeSmallRepository } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
@@ -65,6 +65,37 @@ describe("a replay of commits whose CI differs", () => {
       [{ hit: 0, ran: 2, failed: 0, skipped: 0 }, { hit: 0, ran: 2, failed: 0, skipped: 0 }, []]
     ])
     expect(report.notReplayedCommits).toBeUndefined()
+    expect(report.commits.map((commit) => commit.jobs)).toEqual([{ replayed: 1, total: 1 }, { replayed: 2, total: 2 }])
+    expect(report.jobs).toEqual({ replayed: 2, total: 2 })
+    expect(comparisonOf(report)?.commits).toBe(2)
+  }, 600_000)
+
+  it("keeps an earlier omission even when the newest commit runs every job", async () => {
+    const unread = { feature: "malformed-file", detail: "other.yml: bad indentation" }
+    const step = { uses: "actions/upload-artifact@v4", why: "reads steps" }
+    const root = track(makeSmallRepository([
+      { ...job("old", "sh a.sh"), unkept: [step], kept: [{ uses: "codecov/codecov-action@v5" }] },
+      { ...job("later", "true"), steps: [], unsupported: [{ feature: "host-action", detail: "no command" }] }
+    ]))
+    commitWith(root, [job("later", "true")])
+    const read: Parts["read"] = (copy) =>
+      Effect.map(
+        base.read(copy),
+        (inventory) =>
+          inventory.jobs.some(({ id }) => id === "old") ? { ...inventory, unsupported: [unread] } : inventory
+      )
+    const report = await replay(root, { read })
+    const omissions = {
+      notRead: [unread],
+      notReplayed: [{ job: "later", reasons: [{ feature: "no-command", detail: "later has no command to run" }] }],
+      stepsLeftOut: [{ job: "old", action: step.uses, why: step.why }],
+      runnerSteps: [{ job: "old", action: "codecov/codecov-action@v5", why: "it sends coverage to Codecov" }]
+    }
+    expect(report.commits[0]).toMatchObject({ jobs: { replayed: 1, total: 2 }, ...omissions })
+    expect(report.commits[1]?.jobs).toEqual({ replayed: 1, total: 1 })
+    expect(report.commits[1]?.notReplayed).toBeUndefined()
+    expect(report).toMatchObject({ jobs: { replayed: 1, total: 2 }, ...omissions })
+    expect(comparisonOf(report)).toBeNull()
   }, 600_000)
 
   it("leaves out an older commit that had no CI, and lists it with the reason", async () => {

@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 
-import { workflowRelease } from "../generate/Render.ts"
+import { bubblewrapScript, workflowRelease } from "../generate/Render.ts"
 
 const header = `name: Smithers comparison
 on:
@@ -22,28 +22,41 @@ jobs:
     timeout-minutes: 30
 `
 
-const checkout = `    steps:
+const checkout = (online: boolean) => `    steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+${online ? "" : "        if: hashFiles('pnpm-lock.yaml') != ''\n"}      - uses: actions/setup-node@v6
         with:
           node-version: "24"
 `
 
-const replay = `      - name: Replay three commits
+const replay = `      - name: Install replay isolation
+        if: runner.environment == 'github-hosted'
         shell: bash
         run: |
+          ${bubblewrapScript.trimEnd().replaceAll("\n", "\n          ")}
+      - name: Verify replay isolation
+        shell: bash
+        run: bwrap --ro-bind / / true
+      - name: Replay three commits
+        shell: bash
+        env:
+          SMITHERS_CI_REQUIRE_JAIL: "1"
+        run: |
           set -euo pipefail
-          npx --yes smithers-ci@${workflowRelease} --commits 3 --json | jq '
-            select(.stopped == null and .mismatches == 0 and .asked == null and (.flaky // 0) == 0 and
-              ([.notRead, .notReplayed, .notReplayedCommits, .stepsLeftOut] | all(length == 0))) |
-            {mismatches,jobs,commits:[.commits[] | select(.mismatches == []) |
-              {commit,baseline:(.baseline | {ok,wallMs}),normal:(.normal | {ok,wallMs}),mismatches:[]}]}
+          npx --yes smithers-ci@${workflowRelease} --commits 3 --json | jq -e '
+            def covered:
+              (.jobs.total > 0 and .jobs.replayed == .jobs.total and
+               ([.notRead, .notReplayed, .stepsLeftOut, .runnerSteps] | all(length == 0)));
+            select(covered and .stopped == null and .mismatches == 0 and .asked == null and (.flaky // 0) == 0 and
+              (.notReplayedCommits | length == 0) and .speedupCommits == 3 and (.commits | length == 3) and
+              all(.commits[]; covered and .baseline.ok == true and .normal.ok == true and .mismatches == [])) |
+            {mismatches,jobs,speedupCommits,commits:[.commits[] |
+              {commit,jobs,baseline:(.baseline | {ok,wallMs}),normal:(.normal | {ok,wallMs}),mismatches:[]}]}
           ' > "$RUNNER_TEMP/result.json"
-          test -s "$RUNNER_TEMP/result.json"
 `
 
 const native = `    environment: smithers-comparison
@@ -52,7 +65,7 @@ const native = `    environment: smithers-comparison
       matrix:
         provider: [ethers, viem, web3]
         lane: [baseline, first, second]
-` + checkout + `      - name: Verify the reviewed workflow
+` + checkout(true) + `      - name: Verify the reviewed workflow
         run: echo "d4d4e43b8328129db398bf5137f09a6a124452a240476d3dc1f870f896777d8a  .github/workflows/test.yml" | sha256sum --check
       - run: pnpm install --frozen-lockfile
       - name: Run online tests
@@ -138,11 +151,13 @@ const onlineResults = `              const rows = ['ethers','viem','web3'].map(p
 `
 
 const localResults = `              const r = read('replay')
-              if (r.stopped || r.mismatches !== 0 || r.commits.length !== 3 || r.asked || r.flaky ||
-                  !r.jobs?.total || r.jobs.replayed !== r.jobs.total ||
-                  [r.notRead,r.notReplayed,r.notReplayedCommits,r.stepsLeftOut].some(x => x?.length)) throw Error()
+              const covered = x => valid(x.jobs?.total) && x.jobs.total > 0 && x.jobs.replayed === x.jobs.total &&
+                [x.notRead,x.notReplayed,x.stepsLeftOut,x.runnerSteps].every(a => a == null || (Array.isArray(a) && !a.length))
+              if (!covered(r) || r.stopped || r.mismatches !== 0 || r.speedupCommits !== 3 || r.commits.length !== 3 ||
+                  r.asked || r.flaky || r.notReplayedCommits?.length) throw Error()
               const rows = r.commits.map(c => {
-                if (!/^[a-f0-9]{40,64}$/.test(c.commit) || !c.baseline.ok || !c.normal.ok || c.mismatches.length) throw Error()
+                if (!covered(c) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(c.commit) ||
+                    c.baseline.ok !== true || c.normal.ok !== true || !Array.isArray(c.mismatches) || c.mismatches.length) throw Error()
                 return row(c.commit.slice(0,10), c.baseline.wallMs, c.normal.wallMs)
               })
               if (new Set(r.commits.map(c => c.commit)).size !== 3) throw Error()
@@ -179,7 +194,7 @@ const end = `            }
  */
 export const comparisonWorkflow = (online: boolean): string => {
   const name = online ? "${{ matrix.provider }}-${{ matrix.lane }}" : "replay"
-  return header + (online ? native : checkout + replay) + `      - uses: actions/upload-artifact@v4
+  return header + (online ? native : checkout(false) + replay) + `      - uses: actions/upload-artifact@v4
         with:
           name: smithers-compare-${name}
           path: \${{ runner.temp }}/result.json
