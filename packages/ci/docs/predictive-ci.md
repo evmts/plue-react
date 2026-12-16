@@ -71,8 +71,10 @@ sent priorities to the runner or why it fell back to the usual order. Both
 
 ## Read the early signal
 
-Suppose Smithers shows **75% of predicted risk checked**. Can you stop the run?
-No. Other checks can still fail.
+You can have your agent wait for **at least 75% of predicted risk checked**
+with no failures before starting its next task in a separate worktree.
+Leave CI running on the original checkout. Editing it invalidates the result.
+If no progress message appears, wait for the final result.
 
 Imagine two checks. Smithers estimates that the first is three times as
 likely to fail as the second. Give the first check three points and the

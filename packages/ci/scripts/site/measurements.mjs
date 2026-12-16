@@ -31,7 +31,6 @@ if (report.mode !== "historical-replay" || report.scope !== "full" || graph.comm
 
 const repository = "https://github.com/smithersai/smithers"
 const results = repository + "/tree/main/packages/ci/" + snapshot
-const measurements = "/docs/about/benchmarks"
 const time = seconds => {
   const min = Math.floor(seconds / 60)
   return min ? min + "m " + String(seconds % 60).padStart(2, "0") + "s" : seconds + "s"
@@ -55,7 +54,7 @@ function elapsed(seconds) {
 }
 
 // Directly label both bars. Each pair has its own zero-based scale.
-function chart(h, values, title, extra, kind, id) {
+function chart(h, values, title, extra, kind) {
   const { before, after } = values
   const delta = values.difference ?? (before - after)
   const lane = (label, duration) => h.div.class("timing-lane").children(
@@ -68,10 +67,7 @@ function chart(h, values, title, extra, kind, id) {
   )
   const gain = delta > 0 ? (kind === "reuse" ? "saved" : "sooner") : "later"
   return h.figure.class("timing " + kind + (delta < 0 ? " slower" : "")).attr("aria-label", title).children(
-    h.figcaption.children(
-      id ? h.a.attr("href", measurements + "#" + id).children(title, h.span.attr("aria-hidden", "true").children(" ↗")) : title,
-      id && kind === "fail" ? h.small.children("Opt-in preview · Simulation") : ""
-    ),
+    h.figcaption.children(title),
     h.div.class("difference").children(delta === 0 ? "No change" : elapsed(Math.abs(delta)),
       delta === 0 ? "" : h.span.children(" " + gain)),
     h.div.class("timing-bars").children(lane(kind === "reuse" ? "Full run" : "Usual order", before), lane("Smithers", after)),
@@ -80,52 +76,6 @@ function chart(h, values, title, extra, kind, id) {
 }
 
 export const heroTrace = h => instrument(h, evidence, reuse, chart)
-
-export function highlights(h) {
-  const median = timing(primary, "p50Ms")
-  const tail = timing(primary, "p95Ms")
-  const rate = point => (100 * point.green / point.active).toFixed(1) + "%"
-  const metric = (name, link, value, qualifier, caption) => h.div.class("metric").children(
-    h.a.attr("href", link).children(name, h.span.attr("aria-hidden", "true").children(" ↗")),
-    h.p.children(h.strong.children(value), " " + qualifier),
-    h.div.children(caption)
-  )
-  return h.div.children(
-    h.section.class("highlights").attr("aria-label", "Benchmark results").children(
-      metric("Fail fast", measurements + "#fail-fast", elapsed(median.difference), "sooner",
-        "Simulated median first new failure in " + time(median.after) + " instead of " + time(median.before) + "."),
-      metric("Will it pass?", "/docs/predictive-benchmark#early-confidence", rate(checkpoint), "passed",
-        "In the simulation, " + checkpoint.green + " of " + checkpoint.active + " runs passed the rest. " +
-        (checkpoint.active - checkpoint.green) + " failed later."),
-      metric("Reuse work", measurements + "#reuse-work", time(reuse.before - reuse.after), "saved",
-        time(reuse.before) + " → " + time(reuse.after) + " across " + reuse.commits + " Commander.js commits. All results matched.")
-    ),
-    h.p.class("notes").children("Predictive CI simulation · " + data.repositoriesEvaluated + " repos · " +
-      primary.workers + " workers · " + signals + " of " + data.totalEvaluatedHoldoutRuns + " changes had new failures. " +
-      "95th percentile " + time(tail.before) + " → " + time(tail.after) + " (within uncertainty). ",
-      h.a.attr("href", measurements).children("Method →")),
-    h.section.class("mechanism").children(
-      h.div.children(
-        h.p.class("kicker").children("Predictive CI · Source preview"),
-        h.h2.children("What runs first?"),
-        h.p.children("A local classifier looks at what you changed, which code depends on it and which checks failed before."),
-        h.p.children("It moves likely failures to the front of the queue. If a check fails, your agent can start fixing it while the others finish."),
-        h.a.attr("href", "/docs/predictive-ci").children("Run the classifier →")
-      ),
-      h.div.class("milestones").children(
-        h.h3.children("What does “75% of predicted risk checked” mean?"),
-        h.p.children("Imagine two checks. Smithers thinks the first is three times as likely to fail as the second."),
-        h.div.class("example-score").attr("aria-hidden", "true").children(
-          h.b.children("First check · 75%"), h.span.children("25%")
-        ),
-        h.p.children("When the first check passes, you’ve checked half the jobs and covered three quarters of the predicted risk. The second check can still fail."),
-        h.a.attr("href", "/docs/predictive-ci#read-the-early-signal").children("Read the progress messages →")
-      )
-    ),
-    h.div.class("closing").children(h.a.attr("href", "#benchmark").children("Benchmark your repo ↑"),
-      h.a.attr("href", "/docs/getting-started/quickstart").children("Quickstart →"))
-  )
-}
 
 function skipping(h) {
   return h.details.class("method").children(

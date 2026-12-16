@@ -17,6 +17,8 @@ for (const button of document.querySelectorAll(".prompt button")) {
       status.textContent = "Copied"
     } catch {
       prompt.classList.remove("dismissed")
+      const preview = prompt.closest("details")
+      if (preview) preview.open = true
       prompt.classList.add("manual")
       const selection = window.getSelection()
       selection.selectAllChildren(prompt)

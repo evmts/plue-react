@@ -19,75 +19,64 @@
 .home a:hover, .home a:focus-visible { text-decoration: underline }
 .home .intro { display: grid; grid-template-columns: 40fr 60fr; gap: clamp(38px, 6vw, 92px);
   padding: clamp(42px, 7vh, 78px) 0; align-items: center }
-.pitch, .display, .instrument, .metric { min-width: 0 }
-.kicker, .metadata, .dock > p, .schedule-name span, .inspection, .scale,
-.track b, .hero .notes, .preview-link small, .metric > a, .closing, .example-score {
+.pitch, .display, .instrument { min-width: 0 }
+.kicker, .schedule-name span, .inspection, .scale {
   font: 400 12px/1.5 var(--mono); color: var(--muted)
 }
-.kicker, .metric > a { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
-.home h1 { font: 600 clamp(54px, 5.65vw, 82px)/.99 plex-sans, Arial, sans-serif; letter-spacing: -.057em; margin: 15px 0 21px }
-.home .lead { font: 400 clamp(17px, 1.46vw, 20px)/1.42 plex-sans, Arial, sans-serif; max-width: 38ch; text-wrap: pretty }
-.preview-link { display: inline-flex; gap: 12px; align-items: center; font-weight: 600; margin-top: 17px }
-.preview-link small { color: var(--preview); font-size: 11px; padding-left: 10px; border-left: 1px solid var(--rule) }
-.dock { margin-top: 30px; scroll-margin-top: 18px }
-.dock > p { border-top: 1px solid var(--line); padding: 14px 0 10px; display: flex; justify-content: space-between }
-.dock > p, .metadata a { color: var(--ink); font-weight: 600 }
-.dock > p span { color: var(--muted); font-weight: 400 }
-.dock .prompt { padding: 0; background: none; margin: 0; gap: 10px }
-.dock .prompt p { border: 1px solid var(--line); padding: 10px 12px; background: var(--surface); color: var(--lead);
-  font: 12px/1.55 var(--mono); height: calc(4.65em + 12px); padding-bottom: 0; overflow: auto; scrollbar-width: thin; user-select: text }
-.dock .prompt p.manual { height: 170px; padding-bottom: 10px }
+.kicker { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
+.home h1 { font: 600 clamp(46px, 4.8vw, 68px)/1.03 plex-sans, Arial, sans-serif; letter-spacing: -.055em; margin-bottom: 21px }
+.home .lead { font-size: clamp(17px, 1.46vw, 20px); line-height: 1.42; max-width: 38ch; text-wrap: pretty }
+.dock { margin-top: 30px; scroll-margin-top: 18px; position: relative }
+.dock .prompt { padding: 0; background: none; margin: 0; gap: 6px; color: var(--lead) }
+.dock details { margin: 0; order: 1 }
+.dock summary { width: fit-content; font-size: 14px; padding: 12px 0 }
+.preview-link { position: absolute; right: 0; top: 54px; font-size: 14px; font-weight: 600; padding: 12px 0 }
+.dock .prompt p { border: 1px solid var(--line); padding: 12px; background: var(--surface);
+  font: 12px/1.55 var(--mono); max-height: 180px; overflow: auto; user-select: text }
 .dock button { background: var(--green); color: var(--paper); padding: 14px; width: 100%; border-radius: 2px;
   font: 600 16px/1.25 plex-sans, sans-serif; justify-content: center }
 .dock button:hover { filter: brightness(1.13) }
-.dock > div:last-child { font-size: 13px; margin-top: 9px; color: var(--muted); text-align: center }
+.dock:has(button[hidden]) .preview-link { top: 0 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
-.instrument { margin: 0; border: 1px solid var(--rule); padding: 0; position: relative;
-  background: var(--surface); box-shadow: 4px 4px var(--soft); width: 100%; min-inline-size: 0 }
-.instrument::before, .instrument::after {
-  content: ""; width: 15px; height: 15px; position: absolute; pointer-events: none;
-  background: linear-gradient(var(--muted),var(--muted)) center/1px 100% no-repeat,
-    linear-gradient(var(--muted),var(--muted)) center/100% 1px no-repeat
-}
-.instrument::before { top: -8px; left: -8px }
-.instrument::after { bottom: -8px; right: -8px }
+.instrument { margin: 0; border: 1px solid var(--line); padding: 0; background: var(--surface); width: 100%; min-inline-size: 0 }
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-bottom: 1px solid var(--rule) }
 .modes label { display: grid; position: relative; cursor: pointer; text-align: center }
 .modes label + label { border-left: 1px solid var(--line) }
 .modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
-.modes label span { padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
+.modes label span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
+.modes [value="failure"] + span { font-style: italic }
+.modes [value="failure"] + span svg { color: var(--preview) }
+.modes [value="reuse"] + span { color: var(--green) }
 .modes input:checked + span { color: var(--green); background: var(--surface); box-shadow: inset 0 3px var(--green), 0 1px var(--surface) }
 .modes input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -5px }
 .modes label:hover span { color: var(--green) }
-.display { display: none; padding: 20px clamp(22px, 2.4vw, 36px) 24px; min-height: 480px }
+.display { display: none; padding: 20px clamp(22px, 2.4vw, 36px) 24px; min-height: 425px }
 .instrument:has([value="failure"]:checked) .failure, .instrument:has([value="confidence"]:checked) .confidence,
 .instrument:has([value="reuse"]:checked) .display.reuse { display: block }
-.metadata, .schedule-name, .inspection, .closing { display: flex; align-items: center; justify-content: space-between; gap: 5px }
-.metadata { justify-content: start; padding-bottom: 16px; border-bottom: 1px solid var(--line) }
-.metadata span { margin-left: auto; color: var(--preview) }
+.chart-title, .schedule-name, .inspection { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+.chart-title { font-size: 21px; font-weight: 600 }
+.chart-title small { font: 12px var(--mono); color: var(--muted) }
+.chart-link { display: block; text-wrap: pretty }
+.home .chart-link:hover { text-decoration: none }
+.chart-link:is(:hover,:focus-visible) :is(figcaption, .cohort + span) { text-decoration: underline }
 .schedule-name { margin: 17px 0 10px }
 .schedule-name strong { letter-spacing: -.025em }
 .schedule-name span { font-weight: 600; color: var(--bad) }
-.tracks, .scale { margin-left: 31px }
 .tracks { position: relative; border-right: 1px solid var(--line);
   background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--minute)) }
 .tracks::after { content: ""; position: absolute; inset: -4px auto -4px var(--red);
   border-left: 2px dashed var(--bad); pointer-events: none }
 .track { position: relative; height: 19px; background: color-mix(in srgb,var(--muted) 6%,transparent) }
 .track + .track { margin-top: 5px }
-.track b { position: absolute; left: -31px; font-size: 11px; line-height: 19px }
 .job { position: absolute; border-right: 2px solid var(--surface); height: 100%; background: var(--fill); cursor: crosshair }
 .job.broken { background: var(--bad); border-right: 0; color: var(--surface); text-align: center; font: bold 18px/18px var(--mono) }
 .job:is(.selected,:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1 }
 .scale { display: flex; justify-content: space-between; padding-top: 9px; font-size: 11px }
 .scale span { width: 0; display: flex; justify-content: center }
+.scale span:first-child { justify-content: start }
+.scale span:last-child { justify-content: end }
 .inspection { min-height: 32px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 11px }
 .inspection b { color: var(--ink); font-weight: 400 }
-.result { font-size: 14px; margin-top: 12px; color: var(--muted) }
-.result small { float: right; font: 11px/28px var(--mono) }
-@media(max-width:1080px) { .result small { display: none } }
-.result strong { color: var(--green); font-size: 19px; letter-spacing: -.02em }
-.display > a { display: inline-block; font-weight: 600; margin-top: 20px }
 .confidence h2 { font-size: clamp(25px, 2.3vw, 34px); max-width: 27ch; margin: 4px 0 12px; line-height: 1.12 }
 .confidence > p { color: var(--lead); max-width: 52ch; text-wrap: pretty }
 .cohort { display: grid; grid-template-columns: minmax(0,43%) 1fr; align-items: center; gap: 8%; margin: 20px 0 }
@@ -96,68 +85,40 @@
 .samples .late { background: var(--bad); border-radius: 50% }
 .cohort strong, .cohort b { display: block; color: var(--green); font-size: clamp(21px,2.3vw,32px); letter-spacing: -.04em }
 .cohort b { color: var(--bad); font-size: clamp(17px,1.65vw,22px) }
-.cohort p { color: var(--muted); margin-top: 12px; font-size: 14px; max-width: 19ch }
-.display.reuse .timing { margin: 34px 0 }
+.display.reuse .timing { margin: 50px 0; color: var(--ink) }
+.display.reuse .timing figcaption { font-size: 16px; color: var(--green) }
 .display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
-.home .highlights { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 28px 0;
-  border-block: 1px solid var(--rule) }
-.metric { padding-right: clamp(15px, 2.3vw, 36px) }
-.metric + .metric { padding-left: clamp(15px, 2.3vw, 36px); border-left: 1px solid var(--line) }
-.metric:last-child { padding-right: 0 }
-.metric p { font-size: 17px; margin: 9px 0 7px; color: var(--green) }
-.metric strong { margin-right: 5px; font: 600 clamp(26px,2.6vw,38px)/1.25 var(--mono); letter-spacing: -.055em; color: var(--ink); white-space: nowrap }
-.metric div { font-size: 14px; line-height: 1.45; color: var(--lead); max-width: 39ch }
-.hero .notes { font-size: 11px; max-width: none; margin-top: 12px; text-wrap: pretty }
-.mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 76px 0 }
+.mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 52px 0; align-items: center; border-top: 1px solid var(--rule) }
 .mechanism h2 { font-size: clamp(32px,3.6vw,50px); letter-spacing: -.045em; margin: 12px 0 18px }
-.mechanism p + p, .mechanism a { margin-top: 16px }
 .mechanism a { display: inline-block; font-weight: 600 }
-.milestones { padding: 26px 32px; border: 1px solid var(--line); background: var(--surface) }
-.milestones h3 { font-size: 22px; margin: 0; letter-spacing: -.03em }
-.milestones p { color: var(--lead); font-size: 16px; margin-top: 12px }
-.example-score { display: flex; align-items: stretch; margin: 20px 0; text-align: center }
-.example-score b { background: var(--green); color: var(--paper); width: 75%; padding: 8px 0 }
-.example-score span { background: var(--soft); color: var(--ink); width: 25%; padding: 8px 0 }
-.closing { padding: 24px 0 50px; border-top: 1px solid var(--rule); font-size: 14px }
+.mechanism .lead + a { margin-top: 16px }
+.diagram svg { width: 100%; display: block }
+.diagram:hover { filter: contrast(1.15) }
 @media(max-width:1050px) {
   .home { width: calc(100% - 48px) }
   .inspection { flex-direction: column; align-items: start }
-  .metric p { font-size: 15px }
-  .metric strong { font-size: 25px }
 }
 @media(max-width:860px) {
   .home { width: min(650px, calc(100% - 36px)) }
   .home .intro, .mechanism { grid-template-columns: 1fr; gap: 32px; padding: 36px 0 }
   .home .lead { max-width: 48ch }
-  .home .highlights { grid-template-columns: 1fr; padding: 0 }
-  .metric, .metric + .metric { padding: 20px 0; border: 0 }
-  .metric + .metric { border-top: 1px solid var(--line) }
-  .metric div { max-width: 55ch }
-  .metric strong { font-size: 31px }
-  .milestones { padding: 20px }
-  .inspection { flex-direction: initial }
 }
 @media(max-width:550px) {
   .home .logo b { font-size: 11px; padding: 2px 3px }
   .home nav { gap: 12px; font-size: 13px }
-  .home h1 { font-size: clamp(44px, 13.7vw, 65px); margin: 12px 0 16px }
-  .preview-link { font-size: 14px; gap: 8px }
+  .home h1 { font-size: clamp(40px, 11vw, 54px); margin-bottom: 16px }
   .dock { margin-top: 20px }
-  .dock .prompt p { font-size: 11px }
-  .modes label span { font-size: 13px }
-  .display { padding: 15px; min-height: 480px }
-  .metadata, .inspection, .scale, .track b { font-size: 10px }
-  .inspection { flex-direction: column }
-  .cohort { gap: 15px; font-size: 13px }
+  .modes label span { font-size: 13px; gap: 3px }
+  .modes svg { width: 16px }
+  .display { padding: 15px; min-height: 420px }
+  .inspection, .scale, .chart-title small { font-size: 10px }
+  .chart-title { font-size: 17px }
+  .cohort { gap: 15px }
   .samples { gap: 1px }
   .confidence { font-size: 15px }
-  .cohort p { font-size: 12px }
-  .closing { font-size: 12px }
+  .display.reuse .timing { margin: 38px 0 }
 }
 @media(max-width:365px) {
   .home nav { font-size: 12px; gap: 8px }
-  .preview-link small { font-size: 10px; padding-left: 6px }
-  .preview-link { font-size: 13px }
-  .metadata { font-size: 9px }
-  .scale span:nth-child(even) { display: none }
+  .modes label span { font-size: 12px }
 }
