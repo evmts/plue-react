@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-237 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+243 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -54,6 +54,7 @@ the release notes at
 
 ### 🐛 Bug fixes
 
+- **ci:** validate help before writing output and cover MCP transport failures ([1125ecd791](https://github.com/smithersai/smithers/commit/1125ecd791a3a7f889233e49435d16fb62b3d012))
 - **ci:** withhold medians on unverified history and isolate apply assertions ([70bc5b0899](https://github.com/smithersai/smithers/commit/70bc5b0899345f936bd5713fed638ac5e4314121))
 - **ci:** run generated checks on Node 26 and identify Vitest sharding in comparisons ([0495158afa](https://github.com/smithersai/smithers/commit/0495158afa1b496d71d379f9d1ef3901abf159e0))
 - **release:** stage the shared VibeLang core without unrelated adapter peers ([e27509a339](https://github.com/smithersai/smithers/commit/e27509a339ff564accf8532358491b3ee03b01ef))
@@ -161,6 +162,7 @@ the release notes at
 
 ### 📝 Documentation
 
+- **ci:** show where agents run CI and when they can move on ([d031b561cd](https://github.com/smithersai/smithers/commit/d031b561cde783d9cb200b06996fd5aa63cbb6d7))
 - **ci:** record reviewed API changes and measured cache costs for rc.24 ([8087dd9e07](https://github.com/smithersai/smithers/commit/8087dd9e078e2c12249e10542a6065c744a005cd))
 - **ci:** lead with cache replay and document the SDK integration measurements ([ab1a36fef9](https://github.com/smithersai/smithers/commit/ab1a36fef9706d4466eebaa85968c26843e5f63b))
 - **agent:** list factory exports and clarify plan and budget checks ([c0464d6c20](https://github.com/smithersai/smithers/commit/c0464d6c20ba54a2590c2caefc93d9be9c7dcbf1))
@@ -200,6 +202,10 @@ the release notes at
 
 ### 📦 Other changes
 
+- **style(ci):** give Fail fast and Reuse work distinct headline treatments ([f5eea8a807](https://github.com/smithersai/smithers/commit/f5eea8a807edfdeabdfb6dafd09b3c269f27f9f1))
+- Verify the plan, pin the preview and ignore local cache in one setup command ([10361623e3](https://github.com/smithersai/smithers/commit/10361623e38676912af46b7e53ff6ac1d4d27bf9))
+- Add a configuration-only Bun workspace preview with verified incremental CI and affected tests ([0c01546c05](https://github.com/smithersai/smithers/commit/0c01546c05b7fc3296143d15562742ac18346604))
+- **test(ci):** cover workspace rollback, lease cleanup and sandbox startup failures ([634ce27ce9](https://github.com/smithersai/smithers/commit/634ce27ce91000e52f59a95042610fc1736d6ef9))
 - **test(ci):** verify native replay emits complete pairs and excludes interrupted work ([6e18f6a44a](https://github.com/smithersai/smithers/commit/6e18f6a44a9be802a43d9c5b4c575769a1328d25))
 - **test(release):** check shared services and compiler imports across packed entry points ([cda030aeaa](https://github.com/smithersai/smithers/commit/cda030aeaa6f0d3a000b268f6442c85c633574a7))
 - **test(migrate):** use the isolated compiler in React JSX fixtures ([f928138dd5](https://github.com/smithersai/smithers/commit/f928138dd546fd9d9c65ba98f1440bbab82f3793))

@@ -1,6 +1,6 @@
 ---
 title: Verify the Smithers CI package and replay before launch
-status: in-progress
+status: blocked
 area: sdk
 owner: Codex (CI release coordination)
 updated: 2026-12-16
@@ -31,5 +31,17 @@ requires evidence for every pair.
 On Linux, the rebuilt tarball replayed three commits under Node 26.10.0 and
 22.19.0. The fixture reused a check twice and reran it on an input edit.
 Both verdicts passed for each pair. Repeated apply and apply --check passed.
-The lower runtime can still see an engine warning from the optional terminal
-UI dependency. Use Node 26.4 or newer for strict installs.
+The lower runtime can still see an engine warning from the terminal UI
+dependency. Use Node 26.4 or newer for strict installs.
+
+Strict installs and replay also passed with Node 26.4 and npm 11.16.0.
+The native suite passed 160 tests with full coverage. The full rest run
+missed its threshold. Its timeouts passed on retry. Focused MCP, worktree,
+ranking and report tests address the missing coverage. Hosted checks still
+need to verify the combined release.
+
+The registry serves 0.0.0 as latest and rc.23 under staging at preflight.
+The npm login check could not identify package permissions. Confirm the
+publisher can write tags on smithers-ci, smthrs and the @smthrs scope.
+Keep public install examples on rc.23 until the promoted artifacts and
+matching CLI pass clean install and replay checks.
