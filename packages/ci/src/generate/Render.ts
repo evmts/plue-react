@@ -365,7 +365,7 @@ const renderDeclaration = (
 const versionKey = (tool: string): string => `version-${tool}`
 
 // A value GitHub reads as text. A whole number is written as one, which GitHub reads back as the same text and every
-// linter leaves plain: `node-version: 24`. Any other text is a string.
+// linter leaves plain: `node-version: 26`. Any other text is a string.
 const githubText = (value: string): Yaml.Value => /^(0|[1-9][0-9]{0,14})$/.test(value) ? Number(value) : value
 
 // A step of the workflow and the comments written before it.
@@ -792,7 +792,7 @@ const renderWorkflow = (
                 // steps.
                 step([
                   Yaml.entry("uses", pinned("actions/setup-node@v4", refs)),
-                  Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 24)]))
+                  Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 26)]))
                 ]),
                 upToDate(cache, allowDocker),
                 ...plan.toolchains.map((toolchain) => renderSetup(toolchain, varying, refs)),

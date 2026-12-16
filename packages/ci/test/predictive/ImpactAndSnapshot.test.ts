@@ -505,6 +505,38 @@ describe("Predictive CI compiler-syntax, import-closure, target-graph and test-u
     expect(result.candidates[0]?.impact).toMatchObject({ importDistance: 2, hasOpenImport: false })
   })
 
+  it("keeps uncertain readers and missing units while narrowing literal directory reads", () => {
+    const sources: Record<string, string> = {
+      "tests/unresolved.test.ts": "import '../missing.js'",
+      "tests/escape.test.ts": "new URL('../../outside', import.meta.url)",
+      "tests/list.test.ts": "readdirSync(join(import.meta.dir))",
+      "tests/segment.test.ts": "readFileSync(resolve(import.meta.dirname, name))",
+      "tests/computed.test.ts": "Bun.file(join(__dirname + suffix))",
+      "tests/base.test.ts": "fs.promises.readFile(path.join(base, 'input'))",
+      "tests/concat.test.ts": "require('./plugins/' + moduleName)"
+    }
+    const run = (changed: string) =>
+      analyzeSnapshotImpact({
+        graph: parseTargetGraph([]),
+        candidateLabels: ["//:test", "//:test#tests/missing.test.ts"],
+        changedFiles: [changed],
+        allFiles: Object.keys(sources),
+        readBefore: () => undefined,
+        readAfter: (file) => sources[file]
+      }).candidates
+    const [local, missing] = run("tests/added.txt")
+    expect(local?.affectedTestPaths).toEqual([
+      "tests/list.test.ts",
+      ...Object.keys(sources).filter((file) => file !== "tests/list.test.ts").sort()
+    ])
+    expect(local?.impact).toMatchObject({ importReachable: true, hasOpenImport: true })
+    expect(missing?.impact).toMatchObject({ importReachable: false, hasOpenImport: true })
+    expect(missing?.affectedTestPaths).toEqual(["tests/missing.test.ts"])
+    const [outside] = run("other/added.txt")
+    expect(outside?.affectedTestPaths).not.toContain("tests/list.test.ts")
+    expect(outside?.impact).toMatchObject({ importReachable: false, affectedTestFiles: 6 })
+  })
+
   it("follows fixtures by path without consulting their contents, including deleted and shared files", () => {
     const files: Record<string, string> = {
       "sdk/src/load.ts": "export const load = () => readFileSync(new URL('../../assets/one.json', import.meta.url))",
@@ -558,6 +590,12 @@ describe("Predictive CI compiler-syntax, import-closure, target-graph and test-u
       })
       const at = commit(repo, "data", { "assets/input.csv": "private-fixture-v2" })
       const options = { repoRoot: repo, candidateLabels: ["//:test"], base }
+      // Explicit inputs can include a manifest already read while resolving workspace imports.
+      const explicit = { ...options, changedFiles: ["assets/input.csv", "core/package.json"] }
+      const liveDiffs = extractLiveSnapshot(explicit).fileDiffs
+      const gitDiffs = extractSnapshotFromGit({ ...explicit, commit: at }).result.fileDiffs
+      expect(gitDiffs.find((diff) => diff.path === "core/package.json")?.changedLines).toBe(0)
+      expect(liveDiffs).toEqual(gitDiffs)
       const live = extractLiveSnapshot({ ...options, changedFiles: ["assets/input.csv"] })
       expect(live.candidates[0]?.affectedTestPaths).toEqual(["tests/read.test.ts", "tests/consumer.test.ts"])
       const future = commit(repo, "later", { "tests/read.test.ts": "const input = 'other'" })

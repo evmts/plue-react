@@ -323,7 +323,7 @@ describe("files", () => {
     // cache: a pull request that changes the repository's shape fails here, before anything else runs.
     expect(stepsOf(content(generate(document), workflowPath)).slice(0, 4)).toEqual([
       { uses: checkoutAction, with: { "persist-credentials": false } },
-      { uses: "actions/setup-node@v4", with: { "node-version": 24 } },
+      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
       { name: "Generated files are up to date", run: check },
       { uses: "pnpm/action-setup@v4", with: { version: "9.0.0" } }
     ])
@@ -1588,7 +1588,7 @@ describe("the workspace and workflow", () => {
     expect(workflow).toContain(`mlugg/setup-zig@v2\n        with:\n          version: 0.14.0\n`)
     expect(workflow.indexOf("oven-sh/setup-bun@v2")).toBeLessThan(workflow.indexOf("mlugg/setup-zig@v2"))
     expect(workflow).toContain("# turbo (turbo.json) has no known setup action.")
-    expect(workflow).toContain(`node-version: 24\n`)
+    expect(workflow).toContain(`node-version: 26\n`)
     // Smithers build keeps its cache in a directory of the runner, outside the checkout.
     expect(stateDirectory).toBe("${{ runner.temp }}/smithers-ci")
     expect(smthrsRun(workflow)).toMatch(
@@ -1710,12 +1710,12 @@ describe("the workspace and workflow", () => {
       toolchains: [
         { name: "just", source: workflowPath },
         { name: "just", source: "justfile" },
-        { name: "node", source: workflowPath, version: "24" }
+        { name: "node", source: workflowPath, version: "26" }
       ]
     }))
     expect(second).toEqual(first)
     expect(content(first, workflowPath)).toContain(
-      `          node-version: 24\n      - name: Generated files are up to date\n` +
+      `          node-version: 26\n      - name: Generated files are up to date\n` +
         `        run: >-\n          npx --yes --package=smithers-ci@${releaseVersion} smithers-ci apply --check\n` +
         `      - uses: extractions/setup-just@v3\n`
     )
@@ -1812,7 +1812,7 @@ describe("the workspace and workflow", () => {
     expect(workflow).toContain(`os:\n          - ubuntu-latest\n`)
     // smithers-ci checks the generated files on its own Node; the repository's Node is set up after that.
     const versions = [...workflow.matchAll(/node-version: (.+)/g)].map((match) => match[1])
-    expect(versions).toEqual(["24", "22.20.0"])
+    expect(versions).toEqual(["26", "22.20.0"])
     expect(workflow.indexOf("apply --check")).toBeLessThan(workflow.indexOf(`node-version: 22.20.0`))
   })
 })

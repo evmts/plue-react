@@ -1,11 +1,28 @@
 import { spawnSync } from "node:child_process"
 import { runInNewContext } from "node:vm"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { parse } from "yaml"
-import { comparisonWorkflow } from "../../src/live/Compare.vibe"
+import { compare, comparisonWorkflow } from "../../src/live/Compare.vibe"
 import { argumentsFor } from "../../src/mcp/Server.vibe"
 
 const jobs = (online: boolean) => parse(comparisonWorkflow(online)).jobs
+
+it("accepts only a bare preview or the reviewed online variant", async () => {
+  const output = vi.spyOn(console, "log").mockImplementation(() => undefined)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  try {
+    expect(await compare([])).toBe(0)
+    expect(await compare(["--whatsabi"])).toBe(0)
+    expect(await compare(["--unknown"])).toBe(2)
+    expect(await compare(["--whatsabi", "--extra"])).toBe(2)
+    expect(output.mock.calls).toEqual([[comparisonWorkflow(false)], [comparisonWorkflow(true)]])
+    const usage = "Usage: smithers-ci compare [--whatsabi]"
+    expect(errors.mock.calls).toEqual([[usage], [usage]])
+  } finally {
+    output.mockRestore()
+    errors.mockRestore()
+  }
+})
 
 it("previews only the two reviewed workflows through the read-only MCP", () => {
   expect(argumentsFor("compare", {}, false)).toEqual(["compare"])
@@ -33,7 +50,12 @@ it("keeps credentials out of replay and guards the online matrix before testing"
     expect(result.stderr).toContain("Configure " + missing)
   }
   for (const online of [true, false]) {
-    for (const s of jobs(online).measure.steps) {
+    const workflow = jobs(online)
+    expect(workflow.report.if).toContain("!cancelled()")
+    for (const step of [...workflow.measure.steps, ...workflow.report.steps]) {
+      if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/)
+    }
+    for (const s of workflow.measure.steps) {
       if (s.run) expect(spawnSync("bash", ["-n", "-c", s.run]).status).toBe(0)
     }
   }
@@ -87,6 +109,8 @@ it("compares exact passing test sets, suppresses incomplete results and skips st
       ? { skipped: [], ids: [a], ms: 2000 }
       : { skipped: [], ids: [b], ms: 3000 }
   const ok = await report(true, read)
+  expect(ok.body).toContain("| Baseline | Two Vitest shards |")
+  expect(ok.body).not.toContain("Smithers uses")
   expect(ok.body).toContain("web3 · 2 passed, 0 skipped | 5.00s | 3.00s | -2.00s")
   const skipped = (p: string) => ({ ...read(p), skipped: p.includes("second") ? [] : [a] })
   expect((await report(true, skipped)).body).toContain("1 passed, 1 skipped")
@@ -101,6 +125,8 @@ it("compares exact passing test sets, suppresses incomplete results and skips st
 
 it("installs isolation on hosted runners and verifies it before a strict replay", () => {
   const steps = jobs(false).measure.steps
+  expect(steps[2].with["node-version"]).toBe("26")
+  expect(jobs(true).measure.steps[2].with["node-version"]).toBe("24")
   expect(steps[1].if).toBe("hashFiles('pnpm-lock.yaml') != ''")
   expect(jobs(true).measure.steps[1].if).toBeUndefined()
   const check = steps.findIndex((s: { run?: string }) => s.run?.includes("bwrap --ro-bind / / true"))
@@ -134,6 +160,7 @@ const partial = [
 
 it("shows a median and a slowdown and refuses partial replay", async () => {
   const ok = await report(false, () => data)
+  expect(ok.body).toContain("| Baseline | Smithers |")
   expect(ok.body).toContain("Median | 2.20s | 2.00s")
   expect(ok.body).toContain("+0.80s")
   for (const result of partial) expect((await report(false, () => result)).failed).toBe(true)
