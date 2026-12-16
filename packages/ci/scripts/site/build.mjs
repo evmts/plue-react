@@ -1,11 +1,10 @@
-import { Html, HtmlServer, Markdown, MarkdownParser } from "@effect/ui/html"
-import { Effect, Schema } from "effect"
+import { Markdown, MarkdownParser } from "@effect/ui/html"
+import { asset, renderView, typography } from "./shell.mjs"
 import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
 import { comparisons, earlyPercent, heroTrace } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
-const asset = name => readFileSync(join(import.meta.dirname, name), "utf8").trim()
 const read = path => readFileSync(join(root, path), "utf8")
 const repo = "https://github.com/smithersai/smithers"
 const quickstart = read("docs/getting-started/quickstart.md")
@@ -146,19 +145,9 @@ function landing(h) {
   )
 }
 
-const typography = () => "/* " + asset("fonts/OFL.txt") + " */\n" +
-  ["Geist", "GeistMono"].map(family => {
-    const file = join(import.meta.dirname, "fonts", family + ".woff2")
-    return "@font-face{font-family:" + family + ";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64," +
-      readFileSync(file).toString("base64") + ") format('woff2')}"
-  }).join("\n")
-
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")
 async function render(title, description, path, content) {
-  const page = Html.component({ name: "SmithersCI", model: Schema.Struct({}), message: Schema.Never }).make({
-    init: () => ({}),
-    update: $ => $.model,
-    view: h => h.div.children(
+  const html = await renderView("SmithersCI", h => h.div.children(
       path === "/" ? h.a.class("skip").attr("href", "#main").children("Skip to content") : "",
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
@@ -175,10 +164,7 @@ async function render(title, description, path, content) {
         h.a.class("mobile").attr("href", "/blog/launch").children("Launch"),
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
-    )
-  })
-  const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}, { static: true }))
-  if (!html.includes("<main")) throw new Error("Failed to render " + path)
+    ))
   const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   return `<!doctype html>

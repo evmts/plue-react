@@ -18,6 +18,7 @@ const apps = join(root, "apps")
 const bugEntry = join(apps, "bug-worker/alchemy.run.ts")
 const bazelEntry = join(apps, "bazel-site/alchemy.run.ts")
 const ciEntry = join(apps, "ci-site/alchemy.run.ts")
+const factoryEntry = join(apps, "factory-site/alchemy.run.ts")
 const patternsEntry = join(apps, "patterns-site/alchemy.run.ts")
 const redirectEntry = join(apps, "site/docs-redirect/alchemy.run.ts")
 // Production stacks can live in an app or one of its deployment directories.
@@ -51,6 +52,13 @@ test("site stacks default to generic installations and preserve static assets an
   assert.equal(ciBase.workersDev, true)
   assert.equal(ciBase.assets.directory, "dist")
   assert.equal(ciBase.observability.enabled, true)
+  const factory = await import(pathToFileURL(factoryEntry).href)
+  const factoryBase = resolveDeployment(factory.deployment, {})
+  assert.equal(factoryBase.name, "smithers-factory-site")
+  assert.equal(factoryBase.domain, undefined)
+  assert.deepEqual(factoryBase.routes, [])
+  assert.equal(factoryBase.workersDev, false)
+  assert.equal(factoryBase.assets.directory, "dist")
   const bazel = await import(pathToFileURL(bazelEntry).href)
   const patterns = await import(pathToFileURL(patternsEntry).href)
   const redirect = await import(pathToFileURL(redirectEntry).href)
@@ -78,6 +86,7 @@ test("site stacks default to generic installations and preserve static assets an
   assert.equal(base.observability.enabled, true)
   assert.equal(base.compatibility.date, "2026-07-02")
   for (const [program, name, key] of [
+    [factory.deployment, "FACTORY_SITE_WORKER_NAME", "FACTORY_SITE_ZONE"],
     [ci.deployment, "CI_SITE_WORKER_NAME", "CI_SITE_DOMAIN"],
     [bazel.deployment, "BAZEL_SITE_WORKER_NAME", "BAZEL_SITE_DOMAIN"],
     [patterns.deployment, "PATTERNS_SITE_WORKER_NAME", "PATTERNS_SITE_DOMAIN"],
@@ -89,7 +98,7 @@ test("site stacks default to generic installations and preserve static assets an
 })
 
 test("all deployment entry points import as Alchemy 2 stack effects", async () => {
-  for (const path of [bugEntry, ciEntry, bazelEntry, patternsEntry, redirectEntry]) assert.ok(appEntries.includes(path), path)
+  for (const path of [bugEntry, ciEntry, factoryEntry, bazelEntry, patternsEntry, redirectEntry]) assert.ok(appEntries.includes(path), path)
   for (const path of appEntries) {
     const module = await import(pathToFileURL(path).href)
     assert.ok(Effect.isEffect(module.default), `${path}: the CLI needs a default-exported stack effect`)
@@ -347,6 +356,10 @@ test("each hostname and route has one owning Worker in this repository", async (
     CI_SITE_DOMAIN: "ci.smithers.sh"
   })
   claim({ host: ci.domain, owner: ci.name, kind: "domain", path: "/*" })
+  const factory = resolveDeployment((await import(pathToFileURL(factoryEntry).href)).deployment, {
+    FACTORY_SITE_ZONE: host.name
+  })
+  assert.deepEqual(factory.routes, [{ pattern: "factory.example.com/", zoneName: host.name }])
   const bazel = resolveDeployment((await import(pathToFileURL(bazelEntry).href)).deployment, {
     BAZEL_SITE_DOMAIN: "bazel.smithers.sh"
   })
@@ -358,12 +371,14 @@ test("each hostname and route has one owning Worker in this repository", async (
   const redirect = resolveDeployment((await import(pathToFileURL(redirectEntry).href)).deployment, {
     DOCS_REDIRECT_ZONE: "smithers.sh"
   })
-  for (const { pattern } of redirect.routes) {
-    const slash = pattern.indexOf("/")
-    claim({ host: pattern.slice(0, slash), owner: redirect.name, kind: "route", path: pattern.slice(slash) })
+  for (const worker of [redirect, factory]) {
+    for (const { pattern } of worker.routes) {
+      const slash = pattern.indexOf("/")
+      claim({ host: pattern.slice(0, slash), owner: worker.name, kind: "route", path: pattern.slice(slash) })
+    }
   }
   for (const stackPath of stackPaths) {
-    if (stackPath !== ciEntry && stackPath !== bazelEntry && stackPath !== patternsEntry && stackPath !== redirectEntry) {
+    if (![ciEntry, factoryEntry, bazelEntry, patternsEntry, redirectEntry].includes(stackPath)) {
       for (const entry of stackHostnames(stackPath, bindings, bindingModules)) claim(entry)
     }
   }
@@ -377,9 +392,12 @@ test("each hostname and route has one owning Worker in this repository", async (
   // The docs redirect Worker's routes are read too: one retired docs site.
   assert.deepEqual([...owners.get("flows.smithers.sh") ?? []], ["smithers-docs-redirect"])
   assert.equal(claims.filter((entry) => entry.host === host.name && entry.kind === "domain").length, 1)
-  // An APP_ALIASES hostname is another custom domain of the app Worker, owned by it alone.
+  // Only the landing page overrides the app alias. Dashboard and sign-in stay with the app.
   const app = claims.find((entry) => entry.host === host.name && entry.kind === "domain")?.owner
-  assert.deepEqual([...owners.get("factory.example.com") ?? []], [app])
+  assert.deepEqual(claims.filter(entry => entry.host === "factory.example.com"), [
+    { host: "factory.example.com", owner: factory.name, kind: "route", path: "/" },
+    { host: "factory.example.com", owner: app, kind: "domain", path: "/*" }
+  ])
   assert.deepEqual(
     claims.filter((entry) => entry.host === host.name && entry.kind === "route").map((entry) => entry.path),
     docsRoutes(host.name).map((entry) => entry.pattern.slice(host.name.length))

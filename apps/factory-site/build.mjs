@@ -1,0 +1,183 @@
+// Server-rendered with @effect/ui from docs/libraries.md, like the CI site.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { asset, renderView, typography } from "../../packages/ci/scripts/site/shell.mjs"
+
+const repo = "https://github.com/smithersai/smithers"
+const starter = repo + "/blob/main/.agents/skills/smithers-factory"
+const apron = "https://github.com/smithersai/apron-client-factory"
+const dashboard = "https://factory.smithers.sh/smithersai/vibelang/-/factory"
+const lead = "Turn a product brief into a working app. Smithers runs coding agents in parallel, tests their work and reuses verified outputs when you change the brief."
+const prompt = `Read ${starter}/SKILL.md and ${starter}/assets/starter.vibe. Help me turn one feature in this repository into a Smithers coding factory. Ask what should work and how to prove it. Show me the proposed file owners, dependencies and acceptance test. Then build a local example, verify it from an empty workspace, change one requirement and show which steps ran again. Keep private data and hidden tests out of prompts. Use no paid models, publishing or external writes without my approval.`
+const commands = `git clone ${apron}.git
+cd apron-client-factory
+bun run prepare:factory
+node factory/choose.mjs --inbox mentions --out .vibe/mine.json
+node factory/generate.mjs --product .vibe/mine.json --plan
+node factory/generate.mjs --product .vibe/mine.json --build --preview`
+
+// From the recorded authoring runs, not estimates of future model calls.
+const source = apron + "/blob/c5ea0859e6a79747bf8cd3bc4fbcc0657829b8d1/factory/authoring.json"
+const steps = ["Spec", "Contracts", "Reducer", "Inbox", "Composer", "Workflow", "Integration"]
+const cases = [
+  ["mentions", "Mentions first", [3, 6], "Changing inbox order rebuilt the inbox and integration. The desktop checks passed."],
+  ["language", "Swift → Rust", [1, 2, 3, 4, 5, 6], "Only the spec carried over. The first Rust build compiled but failed 6 of 30 protocol cases."],
+  ["fix", "Fix updates", [2, 6], "Clarifying batched room updates and Undo rebuilt the reducer and integration. All 30 protocol cases passed."]
+]
+
+function button(h, id, label) {
+  return h.button.attr("type", "button").attr("aria-describedby", id).attr("hidden", "")
+    .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
+}
+
+function comparison(h) {
+  return h.section.class("comparison").attr("id", "example").attr("aria-label", "Recorded runs of the Apron Relay factory").children(
+    h.div.class("circuit").children(
+      h.div.class("wires").attr("aria-hidden", "true").children("{{circuit}}"),
+      h.div.class("edits").attr("role", "radiogroup").attr("aria-label", "Compare changes to the Apron client").children(
+        h.p.children("Change the brief"),
+        ...cases.map(([id, name], i) => {
+          const radio = h.input.attr("type", "radio").attr("name", "change").attr("value", id)
+          return h.label.children(i ? radio : radio.attr("checked", ""), h.span.children(name))
+        })
+      ),
+      h.div.class("decisions").attr("aria-live", "polite").children(
+        h.p.children("Apron Relay · Recorded run"),
+        ...cases.map(([id, , changed], i) =>
+          h.div.class("plan " + id).children(
+            h.div.class("reuse").children(h.code.children("Reused"), h.span.children((steps.length - changed.length) + " of 7")),
+            h.div.children(h.code.children("Regenerated"), h.span.children(changed.length + " of 7")),
+            h.div.class(i === 1 ? "failed" : "reuse").children(h.code.children(i ? "Protocol" : "Desktop"), h.span.children(i === 1 ? "6 failed" : "Passed"))
+          )
+        )
+      )
+    ),
+    h.div.class("breakdown").attr("aria-live", "polite").children(
+      ...cases.map(([id, , changed, explanation]) =>
+        h.div.class("trace " + id).children(
+          h.div.class("stages").children(...steps.map((name, i) =>
+            h.div.class(changed.includes(i) ? "new" : "kept").children(
+              h.span.attr("aria-hidden", "true").children(changed.includes(i) ? "↻" : "✓"),
+              h.span.class("visually-hidden").children(changed.includes(i) ? "Regenerated " : "Reused "), name
+            )
+          )),
+          h.p.children(explanation)
+        )
+      ),
+      h.a.attr("href", source).children("Inspect the run records ↗")
+    )
+  )
+}
+
+const guide = [
+  ["01", "Write a testable brief", "Start small. For an inbox, ask for mentions first and oldest first within each group. Specify that @alexander should never count as a mention of @alex.", starter + "/SKILL.md", "Read the factory skill"],
+  ["02", "Give every file an owner", "Declare which files each step reads and writes. Build shared types first so the inbox, composer and other features can run at the same time.", apron + "/blob/main/factory/ApronFactory.vibe", "Explore the Apron workflow"],
+  ["03", "Test before generating", "Have a separate agent write tests from the brief. Keep a few cases hidden. Compile each feature as it arrives and run the full suite on the assembled app.", apron + "/blob/main/.agents/skills/apron-testing/SKILL.md", "See the acceptance checks"],
+  ["04", "Replay from an empty folder", "Save the prompt, model, input hashes and output for each step. Try one edit. Recheck the finished app, even if every generated file came from a verified record.", apron + "/blob/main/NOTICE.md#how-to-inspect-the-run", "Trace a real replay"]
+]
+
+const action = `AgentFiles.make({
+  name: "relay/inbox",
+  reads: ["src/types.vibe", "docs/inbox.md", "test/inbox.vibe"],
+  writes: ["src/inbox.vibe"],
+  prompt: "Show unread mentions first. Keep each group in time order.",
+  seat: AgentFiles.route(seats, "implementation"),
+  system: ["Use only mounted inputs. Write only the declared output."],
+})`
+
+function view(h) {
+  return h.div.children(
+    h.a.class("skip").attr("href", "#main").children("Skip to content"),
+    h.header.children(
+      h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers Factory home").children("{{mark}}", h.b.children("Factory")),
+      h.nav.attr("aria-label", "Resources").children(
+        h.a.attr("href", "#guide").children("Guide"),
+        h.a.attr("href", "#try").children("Try Apron"),
+        h.a.attr("href", dashboard).children("VibeLang ↗"),
+        h.a.attr("href", repo).children("GitHub ↗")
+      )
+    ),
+    h.main.class("hero").attr("id", "main").children(
+      h.div.class("intro").children(
+        h.div.class("pitch").children(
+          h.h1.children(h.em.children("Build a"), " ", h.span.children("coding factory")),
+          h.p.class("lead").children(lead),
+          h.div.class("dock").children(
+            h.div.class("prompt").children(
+              button(h, "prompt", "Copy starter prompt"),
+              h.details.children(h.summary.children("Preview prompt"), h.p.attr("id", "prompt").children(prompt))
+            ),
+            h.a.class("preview-link").attr("href", "#guide").children("Read the guide")
+          )
+        ),
+        comparison(h)
+      ),
+      h.div.class("features").attr("id", "guide").children(...guide.map(([n, title, text, url, cta]) =>
+        h.section.class("mechanism").children(h.div.children(
+          h.span.class("kicker").children("Step " + n), h.h2.children(title), h.p.class("lead").children(text),
+          h.a.attr("href", url).children(cta + " ↗")
+        ))
+      )),
+      h.section.class("results try").children(
+        h.div.children(
+          h.span.class("kicker").children("Inside the workflow"),
+          h.h2.children("Define one agent’s job"),
+          h.p.class("lead").children("Adapt this example in the VibeLang starter. The inbox agent can read the shared types, brief and tests. It owns one file. A composer agent can work alongside it without waiting for the inbox."),
+          h.p.class("requirements").children("Use AgentFiles.pipeline to connect the steps, then wrap them in Flow.make. The starter takes your choice of models as seats."),
+          h.a.class("more").attr("href", starter + "/assets/starter.vibe").children("Read the complete starter ↗")
+        ),
+        h.div.class("terminal-block").children(
+          h.div.class("bar prompt").children(h.b.children("VibeLang · Example"), button(h, "action", "Copy code")),
+          h.pre.children(h.code.attr("id", "action").children(action))
+        )
+      ),
+      h.section.class("results try").attr("id", "try").children(
+        h.div.children(
+          h.span.class("kicker").children("Run it locally"),
+          h.h2.children("Build your own Relay"),
+          h.p.class("lead").children("Try the mentions-first inbox on macOS. All seven outputs for Swift are now recorded, so this run needs no model calls. Build the core with a shared native UI and capture eight screenshots."),
+          h.p.class("requirements").children("Requires Apple Silicon, macOS 14+, Node 24, Bun and Xcode Command Line Tools."),
+          h.a.class("more").attr("href", apron).children("Explore the Apron factory ↗")
+        ),
+        h.div.class("terminal-block").children(
+          h.div.class("bar prompt").children(h.b.children("Terminal"), button(h, "commands", "Copy commands")),
+          h.pre.children(h.code.attr("id", "commands").children(commands))
+        )
+      )
+    ),
+    h.footer.children(
+      h.a.attr("href", "https://smithers.sh").children("Smithers"),
+      h.a.attr("href", "https://ci.smithers.sh").children("Smithers CI ↗"),
+      h.a.attr("href", "#top").children("Back to top ↑")
+    )
+  )
+}
+
+export async function build() {
+  const html = await renderView("SmithersFactory", view)
+  const body = html.replace(/{{(mark|copy|circuit)}}/g, (_, name) => asset(name + ".svg"))
+  const css = readFileSync(join(import.meta.dirname, "factory.css"), "utf8")
+  return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Smithers Factory · Build a coding factory</title>
+<meta name="description" content="${lead}">
+<meta property="og:title" content="Build a coding factory with Smithers">
+<meta property="og:description" content="${lead}">
+<meta property="og:url" content="https://factory.smithers.sh/">
+<link rel="canonical" href="https://factory.smithers.sh/">
+<link rel="icon" href="data:,">
+<style>${asset("style.css")}\n${typography()}\n${asset("home.css")}\n${css}</style>
+</head>
+<body class="home factory" id="top">${body}<script>${asset("copy.js")}</script></body>
+</html>\n`
+}
+
+if (import.meta.main) {
+  const dir = join(import.meta.dirname, "dist")
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, "index.html"), await build())
+  writeFileSync(join(dir, "_headers"), "/\n  Cache-Control: public, max-age=300\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Content-Type-Options: nosniff\n")
+}

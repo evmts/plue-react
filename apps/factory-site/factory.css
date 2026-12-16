@@ -1,0 +1,74 @@
+.factory .pitch { padding-top: clamp(58px, 8vh, 100px) }
+.factory h1 { font-size: clamp(55px, 7.25vw, 94px) }
+.factory .pitch .lead { max-width: 38em }
+.factory .dock { z-index: 3 }
+.factory .circuit { margin: 20px 0 10px }
+.factory .decisions { width: min(270px, 90%) }
+.factory .edits { width: min(208px, 90%) }
+.comparison:has([value="mentions"]:checked) .mentions,
+.comparison:has([value="language"]:checked) .language,
+.comparison:has([value="fix"]:checked) .fix { display: grid }
+.comparison:has([value="mentions"]:checked) .cart-wire,
+.comparison:has([value="language"]:checked) .profile-wire,
+.comparison:has([value="fix"]:checked) .config-wire { stroke: var(--fill) }
+.plan .failed { color: light-dark(#ac3423, #ff9682); background: color-mix(in srgb, currentColor 8%, transparent) }
+.breakdown { padding: 0 14px 30px; text-align: center }
+.breakdown a { font: 550 14px/44px Geist, sans-serif }
+.breakdown a:hover { color: var(--green) }
+.trace { display: none; justify-items: center }
+.trace p { font-size: 16px; line-height: 1.5; color: var(--lead); text-wrap: balance; max-width: 56ch }
+.stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px }
+.stages > div {
+  padding: 9px 14px; display: flex; gap: 5px; align-items: center; justify-content: center;
+  font: 500 13px var(--mono); border: 1px solid var(--line); border-radius: 6px; background: var(--wash)
+}
+.stages .kept { color: var(--green); background: var(--soft); border-color: color-mix(in srgb, var(--green) 20%, transparent) }
+.stages [aria-hidden] { font: 600 14px Geist, sans-serif }
+.requirements { margin-top: 14px; color: var(--lead); font-size: 14px; line-height: 1.5 }
+.factory .results { gap: 5%; padding: clamp(32px, 4.5vw, 68px) }
+.factory .features { scroll-margin-top: 10px }
+.factory .try { grid-template-columns: minmax(0,4fr) minmax(0,6fr) }
+.factory .terminal-block { background: var(--wash); border: 1px solid var(--line); border-radius: 12px; min-width: 0 }
+.factory .bar { max-width: none; justify-content: space-between; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: 14px }
+.factory .bar button { border-radius: 24px; font-size: 13px; height: 38px; min-height: 38px; padding: 6px 14px }
+.terminal-block pre { margin: 0; padding: 20px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+.terminal-block code { font: 13px/1.85 var(--mono); color: var(--ink) }
+.factory :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
+@media(max-width:1060px) {
+  .factory .results { grid-template-columns: 1fr; gap: 24px }
+  .factory .results .lead { max-width: 60ch }
+  .stages > div { padding: 8px 9px; font-size: 12px }
+}
+@media(max-width:760px) {
+  .factory h1 { font-size: 7.35vw }
+  .factory .results { padding: 34px 24px }
+  .factory .circuit { margin: 24px 0 }
+  .factory .edits, .factory .decisions { width: min(360px, 94%) }
+  .factory .edits span { font-size: clamp(11px, 3vw, 13px); padding-inline: 5px }
+  .trace p { font-size: 15px }
+}
+@media(max-width:600px) {
+  .factory .stages { gap: 6px }
+  .factory .stages > div { font-size: 11px; padding: 6px 7px }
+  .factory h1 { font-size: 11.35vw; line-height: 1.06 }
+  .factory h1 em, .factory h1 span { display: block; padding-right: 0; white-space: normal }
+  .factory .pitch { padding: 46px 10px 0 }
+  .factory .dock { margin-top: 20px }
+  .factory .circuit { margin-top: 5px }
+  .factory .results { padding: 28px 16px; gap: 16px }
+  .factory .mechanism { padding: 28px 16px }
+  .factory .bar { padding: 10px }
+  .factory .terminal-block pre { padding: 14px }
+}
+@media(max-width:480px) {
+  .factory nav a:last-child { display:none }
+  .factory .pitch .lead { max-width: 32ch }
+  .factory footer { font-size: 12px }
+}
+.factory .try + .try { border-top: none }
+.factory .plan div:not(.reuse, .failed) span::before { content: "↻"; margin-right: 4px }
+.factory .terminal-block .bar button { min-width: 0 }
+@media(max-width:375px) {
+  .factory .bar { font-size: 12px; gap: 6px }
+  .factory .terminal-block .bar button { padding-inline: 8px }
+}
