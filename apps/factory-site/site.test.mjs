@@ -31,7 +31,10 @@ test("a keyboard user can copy the brief, VibeLang example and offline replay", 
   await page.goto(origin)
   assert.equal(await page.locator('.comparison [aria-live="polite"]').count(), 1)
   assert.equal(await page.locator("button[aria-describedby]").count(), 0)
-  assert.equal(await page.locator("h1").innerText(), "Build a coding factory")
+  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Change the brief. Keep what works.")
+  assert.equal(await page.locator(".preview-link").getAttribute("href"), "#docs")
+  assert.match(await page.locator("#why").textContent(), /Both versions passed all 30 protocol cases/)
+  assert.match(await page.locator("#try").textContent(), /replay all seven steps without a model/)
   assert.equal(await page.getByRole("link", { name: /VibeLang/ }).getAttribute("href"),
     "https://factory.smithers.sh/smithersai/vibelang/-/factory")
   for (const href of await page.locator('a[href^="#"]').evaluateAll(links => links.map(link => link.hash))) {
@@ -81,7 +84,7 @@ test("the recorded run comparison works without scripts and fits small screens",
       const names = await page.locator(".trace:visible .new").evaluateAll(items => items.map(item => item.lastChild.textContent))
       assert.deepEqual(names, changed)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
-      assert.ok(await page.locator(".edits span, .decisions, .stages > div, pre, nav").evaluateAll(items =>
+      assert.ok(await page.locator("h1, .outcome, .edits span, .decisions, .stages > div, pre, nav").evaluateAll(items =>
         items.every(item => item.scrollWidth <= item.clientWidth + 1)), String(width))
     }
     await page.keyboard.press("ArrowRight")
@@ -96,4 +99,31 @@ test("the recorded run comparison works without scripts and fits small screens",
   const guide = await page.locator(".preview-link").boundingBox()
   assert.ok(preview.y + preview.height < guide.y)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+})
+
+test("the complete Factory guide opens directly and returns to the example without scripts", async () => {
+  const page = await browser.newPage({ javaScriptEnabled: false })
+  await page.goto(origin + "/#docs")
+  const article = page.locator("#docs")
+  assert.ok(await article.isVisible())
+  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Smithers Factory")
+  assert.ok(await page.locator(".comparison").isHidden())
+  for (const name of ["Skip to content", "Back to top ↑"]) {
+    const link = page.getByRole("link", { name, exact: true })
+    await link.press("Enter")
+    assert.ok(await article.isVisible())
+    assert.equal(page.url(), origin + "/#docs")
+  }
+  assert.equal(await article.locator("svg").count(), 1)
+  assert.equal(await article.locator("table").count(), 2)
+  assert.match(await article.textContent(), /Why does the plan show seven reused steps/)
+  assert.equal(await article.locator('a[href^="/docs/"]').count(), 0)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+  }
+  await page.getByRole("link", { name: "Back to the example" }).click()
+  assert.ok(await page.locator(".comparison").isVisible())
+  await page.locator(".preview-link").press("Enter")
+  assert.ok(await article.isVisible())
 })

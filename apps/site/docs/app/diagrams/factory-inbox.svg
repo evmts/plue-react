@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 368" role="img" aria-labelledby="factory-title factory-desc">
+  <title id="factory-title">Putting mentions first in Apron Relay</title>
+  <desc id="factory-desc">The specification and contracts are reused. Four features share them and can run in parallel. Only the inbox changes. Integration reads all four files, so it runs again too.</desc>
+  <g fill="none" stroke="var(--sl-color-gray-4, #818181)" stroke-width="2">
+    <path d="M278 60V86 M278 142V169 M68 196V181Q68 169 80 169H476Q488 169 488 181V196 M208 169V196 M348 169V196" />
+    <path d="M68 252V268Q68 280 80 280H476Q488 280 488 268V252 M348 252V280" />
+    <path d="M208 252V268Q208 280 220 280H266Q278 280 278 292V308" stroke="var(--sl-color-accent, #207770)" stroke-width="3" />
+  </g>
+  <g text-anchor="middle" font-size="18" font-weight="600" fill="var(--sl-color-white, #211f30)">
+    <g transform="translate(195 4)">
+      <rect width="166" height="56" rx="9" fill="var(--sl-color-black, #fff)" stroke="var(--sl-color-gray-5, #cfcfd6)" stroke-width="1" />
+      <text x="83" y="23">Specification</text>
+      <text x="83" y="44" font-size="15" font-weight="500" fill="var(--sl-color-gray-3, #5c5b71)">Reused</text>
+    </g>
+    <g transform="translate(195 86)">
+      <rect width="166" height="56" rx="9" fill="var(--sl-color-black, #fff)" stroke="var(--sl-color-gray-5, #cfcfd6)" stroke-width="1" />
+      <text x="83" y="23">Contracts</text>
+      <text x="83" y="44" font-size="15" font-weight="500" fill="var(--sl-color-gray-3, #5c5b71)">Reused</text>
+    </g>
+    <g transform="translate(2 196)">
+      <rect width="132" height="56" rx="9" fill="var(--sl-color-black, #fff)" stroke="var(--sl-color-gray-5, #cfcfd6)" stroke-width="1" />
+      <text x="66" y="23">Reducer</text>
+      <text x="66" y="44" font-size="15" font-weight="500" fill="var(--sl-color-gray-3, #5c5b71)">Reused</text>
+    </g>
+    <g transform="translate(142 196)">
+      <rect width="132" height="56" rx="9" fill="var(--sl-color-accent-low, #dcf4ef)" stroke="var(--sl-color-accent, #207770)" stroke-width="2" />
+      <text x="66" y="23">Inbox</text>
+      <text x="66" y="44" font-size="15" font-weight="500" fill="var(--sl-color-accent-high, #115050)">Regenerated</text>
+    </g>
+    <g transform="translate(282 196)">
+      <rect width="132" height="56" rx="9" fill="var(--sl-color-black, #fff)" stroke="var(--sl-color-gray-5, #cfcfd6)" stroke-width="1" />
+      <text x="66" y="23">Composer</text>
+      <text x="66" y="44" font-size="15" font-weight="500" fill="var(--sl-color-gray-3, #5c5b71)">Reused</text>
+    </g>
+    <g transform="translate(422 196)">
+      <rect width="132" height="56" rx="9" fill="var(--sl-color-black, #fff)" stroke="var(--sl-color-gray-5, #cfcfd6)" stroke-width="1" />
+      <text x="66" y="23">Workflow</text>
+      <text x="66" y="44" font-size="15" font-weight="500" fill="var(--sl-color-gray-3, #5c5b71)">Reused</text>
+    </g>
+    <g transform="translate(195 308)">
+      <rect width="166" height="56" rx="9" fill="var(--sl-color-accent-low, #dcf4ef)" stroke="var(--sl-color-accent, #207770)" stroke-width="2" />
+      <text x="83" y="23">Integration</text>
+      <text x="83" y="44" font-size="15" font-weight="500" fill="var(--sl-color-accent-high, #115050)">Regenerated</text>
+    </g>
+  </g>
+</svg>

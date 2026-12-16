@@ -7,7 +7,7 @@ builds an app, using the verified Swift records available today.
 
 The static build uses the CI site's Effect UI renderer, circuit illustration and
 embedded Geist fonts with their OFL license. From a clean checkout with workspace
-dependencies, Node 24 and Playwright Chromium installed, run
+dependencies, Node 24, Bun 1.4 and Playwright Chromium installed, run
 
 ```sh
 node apps/factory-site/build.mjs
@@ -17,6 +17,10 @@ python3 -m http.server 5149 --bind 127.0.0.1 --directory apps/factory-site/dist
 
 Set `CHROMIUM_EXECUTABLE_PATH` to use an existing browser. The static page embeds
 all required assets so the illustration, comparison and guide work without scripts.
+
+The `#docs` view builds from [the Factory guide](../site/docs/app/pages/factory.md).
+Edit that Markdown once and run `pnpm docs:sync` for the main docs site. The
+Factory build renders it with Bun at build time and embeds the diagram inline.
 
 ## Routing
 

@@ -1,0 +1,8 @@
+Specification (reused)
+  → Contracts (reused)
+      ├─ Reducer  (reused)       ─┐
+      ├─ Inbox    (regenerated)  ─┤
+      ├─ Composer (reused)       ─┤
+      └─ Workflow (reused)       ─┘
+                                  ↓
+                      Integration (regenerated)
