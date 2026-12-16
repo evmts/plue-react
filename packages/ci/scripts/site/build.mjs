@@ -32,7 +32,7 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   )
 }
 
-const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actions."
+const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents."
 
 function feature(h, id, label, title, copy, href, action) {
   return h.section.class("mechanism").attr("id", id).children(

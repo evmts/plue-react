@@ -102,7 +102,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as a human", exact: true }).getAttribute("href"), "/docs")
-  assert.match(await page.locator(".pitch .lead").innerText(), /same checks locally, in your sandboxes, or on GitHub Actions/)
+  assert.equal(await page.locator(".pitch .lead").innerText(),
+    "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.")
   const sections = page.locator(".mechanism")
   assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["classifier", "affected", "early", "nix"])
   for (const section of await sections.all()) {
