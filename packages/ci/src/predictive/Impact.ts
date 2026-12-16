@@ -837,6 +837,54 @@ const parseNamedSpecifiers = (
   return { names, next: Math.min(tokens.length, i + 1), allTypeOnly: sawAny && allTypeOnly }
 }
 
+const fileReaders = new Set([
+  "readFile",
+  "readFileSync",
+  "createReadStream",
+  "readdir",
+  "readdirSync",
+  "existsSync",
+  "stat",
+  "statSync"
+])
+
+// Never evaluate source. Only accept a complete string argument, with no
+// substitutions or escape sequences that would need runtime interpretation.
+const literalPath = (tokens: ReadonlyArray<SyntaxToken>, at: number): string | undefined => {
+  const token = tokens[at]
+  if (token?.kind !== "string" && token?.kind !== "template") return undefined
+  if (token.text.includes("\\") || !token.text.endsWith(token.text[0]!)) return undefined
+  const next = tokens[at + 1]?.text
+  return next === "," || next === ")" ? token.value : undefined
+}
+
+// Keep module-relative paths distinct from plain file reads. The latter
+// depend on a test runner's working directory, unavailable in this snapshot.
+const modulePath = (tokens: ReadonlyArray<SyntaxToken>, at: number): string | undefined => {
+  if (tokens[at]?.text === "new" && tokens[at + 1]?.text === "URL" && tokens[at + 2]?.text === "(") {
+    const part = literalPath(tokens, at + 3)
+    if (!part || /^(?:\/|[a-z]+:)|[%?#]/i.test(part) || sliceText(tokens, at + 5, at + 10) !== "import . meta . url") {
+      return undefined
+    }
+    return part.startsWith("./") || part.startsWith("../") ? part : "./" + part
+  }
+  let i = at
+  if (tokens[i + 1]?.text === ".") i += 2
+  if ((tokens[i]?.text !== "join" && tokens[i]?.text !== "resolve") || tokens[i + 1]?.text !== "(") return undefined
+  i += 2
+  if (tokens[i]?.text === "__dirname") i++
+  else if (["import . meta . dir", "import . meta . dirname"].includes(sliceText(tokens, i, i + 5))) i += 5
+  else return undefined
+  const segments = ["."]
+  while (tokens[i]?.text === ",") {
+    const segment = literalPath(tokens, i + 1)
+    if (!segment || segment.startsWith("/")) return undefined
+    segments.push(segment)
+    i += 2
+  }
+  return tokens[i]?.text === ")" ? segments.join("/") + (segments.length === 1 ? "/" : "") : undefined
+}
+
 /**
  * Analyze one TypeScript, JavaScript or VibeLang source file into normalized
  * code/runtime fingerprints, module imports (with imported symbol names and
@@ -861,6 +909,7 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
 
   const imports: Array<MutableImport> = []
   const bindingToImport = new Map<string, MutableImport>()
+  const readers = new Set(fileReaders)
   const exportsMap = new Map<string, SyntaxExport>()
   const runtimeParts: Array<string> = []
   let hasOpenImport = false
@@ -953,6 +1002,11 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
         }
         imports.push(entry)
         for (const binding of bindings) bindingToImport.set(binding, entry)
+        if (!entry.typeOnly && /^(?:node:)?fs(?:\/promises)?$/.test(entry.specifier)) {
+          for (let m = i; m < k; m++) {
+            if (fileReaders.has(tokens[m]!.text) && tokens[m + 1]?.text === "as") readers.add(tokens[m + 2]!.text)
+          }
+        }
         if (!entry.typeOnly) runtimeParts.push(sliceText(tokens, i, k + 2))
         i = k + 2
         continue
@@ -1165,61 +1219,47 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
     i += 1
   }
 
+  const references = new Set<string>()
   // Pass 2: scan every token (including inside exported function/class/const
   // bodies) for dynamic imports, require(), new URL(..., import.meta.url) and
   // namespace/default member reads.
   for (let j = 0; j < tokens.length; j++) {
     const tok = tokens[j]!
-    if ((tok.text === "import" || tok.text === "require") && tokens[j + 1]?.text === "(") {
-      const arg = tokens[j + 2]
-      const close = tokens[j + 3]
-      const form: SyntaxImport["form"] = tok.text === "require" ? "require" : "dynamic-import"
-      if (arg?.kind === "string" && (close?.text === ")" || close?.text === ",")) {
-        imports.push({
-          specifier: arg.value,
-          form,
-          typeOnly: false,
-          dynamic: false,
-          names: new Set(),
-          namespaceOrDefault: true
-        })
-      } else {
-        hasOpenImport = true
-        imports.push({
-          specifier: sliceText(tokens, j + 2, Math.min(tokens.length, j + 8)),
-          form,
-          typeOnly: false,
-          dynamic: true,
-          names: new Set(),
-          namespaceOrDefault: true
-        })
-      }
+    const resolves = tok.text === "resolve" && tokens[j - 1]?.text === "." &&
+      (tokens[j - 2]?.text === "require" || (j >= 4 && sliceText(tokens, j - 4, j) === "import . meta ."))
+    if ((tok.text === "import" || tok.text === "require" || resolves) && tokens[j + 1]?.text === "(") {
+      const arg = literalPath(tokens, j + 2)
+      if (arg === undefined) hasOpenImport = true
+      // The syntax cache needs no expression text for an unknown module.
+      imports.push({
+        specifier: arg ?? "",
+        form: tok.text === "require" || tokens[j - 2]?.text === "require" ? "require" : "dynamic-import",
+        typeOnly: false,
+        dynamic: arg === undefined,
+        names: new Set(),
+        namespaceOrDefault: true
+      })
+    } else if (tok.text === "import" && sliceText(tokens, j, j + 5) === "import . meta . glob") {
+      hasOpenImport = true
     } else if (tok.text === "new" && tokens[j + 1]?.text === "URL" && tokens[j + 2]?.text === "(") {
       const endCall = skipBalanced(tokens, j + 2, "(", ")")
-      const callText = sliceText(tokens, j + 2, endCall)
-      if (callText.includes("import . meta . url")) {
-        const arg = tokens[j + 3]
-        if (arg?.kind === "string" && tokens[j + 4]?.text === ",") {
-          imports.push({
-            specifier: arg.value,
-            form: "reference",
-            typeOnly: false,
-            dynamic: false,
-            names: new Set(),
-            namespaceOrDefault: false
-          })
-        } else {
-          hasOpenImport = true
-          imports.push({
-            specifier: sliceText(tokens, j + 3, Math.min(endCall, j + 9)),
-            form: "reference",
-            typeOnly: false,
-            dynamic: true,
-            names: new Set(),
-            namespaceOrDefault: false
-          })
-        }
+      if (sliceText(tokens, j + 2, endCall).includes("import . meta . url")) {
+        const path = modulePath(tokens, j)
+        if (path === undefined) hasOpenImport = true
+        else references.add(path)
       }
+    } else if (
+      (readers.has(tok.value) || (tok.text === "file" && tokens[j - 2]?.text === "Bun")) &&
+      (tokens[j + 1]?.text === "(" || (tokens[j + 1]?.text === "]" && tokens[j + 2]?.text === "("))
+    ) {
+      const at = j + (tokens[j + 1]!.text === "(" ? 2 : 3)
+      const literal = literalPath(tokens, at)
+      const path = literal === undefined ? modulePath(tokens, at) : normalizePosix(literal)
+      if (!path || literal?.startsWith("/")) hasOpenImport = true
+      else references.add(path)
+    } else if (tok.text === "join" || tok.text === "resolve") {
+      const path = modulePath(tokens, j)
+      if (path !== undefined) references.add(path)
     } else if (tok.kind === "ident") {
       const bound = bindingToImport.get(tok.value)
       if (bound !== undefined) {
@@ -1232,6 +1272,16 @@ export const analyzeModuleSyntax = (source: string): ModuleSyntax => {
     }
   }
 
+  for (const specifier of references) {
+    imports.push({
+      specifier,
+      form: "reference",
+      typeOnly: false,
+      dynamic: false,
+      names: new Set(),
+      namespaceOrDefault: false
+    })
+  }
   return {
     normalizedCode,
     runtimeFingerprint: runtimeParts.join(" "),
@@ -1549,7 +1599,8 @@ const isTestSourceFile = (path: string): boolean => isAnalyzableCodeFile(path) &
 export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResult => {
   const changedFiles = [...new Set(input.changedFiles)].sort(compareText)
   const changedSet = new Set(changedFiles)
-  const fileSet = new Set(input.allFiles)
+  // Deleted files are absent from the new tree, but still affect their importers.
+  const fileSet = new Set([...input.allFiles, ...changedFiles])
   const workspacePackages = input.workspacePackages ?? new Map<string, WorkspacePackageEntry>()
   const syntaxCache = input.syntaxCache ?? new Map<string, ModuleSyntax>()
   const maxFilesToParse = input.maxFilesToParse ?? 2500
@@ -1559,10 +1610,13 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
   const diffByPath = new Map<string, FileSemanticDiff>()
   let totalChangedLines = 0
   for (const file of changedFiles) {
+    // Git already counted changed lines. A binary or private fixture's contents
+    // are unnecessary for following a file reference.
+    const inspect = isAnalyzableCodeFile(file) || !input.changedLinesByFile?.has(file)
     const diff = diffModuleSyntax(
       file,
-      input.readBefore(file),
-      input.readAfter(file),
+      inspect ? input.readBefore(file) : undefined,
+      inspect ? input.readAfter(file) : undefined,
       input.changedLinesByFile?.get(file)
     )
     fileDiffs.push(diff)
@@ -1578,7 +1632,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
   let parsedFilesCount = 0
   const consulted = new Set<string>()
   const syntaxOf = (path: string): ModuleSyntax | undefined => {
-    if (!isAnalyzableCodeFile(path)) return undefined
+    if (!fileSet.has(path) || !isAnalyzableCodeFile(path)) return undefined
     if (!consulted.has(path) && consulted.size >= maxFilesToParse) return undefined
     consulted.add(path)
     const cached = syntaxCache.get(path)
@@ -1665,8 +1719,33 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
           open = true
           continue
         }
-        const resolved = resolveImportSpecifier(file, imp.specifier, fileSet, workspacePackages)
-        if (resolved === undefined) continue
+        if (imp.form === "reference") {
+          const moduleRelative = imp.specifier.startsWith("./") || imp.specifier.startsWith("../")
+          const path = moduleRelative
+            ? normalizePosix(posixDirname(file) + "/" + imp.specifier)
+            : imp.specifier
+          if (path === undefined) open = true
+          else {
+            for (const changed of changedFiles) {
+              if (moduleRelative) {
+                if (path === "" || changed === path || changed.startsWith(path + "/")) {
+                  bestDist = 1
+                  reachedChanged.add(changed)
+                }
+              } else if (("/" + changed + "/").includes("/" + path + "/")) {
+                // A working-directory-relative read is possible, not a proven import.
+                open = true
+              }
+            }
+          }
+          continue
+        }
+        const specifier = imp.specifier.split(/[?#]/, 1)[0]!
+        const resolved = resolveImportSpecifier(file, specifier, fileSet, workspacePackages)
+        if (resolved === undefined) {
+          if (specifier.startsWith(".") || imp.specifier.startsWith("#")) open = true
+          continue
+        }
         if (changedSet.has(resolved)) {
           bestDist = 1
           reachedChanged.add(resolved)
@@ -1678,6 +1757,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
           }
           continue
         }
+        if (!isAnalyzableCodeFile(resolved)) continue
         const child = reachOf(resolved, depth + 1)
         if (child.open) open = true
         if (child.distance >= 0) {
@@ -1693,10 +1773,9 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
     return result
   }
 
-  // Only walk import closures for targets that could plausibly reach a changed code file
+  // Non-code fixture edits also reach tests through their import closures.
   const changedCodeFiles = fileDiffs.filter((d) => d.isCode)
   const totalChangedExports = changedCodeFiles.reduce((sum, d) => sum + d.changedExportNames.length, 0)
-  const hasAnyCodeChange = changedCodeFiles.length > 0
 
   const candidates: Array<CandidateTarget> = []
   for (const label of input.candidateLabels) {
@@ -1718,13 +1797,11 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
       targetTests = testsByProject.get(project) ?? []
     }
 
-    // Should we inspect import closures for this target?
-    // Always for unit targets, same-project targets, graph-reachable targets, or targets with small test sets.
+    // A fixture or dynamic loader may cross project boundaries without a target edge.
     const sameProjectChanged = changedFiles.some((f) =>
       project === "." ? belongsToRoot(f) : f.startsWith(`${project}/`)
     )
-    const shouldWalkImports = hasAnyCodeChange && targetTests.length > 0 &&
-      (unit !== undefined || sameProjectChanged || signal.graphDistance >= 0)
+    const shouldWalkImports = changedFiles.length > 0 && targetTests.length > 0
 
     let minImportDist = -1
     let openImport = false
@@ -1734,6 +1811,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
 
     if (shouldWalkImports) {
       for (const testFile of targetTests) {
+        if (!isAnalyzableCodeFile(testFile)) continue
         const r = reachOf(testFile, 0)
         if (r.open) openImport = true
         if (r.distance >= 0) {
@@ -1741,12 +1819,15 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
           for (const c of r.reachedChanged) reachedFiles.add(c)
           for (const e of r.matchedExports) matchedExportKeys.add(e)
           hitTests.push({ file: testFile, dist: r.distance, symbols: r.matchedExports.size })
+        } else if (r.open) {
+          // An incomplete closure is never evidence that the test is unaffected.
+          hitTests.push({ file: testFile, dist: Number.POSITIVE_INFINITY, symbols: 0 })
         }
       }
     }
 
     hitTests.sort((a, b) => a.dist - b.dist || b.symbols - a.symbols || compareText(a.file, b.file))
-    const affectedTestPaths = hitTests.slice(0, 64).map((t) => t.file)
+    const affectedTestPaths = hitTests.map((t) => t.file)
 
     // Semantic change flags over reached files (or directly matching package files when no test files exist, e.g. typecheck/lint)
     const relevantDiffs = reachedFiles.size > 0

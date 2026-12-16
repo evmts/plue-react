@@ -443,6 +443,109 @@ describe("Predictive CI compiler-syntax, import-closure, target-graph and test-u
     expect(appTest.graphDistance).toBe(1)
   })
 
+  it("reports computed readers and loaders without presenting an uncertain path as a proven import", () => {
+    const files: Record<string, string> = {
+      "lib/opaque.ts": "import * as fs from 'node:fs'; await fs.promises.readFile(process.env.INPUT)",
+      "web/tests/helper.test.ts": "import '../../lib/opaque'",
+      "web/tests/import.test.ts": "await import(new URL(`./plugins/${key}.ts`, import.meta.url).href)",
+      "web/tests/alias.test.ts": "import { readFile as load } from 'fs/promises'; await load(options.name)",
+      "web/tests/bun.test.ts": "await Bun.file(choose()).text()",
+      "web/tests/glob.test.ts": "import.meta.glob('./*.ts')",
+      "web/tests/right.test.ts": "await import(`../src/hot.js?test`)",
+      "web/tests/cold.test.ts": "const s = 'readFile(name)'; /* import(key) */",
+      "web/src/hot.ts": "export const hot = 1"
+    }
+    const analyze = (changedFiles: Array<string>, maxFilesToParse?: number) =>
+      analyzeSnapshotImpact({
+        graph: parseTargetGraph([]),
+        allFiles: Object.keys(files),
+        changedFiles,
+        candidateLabels: ["//web:test", "//web:test#tests/helper.test.ts"],
+        readBefore: () => undefined,
+        readAfter: (file) => files[file],
+        maxFilesToParse
+      }).candidates
+    const uncertain = ["alias", "bun", "glob", "helper", "import"].map((key) => `web/tests/${key}.test.ts`)
+    expect(analyze(["web/src/hot.ts"])[0]?.affectedTestPaths).toEqual(["web/tests/right.test.ts", ...uncertain])
+    const [all, one] = analyze(["data/change.txt"])
+    expect(all?.affectedTestPaths).toEqual(uncertain)
+    expect(one?.affectedTestPaths).toEqual(["web/tests/helper.test.ts"])
+    expect(one?.impact).toMatchObject({ hasOpenImport: true, importReachable: false, importDistance: -1 })
+    expect(analyze(["web/tests/cold.test.ts"])[0]?.affectedTestPaths).toEqual(["web/tests/cold.test.ts", ...uncertain])
+    expect(analyze([])[0]?.affectedTestPaths).toBeUndefined()
+    expect(analyzeModuleSyntax("require.resolve(path)").hasOpenImport).toBe(true)
+    expect(analyzeModuleSyntax("import.meta.resolve('./a.js')").imports[0]?.specifier).toBe("./a.js")
+    expect(analyzeModuleSyntax("import(secret + '.js')").imports[0]?.specifier).toBe("")
+    expect(analyze(["data/change.txt"], 0)[0]?.affectedTestPaths).toHaveLength(7)
+  })
+
+  it("follows fixtures by path without consulting their contents, including deleted and shared files", () => {
+    const files: Record<string, string> = {
+      "sdk/src/load.ts": "export const load = () => readFileSync(new URL('../../assets/one.json', import.meta.url))",
+      "sdk/tests/case.test.ts": "import '../src/load'",
+      "sdk/tests/dir.test.ts": "Bun.file(join(import.meta.dir, '../../assets', 'one.json'))",
+      "sdk/tests/cwd.test.ts": "fs.promises.readFile('assets/one.json')",
+      "sdk/tests/bare.test.ts": "new URL('file.bin', import.meta.url)",
+      "sdk/tests/other.test.ts": "import '../../assets/two.json'",
+      "sdk/tests/unrelated.test.ts": "readFileSync(path.resolve(__dirname, '../other.json'))"
+    }
+    const analyze = (path: string) =>
+      analyzeSnapshotImpact({
+        changedFiles: [path],
+        graph: parseTargetGraph([]),
+        allFiles: [...Object.keys(files), "assets/two.json"],
+        candidateLabels: ["//sdk:test"],
+        readAfter: (file) => {
+          if (!file.endsWith(".ts")) throw new Error("unexpected fixture read")
+          return files[file]
+        },
+        readBefore: () => {
+          throw new Error("unexpected base fixture read")
+        },
+        changedLinesByFile: new Map([[path, 7]])
+      })
+    const deleted = analyze("assets/one.json")
+    expect(deleted.totalChangedLines).toBe(7)
+    expect(deleted.candidates[0]?.affectedTestPaths).toEqual([
+      "sdk/tests/dir.test.ts",
+      "sdk/tests/case.test.ts",
+      "sdk/tests/cwd.test.ts"
+    ])
+    expect(deleted.candidates[0]?.impact).toMatchObject({ importDistance: 1, affectedTestFiles: 3 })
+    expect(analyze("assets/two.json").candidates[0]?.affectedTestPaths).toEqual(["sdk/tests/other.test.ts"])
+    expect(analyze("sdk/tests/file.bin").candidates[0]?.affectedTestPaths).toEqual(["sdk/tests/bare.test.ts"])
+    expect(analyze("assets/unrelated.json").candidates[0]?.affectedTestPaths).toBeUndefined()
+  })
+
+  it("keeps historical and live fixture impact independent of later edits and warm syntax caches", () => {
+    const repo = temporary("impact-fixture")
+    try {
+      git(repo, "init", "-q")
+      const base = commit(repo, "base", {
+        "assets/input.csv": "private-fixture-v1",
+        "core/package.json": JSON.stringify({ name: "core" }),
+        "core/src/index.ts": "export const input = new URL('../../assets/input.csv', import.meta.url)",
+        "fixtures/shadow/package.json": JSON.stringify({ name: "core" }),
+        "fixtures/shadow/src/index.ts": "export const input = null",
+        "tests/consumer.test.ts": "import 'core'",
+        "tests/read.test.ts": "const input = new URL('../assets/input.csv', import.meta.url)"
+      })
+      const at = commit(repo, "data", { "assets/input.csv": "private-fixture-v2" })
+      const options = { repoRoot: repo, candidateLabels: ["//:test"], base }
+      const live = extractLiveSnapshot({ ...options, changedFiles: ["assets/input.csv"] })
+      expect(live.candidates[0]?.affectedTestPaths).toEqual(["tests/read.test.ts", "tests/consumer.test.ts"])
+      const future = commit(repo, "later", { "tests/read.test.ts": "const input = 'other'" })
+      const caches = createSnapshotCaches()
+      const later = extractSnapshotFromGit({ ...options, commit: future, changedFiles: ["assets/input.csv"], caches })
+      expect(later.result.candidates[0]?.affectedTestPaths).toEqual(["tests/consumer.test.ts"])
+      const historical = extractSnapshotFromGit({ ...options, commit: at, caches })
+      expect(historical.result.candidates).toEqual(live.candidates)
+      expect(JSON.stringify(historical)).not.toContain("private-fixture")
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
   it("tracks nested root tests and declines shallow or incomplete comparisons", () => {
     const repo = mkdtempSync(join(tmpdir(), "root-predict-"))
     const clone = mkdtempSync(join(tmpdir(), "shallow-predict-"))

@@ -184,7 +184,9 @@ const buildWorkspacePackages = (
   const out = new Map<string, WorkspacePackageEntry>()
   for (const file of allFiles) {
     if (file !== "package.json" && !file.endsWith("/package.json")) continue
-    if (file.includes("node_modules/") || file.includes("/fixtures/") || file.includes("/test/")) continue
+    // A fixture may be a complete example package, even with the same name
+    // as a workspace member. It must never redirect a real package import.
+    if (/(?:^|\/)(?:node_modules|fixtures|__fixtures__|test)\//.test(file)) continue
     const cacheKey = blobKey !== undefined ? `${file}\u0000${blobKey(file)}` : undefined
     let entry: WorkspacePackageEntry | undefined
     if (cacheKey !== undefined && manifestCache?.has(cacheKey)) {
