@@ -2396,6 +2396,38 @@
         "require": "./dist/cjs/SqliteStoreNode.js"
       },
       "reason": "Public Node SQLite migration state store implementation exported by @smthrs/migrate."
+    },
+    {
+      "name": "@smthrs/agent",
+      "subpath": "./AgentFiles",
+      "development": "./src/AgentFiles.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/AgentFiles.d.ts",
+          "default": "./dist/esm/AgentFiles.js"
+        },
+        "require": {
+          "types": "./dist/cjs/AgentFiles.d.ts",
+          "default": "./dist/cjs/AgentFiles.js"
+        }
+      },
+      "reason": "Declare disjoint file authors and compose test-first pipelines without importing agent internals."
+    },
+    {
+      "name": "@smthrs/agent",
+      "subpath": "./GenerationEvidence",
+      "development": "./src/GenerationEvidence.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/GenerationEvidence.d.ts",
+          "default": "./dist/esm/GenerationEvidence.js"
+        },
+        "require": {
+          "types": "./dist/cjs/GenerationEvidence.d.ts",
+          "default": "./dist/cjs/GenerationEvidence.js"
+        }
+      },
+      "reason": "Bind generation, reuse, repair and verification evidence to journal identities and content digests."
     }
   ],
   "removed": [
