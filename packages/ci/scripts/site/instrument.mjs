@@ -42,17 +42,17 @@ export function instrument(h, evidence, reuse, chart) {
   )
   const tab = (name, id) => {
     const input = h.input.attr("type", "radio").attr("name", "example").attr("value", id)
-    return h.label.children(id === "failure" ? input.attr("checked", "") : input, h.span.children(name))
+    return h.label.children(id === "reuse" ? input.attr("checked", "") : input, h.span.children(name))
   }
   const point = ranked.find(x => x.risk === 75)
   const matrix = Array.from({ length: point.active }, (_, i) => h.i.class(i < point.green ? "clean" : "late").children(""))
   return h.fieldset.class("instrument").children(
     h.legend.class("visually-hidden").children("Explore Smithers CI"),
-    h.div.class("modes").children(tab("Fail fast", "failure"), " ", tab("Will it pass?", "confidence"), " ", tab("Reuse work", "reuse")),
+    h.div.class("modes").children(tab("Reuse work", "reuse"), " ", tab("Fail fast", "failure"), " ", tab("Will it pass?", "confidence")),
     h.div.class("display failure").children(
       h.div.class("metadata").children(
         h.a.attr("href", "https://github.com/" + repo + "/actions/runs/" + run).children("Vite ↗"),
-        " · " + jobs.length + " checks · " + workers + " workers", " ", h.span.children("Simulation")
+        " · " + jobs.length + " checks · " + workers + " workers", " ", h.span.children("Simulation · interchangeable workers")
       ),
       lanes("Usual order", usual),
       h.div.class("scale").attr("aria-hidden", "true").children(

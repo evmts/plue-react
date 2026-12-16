@@ -15,7 +15,7 @@ Smithers finds the repository root and works on the whole project.
 A shallow clone limits the replay to the commits you have. For a partial
 clone, Smithers fetches missing files from the remote.
 
-The package tests check the reference tables against `src/contract/Command.ts`.
+The package tests check the reference tables against `src/contract/Command.vibe`.
 
 ## Commands
 
@@ -444,6 +444,12 @@ read and each thing that belongs to no job, as `unsupported <feature>: <detail>`
 A workflow that does not parse is listed there and nowhere else.
 
 ## Exit codes
+
+These codes describe replay and workflow generation. A successful replay
+means the verdicts agreed. Inspect both `baseline.ok` and `normal.ok` for each
+commit before claiming the checks passed. A comparison also needs full job
+coverage at every revision. In the source preview, `check` returns 1 when a
+required check fails and 2 when the checkout changes during the run.
 
 | Code | Name          | Meaning                                                                                                                                                                                                                       |
 | ---- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

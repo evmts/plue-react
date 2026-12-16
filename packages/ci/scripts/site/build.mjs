@@ -34,9 +34,9 @@ function landing(h) {
     h.div.class("intro").children(
       h.div.class("pitch").children(
         h.p.class("kicker").children("Local CI for coding agents"),
-        h.h1.children("Fail fast.", h.br, "Reuse work."),
-        h.p.class("lead").children("Smithers predicts which checks are most likely to fail and runs them first. When inputs stay the same, it reuses passing results."),
-        h.a.class("preview-link").attr("href", "/docs/predictive-ci").children("Set up the classifier →", " ", h.small.children("Source preview")),
+        h.h1.children("Replay CI.", h.br, "Reuse work."),
+        h.p.class("lead").children("Run your last three commits with and without caching. See which checks ran, what Smithers reused and whether the results agree."),
+        h.a.class("preview-link").attr("href", "/docs/getting-started/quickstart").children("Run it yourself →", " ", h.small.children("Linux · bubblewrap")),
         h.div.class("dock").attr("id", "benchmark").children(
           h.p.children("Cache benchmark", h.span.children("3 commits · Free")),
           copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt"),
@@ -68,6 +68,7 @@ async function render(title, description, path, content) {
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
         h.nav.attr("aria-label", "Resources").children(
+          h.a.attr("href", "/blog/launch").children("Launch"),
           h.a.attr("href", "/docs/about/benchmarks").children("Benchmarks"),
           h.a.attr("href", "/docs").children("Docs"),
           h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗")
@@ -163,7 +164,7 @@ function article(file, md) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render("Faster CI for coding agents", "Predict which checks to run first. Reuse unchanged work. Benchmark three commits for free.", "/", landing))
+  pages.set("index.html", await render("Faster CI for coding agents", "Measure CI on your last three commits before changing your workflow. Compare times and results with and without caching.", "/", landing))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }

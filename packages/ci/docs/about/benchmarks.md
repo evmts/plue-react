@@ -26,6 +26,34 @@ These runs used packed versions of `smithers-ci` against real repositories. Shor
 | `smithersai/vibelang`   | TypeScript / Go               | Linux x86_64 (`smthrs-observe`)              | Native Smithers build replay     | **1.3×**  | **0**      | Content-addressed workspace targets                                                                                                                                             |
 | `pallets/click`         | Python / pytest / tox         | Linux x86_64 (`smthrs-observe`)              | Short CI dominated by startup    | **0.84×** | **0**      | Reported plainly as slower when reuse cannot offset startup cost                                                                                                                |
 
+## TinyCloud JavaScript SDK
+
+The [SDK integration](https://github.com/roninjin10/js-sdk/pull/2) uses the
+Smithers scheduler and artifact cache with a Bun runner built for this
+workspace. Each of 100 consecutive merges was checked twice on GitHub-hosted
+Ubuntu 24.04 after warming its first parent.
+
+| Configuration | Mean | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Turbo on x64, serial Web tests | 196.1 s | 158.8 s | 390.6 s |
+| Smithers on Arm64, up to four Web test workers | 37.4 s | 13.2 s | 117.7 s |
+
+All 15,030 Web test-file outcomes agreed. Smithers ran 5,503 files and reused
+9,527. The experiment reran the full Web suite on all 64 merges with reuse
+to verify the results. An optional credentials file was skipped on every merge.
+
+The clock included frozen install, builds, lint, compatibility checks and
+Web unit tests. It excluded runner setup, checkout, queueing, parent warmup,
+verification reruns and browser tests. CPUs, compilation settings and worker
+counts differed. The 5.25× ratio compares these two complete configurations.
+It cannot tell you how much time the default CLI cache alone will save.
+
+[See each merge](https://github.com/roninjin10/js-sdk/blob/8076bbbedff3c44ff2bbb0b541c5338492bda1c8/benchmarks/pr-2/latest/timings.csv)
+or [reproduce the analysis](https://github.com/roninjin10/js-sdk/tree/8076bbbedff3c44ff2bbb0b541c5338492bda1c8/benchmarks/pr-2/latest).
+The SDK’s trusted worker reuses offline results. Keep credentialed and
+network-dependent checks running separately. Use release settings to build
+artifacts for publication.
+
 ## Warm local checks on WhatsABI
 
 Across five [WhatsABI pull requests](https://github.com/smithersai/smithers/tree/main/nix/whatsabi), a clean TypeScript build and offline Vitest run averaged **2,883 ms**. After warming the worker on each change’s parent, the same validation averaged **230 ms**. The ratio of total times across [15 pairs](https://github.com/smithersai/smithers/blob/main/nix/whatsabi/results.jsonl) was **12.56×**. Each pair compared all 122 output paths and hashes, test names and outcomes.

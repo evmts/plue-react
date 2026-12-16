@@ -12,7 +12,7 @@ ran the same checks with four workers. We also tested one and 16 workers.
 - **Did the remaining checks pass?** Of 342 runs that passed the early checks
   described below and still had work left, 339 passed the rest. Three failed later.
 
-[Compare worker counts](about/benchmarks.md) or [inspect the data](../benchmarks/results/2026-12-15/report.json).
+[Compare worker counts](about/benchmarks.md) or [inspect the data](https://github.com/smithersai/smithers/blob/main/packages/ci/benchmarks/results/2026-12-15/report.json).
 We tuned the scheduler on this history. We need fresh runs to find out how
 well the results carry over to other projects.
 
@@ -54,7 +54,7 @@ The two groups contain different changes.
 We sum the model scores of completed checks and divide by the total for that
 change. Jobs that finish at the same time count together. Elapsed time is the
 fraction of simulated execution time through the checkpoint, excluding startup.
-The [checkpoint data](../benchmarks/results/2026-12-15/confidence.json) use the
+The [checkpoint data](https://github.com/smithersai/smithers/blob/main/packages/ci/benchmarks/results/2026-12-15/confidence.json) use the
 same history we used for tuning. To reproduce them, run this after the full benchmark.
 
 ```sh

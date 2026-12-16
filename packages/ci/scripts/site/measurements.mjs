@@ -93,9 +93,9 @@ export function highlights(h) {
   return h.div.children(
     h.section.class("highlights").attr("aria-label", "Benchmark results").children(
       metric("Fail fast", measurements + "#fail-fast", elapsed(median.difference), "sooner",
-        "Median first new failure in " + time(median.after) + " instead of " + time(median.before) + "."),
+        "Simulated median first new failure in " + time(median.after) + " instead of " + time(median.before) + "."),
       metric("Will it pass?", "/docs/predictive-benchmark#early-confidence", rate(checkpoint), "passed",
-        "After the riskiest checks passed, " + checkpoint.green + " of " + checkpoint.active + " runs passed the rest. " +
+        "In the simulation, " + checkpoint.green + " of " + checkpoint.active + " runs passed the rest. " +
         (checkpoint.active - checkpoint.green) + " failed later."),
       metric("Reuse work", measurements + "#reuse-work", time(reuse.before - reuse.after), "saved",
         time(reuse.before) + " → " + time(reuse.after) + " across " + reuse.commits + " Commander.js commits. All results matched.")

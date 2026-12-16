@@ -94,6 +94,10 @@
     nav { gap: 12px; font-size: 14px }
     table, th { font-size: 13px }
   }
+  @media (max-width: 475px) {
+    header { flex-direction: column; gap: 16px }
+    header nav { width: 100% }
+  }
   .docs { margin: 40px 0; overflow-wrap: anywhere }
   .docs h1 { font-size: clamp(30px, 5vw, 46px) }
   .docs h2, .docs h3 { margin-top: 32px }
