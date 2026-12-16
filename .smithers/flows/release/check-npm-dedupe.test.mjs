@@ -20,7 +20,7 @@ import { join, resolve } from "node:path"
 import { satisfies } from "semver"
 
 import { SINGLETONS, copiesOf, maxPackagesFrom, optionalPeersOf, resolveConsumerTree, resolveConsumerProfiles } from "./check-npm-dedupe.mjs"
-import { EXPECTED_EFFECT_VERSION } from "../../../packages/repo-targets/contracts/check-single-effect-version.mjs"
+import { EXPECTED_EFFECT_VERSION, SUPPORTED_EFFECT_RANGE } from "../../../packages/repo-targets/contracts/check-single-effect-version.mjs"
 import { assertConsumerTree } from "./release-consumers.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { readWorkspaceManifests } from "./pack-release.mjs"
@@ -177,10 +177,13 @@ describe("check-npm-dedupe", () => {
     assert.equal(copiesOf(tree.lockPackages, "@smthrs/platform-browser").length, 1)
     // Private adapters are shipped inside their owner, without resolver edges.
     assert.equal(copiesOf(tree.lockPackages, "@effect/platform-bun").length, 0)
+    for (const name of ["vibelang-runtime", "@effect/ai-openai", "@effect/ai-openai-compat", "@effect/ai-anthropic"]) {
+      assert.equal(copiesOf(tree.lockPackages, name).length, 0, name)
+    }
   })
 })
 
-it("unpinned CLI-only and CLI plus targets installs select the tested shared Effect runtime", { timeout: 10 * 60_000 }, async () => {
+it("unpinned CLI and targets select a single supported Effect and keep the tested adapters", { timeout: 10 * 60_000 }, async () => {
   const { version } = JSON.parse(await readFile(join(repoRoot, "packages/smithers/package.json"), "utf8"))
   const results = await resolveConsumerProfiles({
     managers: ["npm", "pnpm"],
@@ -197,7 +200,13 @@ it("unpinned CLI-only and CLI plus targets installs select the tested shared Eff
   assert.equal(profiles.length, 4)
   for (const profile of profiles) {
     assert.equal(profile.effectCopies.length, 1)
-    assert.ok(profile.effectFamily.every(entry => entry.version === EXPECTED_EFFECT_VERSION))
+    assert.ok(satisfies(profile.effectVersion, SUPPORTED_EFFECT_RANGE), profile.effectVersion)
+    const adapters = profile.effectFamily.filter(entry => entry.name !== "effect")
+    assert.ok(adapters.some(entry => entry.name === "@effect/sql-sqlite-node"))
+    for (const entry of adapters) {
+      assert.equal(entry.version, EXPECTED_EFFECT_VERSION, entry.name)
+      assert.ok(satisfies(profile.effectVersion, entry.effectPeer), entry.name)
+    }
     assert.ok(profile.resolutions.some(result => result.name === "@smthrs/build-cli"))
     if (profile.profile === "cli-targets-unpinned") {
       assert.ok(profile.resolutions.some(result => result.name === "@smthrs/targets"))

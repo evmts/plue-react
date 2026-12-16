@@ -213,6 +213,11 @@ export const publicationManifest = (manifest) => {
       return [name, version]
     }))
   }
+  const runtime = "vibelang-runtime"
+  if (dependencies.dependencies?.[runtime]) {
+    dependencies.devDependencies = { ...dependencies.devDependencies, [runtime]: dependencies.dependencies[runtime] }
+    delete dependencies.dependencies[runtime]
+  }
   return {
     ...manifest,
     ...dependencies,
@@ -513,7 +518,17 @@ export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeH
   // npm shows the tarball's README. A package whose repository README is written
   // for the people who work on it names the page its users should read instead.
   if (manifest.smthrs?.npmReadme !== undefined) {
-    await cp(join(packageRoot, manifest.smthrs.npmReadme), join(stagedPackage, "README.md"))
+    const source = await readFile(join(packageRoot, manifest.smthrs.npmReadme), "utf8")
+    // The source page points to the current public release. A tarball's own
+    // quickstart must run that tarball's version, even before a tag moves.
+    const readme = manifest.name === "smithers-ci"
+      ? source.replace(/\b((?:bunx|npx) smithers-ci@)\d+\.\d+\.\d+(?:-[\w.-]+)?(?=\s|`|$)/g, (_, command) => command + manifest.version)
+      : source
+    await writeFile(join(stagedPackage, "README.md"), readme)
+  }
+  if (existsSync(join(stagedPackage, "dist"))) {
+    const { stageVibeRuntime } = await import("./private-vibe-runtime.mjs")
+    await stageVibeRuntime(stagedPackage, manifest)
   }
   await writeFile(join(stagedPackage, "package.json"), `${JSON.stringify(publicationManifest(manifest), null, 2)}\n`)
 }

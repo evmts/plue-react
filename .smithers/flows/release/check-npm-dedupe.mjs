@@ -33,7 +33,7 @@ import { gzipSync } from "node:zlib"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { readWorkspaceManifests } from "./pack-release.mjs"
+import { publicationManifest, readWorkspaceManifests } from "./pack-release.mjs"
 import { minimalProfiles, adapterProfiles, runConsumerMatrix } from "./release-consumers.mjs"
 import { isMain, repoRoot as root } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
@@ -126,22 +126,6 @@ function workspacePackages() {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-function rewriteWorkspaceProtocol(manifest, versionByName) {
-  const clone = JSON.parse(JSON.stringify(manifest))
-  for (const section of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-    const deps = clone[section]
-    if (!deps) continue
-    for (const [name, range] of Object.entries(deps)) {
-      if (typeof range === "string" && range.startsWith("workspace:")) {
-        const version = versionByName.get(name)
-        if (!version) throw new Error(`${manifest.name}: no workspace version for ${name}`)
-        deps[name] = version
-      }
-    }
-  }
-  return clone
-}
-
 // Minimal POSIX ustar tarball holding a single package/package.json — enough
 // for npm arborist to resolve metadata; --package-lock-only never unpacks
 // sources.
@@ -186,7 +170,6 @@ export function copiesOf(lockPackages, name) {
  */
 export function resolveConsumerTree({ keepTmp: keep = false } = {}) {
   const packages = workspacePackages()
-  const versionByName = new Map(packages.map((pkg) => [pkg.name, pkg.version]))
   const tmp = mkdtempSync(join(tmpdir(), "smithers-npm-dedupe-"))
   try {
     const tgzDir = join(tmp, "tgz")
@@ -194,7 +177,7 @@ export function resolveConsumerTree({ keepTmp: keep = false } = {}) {
     const fixtureDeps = {}
     const fixtureOptional = {}
     for (const pkg of packages) {
-      const rewritten = rewriteWorkspaceProtocol(pkg.manifest, versionByName)
+      const rewritten = publicationManifest(pkg.manifest)
       const file = join(tgzDir, `${pkg.name.replace("/", "-")}-${pkg.version}.tgz`)
       writeFileSync(file, manifestTarball(rewritten))
       // os/cpu-restricted packages (jj binaries) are optionalDependencies in
@@ -243,10 +226,9 @@ export async function resolveConsumerProfiles(options = {}) {
   const directory = mkdtempSync(join(tmpdir(), "smithers-k-profile-manifests-"))
   try {
     const packages = workspacePackages()
-    const versions = new Map(packages.map((entry) => [entry.name, entry.version]))
     const entries = packages.map(({ manifest }) => {
       const filename = manifest.name.replace("/", "-") + ".tgz"
-      writeFileSync(join(directory, filename), manifestTarball(rewriteWorkspaceProtocol(manifest, versions)))
+      writeFileSync(join(directory, filename), manifestTarball(publicationManifest(manifest)))
       return { name: manifest.name, version: manifest.version, filename }
     })
     return await runConsumerMatrix(directory, entries, {

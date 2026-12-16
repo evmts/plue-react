@@ -39,6 +39,7 @@ import {
   workspaces
 } from "./pack-release.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
+import { publishPlan } from "./publish-release.mjs"
 import { linuxHelperElfProblem, maxLinuxGlibcVersion, verifyPackagedNativeHelpers } from "./release-native-helpers.mjs"
 
 // `workspaces` reads and validates a workspace tree, so this suite reads the
@@ -113,6 +114,77 @@ test("publicationManifest replaces source exports without mutating the input", (
   assert.ok("exports" in manifest.publishConfig)
 })
 
+test("staged VibeLang modules share their ABI and the consumer's Effect across ESM and CommonJS", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "smithers-vibe-abi-"))
+  try {
+    const require = createRequire(import.meta.url)
+    const installed = require("../package.json").dependencies["vibelang-runtime"]
+    const modules = join(directory, "node_modules")
+    await mkdir(modules)
+    await symlink(dirname(require.resolve("effect/package.json")), join(modules, "effect"), "junction")
+    const source = join(directory, "source")
+    const staged = join(directory, "staged")
+    const dependency = { "vibelang-runtime": installed }
+    const manifest = {
+      name: "@smthrs/errors", type: "module", dependencies: dependency,
+      publishConfig: { exports: { ".": "./dist/esm/index.js" } }
+    }
+    await mkdir(join(source, "dist/esm"), { recursive: true })
+    await mkdir(join(source, "dist/cjs"), { recursive: true })
+    await writeFile(join(source, "dist/esm/index.js"), [
+      'import { $schemaErrorMatcher } from "vibelang-runtime";',
+      'export { TaggedError, Effect } from "vibelang-runtime/internal";',
+      'export { $schemaErrorMatcher };'
+    ].join("\n"))
+    await writeFile(join(source, "dist/cjs/package.json"), '{"type":"commonjs"}')
+    await writeFile(join(source, "dist/cjs/index.js"), 'module.exports = require("vibelang-runtime/internal")')
+    await stagePackage(source, staged, manifest)
+    // A VibeLang source package may have only the compiler in development.
+    const other = join(directory, "other")
+    await writeFile(join(source, "dist/esm/index.js"), 'export * from "vibelang-runtime/internal"')
+    await stagePackage(source, other, { ...manifest, name: "second", dependencies: {} })
+    const packed = require(join(staged, "package.json"))
+    assert.equal(packed.dependencies["vibelang-runtime"], undefined)
+    assert.equal(packed.devDependencies["vibelang-runtime"], installed)
+    assert.equal(manifest.dependencies["vibelang-runtime"], installed)
+    const code = readFileSync(join(staged, "dist/vibe-core.js"), "utf8")
+    assert.equal(code, readFileSync(join(other, "dist/vibe-core.js"), "utf8"))
+    assert.ok(code.includes("MIT License") && code.includes("Copyright") && code.includes(installed))
+    assert.ok(!code.includes(repoRoot))
+    assert.ok(!code.includes(directory))
+    assert.doesNotMatch(code, /(?:from |require\()["']@effect\//)
+    const cjs = require(join(staged, "dist/cjs/index.js"))
+    const esm = await import(pathToFileURL(join(staged, "dist/esm/index.js")).href)
+    const second = await import(pathToFileURL(join(other, "dist/esm/index.js")).href)
+    assert.equal(cjs.TaggedError, esm.TaggedError)
+    assert.equal(cjs.$schemaErrorMatcher, esm.$schemaErrorMatcher)
+    assert.equal(cjs.$schemaErrorMatcher, second.$schemaErrorMatcher)
+    const user = await import("vibelang-runtime/internal")
+    assert.equal(cjs.Effect.succeed, user.Effect.succeed)
+    assert.equal(user.Effect.runSync(second.Effect.succeed("one Effect")), "one Effect")
+    assert.equal(cjs.Effect.runSync(user.Effect.succeed(42)), 42)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("packing refuses new VibeLang runtime surfaces, public declaration edges and unreviewed versions", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "smithers-vibe-unsupported-"))
+  try {
+    for (const [file, specifier, problem] of [
+      ["index.js", "vibelang-runtime", /Unsupported VibeLang runtime import/],
+      ["index.js", "vibelang-runtime/experimental", /Unsupported VibeLang runtime import/],
+      ["index.d.ts", "vibelang-runtime/internal", /Unsupported VibeLang runtime import/],
+      ["index.js", "vibelang-runtime/internal", /Expected MIT-licensed/]
+    ]) {
+      const source = await mkdtemp(join(directory, "input-"))
+      await mkdir(join(source, "dist/esm"), { recursive: true })
+      await writeFile(join(source, "dist/esm", file), `export * from "${specifier}"`)
+      await assert.rejects(stagePackage(source, source + "-stage", {
+        name: "fixture", dependencies: { "vibelang-runtime": "0.0.0" }, publishConfig: { exports: {} }
+      }), problem)
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
 test("packResultFilename makes pnpm's absolute pack result portable", () => {
   assert.equal(
     packResultFilename(
@@ -142,6 +214,25 @@ test("stagePackage ships the README a package names for npm", async () => {
       const staged = join(directory, name)
       await stagePackage(source, staged, { name, version: "1.0.0", smthrs, publishConfig: { exports } })
       assert.equal(readFileSync(join(staged, "README.md"), "utf8"), expected)
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("the packed smithers-ci quickstart selects its own version and leaves source pins alone", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "smithers-ci-readme-"))
+  try {
+    const source = join(directory, "source")
+    const filename = join(source, "scripts/npm-readme.md")
+    const page = "bunx smithers-ci@1.0.0-rc.23 inventory\n`npx smithers-ci@1.0.0-rc.23`\nother@1.0.0-rc.23\n"
+    await mkdir(dirname(filename), { recursive: true })
+    await writeFile(filename, page)
+    for (const version of ["1.0.0-rc.24", "1.0.0"]) {
+      const staged = join(directory, version)
+      await stagePackage(source, staged, {
+        name: "smithers-ci", version, smthrs: { npmReadme: "scripts/npm-readme.md" }, publishConfig: { exports: {} }
+      })
+      assert.equal(readFileSync(join(staged, "README.md"), "utf8"), page.replaceAll("smithers-ci@1.0.0-rc.23", "smithers-ci@" + version))
+      assert.equal(readFileSync(filename, "utf8"), page)
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
@@ -312,13 +403,20 @@ test("an installed optional dependency orders the release even when also named a
   assert.deepEqual([...workspaceDependencies(manifests).get("consumer")], ["installed"])
 })
 
-test("release.yml publishes exactly the packed workspaces, in the packed order", () => {
+test("release.yml plans every packed package in promotion order, with smthrs last", () => {
   const release = workflow("release.yml")
 
-  // The publish step reads the pack manifest, so the published set is the
-  // packed set and the published order is the packed order by construction.
-  assert.match(release, /manifest\.json/)
-  assert.match(release, /entry\.name \+ " " \+ entry\.filename/)
+  // The plan and the publisher share the candidate roster and tag policy.
+  assert.match(release, /publish-release\.mjs --check-names "\$PACK_DIR"/)
+  const manifests = readWorkspaceManifests()
+  const packages = workspaces().map((directory) => {
+    const { name, version } = manifests.get(directory)
+    return { name, version, filename: name.replace("/", "-") + ".tgz" }
+  })
+  const tag = "v" + packages[0].version
+  const lines = publishPlan({ source: { tag }, packages }, tag).trim().split("\n")
+  const order = [...packages.filter(({ name }) => name !== "smthrs"), packages.find(({ name }) => name === "smthrs")]
+  assert.deepEqual(lines.map((line) => line.split(" -> ")[0]), order.map(({ name, version, filename }) => `${name}@${version} ${filename}`))
   assert.deepEqual([...release.matchAll(/@smthrs\/[\w-]+/g)].map((match) => match[0]), [])
 })
 
