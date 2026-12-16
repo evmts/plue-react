@@ -26,6 +26,16 @@ These runs used packed versions of `smithers-ci` against real repositories. Shor
 | `smithersai/vibelang`   | TypeScript / Go               | Linux x86_64 (`smthrs-observe`)              | Native Smithers build replay     | **1.3×**  | **0**      | Content-addressed workspace targets                                                                                                                                             |
 | `pallets/click`         | Python / pytest / tox         | Linux x86_64 (`smthrs-observe`)              | Short CI dominated by startup    | **0.84×** | **0**      | Reported plainly as slower when reuse cannot offset startup cost                                                                                                                |
 
+## When two cache hits save little time
+
+In [two local test repositories](https://github.com/smithersai/smithers/tree/main/packages/ci/benchmarks/results/2026-12-16-local),
+the development build reused both documentation changes and reran the check
+on an input edit. All six pairs passed. A one-line grep check took 0.57 s
+in total without caching and 4.33 s with caching. A compression test took
+6.81 s and 6.76 s respectively. Recording the changed input used up most of
+the time saved on the two hits. These small examples show why it helps to
+compare total time alongside the cache hit count.
+
 ## TinyCloud JavaScript SDK
 
 The [SDK integration](https://github.com/roninjin10/js-sdk/pull/2) uses the

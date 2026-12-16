@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "repository": "short",
+  "commits": [
+    {
+      "commit": "8833fbf4e3c27cf12c72bdf40117cb88603ffdf9",
+      "jobs": {
+        "replayed": 1,
+        "total": 1
+      },
+      "changedFiles": 1,
+      "baseline": {
+        "ok": true,
+        "wallMs": 212,
+        "workMs": 60,
+        "counts": {
+          "hit": 0,
+          "ran": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "normal": {
+        "ok": true,
+        "wallMs": 1444,
+        "workMs": 13.312509999999975,
+        "counts": {
+          "hit": 1,
+          "ran": 0,
+          "failed": 0,
+          "skipped": 0
+        },
+        "cpuMs": 1690,
+        "parts": {
+          "ms": {
+            "checkout": 76,
+            "start": 949.5,
+            "plan": 180.7,
+            "answer": 65.5,
+            "machinesRemoved": 8.2,
+            "rest": 164
+          },
+          "cpuMs": {
+            "start": 1231.9,
+            "plan": 277.5,
+            "answer": 71.8,
+            "machinesRemoved": 3.5
+          }
+        }
+      },
+      "mismatches": []
+    },
+    {
+      "commit": "0fce9649ae79d386f213b1730f4cf9a33a2f3641",
+      "jobs": {
+        "replayed": 1,
+        "total": 1
+      },
+      "changedFiles": 1,
+      "baseline": {
+        "ok": true,
+        "wallMs": 179,
+        "workMs": 57,
+        "counts": {
+          "hit": 0,
+          "ran": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "normal": {
+        "ok": true,
+        "wallMs": 1579,
+        "workMs": 298.660535,
+        "counts": {
+          "hit": 0,
+          "ran": 1,
+          "failed": 0,
+          "skipped": 0
+        },
+        "cpuMs": 1760,
+        "parts": {
+          "ms": {
+            "checkout": 38,
+            "start": 885.2,
+            "plan": 174.6,
+            "answer": 61.8,
+            "machinesRemoved": 10,
+            "machine": 35.5,
+            "check": 2.3,
+            "step": 132.5,
+            "reads": 23.6,
+            "keep": 0.4,
+            "store": 10.8,
+            "rest": 204
+          },
+          "cpuMs": {
+            "start": 1136.1,
+            "plan": 256.2,
+            "answer": 66,
+            "machinesRemoved": 5.1,
+            "machine": 31.9,
+            "check": 3.3,
+            "step": 130.4,
+            "reads": 34.4,
+            "keep": 0.4,
+            "store": 12.5
+          }
+        },
+        "notReused": [
+          {
+            "step": "ci.yml:check:1",
+            "reason": "input.txt changed",
+            "kept": true,
+            "command": "grep -q '^ok' input.txt"
+          }
+        ]
+      },
+      "mismatches": []
+    },
+    {
+      "commit": "47e8da91d91925b5f6e0910bc0e42858b1cc16f2",
+      "jobs": {
+        "replayed": 1,
+        "total": 1
+      },
+      "changedFiles": 1,
+      "baseline": {
+        "ok": true,
+        "wallMs": 175,
+        "workMs": 55,
+        "counts": {
+          "hit": 0,
+          "ran": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "normal": {
+        "ok": true,
+        "wallMs": 1310,
+        "workMs": 13.628803000000062,
+        "counts": {
+          "hit": 1,
+          "ran": 0,
+          "failed": 0,
+          "skipped": 0
+        },
+        "cpuMs": 1610,
+        "parts": {
+          "ms": {
+            "checkout": 38,
+            "start": 895.7,
+            "plan": 171.7,
+            "answer": 68,
+            "machinesRemoved": 8.9,
+            "rest": 128
+          },
+          "cpuMs": {
+            "start": 1245.9,
+            "plan": 269,
+            "answer": 75.2,
+            "machinesRemoved": 4
+          }
+        }
+      },
+      "mismatches": []
+    }
+  ],
+  "jobs": {
+    "replayed": 1,
+    "total": 1
+  },
+  "replayElapsedMs": 10180,
+  "comparison": {
+    "commits": 3,
+    "baselineMedianMs": 179,
+    "normalMedianMs": 1444,
+    "baselineMeanMs": 188.66666666666666,
+    "normalMeanMs": 1444.3333333333333,
+    "normalSlowestMs": 1579,
+    "withinFiveSeconds": 3,
+    "slower": 3
+  },
+  "baselineWallMs": 566,
+  "normalWallMs": 4333,
+  "speedup": 0.13062543272559426,
+  "speedupCommits": 3,
+  "appliedMs": 1726,
+  "firstRun": {
+    "commit": "6a75ab3bf93d77479dce11a1a41a551e119ed69b",
+    "baselineMs": 244,
+    "normalMs": 2122
+  },
+  "startCost": {
+    "commitMs": 188.66666666666666,
+    "startMs": 1085.8
+  },
+  "mismatches": 0,
+  "normalCpuMs": 5060,
+  "flaky": 0,
+  "diskHeldBytes": 13877248,
+  "recorder": {
+    "name": "smthrs-observe"
+  }
+}

@@ -19,3 +19,17 @@ cache replays. The agent SDK example uses dedicated build settings.
 Library catalog entries used here include the Smithers build graph, the
 release flows, Effect Schema for report validation and Effect UI for the
 public site.
+
+Reviewed seven declaration changes for rc.24. The generated GitHub Actions
+tool pin now supports Windows. Smithers CI adds the macOS Git resolver,
+an optional cleanup argument to settle, a renderer for interrupted progress,
+and a reusable bubblewrap installation script. Replay reports accept optional
+per-commit coverage and the summary collects exclusions across all revisions.
+Keep the new fields optional so older reports still decode. Comparison
+requires evidence for every pair.
+
+On Linux, the rebuilt tarball replayed three commits under Node 26.10.0 and
+22.19.0. The fixture reused a check twice and reran it on an input edit.
+Both verdicts passed for each pair. Repeated apply and apply --check passed.
+The lower runtime can still see an engine warning from the optional terminal
+UI dependency. Use Node 26.4 or newer for strict installs.
