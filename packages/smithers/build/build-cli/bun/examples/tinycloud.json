@@ -22,7 +22,9 @@
     "packages/server": { "compiler": "tsup" },
     "packages/vfs": { "compiler": "tsup" },
     "packages/web-sdk": {
-      "compiler": "webpack", "prepare": "build:coordinationos-vendor", "exclude": ["tests", "e2e"]
+      "compiler": "webpack",
+      "prepare": "build:coordinationos-vendor",
+      "exclude": ["tests", "e2e"]
     },
     "apps/openkey-example": { "outputs": ["build"], "compiler": "react-app-rewired" }
   },
@@ -32,26 +34,36 @@
       "run": [["node", "--test", ".github/scripts/check-node-floor.test.mjs"], ["bun", "run", "check:node-floor"]]
     },
     "cli": {
-      "after": ["packages/cli"], "inputs": [".github/scripts/cli-node20-smoke.mjs"], "offline": true,
+      "after": ["packages/cli"],
+      "inputs": [".github/scripts/cli-node20-smoke.mjs"],
+      "offline": true,
       "run": [["bun", "run", "smoke:cli-node20"]]
     },
     "reference": {
       "after": ["packages/web-sdk", "packages/node-sdk", "packages/sdk-core"],
-      "inputs": ["apps/manage-key-reference-clients/**"], "offline": true,
-      "run": [["bun", "run", "--cwd", "apps/manage-key-reference-clients", "typecheck"],
-              ["bun", "run", "--cwd", "apps/manage-key-reference-clients", "test"]]
+      "inputs": ["apps/manage-key-reference-clients/**"],
+      "offline": true,
+      "run": [
+        ["bun", "run", "--cwd", "apps/manage-key-reference-clients", "typecheck"],
+        ["bun", "run", "--cwd", "apps/manage-key-reference-clients", "test"]
+      ]
     },
     "exports": {
       "after": ["packages/web-sdk"],
-      "run": [["node", "--test", ".github/scripts/check-package-exports-exist.test.mjs"],
-              ["node", ".github/scripts/check-package-exports-exist.mjs", "packages/web-sdk"]]
+      "run": [
+        ["node", "--test", ".github/scripts/check-package-exports-exist.test.mjs"],
+        ["node", ".github/scripts/check-package-exports-exist.mjs", "packages/web-sdk"]
+      ]
     }
   },
   "testWrapper": ".github/scripts/run-private-tests.sh",
   "tests": {
-    "dir": "packages/web-sdk", "after": ["exports"],
+    "dir": "packages/web-sdk",
+    "after": ["exports"],
     "files": ["tests/*.test.ts", "tests/*.test.js", "tests/*.bun.ts", "tests/ui/*.test.ts"],
-    "home": "TC_HOME", "env": { "OPENCREDENTIALS_FIXTURE_OPTIONAL": "1" },
-    "fixtures": ["packages/operations/test-support"], "offline": true
+    "home": "TC_HOME",
+    "env": { "OPENCREDENTIALS_FIXTURE_OPTIONAL": "1" },
+    "fixtures": ["packages/operations/test-support"],
+    "offline": true
   }
 }
