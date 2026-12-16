@@ -11,8 +11,8 @@
  */
 
 import { resolve } from "node:path"
-import type { SourceFile } from "typescript/unstable/ast"
-import { API, type APIOptions } from "typescript/unstable/sync"
+import type { SourceFile } from "typescript-7/unstable/ast"
+import { API, type APIOptions } from "typescript-7/unstable/sync"
 
 /** The syntax operations a parsing invocation owns. */
 interface SyntaxSession {

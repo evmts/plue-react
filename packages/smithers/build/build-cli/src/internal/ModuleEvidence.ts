@@ -20,9 +20,9 @@ import * as Schema from "effect/Schema"
 import * as NodeFs from "node:fs"
 import { createRequire, isBuiltin } from "node:module"
 import * as NodePath from "node:path"
-import { version as typescriptVersion } from "typescript"
-import * as ts from "typescript/unstable/ast"
-import { API, type APIOptions, DiagnosticCategory, SymbolFlags } from "typescript/unstable/sync"
+import { version as typescriptVersion } from "typescript-7"
+import * as ts from "typescript-7/unstable/ast"
+import { API, type APIOptions, DiagnosticCategory, SymbolFlags } from "typescript-7/unstable/sync"
 import { jsExtensionSiblings } from "./js-extension-siblings.js"
 import * as Path from "./Path.ts"
 import { byCodeUnit, posix, sha256Hex } from "./Text.ts"
@@ -744,7 +744,7 @@ const resolveTypeScriptLibInfo = (): { readonly dir: string; readonly libs: Read
   let dir = ""
   try {
     const req = createRequire(import.meta.url)
-    const tsReq = createRequire(req.resolve("typescript/package.json"))
+    const tsReq = createRequire(req.resolve("typescript-7/package.json"))
     const platformPkg = tsReq.resolve(`@typescript/typescript-${process.platform}-${process.arch}/package.json`)
     dir = NodeFs.realpathSync(NodePath.join(NodePath.dirname(platformPkg), "lib"))
     for (const name of NodeFs.readdirSync(dir)) {

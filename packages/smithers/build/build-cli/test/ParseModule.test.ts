@@ -1,4 +1,4 @@
-import { API } from "typescript/unstable/sync"
+import { API } from "typescript-7/unstable/sync"
 import { describe, expect, it } from "vitest"
 import { parseModule, parseModules } from "../src/internal/ParseModule.ts"
 import { extractSpecifiers } from "../src/Resolver.ts"

@@ -39,3 +39,15 @@ test("all public runtime dependency declarations remain untouched", () => {
   const compiler = { name: "typescript", version: "7.0.2" }
   assert.equal(hooks.readPackage(compiler), compiler)
 })
+
+test("a consumer's typescript override cannot replace the native parser in either CLI", () => {
+  const manifests = readWorkspaceManifests()
+  const compilers = new Set()
+  for (const path of ["packages/smithers/build/build-cli", "packages/smithers/migrate"]) {
+    const { dependencies, name } = manifests.get(path)
+    assert.equal(dependencies.typescript, undefined, name)
+    assert.match(dependencies["typescript-7"], /^npm:typescript@7\.\d+\.\d+$/, name)
+    compilers.add(dependencies["typescript-7"])
+  }
+  assert.equal(compilers.size, 1)
+})

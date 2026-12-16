@@ -17,7 +17,7 @@
 
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
-import * as ts from "typescript/unstable/ast"
+import * as ts from "typescript-7/unstable/ast"
 import * as Constructs from "./Constructs.ts"
 import * as Detect from "./Detect.ts"
 import * as Sort from "./internal/Sort.ts"

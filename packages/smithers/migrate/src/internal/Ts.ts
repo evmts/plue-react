@@ -13,8 +13,8 @@
 
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import * as ts from "typescript/unstable/ast"
-import { API, type APIOptions } from "typescript/unstable/sync"
+import * as ts from "typescript-7/unstable/ast"
+import { API, type APIOptions } from "typescript-7/unstable/sync"
 
 /**
  * One import in a file, with the local name each binding is written as.

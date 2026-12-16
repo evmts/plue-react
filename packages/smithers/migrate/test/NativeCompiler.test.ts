@@ -1,4 +1,4 @@
-import * as Ast from "typescript/unstable/ast"
+import * as Ast from "typescript-7/unstable/ast"
 import { describe, expect, it } from "vitest"
 import * as Ts from "../src/internal/Ts.ts"
 

@@ -9,6 +9,10 @@ label or pattern, the CLI plans them, consults a content-addressed cache, and
 runs whatever is missing. Targets declare inputs, outputs, and permissions;
 they never contain per-command scripts.
 
+Run the resolver under Node. It loads TypeScript 7 as `typescript-7`.
+Bun projects can keep a workspace override for `typescript` at 5.x. The
+override still applies to the project's builds and type checks.
+
 ```sh
 smithers-build install --workspace /path/to/smithers
 smithers-build ci //packages/...

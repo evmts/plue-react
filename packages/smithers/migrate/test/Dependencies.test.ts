@@ -70,7 +70,7 @@ const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf
 
 describe("the scan surface's dependency boundary", () => {
   it("imports only effect, the node platform, typescript, and node built-ins", () => {
-    const allowed = new Set(["effect", "@effect/platform-node", "typescript", "node:fs", "node:path"])
+    const allowed = new Set(["effect", "@effect/platform-node", "typescript-7", "node:fs", "node:path"])
     const found = new Map<string, ReadonlyArray<string>>()
     for (const file of sourceFiles(sourceRoot)) {
       const outside = [...new Set(specifiers(file, "static"))]
@@ -107,7 +107,7 @@ describe("the scan surface's dependency boundary", () => {
     expect(Object.keys(manifest.dependencies).sort()).toEqual([
       "@types/ws",
       "redis",
-      "typescript",
+      "typescript-7",
       "undici",
       "ws"
     ])

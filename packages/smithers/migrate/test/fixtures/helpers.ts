@@ -296,7 +296,7 @@ export const buildBin = (): string => {
   bin ??= bundleOnce({
     entryPoint: fileURLToPath(new URL("../../src/flow/bin.ts", import.meta.url)),
     directory: fileURLToPath(new URL("../../node_modules/.migrate-bin/", import.meta.url)),
-    external: ["effect", "@effect/*", "typescript"],
+    external: ["effect", "@effect/*", "typescript-7"],
     keyedOn: [fileURLToPath(new URL("../../package.json", import.meta.url))]
   })
   return bin

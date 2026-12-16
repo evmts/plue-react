@@ -61,7 +61,7 @@ it("typechecks generated defaults with their documented imports and exact decode
       })
     )
     const require = createRequire(import.meta.url)
-    const compiler = join(dirname(require.resolve("typescript/package.json")), "bin", "tsc")
+    const compiler = join(dirname(require.resolve("typescript-7/package.json")), "bin", "tsc")
     const checked = spawnSync(process.execPath, [compiler, "-p", join(directory, "tsconfig.json")], {
       cwd: packageRoot,
       encoding: "utf8",

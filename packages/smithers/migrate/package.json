@@ -413,7 +413,7 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "typescript": "7.0.2",
+    "typescript-7": "npm:typescript@7.0.2",
     "undici": "8.12.4",
     "redis": "6.2.1",
     "@types/ws": "8.18.2",

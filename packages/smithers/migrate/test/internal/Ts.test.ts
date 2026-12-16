@@ -1,6 +1,6 @@
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
-import { API } from "typescript/unstable/sync"
+import { API } from "typescript-7/unstable/sync"
 import { describe, expect, it } from "vitest"
 import * as Ts from "../../src/internal/Ts.ts"
 import * as Scan from "../../src/Scan.ts"

@@ -14,7 +14,7 @@
  * @since 1.0.0-rc.0
  */
 
-import * as ts from "typescript/unstable/ast"
+import * as ts from "typescript-7/unstable/ast"
 import type { Detection } from "./Detect.ts"
 import * as Sort from "./internal/Sort.ts"
 import * as Ts from "./internal/Ts.ts"

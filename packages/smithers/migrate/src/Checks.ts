@@ -14,7 +14,7 @@
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Path from "effect/Path"
-import * as ts from "typescript/unstable/ast"
+import * as ts from "typescript-7/unstable/ast"
 import * as Detect from "./Detect.ts"
 import * as Fs from "./internal/Fs.ts"
 import * as Sha256 from "./internal/Sha256.ts"
