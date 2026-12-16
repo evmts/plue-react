@@ -1,9 +1,38 @@
 ---
 name: smithers-ci
-description: Set up incremental Smithers CI in a trusted Bun workspace, inspect the build plan and run affected tests after an edit. Use when the user wants Smithers CI setup or a configuration-only comparison with Turbo.
+description: Set up incremental Smithers CI in a trusted pnpm or Bun workspace, inspect the build plan and run affected tests after an edit. Use when the user wants Smithers CI setup or a configuration-only comparison with Turbo.
 ---
 
 # Set up Smithers CI
+
+For setup, use the project’s package manager. When the prompt names it,
+go straight to its command. Otherwise check the root lockfile. Never run
+setup during a read-only benchmark. Never patch the output by hand or
+switch package managers on failure. Report the blocker and stop.
+
+## pnpm setup
+
+For a trusted pnpm checkout, run this one command at the repository root
+using the project's Node and pnpm versions. Report the summary and stop.
+The preview recognizes WhatsABI, Effect and T3 Code by their manifests and
+test settings. It adds a pinned `pnpm smithers` script and configuration to
+`package.json`. It leaves the lockfile and workflows untouched.
+
+```sh
+XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/65d06c178a6aaba1f9120eb1a06b925fbc04b9cc dlx smithers init --write --pin=65d06c178a6aaba1f9120eb1a06b925fbc04b9cc
+```
+
+For checks after setup, use `pnpm install --frozen-lockfile` and
+`pnpm smithers affected`. WhatsABI rebuilds ESM, CommonJS and declarations
+and reruns offline Vitest cases since the last successful check. Keep the
+online provider matrix uncached in CI. Effect runs the core and isolated
+Vitest projects. T3 Code runs the Web unit project. Both compare local
+edits against HEAD, including staged and untracked files. Use
+`--base REV --dry-run` to inspect a committed change or
+`pnpm smithers check` to run the entire configured test project.
+Keep other CI jobs required. Never present a project result as full CI.
+
+## Bun setup
 
 For a setup request in a trusted Bun workspace, run only the command
 below from its root. Report the CLI summary and stop. No version control
@@ -33,7 +62,7 @@ and one check test globs, commands and credential names only. One writer owns
 the config and validation. Suggest performance changes outside Smithers
 separately. Never change product code, compiler settings or tests during setup.
 
-## Run checks when requested
+## Run Bun checks when requested
 
 Install with `bun install --frozen-lockfile`. Use `bun run smithers-bun check`
 for build and lint. With a configured test suite, run

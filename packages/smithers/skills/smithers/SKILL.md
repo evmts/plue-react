@@ -1,7 +1,7 @@
 ---
 name: smithers
 description: >
-  Set up incremental checks for Bun workspaces and run affected tests.
+  Set up incremental checks for Bun and supported pnpm workspaces and run affected tests.
   Drive Smithers durable flows for ordered agent stages, retries, approvals,
   bounded loops, and crash-safe work. Run existing flows or author TypeScript
   or VibeLang flows with Flow.make, Action.make, and Effect v4. If SMITHERS_INSIDE_RUN is
@@ -22,6 +22,28 @@ one step. Do the assigned work with your ordinary tools and finish your turn.
 Never launch, steer, or poll another run from inside that step. Declare a
 `HumanTask` in the flow when a person must decide; do not improvise orchestration
 from inside an agent.
+
+## pnpm setup
+
+For a trusted pnpm checkout, run this one command at the repository root
+using the project's Node and pnpm versions. Report the summary and stop.
+The preview recognizes WhatsABI, Effect and T3 Code by their manifests and
+test settings. It adds a pinned `pnpm smithers` script and configuration to
+`package.json`. It leaves the lockfile and workflows untouched.
+
+```sh
+XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/65d06c178a6aaba1f9120eb1a06b925fbc04b9cc dlx smithers init --write --pin=65d06c178a6aaba1f9120eb1a06b925fbc04b9cc
+```
+
+For checks after setup, use `pnpm install --frozen-lockfile` and
+`pnpm smithers affected`. WhatsABI rebuilds ESM, CommonJS and declarations
+and reruns offline Vitest cases since the last successful check. Keep the
+online provider matrix uncached in CI. Effect runs the core and isolated
+Vitest projects. T3 Code runs the Web unit project. Both compare local
+edits against HEAD, including staged and untracked files. Use
+`--base REV --dry-run` to inspect a committed change or
+`pnpm smithers check` to run the entire configured test project.
+Keep other CI jobs required. Never present a project result as full CI.
 
 ## Bun workspace setup
 
