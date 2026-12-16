@@ -11,7 +11,7 @@ bun run smithers-bun check --dry-run     # inspect build and lint edges
 bun run smithers-bun check
 ```
 
-Add `/.smithers-cache/` to the root ignore file. Check the draft against CI.
+`init --write` adds `/.smithers-cache/` to the root ignore file. Check the draft against CI.
 Discovery reads Bun workspaces, dependencies and explicit Turbo build edges.
 It never executes scripts. A matching [example](examples/index.json) names
 its scope and verifies workflow and script digests first. Use `--generic`
@@ -64,7 +64,7 @@ to start without it. Generic drafts cover build and lint only.
   Preserve other required workflows. `test` runs package test scripts.
   `ci --incremental` on a trusted warm worker additionally permits reuse
   for explicitly offline checks. Declare complete inputs. Never opt in
-  network, secret, time or external state dependent checks. A changed key,
+  network, secret, time or external state dependent checks. The full environment and checkout path key offline results. Different GitHub jobs usually miss. A changed key,
   failed verification or skipped test forces fresh work. Use `--force` to
   bypass results. Delete the local cache between trust boundaries.
 - Optional CI compiler adapters change compilation. `tsup` runs with Bun,

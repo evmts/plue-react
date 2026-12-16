@@ -1,4 +1,4 @@
-import { optionalJson } from "./config.mjs";
+import { cacheDir, optionalJson } from "./config.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +12,8 @@ function unborn() {
 }
 
 export function changes(base, committedOnly = false) {
-  const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 << 20 }).split("\0").filter(Boolean);
+  const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 << 20 })
+    .split("\0").filter(file => file && !file.startsWith(cacheDir + "/"));
   if (base === "HEAD" && !committedOnly && unborn())
     return git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   const revision = git(["rev-parse", "--verify", "--end-of-options", base + "^{commit}"])[0].trim();

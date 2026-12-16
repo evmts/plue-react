@@ -35,10 +35,13 @@ function fixture() {
 }
 
 test("setup copies only supported build edges, never runs scripts or overwrites config", () => {
-  const { run, path } = fixture();
+  const { run, path, write } = fixture();
   expect(run("init")).toContain("Build and lint draft");
   expect(existsSync(path("smithers.bun.json"))).toBeFalse();
+  expect(run("init --write --pin=no", 1)).toContain("pinned Smithers");
+  write(".gitignore", "dist/");
   run("init --write");
+  expect(readFileSync(path(".gitignore"), "utf8")).toBe("dist/\n/.smithers-cache/\n");
   expect(run("init --write", 1)).toContain("already exists");
   expect(JSON.parse(run("check --dry-run")).find(row => row.label === "b#build").dependencies).toEqual(["a#build"]);
   expect(existsSync(path("packages/a/dist"))).toBeFalse();

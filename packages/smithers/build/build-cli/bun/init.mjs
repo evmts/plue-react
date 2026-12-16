@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { checkedPath, configPath, readJson, validate } from "./config.mjs";
@@ -42,7 +42,15 @@ export function discover(generic = false) {
 }
 
 export async function init(args) {
-  const { values } = parseArgs({ args, options: { write: { type: "boolean" }, generic: { type: "boolean" } } });
+  const { values } = parseArgs({ args, options: { write: { type: "boolean" }, generic: { type: "boolean" }, pin: { type: "string" } } });
+  if (values.pin !== undefined) {
+    if (!values.write || !/^@smthrs\/bun-workspace@https:\/\/codeload\.github\.com\/smithersai\/smithers\/tar\.gz\/[a-f0-9]{40}$/.test(values.pin))
+      throw Error("Use --write with a pinned Smithers Bun workspace archive.");
+    const manifest = readJson("package.json");
+    if ([manifest.dependencies, manifest.devDependencies].some(d => d?.["@smthrs/bun-workspace"]))
+      throw Error("Smithers is already installed. Omit --pin to keep the installed version.");
+    if (!existsSync(checkedPath("bun.lock"))) throw Error("Expected bun.lock. Preview init without --pin first.");
+  }
   if (existsSync(configPath)) throw Error(configPath + " already exists. Use check --dry-run to inspect it.");
   const { text, scope } = discover(values.generic);
   const config = validate(JSON.parse(text));
@@ -57,6 +65,21 @@ export async function init(args) {
     console.error(matched.size + " matching test files. Offline reuse and compiler changes require ci --incremental.");
   }
   if (!values.write) return process.stdout.write(text);
+  const ignore = checkedPath(".gitignore");
+  const before = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+  if (values.pin) {
+    // Let the project's package manager preserve its lock format and resolution.
+    // Do not populate node_modules or execute lifecycle scripts during setup.
+    const install = Bun.spawnSync([process.execPath, "add", "--dev", "--ignore-scripts", "--lockfile-only", values.pin],
+      { stdout: "pipe", stderr: "pipe" });
+    if (install.exitCode !== 0) throw Error("Unable to pin Smithers: " + install.stderr.toString());
+    if (readJson("package.json").devDependencies?.["@smthrs/bun-workspace"] !== values.pin.slice(values.pin.indexOf("https:")))
+      throw Error("Check the Smithers package pin in package.json");
+  }
   writeFileSync(configPath, text, { flag: "wx" });
-  console.log("Created " + configPath + ". Ignore /.smithers-cache/ before running builds.");
+  if (!/^\/?\.smithers-cache\/?$/m.test(before))
+    appendFileSync(ignore, (before && !before.endsWith("\n") ? "\n" : "") + "/.smithers-cache/\n");
+  console.log("Created " + configPath + " and verified the plan. No CI workflow changed.");
+  if (values.pin) console.log("Run bun install --frozen-lockfile before using the CLI.");
+  if (config.tests) console.log("After an edit run bun run smithers-bun affected. Inspect selection with --dry-run --explain.");
 }

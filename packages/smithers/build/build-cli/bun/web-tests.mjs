@@ -175,6 +175,7 @@ async function parallel() {
       counts[result]++;
       timings[file] = { duration: Math.round(Number(seconds) * 1000), failed: result === "FAIL" };
       console.log(result + " " + file);
+      if (result === "FAIL") console.error("::error file=" + file + "::Bun test failed");
     }
     if (pending.size) throw Error("Missing test reports for " + [...pending].join(", "));
     if (exit !== 0) {

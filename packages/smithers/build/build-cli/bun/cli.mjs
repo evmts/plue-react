@@ -3,7 +3,8 @@ const [action, ...args] = process.argv.slice(2);
 if (action === "--help" || !action) {
   console.log(`smithers-bun <command> [options]   ·   smithers.bun.json
 
-  init [--write] [--generic]   Preview or create a config without running scripts
+  init [--write] [--generic]   Preview or create config and ignore local cache
+  --pin=<package>           Add the pinned preview and update bun.lock during init
   build | lint | check      Run workspace scripts and verify cached outputs
   affected                  Check the workspace and run affected Bun tests
   test-files                Run the configured Bun suite in isolation
