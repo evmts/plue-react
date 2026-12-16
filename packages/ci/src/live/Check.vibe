@@ -19,6 +19,7 @@ import { inferEnvironmentStage, resolveStage } from "../predictive/Rules.ts"
 import { projectOfLabel } from "../predictive/Signals.ts"
 import { extractLiveSnapshot } from "../predictive/Snapshot.ts"
 import { layerFile, PredictiveStore } from "../predictive/Store.vibe"
+import { gitArguments } from "../replay/Git.vibe"
 import { publish } from "./GitHub.vibe"
 import { attemptOutcomes, fingerprint, packPriorityEnv, parse, platform } from "./Platform.ts"
 import * as Processes from "./Progress.vibe"
@@ -160,9 +161,9 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const cwd = checkoutOf(directory)
   const env = split(environment, try sync(platform)).short
   effect function git(...params: Array<string>) {
-    return (try capture("git", params, cwd, env)).trim()
+    return (try capture("git", gitArguments(params), cwd, env)).trim()
   }
-  const status = () => capture("git", ["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
+  const status = () => capture("git", gitArguments(["status", "--porcelain=v1", "--no-renames", "-z", "-uall"]), cwd, env)
   const revision = try git("rev-parse", "--verify", "HEAD")
   const changes = try status()
   const before = try tryPromise(() => fingerprint(cwd, changes))
@@ -219,8 +220,8 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   }
 
   const diffRaw = !usePredictive ? undefined : base !== undefined
-    ? capture("git", ["diff", "--name-only", base, "--"], cwd, env) catch () => undefined
-    : capture("git", ["diff", "--name-only", "HEAD~1", "HEAD", "--"], cwd, env) catch () => undefined
+    ? capture("git", gitArguments(["diff", "--name-only", base, "--"]), cwd, env) catch () => undefined
+    : capture("git", gitArguments(["diff", "--name-only", "HEAD~1", "HEAD", "--"]), cwd, env) catch () => undefined
   const diffUnknown = diffRaw === undefined
   const changedFiles = changedFilesFrom(changes, diffRaw ?? "")
 

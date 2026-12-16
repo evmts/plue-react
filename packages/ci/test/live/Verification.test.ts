@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 import { check, checkWith } from "../../src/live/Check.vibe"
 import { attemptOutcomes, fingerprint, packPriorityEnv } from "../../src/live/Platform.ts"
 import * as processes from "../../src/live/Progress.vibe"
+import { gitArguments, noUpkeep } from "../../src/replay/Git.vibe"
 import { compilerCaches } from "../cli/repo.ts"
 import { makeOwnWith } from "../native/own.ts"
 import { commit, git, temporary } from "../native/repo.ts"
@@ -132,8 +133,8 @@ describe("live verification", () => {
       expect(await checkWith({ capture, monitor: interrupted }, ["--shadow"], root, env)).toBe(4)
     }
     const broken: typeof processes.capture = (exe, args, cwd, environment) =>
-      args.includes("--plan") || args[0] === "diff"
-        ? processes.capture("git", ["rev-parse", "--verify", "not-a-ref"], cwd, environment)
+      args.includes("--plan") || (exe === "git" && args[noUpkeep.length] === "diff")
+        ? processes.capture("git", gitArguments(["rev-parse", "--verify", "not-a-ref"]), cwd, environment)
         : processes.capture(exe, args, cwd, environment)
     const interrupted: typeof processes.monitor = () => Effect.succeed(0)
     expect(await checkWith({ capture: broken, monitor: interrupted }, ["--shadow"], root, env)).toBe(4)

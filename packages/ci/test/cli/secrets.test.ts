@@ -166,6 +166,10 @@ const cache = async () => {
  * cannot jail a step.
  */
 const program = async (root: string, url: string, refusal?: string) => {
+  // The fixture runs shell checks only. A developer SDK or exporter under the
+  // real home is hidden in the jail, so the planner cannot hash it and skips
+  // the cache request that this test needs to observe.
+  for (const name of ["SDKROOT", "DEVELOPER_DIR", "SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"]) vi.stubEnv(name, undefined)
   for (const [name, value] of Object.entries(tokens)) vi.stubEnv(name, value)
   const sink = recorder()
   const run = cli(["--commits", "1", "--no-apply-check", "--json", "--cache", url], root, parts)

@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-245 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+247 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -162,6 +162,7 @@ the release notes at
 
 ### 📝 Documentation
 
+- **ci:** illustrate PR training, affected checks, early feedback and Nix ([3f959d0566](https://github.com/smithersai/smithers/commit/3f959d0566b5ab4e78356c7b5cc1ba6940861357))
 - **ci:** show where agents run CI and when they can move on ([d031b561cd](https://github.com/smithersai/smithers/commit/d031b561cde783d9cb200b06996fd5aa63cbb6d7))
 - **ci:** record reviewed API changes and measured cache costs for rc.24 ([8087dd9e07](https://github.com/smithersai/smithers/commit/8087dd9e078e2c12249e10542a6065c744a005cd))
 - **ci:** lead with cache replay and document the SDK integration measurements ([ab1a36fef9](https://github.com/smithersai/smithers/commit/ab1a36fef9706d4466eebaa85968c26843e5f63b))
@@ -202,6 +203,7 @@ the release notes at
 
 ### 📦 Other changes
 
+- Format the bundled TinyCloud Bun configuration with dprint ([a2219f8988](https://github.com/smithersai/smithers/commit/a2219f898880bcfc78798ddb92666bb69f1196e0))
 - Add standalone smithers-ci skill for single-command Bun setup ([5a4ff83263](https://github.com/smithersai/smithers/commit/5a4ff832635f8a43360556b6c6a7b247933b5f01))
 - Offer one-command Bun setup on the CI homepage and teach the Smithers skill to split custom discovery ([cfcaa21840](https://github.com/smithersai/smithers/commit/cfcaa2184039045e4ec5cb774bd7572328ca8921))
 - **style(ci):** give Fail fast and Reuse work distinct headline treatments ([f5eea8a807](https://github.com/smithersai/smithers/commit/f5eea8a807edfdeabdfb6dafd09b3c269f27f9f1))

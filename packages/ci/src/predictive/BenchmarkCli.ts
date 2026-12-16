@@ -15,6 +15,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { gunzipSync } from "node:zlib"
+import { gitArguments } from "../replay/GitArguments.ts"
 import { buildBenchmarkReport } from "./BenchmarkAggregate.ts"
 import { blockedRepoBenchmarkBundle } from "./BenchmarkFresh.ts"
 import { evaluateHistoricalRepoBenchmark, type RepoBenchmarkBundle } from "./BenchmarkHistorical.ts"
@@ -147,7 +148,7 @@ export const convertGhRunsFile = (params: {
 
 const resolveGitHead = (cwd: string): string => {
   try {
-    const out = execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
+    const out = execFileSync("git", gitArguments(["rev-parse", "--verify", "HEAD"]), {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]

@@ -11,6 +11,7 @@ import { type Environment, split } from "../cli/Restart.ts"
 import { platform } from "../live/Platform.ts"
 import { capture } from "../live/Progress.vibe"
 import { selected } from "../live/Selection.vibe"
+import { gitArguments } from "../replay/Git.vibe"
 import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
 import { compareBenchmarkReportFiles, convertGhRunsFile, runHistoricalCorpusBenchmark } from "./BenchmarkCli.ts"
 import { trainPredictiveModel } from "./Calibrate.ts"
@@ -55,7 +56,7 @@ effect function mapCliError<A, R>(
 
 effect function defaultStoreDir(cwd: string, env: Record<string, string>) {
   const path = try Path.Path
-  const gitDir = capture("git", ["rev-parse", "--absolute-git-dir"], cwd, env) catch () => undefined
+  const gitDir = try optionalGit(["rev-parse", "--absolute-git-dir"], cwd, env)
   if (gitDir !== undefined && gitDir.trim() !== "") return path.join(gitDir.trim(), "smithers-ci", "predictive")
   return path.join(cwd, ".smithers-predictive")
 }
@@ -66,13 +67,12 @@ effect function readDataFile(file: string): ReadonlyArray<PredictiveObservation>
   return try mapCliError(parseObservationsJsonl(text))
 }
 
-effect function captureOptional(
-  cmd: string,
+effect function optionalGit(
   args: ReadonlyArray<string>,
   cwd: string,
   env: Record<string, string>
 ) {
-  return capture(cmd, args, cwd, env) catch () => undefined
+  return capture("git", gitArguments(args), cwd, env) catch () => undefined
 }
 
 effect function parsePlan(raw: string) {
@@ -106,18 +106,18 @@ effect function buildCurrentChange(
   baseOpt: string | undefined
 ) {
   const git = effect (...args: Array<string>) =>
-    capture("git", args, cwd, env) catch effect () => {
+    capture("git", gitArguments(args), cwd, env) catch effect () => {
       throw new PredictCliError({ message: "Could not inspect git repository state." })
     }
   const commit = (try git("rev-parse", "--verify", "HEAD")).trim()
-  const statusRaw = try captureOptional("git", ["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
+  const statusRaw = try optionalGit(["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
   const base = baseOpt !== undefined
     ? (try git("merge-base", commit, baseOpt)).trim()
     : !env.CI && !env.GITHUB_ACTIONS && statusRaw ? commit : undefined
   const diffArgs = base !== undefined
     ? ["diff", "--name-only", base, "--"]
     : ["diff", "--name-only", "HEAD~1", "HEAD", "--"]
-  const rawDiff = try captureOptional("git", diffArgs, cwd, env)
+  const rawDiff = try optionalGit(diffArgs, cwd, env)
   const diffUnknown = rawDiff === undefined || statusRaw === undefined
   const dirtyFiles = (statusRaw ?? "").split("\0").filter((line) => line.length > 3).map((line) => line.slice(3))
   const files = [...new Set([...(rawDiff ?? "").split("\n").map((line) => line.trim()).filter(Boolean), ...dirtyFiles])]
@@ -234,7 +234,7 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
         const targetIndexPath = opts.targetIndex !== undefined ? path.resolve(directory, opts.targetIndex) : undefined
         const commitRef = opts.commit ?? "HEAD"
         for (const ref of opts.base === undefined ? [commitRef] : [commitRef, opts.base]) {
-          const verified = try captureOptional("git", ["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], repoRoot, env)
+          const verified = try optionalGit(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], repoRoot, env)
           if (!verified) throw new PredictUsage({ message: "Unknown Git revision " + ref })
         }
         const snapshot = extractSnapshotFromGit({

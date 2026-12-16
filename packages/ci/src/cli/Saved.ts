@@ -29,6 +29,7 @@ import { homedir } from "node:os"
 import { dirname, isAbsolute, join, normalize, sep } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
+import { gitArguments } from "../replay/GitArguments.ts"
 import { checkoutOf } from "./Install.ts"
 import type { Environment } from "./Restart.ts"
 import type * as SavedFlow from "./SavedFlow.vibe"
@@ -153,7 +154,7 @@ const nodeHost = {
   pid: process.pid,
   root: () => process.cwd(),
   revision: (cwd: string, env: Environment) =>
-    execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--verify", "HEAD^{commit}"], {
+    execFileSync("git", gitArguments(["rev-parse", "--verify", "HEAD^{commit}"]), {
       cwd,
       env,
       encoding: "utf8",

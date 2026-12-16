@@ -144,6 +144,14 @@ describe("paired timing summaries", () => {
     expect(page.indexOf("Median CI time")).toBeLessThan(page.indexOf("Total CI time"))
   })
 
+  it("shows a zero duration in the commit row without drawing a bar for it", () => {
+    const page = html({ ...report, commits: [pair(40000, 0), pair(40000, 40000)] })
+    expect(page).toContain(
+      "<span class=\"pair\"><span class=\"fill baseline\" style=\"width:100.00%\"></span></span>"
+    )
+    expect(page).toContain("<td class=\"num\">40.0s</td><td class=\"num\">0ms</td>")
+  })
+
   it("averages both middle values, excludes failed baselines and includes five seconds", () => {
     const failed = { ...green.baseline, ok: false }
     expect(comparisonOf({

@@ -13,6 +13,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
+import { gitArguments } from "../replay/GitArguments.ts"
 import type { PredictiveObservation } from "./Contract.ts"
 import {
   analyzeSnapshotImpact,
@@ -37,7 +38,7 @@ export type GitRunner = (cwd: string, args: ReadonlyArray<string>) => string | u
 
 const defaultGitRunner: GitRunner = (cwd, args) => {
   try {
-    return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
+    return execFileSync("git", gitArguments(["-c", "core.quotePath=false", ...args]), {
       cwd,
       encoding: "utf8",
       timeout: 5000,
