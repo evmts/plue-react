@@ -10,7 +10,7 @@ editUrl: "https://github.com/smithersai/smithers/edit/main/packages/smithers/age
 
 > **Related APIs:** [`@smthrs/capability`](/docs/reference/api/capability/) · [`@smthrs/control`](/docs/reference/api/control/) · [`@smthrs/core`](/docs/reference/api/core/) · [`@smthrs/engine-store`](/docs/reference/api/engine-store/) · [`@smthrs/flow`](/docs/reference/api/flow/) · [`@smthrs/harness`](/docs/reference/api/harness/) · [`@smthrs/journal`](/docs/reference/api/journal/) · [`@smthrs/kernel`](/docs/reference/api/kernel/) · [`@smthrs/memory`](/docs/reference/api/memory/) · [`@smthrs/model`](/docs/reference/api/model/) · [`@smthrs/notifications`](/docs/reference/api/notifications/) · [`@smthrs/observability`](/docs/reference/api/observability/) · [`@smthrs/plan`](/docs/reference/api/plan/) · [`@smthrs/plugin`](/docs/reference/api/plugin/) · [`@smthrs/registry`](/docs/reference/api/registry/) · [`@smthrs/run-store`](/docs/reference/api/run-store/) · [`@smthrs/std`](/docs/reference/api/std/)
 
-`@smthrs/agent` exports modules from its root entry point, and each is
+`@smthrs/agent` exports thirty-five modules from its root entry point, and each is
 also importable from `@smthrs/agent/<Module>`:
 
 ```ts
@@ -29,7 +29,7 @@ flows, actions, and interpreters, see the
 and the sandbox vocabulary the loop runs on, see the
 [`@smthrs/harness` reference](/docs/reference/api/harness/).
 
-## File authoring and evidence
+## AgentFiles
 
 `AgentFiles.make({ name, reads, writes, prompt, seat, system })` declares a
 compensable string-valued AgentAction. Give it literal workspace-relative
@@ -51,6 +51,8 @@ expert for design, tests, contracts, integration and review. Implementation
 and the first objective repair use economy. A second repair escalates.
 Further attempts are rejected. Enforce cash and call limits at dispatch,
 including repairs. See the smithers-factory skill for an example.
+
+## GenerationEvidence
 
 `GenerationEvidence.summarize(rows, elapsedMs, acceptance?)` takes
 topologically ordered measurements. Record explicit nulls for unknown

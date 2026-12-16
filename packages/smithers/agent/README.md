@@ -789,14 +789,23 @@ staging cleanup failure logs a warning and preserves the publication result.
 
 The store is also the last place an id is still text, so `FlowStore.validateId` runs before any path is built from it: `../escape` is refused as a bad id rather than caught as a surprising write. The rules and the skeleton are the host's too — `PromoteFlows.Options` replaces both for a host whose flows are laid out differently.
 
+## Test-first file factories
+
+Start with [the VibeLang factory starter](https://github.com/smithersai/smithers/blob/main/.agents/skills/smithers-factory/assets/starter.vibe).
+Use `AgentFiles.pipeline` to bind shared source and disjoint output paths.
+The host provides sandboxed compiler checks, independent acceptance and
+model budgets. `GenerationEvidence` binds each result to the actual inputs
+and retains the original generation when a repair changes the outputs.
+
 ## Public API
 
 The root entry point exports these namespaces, and each is also importable from
 `@smthrs/agent/<Module>`:
 
-`Acp`, `Agent`, `AgentAction`, `AgentRunner`, `AgentSession`, `Budget`,
+`Acp`, `Agent`, `AgentAction`, `AgentFiles`, `AgentRunner`, `AgentSession`, `Budget`,
 `CellPlugin`, `Checkpointed`, `ChildFlows`, `EngineChildren`, `EventSink`,
-`ExternalAgent`, `FlowEngineLike`, `FlowStore`, `InMemoryWorkspaceSandbox`,
+`ExternalAgent`, `FlowEngineLike`, `FlowStore`, `GenerationEvidence`,
+`InMemoryWorkspaceSandbox`,
 `Memory`, `MemoryCalibration`, `MemoryMine`, `MemorySnapshotRecorder`,
 `ModelPolicy`, `ModelStep`, `PromoteFlows`, `QuotaPolicy`, `RunawayGuard`, `ScriptedJudge`,
 `Seat`, `SeatResolver`, `SeatRouter`, `SmithersPlugin`, `StandardFlows`,

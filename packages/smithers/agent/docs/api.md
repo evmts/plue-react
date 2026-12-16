@@ -3,7 +3,7 @@ title: "API reference"
 description: "Every public export of @smthrs/agent: the Agent service, the AgentSession and AgentAction adapters, seats, the quota and budget policies, the capability catalog, and the durable engine port."
 ---
 
-`@smthrs/agent` exports modules from its root entry point, and each is
+`@smthrs/agent` exports thirty-five modules from its root entry point, and each is
 also importable from `@smthrs/agent/<Module>`:
 
 ```ts
@@ -22,7 +22,7 @@ flows, actions, and interpreters, see the
 and the sandbox vocabulary the loop runs on, see the
 [`@smthrs/harness` reference](/api/harness).
 
-## File authoring and evidence
+## AgentFiles
 
 `AgentFiles.make({ name, reads, writes, prompt, seat, system })` declares a
 compensable string-valued AgentAction. Give it literal workspace-relative
@@ -44,6 +44,8 @@ expert for design, tests, contracts, integration and review. Implementation
 and the first objective repair use economy. A second repair escalates.
 Further attempts are rejected. Enforce cash and call limits at dispatch,
 including repairs. See the smithers-factory skill for an example.
+
+## GenerationEvidence
 
 `GenerationEvidence.summarize(rows, elapsedMs, acceptance?)` takes
 topologically ordered measurements. Record explicit nulls for unknown
