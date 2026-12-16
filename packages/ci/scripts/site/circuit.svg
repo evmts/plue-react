@@ -1,0 +1,89 @@
+<svg viewBox="0 0 1200 310" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="lid" x2=".85" y2="1">
+      <stop stop-color="#505155"/><stop offset=".46" stop-color="#212225"/><stop offset="1" stop-color="#090a0d"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#44464a"/><stop offset=".055" stop-color="#27282c"/>
+      <stop offset=".47" stop-color="#151619"/><stop offset=".5" stop-color="#292b2e"/>
+      <stop offset=".54" stop-color="#101113"/><stop offset=".95" stop-color="#050607"/><stop offset="1" stop-color="#26272b"/>
+    </linearGradient>
+    <linearGradient id="light">
+      <stop stop-color="#008e70"/><stop offset=".15" stop-color="#38ffd1"/><stop offset=".48" stop-color="#2cffac"/>
+      <stop offset=".5" stop-color="#b1ffe0"/><stop offset=".7" stop-color="#00de89"/><stop offset="1" stop-color="#00ac6c"/>
+    </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="var(--rule)" stop-opacity=".2"/><stop offset=".62" stop-color="var(--rule)"/><stop offset="1" stop-color="var(--rule)"/>
+    </linearGradient>
+    <linearGradient id="pulse">
+      <stop stop-color="#00c78c" stop-opacity="0"/><stop offset=".65" stop-color="#00c78c"/><stop offset="1" stop-color="#00dd91"/>
+    </linearGradient>
+    <filter id="bloom" x="-60%" y="-80%" width="220%" height="260%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="depth" x="-60%" y="-70%" width="220%" height="260%">
+      <feDropShadow dy="12" stdDeviation="14" flood-color="#0a2020" flood-opacity=".22"/>
+    </filter>
+    <filter id="chip-shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dy="3" stdDeviation="3" flood-color="#0b1414" flood-opacity=".08"/>
+    </filter>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r=".85" fill="var(--rule)"/>
+    </pattern>
+    <radialGradient id="falloff"><stop offset=".32" stop-color="white"/><stop offset="1"/></radialGradient>
+    <mask id="fade"><rect width="1200" height="310" fill="url(#falloff)"/></mask>
+    <path id="tile" d="M477 138Q463 130 477 122L586 59Q600 51 614 59L723 122Q737 130 723 138L614 201Q600 209 586 201Z"/>
+    <path id="slab" d="M470 130V146Q470 151 477 155L586 218Q600 226 614 218L723 155Q730 151 730 146V130Z"/>
+    <g id="channels" stroke="url(#wire)" stroke-width="1.15">
+      <path d="M0 47H306Q319 47 329 53L447 121Q457 127 472 127H531"/>
+      <path d="M0 86H258Q272 86 283 92L362 138Q373 144 387 144H528"/>
+      <path d="M0 126H189Q203 126 214 132L253 155Q264 161 278 161H519"/>
+      <path d="M0 178H489" stroke="var(--rule)"/>
+      <path d="M0 218H243Q258 218 268 212L287 201Q298 195 311 195H521"/>
+      <path d="M0 251H309Q323 251 334 245L381 218Q392 212 406 212H488Q501 212 511 206L541 189"/>
+      <path d="M0 286H353Q367 286 378 280L423 254Q434 248 448 248H470Q485 248 495 242L550 210"/>
+      <path d="M0 14H358Q372 14 383 20L514 96" stroke-dasharray="2 4"/>
+    </g>
+    <rect id="node" x="-23" y="-23" width="46" height="46" rx="11" fill="var(--paper)" stroke="var(--line)" filter="url(#chip-shadow)"/>
+    <g id="pin"><circle r="5" fill="var(--paper)" stroke="var(--rule)"/><circle r="2" fill="var(--ink)"/></g>
+    <g id="pass"><use href="#node"/><circle r="11" fill="var(--green)"/><path d="m-5 0 3 3 7-7" stroke="var(--paper)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </defs>
+  <rect width="1200" height="310" fill="url(#dots)" mask="url(#fade)" opacity=".6"/>
+  <use href="#channels"/><use href="#channels" transform="translate(1200) scale(-1 1)"/>
+  <g stroke="url(#pulse)" stroke-width="2.2" stroke-linecap="round">
+    <path d="M296 47H306Q319 47 329 53L447 121Q457 127 472 127H500"/>
+    <path d="M90 218H243Q258 218 268 212L287 201Q298 195 311 195H347"/>
+    <path d="M709 178H976" stroke="#00bc83"/>
+    <path d="M710 212H794Q808 212 819 218L866 245Q877 251 891 251H960"/>
+  </g>
+  <g class="inbound"><path d="M242 160H358v2H242Z" fill="url(#pulse)"/><circle cx="358" cy="161" r="3" fill="#00bc83"/></g>
+  <g class="outbound"><path d="M850 85H952v2H850Z" fill="url(#pulse)"/><circle cx="952" cy="86" r="3" fill="#00bc83"/></g>
+  <use href="#pin" x="197" y="126"/><use href="#pin" x="450" y="248"/>
+  <use href="#pin" x="822" y="144"/><use href="#pin" x="1061" y="218"/>
+  <g stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <g class="terminal" transform="translate(244 86)"><use href="#node"/><path d="m-7-6 6 6-6 6M2 6H9"/></g>
+    <g transform="translate(388 161)">
+      <use href="#node"/><circle cx="-6" cy="-7" r="3"/><circle cx="-6" cy="7" r="3"/><circle cx="7" cy="-7" r="3"/>
+      <path d="M-6-4V4M7-4Q7 2 1 2H0Q-6 2-6 6"/>
+    </g>
+    <g class="sandbox" transform="translate(293 251)">
+      <use href="#node"/><path d="M-10-6 0-11 10-6V6L0 11-10 6ZM-10-6 0 0 10-6M0 0V11"/>
+    </g>
+  </g>
+  <use href="#pass" x="897" y="86"/><use class="complete" href="#pass" x="970" y="251"/>
+  <g transform="translate(812 178)">
+    <use href="#node"/>
+    <path d="M-9-1a9 9 0 0 1 16-5l2 3m0-6v6H3m6 4a9 9 0 0 1-16 5l-2-3m0 6V3h6" stroke="var(--green)" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g filter="url(#depth)">
+    <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
+    <use href="#slab" y="24" fill="url(#light)"/>
+    <use href="#tile" y="24" fill="#00ffa3"/>
+    <use href="#tile" y="29" fill="#19ffbc" opacity=".6" filter="url(#bloom)"/>
+    <use href="#slab" y="15" fill="url(#edge)"/><use href="#tile" y="15" fill="#121316" stroke="#61676b"/>
+    <use href="#slab" fill="url(#edge)"/><use href="#tile" fill="url(#lid)" stroke="#68696e" stroke-width="1.2"/>
+    <use href="#tile" transform="translate(600 130) scale(.93) translate(-600 -130)" stroke="#ffffff" opacity=".13"/>
+  </g>
+  <g transform="matrix(.87 .502 -.87 .502 600 130)" fill="white">
+    <path d="M-32-42H43V-23H-25V-10H32V0H43V32H32V42H-43V23H25V10H-32V0H-43V-32H-32Z"/>
+    <path d="M48-19H-20M48-14H-18M-48 14H20M-48 19H18" stroke="white" stroke-width="1.5" opacity=".65"/>
+  </g>
+</svg>

@@ -83,7 +83,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     if (new URL(request.url()).origin !== origin) external.push(request.url())
   })
   await page.goto(origin)
-  assert.equal(await page.locator("h1").innerText(), "Fail fast\nReuse work")
+  assert.equal((await page.locator("h1").innerText()).replace(/\s+/g, " "), "Fail fast Reuse work")
   assert.equal(await page.locator(".pitch strong").innerText(), "CI that lives wherever your agents live.")
   assert.equal(await page.locator("h1 em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
   assert.equal(await page.locator("h1 em svg").count(), 0)
@@ -95,7 +95,9 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   await toggle.click()
   assert.equal(await preview.isVisible(), true)
-  await toggle.click()
+  await page.keyboard.press("Escape")
+  assert.equal(await preview.isVisible(), false)
+  assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: /Run it yourself/ }).getAttribute("href"), "/docs/getting-started/quickstart")
   assert.match(await page.locator(".pitch .lead").innerText(), /same checks locally, in your sandboxes, or on GitHub Actions/)
   const sections = page.locator(".mechanism")
@@ -108,7 +110,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }
   assert.match(await page.locator("#classifier .lead").innerText(), /your own pull requests/)
   assert.match(await page.locator("#affected .lead").innerText(), /reuses/)
-  assert.match(await page.locator("#early .lead").innerText(), /every required check/)
+  assert.match(await page.locator("#early .lead").innerText(), /agents wait for the riskiest checks to pass.*every required check/)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
   assert.match(await page.locator("#nix .diagram").getAttribute("href"), /guides\/nix.md$/)
   const trace = page.locator(".instrument")
@@ -167,6 +169,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         await trace.getByRole("radio", { name }).check()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
       }
+      assert.ok(await page.locator(".circuit").evaluate(el => el.scrollWidth <= el.clientWidth))
       const box = await preview.boundingBox()
       assert.ok(box.x >= 0 && box.x + box.width <= width)
       assert.equal(await page.evaluate(() => [...document.querySelectorAll(".timing, .timing-bars, header, button")].every(
@@ -211,6 +214,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.deepEqual(external, [])
   const plain = await browser.newPage({ javaScriptEnabled: false })
   await plain.goto(origin)
+  await plain.emulateMedia({ reducedMotion: "reduce" })
+  assert.equal(await plain.locator(".circuit").evaluate(el => el.getAnimations({ subtree: true }).length), 0)
   assert.equal(await plain.locator("button:visible").count(), 0)
   for (const id of ["affected", "early"]) {
     const image = plain.locator("#" + id + " .diagram")

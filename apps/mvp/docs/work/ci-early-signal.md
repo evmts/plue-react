@@ -12,3 +12,6 @@ Distinguish the optional wait for early progress from final verification.
 
 Give the classifier, affected checks, early signal and optional Nix integration
 their own linked diagrams. Use the measured median for the early signal.
+
+Lead with a visual of a change moving through CI. Keep the benchmark
+explorer, both agent prompts and diagrams available by keyboard and touch.

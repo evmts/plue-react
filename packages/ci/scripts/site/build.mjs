@@ -25,10 +25,13 @@ const prompts = [
 
 function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   const text = h.p.attr("id", "prompt-" + id).children(message)
+  const button = h.button.attr("type", "button").attr("aria-describedby", "prompt-" + id).attr("hidden", "")
+    .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
+  if (!preview) return h.div.class("prompt").children(text, button)
+  const labelText = id === "bun" ? "Preview setup" : "Preview prompt"
   return h.div.class("prompt").children(
-    preview ? h.details.children(h.summary.children(id === "bun" ? "Preview setup" : "Preview prompt"), text) : text,
-    h.button.attr("type", "button").attr("aria-describedby", "prompt-" + id).attr("hidden", "")
-      .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
+    button,
+    h.details.children(h.summary.attr("aria-label", labelText).children(labelText), text)
   )
 }
 
@@ -38,7 +41,7 @@ const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actio
 function feature(h, id, label, title, copy, href, action) {
   return h.section.class("mechanism").attr("id", id).children(
     h.div.children(
-      h.p.class("kicker").children(label),
+      h.span.class("kicker").children(label),
       h.h2.children(title),
       h.p.class("lead").children(...(Array.isArray(copy) ? copy : [copy])),
       h.a.attr("href", href).children(action + " →")
@@ -48,49 +51,53 @@ function feature(h, id, label, title, copy, href, action) {
 }
 
 function landing(h) {
-  return h.main.class("hero").children(
+  return h.main.class("hero").attr("id", "main").children(
     h.div.class("intro").children(
       h.div.class("pitch").children(
-        h.h1.children(
-          h.em.children("Fail fast"),
-          h.span.children("Reuse work", "{{reuse}}")
-        ),
+        h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(h.strong.children(headline), " ", lead),
         h.div.class("dock").attr("id", "benchmark").children(
           copyPrompt(h, "benchmark", benchmark, "Copy benchmark prompt", true),
           h.a.class("preview-link").attr("href", "/docs/getting-started/quickstart").children("Run it yourself →")
-        ),
-        h.div.class("dock bun-setup").attr("id", "bun-setup").children(
-          copyPrompt(h, "bun", bunSetup, "Copy Bun setup prompt", true),
-          h.span.class("preview-link").children("Bun 1.4.1+ · Preview")
         )
+      ),
+      h.div.class("circuit").attr("aria-hidden", "true").children("{{circuit}}")
+    ),
+    h.div.class("features").children(
+      feature(h, "classifier", "Predictive CI · Preview", "The local classifier",
+        "The classifier learns from your own pull requests to predict which checks will fail.",
+        "/docs/predictive-ci", "How it works"),
+      feature(h, "affected", "Incremental CI", "Run only affected checks",
+        "Smithers follows dependencies from your changes and reuses results when inputs stay the same.",
+        "/docs/getting-started/quickstart#report-a-live-check-on-github", "Run affected checks"),
+      feature(h, "early", "Predictive CI · Preview", "Move on before CI finishes",
+        "You can have agents wait for the riskiest checks to pass. Smithers reuses results to verify every required check faster.",
+        "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
+      feature(h, "nix", "Optional integration", "Bring your own Nix flake",
+        ["Pin tools with your dev shell or export supported checks to ", h.code.children("nix flake check"), "."],
+        repo + "/blob/main/packages/smithers/build/targets/docs/guides/nix.md", "Set up Nix")
+    ),
+    h.section.class("results").attr("id", "results").children(
+      h.div.children(
+        h.h2.children("Inside the benchmarks"),
+        h.p.class("lead").children("Compare a cache replay, a simulated failure and the early signals that held up."),
+        h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data →")
       ),
       heroTrace(h)
     ),
-    feature(h, "classifier", "Predictive CI · Preview", "The local classifier",
-      "Train it on CI results from your own pull requests to run likely failures first.",
-      "/docs/predictive-ci", "How it works"),
-    feature(h, "affected", "Incremental CI", "Run only affected checks",
-      "Smithers follows dependencies from your edits and reuses results when inputs stay the same.",
-      "/docs/getting-started/quickstart#report-a-live-check-on-github", "Run affected checks"),
-    feature(h, "early", "Predictive CI · Preview", "Move on before CI finishes",
-      "Your agent can wait until CI is likely to pass, then move on. Smithers uses cached results to verify every required check faster.",
-      "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
-    feature(h, "nix", "Optional integration", "Bring your own Nix flake",
-      ["Pin tools with your dev shell or export supported checks to ", h.code.children("nix flake check"), "."],
-      repo + "/blob/main/packages/smithers/build/targets/docs/guides/nix.md", "Set up Nix")
+    h.section.class("start").attr("id", "bun-setup").children(
+      h.div.children(h.h2.children("Using Bun?"), h.p.children("Try incremental checks in your workspace with Bun 1.4.1 or later.")),
+      copyPrompt(h, "bun", bunSetup, "Copy Bun setup prompt", true)
+    )
   )
 }
 
-const typography = () => ["sans", "mono"].map(family => {
-  const license = asset("fonts/OFL-" + family + ".txt")
-  const faces = [400, 600].map(weight => {
-    const file = join(import.meta.dirname, "fonts/ibm-plex-" + family + "-" + weight + ".woff2")
-    return "@font-face{font-family:plex-" + family + ";font-weight:" + weight +
-      ";font-display:swap;src:url(data:font/woff2;base64," + readFileSync(file).toString("base64") + ") format('woff2')}"
-  })
-  return ["/* " + license + " */", ...faces].join("\n")
-}).join("\n")
+const typography = () => "/* " + asset("fonts/OFL.txt") + " */\n" +
+  ["Geist", "GeistMono"].map(family => {
+    const file = join(import.meta.dirname, "fonts", family + ".woff2")
+    return "@font-face{font-family:" + family + ";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64," +
+      readFileSync(file).toString("base64") + ") format('woff2')}"
+  }).join("\n")
 
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")
 async function render(title, description, path, content) {
@@ -98,6 +105,7 @@ async function render(title, description, path, content) {
     init: () => ({}),
     update: $ => $.model,
     view: h => h.div.children(
+      path === "/" ? h.a.class("skip").attr("href", "#main").children("Skip to content") : "",
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
         h.nav.attr("aria-label", "Resources").children(
@@ -108,12 +116,16 @@ async function render(title, description, path, content) {
         )
       ),
       content(h),
-      path === "/" ? "" : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
+      path === "/" ? h.footer.children(
+        h.a.attr("href", "https://smithers.sh").children("Smithers"),
+        h.a.class("mobile").attr("href", "/blog/launch").children("Launch"),
+        h.a.attr("href", "#top").children("Back to top ↑")
+      ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     )
   })
   const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}, { static: true }))
   if (!html.includes("<main")) throw new Error("Failed to render " + path)
-  const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|reuse)}}/g, (_, name) =>
+  const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   return `<!doctype html>
 <!-- Generated by packages/ci/scripts/site/build.mjs -->

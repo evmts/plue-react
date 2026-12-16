@@ -28,8 +28,7 @@ report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
 Generate `confidence.json` with the adjacent `confidence.mjs` against the same full run.
 The Vite example uses recorded durations and two simulated orders for the same jobs.
 The controller in `inspect.js` highlights pairs. Native radio buttons work even with scripts disabled.
-The landing page embeds the Latin IBM Plex Sans and Mono fonts from Fontsource
-(5.3.1 and 5.3.2) with their OFL licenses. The skipping experiment is separate. Keep the sample, units and slower
+The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license. The skipping experiment is separate. Keep the sample, units and slower
 results visible when updating a figure.
 
 To refresh the snapshot, [run the full benchmark](../../packages/ci/docs/predictive-benchmark.md).

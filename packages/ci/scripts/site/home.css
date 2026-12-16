@@ -1,53 +1,113 @@
 .home {
-  --paper: #f7f5ed; --surface: #fffef9; --ink: #11251b; --muted: #526457; --lead: #35483c;
-  --green: #155539; --fill: #287455; --soft: #e9efe6; --rule: #abb7a8; --line: #cdd3c6;
-  --bad: #b63521; --preview: #86500d; --mono: plex-mono, Menlo, monospace;
-  background: var(--paper); font: 16px/1.5 plex-sans, Arial, sans-serif;
-  width: min(1200px, calc(100% - 80px)); font-variant-numeric: tabular-nums
+  --paper: #fff; --surface: #fff; --ink: #111113; --muted: #626268; --lead: #535359;
+  --green: #00835a; --fill: #059669; --soft: #ecfdf5; --rule: #c5c7ca; --line: #e7e7ea; --wash: #fafafa;
+  --bad: #bc3036; --focus: #1570ef; --mono: GeistMono, Menlo, monospace;
+  color-scheme: light dark; background: var(--paper); color: var(--ink);
+  width: min(1200px, calc(100% - 88px)); font: 16px/1.5 Geist, Arial, sans-serif;
+  letter-spacing: -.018em; font-variant-numeric: tabular-nums
 }
 @media (prefers-color-scheme: dark) {
   .home {
-    --paper: #0c1511; --surface: #131f19; --soft: #1d3026; --ink: #f4f5ed; --green: #83e4ae;
-    --lead: #cedbd1; --muted: #aabcd0; --line: #30473a; --rule: #486154; --bad: #ff8370;
-    --fill: #469569; --preview: #f2c37b
+    --paper: #080808; --surface: #101011; --ink: #fafafa; --muted: #aaaab1; --lead: #b4b4bb;
+    --green: #4cdeb0; --fill: #11aa7d; --soft: #072f24; --rule: #47474b; --line: #29292c; --wash: #0c0c0d;
+    --bad: #ff8585; --focus: #75baff
   }
 }
-.home header { padding: 20px 0; border-color: var(--rule) }
-.home .logo b { border: 1px solid; padding: 2px 5px; font: 600 14px/1.2 var(--mono) }
-.home nav a { font-weight: 600 }
-.home a { text-decoration: none }
-.home a:hover, .home a:focus-visible { text-decoration: underline }
-.home .intro { display: grid; grid-template-columns: 40fr 60fr; gap: clamp(38px, 6vw, 92px);
-  padding: clamp(42px, 7vh, 78px) 0; align-items: center }
-.pitch, .display, .instrument { min-width: 0 }
-.kicker, .schedule-name span, .inspection, .scale {
-  font: 400 12px/1.5 var(--mono); color: var(--muted)
+.home :is(a, button, summary, input) { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.home :is(a, summary) { color: inherit; text-decoration: none }
+.home a, .home button { transition: color .18s, background-color .18s, border-color .18s }
+.home :is(section, main, .dock) { scroll-margin-top: 32px }
+.home .skip { position: absolute; left: 12px; top: -100px; padding: 12px; z-index: 4; background: var(--paper) }
+.home .skip:focus-visible { top: 12px }
+.home header, .home footer { padding: 12px 32px; border-color: var(--line); min-height: 72px }
+.home footer .mobile { display: none }
+.home .logo { gap: 13px; min-height: 44px }
+.home .logo svg { width: 122px }
+.home .logo b { font: 550 16px/1.15 Geist, sans-serif; letter-spacing: -.055em; padding-left: 13px; border-color: var(--rule) }
+.home nav { gap: 30px; color: var(--lead); font-size: 14px; font-weight: 480 }
+.home nav a, .home footer a { display: inline-flex; align-items: center; min-height: 44px }
+.home nav a:hover, .home footer a:hover { color: var(--ink) }
+.home nav a:last-child { color: var(--ink); font-weight: 550 }
+.home footer { font-size: 14px; color: var(--muted); padding-block: 24px }
+.home footer a:first-child { font-weight: 650; color: var(--ink) }
+.hero { border-inline: 1px solid var(--line) }
+.intro, .features, .results, .start { position: relative }
+.hero > div::before, .hero > div::after, .results::before, .results::after, .start::before, .start::after {
+  position: absolute; content: ""; z-index: 1; width: 13px; height: 13px; top: -7px; left: -7px; pointer-events: none;
+  background: linear-gradient(var(--rule) 0 0) center/1px 100% no-repeat, linear-gradient(var(--rule) 0 0) center/100% 1px no-repeat
 }
-.kicker { text-transform: uppercase; letter-spacing: .075em; font-weight: 600; color: var(--green) }
-.home h1 { font: 600 clamp(46px, 5.15vw, 72px)/1.03 plex-sans, Arial, sans-serif; letter-spacing: -.055em; margin-bottom: 21px }
-.home h1 em, .home h1 span { display: block; white-space: nowrap }
-.home h1 svg { width: .65em; height: .65em; margin-left: .18em; vertical-align: .025em }
+.hero > div::after, .results::after, .start::after { left: auto; right: -7px }
+.pitch { padding: clamp(64px, 8.8vh, 108px) 28px 0; text-align: center }
+.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.061em; word-spacing: .035em }
+.home h1 em, .home h1 span { display: inline-block; white-space: nowrap }
+.home h1 em { font-style: italic; padding-right: .16em }
 .home h1 span { color: var(--green) }
-.pitch strong { display: block; color: var(--ink); margin-bottom: 4px }
-.home .lead { font-size: clamp(17px, 1.46vw, 20px); line-height: 1.42; max-width: 38ch; text-wrap: pretty }
-.dock { margin-top: 30px; scroll-margin-top: 18px; position: relative }
-.dock .prompt { padding: 0; background: none; margin: 0; gap: 6px; color: var(--lead) }
-.dock details { margin: 0; order: 1 }
-.dock summary { width: fit-content; font-size: 14px; padding: 12px 0 }
-.preview-link { position: absolute; right: 0; top: 54px; font-size: 14px; font-weight: 600; padding: 12px 0 }
-.dock .prompt p { border: 1px solid var(--line); padding: 12px; background: var(--surface);
-  font: 12px/1.55 var(--mono); max-height: 180px; overflow: auto; user-select: text }
-.dock button { background: var(--green); color: var(--paper); padding: 14px; width: 100%; border-radius: 2px;
-  font: 600 16px/1.25 plex-sans, sans-serif; justify-content: center }
-.bun-setup { margin-top: 12px }
-.bun-setup button { background: var(--soft); color: var(--green); box-shadow: inset 0 0 0 1px currentColor }
-.bun-setup .preview-link { color: var(--muted); font-weight: 400 }
-#prompt-bun { white-space: pre-wrap }
-.dock button:hover { filter: brightness(1.13) }
-.dock:has(button[hidden]) .preview-link { top: 0 }
+@supports (background-clip: text) {
+  .home h1 span {
+    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 55%,#00cfab) 56%,var(--green) 100%);
+    background-clip: text; color: transparent; padding-right: .06em
+  }
+}
+.home .lead { font-size: clamp(16px, 1.36vw, 18px); line-height: 1.52; letter-spacing: -.022em; color: var(--lead); text-wrap: pretty }
+.pitch .lead { margin: auto; max-width: 42em; text-wrap: balance }
+.pitch strong { display: block; font-weight: 500; font-size: 1.18em; color: var(--ink); letter-spacing: -.034em; margin-bottom: 2px }
+.dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 30px auto 0; position: relative }
+.home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
+.home .prompt details { margin: 0 }
+.home .prompt summary { padding: 0 14px; border-radius: 24px; background: var(--wash); color: var(--ink); list-style: none; line-height: 46px; font-size: 14px; font-weight: 500 }
+.home .prompt summary::-webkit-details-marker { display: none }
+.home .prompt:has(button:not([hidden])) summary { width: 40px; height: 46px; padding: 0; color: var(--paper); background: var(--ink);
+  border-radius: 0 24px 24px 0; border-left: 1px solid color-mix(in srgb,var(--paper) 25%, var(--ink)); font-size: 0; position: relative }
+.home .prompt:has(button:not([hidden])) summary::after { content: ""; position: absolute; top: 20px; left: 17px; width: 7px; height: 7px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translate(-2px,-2px) rotate(45deg) }
+.home .prompt:has(button:not([hidden])) details[open] summary::after { transform: translate(-2px,2px) rotate(225deg) }
+.home .prompt :is(summary, button):focus-visible { position: relative; z-index: 3 }
+.home .prompt p { position: absolute; z-index: 2; top: 56px; left: 0; width: min(440px, 76vw); max-height: 220px; overflow: auto;
+  background: var(--surface); color: var(--lead); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+  box-shadow: 0 6px 26px #0001; text-align: left; font: 13px/1.6 var(--mono); letter-spacing: -.02em; user-select: text; overscroll-behavior: contain }
+.home .prompt button, .home .preview-link { font: 520 14px/1 Geist, sans-serif; letter-spacing: -.015em;
+  border: 1px solid var(--line); border-radius: 24px; padding: 0 22px; height: 46px; white-space: nowrap }
+.home .preview-link { display: inline-flex; align-items: center; background: var(--paper); box-shadow: 0 1px 2px #00000008 }
+.home .preview-link:hover { background: var(--wash); border-color: var(--rule) }
+.home .prompt button { background: var(--ink); color: var(--paper); border-color: transparent; border-radius: 24px 0 0 24px; padding-right: 16px }
+.home .prompt button:hover, .home .prompt:has(button:not([hidden])) summary:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }
+.circuit { margin: 18px 0 24px; }
+.circuit svg { display: block; width: 100%; aspect-ratio: 1200/310 }
+@media (prefers-reduced-motion: no-preference) {
+  .inbound, .outbound { animation: flow 2.2s ease-in-out 2 both; transform-box: fill-box; transform-origin: center }
+  .outbound { animation-delay: .45s }
+}
+@keyframes flow {
+  0% { transform: translateX(-110px); opacity: 0 }
+  45% { opacity: 1 }
+  100% { transform: translateX(112px); opacity: 0 }
+}
+.features { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+.mechanism, .results, .start { border-top: 1px solid var(--line); padding: clamp(30px,4.2vw,62px) }
+.mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
+.mechanism:nth-child(even) { border-left: 1px solid var(--line) }
+.kicker { color: var(--muted); font-size: 14px; font-weight: 480; display: inline-flex; align-items: center; gap: 8px }
+.kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
+.hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
+.mechanism .lead, .results .lead, .start p { font-size: 16px; max-width: 46ch }
+.mechanism code { font-family: var(--mono); white-space: nowrap }
+.mechanism .lead + a, .results .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 540 }
+.mechanism .lead + a:hover, .results .more:hover { color: var(--green) }
+.diagram { display: block; width: 100%; max-width: 520px; margin-inline: auto; font-weight: 540 }
+.diagram svg { display: block; width: 100%; overflow: visible }
+.diagram text { font-weight: 510; letter-spacing: -.035em }
+.diagram svg rect { rx: 8px }
+.diagram:hover { filter: contrast(1.12) }
+.results, .start { display: grid; align-items: center; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 7% }
+.results h2, .start h2 { margin-top: 0 }
+.start { border-bottom: 1px solid var(--line); grid-template-columns: 1fr auto }
+.start p { color: var(--lead); margin-top: 4px }
+.start .prompt p { white-space: pre-wrap; left: auto; right: 0; top: auto; bottom: 54px }
+.instrument, .display { min-width: 0 }
+.schedule-name span, .scale, .inspection { font: 12px/1.5 var(--mono); color: var(--muted) }
 .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
 .instrument { margin: 0; border: 1px solid var(--line); padding: 0; background: var(--surface); width: 100%; min-inline-size: 0 }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-bottom: 1px solid var(--rule) }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--wash); border-bottom: 1px solid var(--rule) }
 .modes label { display: grid; position: relative; cursor: pointer; text-align: center }
 .modes label + label { border-left: 1px solid var(--line) }
 .modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
@@ -95,37 +155,70 @@
 .display.reuse .timing { color: var(--ink) }
 .display.reuse .timing figcaption { font-size: 16px; color: var(--green) }
 .display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
-.mechanism { display: grid; grid-template-columns: 40fr 60fr; gap: 8%; padding: 52px 0; align-items: center; border-top: 1px solid var(--rule) }
-.mechanism h2 { font-size: clamp(32px,3.6vw,50px); letter-spacing: -.045em; margin: 12px 0 18px }
-.mechanism a { display: inline-block; font-weight: 600 }
-.mechanism code { font-family: var(--mono); white-space: nowrap }
-.mechanism .lead + a { margin-top: 16px }
-.diagram svg { width: 100%; display: block }
-.diagram { min-width: 0 }
-.diagram:hover { filter: contrast(1.15) }
-@media(max-width:1050px) {
+.instrument { border-radius: 12px; overflow: clip }
+.modes { border-color: var(--line) }
+.modes label span { font-size: 14px; font-weight: 520 }
+.home .chart-link, .home .chart-title { color: var(--green) }
+.home .chart-link:focus-visible { outline-offset: 1px }
+@media(max-width:960px) {
   .home { width: calc(100% - 48px) }
+  .results { grid-template-columns: 1fr; gap: 25px }
   .inspection { flex-direction: column; align-items: start }
 }
-@media(max-width:860px) {
-  .home { width: min(650px, calc(100% - 36px)) }
-  .home .intro, .mechanism { grid-template-columns: 1fr; gap: 32px; padding: 36px 0 }
-  .home .lead { max-width: 48ch }
+@media(max-width:760px) {
+  .home { width: calc(100% - 32px) }
+  .home header, .home footer { padding-inline: 10px }
+  .home nav { gap: 16px; font-size: 13px }
+  .home .logo svg { width: 100px }
+  .home .logo { gap: 8px }
+  .home .logo b { padding-left: 8px; font-size: 13px }
+  .features, .start { grid-template-columns: 1fr; gap: 0 }
+  .mechanism:nth-child(even) { border-left: 0 }
+  .start .prompt { justify-self: start; margin-top: 22px }
+  .start .prompt p { right: auto; left: 0 }
+  .pitch { padding: 58px 16px 0 }
+  .pitch strong { font-size: 18px }
+  .home h1 { font-size: clamp(46px,8.5vw,62px) }
+  .circuit { margin-block: 26px }
+  .circuit svg { aspect-ratio: 700/310 }
+  .circuit .terminal { transform: translate(307px, 86px) }
+  .circuit .sandbox { transform: translate(317px, 251px) }
+  .circuit .complete { transform: translateX(-76px) }
+  .home .prompt p { width: min(380px,76vw) }
 }
-@media(max-width:550px) {
-  .home .logo b { font-size: 11px; padding: 2px 3px }
-  .home nav { gap: 12px; font-size: 13px }
-  .home h1 { font-size: clamp(40px, 11vw, 54px); margin-bottom: 16px }
-  .dock { margin-top: 20px }
-  .modes label span { font-size: 13px }
-  .display { padding: 15px; min-height: 420px }
+@media(max-width:560px) {
+  .home { width: calc(100% - 24px) }
+  .home header { flex-direction: row; gap: 8px; padding: 8px 4px; min-height: 62px }
+  .home nav { width: auto; gap: 13px; font-size: 12px }
+  .home nav a:first-child { display: none }
+  .home footer .mobile { display: inline-flex }
+  .home .logo svg { width: 88px }
+  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 22px }
+  .home h1 em, .home h1 span { display: block; padding-right: 0 }
+  .pitch .lead { font-size: 15px; max-width: 34ch }
+  .pitch strong { font-size: 17px; margin-bottom: 6px; line-height: 1.35 }
+  .dock { flex-direction: column; align-items: center; gap: 6px; margin-top: 24px }
+  .home .preview-link { height: 44px; background: none; box-shadow: none; border: none; color: var(--lead) }
+  .dock .prompt p { left: 50%; transform: translateX(-50%) }
+  .circuit { margin-block: 4px 24px }
+  .mechanism, .results, .start { padding: 32px 20px }
+  .mechanism { gap: 8px }
+  .mechanism .lead, .results .lead, .start p { font-size: 15px }
+  .diagram { margin: 5px auto }
+  .display { padding: 14px; min-height: 406px }
   .inspection, .scale, .chart-title small { font-size: 10px }
-  .chart-title { font-size: 17px }
-  .cohort { gap: 15px }
+  .chart-title { font-size: 16px }
+  .cohort { gap: 14px }
   .samples { gap: 1px }
   .confidence { font-size: 15px }
-}
-@media(max-width:365px) {
-  .home nav { font-size: 12px; gap: 8px }
   .modes label span { font-size: 12px }
+  .results { padding-inline: 12px }
+  .results > div { padding-inline: 8px }
 }
+@media(max-width:375px) {
+  .home .logo svg { width: 70px }
+  .home nav { gap: 9px; font-size: 11px }
+  .home .prompt button { font-size: 13px; padding-left: 15px; padding-right: 11px }
+  .modes label span { font-size: 11px }
+}
+@media(forced-colors: active) { .home h1 span { color: CanvasText } }
