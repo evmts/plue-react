@@ -38,6 +38,27 @@ each returned layer to its own seat resolver. The host must still enforce
 the declared read and write sets, including symlink isolation. Use
 `AgentAction` directly for whole-tree edits or dynamic boundaries.
 
+`AgentFiles.pipeline(contract, features, integration)` takes lanes with
+`docs`, `tests` and `implementation` jobs. Each test reads its own docs.
+Each implementation reads its own tests. Supply actual contract source
+to every downstream test and implementation and all feature sources to
+integration. The host mounts these files. The optional `prerequisite`
+payload field carries the planned result for scheduling only. Bind every
+job layer and run independent acceptance after integration.
+
+`AgentFiles.route({ economy, expert }, role, failedChecks)` selects an
+expert for design, tests, contracts, integration and review. Implementation
+and the first objective repair use economy. A second repair escalates.
+Further attempts are rejected. Enforce cash and call limits at dispatch,
+including repairs. See the smithers-factory skill for an example.
+
+`GenerationEvidence.summarize(rows, elapsedMs, acceptance?)` takes
+topologically ordered measurements. Record explicit nulls for unknown
+model, tokens or cost. The longest dependency path sums measured active
+work. Queueing and contention affect wall time separately. Acceptance
+requires verified evidence for the expected output digest and every
+required check. Pin that digest and the gate list outside generated code.
+
 `GenerationEvidence.createReceipt` binds a model, action, execution, prompt,
 submitted task, system instructions, and exact input and output SHA-256
 digests. Use `reuseReceipt` with a trusted prior receipt and newly measured

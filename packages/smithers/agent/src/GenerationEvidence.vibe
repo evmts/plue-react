@@ -543,3 +543,92 @@ export effect function readFromJournal(executionId: string) {
   }
   return results
 }
+
+const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const amount = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))
+
+/**
+ * One measured action, including failed attempts. Null means unmeasured.
+ * Include a separate row for each repair. Never charge historical usage on a hit.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Measurement = Schema.Struct({
+  id: JournalEvent.Identifier,
+  after: Schema.Array(JournalEvent.Identifier),
+  elapsedMs: amount,
+  model: Schema.NullOr(JournalEvent.Identifier),
+  tokens: Schema.NullOr(count),
+  usd: Schema.NullOr(amount),
+  cache: Schema.Literals(["hit", "miss", "unknown", "disabled"]),
+  outcome: Schema.Literals(["pass", "fail", "unverified"]),
+  repair: Schema.Boolean
+})
+
+/**
+ * Aggregate a topological execution trace in linear time. Critical work excludes
+ * queueing. Missing usage propagates. A successful author call alone can never
+ * establish acceptance. The caller must pin the candidate digest and all gates.
+ *
+ * @category utilities
+ * @since 1.0.0
+ */
+export effect function summarize(
+  rows: ReadonlyArray<typeof Measurement.Type>,
+  elapsedMs: number,
+  acceptance?: { readonly evidence: unknown; readonly digest: string; readonly required: readonly string[] }
+) {
+  if (!Schema.is(amount)(elapsedMs) || !rows.length || !Schema.is(Schema.Array(Measurement))(rows)) {
+    throw invalid("malformed", "Expected an execution trace")
+  }
+  const paths = new Map<string, { ms: number; prev: string }>()
+  let tip = "", longest = 0
+  let usd = 0, tokens = 0
+  for (const row of rows) {
+    if (paths.has(row.id)) throw invalid("malformed", "Duplicate measurement")
+    let prev = "", ms = 0
+    for (const id of row.after) {
+      const parent = paths.get(id)
+      if (!parent) throw invalid("malformed", "Missing or out of order measurement")
+      if (!prev || parent.ms > ms) {
+        prev = id
+        ms = parent.ms
+      }
+    }
+    ms += row.elapsedMs
+    paths.set(row.id, { ms, prev })
+    if (!tip || ms > longest) {
+      tip = row.id
+      longest = ms
+    }
+    usd += row.usd ?? 0
+    tokens += row.tokens ?? 0
+  }
+  const criticalPath: string[] = []
+  while (tip) {
+    criticalPath.push(tip)
+    tip = paths.get(tip)!.prev
+  }
+  const cost = rows.every((r) => r.usd !== null) ? usd : null
+  let accepted = false
+  if (acceptance) {
+    const verified = try verifyEvidence(acceptance.evidence)
+    accepted = verified.effectiveOutputsDigest === acceptance.digest && acceptance.required.length > 0 &&
+      (verified.status === "raw" || verified.status === "repaired") &&
+      acceptance.required.every((name) => verified.checks.some((check) => check.checkId === name))
+  }
+  return {
+    elapsedMs,
+    criticalPath: criticalPath.reverse(),
+    criticalMs: longest,
+    tokens: rows.every((r) => r.tokens !== null) ? tokens : null,
+    usd: cost,
+    knownUsd: usd,
+    repairs: rows.filter((r) => r.repair).length,
+    hits: rows.filter((r) => r.cache === "hit").length,
+    failures: rows.filter((r) => r.outcome === "fail").map((r) => r.id),
+    accepted,
+    usdPerPass: accepted ? cost : null
+  }
+}

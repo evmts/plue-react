@@ -1,3 +1,4 @@
+import { Flow, Graph } from "@smthrs/flow"
 import { Journal, JournalEvent } from "@smthrs/journal"
 import * as TestJournal from "@smthrs/journal/test/TestJournal"
 import { Effect, Schema } from "effect"
@@ -205,5 +206,86 @@ describe("GenerationEvidence guards", () => {
     await expect(Effect.runPromise(program.pipe(Effect.provide(TestJournal.layer())))).rejects.toThrow(
       /different action/
     )
+  })
+})
+
+describe("factory defaults", () => {
+  const seats = { economy: "a", expert: "b" }
+  it("routes test design independently and bounds objective escalation", () => {
+    expect([0, 1, 2].map((i) => AgentFiles.route(seats, "implementation", i))).toEqual(["a", "a", "b"])
+    expect(AgentFiles.route(seats, "test")).toBe("b")
+    expect(() => AgentFiles.route(seats, "test", 3)).toThrow()
+    expect(() => AgentFiles.route({ ...seats, expert: "auto" }, "spec")).toThrow()
+  })
+  it("requires real contract and integration sources and forbids hidden sibling dependencies", () => {
+    const job = (name: string, ...reads: string[]) => AgentFiles.make({ ...options, name, reads, writes: [name] })
+    const lane = (id: string, ...others: string[]) => {
+      const shared = id === "api" ? [] : ["api"]
+      return {
+        docs: job(id + ".md"),
+        tests: job(id + ".test", id + ".md", ...shared),
+        implementation: job(id, id + ".test", ...shared, ...others)
+      }
+    }
+    const api = lane("api"), feature = lane("widget"), main = lane("main", "widget")
+    const flow = Flow.make("factory", {
+      payload: {},
+      success: Schema.String,
+      error: feature.tests.action.errorSchema,
+      body: () => AgentFiles.pipeline(api, [feature], main)
+    })
+    const graph = Graph.build(flow, {})
+    expect(graph.diagnostics).toEqual([])
+    expect(graph.nodes.filter((n) => n.kind === "ActionCall")).toHaveLength(9)
+    expect(() => AgentFiles.pipeline(api, [feature], lane("main"))).toThrow()
+    expect(() => AgentFiles.pipeline(api, [lane("widget", "main")], main)).toThrow()
+    expect(() => AgentFiles.pipeline(api, [{ ...feature, tests: job("widget.test", "widget.md") }], main)).toThrow()
+  })
+  const row = {
+    id: "one",
+    after: [],
+    model: null,
+    elapsedMs: 1,
+    usd: 0,
+    tokens: 0,
+    cache: "hit",
+    repair: false,
+    outcome: "pass"
+  } as const
+  it("reports the longest path without conflating absent usage, successful calls or verified acceptance", () => {
+    const rows = [row, { ...row, id: "two", elapsedMs: 5, usd: 1, tokens: 7 }, {
+      ...row,
+      id: "three",
+      after: ["two", "one"],
+      repair: true,
+      cache: "miss",
+      outcome: "fail"
+    }] as const
+    expect(run(Evidence.summarize(rows, 8))).toMatchObject({
+      criticalMs: 6,
+      criticalPath: ["two", "three"],
+      repairs: 1,
+      hits: 2,
+      failures: ["three"],
+      usd: 1,
+      tokens: 7,
+      accepted: false,
+      usdPerPass: null
+    })
+    expect(run(Evidence.summarize([{ ...row, usd: null, tokens: null }], 2))).toMatchObject({
+      usd: null,
+      tokens: null,
+      knownUsd: 0
+    })
+    for (const trace of [[], [row, row], [{ ...row, after: ["two"] }], [{ ...row, tokens: -1 }]]) {
+      expect(() => run(Evidence.summarize(trace, 1))).toThrow()
+    }
+    const evidence = run(Evidence.addVerification(raw, check))
+    const proof = { evidence, digest: evidence.effectiveOutputsDigest, required: ["native"] }
+    expect(run(Evidence.summarize([row, { ...row, id: "tie" }], 2)).criticalPath).toEqual(["one"])
+    expect(run(Evidence.summarize([row], 1, proof))).toMatchObject({ accepted: true, usdPerPass: 0 })
+    for (const change of [{ digest: "stale" }, { required: [] }, { required: ["extra"] }, { evidence: raw }]) {
+      expect(run(Evidence.summarize([row], 1, { ...proof, ...change })).accepted).toBe(false)
+    }
   })
 })

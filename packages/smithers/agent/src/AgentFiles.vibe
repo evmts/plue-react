@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 import { Action } from "@smthrs/flow"
-import { FileSet } from "@smthrs/plan"
+import { FileSet, Node } from "@smthrs/plan"
 import * as AgentAction from "./AgentAction.ts"
 
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
@@ -111,7 +111,7 @@ export function make<const Name extends string>(options: {
       writeSet: writes,
       boundaryMode: "hard"
     },
-    payload: { prompt: Schema.String },
+    payload: { prompt: Schema.String, prerequisite: Schema.optionalKey(Schema.String) },
     success: Schema.String,
     error: AgentAction.AgentFailure
   })
@@ -122,4 +122,90 @@ export function make<const Name extends string>(options: {
   })
   const prompt = options.prompt
   return { path: writes[0]!, reads, writes, prompt, action, layer, node: action.call({ prompt }) }
+}
+
+/**
+ * A bounded routing policy. Only an objective failure can authorize a repair,
+ * and only a second failure can promote the repair to the stronger seat.
+ * Transport failures are not evidence of a bad implementation.
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export function route(
+  seats: { readonly economy: string; readonly expert: string },
+  role: "spec" | "test" | "contract" | "implementation" | "integration" | "review",
+  failedChecks = 0
+) {
+  Schema.asserts(Schema.Literals([0, 1, 2]), failedChecks)
+  const economy = failedChecks === 1 || (failedChecks === 0 && role === "implementation")
+  const seat = economy ? seats.economy : seats.expert
+  Schema.asserts(identifier.check(Schema.makeFilter((s) => s !== "auto")), seat)
+  return seat
+}
+
+type Job = ReturnType<typeof make>
+type Lane = { readonly docs: Job; readonly tests: Job; readonly implementation: Job }
+
+/**
+ * Test-first fan-out with no cross-feature documentation barrier. Pass the
+ * contract result only as a scheduling dependency. Mount the declared source
+ * separately. Integration tests can be authored before the implementations.
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export function pipeline(contract: Lane, features: readonly Lane[], integration: Lane) {
+  const lanes = [contract, ...features, integration]
+  assertDisjoint(lanes.flatMap((l) => [l.docs, l.tests, l.implementation]))
+  const external = new Set(lanes.flatMap((l) => [l.docs, l.tests, l.implementation]).flatMap((j) => j.writes))
+  const ready = (job: Job, upstream: readonly Job[]) => {
+    const available = new Set(upstream.flatMap((j) => j.writes))
+    Schema.asserts(
+      Paths.check(
+        Schema.makeFilter((reads) =>
+          reads.every((p) => !external.has(p) || available.has(p)) || "Undeclared upstream dependency"
+        )
+      ),
+      job.reads
+    )
+  }
+  const requires = (job: Job, producer: Job) =>
+    Schema.asserts(
+      Paths.check(Schema.makeFilter((reads) =>
+        reads.includes(producer.path) ||
+        "Missing input " + producer.path
+      )),
+      job.reads
+    )
+  for (const l of lanes) {
+    const shared = l === contract ? [] : [contract.docs, contract.implementation]
+    ready(l.docs, l === contract ? [] : [contract.docs])
+    ready(l.tests, [...shared, l.docs])
+    ready(l.implementation, [
+      ...shared,
+      l.docs,
+      l.tests,
+      ...(l === integration ? features.map((f) => f.implementation) : [])
+    ])
+    requires(l.tests, l.docs)
+    requires(l.implementation, l.tests)
+    if (l !== contract) {
+      requires(l.tests, contract.implementation)
+      requires(l.implementation, contract.implementation)
+    }
+  }
+  for (const f of features) requires(integration.implementation, f.implementation)
+  const shared = Node.andThen(contract.tests.node, contract.implementation.node)
+  const branches = Node.bindPlanned(shared, (prerequisite) =>
+    Node.all(
+      Object.fromEntries([...features, integration].map((l) => {
+        const test = l.tests.action.call({ prompt: l.tests.prompt, prerequisite })
+        return [
+          l.docs.path,
+          Node.andThen(l.docs.node, l === integration ? test : Node.andThen(test, l.implementation.node))
+        ] as const
+      }))
+    ))
+  return Node.andThen(contract.docs.node, Node.andThen(branches, integration.implementation.node))
 }

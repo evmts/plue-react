@@ -1,0 +1,4 @@
+interface:
+  display_name: "Smithers Factory"
+  short_description: "Build bounded test-first Smithers file factories"
+  default_prompt: "Use $smithers-factory to design and validate a test-first generation pipeline."

@@ -1,0 +1,56 @@
+import { AgentFiles } from "@smthrs/agent"
+import { Flow } from "@smthrs/flow"
+import { Schema } from "effect"
+
+// Supply pinned, domain-specific briefs and independently bound model seats.
+export interface Brief {
+  id: string
+  spec: string
+  tests: string
+  code: string
+}
+
+export function factory(
+  name: string,
+  seats: { economy: string; expert: string },
+  contract: Brief,
+  features: readonly Brief[],
+  integration: Brief,
+) {
+  function lane(b: Brief, shared: string[], modules: string[]) {
+    const job = (path: string, reads: string[], prompt: string, seat: string) =>
+      AgentFiles.make({
+        name: name + "/" + path,
+        reads,
+        writes: [path],
+        prompt,
+        seat,
+        system: ["Use only mounted inputs. Write only the declared output. No network or publication."],
+      })
+    const docs = job("docs/" + b.id + ".md", shared.slice(0, 1), b.spec, AgentFiles.route(seats, "spec"))
+    const tests = job("test/" + b.id + ".vibe", [...shared, docs.path], b.tests, AgentFiles.route(seats, "test"))
+    const role = b === contract ? "contract" : b === integration ? "integration" : "implementation"
+    const implementation = job(
+      "src/" + b.id + ".vibe",
+      [...shared, docs.path, tests.path, ...modules],
+      b.code,
+      AgentFiles.route(seats, role),
+    )
+    return { docs, tests, implementation }
+  }
+  const api = lane(contract, [], [])
+  const shared = [api.docs.path, api.implementation.path]
+  const parts = features.map(b => lane(b, shared, []))
+  const app = lane(integration, shared, parts.map(p => p.implementation.path))
+  const body = AgentFiles.pipeline(api, parts, app)
+  const jobs = [api, ...parts, app].flatMap(l => [l.docs, l.tests, l.implementation])
+  const paths = jobs.map(j => j.path)
+  const flow = Flow.make(name, {
+    payload: {},
+    success: Schema.String,
+    error: api.tests.action.errorSchema,
+    effects: { reads: paths, writes: paths, tier: "compensable", mode: "expected", onConflict: "serialize" },
+    body: () => body,
+  })
+  return { flow, jobs }
+}
