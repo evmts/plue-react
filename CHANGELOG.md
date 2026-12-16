@@ -5,14 +5,22 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
-## 1.0.0-rc.24 (2026-12-11)
+## 1.0.0-rc.24 (2026-12-16)
 
 <!-- commits:1.0.0-rc.24 -->
 
-174 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+236 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
+- **agent:** add measured test-first file pipelines and factory authoring skill ([4a3a9fc3c2](https://github.com/smithersai/smithers/commit/4a3a9fc3c27ec50fcefffc49ca821336d19ce729))
+- **agent:** declare file authors and journal generation and verification evidence ([238df400e9](https://github.com/smithersai/smithers/commit/238df400e94de8aeb00e39280cd58e4063e0e182))
+- **ci:** show live risk coverage and explore predictive schedules on the homepage ([8fa3926984](https://github.com/smithersai/smithers/commit/8fa3926984b759394b86aee4e9b3c87dda628645))
+- **ci:** benchmark predictive scheduling on pinned TypeScript histories ([b117b8a2be](https://github.com/smithersai/smithers/commit/b117b8a2bee73a0a68a8a5dc68774281bc5a1a5b))
+- **build:** trace TypeScript compiler inputs and Vite edges for per-test invalidation ([a169df695c](https://github.com/smithersai/smithers/commit/a169df695c99d4007b66ac01a8d67eb0f2f59fbf))
+- **ci:** distribute weighted work dynamically across persistent remote workers ([5849b88870](https://github.com/smithersai/smithers/commit/5849b888708ec8f3b21dfb58a28e8ec56709a5c5))
+- **ci:** prioritize checks with change impact and recent outcomes ([b814b201ae](https://github.com/smithersai/smithers/commit/b814b201aeb8f77541d3289547a216a6f37f43db))
+- **ci:** prioritize likely failures and evaluate local models in shadow mode ([851a0b6772](https://github.com/smithersai/smithers/commit/851a0b6772a35093cb37570a3b9932e6f2bf5601))
 - **ci:** preview comparison PRs and verify online WhatsABI test parity ([0c04be053a](https://github.com/smithersai/smithers/commit/0c04be053aeca03c4c7a81f0d5fcc4c7e396cc12))
 - **ci:** guide agents through replay setup, consent and troubleshooting ([382b005315](https://github.com/smithersai/smithers/commit/382b005315a9014187e80d51ffb357c648ae4da6))
 - **ci:** add opt-in Boat compute for approved Cloud CI jobs ([845e48aac5](https://github.com/smithersai/smithers/commit/845e48aac5210083d88837047571c348154424c8))
@@ -46,6 +54,26 @@ the release notes at
 
 ### 🐛 Bug fixes
 
+- **ci:** withhold medians on unverified history and isolate apply assertions ([70bc5b0899](https://github.com/smithersai/smithers/commit/70bc5b0899345f936bd5713fed638ac5e4314121))
+- **ci:** run generated checks on Node 26 and identify Vitest sharding in comparisons ([0495158afa](https://github.com/smithersai/smithers/commit/0495158afa1b496d71d379f9d1ef3901abf159e0))
+- **release:** stage the shared VibeLang core without unrelated adapter peers ([e27509a339](https://github.com/smithersai/smithers/commit/e27509a339ff564accf8532358491b3ee03b01ef))
+- **ci:** retain tests with indirect file readers and transitive fixture scripts ([100960e7b6](https://github.com/smithersai/smithers/commit/100960e7b6b1e825cdd3c27bd290c1f02eb979e9))
+- **ci:** trace SDK fixture reads conservatively across the test import graph ([65b9155554](https://github.com/smithersai/smithers/commit/65b9155554ffb18f8dee6c62defe9bd3982ef847))
+- **ci:** handle CLI help and exit codes safely and bound concurrent builds ([25c2ae35ab](https://github.com/smithersai/smithers/commit/25c2ae35ab8443c252fcaed3c4c441931a40960f))
+- **ci:** require complete per-commit evidence for replay comparisons ([3ce6088779](https://github.com/smithersai/smithers/commit/3ce6088779138fe7faf3176cf37f8a153e9287b5))
+- **release:** show the actual per-package npm tags before publication ([e66751fd3d](https://github.com/smithersai/smithers/commit/e66751fd3dffb379f031c2573259427b66334bac))
+- **repo-targets:** register the two public factory module paths ([216eff6e05](https://github.com/smithersai/smithers/commit/216eff6e056411af2c38357287f2c8e70b21e01c))
+- **cli:** isolate the native parser from workspace TypeScript overrides ([81c37ca1c3](https://github.com/smithersai/smithers/commit/81c37ca1c3310b1e1aec76fe62d04782b24e92a2))
+- **ci-site:** name the local classifier and clarify the interactive replay ([c5a070b1a5](https://github.com/smithersai/smithers/commit/c5a070b1a55d28a9857045036abb8b1030d5c64e))
+- **ci:** use the installed Git tool for macOS replay inventory and steps ([6ab9f93c24](https://github.com/smithersai/smithers/commit/6ab9f93c24c7b3f23d2007800c6f1c74be826de7))
+- **platform-browser:** serve the agent worker’s zembed WASM in browser tests ([2ad234cc30](https://github.com/smithersai/smithers/commit/2ad234cc3006a3583240493f326f767d854a37e9))
+- **ci:** finish job cleanup before retrying a replay at the same path ([74f938e56c](https://github.com/smithersai/smithers/commit/74f938e56ca8e427343870e1f7eb8630e518b757))
+- **ci:** check the runtime and adapter pins, verify public exports and exercise the real Bun host ([32c47d42ec](https://github.com/smithersai/smithers/commit/32c47d42ecad042c14ecdf48af25898f753f5238))
+- **ci:** use the installer with a Windows 7-Zip fallback for jj and ripgrep ([2a9fd22ad6](https://github.com/smithersai/smithers/commit/2a9fd22ad6b54a481160b92bd9bf87f11404ee37))
+- **ci:** record source and compiled inputs in benchmark receipts ([4599a424cd](https://github.com/smithersai/smithers/commit/4599a424cda6058f81af6224faf95b3bf843abb7))
+- **engine-store:** preserve empty tree cache hits and require complete replay writer lists ([246aaac489](https://github.com/smithersai/smithers/commit/246aaac489df39ccb4c32360c33c1e80241f308e))
+- **ci:** reject untracked affected inputs and restore separate declarations ([37fa3234a7](https://github.com/smithersai/smithers/commit/37fa3234a717a466f933aefb3b87f7d0b2976935))
+- **ci:** record reviewed predictive API, release notes and target index ([187a14756a](https://github.com/smithersai/smithers/commit/187a14756a84f8cdc262cbe23ed64df766fbd767))
 - **ci:** block partial API-key replays and guide agents through WhatsABI setup ([6ea9adb794](https://github.com/smithersai/smithers/commit/6ea9adb79490e86b3706c42db2d1fd9c17c47ff5))
 - **ci:** go directly from local preflight to benchmark ([5fdafabba4](https://github.com/smithersai/smithers/commit/5fdafabba45e57093cdfc4b33e76cca7864272e2))
 - **ci:** resolve native replay directories and exercise the isolated macOS planner ([248d08ce1d](https://github.com/smithersai/smithers/commit/248d08ce1df3369b120839faac30bb9955bf5054))
@@ -120,12 +148,27 @@ the release notes at
 - **chat:** pair a conversation agent from the branch and report pending answers honestly ([2618e9da5d](https://github.com/smithersai/smithers/commit/2618e9da5d6cf61e24688d162e5e98677af19913))
 - **mvp:** write exact-length byte bodies to the shared R2 object store ([d8ee2e59c1](https://github.com/smithersai/smithers/commit/d8ee2e59c174ba79004c0ab273741b51aac04ea7))
 
+### ⚡ Performance
+
+- **ci:** give short checks an earlier turn in long queues ([4b04c7b03a](https://github.com/smithersai/smithers/commit/4b04c7b03ae755822783aeded97a66c05198599d))
+- **ci:** prioritize independent checks across matrix variants ([43e3b8b14e](https://github.com/smithersai/smithers/commit/43e3b8b14e04fc974acb1926ff7647b3b7153064))
+- **build:** publish independent parser rows concurrently with bounded writes ([a11ed54f04](https://github.com/smithersai/smithers/commit/a11ed54f042c8d26d854db58e898ee0804c1c0b9))
+- **build:** batch native import parsing and key cached rows by syntax ([99899219c0](https://github.com/smithersai/smithers/commit/99899219c091fdf857991946bf272cf14caf3859))
+
 ### ♻️ Refactors
 
 - **ci:** run live checks, MCP, worktrees and saved benchmarks with VibeLang Effect ([0a23b8ce6d](https://github.com/smithersai/smithers/commit/0a23b8ce6dc4589c94c1424d3625f61025ce4309))
 
 ### 📝 Documentation
 
+- **ci:** record reviewed API changes and measured cache costs for rc.24 ([8087dd9e07](https://github.com/smithersai/smithers/commit/8087dd9e078e2c12249e10542a6065c744a005cd))
+- **ci:** lead with cache replay and document the SDK integration measurements ([ab1a36fef9](https://github.com/smithersai/smithers/commit/ab1a36fef9706d4466eebaa85968c26843e5f63b))
+- **agent:** list factory exports and clarify plan and budget checks ([c0464d6c20](https://github.com/smithersai/smithers/commit/c0464d6c20ba54a2590c2caefc93d9be9c7dcbf1))
+- **agent:** sync factory reference pages and additive API declarations ([a0d927aa0c](https://github.com/smithersai/smithers/commit/a0d927aa0cc949971a565bac4991ccd26188c505))
+- **ci:** explain early failures and make the guides easier to use ([7c117b4230](https://github.com/smithersai/smithers/commit/7c117b42302d7c4aeeeea3997b6b5da35b949d97))
+- **ci:** publish measured time to failure and cache replays on the homepage ([de99b19e8f](https://github.com/smithersai/smithers/commit/de99b19e8f816274a7c973df43e32c7b25da2cca))
+- **ci:** distinguish early failure feedback from measured cache replay and publish the agent index ([4c697c276a](https://github.com/smithersai/smithers/commit/4c697c276ade9e9d5b56a1ba0678c549d898ec9e))
+- **ci:** check bubblewrap in the replay environment before installing the CLI ([3e4ce8ca57](https://github.com/smithersai/smithers/commit/3e4ce8ca57b49613555695f62968e015b652a15e))
 - **ci:** include consent-based bug reporting in the agent prompt ([4efb2e063f](https://github.com/smithersai/smithers/commit/4efb2e063f4c3141b876bfe0de9e1f9c56c7a35e))
 - **packages:** annotate MCP stream helpers and regenerate sync API reference ([43cffca2a4](https://github.com/smithersai/smithers/commit/43cffca2a4ed5aba9857f04dfc490229a6107f51))
 - **ci:** pin quickstarts to the published Smithers CI release candidate ([e3753be89a](https://github.com/smithersai/smithers/commit/e3753be89a4f4d02f4dd9a32c7adec60e7d036f0))
@@ -157,6 +200,28 @@ the release notes at
 
 ### 📦 Other changes
 
+- **test(release):** check shared services and compiler imports across packed entry points ([cda030aeaa](https://github.com/smithersai/smithers/commit/cda030aeaa6f0d3a000b268f6442c85c633574a7))
+- **test(migrate):** use the isolated compiler in React JSX fixtures ([f928138dd5](https://github.com/smithersai/smithers/commit/f928138dd546fd9d9c65ba98f1440bbab82f3793))
+- **test(cli):** record the native compiler alias in internal declarations ([c5185f5097](https://github.com/smithersai/smithers/commit/c5185f509782e7c2344c0ff2fbc85364be0dd787))
+- **test(ci):** run applied workflow checks on the matching host and job temp directory ([274d0b3dcc](https://github.com/smithersai/smithers/commit/274d0b3dcc47ce68eb6cc00031321e1e99fdf9fe))
+- **test(ci):** select the host runner and isolate shell fixtures from unrelated SDK inputs ([5689505092](https://github.com/smithersai/smithers/commit/56895050925b3c4ed8c03ba9a9374cc5db5621ed))
+- Align workspace Effect model adapter pins and refresh the Bun lock ([5d77b86be0](https://github.com/smithersai/smithers/commit/5d77b86be0fdf783467975eefccae6cfd3f2ca33))
+- Document confined DtsBuild reuse in the build catalog and enforce it in the docs contract ([b3f4a65b8f](https://github.com/smithersai/smithers/commit/b3f4a65b8fe5e73df92c4afeecd1c3a7151743a1))
+- Document Vitest defaults and publish the seven WhatsABI checks with the shared target ([8cb19b40a0](https://github.com/smithersai/smithers/commit/8cb19b40a0215be0a051ce45432b2ac95dce338c))
+- Share a root S.Vitest target across Nix and smithers affected ([226ad1284f](https://github.com/smithersai/smithers/commit/226ad1284f7d8f0587ddd796c48ab572e28d28db))
+- Cut off unchanged TypeScript declaration edges and batch dependency-aware Vitest units ([bbb4cdd621](https://github.com/smithersai/smithers/commit/bbb4cdd621e5a63c616c131ddc6ca0efabb8460e))
+- Regenerate the full-text site reference for replay behavior ([cae4535d5f](https://github.com/smithersai/smithers/commit/cae4535d5f238107ba7d34410301a979432a7963))
+- Load the exact project Vitest manifest tracked by smithers affected ([5857ebe91c](https://github.com/smithersai/smithers/commit/5857ebe91ce69359e07c110de3ebb8d67812bdca))
+- Sync replay documentation and reviewed engine-store declarations ([8ba861bab4](https://github.com/smithersai/smithers/commit/8ba861bab42938d94709ea82c11a5d3d2f0564e2))
+- Keep exported Nix globs live and ship a pinned exporter for affected projects ([74dfbd9afe](https://github.com/smithersai/smithers/commit/74dfbd9afed2802d063625d537d07c6a4266062b))
+- Skip incompatible run states during ready event recovery ([db162815cb](https://github.com/smithersai/smithers/commit/db162815cb9a11c559bfef0f0f91e4996ac722c3))
+- Run affected TypeScript and Vitest checks on demand from the Smithers CLI ([a063174e63](https://github.com/smithersai/smithers/commit/a063174e63d87a00ba64a1a771428ad8388e5d79))
+- Record reviewed build-cli resolver declarations and cache key compatibility ([ab1eed3a00](https://github.com/smithersai/smithers/commit/ab1eed3a0010db06add5f5942ec5d7795b59d4c8))
+- Use tagged failures for Nix export and pnpm registry diagnostics ([23cf85f56a](https://github.com/smithersai/smithers/commit/23cf85f56acdeef9677bd80c92afa0ff863a93c7))
+- Record reviewed Smithers Nix and pnpm declarations and release notes ([38b4064498](https://github.com/smithersai/smithers/commit/38b4064498774ed5de189155e70d4876ee452679))
+- Include pnpm and Nix export sources in the generated target index ([13916bd1a4](https://github.com/smithersai/smithers/commit/13916bd1a45d60e7b3dac122ab707cd4197d2a2c))
+- Validate portable Nix actions and cover pnpm export edge cases ([f75dc62b70](https://github.com/smithersai/smithers/commit/f75dc62b70a2dae82b692bc770fdc563e15ce0e5))
+- Export native Nix derivations from PACKAGE.ts and replay warm WhatsABI validation ([4fe8197c14](https://github.com/smithersai/smithers/commit/4fe8197c147a36598af18bbc34e1a23b5a99c226))
 - Publish the engine replay and completion filter reference ([630babf587](https://github.com/smithersai/smithers/commit/630babf587faf3b0d022d091679d97e9fb2c2c03))
 - **style(ci):** remove the caption below the timing bars ([93a82d641b](https://github.com/smithersai/smithers/commit/93a82d641bee15e0d08f76aa277128883fe72244))
 - Synchronize the engine declaration baseline and target index and format regression fixes ([00ad37a41e](https://github.com/smithersai/smithers/commit/00ad37a41e6ee6e4be4a4389ff32f8f83a5c4f94))
