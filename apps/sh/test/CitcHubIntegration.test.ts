@@ -448,7 +448,7 @@ describe("CitC Hub integration (R2 + DO SQLite + Router + CodeModeMcp + LocalSer
             repoId: "acme/app",
             targetRef: "main",
             message: "initial commit",
-            delta: [{ op: "put", path: "README.md", kind: "file", mode: 0o644, size: baseBytes.byteLength, sha256: baseSha }],
+            delta: [{ op: "put", path: "README.md", mode: 0o644, size: baseBytes.byteLength, sha256: baseSha }],
           })
 
           const parent = yield* hub.createSandbox({
