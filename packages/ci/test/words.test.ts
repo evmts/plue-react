@@ -21,6 +21,7 @@ const internal = /\b(?:judge[sd]?|judging|jev|scorer|scored|rows?)\b/i
 const prose = (page: string): string =>
   page
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/(<textarea\b[^>]*?)\s+rows="\d+"/gi, "$1")
     .replace(/<th scope="row">/g, "<th>").replace(/^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/`[^`\n]*`/g, "")
 
 /** The README without "Contract changes", the record of what the contracts were called when they changed. */
@@ -61,6 +62,13 @@ describe("the words for fast mode", () => {
     const style = "<style>header { flex-direction: row }</style>"
     expect(prose(style + "<p>Fail fast</p>")).not.toMatch(internal)
     expect(prose(style + "<p>Show the rows</p>" + style)).toMatch(internal)
+  })
+
+  it("ignores a textarea height but checks its placeholder and contents", () => {
+    const field = "<textarea name=\"message\" required rows=\"4\""
+    expect(prose(field + " placeholder=\"Your message\"></textarea>")).not.toMatch(internal)
+    expect(prose(field + " placeholder=\"Show the rows\"></textarea>")).toMatch(internal)
+    expect(prose(field + ">Show the rows</textarea>")).toMatch(internal)
   })
 
   it("are plain in the README, outside the record of contract changes", () => {
