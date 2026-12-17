@@ -159,8 +159,8 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     await Promise.all([
       test("homepage and pinned CLI", async () => {
         const page = await (await get("https://ci.smithers.sh/")).text()
-        const version = /smithers-ci@(\d+\.\d+\.\d+(?:-[\w.-]+)?)/.exec(page)?.[1]
-        if (!version || !page.includes("--commits 10")) return false
+        const version = /smithers-ci@(\d+\.\d+\.\d+(?:-[\w-]+(?:\.[\w-]+)*)?)\s+--commits 10\b/.exec(page)?.[1]
+        if (!version) return false
         const pkg = (await (await get("https://registry.npmjs.org/smithers-ci/" + version)).json()) as {
           bin?: Record<string, string>
         }

@@ -205,3 +205,29 @@ test("only fresh bug-worker receipts appear, without private report text or hist
   assert.equal(emails.size, 1)
   assert.deepEqual([...emails.keys()], ["ci/" + fresh])
 })
+
+test("the built homepage probes the executable from the actual ten-commit command, ignoring sentence punctuation", async (t) => {
+  const { readFileSync } = await import("node:fs")
+  const page = readFileSync(new URL("../../../packages/ci/docs/splash/index.html", import.meta.url), "utf8")
+  const pin = page.match(/smithers-ci@(\S+) --commits 10/)[1]
+  const { tick, stream } = fixture(t)
+  const lookups = []
+  const request = async (url) => {
+    if (url.endsWith("/api/inquiries")) return new Response(null, { status: 400 })
+    if (url.startsWith("https://registry.npmjs.org/smithers-ci/")) {
+      lookups.push(url.split("/").pop())
+      return Response.json(url.endsWith("/" + pin) ? { bin: { "smithers-ci": "bin" } } : {})
+    }
+    if (url.endsWith("/contact")) return new Response("/api/inquiries")
+    return new Response(page)
+  }
+  const run = tick(now, undefined, request)
+  await run.health()
+  await run.delivery()
+  assert.deepEqual(lookups.sort(), [pin, "latest"].sort())
+  const { checks } = stream.get("heartbeat")
+  assert.deepEqual(
+    checks.filter((c) => !c.ok).map((c) => c.name),
+    ["default npm executable"]
+  )
+})
