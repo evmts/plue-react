@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -122,4 +122,30 @@ test("Effect traces changed declarations through helpers, aliases, barrels, name
   assert.deepEqual(plan(initial + "\n// docs"), ["opaque"])
   assert.deepEqual(plan(initial + "\nconst broken ="), Object.keys(inputs).filter(k => k !== "types"))
   assert.deepEqual(affectedFiles(files, tests, ["tsconfig.json"], root, base).selected, tests)
+})
+
+test("Effect keeps the Vitest deadline unless the caller opts in", { skip: process.platform === "win32" }, t => {
+  const { write } = checkout(t)
+  const cli = fileURLToPath(new URL("../bin/affected/cli.mjs", import.meta.url))
+  write("package.json", JSON.stringify({ scripts: { test: "vitest" }, smithers: { example: "effect" } }))
+  write("pnpm-lock.yaml", "")
+  write("packages/effect/package.json", '{"name":"effect"}')
+  write("packages/effect/test/sample.test.ts", "")
+  execFileSync("git", ["init", "-q"])
+  execFileSync("git", ["add", "."])
+  execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "Test"])
+  write("node_modules/.bin/vitest", '#!/bin/sh\necho "$@"\n')
+  chmodSync("node_modules/.bin/vitest", 0o755)
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" })
+  const defaults = run("check")
+  assert.equal(defaults.status, 0, defaults.stderr)
+  assert.doesNotMatch(defaults.stdout, /testTimeout/)
+  for (const verb of ["affected", "check"]) {
+    const call = run(verb, "--test-timeout", "30000")
+    assert.equal(call.status, 0, call.stderr)
+    assert.match(call.stdout, /--testTimeout=30000/)
+  }
+  for (const bad of ["0", "1.5", "abc", "2147483648"])
+    assert.match(run("check", "--test-timeout", bad).stderr, /positive Vitest timeout/)
+  assert.match(run("init", "--test-timeout", "30").stderr, /requires Effect affected or check/)
 })

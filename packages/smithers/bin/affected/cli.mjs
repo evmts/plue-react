@@ -72,15 +72,22 @@ function configured(before, id, pin) {
 
 async function main() {
   const { values, positionals: [verb, ...rest] } = parseArgs({ allowPositionals: true, options: {
+    "test-timeout": { type: "string" },
     report: { type: "string" }, pin: { type: "string" }, base: { type: "string" }, write: { type: "boolean" },
     watch: { type: "boolean" }, "dry-run": { type: "boolean" }, explain: { type: "boolean" }, help: { type: "boolean" }
   } })
-  if (values.help || !verb) return console.log("smithers init | affected [--base REV] [--dry-run] [--explain] | check")
+  if (values.help || !verb) return console.log("smithers init | affected [--base REV] [--dry-run] [--explain] | check\nEffect only: affected and check accept --test-timeout MS")
   if (rest.length || !["init", "affected", "check"].includes(verb)) throw Error("Expected init, affected or check.")
   if (!local(manifest) || !local("pnpm-lock.yaml")) throw Error("Run at the pnpm project root.")
   const pkg = json(manifest)
   const id = discover(pkg)
   const example = examples[id]
+  const timeout = values["test-timeout"]
+  if (timeout !== undefined) {
+    if (id !== "effect" || verb === "init") throw Error("--test-timeout requires Effect affected or check.")
+    if (!/^[1-9][0-9]*$/.test(timeout) || Number(timeout) > 2147483647)
+      throw Error("Expected a positive Vitest timeout in milliseconds up to 2147483647.")
+  }
   const matched = local(example.config) && digest(example.config) === example.hash
   if (id === "whatsabi" && (!matched ||
     digest("src/__tests__/env.ts") !== "62ee23502b1946d96bcc84d33ef0d97a9ed77a7c64f2e0aa745e9a55ba9ade55"))
@@ -111,7 +118,8 @@ async function main() {
     if (!pin || base.smithers !== undefined || !base.scripts || base.scripts.smithers !== undefined) return false
     return configured(before, id, pin) === readFileSync(manifest, "utf8")
   }
-  await workspace({ ...example, id, setupOnly }, { ...values, full: verb === "check" || !matched })
+  const args = timeout === undefined ? example.args : [...example.args, "--testTimeout=" + timeout]
+  await workspace({ ...example, args, id, setupOnly }, { ...values, full: verb === "check" || !matched })
 }
 
 main().catch(error => {
