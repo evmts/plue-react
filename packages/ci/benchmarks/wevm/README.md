@@ -49,7 +49,9 @@ The launcher invokes `smithers-ci replay --job smithers-wevm.yml:diagnostic`
 with JSON output. It emits the upstream and scratch commit IDs, the selected
 command and the paired baseline and normal wall times in milliseconds.
 When the CLI explains reruns, `normal.notReused` records up to two step
-decisions. A `kept` value of `false` means the new result was not stored.
+decisions. The first decision for each known step takes priority.
+If any entries are dropped, `normal.omittedDecisions` gives their count.
+A `kept` value of `false` means the new result was not stored.
 The reason labels distinguish a network connection on port 53
 (`network-port-53`), other network connections (`network`), a change in a
 directory listing (`directory-changed`), another changed input

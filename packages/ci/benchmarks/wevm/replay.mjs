@@ -156,7 +156,14 @@ const complete = (entry, fallback) => {
 
 // Raw reasons may contain commands, paths and network destinations. Only emit fixed labels.
 function reuseDetails(entries) {
-  return entries.slice(0, 2).map((entry) => {
+  // Prefer the two known steps over duplicates or an unrecognized label.
+  const decisions = new Map()
+  for (const entry of entries) {
+    const key = entry?.step === job + ":1" || entry?.step === job + ":2" ? entry.step : "unknown"
+    if (!decisions.has(key)) decisions.set(key, entry)
+  }
+  if (decisions.size > 2) decisions.delete("unknown")
+  return [...decisions.values()].map((entry) => {
     const step = entry?.step === job + ":1" ? "install" : entry?.step === job + ":2" ? "check" : "unknown"
     const kept = typeof entry?.kept === "boolean" ? entry.kept : null
     const reason = typeof entry?.reason === "string" ? entry.reason : ""
@@ -200,6 +207,8 @@ export function summarize(report, ids, exit = 0) {
       pair[mode] = { ok: run.ok, ms: run.wallMs, ran, hit, failed, skipped }
       if (mode === "normal" && Array.isArray(run.notReused)) {
         pair.normal.notReused = reuseDetails(run.notReused)
+        const omitted = run.notReused.length - pair.normal.notReused.length
+        if (omitted > 0) pair.normal.omittedDecisions = omitted
       }
     }
     return pair

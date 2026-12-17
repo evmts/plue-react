@@ -346,3 +346,14 @@ test("distinguishes a changed directory listing from a changed input without emi
     assert.doesNotMatch(JSON.stringify(result), /private/)
   }
 })
+
+test("keeps one decision per known step and counts discarded labels", () => {
+  const { ids, row, report, run } = replayFixture()
+  const install = { step: "smithers-wevm.yml:diagnostic:1", kept: false, reason: "it opened a network connection" }
+  const check = { step: "smithers-wevm.yml:diagnostic:2", kept: true, reason: "private changed" }
+  row.normal = { ...run, notReused: [null, install, install, check] }
+  const { normal } = summarize(report, ids).rows[0]
+  assert.deepEqual(normal.notReused.map((d) => d.step), ["install", "check"])
+  assert.equal(normal.omittedDecisions, 2)
+  assert.doesNotMatch(JSON.stringify(normal), /private/)
+})
