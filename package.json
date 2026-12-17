@@ -1,0 +1,9 @@
+{
+  "name": "@smthrs/affected",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": { "smithers": "./cli.mjs" },
+  "dependencies": { "typescript": "5.9.3" }
+}
