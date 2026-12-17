@@ -60,8 +60,15 @@ tool. A replay looks for the tool on your machine:
 | not there                | is not replayed, and the report names the tool to install          |
 
 Versions are compared by number: `22` and `22.x` are any 22, `^22.14` is any 22
-from 22.14 on. A name such as `latest`, and a version read from a file such as
-`.nvmrc`, are not compared.
+from 22.14 on. A name such as `latest` has no numeric comparison.
+
+After an unconditional checkout and before the first command, a setup step
+can give its version file as its only input. Smithers reads a single numeric
+version from `.nvmrc` or `.node-version` for `actions/setup-node`, or from
+`.bun-version` for `oven-sh/setup-bun`. Both can use `.tool-versions` with
+one numeric version per tool and a single matching `nodejs` or `bun` entry.
+The file must be in the repository root. If the step depends on a version
+file Smithers cannot resolve, the job stays out of the replay.
 
 For example, `actions/setup-node` names Node, `oven-sh/setup-bun` names Bun
 and `pnpm/action-setup` names pnpm. Smithers looks for the executable on

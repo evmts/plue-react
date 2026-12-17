@@ -101,6 +101,53 @@ describe("readSetup", () => {
     expect(toolOf("actions/setup-node@v4", "not a mapping")).toEqual([{ name: "node" }])
   })
 
+  it("reads literal root version files for Node and Bun without overriding an explicit version", () => {
+    const files = new Map([
+      [".nvmrc", "24\n"],
+      [".node-version", "22.1\r\n"],
+      [".bun-version", "1.2.19"],
+      [".tool-versions", "nodejs 24.21.0\nbun  1.2.19\npnpm 12.6.0\n"]
+    ])
+    const read = (file: string) => files.get(file)
+    for (const [file, version] of [[".nvmrc", "24"], ["./.node-version", "22.1"], [".tool-versions", "24.21.0"]]) {
+      expect(readSetup("actions/setup-node@v6", { "Node-Version-File": file }, read)).toEqual({
+        tools: [{ name: "node", version }]
+      })
+    }
+    for (const file of [".bun-version", ".tool-versions"]) {
+      expect(readSetup("oven-sh/setup-bun@v2", { "bun-version-file": file }, read)).toEqual({
+        tools: [{ name: "bun", version: "1.2.19" }]
+      })
+    }
+    expect(readSetup("actions/setup-node@v6", { "node-version-file": ".nvmrc", "node-version": 22 }, read))
+      .toEqual({ tools: [{ name: "node", version: "22" }] })
+  })
+
+  it("leaves unknown, dynamic or ambiguous version files unread", () => {
+    const node = "actions/setup-node@v6"
+    const key = "node-version-file"
+    const refuse = () => {
+      throw new Error("unexpected file read")
+    }
+    for (const file of ["../.nvmrc", "/.nvmrc", "ci/.nvmrc", ".bun-version", "package.json", "${{ env.FILE }}"]) {
+      expect(readSetup(node, { [key]: file }, refuse)?.problem).toContain(key)
+    }
+    expect(readSetup("actions/setup-python@v5", { "python-version-file": ".tool-versions" }, refuse)?.problem)
+      .toContain("python-version-file")
+    expect(readSetup("oven-sh/setup-bun@v2", { "bun-version-file": ".nvmrc" }, refuse)?.problem).toContain(
+      "bun-version-file"
+    )
+    const custom = { "bun-version-file": ".bun-version", "bun-download-url": "other" }
+    expect(readSetup("oven-sh/setup-bun@v2", custom, refuse)?.problem).toContain("bun-version-file")
+    expect(readSetup(node, { [key]: ".nvmrc" }, () => undefined)?.problem).toContain(key)
+    for (const text of ["", "24\n22", "lts/*", "24 # default", "2.1.3.4", "01.2.3", "99999999999999999"]) {
+      expect(readSetup(node, { [key]: ".node-version" }, () => text)?.problem).toContain(key)
+    }
+    for (const text of ["nodejs 24\nnodejs 22", "nodejs 22 24", "bun 1.2.19", "nodejs 2..3", "node 22\nnodejs 24"]) {
+      expect(readSetup(node, { [key]: ".tool-versions" }, () => text)?.problem).toContain(key)
+    }
+  })
+
   it("marks file versions that the setup reader cannot resolve", () => {
     for (const name of ["node", "python", "ruby", "go"]) {
       const owner = name === "ruby" ? "ruby" : "actions"

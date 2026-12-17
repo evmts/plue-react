@@ -154,6 +154,51 @@ it.layer(NodeServices.layer)("read", (it) => {
       })
     })
 
+  it.effect("reads setup versions from a fresh checkout only, keeping the job and repository pins", () =>
+    effect {
+      const root = try repository({
+        ".nvmrc": "24\n",
+        ".tool-versions": "nodejs 22.0.0\nbun  1.2.19\n",
+        ".github/workflows/ci.yml": `
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: .tool-versions }
+      - run: bun test
+  changed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo 22 > .nvmrc
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc }
+      - run: npm test
+  absent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc }
+      - run: npm test
+`
+      })
+      const inventory = try read(root)
+      try Effect.try(() => {
+        expect(inventory.toolchains).toContainEqual({ name: "node", source: ".nvmrc", version: "24" })
+        expect(inventory.toolchains.filter((tool) => tool.job === "ci.yml:test")).toMatchObject([
+          { name: "bun", version: "1.2.19", action: "oven-sh/setup-bun@v2" },
+          { name: "node", version: "24", action: "actions/setup-node@v6" }
+        ])
+        const blocked = inventory.jobs.filter((job) => job.unsupported.some((entry) => entry.feature === "uses"))
+        expect(blocked.map((job) => job.id)).toEqual(["ci.yml:changed", "ci.yml:absent"])
+      })
+    })
+
   it.effect("reads the local actions and workflows a workflow names, for the branch the remote calls its default", () =>
     effect {
       const root = try repository({

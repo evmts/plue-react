@@ -171,6 +171,8 @@ interface JobState extends Shape {
    * is read when the step runs.
    */
   ran: boolean
+  /** True once an unconditional checkout has made the repository's files available to setup actions. */
+  checkedOut: boolean
   /** Variables a setup action that ran would have set. */
   readonly setupNames: Set<string>
   /** True once a step of the job set Python up: the steps after it find `python` and `pip` (`Runner.StepFacts`). */
@@ -884,7 +886,8 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     const outputs = readComposite(context, raw, uses)
     return recordOf(outputs === undefined ? { kind: "problem", why: "" } : ran, outputs ?? notRun, undefined)
   }
-  const setup = readSetup(uses, raw["with"])
+  // A command before setup could have changed the version file, so only read a fresh checkout.
+  const setup = readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
   if (setup !== undefined) {
     // The inventory lists the version as the workflow's own files give it. A replay looks for the tool on the
     // machine before it runs the job (`Tools.ts`): nothing is installed here.
@@ -956,7 +959,9 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
         : textOf(filled.parts)
     }
     for (const detail of checkoutNotes(raw["with"])) note(job, hostAction, `${where}: ${detail}`)
-    for (const problem of checkoutProblems(raw["with"], state.facts.repository, read)) {
+    const problems = checkoutProblems(raw["with"], state.facts.repository, read)
+    state.checkedOut = problems.length === 0 && ran.kind === "always"
+    for (const problem of problems) {
       note(job, "checkout", `${where} ${problem}`)
     }
   }
@@ -1473,6 +1478,7 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
       eventName: workflow.event
     },
     ran: false,
+    checkedOut: false,
     placed: 0,
     keys: [],
     apart: false,

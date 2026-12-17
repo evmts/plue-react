@@ -228,6 +228,39 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
   return python === undefined ? [own] : [own, tool("python", python)]
 }
 
+/** Read only the root files these actions understand, with a single numeric version for the requested tool. */
+const fileVersion = (
+  action: string,
+  key: string,
+  path: string,
+  read: (file: string) => string | undefined
+): string | undefined => {
+  const node = action === "actions/setup-node" && key === "node-version-file"
+  const bun = action === "oven-sh/setup-bun" && key === "bun-version-file"
+  if (!node && !bun) return undefined
+  const file = path.replace(/^\.\//, "")
+  if (file !== ".tool-versions" && !(node ? file === ".nvmrc" || file === ".node-version" : file === ".bun-version")) {
+    return undefined
+  }
+  const text = read(file)
+  if (text === undefined) return undefined
+  const numeric = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){0,2}$/
+  if (file !== ".tool-versions") return numeric.test(text.trim()) ? text.trim() : undefined
+  // asdf permits multiple versions and aliases. Do not guess which one the action would use.
+  const tool = node ? "nodejs" : "bun"
+  let found: string | undefined
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue
+    const match = /^([a-z][a-z0-9_-]*) +([\d.]+)$/.exec(line)
+    if (match === null || (node && match[1] === "node")) return undefined
+    if (match[1] !== tool) continue
+    const version = match[2] as string
+    if (found !== undefined || !numeric.test(version)) return undefined
+    found = version
+  }
+  return found
+}
+
 /**
  * Reads a `uses:` value and its `with:` inputs. The answer is `undefined`
  * for an action that is not a setup action, and for a local or container
@@ -236,7 +269,11 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
  * @category readers
  * @since 0.1.0
  */
-export const readSetup = (uses: string, inputs: unknown): Setup | undefined => {
+export const readSetup = (
+  uses: string,
+  inputs: unknown,
+  read?: (file: string) => string | undefined
+): Setup | undefined => {
   const [path, ref] = uses.split("@") as [string, string | undefined]
   const action = path.toLowerCase()
   if (action.startsWith(".") || action.includes(":") || !action.includes("/")) return undefined
@@ -246,10 +283,17 @@ export const readSetup = (uses: string, inputs: unknown): Setup | undefined => {
   const tools = name === "" ? listed(given, ref) : toolsOf(action, name, given, ref)
   if (tools.some((entry) => !validToolName(entry.name))) return { tools: [], problem: "names an invalid tool" }
   if (!modeled.has(action)) return { tools, problem: "has unmodeled setup behavior" }
-  for (const key of Object.keys(given)) {
-    if (!/(?:^|-)version-file$/.test(key) || input(given, key) === undefined) continue
+  const keys = Object.keys(given)
+  for (const key of keys) {
+    const file = input(given, key)
+    if (!/(?:^|-)version-file$/.test(key) || file === undefined) continue
     const versionedTool = key === "version-file" ? name : key.slice(0, -"-version-file".length)
     if (!tools.some((entry) => entry.name === versionedTool && entry.version !== undefined)) {
+      // Only a file on its own. Other inputs can change what gets installed, such as bun-download-url.
+      if (read !== undefined && keys.length === 1) {
+        const version = fileVersion(action, key, file, read)
+        if (version !== undefined) return { tools: [{ name, version }] }
+      }
       return { tools, problem: `reads its tool version from a file (${key})` }
     }
   }

@@ -265,14 +265,14 @@ effect function known(repo: Git, repository: string) {
   } satisfies Facts
 }
 
-effect function readWorkflows(tree: Tree, facts: Facts) {
+effect function readWorkflows(tree: Tree, facts: Facts, pins: ReadonlyMap<string, string>) {
   const directory = ".github/workflows"
   const loaded: Array<readonly [string, Loaded]> = []
   for (const name of try list(tree, directory)) {
     if (/\.ya?ml$/.test(name)) loaded.push([`${directory}/${name}`, try load(tree, `${directory}/${name}`)])
   }
   const local = try readLocal(tree, loaded.flatMap(([, file]) => file.kind === "text" ? [file.text] : []))
-  const workflowFacts: Facts = { ...facts, read: (path) => local.get(path) }
+  const workflowFacts: Facts = { ...facts, read: (path) => local.get(path) ?? pins.get(path) }
   return loaded.map(([file, found]) => parsedOf(file, found, (text) =>
     file === ".github/workflows/smithers-comparison.yml" && text.trimEnd() === comparisonWorkflow(false).trimEnd()
       ? nothing
@@ -349,7 +349,14 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
   }
   const repository = repositoryName(remote?.trim() ?? "", path.basename(path.resolve(root)))
   const facts = try known(repo, repository)
-  parts.push(...try readWorkflows(tree, facts))
+  // Read each tool file once. Keep its pins and any problems after the other sources in the inventory.
+  const toolTree = { ...tree, problems: new Map<string, Parsed>() }
+  const pins = new Map<string, string>()
+  for (const name of toolFiles) {
+    const text = rootFiles.includes(name) ? try optional(toolTree, name) : undefined
+    if (text !== undefined) pins.set(name, text)
+  }
+  parts.push(...try readWorkflows(tree, facts, pins))
   const justfiles = rootFiles.filter((name) => /^\.?justfile$/i.test(name))
   const [justfile] = justfiles
   if (justfiles.length > 1) {
@@ -374,11 +381,8 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
   for (const name of ["turbo.json", "turbo.jsonc"]) {
     parts.push(try readWith(tree, name, (text) => readTurbo(name, text, runner)))
   }
-  for (const name of toolFiles) {
-    const text = rootFiles.includes(name) ? try optional(tree, name) : undefined
-    if (text !== undefined) parts.push({ ...nothing, toolchains: readToolFile(name, text) })
-  }
-  const inventory = assemble(repository, commit, [...parts, ...tree.problems.values()])
+  for (const [name, text] of pins) parts.push({ ...nothing, toolchains: readToolFile(name, text) })
+  const inventory = assemble(repository, commit, [...parts, ...tree.problems.values(), ...toolTree.problems.values()])
   // A runner starts a workflow for an event and gives every step the event's file. A replay writes that file for
   // each commit, from what is known of each event here.
   if (!inventory.jobs.some((job) => job.source === "github-actions")) return inventory

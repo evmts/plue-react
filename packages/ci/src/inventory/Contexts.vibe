@@ -23,8 +23,8 @@ import { asStrings, isRecord } from "./Values.vibe"
  * - `repository`: `owner/name`.
  * - `directory`: the name of the repository's directory, when no remote names the repository.
  * - `defaultBranch`: the branch a replayed commit is on.
- * - `read`: the text of a file in the repository, for a local action or a
- *   workflow another calls.
+ * - `read`: the text of a file in the repository, for a local action, a
+ *   workflow another calls or a setup action's version file.
  *
  * @category models
  * @since 0.1.0
