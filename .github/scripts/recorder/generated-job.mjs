@@ -117,6 +117,7 @@ for (const [index, commit] of commits.entries()) {
     "runner.environment": "github-hosted",
     "runner.temp": runnerTemp,
     "vars.SMITHERS_CACHE_URL": "",
+    "vars.SMITHERS_COBUILD": "",
     "github.event_name": "push",
     "github.ref_type": "branch",
     "github.ref_name": "main",
@@ -165,6 +166,7 @@ for (const [index, commit] of commits.entries()) {
     if (ran.code !== 0) fail(`"${name}" exited ${ran.code} at ${commit}`)
     const hit = /^\s*hit: (\d+)$/m.exec(ran.output)
     if (hit !== null) {
+      if (env.SMITHERS_COBUILD_CONTEXT !== "") fail("expected a local run with cooperative builds disabled")
       counts[index] = Object.fromEntries(
         ["hit", "ran", "failed", "skipped"].map((key) => [key, Number(new RegExp(`^\\s*${key}: (\\d+)$`, "m").exec(ran.output)?.[1])])
       )
