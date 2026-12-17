@@ -181,7 +181,7 @@ alarm: drive ─ settles ─► store when, settled(executionId) ─ fails ─�
 - **The run's history stays in the engine.** The object deletes only its own
   storage. The run, its journal and its result stay in the engine's Postgres
   store until the operator's own retention pass (`@smthrs/engine-store`'s
-  `Retention`, run by `smithers gc`) deletes them. Deleting them from the object
+  `Retention`, run by `smthrs gc`) deletes them. Deleting them from the object
   would let a late `start` of the same intent run the flow again.
 
 ## Routing

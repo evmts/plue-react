@@ -14,14 +14,24 @@ the project’s Node and pnpm versions. Paste this into your agent.
 
 > Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl, follow the pnpm section once and report its summary.
 
-Review the change to `package.json`. The script fetches a pinned CLI
-with pnpm dlx. Setup leaves the lockfile and workflows alone. If the
-test configuration has changed, setup stops for review.
+Review the change to `package.json`. Setup adds `scripts.smithers`,
+which fetches a pinned preview CLI with pnpm dlx (a global `smthrs`
+install does not include these preview commands). Setup leaves the
+lockfile and workflows alone. If the test configuration has changed,
+setup stops for review.
 
-Run `pnpm install --frozen-lockfile` once. Then run this after each edit.
+Run `pnpm install --frozen-lockfile` once. Open a fresh Bash or zsh session
+for this project. Define `smthrs` once in that session to run the pinned
+preview. Closing the session restores your usual CLI.
 
 ```sh
-pnpm smithers affected
+smthrs() { pnpm run smithers "$@"; }
+```
+
+Then run this after each edit.
+
+```sh
+smthrs affected
 ```
 
 - **WhatsABI** builds ESM, CommonJS and declarations and runs offline
@@ -34,16 +44,16 @@ pnpm smithers affected
 - **T3 Code** selects web unit tests with Vite+.
 
 Effect and T3 Code compare local edits with HEAD. To inspect the last
-commit, run `pnpm smithers affected --base HEAD~1 --dry-run`.
-Use `pnpm smithers check` to run the entire configured test project.
+commit, run `smthrs affected --base HEAD~1 --dry-run`.
+Use `smthrs check` to run the entire configured test project.
 
 Effect keeps the Vitest timeout by default. For a separate experiment
 on slower runners, use the same per-test limit on both sides. This
 example allows 30 seconds per test and leaves required CI unchanged.
 
 ```sh
-pnpm smithers check --test-timeout 30000
-pnpm smithers affected --test-timeout 30000
+smthrs check --test-timeout 30000
+smthrs affected --test-timeout 30000
 ```
 
 ## Preview a T3 Code merge
@@ -52,7 +62,7 @@ This dry run shows which web unit tests Smithers selects for one merge.
 It produces no timings. For a read-only comparison of your own CI, use
 the [ten-commit benchmark](quickstart.md) without running setup.
 
-> Preview T3 Code web unit tests in a clean, disposable clone of https://github.com/pingdotgg/t3code at 54e2ae0ccd963c1e19487e5266994cfc7d28bb84 with its parent commit available. Use only trusted code and the project’s Node and pnpm versions. Keep my checkout and CI unchanged. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl. Run the pnpm setup command once. Leave only its package.json edit uncommitted. Run pnpm --config.verify-deps-before-run=false smithers affected --base HEAD~1 --dry-run --explain without installing the workspace. Report selected and total files and why. Stop before running tests.
+> Preview T3 Code web unit tests in a clean, disposable clone of https://github.com/pingdotgg/t3code at 54e2ae0ccd963c1e19487e5266994cfc7d28bb84 with its parent commit available. Use only trusted code and the project’s Node and pnpm versions. Keep my checkout and CI unchanged. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl. Run the pnpm setup command once. Leave only its package.json edit uncommitted. In a temporary Bash or zsh shell without editing shell startup files, define smthrs() { pnpm --config.verify-deps-before-run=false run smithers "$@"; } and in the same shell run smthrs affected --base HEAD~1 --dry-run --explain without installing the workspace. Report selected and total files and why. Stop before running tests.
 
 The prompt uses [merge 57448](https://github.com/pingdotgg/t3code/commit/54e2ae0ccd963c1e19487e5266994cfc7d28bb84).
 To inspect [merge 57460](https://github.com/pingdotgg/t3code/commit/54368285fff1dd2291f80437d971ece7ebb76b8e),
@@ -70,8 +80,9 @@ Check `untraced` for tests included because Smithers could not resolve a read.
 Third-party code can still read files outside the import graph.
 
 With approval to run tests, install with `pnpm install --frozen-lockfile`.
-Compare `pnpm smithers affected --base HEAD~1`
-with `pnpm smithers check` in the same checkout. Keep required CI jobs in place.
+In a dedicated Bash or zsh session with the temporary `smthrs` function above,
+compare `smthrs affected --base HEAD~1`
+with `smthrs check` in the same checkout. Keep required CI jobs in place.
 
 ## Other workspaces
 

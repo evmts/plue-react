@@ -28,15 +28,17 @@ from inside an agent.
 For a trusted pnpm checkout, run this one command at the repository root
 using the project's Node and pnpm versions. Report the summary and stop.
 The preview recognizes WhatsABI, Effect and T3 Code by their manifests and
-test settings. It adds a pinned `pnpm smithers` script and configuration to
-`package.json`. It leaves the lockfile and workflows untouched.
+test settings. It adds a pinned `scripts.smithers` entry and configuration to
+`package.json` (a global `smthrs` install does not include these preview
+commands). It leaves the lockfile and workflows untouched.
 
 ```sh
 XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/d2a65ce682cc2f0161bc7980d71cc5d937dba63f dlx smithers init --write --pin=d2a65ce682cc2f0161bc7980d71cc5d937dba63f
 ```
 
-For checks after setup, use `pnpm install --frozen-lockfile` and
-`pnpm smithers affected`. WhatsABI rebuilds ESM, CommonJS and declarations
+For checks after setup, run `pnpm install --frozen-lockfile`. In a temporary
+Bash or zsh session for this project, define `smthrs() { pnpm run smithers "$@"; }` once, then run
+`smthrs affected`. WhatsABI rebuilds ESM, CommonJS and declarations
 and reruns offline Vitest cases since the last successful check. Keep the
 online provider matrix uncached in CI. Effect traces changed declarations to
 core and isolated Vitest files. It runs concurrent cases serially inside
@@ -46,7 +48,7 @@ For Effect comparisons, pass the same timeout to both commands.
 T3 Code runs the Web unit project. Both compare local
 edits against HEAD, including staged and untracked files. Use
 `--base REV --dry-run` to inspect a committed change or
-`pnpm smithers check` to run the entire configured test project.
+`smthrs check` to run the entire configured test project.
 Keep other CI jobs required. Never present a project result as full CI.
 
 ## Bun workspace setup

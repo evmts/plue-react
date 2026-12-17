@@ -111,7 +111,7 @@ interface Retention {
 }
 ```
 
-Nothing else deletes from a Durable Object's own engine store: `smithers gc`
+Nothing else deletes from a Durable Object's own engine store: `smthrs gc`
 runs on a host's files. An object that runs one execution per invocation, such
 as one object per person that meters usage or answers writes, grows by one run
 each time. With `retention`, the runtime runs one pass of `@smthrs/engine-store`'s

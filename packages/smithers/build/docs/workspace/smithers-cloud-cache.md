@@ -42,7 +42,7 @@ base.
 ## Committing a read token
 
 ```sh
-smithers cache connect
+smthrs cache connect
 ```
 
 mints a public read token for the repository. The current command writes a
@@ -92,7 +92,7 @@ to `SMITHERS_CACHE_TOKEN`:
 
 ```sh
 export SMITHERS_CACHE_TOKEN='<a smithers_ token with write:repository>'
-smithers-build ci //...
+smthrs ci //...
 ```
 
 An agent computer reads the cache and publishes nothing. Its per-run
@@ -115,9 +115,9 @@ are post-merge trunk jobs.
 ## Managing tokens
 
 ```sh
-smithers cache token create --repo acme/app --name ci
-smithers cache token list --repo acme/app
-smithers cache token revoke --repo acme/app --id 3
+smthrs cache token create --repo acme/app --name ci
+smthrs cache token list --repo acme/app
+smthrs cache token revoke --repo acme/app --id 3
 ```
 
 The token creation API also accepts an optional `namespace_prefix` such as

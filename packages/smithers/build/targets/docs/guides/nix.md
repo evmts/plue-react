@@ -52,7 +52,7 @@ For the affected adapter, reference the exported target with
 `"vitest": "//:offline"` alongside `projects` in `.smithers/affected.json`.
 Set `affected = true;` on the flake to include the command.
 
-Run `smithers nix export` from the trusted workspace containing
+Run `smthrs nix export` from the trusted workspace containing
 `WORKSPACE.ts` and `PACKAGE.ts`. Commit `.smithers/nix.json` alongside the
 flake and lock. With `mkFlake`, `nix run .#export` works even before the
 first export. Its first call installs the pinned exporter dependencies
@@ -60,7 +60,7 @@ in the user cache. The version 2 graph stores portable glob patterns.
 Nix matches `*`, `?` and `**` path segments against tracked paths at
 evaluation, so adding a test or editing source needs no export. Rerun
 export when declarations, the package manager or the lockfile change. Use
-`smithers nix export --check` to detect a stale graph without rewriting it.
+`smthrs nix export --check` to detect a stale graph without rewriting it.
 Nix reads the graph as JSON during evaluation. It doesn't load TypeScript,
 invoke a nested Nix build or consult Smithers' action cache.
 

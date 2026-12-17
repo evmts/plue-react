@@ -948,7 +948,7 @@ never see them either: `forge config`, `go version`, `go env`, `go list`, `nix
 develop`, `docker info`, `docker buildx ls`, and each declared executable's
 version probe. Execution also withholds these names from `Git.Commit` git
 commands and hooks, and from both `Memory.Retain` ref resolution and the
-`smithers memory` subprocess.
+`smthrs memory` subprocess.
 
 Child-repository queries and commit/status probes have a 60-second deadline.
 A query that times out refuses its parent target and names the command.

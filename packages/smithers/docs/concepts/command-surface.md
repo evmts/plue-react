@@ -41,7 +41,7 @@ the handler the parse selects, not to the program: `Command.provide` builds
 missing argument stays file-free.
 
 A verb neither list holds is refused as unknown, and that refusal gains one
-line: `Did you mean: smithers <verb>?` when Jev picks a shipped verb with at
+line: `Did you mean: smthrs <verb>?` when Jev picks a shipped verb with at
 least 0.7 confidence, or `Could not ask Jev for a suggestion: <reason>` when
 the evaluator could not answer, never a string-distance guess.
 

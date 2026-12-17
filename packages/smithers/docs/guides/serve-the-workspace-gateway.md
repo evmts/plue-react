@@ -86,7 +86,7 @@ the CLI's own message.
 The rule is strict because the failure it prevents is silent: an
 unauthenticated control plane on a laptop's LAN address can launch agents with
 the operator's credentials, and nothing about that looks wrong from the
-outside. Prefer the exported `SMITHERS_TOKEN` environment variable. Use `smithers auth login` for remote clients; `SMITHERS_TOKEN` supplies the gateway host token.
+outside. Prefer the exported `SMITHERS_TOKEN` environment variable. Use `smthrs auth login` for remote clients; `SMITHERS_TOKEN` supplies the gateway host token.
 
 A valid bearer is not automatically an approver in `smthrs serve` or its
 `smthrs gateway` alias. The CLI host defaults to `ApprovalAuthority.local`; a credentialed gateway stamps

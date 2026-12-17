@@ -10,7 +10,7 @@
  * (`ExecutionObject.alarm` does), so its connections close when that
  * invocation ends.
  *
- * Nothing else deletes from a Durable Object's own engine store (`smithers gc`
+ * Nothing else deletes from a Durable Object's own engine store (`smthrs gc`
  * runs on a host's files), so an object that runs one execution per
  * invocation grows by one run each time. `retention` makes the runtime run one
  * bounded {@link Retention} pass over the object's SQLite as it is built.
@@ -60,7 +60,7 @@ export interface Options {
 /**
  * Which settled runs one pass deletes from the store the runtime opens.
  *
- * The pass is `@smthrs/engine-store`'s `Retention.collect`, the one `smithers gc`
+ * The pass is `@smthrs/engine-store`'s `Retention.collect`, the one `smthrs gc`
  * runs, over the engine's own terminal-run state: only a `completed`,
  * `failed` or `cancelled` run that finished at least `olderThanMs` ago, never
  * one a live run stands above or below, and never the execution this runtime

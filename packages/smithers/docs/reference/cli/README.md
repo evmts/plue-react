@@ -5,7 +5,7 @@ description: "Target execution, durable flow control, operator commands, and com
 
 ## Canonical commands
 
-`smithers` (`smthrs` is the same executable) combines backend commands, the target graph and durable control plane. A **target** is a
+`smthrs` (`smithers` is an alias for the same executable) combines backend commands, the target graph and durable control plane. A **target** is a
 `PACKAGE.ts` declaration, a **flow** is a durable program built with
 `Flow.make`, and a **run** is a persisted execution of a flow. `run` executes
 run-kind targets; `flow start` starts durable flows.
@@ -82,7 +82,7 @@ flow and operator commands use `--root`.
 When several renderers exist, select one with `--target`.
 Flow control, ordinary run management, and approvals select a host from
 `SMITHERS_REMOTE` or `--remote` and authenticate with the saved login or `SMITHERS_TOKEN`.
-The saved `smithers auth login` session is shared with repository commands; `SMITHERS_TOKEN` is the non-interactive override.
+The saved `smthrs auth login` session is shared with repository commands; `SMITHERS_TOKEN` is the non-interactive override.
 Flow listings preserve distinct discovery warnings from every control-plane page;
 JSON includes `warnings` only when discovery reported any.
 History, memory, triggers, credentials,
@@ -115,7 +115,7 @@ the complete payload options.
 
 ### Sign-in
 
-Set `SMITHERS_API_ORIGIN` or run `smithers config set api_origin https://your-api-host`,
+Set `SMITHERS_API_ORIGIN` or run `smthrs config set api_origin https://your-api-host`,
 then `smthrs login <install-origin>`. An external agent signs in with
 `smthrs login <install-origin> --agent claude-code` (or `--agent codex`).
 Agent labels use 1–32 lowercase letters, digits or hyphens; `smithers` and
