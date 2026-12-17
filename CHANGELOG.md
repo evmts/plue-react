@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-384 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+399 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -212,6 +212,21 @@ the release notes at
 
 ### 📦 Other changes
 
+- Test saved comparisons with real warmup history and enforce two launches for replay plan reuse ([0c28dff670](https://github.com/smithersai/smithers/commit/0c28dff670bc31a530f0efeceb167410d9dc3c91))
+- Read checked-out Node pins with modeled package caches and run Yarn cache steps on Bash 3.2 ([35bd99cdd4](https://github.com/smithersai/smithers/commit/35bd99cdd4f89ce220ad00a206f3c26b1f0eae94))
+- Run generated Smithers launchers in pnpm-only checkouts ([67abf94c74](https://github.com/smithersai/smithers/commit/67abf94c74d0d204d7b2d7a4bab0d053f5c26174))
+- Compare Smithers Cloud and local compute rates before estimating a session ([46ef96c20b](https://github.com/smithersai/smithers/commit/46ef96c20b9e3bad507ecaa2b2559f4f6ea88b91))
+- Withhold Smithers CI comparisons when a requested warmup is missing or incomplete ([629e2b5235](https://github.com/smithersai/smithers/commit/629e2b52358b937bc4d0cb9277778820c0491e96))
+- Clarify version-specific Smithers CI examples and the limits of disk and network checks ([fa452087a7](https://github.com/smithersai/smithers/commit/fa452087a78445710f86751c43c628d7494d7684))
+- Use the simulated host for harness path and probe fixtures on Windows ([092679ca60](https://github.com/smithersai/smithers/commit/092679ca60f9a752e303a8fe85452692e1799da1))
+- Exercise empty package manager version output on every platform ([5875767a92](https://github.com/smithersai/smithers/commit/5875767a921d7f9f9a840b3d957c9b8e83b601e9))
+- Keep execution snapshot pins durable on Windows without requiring directory fsync ([aca45d382d](https://github.com/smithersai/smithers/commit/aca45d382df6fd2f5a7aad0e7d2e0a400be8074e))
+- Keep the planner workspace exporter out of Smithers CI workflow steps ([c325615491](https://github.com/smithersai/smithers/commit/c325615491dbf2b320a3fa284df0ccb72e4f988a))
+- Test CI workflow boundaries, partial histories and configuration parsing ([d6b8aa6c28](https://github.com/smithersai/smithers/commit/d6b8aa6c2850be9dffa55e222369c8d440d1a17e))
+- Check first-parent history for ten-commit onboarding and warn on a missing warmup ([fe9b659f3f](https://github.com/smithersai/smithers/commit/fe9b659f3fd6274f59855428f6eea50c94bda1a8))
+- Retain the workspace exporter during CI replay and emit lint-compatible empty workflow values ([0b3f43ad4e](https://github.com/smithersai/smithers/commit/0b3f43ad4e862432c23d81d7d9c19fb8714e4f88))
+- Use ten measured commits in Smithers onboarding examples and validate the requested tip end to end ([fa4d51f706](https://github.com/smithersai/smithers/commit/fa4d51f706d9581d4ef47030d2f92197c58954fb))
+- Measure ten commits in Cloudflare onboarding and flag incomplete box histories ([7b86c9228e](https://github.com/smithersai/smithers/commit/7b86c9228eaac6200ae17b43f7bc3a8a169fcbf3))
 - Exercise generated CI from the checkout and distinguish replay from live workflow checks ([707a57a9fd](https://github.com/smithersai/smithers/commit/707a57a9fd21a6da9013d2a9b727df966f3a53c9))
 - **test(migrate):** preserve zembed WASM resolution in spawned CLI bundles ([b9f1b0d937](https://github.com/smithersai/smithers/commit/b9f1b0d937afe05cbb71b298d0d1bfdbdd9bec55))
 - Preserve GitHub CI checks and runtime inputs through replay, installation and cache reuse ([fd47ba3fab](https://github.com/smithersai/smithers/commit/fd47ba3fabd550910760779c3cadebd71eda8218))
