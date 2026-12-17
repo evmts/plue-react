@@ -244,6 +244,28 @@ const withNodeCache = (action: string, inputs: Record<string, unknown>): boolean
   return setupCache(action, inputs) !== undefined
 }
 
+/**
+ * Literal Node pins in a project directory or alongside an explicit cache opt-out.
+ * Keep ordinary root pins on their existing reader. Reject ambiguous input names,
+ * globs, dot directories and paths that can leave the checkout before any lookup.
+ *
+ * @category readers
+ * @since 0.1.0
+ */
+export const projectNodePin = (uses: string, inputs: unknown): string | undefined => {
+  if (!/^actions\/setup-node@(?:v[67](?:\.\d+){0,2}|[a-f0-9]{40})$/i.test(uses) || !isRecord(inputs)) return undefined
+  const given = actionInputs(inputs)
+  const keys = Object.keys(given)
+  if (keys.length !== Object.keys(inputs).length) return undefined
+  const file = given["node-version-file"]
+  if (typeof file !== "string" || file.length > 255) return undefined
+  const path = file.replace(/^\.\//, "")
+  if (!/^(?:[a-zA-Z0-9_][\w-]*\/){0,8}\.nvmrc$/.test(path)) return undefined
+  if (keys.length === 1) return path === ".nvmrc" ? undefined : path
+  const disabled = given["package-manager-cache"]
+  return keys.length === 2 && (disabled === false || disabled === "false") ? path : undefined
+}
+
 /** Read only the root files these actions understand, with a single numeric version for the requested tool. */
 const fileVersion = (
   action: string,
@@ -336,6 +358,22 @@ export const readSetup = (
   if (tools.some((entry) => !validToolName(entry.name))) return { tools: [], problem: "names an invalid tool" }
   if (!modeled.has(action)) return { tools, problem: "has unmodeled setup behavior" }
   const keys = Object.keys(given)
+  if (action === "actions/setup-node" && "node-version-file" in given) {
+    const file = given["node-version-file"]
+    if (typeof file !== "string" || (file === "" && "package-manager-cache" in given) ||
+      !isRecord(inputs) || keys.length !== Object.keys(inputs).length) {
+      return { tools, problem: "has ambiguous node-version-file inputs" }
+    }
+    const pin = projectNodePin(uses, inputs)
+    if (pin !== undefined) {
+      // This narrower path requires an exact numeric pin even when root setup also accepts ranges.
+      const version = read?.(pin)?.trim()
+      if (version !== undefined && /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/.test(version)) {
+        return { tools: [{ name: "node", version }] }
+      }
+      return { tools, problem: "requires an exact checked-out Node pin (node-version-file)" }
+    }
+  }
   for (const key of keys) {
     const file = input(given, key)
     if (!/(?:^|-)version-file$/.test(key) || file === undefined) continue

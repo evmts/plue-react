@@ -167,13 +167,81 @@ describe("readSetup", () => {
       .toContain("bun-version-file")
   })
 
+  it("accepts only exact numeric project pins with no extra setup behavior", () => {
+    const node = "actions/setup-node@v7"
+    const file = "apps/design-first/.nvmrc"
+    const input = { "node-version-file": "./" + file }
+    const disabled = { "package-manager-cache": false }
+    for (const options of [{}, disabled, { "package-manager-cache": "false" }]) {
+      expect(readSetup(node, { ...input, ...options }, (path) => path === file ? "26.13.0\r\n" : undefined))
+        .toEqual({ tools: [{ name: "node", version: "26.13.0" }] })
+    }
+    for (const name of [file, ".nvmrc"]) {
+      for (
+        const value of [
+          "",
+          "26",
+          "26.13",
+          "26.x",
+          "26.13.0\n25.0.0",
+          "v26.13.0",
+          "lts/*",
+          "next",
+          "26.13.00",
+          "26.13.0-beta.1",
+          "26.13.0 # comment",
+          "${{ env.NODE }}"
+        ]
+      ) {
+        expect(readSetup(node, { "node-version-file": name, ...disabled }, () => value)?.problem).toContain(
+          "node-version-file"
+        )
+      }
+    }
+    const refuse = () => {
+      throw new Error("unexpected file read")
+    }
+    for (
+      const name of [
+        "//host/.nvmrc",
+        "a/./.nvmrc",
+        "a//.nvmrc",
+        "x\\.nvmrc",
+        "a:*//.nvmrc",
+        ".git/.nvmrc",
+        "apps/${{ matrix.name }}/.nvmrc",
+        "apps/*/.nvmrc",
+        "a/".repeat(9) + ".nvmrc",
+        "a".repeat(255) + "/.nvmrc"
+      ]
+    ) {
+      expect(readSetup(node, { "node-version-file": name, ...disabled }, refuse)?.problem).toContain(
+        "node-version-file"
+      )
+    }
+    for (
+      const extra of [{ "Node-Version-File": ".nvmrc" }, { "check-latest": true }, { "package-manager-cache": true }, {
+        "package-manager-cache": "${{ env.CACHE }}"
+      }, { cache: "npm" }]
+    ) {
+      expect(readSetup(node, { ...input, ...extra }, refuse)?.problem).toContain("node-version-file")
+    }
+    for (const value of ["", null, [], [".nvmrc"], 22]) {
+      expect(readSetup(node, { "node-version-file": value, ...disabled }, refuse)?.problem).toContain(
+        "node-version-file"
+      )
+    }
+    expect(readSetup(node, input)?.problem).toContain("node-version-file")
+    expect(readSetup("actions/setup-node@main", input, refuse)?.problem).toContain("node-version-file")
+  })
+
   it("leaves unknown, dynamic or ambiguous version files unread", () => {
     const node = "actions/setup-node@v6"
     const key = "node-version-file"
     const refuse = () => {
       throw new Error("unexpected file read")
     }
-    for (const file of ["../.nvmrc", "/.nvmrc", "ci/.nvmrc", ".bun-version", "package.json", "${{ env.FILE }}"]) {
+    for (const file of ["../.nvmrc", "/.nvmrc", "ci/../.nvmrc", ".bun-version", "package.json", "${{ env.FILE }}"]) {
       expect(readSetup(node, { [key]: file }, refuse)?.problem).toContain(key)
     }
     expect(readSetup("actions/setup-python@v5", { "python-version-file": ".tool-versions" }, refuse)?.problem)

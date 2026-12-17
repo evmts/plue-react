@@ -32,6 +32,7 @@ import {
   segmentMatcher
 } from "./PackageJson.vibe"
 import { repositoryName } from "./Repository.vibe"
+import { projectNodePin } from "./Setup.vibe"
 import { readToolFile, toolFiles } from "./Toolchains.vibe"
 import { readTurbo } from "./Turbo.vibe"
 import { isRecord, localUses } from "./Values.vibe"
@@ -108,11 +109,12 @@ effect function resolve(tree: Tree, file: string) {
   return real
 }
 
-effect function load(tree: Tree, file: string): Loaded!! {
+effect function load(tree: Tree, file: string, projectPin = false): Loaded!! {
   const target = try resolve(tree, file)
-  if (target === undefined) return { kind: "absent" }
+  if (target === undefined || (projectPin && target !== tree.path.join(tree.root, file))) return { kind: "absent" }
   return effect {
     const info = try tree.fs.stat(target)
+    if (projectPin && Number(info.size) > 128) return { kind: "absent" } as Loaded
     if (info.type !== "File") return { kind: "problem", reason: "it could not be read (not a regular file)" } as Loaded
     return { kind: "text", text: try tree.fs.readFileString(target) } as Loaded
   } catch (error): Loaded => ({ kind: "problem", reason: `it could not be read (${error.reason._tag})` })
@@ -205,13 +207,15 @@ effect function walk(tree: Tree, pattern: ReadonlyArray<string>): ReadonlyArray<
   return found
 }
 
-const usesOf = (text: string): ReadonlyArray<string> => {
+const usesOf = (text: string, nodePins: Set<string>): ReadonlyArray<string> => {
   const parsed = parseYaml(text)
   if ("problem" in parsed || !isRecord(parsed.value)) return []
   const { jobs, runs } = parsed.value
   const local: Array<string> = []
   const collect = (item: unknown, workflow: boolean) => {
     if (!isRecord(item) || typeof item["uses"] !== "string") return
+    const pin = workflow ? undefined : projectNodePin(item["uses"], item["with"])
+    if (pin !== undefined) nodePins.add(pin)
     const path = localUses(item["uses"], workflow)
     if (path === undefined) return
     const prefix = item["uses"].startsWith("$/") ? "$/" : "./"
@@ -236,9 +240,10 @@ effect function pinnedFile(repo: Git, commit: string, file: string) {
 effect function readLocal(tree: Tree, repo: Git, commit: string, texts: ReadonlyArray<string>) {
   const found = new Map<string, string>()
   const visited = new Set<string>()
+  const nodePins = new Set<string>()
   const pending = [...texts]
   for (let at = 0; at < pending.length; at++) {
-    for (const file of usesOf(pending[at] as string)) {
+    for (const file of usesOf(pending[at] as string, nodePins)) {
       if (visited.has(file)) continue
       visited.add(file)
       const text = file.startsWith("$/") ? try pinnedFile(repo, commit, file.slice(2)) : try optional(tree, file.slice(2))
@@ -247,6 +252,12 @@ effect function readLocal(tree: Tree, repo: Git, commit: string, texts: Readonly
         pending.push(text)
       }
     }
+  }
+  // A pin is data, never another action. Do not follow links even inside the checkout.
+  for (const file of nodePins) {
+    if (file === ".nvmrc") continue
+    const pin = try load(tree, file, true)
+    if (pin.kind === "text") found.set("./" + file, pin.text)
   }
   return found
 }
@@ -364,6 +375,9 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
   const rootPackage = try load(tree, "package.json")
   const manifest = rootPackage.kind === "text" ? rootPackage.text : undefined
   const setupFiles = new Map(pins)
+  if (setupFiles.has(".nvmrc") && (try resolve(tree, ".nvmrc")) !== path.join(tree.root, ".nvmrc")) {
+    setupFiles.delete(".nvmrc")
+  }
   if (manifest !== undefined) setupFiles.set("package.json", manifest)
   parts.push(...try readWorkflows(tree, repo, commit, facts, setupFiles))
   const justfiles = rootFiles.filter((name) => /^\.?justfile$/i.test(name))

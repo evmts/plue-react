@@ -207,6 +207,44 @@ runs:
       })
     })
 
+  it.effect("reads exact project pins once and refuses oversized files and links within the checkout", () =>
+    effect {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const job = (file: string) => ({
+        "runs-on": "ubuntu-latest",
+        steps: [
+          { uses: "actions/checkout@v4" },
+          { uses: "actions/setup-node@v7", with: { "node-version-file": file, "package-manager-cache": false } },
+          { run: "pnpm test" }
+        ]
+      })
+      const root = try repository({
+        "app/.nvmrc": "26.13.0\n",
+        "large/.nvmrc": "26.13.0" + " ".repeat(128),
+        ".github/workflows/pr.yml": JSON.stringify({
+          on: "pull_request",
+          jobs: {
+            good: job("app/.nvmrc"),
+            root: job(".nvmrc"),
+            link: job("linked/.nvmrc"),
+            large: job("large/.nvmrc"),
+            absent: job("absent/.nvmrc")
+          }
+        })
+      })
+      try fs.symlink(path.join(root, "app/.nvmrc"), path.join(root, ".nvmrc"))
+      try fs.symlink(path.join(root, "app"), path.join(root, "linked"))
+      const inventory = try read(root)
+      try Effect.try(() => {
+        expect(inventory.toolchains.filter((tool) => tool.job === "pr.yml:good")).toMatchObject([
+          { name: "node", version: "26.13.0" }
+        ])
+        expect(inventory.jobs.filter((job) => job.unsupported.some((entry) => entry.feature === "uses")).map((job) => job.id))
+          .toEqual(["pr.yml:root", "pr.yml:link", "pr.yml:large", "pr.yml:absent"])
+      })
+    })
+
   it.effect("reads setup versions from a fresh checkout only, keeping the job and repository pins", () =>
     effect {
       const root = try repository({

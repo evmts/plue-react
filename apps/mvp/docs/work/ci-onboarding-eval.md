@@ -51,3 +51,18 @@ the in-process CLI agree even when the system's temp path is a symlink.
 The workspace replay test selects the host's runner so the inventory
 hands both packages to the splitter on macOS and Linux. Keeping the Linux
 runner for this test on macOS had correctly filtered out its only job.
+
+## Exact Node pins in a project directory
+
+A workflow that selects an exact version from a checked-out `.nvmrc`
+can now use a literal project path or explicitly disable the package
+manager cache. The additional reader recognizes setup-node v6 and v7
+and full commit references. It requires three numeric components, allows
+up to eight simple directory names and limits nested pins to 128 bytes.
+It excludes missing, linked, dynamic and ambiguous inputs and respects
+the same fresh checkout requirement as the existing root reader.
+
+Run `pnpm exec vitest run --config evals/vitest.config.ts evals/node-pins.eval.ts`
+in packages/ci. The cold CLI must identify three eligible jobs with distinct
+root and workspace versions while explaining five exclusions, leave the
+checkout unchanged and finish in under 15 seconds.
