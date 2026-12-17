@@ -19,7 +19,9 @@ const internal = /\b(?:judge[sd]?|judging|jev|scorer|scored|rows?)\b/i
 
 /** A page as a person reads it: its code is the program's own spelling, such as the file `rows.jsonl`. */
 const prose = (page: string): string =>
-  page.replace(/<th scope="row">/g, "<th>").replace(/^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/`[^`\n]*`/g, "")
+  page
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<th scope="row">/g, "<th>").replace(/^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/`[^`\n]*`/g, "")
 
 /** The README without "Contract changes", the record of what the contracts were called when they changed. */
 const readme = (text: string): string => text.replace(/^## Contract changes\n[\s\S]*?(?=^## )/m, "")
@@ -53,6 +55,12 @@ describe("the words for fast mode", () => {
     const pages = under("docs").filter((path) => /\.(?:md|html)$/.test(path))
     expect(pages.length).toBeGreaterThan(5)
     expect(pages.filter((path) => internal.test(prose(read(path))))).toEqual([])
+  })
+
+  it("ignores layout rules but still checks the words between style blocks", () => {
+    const style = "<style>header { flex-direction: row }</style>"
+    expect(prose(style + "<p>Fail fast</p>")).not.toMatch(internal)
+    expect(prose(style + "<p>Show the rows</p>" + style)).toMatch(internal)
   })
 
   it("are plain in the README, outside the record of contract changes", () => {
