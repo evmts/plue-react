@@ -245,6 +245,38 @@ runs:
       })
     })
 
+  it.effect("resolves a Deno pin only on a fresh checkout", () =>
+    effect {
+      const setup = {
+        uses: "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282",
+        with: { "deno-version-file": ".tool-versions" }
+      }
+      const job = (...before: Array<Record<string, string>>) => ({
+        "runs-on": "ubuntu-latest",
+        steps: [...before, setup, { run: "deno test" }]
+      })
+      const checkout = { uses: "actions/checkout@v4" }
+      const root = try repository({
+        ".tool-versions": "nodejs 24.21.0\nbun  1.2.19\ndeno 2.4.5\npnpm 12.6.0\n",
+        ".github/workflows/ci.yml": JSON.stringify({
+          on: "push",
+          jobs: {
+            fresh: job(checkout),
+            changed: job(checkout, { run: "echo deno 2.5.0 > .tool-versions" }),
+            absent: job()
+          }
+        })
+      })
+      const inventory = try read(root)
+      try Effect.try(() => {
+        expect(inventory.toolchains.filter((tool) => tool.job === "ci.yml:fresh")).toMatchObject([
+          { name: "deno", version: "2.4.5", action: setup.uses }
+        ])
+        expect(inventory.jobs.filter((job) => job.unsupported.some((entry) => entry.feature === "uses")).map((job) => job.id))
+          .toEqual(["ci.yml:changed", "ci.yml:absent"])
+      })
+    })
+
   it.effect("reads setup versions from a fresh checkout only, keeping the job and repository pins", () =>
     effect {
       const root = try repository({

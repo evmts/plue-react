@@ -17,6 +17,44 @@ describe("readSetup", () => {
     expect(readSetup("PNPM/action-setup@v4", { RUN_INSTALL: true })?.command).toBe("pnpm install")
   })
 
+  it("accepts one exact Deno release from a pinned setup and a root tool file", () => {
+    const uses = "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282"
+    const inputs = { "deno-version-file": ".tool-versions" }
+    const read = (path: string) =>
+      path === ".tool-versions" ? "nodejs 24.21.0\nbun  1.2.19\ndeno 2.4.5\npnpm 12.6.0\n" : undefined
+    expect(readSetup(uses, inputs, read)).toEqual({ tools: [{ name: "deno", version: "2.4.5" }] })
+    expect(readSetup(uses, inputs)?.problem).toContain("deno-version-file")
+    expect(readSetup("denoland/setup-deno@v2", inputs, read)?.problem).toBeDefined()
+    for (
+      const text of [
+        "nodejs 24.21.0",
+        "deno 2",
+        "deno 2.4",
+        "deno 2.4.x",
+        "deno 2.4.05",
+        "deno 2.4.5 2.5.0",
+        "deno 2.4.5\ndeno 2.4.5",
+        "deno 2.4.5 # pinned",
+        "deno canary\ndeno 2.4.5",
+        "denoland 2.4.5"
+      ]
+    ) {
+      expect(readSetup(uses, inputs, () => text)?.problem).toContain("deno-version-file")
+    }
+    for (
+      const extra of [
+        { "deno-version-file": "sub/.tool-versions" },
+        { "DENO-VERSION-FILE": ".tool-versions" },
+        { "deno-version": "2.4.5" },
+        { cache: true },
+        { "cache-hash": "custom" },
+        { "deno-binary-name": "other" }
+      ]
+    ) {
+      expect(readSetup(uses, { ...inputs, ...extra }, () => "deno 2.4.5")?.problem).toBeDefined()
+    }
+  })
+
   it("uses an installed Deno only for a plain, versioned setup", () => {
     const uses = "denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed"
     for (const version of ["v1.x", "2.x", "2", "2.5", "2.5.x", "v1.39.0", "2.9.5"]) {

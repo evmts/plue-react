@@ -1207,6 +1207,25 @@ describe("pinned pnpm composite setup", () => {
   })
 })
 
+it("keeps Deno setup from a version file out of generated workflows", () => {
+  const steps = withSteps(`      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282
+        with: { deno-version-file: .tool-versions }
+      - run: deno test`)
+  const inventory = (applied: boolean) =>
+    assemble("r", "c", [readWorkflow(file, steps, {
+      read: (path) => path === ".tool-versions" ? "deno 2.4.5" : undefined,
+      applied
+    })])
+  expect(ci(inventory(false)).jobs).toHaveLength(1)
+  const generated = inventory(true)
+  expect(generated.jobs[0]?.unsupported).toContainEqual({
+    feature: "uses",
+    detail: expect.stringContaining("reads its tool version from a file (deno-version-file)")
+  })
+  expect(ci(generated).jobs).toEqual([])
+})
+
 describe("a matrix version passed through a guarded Deno setup", () => {
   const workflow = `
 on: push

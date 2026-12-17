@@ -980,9 +980,11 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
   if (action === "actions/cache" || action === "actions/cache/restore" || action === "actions/download-artifact") {
     state.checkedOut = false
   }
+  // A generated runner cannot reproduce a file-based Deno setup. Only resolve it for local replay.
+  const canRead = state.checkedOut && !state.ran && !(state.facts.applied && action === "denoland/setup-deno")
   const guarded = action === "denoland/setup-deno" ? matrixDeno(context, uses, raw["with"]) : undefined
   const setup: Setup | undefined = guarded === undefined
-    ? readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
+    ? readSetup(uses, raw["with"], canRead ? state.facts.read : undefined)
     : { tools: [{ name: "deno", version: `\${{ matrix.${guarded} }}` }] }
   if (state.facts.applied && ran.kind === "when" && (setup !== undefined || action === "actions/checkout")) {
     note(job, "condition", `${where} conditionally runs ${uses}, but the generated runner sets it up unconditionally`)

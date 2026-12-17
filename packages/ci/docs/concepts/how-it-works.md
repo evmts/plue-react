@@ -67,6 +67,12 @@ a setup step can give its version file as its only input. Smithers reads a singl
 version from `.nvmrc` or `.node-version` for `actions/setup-node`, or from
 `.bun-version` for `oven-sh/setup-bun`. Both can use `.tool-versions` with
 one numeric version per tool and a single matching `nodejs` or `bun` entry.
+
+For local replay, `denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282`
+can use `deno-version-file: .tool-versions` as its only input. Give a single
+exact release, such as `deno 2.4.5`. The job stays out of generated workflows.
+Other revisions still need an explicit `deno-version`.
+
 Use a file at the repository root. In a root `.nvmrc`, an exact version like
 `v24.22.1` selects the same Node version as `24.22.1`. A partial version
 with a `v` prefix, such as `v24`, stays unresolved. If the step depends on
