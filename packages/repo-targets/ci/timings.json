@@ -174,6 +174,36 @@
       "label": "//packages/repo-targets:coverageDirectoriesUnit",
       "durationMs": 3003,
       "exitCode": 0
+    },
+    {
+      "revision": "d045362812dee5081c8e2dd148c74268885a8cf9",
+      "platform": "linux",
+      "node": "26.5.0",
+      "date": "2026-12-16",
+      "command": "pnpm exec smthrs test '//packages/ci:launcherBuild' '//packages/smithers:affectedWorkspace' '//packages/smithers:tuiBinaries' --no-cache --jobs 1",
+      "label": "//packages/ci:launcherBuild",
+      "durationMs": 652,
+      "exitCode": 0
+    },
+    {
+      "revision": "d045362812dee5081c8e2dd148c74268885a8cf9",
+      "platform": "linux",
+      "node": "26.5.0",
+      "date": "2026-12-16",
+      "command": "pnpm exec smthrs test '//packages/ci:launcherBuild' '//packages/smithers:affectedWorkspace' '//packages/smithers:tuiBinaries' --no-cache --jobs 1",
+      "label": "//packages/smithers:affectedWorkspace",
+      "durationMs": 1246,
+      "exitCode": 0
+    },
+    {
+      "revision": "d045362812dee5081c8e2dd148c74268885a8cf9",
+      "platform": "linux",
+      "node": "26.5.0",
+      "date": "2026-12-16",
+      "command": "pnpm exec smthrs test '//packages/ci:launcherBuild' '//packages/smithers:affectedWorkspace' '//packages/smithers:tuiBinaries' --no-cache --jobs 1",
+      "label": "//packages/smithers:tuiBinaries",
+      "durationMs": 684,
+      "exitCode": 0
     }
   ],
   "method": "Maximum completed elapsed milliseconds per target, including failures, or an unfinished target's observed elapsed lower bound at cancellation. Service lifetimes are excluded from censored target costs. These observations are workload estimates, not upper wall-time bounds; no cache hits assumed.",
@@ -182,6 +212,7 @@
     "//packages/ci:circular": 5000,
     "//packages/ci:docs": 128,
     "//packages/ci:fmt": 6700,
+    "//packages/ci:launcherBuild": 652,
     "//packages/ci:lib": 59300,
     "//packages/ci:lint": 30200,
     "//packages/ci:testCli": 863100,
@@ -874,6 +905,7 @@
     "//packages/smithers/ui:unitTests": 40900,
     "//packages/smithers:__private_DocsParity_6": 118,
     "//packages/smithers:__private_Shell_Test_7": 207,
+    "//packages/smithers:affectedWorkspace": 1246,
     "//packages/smithers:check": 15698,
     "//packages/smithers:circular": 3800,
     "//packages/smithers:cliBundle": 608800,
@@ -890,6 +922,7 @@
     "//packages/smithers:nodeRuntimeMatrix": 34800,
     "//packages/smithers:serveStartup": 600400,
     "//packages/smithers:test": 1760556,
+    "//packages/smithers:tuiBinaries": 684,
     "//packages/smithers:tuiBundleExternals": 21700,
     "//packages/smithers:tuiSources": 1,
     "//packages/smthrs-deprecation:check": 1133,

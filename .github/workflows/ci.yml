@@ -1580,7 +1580,7 @@ jobs:
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
-        run: "pnpm exec smthrs test '//packages/ci:testNative' '//packages/effect-electric:*' '//packages/effect-tanstack-db:*' '//packages/smithers/agent/chain:*' '//packages/smithers/agent/harness-detect:*' '//packages/smithers/build:*' '//packages/smithers/mcp:*' '//packages/smithers/ui/ui-css:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
+        run: "pnpm exec smthrs test '//packages/ci:testNative' '//packages/effect-electric:*' '//packages/effect-tanstack-db:*' '//packages/smithers/agent/chain:*' '//packages/smithers/agent/harness-detect:*' '//packages/smithers/build:*' '//packages/smithers/mcp:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
         shell: "bash"
         env:
           "SMITHERS_CACHE_URL": "${{ secrets.SMITHERS_CACHE_URL }}"
@@ -1906,7 +1906,7 @@ jobs:
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
-        run: "pnpm exec smthrs test '//packages/ci:launcherBuild' '//packages/smithers/agent/harness/benchmarks/harbor:*' '//packages/smithers/agent/integrations:*' '//packages/smithers/agent/regression:*' '//packages/smithers/agent/scorers:*' '//packages/smithers/agent/triggers:*' '//packages/smithers/build/build-cli:*' '//packages/smithers/flows/merge-queue:*' '//packages/smithers/flows/platform-node:*' '//packages/smithers/flows:*' '//packages/smithers/ui/repo-view:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
+        run: "pnpm exec smthrs test '//packages/ci:launcherBuild' '//packages/smithers/agent/harness/benchmarks/harbor:*' '//packages/smithers/agent/integrations:*' '//packages/smithers/agent/regression:*' '//packages/smithers/agent/scorers:*' '//packages/smithers/build/build-cli:*' '//packages/smithers/flows/database:*' '//packages/smithers/flows/merge-queue:*' '//packages/smithers/flows/platform-node:*' '//packages/smithers/flows:*' '//packages/smithers/ui/repo-view:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
         shell: "bash"
         env:
           "SMITHERS_CACHE_URL": "${{ secrets.SMITHERS_CACHE_URL }}"
@@ -2395,7 +2395,7 @@ jobs:
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
-        run: "pnpm exec smthrs test '//packages/ci:circular' '//packages/fuzz:*' '//packages/smithers/agent/harness/benchmarks/ale:*' '//packages/smithers/agent/plugin:*' '//packages/smithers/build/targets:*' '//packages/smithers/flows/database:*' '//packages/smithers/flows/engine:*' '//packages/smithers/flows/observability:*' '//packages/smithers/flows/platform-browser:*' '//packages/smithers/flows/step-cache:*' '//packages/smithers/flows/sync:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
+        run: "pnpm exec smthrs test '//packages/ci:circular' '//packages/fuzz:*' '//packages/smithers/agent/harness/benchmarks/ale:*' '//packages/smithers/agent/plugin:*' '//packages/smithers/agent/triggers:*' '//packages/smithers/build/targets:*' '//packages/smithers/flows/engine:*' '//packages/smithers/flows/observability:*' '//packages/smithers/flows/platform-browser:*' '//packages/smithers/flows/step-cache:*' '//packages/smithers/flows/sync:*' '//packages/smithers/ui/ui-css:*' --jobs 2 --known-red '.github/ci-known-red.json' --results-file \"$RUNNER_TEMP/smthrs-results/$GITHUB_ACTION.json\" --skip-other-hosts --verbose"
         shell: "bash"
         env:
           "SMITHERS_CACHE_URL": "${{ secrets.SMITHERS_CACHE_URL }}"
