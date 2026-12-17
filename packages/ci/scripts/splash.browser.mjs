@@ -18,6 +18,15 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
     assert.ok(pages.get(path).includes(prompt))
   }
+  const affected = await readFile(new URL("../docs/getting-started/affected.md", import.meta.url), "utf8")
+  const dryRun = affected.match(/^> (Preview T3 Code .+)$/m)[1]
+  assert.deepEqual([...pages].filter(([, html]) => html.includes(dryRun)).map(([name]) => name), [
+    "docs/getting-started/affected.html"
+  ])
+  assert.match(dryRun, /clean, disposable clone.*pingdotgg\/t3code.*54e2ae0ccd963c1e19487e5266994cfc7d28bb84.*parent commit/)
+  assert.match(dryRun, /my checkout and CI unchanged.*smithers-ci\/SKILL.md.*pnpm setup.*uncommitted/)
+  assert.ok(dryRun.includes("pnpm --config.verify-deps-before-run=false smithers affected --base HEAD~1 --dry-run --explain"))
+  assert.doesNotMatch(dryRun, /--commits|pnpm install|pnpm smithers check/)
   const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 3/)
   assert.ok(replay)
   const inventory = "npx --yes " + replay[1] + " inventory"
@@ -366,7 +375,14 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
     }
   }
-  await page.goto(origin + "/docs/getting-started/affected")
+  await page.goto(origin + "/docs/about/benchmarks")
+  await page.getByRole("link", { name: "Preview a T3 Code merge" }).click()
+  assert.equal(page.url(), origin + "/docs/getting-started/affected#preview-a-t3-code-merge")
+  assert.ok(await page.locator(".docs a[href$='/54368285fff1dd2291f80437d971ece7ebb76b8e']").isVisible())
+  const dryRun = await page.locator("#prompt-t3code").textContent()
+  await page.getByRole("button", { name: "Copy T3 dry-run prompt" }).press("Enter")
+  await page.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), dryRun)
   assert.equal(await page.locator("#prompt-pnpm").textContent(),
     "Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl, follow the pnpm section once and report its summary.")
   assert.ok(await page.getByRole("button", { name: "Copy prompt", exact: true }).isVisible())
@@ -437,8 +453,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     const href = await image.getAttribute("href")
     await image.click()
     assert.equal(plain.url(), origin + href)
-    if (id === "affected") assert.ok(await plain.locator("#prompt-pnpm").isVisible())
-    else assert.ok(await plain.locator(new URL(plain.url()).hash).isVisible())
+    if (id === "affected") {
+      assert.ok(await plain.locator("#prompt-pnpm").isVisible())
+      assert.equal(await plain.locator("#prompt-t3code").innerText(), dryRun)
+    } else assert.ok(await plain.locator(new URL(plain.url()).hash).isVisible())
     await plain.goto(origin)
   }
   await plain.locator("#classifier .diagram").click()

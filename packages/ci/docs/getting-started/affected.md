@@ -46,6 +46,27 @@ pnpm smithers check --test-timeout 30000
 pnpm smithers affected --test-timeout 30000
 ```
 
+## Preview a T3 Code merge
+
+This dry run shows which web unit tests Smithers selects for one merge.
+It produces no timings. For a read-only comparison of your own CI, use
+the [three-commit benchmark](quickstart.md) without running setup.
+
+> Preview T3 Code web unit tests in a clean, disposable clone of https://github.com/pingdotgg/t3code at 54e2ae0ccd963c1e19487e5266994cfc7d28bb84 with its parent commit available. Use only trusted code and the project’s Node and pnpm versions. Keep my checkout and CI unchanged. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl. Run the pnpm setup command once. Leave only its package.json edit uncommitted. Run pnpm --config.verify-deps-before-run=false smithers affected --base HEAD~1 --dry-run --explain without installing the workspace. Report selected and total files and why. Stop before running tests.
+
+The prompt uses [merge 57448](https://github.com/pingdotgg/t3code/commit/54e2ae0ccd963c1e19487e5266994cfc7d28bb84).
+To inspect [merge 57460](https://github.com/pingdotgg/t3code/commit/54368285fff1dd2291f80437d971ece7ebb76b8e),
+replace the revision with `54368285fff1dd2291f80437d971ece7ebb76b8e` and start
+fresh. Both merges changed mobile translations and triggered the full web
+suite in the [original comparison](https://github.com/smithersai/t3code/pull/4).
+
+The preview brings its own parser. The one-command pnpm setting avoids a full
+workspace install for this dry run.
+
+With approval to run tests, install with `pnpm install --frozen-lockfile`.
+Compare `pnpm smithers affected --base HEAD~1`
+with `pnpm smithers check` in the same checkout. Keep required CI jobs in place.
+
 ## Other workspaces
 
 For a [configured Bun workspace](https://github.com/smithersai/smithers/blob/main/.agents/skills/smithers-ci/SKILL.md#bun-setup)

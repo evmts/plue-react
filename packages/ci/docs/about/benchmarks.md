@@ -11,6 +11,8 @@ description: "Compare the wait for a failure, the time to finish CI and the time
   [SDK integration](#tinycloud-sdk) with your own runner and checks.
 - **Time to check the next edit.** The WhatsABI experiment kept a worker
   running between edits. It excludes startup and online tests.
+  [Preview a T3 Code merge](../getting-started/affected.md#preview-a-t3-code-merge)
+  to see which web unit tests an edit selects without running them.
 
 [Measure your own repository](../getting-started/quickstart.md) before using
 these numbers to estimate your savings.

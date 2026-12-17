@@ -32,3 +32,11 @@ on 57448, then 98 and 100 seconds on 57460. These are single wall-clock
 samples from a shared machine, excluding installation and test selection.
 The file reduction did not translate into a measured time saving in that pass.
 This check does not update the 30-merge benchmark or predict whole-CI speed.
+
+I repeated the comparison with the selected command first. On 57448 it
+took 105 seconds and the full command took 125. On 57460 the times were
+145 and 150 seconds. Both repeated reports again matched after adding the
+omitted files from the parent. Run order and concurrent load varied. These
+four pairs establish a repeatable selection of 92 fewer files per merge,
+with mixed timing results. The pinned setup command reproduced the exact
+selected file lists on both commits without a workspace installation.

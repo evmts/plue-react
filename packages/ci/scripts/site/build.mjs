@@ -23,7 +23,7 @@ const prompts = [
 ]
 
 function copyPrompt(h, id, message, preview = false) {
-  const label = id === "benchmark" ? "Copy benchmark prompt" : "Copy prompt"
+  const label = id === "benchmark" ? "Copy benchmark prompt" : id === "t3code" ? "Copy T3 dry-run prompt" : "Copy prompt"
   const text = h.p.attr("id", "prompt-" + id).children(message)
   const button = h.button.attr("type", "button").attr("data-copy-target", "prompt-" + id).attr("hidden", "")
     .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
@@ -275,6 +275,9 @@ function article(file, md) {
           const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("")
           if (message === benchmark) return copyPrompt(h, "benchmark", benchmark)
           if (message === setup) return copyPrompt(h, "pnpm", setup)
+          if (file === "docs/getting-started/affected.md" && message?.startsWith("Preview T3 Code ")) {
+            return copyPrompt(h, "t3code", message)
+          }
           return Markdown.defaultViews.Blockquote(h, quote, children)
         },
         Heading: (h, { level }, children) => h["h" + level].attr("id", headings.shift().id).children(children),
