@@ -8,6 +8,7 @@
  */
 import { createHash } from "node:crypto"
 import { once } from "node:events"
+import { watch } from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Http from "node:http"
 import * as Os from "node:os"
@@ -1395,6 +1396,52 @@ describe("bounded admission and economics bookkeeping", () => {
     expect(await lookup).toBeNull()
     rejectNow.open()
     await sleep(20)
+  })
+
+  it.each([false, true])("cleans up cancelled disk writes before a miss returns (shared blob: %s)", async (shared) => {
+    // A multi-write payload keeps a real temporary file open across several filesystem operations.
+    const blob = Buffer.alloc(4 * 1024 * 1024, 73)
+    const digest = digestOf(blob)
+    const missing = "f".repeat(64)
+    remoteEntry(buildResult("aborted-write", [digest, missing]), [blob])
+    if (shared) remoteEntry(buildResult("healthy-write", [digest]))
+    const root = await workspace()
+    const { cache, warnings } = await open(root)
+    const directory = NodePath.dirname(casPath(root, digest))
+    await Fs.mkdir(directory, { recursive: true })
+    // The only writer in this fresh CAS is the sibling download. Send the 404
+    // on its first filesystem event, regardless of which GET arrived first.
+    const watcher = watch(directory)
+    const writing = once(watcher, "change")
+    const blobRequested = gate()
+    const missingRequested = gate()
+    intercept = async ({ path }) => {
+      if (path === `/cas/${digest}`) {
+        blobRequested.open()
+        await missingRequested.opened
+      }
+      if (path === `/cas/${missing}`) {
+        missingRequested.open()
+        await writing
+      }
+      return undefined
+    }
+    try {
+      const healthy = shared ? cache.get("healthy-write") : undefined
+      if (shared) await blobRequested.opened
+      expect(await cache.get("aborted-write")).toBeNull()
+      if (shared) {
+        expect(await healthy).toMatchObject({ key: "healthy-write" })
+        expect(digestOf(await Fs.readFile(casPath(root, digest)))).toBe(digest)
+      }
+      expect((await Fs.readdir(directory)).filter((name) => name.includes(".tmp-"))).toEqual([])
+      expect(count("GET", `/cas/${missing}`)).toBe(1)
+      expect(count("GET", `/cas/${digest}`)).toBe(1)
+      expect(warnings).toEqual([])
+    } finally {
+      missingRequested.open()
+      watcher.close()
+    }
   })
 
   it("fast-fails a restore on a missing blob without stalling on or aborting another caller's shared blob", async () => {

@@ -89,13 +89,13 @@ interface ChunkIndex {
  * same verified bytes, so the open is retried. Every caller verifies the
  * bytes it reads against the digest, so a retry cannot widen what is accepted.
  */
-const openBlob = async (cas: string, digest: string, maximumBytes = fileLimit) => {
+const openBlob = async (cas: string, digest: string, maximumBytes = fileLimit, open = Fs.open) => {
   if (!hex.test(digest)) throw new CasArtifactInvalid({ message: "invalid CAS digest" })
   const path = Path.join(cas, digest)
   for (let attempt = 1;; attempt += 1) {
     const before = await Fs.lstat(path)
     if (!before.isFile()) throw new CasArtifactInvalid({ message: "CAS artifact is not a regular file" })
-    const handle = await Fs.open(
+    const handle = await open(
       path,
       NodeFs.constants.O_RDONLY | optionalOpenFlag("O_NOFOLLOW") | optionalOpenFlag("O_NONBLOCK")
     )
@@ -118,8 +118,13 @@ const openBlob = async (cas: string, digest: string, maximumBytes = fileLimit) =
  * @category artifacts
  * @since 1.0.0
  */
-export const readBlob = async (cas: string, digest: string, limit = chunkBytes): Promise<Buffer> => {
-  const handle = await openBlob(cas, digest)
+export const readBlob = async (
+  cas: string,
+  digest: string,
+  limit = chunkBytes,
+  open = Fs.open
+): Promise<Buffer> => {
+  const handle = await openBlob(cas, digest, fileLimit, open)
   try {
     const size = (await handle.stat()).size
     if (size > limit) throw new CasArtifactInvalid({ message: "CAS artifact exceeds its transfer bound" })
@@ -214,7 +219,7 @@ export const readIndex = async (cas: string, digest: string): Promise<ChunkIndex
   decodeIndex(await readBlob(cas, digest, indexLimit))
 
 /** Creates deterministic chunks from the already-captured local whole file. */
-const splitFile = async (cas: string, digest: string): Promise<string | undefined> => {
+const splitFile = async (cas: string, digest: string, publish: typeof writeBlob): Promise<string | undefined> => {
   const handle = await openBlob(cas, digest)
   try {
     const size = (await handle.stat()).size
@@ -231,7 +236,7 @@ const splitFile = async (cas: string, digest: string): Promise<string | undefine
       }
       whole.update(bytes)
       const partDigest = hash(bytes)
-      await writeBlob(cas, partDigest, bytes)
+      await publish(cas, partDigest, bytes)
       chunks.push({ digest: partDigest, size: bytes.length })
     }
     if (whole.digest("hex") !== digest || (await handle.stat()).size !== size) {
@@ -239,7 +244,7 @@ const splitFile = async (cas: string, digest: string): Promise<string | undefine
     }
     const bytes = Buffer.from(JSON.stringify({ kind: "smithers-build/chunks-v1", size, chunks }))
     const index = hash(bytes)
-    await writeBlob(cas, index, bytes)
+    await publish(cas, index, bytes)
     return index
   } finally {
     await handle.close()
@@ -289,7 +294,11 @@ const mapFiles = async (output: unknown, visit: (file: FileReference) => Promise
  * @category artifacts
  * @since 1.0.0
  */
-export const prepare = async (cas: string, output: unknown): Promise<{ output: unknown; digests: Array<string> }> => {
+export const prepare = async (
+  cas: string,
+  output: unknown,
+  publish = writeBlob
+): Promise<{ output: unknown; digests: Array<string> }> => {
   const budget = makeOutputBudget()
   const indexes = new Map<string, string | undefined>()
   const prepared = await mapFiles(output, async (file) => {
@@ -300,7 +309,7 @@ export const prepare = async (cas: string, output: unknown): Promise<{ output: u
       } finally {
         await handle.close()
       }
-      const index = file.index ?? await splitFile(cas, file.digest)
+      const index = file.index ?? await splitFile(cas, file.digest, publish)
       indexes.set(file.digest, index)
       if (index === undefined) budget.reference(file.digest)
       else {

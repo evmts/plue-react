@@ -171,13 +171,20 @@ describe.runIf(bwrap !== undefined)("a job's steps in one namespace", () => {
   it("counts a worker a kept program starts while a later step runs for no step", async () => {
     const { directory, keeper } = await job()
     const fifo = join(directory, "start")
-    // The server starts a worker each time it is asked, through a named pipe.
+    // The server holds both ends of the pipe so a writer closing it cannot send EOF and orphan the worker.
     const started = await step(
       directory,
-      `mkfifo ${fifo}; (while read -r line < ${fifo}; do sleep 600 & done) > /dev/null 2>&1 &`
+      `mkfifo "${fifo}"; (while read -r line; do sleep 600 & done) <> "${fifo}" > /dev/null 2>&1 &`
     )
     expect(started.left).toHaveLength(1)
-    const asked = await step(directory, `echo go > ${fifo}; sleep 0.3`)
+    const server = started.left[0]!.pid
+    // Wait for the server's worker to actually run before asking what this step left.
+    const asked = await step(
+      directory,
+      `echo go > "${fifo}"; ` +
+        `for i in $(seq 1 100); do pgrep -P ${server} -x -f 'sleep 600' && exit 0; sleep 0.05; done; exit 1`
+    )
+    expect(asked.status).toBe(0)
     expect(asked.left).toEqual([])
     await ended(keeper)
   }, 60_000)

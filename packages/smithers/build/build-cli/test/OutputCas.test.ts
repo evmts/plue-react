@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import {
   chunkBytes,
   hasFile,
@@ -240,10 +240,8 @@ it("refuses a large local file filed under another digest", async () => {
   await expect(prepare(cas, fileOutput(digest))).rejects.toThrow("changed during chunking")
 })
 
-// The two races below read while a worker thread rewrites the file, until a
-// read observes the rewrite. The test's own timeout bounds that loop through
-// `signal`: a fixed 512 attempts ran out on a 4-vCPU box running four test
-// files at once, where the reader and the worker seldom ran at the same time.
+// Let the test's timeout bound the read loop through `signal`. On a busy
+// 4-vCPU box, 512 attempts ran out before a read overlapped the writer.
 it("fails closed while another real filesystem writer truncates and regrows artifacts", async ({ signal }) => {
   const { Worker } = await import("node:worker_threads")
   const { once } = await import("node:events")
@@ -296,8 +294,6 @@ it("fails closed while another real filesystem writer truncates and regrows arti
 
 // The OS can batch fs.watch notifications until after prepare has finished.
 // Pause at the actual first chunk publication and mutate the input then.
-vi.mock("node:fs/promises", async (importOriginal) => ({ ...await importOriginal<typeof Fs>() }))
-
 for (const change of ["truncated", "grown"] as const) {
   it(`refuses a file ${change} while its first chunk is published`, async () => {
     const cas = await fresh(), size = chunkBytes + 1, digest = hash(Buffer.alloc(size))
@@ -308,19 +304,16 @@ for (const change of ["truncated", "grown"] as const) {
     } finally {
       await handle.close()
     }
-    const rename = Fs.rename
-    const publication = vi.spyOn(Fs, "rename").mockImplementationOnce(async (from, to) => {
-      await rename(from, to)
+    const publish: typeof writeBlob = async (directory, part, bytes) => {
+      await writeBlob(directory, part, bytes)
+      // Only the first chunk is full-sized. The final byte and index are smaller.
+      if (bytes.byteLength !== chunkBytes) return
       if (change === "truncated") await Fs.truncate(path, 0)
       else await Fs.appendFile(path, Buffer.alloc(1))
-    })
-    try {
-      const reason = change === "truncated" ? "truncated during chunking" : "changed during chunking"
-      await expect(prepare(cas, fileOutput(digest))).rejects.toThrow(reason)
-      expect((await Fs.stat(path)).size).toBe(change === "truncated" ? 0 : size + 1)
-    } finally {
-      publication.mockRestore()
     }
+    const reason = change === "truncated" ? "truncated during chunking" : "changed during chunking"
+    await expect(prepare(cas, fileOutput(digest), publish)).rejects.toThrow(reason)
+    expect((await Fs.stat(path)).size).toBe(change === "truncated" ? 0 : size + 1)
   })
 }
 
@@ -402,23 +395,22 @@ it("transports the Go module-cache archive envelope through the same verified CA
 it("retries one concurrent replacement and refuses three changes between inspection and open", async () => {
   const cas = await fresh(), bytes = Buffer.from("data"), digest = hash(bytes), path = Path.join(cas, digest)
   await writeBlob(cas, digest, bytes)
-  const open = Fs.open
-  // A worker racing the file system can miss the inspection window indefinitely.
-  // Publish real replacements precisely between the lstat and open calls.
+  // Publish through the real CAS between inspection and open on each affected attempt.
   for (const replacements of [1, 3]) {
-    for (let i = 0; i < replacements; i++) await Fs.writeFile(path + "." + i, bytes)
-    let count = 0
-    const opening = vi.spyOn(Fs, "open").mockImplementation(async (name, flags, mode) => {
-      if (name === path && count < replacements) await Fs.rename(path + "." + count++, path)
-      return open(name, flags, mode)
-    })
-    try {
-      if (replacements === 1) expect(await readBlob(cas, digest)).toEqual(bytes)
-      else await expect(readBlob(cas, digest)).rejects.toThrow("changed while opening")
-      expect(count).toBe(replacements)
-    } finally {
-      opening.mockRestore()
+    let count = 0, attempts = 0
+    const open: typeof Fs.open = async (name, flags, mode) => {
+      attempts++
+      if (name === path && count < replacements) {
+        await writeBlob(cas, digest, bytes)
+        count++
+      }
+      return Fs.open(name, flags, mode)
     }
+    const read = readBlob(cas, digest, chunkBytes, open)
+    if (replacements === 1) expect(await read).toEqual(bytes)
+    else await expect(read).rejects.toThrow("changed while opening")
+    expect(count).toBe(replacements)
+    expect(attempts).toBe(replacements === 1 ? 2 : 3)
   }
 })
 

@@ -1847,6 +1847,9 @@ class RemoteStore {
   // across callers while preserving per-caller cancellation and wait budgets.
   private readonly metadataGets = createSharedOperationGroup<Fetched>()
   private readonly downloads = createSharedOperationGroup<DownloadOutcome>()
+  // A transfer waiter detaches immediately on abort, even during a disk write.
+  // Only the local write owns the temporary file, through its final unlink.
+  private readonly blobWrites = new Map<AbortSignal, Promise<void>>()
   private readonly uploads = createSharedOperationGroup<UploadOutcome>()
   // Restores take permits in the order they were requested, so the first
   // target to ask finishes first instead of every target finishing last.
@@ -1965,6 +1968,7 @@ class RemoteStore {
     let downloadedBytes = 0
     let downloadedCount = 0
     let hydrationFailed = false
+    const cancelledWrites: Array<Promise<void>> = []
     let abortReason:
       | { readonly _tag: "adaptive_skip"; readonly plan: RestorePlan }
       | { readonly _tag: "budget_exceeded"; readonly elapsedMs: number; readonly budgetMs: number }
@@ -2086,7 +2090,11 @@ class RemoteStore {
         // is still healthy, freeing transfer permits and sockets.
         if (!this.degraded && abortReason === undefined) {
           hydrationFailed = true
+          // Abort dispatch is synchronous. Only writes whose transfer lost its last
+          // waiter here must finish cleanup before the miss reaches the caller.
+          const writing = [...this.blobWrites].filter(([signal]) => !signal.aborted)
           hydrationController.abort(new LookupCancelled({ reason: "hydration_failed" }))
+          for (const [signal, write] of writing) if (signal.aborted) cancelledWrites.push(write)
         }
         return false
       }, scopedWork)
@@ -2133,6 +2141,7 @@ class RemoteStore {
     } finally {
       clearTimeout(budgetTimer)
       context.signal?.removeEventListener("abort", onCallerAbort)
+      if (cancelledWrites.length > 0) await Promise.allSettled(cancelledWrites)
     }
   }
 
@@ -2178,7 +2187,13 @@ class RemoteStore {
             }
             this.economics.recordBlobDownload(ttfbMs, bodyMs, bytes.byteLength)
             const verifyStart = this.telemetry.enabled ? performance.now() : 0
-            await OutputCas.writeBlob(cas, digest, bytes, signal)
+            const write = OutputCas.writeBlob(cas, digest, bytes, signal)
+            this.blobWrites.set(groupSignal, write)
+            try {
+              await write
+            } finally {
+              this.blobWrites.delete(groupSignal)
+            }
             if (this.telemetry.enabled) {
               this.telemetry.addPhaseMs("verificationAndWriteMs", performance.now() - verifyStart)
             }
