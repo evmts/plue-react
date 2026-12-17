@@ -178,43 +178,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
-      - name: "Install Zig"
-        run: |
-          case "$(uname -s)-$(uname -m)" in
-            Linux-x86_64) archive=zig-x86_64-linux-0.17.1 sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
-            Linux-aarch64) archive=zig-aarch64-linux-0.17.1 sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
-            Darwin-x86_64) archive=zig-x86_64-macos-0.17.1 sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
-            Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
-            *) exit 0 ;;
-          esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Enable the containerd image store"
-        run: |
-          if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-            current='{}'
-            if [ -f /etc/docker/daemon.json ]; then current="$(cat /etc/docker/daemon.json)"; fi
-            merged="$(printf '%s\n' "$current" | jq --argjson mirrors '["https://mirror.gcr.io"]' '.features["containerd-snapshotter"] = true | (.["registry-mirrors"] // []) as $have | .["registry-mirrors"] = $have + ($mirrors - $have)')"
-            if [ "$(printf '%s\n' "$current" | jq -cS .)" != "$(printf '%s\n' "$merged" | jq -cS .)" ]; then
-              printf '%s\n' "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
-              sudo systemctl restart docker
-            fi
-            docker info --format 'docker storage driver: {{.Driver}}; registry mirrors: {{.RegistryConfig.Mirrors}}'
-          fi
-        shell: "bash"
       - uses: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86"
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
         with:
@@ -250,10 +213,6 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
@@ -265,35 +224,6 @@ jobs:
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
           fi
-        shell: "bash"
-      - name: "Install PostgreSQL"
-        run: |
-          case "$(uname -s)" in
-            Linux)
-              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-common
-              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-              echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-              sudo apt-get install -y -qq --no-install-recommends 'postgresql-18'
-              pg_bin=/usr/lib/postgresql/18/bin path_entry="$pg_bin" floor=18
-              ;;
-            Darwin)
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet 'postgresql@18'
-              pg_bin="$(brew --prefix 'postgresql@18')/bin" path_entry="$pg_bin" floor=18
-              ;;
-            MINGW*|MSYS*)
-              pg_bin="$(cygpath -u "${PGBIN:?the runner image names no PostgreSQL in PGBIN}")" path_entry="$PGBIN" floor=17
-              ;;
-            *) echo "no PostgreSQL install for $(uname -s)" >&2; exit 1 ;;
-          esac
-          version="$("$pg_bin/initdb" --version)"
-          major="${version#*) }"
-          major="${major%%[!0-9]*}"
-          if [ -z "$major" ] || [ "$major" -lt "$floor" ]; then
-            echo "$version is not PostgreSQL $floor or later" >&2
-            exit 1
-          fi
-          echo "$version"
-          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
         shell: "bash"
       - name: "Install Playwright browsers"
         id: setup
@@ -562,16 +492,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
       - name: "Install Zig"
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -585,19 +505,6 @@ jobs:
           echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
           tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Enable the containerd image store"
-        run: |
-          if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-            current='{}'
-            if [ -f /etc/docker/daemon.json ]; then current="$(cat /etc/docker/daemon.json)"; fi
-            merged="$(printf '%s\n' "$current" | jq --argjson mirrors '["https://mirror.gcr.io"]' '.features["containerd-snapshotter"] = true | (.["registry-mirrors"] // []) as $have | .["registry-mirrors"] = $have + ($mirrors - $have)')"
-            if [ "$(printf '%s\n' "$current" | jq -cS .)" != "$(printf '%s\n' "$merged" | jq -cS .)" ]; then
-              printf '%s\n' "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
-              sudo systemctl restart docker
-            fi
-            docker info --format 'docker storage driver: {{.Driver}}; registry mirrors: {{.RegistryConfig.Mirrors}}'
-          fi
         shell: "bash"
       - uses: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86"
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
@@ -634,11 +541,8 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
+        id: setup
         run: |
           if command -v apt-get >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
@@ -649,36 +553,6 @@ jobs:
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
           fi
-        shell: "bash"
-      - name: "Install PostgreSQL"
-        id: setup
-        run: |
-          case "$(uname -s)" in
-            Linux)
-              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-common
-              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-              echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-              sudo apt-get install -y -qq --no-install-recommends 'postgresql-18'
-              pg_bin=/usr/lib/postgresql/18/bin path_entry="$pg_bin" floor=18
-              ;;
-            Darwin)
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet 'postgresql@18'
-              pg_bin="$(brew --prefix 'postgresql@18')/bin" path_entry="$pg_bin" floor=18
-              ;;
-            MINGW*|MSYS*)
-              pg_bin="$(cygpath -u "${PGBIN:?the runner image names no PostgreSQL in PGBIN}")" path_entry="$PGBIN" floor=17
-              ;;
-            *) echo "no PostgreSQL install for $(uname -s)" >&2; exit 1 ;;
-          esac
-          version="$("$pg_bin/initdb" --version)"
-          major="${version#*) }"
-          major="${major%%[!0-9]*}"
-          if [ -z "$major" ] || [ "$major" -lt "$floor" ]; then
-            echo "$version is not PostgreSQL $floor or later" >&2
-            exit 1
-          fi
-          echo "$version"
-          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
         shell: "bash"
       - name: "Issue claims and check receipts"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -922,9 +796,6 @@ jobs:
           npm install --global 'npm@11.16.0' --ignore-scripts --no-audit --no-fund
           test "$(npm --version)" = '11.16.0'
         shell: "bash"
-      - uses: "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
-        with:
-          "bun-version": "1.4.1"
       - run: "pnpm install --frozen-lockfile --ignore-scripts"
       - name: "Install system packages"
         id: setup
@@ -1146,10 +1017,6 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         id: setup
         run: |
@@ -1291,30 +1158,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
-      - name: "Install Zig"
-        run: |
-          case "$(uname -s)-$(uname -m)" in
-            Linux-x86_64) archive=zig-x86_64-linux-0.17.1 sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
-            Linux-aarch64) archive=zig-aarch64-linux-0.17.1 sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
-            Darwin-x86_64) archive=zig-x86_64-macos-0.17.1 sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
-            Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
-            *) exit 0 ;;
-          esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
       - name: "Enable the containerd image store"
         run: |
           if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
@@ -1363,14 +1206,11 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
+        id: setup
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
@@ -1379,41 +1219,6 @@ jobs:
             fi
             sudo install -d -m 0755 /run/sshd
           fi
-        shell: "bash"
-      - name: "Install PostgreSQL"
-        run: |
-          case "$(uname -s)" in
-            Linux)
-              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-common
-              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-              echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-              sudo apt-get install -y -qq --no-install-recommends 'postgresql-18'
-              pg_bin=/usr/lib/postgresql/18/bin path_entry="$pg_bin" floor=18
-              ;;
-            Darwin)
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet 'postgresql@18'
-              pg_bin="$(brew --prefix 'postgresql@18')/bin" path_entry="$pg_bin" floor=18
-              ;;
-            MINGW*|MSYS*)
-              pg_bin="$(cygpath -u "${PGBIN:?the runner image names no PostgreSQL in PGBIN}")" path_entry="$PGBIN" floor=17
-              ;;
-            *) echo "no PostgreSQL install for $(uname -s)" >&2; exit 1 ;;
-          esac
-          version="$("$pg_bin/initdb" --version)"
-          major="${version#*) }"
-          major="${major%%[!0-9]*}"
-          if [ -z "$major" ] || [ "$major" -lt "$floor" ]; then
-            echo "$version is not PostgreSQL $floor or later" >&2
-            exit 1
-          fi
-          echo "$version"
-          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Install Playwright browsers"
-        id: setup
-        run: |
-          cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -1454,16 +1259,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
       - name: "Install Zig"
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -1520,63 +1315,18 @@ jobs:
             printf '%s=%s\n' 'SMITHERS_WORKSPACE_JJ_EXPORT_BINARY' "$native_path" >> "$GITHUB_ENV"
           esac
         shell: "bash"
-      - name: "Install jj"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "jj-cli@0.39.0"
-      - name: "Initialize colocated jj repository"
-        run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
+        id: setup
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
-        shell: "bash"
-      - name: "Install PostgreSQL"
-        run: |
-          case "$(uname -s)" in
-            Linux)
-              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-common
-              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-              echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-              sudo apt-get install -y -qq --no-install-recommends 'postgresql-18'
-              pg_bin=/usr/lib/postgresql/18/bin path_entry="$pg_bin" floor=18
-              ;;
-            Darwin)
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet 'postgresql@18'
-              pg_bin="$(brew --prefix 'postgresql@18')/bin" path_entry="$pg_bin" floor=18
-              ;;
-            MINGW*|MSYS*)
-              pg_bin="$(cygpath -u "${PGBIN:?the runner image names no PostgreSQL in PGBIN}")" path_entry="$PGBIN" floor=17
-              ;;
-            *) echo "no PostgreSQL install for $(uname -s)" >&2; exit 1 ;;
-          esac
-          version="$("$pg_bin/initdb" --version)"
-          major="${version#*) }"
-          major="${major%%[!0-9]*}"
-          if [ -z "$major" ] || [ "$major" -lt "$floor" ]; then
-            echo "$version is not PostgreSQL $floor or later" >&2
-            exit 1
-          fi
-          echo "$version"
-          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Install Playwright browsers"
-        id: setup
-        run: |
-          cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -1617,16 +1367,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
       - name: "Install Zig"
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -1640,19 +1380,6 @@ jobs:
           echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
           tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Enable the containerd image store"
-        run: |
-          if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-            current='{}'
-            if [ -f /etc/docker/daemon.json ]; then current="$(cat /etc/docker/daemon.json)"; fi
-            merged="$(printf '%s\n' "$current" | jq --argjson mirrors '["https://mirror.gcr.io"]' '.features["containerd-snapshotter"] = true | (.["registry-mirrors"] // []) as $have | .["registry-mirrors"] = $have + ($mirrors - $have)')"
-            if [ "$(printf '%s\n' "$current" | jq -cS .)" != "$(printf '%s\n' "$merged" | jq -cS .)" ]; then
-              printf '%s\n' "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
-              sudo systemctl restart docker
-            fi
-            docker info --format 'docker storage driver: {{.Driver}}; registry mirrors: {{.RegistryConfig.Mirrors}}'
-          fi
         shell: "bash"
       - uses: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86"
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
@@ -1689,24 +1416,20 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'ffmpeg' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
+        id: setup
         run: |
           case "$(uname -s)" in
             Linux)
@@ -1734,12 +1457,6 @@ jobs:
           fi
           echo "$version"
           printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Install Playwright browsers"
-        id: setup
-        run: |
-          cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -1852,21 +1569,16 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
@@ -1902,7 +1614,7 @@ jobs:
         id: setup
         run: |
           cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
+          pnpm exec playwright install --with-deps 'chromium'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -1943,16 +1655,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
       - name: "Install Zig"
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -2015,21 +1717,16 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
@@ -2065,7 +1762,7 @@ jobs:
         id: setup
         run: |
           cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
+          pnpm exec playwright install --with-deps 'chromium'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -2106,43 +1803,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
-      - name: "Install Zig"
-        run: |
-          case "$(uname -s)-$(uname -m)" in
-            Linux-x86_64) archive=zig-x86_64-linux-0.17.1 sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
-            Linux-aarch64) archive=zig-aarch64-linux-0.17.1 sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
-            Darwin-x86_64) archive=zig-x86_64-macos-0.17.1 sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
-            Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
-            *) exit 0 ;;
-          esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Enable the containerd image store"
-        run: |
-          if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-            current='{}'
-            if [ -f /etc/docker/daemon.json ]; then current="$(cat /etc/docker/daemon.json)"; fi
-            merged="$(printf '%s\n' "$current" | jq --argjson mirrors '["https://mirror.gcr.io"]' '.features["containerd-snapshotter"] = true | (.["registry-mirrors"] // []) as $have | .["registry-mirrors"] = $have + ($mirrors - $have)')"
-            if [ "$(printf '%s\n' "$current" | jq -cS .)" != "$(printf '%s\n' "$merged" | jq -cS .)" ]; then
-              printf '%s\n' "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
-              sudo systemctl restart docker
-            fi
-            docker info --format 'docker storage driver: {{.Driver}}; registry mirrors: {{.RegistryConfig.Mirrors}}'
-          fi
-        shell: "bash"
       - uses: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86"
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
         with:
@@ -2178,24 +1838,20 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
+        id: setup
         run: |
           case "$(uname -s)" in
             Linux)
@@ -2223,12 +1879,6 @@ jobs:
           fi
           echo "$version"
           printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Install Playwright browsers"
-        id: setup
-        run: |
-          cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -2269,43 +1919,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
-      - name: "Install Zig"
-        run: |
-          case "$(uname -s)-$(uname -m)" in
-            Linux-x86_64) archive=zig-x86_64-linux-0.17.1 sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
-            Linux-aarch64) archive=zig-aarch64-linux-0.17.1 sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
-            Darwin-x86_64) archive=zig-x86_64-macos-0.17.1 sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
-            Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
-            *) exit 0 ;;
-          esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Enable the containerd image store"
-        run: |
-          if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-            current='{}'
-            if [ -f /etc/docker/daemon.json ]; then current="$(cat /etc/docker/daemon.json)"; fi
-            merged="$(printf '%s\n' "$current" | jq --argjson mirrors '["https://mirror.gcr.io"]' '.features["containerd-snapshotter"] = true | (.["registry-mirrors"] // []) as $have | .["registry-mirrors"] = $have + ($mirrors - $have)')"
-            if [ "$(printf '%s\n' "$current" | jq -cS .)" != "$(printf '%s\n' "$merged" | jq -cS .)" ]; then
-              printf '%s\n' "$merged" | sudo tee /etc/docker/daemon.json >/dev/null
-              sudo systemctl restart docker
-            fi
-            docker info --format 'docker storage driver: {{.Driver}}; registry mirrors: {{.RegistryConfig.Mirrors}}'
-          fi
-        shell: "bash"
       - uses: "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86"
       - uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
         with:
@@ -2320,42 +1933,22 @@ jobs:
         with:
           "bun-version": "1.4.1"
       - run: "pnpm install --frozen-lockfile --ignore-scripts"
-      - uses: "Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6"
-      - name: "Install native smithers-jj-export"
-        run: |
-          case "$(uname -s)" in Linux|Darwin|MINGW*|MSYS*)
-            native_suffix=''
-            case "$(uname -s)" in MINGW*|MSYS*) native_suffix='.exe';; esac
-            rustup toolchain install '1.98.0' --profile minimal
-            cargo +1.98.0 build --locked -p 'smithers-ffi' --bin 'smithers-jj-export'
-            mkdir -p "$RUNNER_TEMP/smithers-native"
-            native_path="$RUNNER_TEMP/smithers-native/smithers-jj-export$native_suffix"
-            install -m 755 "target/debug/smithers-jj-export$native_suffix" "$native_path"
-            if [ "$native_suffix" = '.exe' ]; then native_path="$(cygpath -w "$native_path")"; fi
-            printf '%s=%s\n' 'SMITHERS_WORKSPACE_JJ_EXPORT_BINARY' "$native_path" >> "$GITHUB_ENV"
-          esac
-        shell: "bash"
       - name: "Install jj"
         uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
         with:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
@@ -2432,30 +2025,6 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
         with:
           "persist-credentials": "false"
-      - name: "Install Go"
-        uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
-        with:
-          "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
-      - name: "Install Zig"
-        run: |
-          case "$(uname -s)-$(uname -m)" in
-            Linux-x86_64) archive=zig-x86_64-linux-0.17.1 sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
-            Linux-aarch64) archive=zig-aarch64-linux-0.17.1 sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
-            Darwin-x86_64) archive=zig-x86_64-macos-0.17.1 sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
-            Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
-            *) exit 0 ;;
-          esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-        shell: "bash"
       - name: "Enable the containerd image store"
         run: |
           if command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
@@ -2504,57 +2073,23 @@ jobs:
           "tool": "jj-cli@0.39.0"
       - name: "Initialize colocated jj repository"
         run: "jj git init --colocate"
-      - name: "Install ripgrep"
-        uses: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c"
-        with:
-          "tool": "ripgrep@14.1.1"
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
-        shell: "bash"
-      - name: "Install PostgreSQL"
-        run: |
-          case "$(uname -s)" in
-            Linux)
-              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends postgresql-common
-              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-              echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
-              sudo apt-get install -y -qq --no-install-recommends 'postgresql-18'
-              pg_bin=/usr/lib/postgresql/18/bin path_entry="$pg_bin" floor=18
-              ;;
-            Darwin)
-              HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet 'postgresql@18'
-              pg_bin="$(brew --prefix 'postgresql@18')/bin" path_entry="$pg_bin" floor=18
-              ;;
-            MINGW*|MSYS*)
-              pg_bin="$(cygpath -u "${PGBIN:?the runner image names no PostgreSQL in PGBIN}")" path_entry="$PGBIN" floor=17
-              ;;
-            *) echo "no PostgreSQL install for $(uname -s)" >&2; exit 1 ;;
-          esac
-          version="$("$pg_bin/initdb" --version)"
-          major="${version#*) }"
-          major="${major%%[!0-9]*}"
-          if [ -z "$major" ] || [ "$major" -lt "$floor" ]; then
-            echo "$version is not PostgreSQL $floor or later" >&2
-            exit 1
-          fi
-          echo "$version"
-          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
         shell: "bash"
       - name: "Install Playwright browsers"
         id: setup
         run: |
           cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
+          pnpm exec playwright install --with-deps 'chromium'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
@@ -2599,12 +2134,6 @@ jobs:
         uses: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
         with:
           "go-version": "1.26.8"
-      - name: "Install Foundry"
-        uses: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09"
-        with:
-          "version": "v1.8.1"
-        env:
-          "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
       - name: "Install Zig"
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -2674,17 +2203,17 @@ jobs:
       - name: "Install system packages"
         run: |
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'bubblewrap' 'strace'
             if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             fi
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
-            sudo install -d -m 0755 /run/sshd
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
+        id: setup
         run: |
           case "$(uname -s)" in
             Linux)
@@ -2712,12 +2241,6 @@ jobs:
           fi
           echo "$version"
           printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
-        shell: "bash"
-      - name: "Install Playwright browsers"
-        id: setup
-        run: |
-          cd 'packages/smithers/ui'
-          pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}

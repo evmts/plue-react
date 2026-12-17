@@ -51,15 +51,32 @@ test("terminal unit tests select their directory rather than matching browser te
 })
 
 test("jobs selecting UI browser probes install the packages' pinned Chromium", () => {
+  const ciJobs = workflowJobs(".github/workflows/ci.yml")
   const jobs = {
-    ...workflowJobs(".github/workflows/ci.yml"),
+    ...ciJobs,
     release: workflowJobs(".github/workflows/release.yml").publish
   }
-  for (const job of ["test", "packages", "release"]) {
+  const chromiumSelectors = [
+    /\/\/packages\/smithers\/ui(?:\/repo-view|\/terminal-frame)?:(?:\*|browserProbes)(?=['"\s]|$)/,
+    /\/\/packages\/smithers\/flows\/platform-browser:(?:\*|browserTest)(?=['"\s]|$)/,
+    /\/\/\.smithers\/flows\/review\/\.\.\.(?=['"\s]|$)/
+  ]
+  const webkitSelector = /\/\/packages\/smithers\/flows\/platform-browser:(?:\*|browserTest)(?=['"\s]|$)/
+  const browserJobs = Object.entries(ciJobs)
+    .filter(([, definition]) =>
+      definition.steps.some((step) => chromiumSelectors.some((pattern) => pattern.test(step.run ?? "")))
+    )
+    .map(([id]) => id)
+  assert.ok(browserJobs.includes("test"), "the workspace graph job must select browser probes")
+  assert.ok(browserJobs.some((id) => /^packages(?:-\d+)?$/.test(id)), "package shards must select browser probes")
+  for (const job of [...browserJobs, "release"]) {
     const steps = jobs[job].steps
     const install = steps.findIndex((step) => step.name === "Install Playwright browsers")
     assert.ok(install >= 0, `${job}: install Playwright's browser before running probes`)
     assert.match(steps[install].run, /cd 'packages\/smithers\/ui'\npnpm exec playwright install --with-deps 'chromium'/)
+    if (job === "release" || steps.some((step) => webkitSelector.test(step.run ?? ""))) {
+      assert.match(steps[install].run, /'webkit'/, `${job}: platform-browser requires WebKit alongside Chromium`)
+    }
     // The release runs its gates through one release/gates flow step.
     const firstGate = job === "release"
       ? steps.findIndex((step) => step.name === "Release gates")

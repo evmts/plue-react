@@ -151,7 +151,7 @@ test('API baseline and docs drift targets are check-only and independent of rele
   assert.doesNotMatch(api, /releasePack/)
   const release = source.match(/const releasePack\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?\n\}\)\.provide\([\s\S]*?)(?=\n\n)/)?.[1]
   assert.ok(release, 'releasePack must use NodeBinary')
-  assert.match(release, /\.provide\(\s*apiBaseline\s*,/, 'releasePack must depend on apiBaseline')
+  assert.match(release.replace(/^\s*\/\/.*$/gm, ''), /\.provide\(\s*apiBaseline\s*,/, 'releasePack must depend on apiBaseline')
   const docs = (await readFile(rootPackagePath, 'utf8')).match(/const docsDrift\s*=\s*Smithers\.Shell\.Diff\(\{([\s\S]*?)\n\}\)/)?.[1]
   assert.ok(docs, 'docsDrift must use Shell.Diff')
   assert.match(docs, /changes:\s*\[\]/)

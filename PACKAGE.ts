@@ -1,10 +1,9 @@
-import { nativeFfiInputs, nativeFfiLib } from "./packages/smithers-ffi/native-targets.ts"
 import { BuildAndCheckTypeScriptPackage } from "@smthrs/repo-targets"
 import { ReviewDocsAgainstCode, ReviewJsdocAgainstCode } from "@smthrs/repo-targets"
 import { Smithers } from "@smthrs/targets"
 import * as Input from "@smthrs/targets/Input"
-import project from "./apps/site/src/data/project.json" with { type: "json" }
 import { Package as codingFlowsPackage } from "./.smithers/flows/PACKAGE.ts"
+import project from "./apps/site/src/data/project.json" with { type: "json" }
 import {
   packagePatterns,
   packageShards,
@@ -14,25 +13,39 @@ import {
   workspaceShardTimings,
   workspaceStep
 } from "./packages/repo-targets/ci/shards.ts"
+import { deriveJobToolchain, type ToolchainCatalog } from "./packages/repo-targets/ci/toolchains.ts"
+import { nativeFfiInputs, nativeFfiLib } from "./packages/smithers-ffi/native-targets.ts"
 
 // Workspace selections cross package boundaries as explicit files. Expansion
 // retains the shared ignore, repository, symlink and host-state rules.
 const workspaceWalks = Input.makeWalkCache()
 const workspaceFiles = async (patterns: ReadonlyArray<string>) =>
-  (await Promise.all(patterns.map((pattern) => Input.expandGlob(import.meta.dirname, "", `//${pattern}`, {
-    packageScoped: false,
-    walks: workspaceWalks
-  })))).flat().sort().map((path) => Smithers.file(`//${path}`))
+  (await Promise.all(patterns.map((pattern) =>
+    Input.expandGlob(import.meta.dirname, "", `//${pattern}`, {
+      packageScoped: false,
+      walks: workspaceWalks
+    })
+  ))).flat().sort().map((path) => Smithers.file(`//${path}`))
 const workspaceSources = await workspaceFiles([
-  "packages/*/src/**/*.ts", "packages/*/*/src/**/*.ts", "packages/*/*/*/src/**/*.ts"
+  "packages/*/src/**/*.ts",
+  "packages/*/*/src/**/*.ts",
+  "packages/*/*/*/src/**/*.ts"
 ])
 const workspaceReviewSources = await workspaceFiles([
-  "packages/*/src/**", "packages/*/*/src/**", "packages/*/*/*/src/**"
+  "packages/*/src/**",
+  "packages/*/*/src/**",
+  "packages/*/*/*/src/**"
 ])
 const workspaceReadmes = await workspaceFiles([
-  "packages/*/README.md", "packages/*/*/README.md", "packages/*/*/*/README.md"
+  "packages/*/README.md",
+  "packages/*/*/README.md",
+  "packages/*/*/*/README.md"
 ])
-const flowEntries = await workspaceFiles([".smithers/flows/**/flow.ts", ".smithers/flows/**/flow.mdx", ".smithers/flows/**/SKILL.md"])
+const flowEntries = await workspaceFiles([
+  ".smithers/flows/**/flow.ts",
+  ".smithers/flows/**/flow.mdx",
+  ".smithers/flows/**/SKILL.md"
+])
 const workflowEntries = await workspaceFiles([".smithers/workflows/*.vibe", ".smithers/workflows/*.ts"])
 
 export const cacheToken = Smithers.Secret("SMITHERS_CACHE_READ_TOKEN")
@@ -85,7 +98,7 @@ const tsconfig = Smithers.Tsconfig({
     // names one parent at a time.
     Smithers.glob("packages/*/PACKAGE.ts"),
     Smithers.glob("packages/*/*/PACKAGE.ts"),
-    Smithers.glob("packages/*/*/*/PACKAGE.ts"),
+    Smithers.glob("packages/*/*/*/PACKAGE.ts")
   ],
   exclude: [
     Smithers.glob("**/dist/**")
@@ -161,7 +174,8 @@ const environmentToolchain = Smithers.Environment.Toolchain({
     },
     rg: {
       version: "14.1.1",
-      url: "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-aarch64-unknown-linux-gnu.tar.gz",
+      url:
+        "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-aarch64-unknown-linux-gnu.tar.gz",
       sha256: "c827481c4ff4ea10c9dc7a4022c8de5db34a5737cb74484d62eb94a95841ab2f"
     },
     fd: {
@@ -310,14 +324,6 @@ const jj = Smithers.CiToolchain.Jj({ release: "0.39.0" })
 // native half cannot start and the parity check, which is the point of the
 // suite, is the thing that fails.
 const ripgrep = Smithers.CiToolchain.Ripgrep({ release: "14.1.1" })
-// Confined targets run under bubblewrap on Linux, which the hosted runner
-// image does not ship. The step is a no-op on the macOS and Windows rows.
-const bubblewrap = Smithers.CiToolchain.Apt({ packages: ["bubblewrap", "strace"] })
-// TerminalRecording renders GIFs and inspects their timing through ffmpeg/ffprobe.
-const graphSystemTools = Smithers.CiToolchain.Apt({ packages: ["bubblewrap", "ffmpeg", "strace"] })
-const packageSystemTools = Smithers.CiToolchain.Apt({
-  packages: ["bubblewrap", "dbus", "ffmpeg", "gnome-keyring", "libsecret-tools", "openssh-server", "strace"]
-})
 // `//packages/smithers/build/build-cli:test` drives a real `forge` and a real Go toolchain:
 // it builds and tests a Foundry package and asserts `forge fmt --check` drift,
 // and it builds a Go package tree. Without them six cases fail on the REQUIRED
@@ -354,7 +360,8 @@ const postgres = Smithers.CiToolchain.Postgres({ release: "18" })
 // source import CLI test runs as a second pass. It keeps its own rustup home
 // and target directory so it never writes nativeFfiLib's output.
 const nativeFfi = Smithers.Shell.Build({
-  shell: "mkdir -p .native-ffi-check; export RUSTUP_HOME=\"$PWD/.native-ffi-check/rustup\" CARGO_TARGET_DIR=\"$PWD/.native-ffi-check/target\"; rustup toolchain install && cargo clippy -p smithers-ffi --all-targets --locked -- -D warnings && cargo test -p smithers-ffi --locked && cargo test -p smithers-ffi --locked --features trusted-process-binding --test source_import_cli && touch .native-ffi-check/qualified",
+  shell:
+    "mkdir -p .native-ffi-check; export RUSTUP_HOME=\"$PWD/.native-ffi-check/rustup\" CARGO_TARGET_DIR=\"$PWD/.native-ffi-check/target\"; rustup toolchain install && cargo clippy -p smithers-ffi --all-targets --locked -- -D warnings && cargo test -p smithers-ffi --locked && cargo test -p smithers-ffi --locked --features trusted-process-binding --test source_import_cli && touch .native-ffi-check/qualified",
   outDirs: ["//.native-ffi-check"],
   data: nativeFfiInputs,
   sandbox: { network: true },
@@ -368,6 +375,211 @@ const nativeFilesystem = [{
   environment: "SMITHERS_WORKSPACE_JJ_EXPORT_BINARY",
   platforms: ["linux", "darwin", "win32"]
 }] as const
+
+// Pinned tool definitions fed into target-derived CI job toolchains so every
+// version pin stays in one place while each job installs only what its selected
+// targets (and their transitive dependencies) actually require.
+const ciTools: ToolchainCatalog = {
+  node,
+  bun,
+  jj,
+  ripgrep,
+  go,
+  zig,
+  foundry,
+  postgres,
+  docker: dockerImageStore,
+  nativeFilesystem,
+  playwrightCwd: "packages/smithers/ui"
+}
+
+const testSteps = [
+  { name: "Workspace targets", verb: Smithers.Verb.Ci, ...workspaceStep }
+]
+
+const repositorySteps = [
+  // The registry and migrate-detector checks over flows/. `//.smithers/flows/...`
+  // would also select the 45-minute codingNative/codingBundle gates.
+  { name: "Repository flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:pack" },
+  // The one case that proves the coding host's judge tunnels through the
+  // egress proxy its environment names instead of dialling the gateway
+  // directly. `//.smithers/flows:pack` does not reach it, and the repo-contract
+  // grep beside it bans identifiers, not behaviour: a composition that
+  // keeps the approved spelling and hands it an environment naming no
+  // proxy passes that gate and fails this one.
+  { name: "Judge egress", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:egress" },
+  // Builds the real coding host: Plue refuses to stage one over its
+  // limit, and every hosted coding turn failed when it did (plue#863).
+  { name: "Coding host size", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:codingHostSize" },
+  // The repository, wiki and release-content fixtures.
+  // `//.smithers/flows:pack` reaches none of them and neither did any other job, so
+  // until these two steps existed the only thing that ran them was
+  // `pnpm test` inside .smithers/flows/, which no workflow invokes. The seven
+  // fixtures that skip themselves without the Plue adapter and exporter
+  // are deliberately not here: they are declared in the native gate,
+  // where a missing prerequisite refuses instead of skipping.
+  { name: "Repository flow fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:repository" },
+  { name: "Wiki and release fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:fixtures" },
+  // ESLint and dprint over the flows tree: `//.smithers/flows:lint` and `//.smithers/flows:fmt`.
+  { name: "Repository flows lint", verb: Smithers.Verb.Lint, pattern: "//.smithers/flows/..." },
+  { name: "Public export JSDoc", verb: Smithers.Verb.Lint, pattern: "//:jsdocTree" },
+  { name: "Repository automation lint", verb: Smithers.Verb.Lint, pattern: "//.smithers/flows:moduleLint" },
+  { name: "JSDoc rule harness", verb: Smithers.Verb.Test, pattern: "//:jsdocRules" },
+  { name: "Reference-host runner hooks", verb: Smithers.Verb.Test, pattern: "//:referenceHostHooks" },
+  // Each eval suite lives in the package it measures and is its own
+  // workspace member, so its targets carry the standard `check`/`test`
+  // names and run from the directory that pins their toolchain.
+  {
+    name: "Agent eval suite (offline, baseline-gated)",
+    verb: Smithers.Verb.Test,
+    pattern: "//packages/smithers/agent/regression:test"
+  },
+  { name: "Agent eval typecheck", verb: Smithers.Verb.Build, pattern: "//packages/smithers/agent/regression:check" },
+  // The authoring fine-tune's dataset validator. It reads the committed
+  // `data/pilot-sft.jsonl` and nothing else, so it gates offline; the
+  // Fireworks upload and training targets beside it are `run`-verb only
+  // and never enter a `ci` graph.
+  {
+    name: "Authoring eval dataset (offline)",
+    verb: Smithers.Verb.Test,
+    pattern: "//evals/authoring:test"
+  },
+  { name: "Authoring eval typecheck", verb: Smithers.Verb.Build, pattern: "//evals/authoring:check" },
+  // Offline fixtures need only the workspace install. Docker and funded
+  // benchmark runs remain operator commands.
+  {
+    name: "SWE-bench offline fixtures",
+    verb: Smithers.Verb.Test,
+    pattern: "//packages/smithers/agent/harness/benchmarks/swebench:offline",
+    parallelism: 1
+  },
+  {
+    name: "SWE-bench rig typecheck",
+    verb: Smithers.Verb.Build,
+    pattern: "//packages/smithers/agent/harness/benchmarks/swebench:check"
+  },
+  {
+    name: "SWE-bench rig lint",
+    verb: Smithers.Verb.Lint,
+    pattern: "//packages/smithers/agent/harness/benchmarks/swebench/..."
+  },
+  // Apps and repository flows have separate source roots from packages.
+  // Keep the review flow and its seeded-bug eval in the required gates.
+  { name: "Review flow", verb: Smithers.Verb.Ci, pattern: "//.smithers/flows/review/..." },
+  { name: "Bug worker", verb: Smithers.Verb.Ci, pattern: "//apps/bug-worker/..." },
+  // The maintainer site's suites; the revision suite reads jj history.
+  { name: "Maintainer site", verb: Smithers.Verb.Ci, pattern: "//apps/maintainer-site/..." },
+  { name: "Project copy drift", verb: Smithers.Verb.Lint, pattern: "//:projectCopy" },
+  // smithers.sh: the landing page and the Starlight docs. `astro check`
+  // and `astro build` over apps/site/src/content/docs.
+  { name: "Site", verb: Smithers.Verb.Ci, pattern: "//apps/site/..." },
+  {
+    name: "Review eval suite (offline, baseline-gated)",
+    verb: Smithers.Verb.Test,
+    pattern: "//.smithers/flows/review/seeded-bugs/..."
+  },
+  {
+    name: "Review eval typecheck",
+    verb: Smithers.Verb.Build,
+    pattern: "//.smithers/flows/review/seeded-bugs:check"
+  },
+  // The fault matrix no longer typechecks here. It used to need its own
+  // step because it was its own workspace member with its own tsconfig;
+  // every case now lives in the package it tests, under `test/faults`,
+  // which that package's `check` already covers through the
+  // `//packages/...` step above. The reason for the check is unchanged:
+  // a stale fixture is deterministic and cheap to catch, and
+  // `fixtures/claimChild.ts` once called the removed `Control.pause` and
+  // died at runtime in every case that spawned it.
+  { name: "Generated workflow drift", verb: Smithers.Verb.Lint, pattern: "//:ci" },
+  // The factory projection smithers.sh serves from the public mirror:
+  // the featured flows, the Dispatcher table, and the homepage,
+  // declared in .smithers/FACTORY.ts, rendered over the .smithers/flows/ tree,
+  // checked in.
+  { name: "Factory projection drift", verb: Smithers.Verb.Lint, pattern: "//:factoryProjection" },
+  // The declaration-derived target index smithers.sh reads from the
+  // public mirror, one row per labeled target, checked in.
+  { name: "Target index drift", verb: Smithers.Verb.Lint, pattern: "//:targetIndex" }
+]
+
+const scriptsSteps = [
+  // The issue-claim convention, check receipts and their bindings, and the
+  // release rehearsal and version gates: flows-owned repository automation.
+  { name: "Issue claims and check receipts", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:issueClaim" },
+  { name: "Check bindings", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:evidenceBindings" },
+  {
+    name: "Release rehearsal and gate inventory",
+    verb: Smithers.Verb.Test,
+    pattern: "//.smithers/flows:releaseRehearsal"
+  },
+  { name: "Release version suite", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseVersion" },
+  { name: "Command check runner", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:checkRunner" },
+  // The benchmark, mutation and campaign gates live with their flows in
+  // .smithers/flows/bench; the evidence collected above is theirs.
+  { name: "Benchmark cost gate", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:benchmarkGate" },
+  { name: "Mutation gate", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:mutationGate" },
+  { name: "Campaign verifiers", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:campaignVerifiers" },
+  { name: "Signal campaign verifier", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:signalCampaign" },
+  // The landing helper (`pnpm commit`) and its flows and lane gates.
+  { name: "Landing helper", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:land" },
+  { name: "Landing helper end to end", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:landCommit" },
+  { name: "GitHub triage publisher", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:triagePublish" },
+  // The release tooling lives beside the Release flow.
+  { name: "Release manifest", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:packManifest" },
+  { name: "Changelog generator", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:changelog" },
+  { name: "Release cut", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseCut" },
+  { name: "Release candidate suites", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSuite" },
+  { name: "Release publication integrity", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseIntegrity" },
+  { name: "Release smoke", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSmoke" },
+  { name: "npm consumer dedupe", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupe" },
+  { name: "npm consumer dedupe cells", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupeUnit" },
+  { name: "Release tools and host recorders", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseTools" },
+  { name: "Release step flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSteps" }
+]
+
+const docsSteps = [
+  { name: "Package documentation tarballs", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:packageDocs" }
+]
+
+const appsE2eSteps = [
+  // The terminal UI's typecheck, lint, format check and Bun suite. Its
+  // shell-change capture runs the native helper this job installs.
+  { name: "TUI typecheck, lint and tests", verb: Smithers.Verb.Ci, pattern: "//apps/tui/..." },
+  // The browser and tmux tiers are exclusive, so the wildcards above omit
+  // them and each runs here by label.
+  { name: "TUI end-to-end suite", verb: Smithers.Verb.Test, pattern: "//apps/tui:e2eTests" }
+]
+
+const rustSteps = [
+  { name: "Cargo lint gates", verb: Smithers.Verb.Lint, pattern: "//packages/smithers/flows/jj-wasm/..." },
+  { name: "Third-party notices", verb: Smithers.Verb.Test, pattern: "//packages/smithers/flows/jj:thirdPartyNotices" },
+  { name: "Cargo test suite", verb: Smithers.Verb.Test, pattern: "//packages/smithers/flows/jj-wasm:cargoTest" }
+]
+
+const rustFfiSteps = [
+  { name: "Native FFI clippy and tests", verb: Smithers.Verb.Build, pattern: "//:nativeFfi" }
+]
+
+const wasmReproSteps = [
+  {
+    name: "Build-script unit tests",
+    verb: Smithers.Verb.Test,
+    pattern: "//packages/smithers/flows/jj-wasm:buildScript"
+  },
+  {
+    name: "Rebuild and byte-compare flows_jj.wasm",
+    verb: Smithers.Verb.Test,
+    pattern: "//packages/smithers/flows/jj-wasm:wasmReproducibility"
+  }
+]
+
+const browserSteps = [
+  {
+    name: "Web bundle compilation guard",
+    verb: Smithers.Verb.Test,
+    pattern: "//packages/repo-targets:webBundleContract"
+  }
+]
 
 // Cheap drift checks retain a verdict for every commit independently of full CI.
 // The gates run here as the runner user, like the CI job's own (decision 0127).
@@ -421,7 +633,12 @@ const ci = Smithers.GithubCiGen({
   results: true,
   mode: "check",
   gates: [
-    ...packagePatterns.map((pattern) => ({ name: "documentation parity", verb: Smithers.Verb.Docs, pattern, job: "test" })),
+    ...packagePatterns.map((pattern) => ({
+      name: "documentation parity",
+      verb: Smithers.Verb.Docs,
+      pattern,
+      job: "test"
+    })),
     { name: "native FFI compiler and tests", verb: Smithers.Verb.Build, pattern: "//:nativeFfi", job: "rust-ffi" },
     { name: "web bundle compatibility", verb: Smithers.Verb.Test, pattern: "//packages/repo-targets:webBundleContract" }
   ],
@@ -450,18 +667,11 @@ const ci = Smithers.GithubCiGen({
       shards: workspaceShards,
       shardTimings: workspaceShardTimings,
       timeoutMinutes: 60,
-      toolchain: Smithers.CiToolchain.Needs({
-        cargoBinaries: nativeFilesystem,
-        runtimes: [node, bun],
-        jj,
-        ripgrep,
-        apt: graphSystemTools,
-        playwright: Smithers.CiToolchain.Playwright({ cwd: "packages/smithers/ui", browsers: ["chromium", "webkit"] }),
-        go,
-        zig,
-        foundry,
-        postgres,
-        docker: dockerImageStore,
+      // Retain byte-for-byte apt parity with hand-written `.github/workflows/release.yml`
+      // (`pack-release.test.mjs`): `release.yml` installs `bubblewrap`, `ffmpeg`, `strace`,
+      // while `packages` shard 0 installs the keyring/SSH packages explicitly.
+      toolchain: deriveJobToolchain(testSteps, ciTools, {
+        omitApt: ["dbus", "gnome-keyring", "libsecret-tools", "openssh-server"],
         workflowLint: Smithers.CiToolchain.Actionlint({
           release: "1.7.11",
           workflows: [
@@ -478,9 +688,7 @@ const ci = Smithers.GithubCiGen({
           ]
         })
       }),
-      steps: [
-        { name: "Workspace targets", verb: Smithers.Verb.Ci, ...workspaceStep }
-      ]
+      steps: testSteps
     },
     {
       // Everything the workspace graph used to run after its package step.
@@ -492,110 +700,8 @@ const ci = Smithers.GithubCiGen({
       // Run 36691217680: these steps took ~24 min inside the workspace graph;
       // leave room for the package builds they no longer share with it.
       timeoutMinutes: 60,
-      toolchain: Smithers.CiToolchain.Needs({
-        cargoBinaries: nativeFilesystem,
-        runtimes: [node, bun],
-        jj,
-        ripgrep,
-        apt: bubblewrap,
-        playwright: Smithers.CiToolchain.Playwright({ cwd: "packages/smithers/ui", browsers: ["chromium"] }),
-        go,
-        zig,
-        foundry,
-        postgres,
-        docker: dockerImageStore
-      }),
-      steps: [
-        // The registry and migrate-detector checks over flows/. `//.smithers/flows/...`
-        // would also select the 45-minute codingNative/codingBundle gates.
-        { name: "Repository flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:pack" },
-        // The one case that proves the coding host's judge tunnels through the
-        // egress proxy its environment names instead of dialling the gateway
-        // directly. `//.smithers/flows:pack` does not reach it, and the repo-contract
-        // grep beside it bans identifiers, not behaviour: a composition that
-        // keeps the approved spelling and hands it an environment naming no
-        // proxy passes that gate and fails this one.
-        { name: "Judge egress", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:egress" },
-        // Builds the real coding host: Plue refuses to stage one over its
-        // limit, and every hosted coding turn failed when it did (plue#863).
-        { name: "Coding host size", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:codingHostSize" },
-        // The repository, wiki and release-content fixtures.
-        // `//.smithers/flows:pack` reaches none of them and neither did any other job, so
-        // until these two steps existed the only thing that ran them was
-        // `pnpm test` inside .smithers/flows/, which no workflow invokes. The seven
-        // fixtures that skip themselves without the Plue adapter and exporter
-        // are deliberately not here: they are declared in the native gate,
-        // where a missing prerequisite refuses instead of skipping.
-        { name: "Repository flow fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:repository" },
-        { name: "Wiki and release fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:fixtures" },
-        // ESLint and dprint over the flows tree: `//.smithers/flows:lint` and `//.smithers/flows:fmt`.
-        { name: "Repository flows lint", verb: Smithers.Verb.Lint, pattern: "//.smithers/flows/..." },
-        { name: "Public export JSDoc", verb: Smithers.Verb.Lint, pattern: "//:jsdocTree" },
-        { name: "Repository automation lint", verb: Smithers.Verb.Lint, pattern: "//.smithers/flows:moduleLint" },
-        { name: "JSDoc rule harness", verb: Smithers.Verb.Test, pattern: "//:jsdocRules" },
-        { name: "Reference-host runner hooks", verb: Smithers.Verb.Test, pattern: "//:referenceHostHooks" },
-        // Each eval suite lives in the package it measures and is its own
-        // workspace member, so its targets carry the standard `check`/`test`
-        // names and run from the directory that pins their toolchain.
-        {
-          name: "Agent eval suite (offline, baseline-gated)",
-          verb: Smithers.Verb.Test,
-          pattern: "//packages/smithers/agent/regression:test"
-        },
-        { name: "Agent eval typecheck", verb: Smithers.Verb.Build, pattern: "//packages/smithers/agent/regression:check" },
-        // The authoring fine-tune's dataset validator. It reads the committed
-        // `data/pilot-sft.jsonl` and nothing else, so it gates offline; the
-        // Fireworks upload and training targets beside it are `run`-verb only
-        // and never enter a `ci` graph.
-        {
-          name: "Authoring eval dataset (offline)",
-          verb: Smithers.Verb.Test,
-          pattern: "//evals/authoring:test"
-        },
-        { name: "Authoring eval typecheck", verb: Smithers.Verb.Build, pattern: "//evals/authoring:check" },
-        // Offline fixtures need only the workspace install. Docker and funded
-        // benchmark runs remain operator commands.
-        { name: "SWE-bench offline fixtures", verb: Smithers.Verb.Test, pattern: "//packages/smithers/agent/harness/benchmarks/swebench:offline", parallelism: 1 },
-        { name: "SWE-bench rig typecheck", verb: Smithers.Verb.Build, pattern: "//packages/smithers/agent/harness/benchmarks/swebench:check" },
-        { name: "SWE-bench rig lint", verb: Smithers.Verb.Lint, pattern: "//packages/smithers/agent/harness/benchmarks/swebench/..." },
-        // Apps and repository flows have separate source roots from packages.
-        // Keep the review flow and its seeded-bug eval in the required gates.
-        { name: "Review flow", verb: Smithers.Verb.Ci, pattern: "//.smithers/flows/review/..." },
-        { name: "Bug worker", verb: Smithers.Verb.Ci, pattern: "//apps/bug-worker/..." },
-        // The maintainer site's suites; the revision suite reads jj history.
-        { name: "Maintainer site", verb: Smithers.Verb.Ci, pattern: "//apps/maintainer-site/..." },
-        { name: "Project copy drift", verb: Smithers.Verb.Lint, pattern: "//:projectCopy" },
-        // smithers.sh: the landing page and the Starlight docs. `astro check`
-        // and `astro build` over apps/site/src/content/docs.
-        { name: "Site", verb: Smithers.Verb.Ci, pattern: "//apps/site/..." },
-        {
-          name: "Review eval suite (offline, baseline-gated)",
-          verb: Smithers.Verb.Test,
-          pattern: "//.smithers/flows/review/seeded-bugs/..."
-        },
-        {
-          name: "Review eval typecheck",
-          verb: Smithers.Verb.Build,
-          pattern: "//.smithers/flows/review/seeded-bugs:check"
-        },
-        // The fault matrix no longer typechecks here. It used to need its own
-        // step because it was its own workspace member with its own tsconfig;
-        // every case now lives in the package it tests, under `test/faults`,
-        // which that package's `check` already covers through the
-        // `//packages/...` step above. The reason for the check is unchanged:
-        // a stale fixture is deterministic and cheap to catch, and
-        // `fixtures/claimChild.ts` once called the removed `Control.pause` and
-        // died at runtime in every case that spawned it.
-        { name: "Generated workflow drift", verb: Smithers.Verb.Lint, pattern: "//:ci" },
-        // The factory projection smithers.sh serves from the public mirror:
-        // the featured flows, the Dispatcher table, and the homepage,
-        // declared in .smithers/FACTORY.ts, rendered over the .smithers/flows/ tree,
-        // checked in.
-        { name: "Factory projection drift", verb: Smithers.Verb.Lint, pattern: "//:factoryProjection" },
-        // The declaration-derived target index smithers.sh reads from the
-        // public mirror, one row per labeled target, checked in.
-        { name: "Target index drift", verb: Smithers.Verb.Lint, pattern: "//:targetIndex" }
-      ]
+      toolchain: deriveJobToolchain(repositorySteps, ciTools),
+      steps: repositorySteps
     },
     {
       id: "scripts",
@@ -603,17 +709,7 @@ const ci = Smithers.GithubCiGen({
       runsOn: ubuntu,
       // Run 36369423415: 13m18s; leave room for uncached work.
       timeoutMinutes: 60,
-      toolchain: Smithers.CiToolchain.Needs({
-        cargoBinaries: nativeFilesystem,
-        runtimes: [node, bun],
-        jj,
-        ripgrep,
-        apt: bubblewrap,
-        go,
-        zig,
-        foundry,
-        postgres,
-        docker: dockerImageStore,
+      toolchain: deriveJobToolchain(scriptsSteps, ciTools, {
         artifacts: Smithers.CiToolchain.Artifacts({
           artifact: "ci-test-tier-evidence",
           sources: [
@@ -625,56 +721,22 @@ const ci = Smithers.GithubCiGen({
           ]
         })
       }),
-      steps: [
-        // The issue-claim convention, check receipts and their bindings, and the
-        // release rehearsal and version gates: flows-owned repository automation.
-        { name: "Issue claims and check receipts", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:issueClaim" },
-        { name: "Check bindings", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:evidenceBindings" },
-        { name: "Release rehearsal and gate inventory", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseRehearsal" },
-        { name: "Release version suite", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseVersion" },
-        { name: "Command check runner", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:checkRunner" },
-        // The benchmark, mutation and campaign gates live with their flows in
-        // .smithers/flows/bench; the evidence collected above is theirs.
-        { name: "Benchmark cost gate", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:benchmarkGate" },
-        { name: "Mutation gate", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:mutationGate" },
-        { name: "Campaign verifiers", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:campaignVerifiers" },
-        { name: "Signal campaign verifier", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:signalCampaign" },
-        // The landing helper (`pnpm commit`) and its flows and lane gates.
-        { name: "Landing helper", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:land" },
-        { name: "Landing helper end to end", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:landCommit" },
-        { name: "GitHub triage publisher", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:triagePublish" },
-        // The release tooling lives beside the Release flow.
-        { name: "Release manifest", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:packManifest" },
-        { name: "Changelog generator", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:changelog" },
-        { name: "Release cut", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseCut" },
-        { name: "Release candidate suites", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSuite" },
-        { name: "Release publication integrity", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseIntegrity" },
-        { name: "Release smoke", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSmoke" },
-        { name: "npm consumer dedupe", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupe" },
-        { name: "npm consumer dedupe cells", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupeUnit" },
-        { name: "Release tools and host recorders", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseTools" },
-        { name: "Release step flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSteps" }
-      ]
+      steps: scriptsSteps
     },
     {
       id: "docs",
       name: "published package documentation",
       runsOn: ubuntu,
       timeoutMinutes: 45,
-      toolchain: Smithers.CiToolchain.Needs({ runtimes: [node, bun], apt: bubblewrap }),
-      steps: [{ name: "Package documentation tarballs", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:packageDocs" }]
+      toolchain: deriveJobToolchain(docsSteps, ciTools),
+      steps: docsSteps
     },
     {
       id: "apps-e2e",
       name: "apps e2e (TUI)",
       runsOn: ubuntu,
       timeoutMinutes: 70,
-      toolchain: Smithers.CiToolchain.Needs({
-        cargoBinaries: nativeFilesystem,
-        runtimes: [node, bun],
-        jj,
-        ripgrep,
-        apt: Smithers.CiToolchain.Apt({ packages: ["bubblewrap", "ffmpeg", "strace", "tmux"] }),
+      toolchain: deriveJobToolchain(appsE2eSteps, ciTools, {
         artifacts: Smithers.CiToolchain.Artifacts({
           artifact: "apps-e2e-artifacts",
           sources: [
@@ -685,61 +747,31 @@ const ci = Smithers.GithubCiGen({
       }),
       // Fail the TUI's Linux checks promptly, without waiting behind the
       // workspace graph.
-      steps: [
-        // The terminal UI's typecheck, lint, format check and Bun suite. Its
-        // shell-change capture runs the native helper this job installs.
-        { name: "TUI typecheck, lint and tests", verb: Smithers.Verb.Ci, pattern: "//apps/tui/..." },
-        // The browser and tmux tiers are exclusive, so the wildcards above omit
-        // them and each runs here by label.
-        { name: "TUI end-to-end suite", verb: Smithers.Verb.Test, pattern: "//apps/tui:e2eTests" }
-      ]
+      steps: appsE2eSteps
     },
     {
       id: "rust",
       name: "rust fmt + clippy + test",
       runsOn: ubuntu,
       timeoutMinutes: 30,
-      toolchain: Smithers.CiToolchain.Needs({
-        runtimes: [node],
-        rust: Smithers.CiToolchain.Rust({})
-      }),
-      steps: [
-        { name: "Cargo lint gates", verb: Smithers.Verb.Lint, pattern: "//packages/smithers/flows/jj-wasm/..." },
-        { name: "Third-party notices", verb: Smithers.Verb.Test, pattern: "//packages/smithers/flows/jj:thirdPartyNotices" },
-        { name: "Cargo test suite", verb: Smithers.Verb.Test, pattern: "//packages/smithers/flows/jj-wasm:cargoTest" }
-      ]
+      toolchain: deriveJobToolchain(rustSteps, ciTools, { linuxConfinement: false }),
+      steps: rustSteps
     },
     {
       id: "rust-ffi",
       name: "native FFI compiler and tests",
       runsOn: ubuntu,
       timeoutMinutes: 60,
-      toolchain: Smithers.CiToolchain.Needs({
-        runtimes: [node],
-        jj,
-        ripgrep,
-        apt: bubblewrap,
-        rust: Smithers.CiToolchain.Rust({ cache: false })
-      }),
-      steps: [{ name: "Native FFI clippy and tests", verb: Smithers.Verb.Build, pattern: "//:nativeFfi" }]
+      toolchain: deriveJobToolchain(rustFfiSteps, ciTools, { rustCache: false }),
+      steps: rustFfiSteps
     },
     {
       id: "wasm-repro",
       name: "wasm reproducibility",
       runsOn: ubuntu,
       timeoutMinutes: 30,
-      toolchain: Smithers.CiToolchain.Needs({
-        runtimes: [node],
-        rust: Smithers.CiToolchain.Rust({ cache: false })
-      }),
-      steps: [
-        { name: "Build-script unit tests", verb: Smithers.Verb.Test, pattern: "//packages/smithers/flows/jj-wasm:buildScript" },
-        {
-          name: "Rebuild and byte-compare flows_jj.wasm",
-          verb: Smithers.Verb.Test,
-          pattern: "//packages/smithers/flows/jj-wasm:wasmReproducibility"
-        }
-      ]
+      toolchain: deriveJobToolchain(wasmReproSteps, ciTools, { linuxConfinement: false, rustCache: false }),
+      steps: wasmReproSteps
     },
     {
       id: "browser",
@@ -748,40 +780,36 @@ const ci = Smithers.GithubCiGen({
       name: "web bundle compatibility",
       runsOn: ubuntu,
       timeoutMinutes: 10,
-      toolchain: Smithers.CiToolchain.Needs({ runtimes: [node] }),
-      steps: [{ name: "Web bundle compilation guard", verb: Smithers.Verb.Test, pattern: "//packages/repo-targets:webBundleContract" }]
+      toolchain: deriveJobToolchain(browserSteps, ciTools, { linuxConfinement: false }),
+      steps: browserSteps
     },
-    ...packageShards.map((_, index) => ({
-      // Every shard retains the same required Linux and advisory macOS/Windows
-      // policy. Each job owns disjoint package roots; dependencies may repeat.
-      id: shardJobId("packages", index),
-      name: index === 0 ? "package suites" : `package suites ${index + 1}/${packageShards.length}`,
-      matrixNameSuffix: "os" as const,
-      matrix: [
-        { os: ubuntu, advisory: false },
-        { os: "macos-latest", advisory: true },
-        { os: "windows-latest", advisory: true }
-      ],
-      // 60, not 40: a package root is never split, and //packages/ci:test alone runs over 20 minutes on a runner
-      // (run 44878422382 cut package suites 7/9 at 40 minutes on all three machines with it still running).
-      timeoutMinutes: 60,
-      toolchain: Smithers.CiToolchain.Needs({
-        cargoBinaries: nativeFilesystem,
-        runtimes: [node, bun],
-        jj,
-        ripgrep,
-        apt: packageSystemTools,
-        playwright: Smithers.CiToolchain.Playwright({ cwd: "packages/smithers/ui", browsers: ["chromium", "webkit"] }),
-        go,
-        zig,
-        foundry,
-        postgres,
-        docker: dockerImageStore
-      }),
+    ...packageShards.map((_, index) => {
       // Match the workspace gate's bound: each suite also runs Vitest workers,
       // so host-sized package concurrency multiplies process and memory load.
-      steps: [{ name: "Package test targets", verb: Smithers.Verb.Test, ...shardStep(index), skipOtherHosts: true }]
-    }))
+      const steps = [{
+        name: "Package test targets",
+        verb: Smithers.Verb.Test,
+        ...shardStep(index),
+        skipOtherHosts: true
+      }]
+      return {
+        // Every shard retains the same required Linux and advisory macOS/Windows
+        // policy. Each job owns disjoint package roots; dependencies may repeat.
+        id: shardJobId("packages", index),
+        name: index === 0 ? "package suites" : `package suites ${index + 1}/${packageShards.length}`,
+        matrixNameSuffix: "os" as const,
+        matrix: [
+          { os: ubuntu, advisory: false },
+          { os: "macos-latest", advisory: true },
+          { os: "windows-latest", advisory: true }
+        ],
+        // 60, not 40: a package root is never split, and //packages/ci:test alone runs over 20 minutes on a runner
+        // (run 44878422382 cut package suites 7/9 at 40 minutes on all three machines with it still running).
+        timeoutMinutes: 60,
+        toolchain: deriveJobToolchain(steps, ciTools),
+        steps
+      }
+    })
   ]
 })
 
@@ -865,7 +893,10 @@ const jsdocRules = Smithers.NodeTest({
  */
 const referenceHostHooks = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.github/scripts/reference-host/job-started.test.mjs")]),
-  srcs: [Smithers.file("//.github/scripts/reference-host/job-started.sh"), Smithers.file("//.github/scripts/reference-host/setup-runner.sh")]
+  srcs: [
+    Smithers.file("//.github/scripts/reference-host/job-started.sh"),
+    Smithers.file("//.github/scripts/reference-host/setup-runner.sh")
+  ]
 })
 
 /**
@@ -981,7 +1012,11 @@ const securityReview = Smithers.SecurityReview({
         "NODE_AUTH_TOKEN or id-token: write present in steps that run repository scripts or `pnpm install` without --ignore-scripts before publication.",
         "npm-dist-tag.yml moving a tag of a name outside @smthrs/, to a version it has not confirmed is on npm, or moving a 0.x `latest` without replaceZeroLatest."
       ],
-      paths: [".github/workflows/release.yml", ".github/workflows/release-auth.yml", ".github/workflows/npm-dist-tag.yml"]
+      paths: [
+        ".github/workflows/release.yml",
+        ".github/workflows/release-auth.yml",
+        ".github/workflows/npm-dist-tag.yml"
+      ]
     },
     {
       id: "ffi-path-confinement",
