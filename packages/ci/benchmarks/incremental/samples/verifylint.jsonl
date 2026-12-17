@@ -1,0 +1,4 @@
+{"language":"rust","file":"src/lib.rs","full":["cargo","clippy","--locked","--lib"],"selected":["cargo","clippy","--locked","--lib"],"diagnostic":"equal expressions","status":101}
+{"language":"go","file":"cmp/internal/diff/diff_test.go","full":["go","vet","-printf","./..."],"selected":["go","vet","-printf","github.com/google/go-cmp/cmp/internal/diff"],"diagnostic":"wrong type string","status":1}
+{"language":"zig","file":"example/simple.zig","full":["zig","fmt","--check","build.zig","clap.zig","example","clap"],"selected":["zig","fmt","--check","example/simple.zig"],"diagnostic":"example\\/simple.zig","status":1}
+{"language":"python","file":"tests/test_arguments.py","full":["ruff","check","src","tests"],"selected":["ruff","check","tests/test_arguments.py"],"diagnostic":"F841","status":1}

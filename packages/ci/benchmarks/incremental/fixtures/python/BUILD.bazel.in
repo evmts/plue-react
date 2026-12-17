@@ -1,0 +1,2 @@
+load("@rules_python//python:defs.bzl", "py_test")
+py_test(name="suite", srcs=["runner.py"]+glob(["src/**/*.py","tests/**/*.py"]), imports=["src","tests"], main="runner.py", deps=["@pypi//pytest"])

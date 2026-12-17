@@ -1,0 +1,3 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+rust_library(name="itoa", srcs=glob(["src/**/*.rs"]), crate_root="src/lib.rs", edition="2021")
+rust_test(name="suite", srcs=["tests/test.rs"], crate_root="tests/test.rs", edition="2021", deps=[":itoa"])

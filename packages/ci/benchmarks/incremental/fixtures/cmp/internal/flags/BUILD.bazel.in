@@ -1,0 +1,2 @@
+load("@rules_go//go:def.bzl", "go_library")
+go_library(name = "flags", srcs = glob(["*.go"]), importpath = "github.com/google/go-cmp/cmp/internal/flags", visibility = ["//visibility:public"])

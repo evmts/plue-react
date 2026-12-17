@@ -1,0 +1,2 @@
+load("@rules_zig//zig:defs.bzl", "zig_test")
+zig_test(name="suite", main="clap.zig", srcs=glob(["clap/**/*.zig"]))

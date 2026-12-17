@@ -1,0 +1,7 @@
+import os
+import sys
+
+import pytest
+
+os.chdir(os.path.dirname(__file__))
+sys.exit(pytest.main(["-v", "tests/test_arguments.py"]))
