@@ -316,6 +316,82 @@ const checkLinks = (fs: MemoryFs, leaf: string, length: number) => {
 
 describe("observing a virtual filesystem", () => {
   it(
+    "matches a clean declaration consumer through edits, renames, mode changes and eviction",
+    property(
+      A.array(
+        A.array(pick(["implementation", "declaration", "rename", "mode", "optional", "member", "evict"]), {
+          minLength: 1,
+          maxLength: 3
+        }),
+        { maxLength: 3 }
+      ),
+      7143,
+      (history) => {
+        const fs = new MemoryFs()
+        const dist = root + "/dist"
+        fs.nodes.set(dist, directory)
+        let impl = 0
+        let api = false
+        let renamed = false
+        let executable = false
+        let optional = false
+        let member = false
+        let prior: { record: Reads.Record; result: ReturnType<typeof clean> } | undefined
+        function clean() {
+          return {
+            status: api ? 1 : 0,
+            stdout: api ? "expected number" : "ok",
+            tree: [
+              [renamed ? "other" : "index", executable ? 0o755 : 0o644, optional ? "present" : "absent"],
+              ...(member ? [["extra", 0o644, "member"]] : [])
+            ]
+          }
+        }
+        // Always start with a hit despite a changed implementation, followed by a type error.
+        const commits = [[], ["implementation"], ["declaration"], ...history]
+        for (const [index, edits] of commits.entries()) {
+          for (const edit of edits) {
+            if (edit === "implementation") impl++
+            if (edit === "declaration") api = !api
+            if (edit === "rename") renamed = !renamed
+            if (edit === "mode") executable = !executable
+            if (edit === "optional") optional = !optional
+            if (edit === "member") member = !member
+            if (edit === "evict") prior = undefined
+          }
+          const name = renamed ? "other" : "index"
+          fs.nodes.set(dist + "/index.js", file(String(impl)))
+          fs.nodes.delete(dist + (renamed ? "/index.d.ts" : "/other.d.ts"))
+          fs.nodes.set(
+            dist + "/" + name + ".d.ts",
+            file(
+              `export declare const answer: ${api ? "string" : "number"}`,
+              executable ? 0o755 : 0o644
+            )
+          )
+          if (optional) fs.nodes.set(root + "/optional", file("present"))
+          else fs.nodes.delete(root + "/optional")
+          if (member) fs.nodes.set(dist + "/extra", file("member"))
+          else fs.nodes.delete(dist + "/extra")
+          const hit = prior !== undefined && check(fs, prior.record, { BUILD_VALUE: "" }) === undefined
+          if (index === 1) expect(hit).toBe(true)
+          if (index === 2) expect(hit).toBe(false)
+          const actual = hit ? prior!.result : clean()
+          expect(actual).toEqual(clean())
+          if (!hit) {
+            const record = accepted(capture(fs, [
+              open("dist/" + name + ".d.ts"),
+              open("optional", optional ? "3" : "-1 ENOENT"),
+              `1 getdents64(3<${dist}>, [], 4096) = 64`
+            ], { BUILD_VALUE: "" }))
+            prior = actual.status === 0 ? { record, result: actual } : undefined
+          }
+        }
+      }
+    )
+  )
+
+  it(
     "hits on replay and after unrelated edits, then misses on each independent input change",
     property(
       world,

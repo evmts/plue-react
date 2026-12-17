@@ -904,7 +904,7 @@ const supportedManagers = [
       "--silent -s --quiet -q --verbose -d -dd -ddd --no-audit --no-fund --ignore-scripts --offline " +
         "--prefer-offline --no-progress --force -f --yes -y --legacy-peer-deps --strict-peer-deps -ws --workspaces " +
         "--include-workspace-root --production --no-optional --foreground-scripts --no-update-notifier --no-color " +
-        "--color --no-package-lock --no-save"
+        "--color --no-save"
     )
   ],
   [
@@ -913,7 +913,7 @@ const supportedManagers = [
       "--filter -F --filter-prod -C --dir --store-dir --virtual-store-dir --reporter --loglevel --config " +
         "--registry --workspace-concurrency --child-concurrency --network-concurrency --lockfile-dir " +
         "--modules-dir --test-pattern --changed-files-ignore-pattern",
-      "-r --recursive -w --workspace-root --silent -s --frozen-lockfile --prefer-offline --offline " +
+      "-r --recursive -w --workspace-root --silent -s --verbose --frozen-lockfile --prefer-offline --offline " +
         "--ignore-scripts --no-color --color --stream --aggregate-output --prod -P --dev -D --no-optional " +
         "--force --ignore-workspace --include-workspace-root --use-stderr --bail --no-bail --parallel --yes -y"
     )
@@ -934,7 +934,7 @@ const supportedManagers = [
         "--use-yarnrc --global-folder --preferred-cache-folder --link-folder --mode --https-proxy --proxy",
       "--frozen-lockfile --immutable --immutable-cache --check-cache --inline-builds --silent -s --verbose " +
         "--non-interactive --prefer-offline --offline --ignore-scripts --ignore-engines --ignore-platform " +
-        "--ignore-optional --no-progress --production --prod --pure-lockfile --check-files --force --json " +
+        "--ignore-optional --no-progress --production --prod --check-files --force --json " +
         "--no-bin-links --flat --har --no-default-rc --skip-integrity-check --no-node-version-check --focus"
     )
   ],
@@ -966,26 +966,44 @@ const managers = new Map<string, { readonly name: Manager; readonly flags: Flags
   supportedManagers.map(([name, flags]) => [name, { name, flags }])
 )
 
-/**
- * The words of a package manager's command line from its command on, with where the command is among `rest`, the
- * words after the program; `undefined` when a flag before the command is not one of `flags`: what follows it
- * may be its value.
+// Options recognized only after the install command.
+const installOptions: { readonly [K in Manager]?: Flags } = {
+  uv: flagsOf(
+    "--group --extra --package --no-group",
+    "--locked --frozen --no-default-groups --all-groups --all-extras --no-dev"
+  ),
+  pip: flagsOf("-r --requirement -c --constraint --index-url --extra-index-url", "--require-hashes --no-deps"),
+  cargo: flagsOf("--manifest-path --target", ""),
+  deno: flagsOf("--config -c --lock", "--frozen")
+}
+
+/** Consume only known options, collecting bare switches separately from their values.
+ * Before the verb, stop at the verb. After it, stop at the first operand, which may
+ * start another program (`uv run --locked pytest`).
  */
 const commandOf = (
   flags: Flags,
-  rest: ReadonlyArray<string>
-): { readonly at: number; readonly words: ReadonlyArray<string> } | undefined => {
-  let at = 0
+  rest: ReadonlyArray<string>,
+  start = 0,
+  extra?: Flags
+): { readonly at: number; readonly switches: ReadonlySet<string> } | undefined => {
+  const switches = new Set<string>()
+  let at = start
   for (; at < rest.length; at += 1) {
     const word = rest[at]!
     if (!word.startsWith("-")) break
     const equals = word.indexOf("=")
     const name = equals < 0 ? word : word.slice(0, equals)
-    // A flag that holds its own value (`--prefix=web`) takes no word after it.
-    if (flags.valued.has(name)) at += equals < 0 ? 1 : 0
-    else if (!flags.plain.has(name)) return undefined
+    if (flags.valued.has(name) || extra?.valued.has(name)) {
+      if (equals < 0) {
+        const value = rest[++at]
+        if (value === undefined || value.startsWith("-")) return undefined
+      }
+    } else if (flags.plain.has(word) || extra?.plain.has(word)) {
+      switches.add(word)
+    } else return undefined
   }
-  return { at, words: rest.slice(at).filter((word) => !word.startsWith("-")) }
+  return { at, switches }
 }
 
 /** A path in a tree of installed packages: a package manager a lockfile put there is the package manager. */
@@ -1037,37 +1055,49 @@ const lockedKind = (
   if (!verifiedProgram(argv, names, at, workspace, program)) return undefined
   // cargo takes a toolchain before anything else (`cargo +nightly fetch`).
   const rest = argv.slice(at + 1 + (name === "cargo" && argv[at + 1]?.startsWith("+") === true ? 1 : 0))
+  // A lock in a second command or forwarded as data cannot authorize a network read.
+  if (rest.some((word) => /^(?:--|&&?|\|\|?|\|&|;|\n)$/.test(word))) return undefined
   const command = commandOf(flags, rest)
   if (command === undefined) return undefined
-  const { words } = command
-  const has = (...sought: ReadonlyArray<string>): boolean => sought.some((flag) => rest.includes(flag))
-  const installs = words[0] === "install" || words[0] === "i"
+  const verb = rest[command.at]
+  if (name === "go") {
+    const args = rest.slice(command.at + 1)
+    // Explicit queries can select moving branches or version prefixes independently of go.mod.
+    return verb === "mod" && args[0] === "download" && !args.some((word) => word.includes("@"))
+      ? "install" :
+      undefined
+  }
+  const start = verb === undefined ? command.at : command.at + 1
+  const options = commandOf(flags, rest, start, installOptions[name])
+  if (options === undefined) return undefined
+  if (name === "uv" && verb === "run") {
+    // Only verbosity can precede the lock. The child command's own options never count.
+    const first = rest.slice(start, options.at).find((word) => !["--verbose", "-v", "--quiet", "-q"].includes(word))
+    return first === "--locked" || first === "--frozen" ? "run" : undefined
+  }
+  if (options.at !== rest.length) return undefined
+  const has = (flag: string): boolean => command.switches.has(flag) || options.switches.has(flag)
+  const installs = verb === "install" || verb === "i"
   const locked = ((): boolean => {
     switch (name) {
       case "npm":
-        return ["ci", "clean-install", "install-clean", "ic"].includes(words[0]!)
+        return ["ci", "clean-install", "install-clean", "ic"].includes(verb!)
       case "pnpm":
       case "bun":
-        return words[0] === "ci" || (installs && has("--frozen-lockfile"))
+        return verb === "ci" || (installs && has("--frozen-lockfile"))
       case "yarn":
-        return (installs || words.length === 0) && has("--frozen-lockfile", "--immutable")
+        return (installs || verb === undefined) && (has("--frozen-lockfile") || has("--immutable"))
       case "uv":
-        return words[0] === "sync" && has("--locked", "--frozen")
+        return verb === "sync" && (has("--locked") || has("--frozen"))
       case "pip":
-        return words[0] === "install" && has("--require-hashes")
-      case "go":
-        return words[0] === "mod" && words[1] === "download" &&
-          !words.some((word) => /@(?:latest|upgrade|patch)$/.test(word))
+        return verb === "install" && has("--require-hashes")
       case "cargo":
-        return words[0] === "fetch" && has("--locked", "--frozen")
+        return verb === "fetch" && (has("--locked") || has("--frozen"))
       case "deno":
-        return words[0] === "install" && has("--frozen")
+        return verb === "install" && has("--frozen")
     }
   })()
-  if (locked) return "install"
-  // `uv run` passes every flag after the command's name on to the command, so its own comes first.
-  const next = rest[command.at + 1]
-  return name === "uv" && rest[command.at] === "run" && (next === "--locked" || next === "--frozen") ? "run" : undefined
+  return locked ? "install" : undefined
 }
 
 /**
@@ -1076,9 +1106,9 @@ const lockedKind = (
  * fixed by the lockfile, which the run reads, so a connection it opens does
  * not make its result depend on the network's answer.
  *
- * The command is read past the flags the package manager is known to take
- * before it: the value of one is never the command (`pnpm --filter ci test`
- * runs a test), and a flag that is not known leaves the command unknown. A
+ * Known options consume their own values before and after the command.
+ * Unknown options, separators and ambiguous values disable the exemption.
+ * For example, `pnpm --filter ci test` selects a package named `ci`. A
  * program the workspace itself holds is no package manager, whatever its
  * name: `workspace` is the directory the run started in, and `program` the
  * file that was started, where the caller knows them.
@@ -1177,7 +1207,8 @@ export const lockedBuild = (
   const known = lockedBuilds.get(name)
   const flags = managers.get(name)?.flags
   const rest = argv.slice(name === "cargo" && argv[1]?.startsWith("+") ? 2 : 1)
-  const command = flags === undefined ? undefined : commandOf(flags, rest)?.words[0]
+  const parsed = flags === undefined ? undefined : commandOf(flags, rest)
+  const command = parsed === undefined ? undefined : rest[parsed.at]
   return known !== undefined && command !== undefined && known.commands.includes(command)
     ? { pins: known.pins, rewrites: known.rewrites, ...(known.own === undefined ? {} : { own: known.own }) }
     : undefined

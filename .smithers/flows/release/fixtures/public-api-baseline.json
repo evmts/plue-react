@@ -1409,7 +1409,7 @@
         "internal/ModuleEvidence.d.ts": "cc3576328940648d5ed8f70ed24789092eec821c8273fe2517bf79998241ae36",
         "internal/ObservedManifest.d.ts": "7a4174dc5f0faf3b88b8aa9f5e78e6f6bcfaced0afd035bad5e85ec03798d071",
         "internal/ObservedOverlay.d.ts": "674cabff374f1810553790ac9c555b6f4a5e60f83d90f45d4ccdcdeec3efb23b",
-        "internal/ObservedReads.d.ts": "05ce8cdd78b02ba921e5346924ec6b651f99a71fa4e17de9ab30232bcd2d0789",
+        "internal/ObservedReads.d.ts": "f889035fdab3bbbda0b1595fe75448bae5ac9e9bc8c71a77d775fc6d76c98f4d",
         "internal/OutputCas.d.ts": "d3cd87b0a12e5c0aab8828e79e7ebbf2e3d07bbd6fee5e9309f58a93fd90a2bc",
         "internal/PackageOptions.d.ts": "f2e88ac1e047fe7111cc10cc629773dfa0209ad78842239847f0dcba48d30a0b",
         "internal/PackagePlanner.d.ts": "f780a5ba668927f9f7c6ae1f8ac3123d27f296a15f801e7847818a2fb7781744",

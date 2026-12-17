@@ -79,7 +79,118 @@ const makeEmptyTrace = (overrides: Partial<ObservedReads.Trace> = {}): ObservedR
 })
 
 describe("BuildCliWave9I ObservedReads, AgentSession, PackageIndex, PackageLoader, Affected", () => {
-  it("ObservedReads deep parser, lockedInstall, supervisorPath/observer, observe & rangeLines matrix", async () => {
+  it("recognizes only the manager’s own lock options and preserves classification under verbosity", async () => {
+    // Each recipe lists the recognized command, lock, harmless flag and a flag that takes data.
+    // Keep this table independent of the implementation's argument parser.
+    const recipes = [
+      ["pnpm", "install", "--frozen-lockfile", "--silent", "--filter"],
+      ["bun", "i", "--frozen-lockfile", "--verbose", "--cwd"],
+      ["yarn", "install", "--immutable", "--verbose", "--cwd"],
+      ["yarnpkg", "install", "--frozen-lockfile", "--silent", "--registry"],
+      ["pip3", "install", "--require-hashes", "-v", "-r"],
+      ["cargo", "fetch", "--locked", "--verbose", "--config"],
+      ["uv", "sync", "--frozen", "--verbose", "--directory"],
+      ["uv", "run", "--locked", "--quiet", "--group"],
+      ["deno", "install", "--frozen", "-q", "--config"]
+    ] as const
+    for (const [manager, verb, lock, verbose, valued] of recipes) {
+      const cases = Arbitrary.schema(Schema.Struct({
+        wrapper: Schema.Literals(["", "env", "sh", "corepack"]),
+        command: Schema.Literals([verb, "test", "exec"]),
+        // Arrays let the shrinker remove individual option and separator tokens.
+        tokens: Schema.Array(Schema.Literals([
+          lock,
+          lock.replace("--", "--no-"),
+          lock + "=false",
+          "--",
+          "&&",
+          ";",
+          "|",
+          "--unknown",
+          valued
+        ])).check(Schema.isMaxLength(6))
+      }))
+      const report = await Effect.runPromise(Fuzz.run(cases, ({ wrapper, command, tokens }) => {
+        const prefix = wrapper === "" ? [] : [wrapper]
+        const expected = wrapper !== "sh" && command === verb && tokens.length > 0 &&
+          tokens.every((token) => token === lock)
+        const check = (args: ReadonlyArray<string>) =>
+          ObservedReads.lockedInstall([...prefix, manager, ...args], "/ws") === expected
+        return check([command, ...tokens]) && check([verbose, command, ...tokens]) &&
+          check([command, verbose, ...tokens])
+      }, { executions: 500, seed: 9021 }))
+      assertPassed(report)
+      const prefix = [manager, verb]
+      expect(ObservedReads.lockedInstall([...prefix, lock]), manager).toBe(true)
+      expect(ObservedReads.lockedInstall([...prefix, verbose, lock]), manager).toBe(true)
+      for (
+        const suffix of [
+          [valued, lock],
+          ["--", lock],
+          ["--unknown-flag-xyz", lock],
+          [lock, lock.replace("--", "--no-")],
+          [lock, lock + "=false"],
+          [lock, "&&", "npm", "install"]
+        ]
+      ) {
+        const argv = [...prefix, ...suffix]
+        expect(ObservedReads.lockedInstall(argv), argv.join(" ")).toBe(false)
+      }
+    }
+  })
+
+  it("keeps install aliases, wrappers and commands that forward flags distinct", () => {
+    for (
+      const argv of [
+        ["yarnpkg", "--frozen-lockfile"],
+        ["yarnpkg", "install", "--immutable"],
+        ["cargo", "+nightly", "fetch", "--locked"],
+        ["uv", "run", "--locked", "pytest"],
+        ["uv", "run", "--frozen", "pytest"],
+        ["npm", "--verbose", "ci"],
+        ["go", "mod", "download"],
+        ["env", "node", "/opt/npm-cli.js", "ci"],
+        ["corepack", "pnpm", "install", "--frozen-lockfile"],
+        ["pnpm", "install", "--filter", "app", "--frozen-lockfile"]
+      ]
+    ) expect(ObservedReads.lockedInstall(argv, "/ws"), argv.join(" ")).toBe(true)
+    for (
+      const argv of [
+        [],
+        ["yarnpkg"],
+        ["pip3", "install", "-r", "requirements.txt"],
+        ["cargo", "+nightly", "build", "--locked"],
+        ["python3", "-m", "pip", "install", "--no-deps", "."],
+        ["env", "-u", "FOO", "pnpm", "install", "--frozen-lockfile"],
+        ["node", "./tools/pnpm.cjs", "install", "--frozen-lockfile"],
+        ["uv", "run", "pytest", "--locked"],
+        ["pnpm", "--filter", "--frozen-lockfile", "install"],
+        ["pnpm", "--filter=--frozen-lockfile", "install"],
+        ["corepack", "pnpm", "install", "install", "--frozen-lockfile"],
+        ["npm", "ci", "--no-package-lock"],
+        ["npm", "ci", "&&", "npm", "install"],
+        ["bun", "ci", ";", "bun", "add", "a"],
+        ["go", "mod", "download", "example.com/mod@main"],
+        ["go", "mod", "download", "example.com/mod@v1"],
+        ["go", "mod", "download", "||", "go", "get", "example.com/a@latest"]
+      ]
+    ) expect(ObservedReads.lockedInstall(argv, "/ws"), argv.join(" ")).toBe(false)
+  })
+
+  it("keeps network reads of mutable installs out of the cache after a locked install", () => {
+    const remote =
+      "100 connect(3<socket:[9]>, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr(\"104.16.4.34\")}, 16) = 0"
+    const start = (argv: ReadonlyArray<string>) =>
+      `100 execve("/usr/bin/pnpm", [${argv.map((word) => JSON.stringify(word)).join(", ")}], 0x0) = 0`
+    const locked = start(["pnpm", "install", "--frozen-lockfile"])
+    const mutable = start(["pnpm", "install", "--filter", "--frozen-lockfile"])
+    expect(ObservedReads.read(() => [locked, remote], "/ws").refusals).toEqual([])
+    expect(ObservedReads.read(() => [locked, mutable, remote], "/ws").refusals).toEqual([
+      "it opened a network connection (pnpm to 104.16.4.34 port 443)"
+    ])
+  })
+
+  it("ObservedReads deep parser, supervisorPath/observer, observe & rangeLines matrix", async () => {
     const report = await Effect.runPromise(
       Fuzz.run(
         Arbitrary.schema(Schema.Literal(1)),
@@ -129,30 +240,7 @@ describe("BuildCliWave9I ObservedReads, AgentSession, PackageIndex, PackageLoade
             })
             expect("reason" in obsNoStrace).toBe(true)
 
-            // 2. lockedInstall & bookkeeping edge variants
-            expect(typeof ObservedReads.lockedInstall(["yarnpkg", "--frozen-lockfile"], "/ws")).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall(["yarnpkg", "install", "--immutable"], "/ws")).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall(["yarnpkg"], "/ws")).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall(["pip3", "install", "-r", "requirements.txt"], "/ws")).toBe(
-              "boolean"
-            )
-            expect(typeof ObservedReads.lockedInstall(["cargo", "+nightly", "fetch", "--locked"], "/ws")).toBe(
-              "boolean"
-            )
-            expect(typeof ObservedReads.lockedInstall(["cargo", "+nightly", "build", "--locked"], "/ws")).toBe(
-              "boolean"
-            )
-            expect(typeof ObservedReads.lockedInstall(["uv", "run", "--locked", "pytest"], "/ws")).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall(["uv", "run", "--frozen", "pytest"], "/ws")).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall(["python3", "-m", "pip", "install", "--no-deps", "."], "/ws"))
-              .toBe("boolean")
-            expect(
-              typeof ObservedReads.lockedInstall(["env", "-u", "FOO", "pnpm", "install", "--frozen-lockfile"], "/ws")
-            ).toBe("boolean")
-            expect(
-              typeof ObservedReads.lockedInstall(["pnpm", "install", "--unknown-flag-xyz", "--frozen-lockfile"], "/ws")
-            ).toBe("boolean")
-            expect(typeof ObservedReads.lockedInstall([], "/ws")).toBe("boolean")
+            // 2. bookkeeping edge variants
             expect(ObservedReads.lockedBuild(["cargo", "+nightly", "build", "--locked"], "/ws")).toBeDefined()
             expect(ObservedReads.lockedBuild([], "/ws")).toBeUndefined()
             expect(ObservedReads.bookkeeping(["git", "status"], "/ws")).toBeUndefined()
