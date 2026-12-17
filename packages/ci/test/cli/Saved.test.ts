@@ -143,7 +143,11 @@ describe("private saved benchmarks", () => {
     commit(root, "after the snapshot", { "later.txt": "not replayed" })
     for (let n = 0; n < 1200 && !existsSync(join(folder, "done.json")); n++) await wait(100)
     expect(await run("status", id)).toMatchObject({ state: "complete", head: pinned, completedPairs: 2 })
-    expect((await run("report", id)).commits.at(-1).commit).toBe(pinned)
+    const report = await run("report", id)
+    expect(report.commits.at(-1).commit).toBe(pinned)
+    // Both commits were measured. The later checkout change cannot supply the missing warmup.
+    expect(report.cold).toBeDefined()
+    expect(report.comparison).toBeNull()
   }, 260000)
   it.runIf(process.platform === "darwin")(
     "keeps a controller's strict isolation requirement across the worker boundary",
@@ -166,6 +170,8 @@ describe("private saved benchmarks", () => {
   )
   it("stops idempotently, rejects a changed plan and resumes from an unchanged revision", async () => {
     const { root, env, base, run } = fixture()
+    const warmup = git(root, "rev-parse", "HEAD").trim()
+    commit(root, "measured revision", { "measured.txt": "included" })
     const before = snapshot(root)
     expect(await run("report", "list")).toEqual([])
     expect(existsSync(base)).toBe(false)
@@ -186,6 +192,7 @@ describe("private saved benchmarks", () => {
     expect(status).toMatchObject({ state: "complete", code: 0, completedPairs: 1 })
     expect(await run("report", "list")).toMatchObject([{ id, state: "complete", attempt: 2 }])
     const report = await run("report", id)
+    expect(report.firstRun.commit).toBe(warmup)
     expect(report.comparison).toMatchObject({ commits: 1, normalMedianMs: report.commits[0].normal.wallMs })
     expect(existsSync(join(initial, "stop"))).toBe(true)
     const latest = join(base, id, "2")

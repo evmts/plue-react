@@ -61,19 +61,15 @@ describe("a start of smthrs in a copy", () => {
         ) as Effect.Effect<ReplayReport, Failure>
       )
       const starts = readFileSync(log, "utf8").split("\n").filter((line) => line !== "")
-      // Normal mode, the plan fast mode reads, and fast mode: Node's in its own mode's cache directory, in no copy.
-      expect(starts.length).toBeGreaterThanOrEqual(3)
-      for (const line of starts) {
-        const [node, source] = line.split(" ")
-        expect(node).toMatch(new RegExp(`/state/(normal|fast)/${compiledCode}$`))
-        expect(source).toBe("")
-      }
-      expect(new Set(starts.map((line) => /\/state\/(normal|fast)\//.exec(line)?.[1]))).toEqual(
-        new Set(["normal", "fast"])
-      )
+      // Fast mode reads the plan from the normal run record, so each mode starts smthrs exactly once.
+      expect(starts.map((line) => line.split(" "))).toEqual([
+        [expect.stringMatching(new RegExp(`/state/normal/${compiledCode}$`)), ""],
+        [expect.stringMatching(new RegExp(`/state/fast/${compiledCode}$`)), ""]
+      ])
       const commit = report.commits[0]
       expect(commit?.baseline).toMatchObject({ ok: true, counts: { ran: 1 } })
       expect(commit?.normal).toMatchObject({ ok: true, counts: { ran: 1 } })
+      expect(commit?.fast).toMatchObject({ ok: true, counts: { ran: 1 } })
       expect(commit?.mismatches).toEqual([])
     },
     600_000

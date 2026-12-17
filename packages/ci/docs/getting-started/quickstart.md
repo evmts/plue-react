@@ -503,6 +503,11 @@ update and prints a message like this one.
 .smithers/WORKSPACE.smithers is out of date: run smithers-ci apply
 ```
 
+In the `1.0.0-rc.24` preview, the workflow installs Smithers tools using
+the runner's temporary directory as the npm prefix. This lets the commands
+run in a checkout that requires pnpm. If you use a registry mirror, configure
+it for the runner. The checkout's `.npmrc` does not apply to these downloads.
+
 When the generated files would change, run `bunx smithers-ci@1.0.0-rc.23 apply`,
 review the diff and commit the updates. A passing check confirms only that
 the generated files are current. Check that the generated jobs cover new
