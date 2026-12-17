@@ -1167,6 +1167,10 @@ const keepStep = (state: JobState, raw: Record<string, unknown>, uses: string, w
   return out
 }
 
+// This revision only registers a problem matcher by default. An upload after the job would be too late
+// to annotate lint output. Keep the original job on GitHub and disclose the omission in local replays.
+const markdownMatcher = "xt0rted/markdownlint-problem-matcher@1a5fabfb577370cfdf5af944d418e4be3ea06f27"
+
 const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number): void => {
   const { job } = state
   const number = index + 1
@@ -1192,6 +1196,17 @@ const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number
   }
   const unread = recordOf({ kind: "problem", why: "" }, unknown(""), undefined)
 
+  if (
+    uses === markdownMatcher && scope.depth === 0 && !state.facts.applied &&
+    Object.keys(raw).every((name) => name === "uses" || name === "name") &&
+    (raw["name"] === undefined || (stepName !== undefined && !stepName.includes("${{"))) &&
+    ![...scope.env.entries.keys(), ...scope.env.secretEnv.keys()].some((key) => key.toUpperCase() === "INPUT_ACTION")
+  ) {
+    const why = "registers Markdown lint annotations for subsequent steps on GitHub"
+    note(job, unkeptResult, `${where}: ${uses} ${why}`)
+    state.unkept.push({ uses, why })
+    return
+  }
   if (typeof uses === "string" && scope.depth === 0 && resultActionOf(uses, raw["with"]) !== undefined) {
     return record(keepStep(state, raw, uses, where))
   }

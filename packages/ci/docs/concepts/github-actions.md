@@ -273,6 +273,14 @@ the software and set its variable, then run again.
 | A local workflow, `./.github/workflows/x.yml`, called by a job               | Its jobs, with its `inputs`. The calling job waits for all of them. A matrix of calls is not read, and its job is left out.                                            |
 | Any other action, `actions/download-artifact` included                       | Nothing: the job is left out.                                                                                                                                          |
 
+The [Markdown lint problem matcher](https://github.com/xt0rted/markdownlint-problem-matcher/blob/1a5fabfb577370cfdf5af944d418e4be3ea06f27/action.yml)
+registers annotations on GitHub. For that exact revision, replay runs the
+install and lint commands and reports the missing matcher in `stepsLeftOut`.
+A failing lint command still fails. Use the original workflow for annotations.
+The matcher must be a top-level step with only `uses` and an optional static
+name, without an `INPUT_ACTION` override. The generated workflow excludes
+this job because the matcher must run before lint.
+
 Smithers CI recognizes the [wevm pnpm installer](https://github.com/wevm/actions/blob/e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac/.github/actions/pnpm/action.yml)
 at that exact revision for replay. It requires a fresh checkout, an exact
 `pnpm@x.y.z` pin in the root `package.json` and `skip-cache: true`.

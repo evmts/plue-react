@@ -2,10 +2,12 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import type { Job } from "../../src/contract/Inventory.vibe"
+import { ci, type Job } from "../../src/contract/Inventory.vibe"
 import { defaultVariables } from "../../src/inventory/Contexts.vibe"
+import { assemble } from "../../src/inventory/Draft.vibe"
 import { readWorkflow } from "../../src/inventory/GithubActions.vibe"
 import { installsOf } from "../../src/inventory/MachineChanges.vibe"
+import { runnerStepsOf, stepsLeftOutOf } from "../../src/replay/Summary.vibe"
 import { githubDefaultVariables } from "./githubDefaultVariables.ts"
 import { commits, jobsOf, type Repository, repository, runJob } from "./run.ts"
 
@@ -1883,5 +1885,81 @@ jobs:
     )
     // A step that only installs packages reads what the steps before it left, and leaves nothing to read.
     expect(before).toEqual(["", "ONE", "ONE TWO.A", "ONE TWO.A TWO.-2", "ONE TWO.A TWO.-2"])
+  })
+})
+
+describe("Markdown lint annotations", () => {
+  const matcher = "xt0rted/markdownlint-problem-matcher@1a5fabfb577370cfdf5af944d418e4be3ea06f27"
+  const uses = { uses: matcher }
+  const steps = [
+    { uses: "actions/checkout@v7", with: { "persist-credentials": false } },
+    { uses: "actions/setup-node@v7", with: { "node-version": "lts/*", "check-latest": true } },
+    { run: "npm install --ignore-scripts" },
+    { name: "Add Matcher", ...uses },
+    { run: "./node_modules/.bin/markdownlint-cli2" }
+  ]
+  const text = (commands: ReadonlyArray<unknown>) =>
+    JSON.stringify({ on: "pull_request", jobs: { lint: { "runs-on": "ubuntu-latest", steps: commands } } })
+  const read = (step: unknown, applied = false) =>
+    assemble("repo", "head", [readWorkflow(file, text([...steps.slice(0, 3), step, steps[4]]), { applied })])
+
+  it("keeps install and lint in order and reports the missing annotations without scheduling a late upload", () => {
+    const inventory = read(steps[3])
+    const replayed = ci(inventory).jobs
+    expect(replayed.map((j) => j.id)).toEqual(["ci.yml:lint"])
+    expect(replayed[0]?.steps.map((s) => s.command)).toEqual([
+      "npm install --ignore-scripts",
+      "./node_modules/.bin/markdownlint-cli2"
+    ])
+    expect(inventory.toolchains).toMatchObject([{ name: "node", version: "lts/*" }])
+    const units = [{ job: "ci.yml:lint" }]
+    expect(runnerStepsOf(inventory, units)).toEqual([])
+    expect(stepsLeftOutOf(inventory, units)).toEqual([{
+      job: "ci.yml:lint",
+      action: matcher,
+      why: expect.stringContaining("Markdown lint annotations")
+    }])
+    expect(ci(read(steps[3], true)).jobs).toEqual([])
+    expect(ci(read(uses)).jobs).toHaveLength(1)
+  })
+
+  it("propagates the command failure after the annotation setup", () => {
+    const workflow = text([{ run: "echo before" }, uses, { run: "exit 7" }, { run: "echo after" }])
+    const repo = withWorkflow(workflow)
+    const inventory = assemble("repo", "head", [readWorkflow(file, workflow, repo.facts)])
+    const job = ci(inventory).jobs[0]
+    expect(job).toBeDefined()
+    expect(runJob(repo, job!).map((ran) => ran.status)).toEqual([0, 7])
+  })
+
+  it("does not infer other revisions, composite steps or customized actions", () => {
+    for (
+      const step of [
+        { uses: matcher + "0" },
+        { uses: matcher.split("@")[0] + "@v3" },
+        { uses: matcher.replace("xt0rted", "other") },
+        { ...uses, with: { action: "remove" } },
+        { ...uses, with: { action: "add" } },
+        { ...uses, env: { INPUT_ACTION: "remove" } },
+        { ...uses, if: "success()" },
+        { ...uses, name: "${{ matrix.label }}" },
+        { ...uses, id: "matcher" },
+        { ...uses, run: "exit 0" }
+      ]
+    ) expect(ci(read(step)).jobs, JSON.stringify(step)).toEqual([])
+    for (const key of ["INPUT_ACTION", "input_action", "Input_Action"]) {
+      const override = JSON.stringify({ env: { [key]: "remove" }, ...JSON.parse(text(steps)) })
+      expect(features(readWorkflow(file, override).jobs[0]!)).toContain("uses")
+      for (const value of ["remove", "${{ secrets.MODE }}"]) {
+        const workflow = JSON.parse(text(steps))
+        workflow.jobs.lint.env = { [key]: value }
+        expect(features(readWorkflow(file, JSON.stringify(workflow)).jobs[0]!)).toContain("uses")
+      }
+    }
+    const nested = readWorkflow(file, text([{ uses: "./setup" }, { run: "npm test" }]), {
+      read: (path) =>
+        path === "setup/action.yml" ? JSON.stringify({ runs: { using: "composite", steps: [uses] } }) : undefined
+    })
+    expect(features(nested.jobs[0]!)).toContain("uses")
   })
 })
