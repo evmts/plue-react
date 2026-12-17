@@ -1,0 +1,207 @@
+import assert from "node:assert/strict"
+import { DatabaseSync } from "node:sqlite"
+import test from "node:test"
+import { monitor, packages } from "./monitor.ts"
+
+const day = 86400000
+const minute = 60000
+const now = Date.parse("2026-12-17T12:00:00Z")
+function fixture(t) {
+  const db = new DatabaseSync(":memory:")
+  t.after(() => db.close())
+  const sql = {
+    exec(text, ...args) {
+      const rows = db.prepare(text).all(...args)
+      return { toArray: () => rows }
+    }
+  }
+  const keys = []
+  const emails = new Map()
+  const stream = new Map()
+  const env = {
+    INQUIRIES: {
+      async list() {
+        return { keys, list_complete: true }
+      }
+    },
+    BUGS: {
+      async list() {
+        return { keys: [], list_complete: true }
+      }
+    },
+    CI_STATUS: { async put() {} },
+    STREAM: {
+      async put(k, v) {
+        stream.set(k, JSON.parse(v))
+      }
+    },
+    FUNNEL_DB: {
+      getByName() {
+        return { summary: async () => ({ visitors: 18, stages: { docs: { visitors: 13, events: 28 } } }) }
+      }
+    }
+  }
+  const send = async (message) => {
+    const previous = emails.get(message.id)
+    if (previous) assert.deepEqual(previous, message)
+    emails.set(message.id, message)
+    return "accepted"
+  }
+  const offline = async () => {
+    throw Error("offline")
+  }
+  const tick = (time, transport = send, request = offline) => monitor(sql, env, transport, time, request)
+  return { db, keys, emails, stream, env, tick, send }
+}
+
+test("1,000 inquiry receipts survive duplicate visibility, a missing sender, and ambiguous acceptance", async (t) => {
+  const { tick, keys, db, emails, send, stream } = fixture(t)
+  const start = performance.now()
+  for (let i = 0; i < 1000; i++) keys.push({ name: "inquiry:" + i.toString(16).padStart(64, "0") })
+  let seed = 42
+  for (let i = 0; i < 2000; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    keys.push(keys[seed % 1000])
+  }
+  keys.push({ name: "inquiry:PRIVATE-CONTENT" }, { name: "other:metadata" })
+  const first = tick(now, async () => "unconfigured")
+  await first.intake()
+  assert.equal(await first.delivery(), "pending")
+  assert.equal(emails.size, 0)
+  await tick(now + minute).intake()
+  let lost = 0
+  for (let i = 1; i <= 110; i++) {
+    await tick(now + 5 * minute + i * minute, async (message) => {
+      await send(message)
+      if (lost++ % 7 === 0) throw Error("response lost")
+      return "accepted"
+    }).delivery()
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events").get().n, 1000)
+  assert.equal(stream.size, 1001)
+  assert.equal(emails.size, 100)
+  const ids = [...emails.values()].flatMap((v) => v.text.match(/inquiry:[a-f0-9]{64}/g))
+  assert.equal(ids.length, 1000)
+  assert.equal(new Set(ids).size, 1000)
+  assert.doesNotMatch(JSON.stringify([...emails.values()]), /PRIVATE-CONTENT/)
+  assert.equal(stream.get("heartbeat").queued, 0)
+  const ms = performance.now() - start
+  t.diagnostic("1000 distinct inquiries with 2000 duplicates in " + ms.toFixed(0) + " ms, local SQLite and provider fixture")
+  assert.ok(ms < 10000)
+})
+
+test("pagination, late visibility, malformed keys and incident transitions", async (t) => {
+  const { env, tick, db, stream } = fixture(t)
+  const id = "inquiry:" + "0".repeat(64)
+  env.INQUIRIES.list = async ({ cursor }) =>
+    cursor ? { keys: [{ name: id }], list_complete: true } : { keys: [], list_complete: false, cursor: "page-2" }
+  for (let i = 0; i < 4; i++) {
+    const run = tick(now + i * minute)
+    await run.intake()
+    await run.health()
+    await run.delivery()
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='inquiry'").get().n, 1)
+  assert.equal(stream.get("heartbeat").failed.length, 6)
+  const ok = async (url) =>
+    url.endsWith("/api/inquiries")
+      ? new Response(null, { status: 400 })
+      : Response.json({ bin: { "smithers-ci": "bin" }, page: "smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries" })
+  await tick(now + 4 * minute, undefined, ok).health()
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 6)
+})
+
+test("new versions trigger one grouped notice, excluding historic, invalid and repeated registry records", async (t) => {
+  const { tick, db, emails, env } = fixture(t)
+  env.EXTRA_PACKAGES = "a-new-package,smithers-ci,https://invalid"
+  assert.equal(packages(env.EXTRA_PACKAGES).length, 55)
+  tick(now)
+  const fake = async (url) => {
+    const name = decodeURIComponent(url.split("/").pop())
+    const time = {
+      "1.0.0": new Date(now - day).toISOString(),
+      "1.0.1": new Date(now + minute).toISOString(),
+      "x\nsubject": new Date(now + minute).toISOString()
+    }
+    return Response.json({ name, time, versions: Object.fromEntries(Object.keys(time).map((v) => [v, {}])) })
+  }
+  for (let i = 1; i <= 7; i++) {
+    const run = tick(now + i * minute, undefined, fake)
+    await run.releases()
+    await run.delivery()
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='npm'").get().n, 55)
+  assert.equal(emails.size, 6)
+  for (const e of emails.values()) assert.doesNotMatch(e.text, /subject|1\.0\.0/)
+})
+
+test("a one-day gap is backfilled, missing metrics are unknown, and delivered content stays stable", async (t) => {
+  const { tick, env, emails, stream } = fixture(t)
+  const reportTime = now + day + 4 * 3600000
+  const first = tick(now)
+  assert.equal(await first.digest(), "not-due")
+  const report = tick(reportTime)
+  assert.equal(await report.digest(), "ok")
+  assert.equal(await report.digest(), "not-due")
+  await report.delivery()
+  assert.match(stream.get("heartbeat").lastReport.detail, /docs 13 \/ 28/)
+  env.FUNNEL_DB.getByName = () => {
+    throw Error("missing")
+  }
+  const late = tick(reportTime + 2 * day)
+  assert.equal(await late.digest(), "partial")
+  await late.delivery()
+  assert.match(stream.get("heartbeat").lastReport.detail, /2026-12-18 UTC.*[\s\S]*Site metrics unavailable/)
+  assert.equal(emails.size, 2)
+})
+
+test("ambiguous sends are parked before the 24-hour idempotency window expires", async (t) => {
+  const { tick, stream, keys, emails } = fixture(t)
+  keys.push({ name: "inquiry:" + "e".repeat(64) })
+  const first = tick(now, async () => {
+    throw Error("uncertain")
+  })
+  await first.intake()
+  await first.delivery()
+  await tick(now + day).delivery()
+  assert.equal(stream.get("heartbeat").review, 1)
+  assert.equal(emails.size, 0)
+})
+
+test("a broken stream cannot suppress an email, and old heartbeat output is stale", async (t) => {
+  const { render } = await import("./stream.mjs")
+  const { tick, keys, emails, env, stream } = fixture(t)
+  keys.push({ name: "inquiry:" + "b".repeat(64) })
+  const first = tick(now)
+  const store = env.STREAM
+  env.STREAM = {
+    async put() {
+      throw Error("KV unavailable")
+    }
+  }
+  await first.intake()
+  await assert.rejects(first.delivery(), /KV unavailable/)
+  assert.equal(emails.size, 1)
+  env.STREAM = store
+  await tick(now + minute).delivery()
+  assert.equal(emails.size, 1)
+  assert.equal(render(stream.get("heartbeat"), now + minute).stale, false)
+  assert.match(render(stream.get("heartbeat"), now + 6 * minute).text, /STALE/)
+})
+
+test("only fresh bug-worker receipts appear, without private report text or historic backlog", async (t) => {
+  const { newBugId } = await import("../../bug-worker/src/newBugId.ts")
+  const { env, tick, emails } = fixture(t)
+  const fresh = "bug:" + newBugId(now)
+  const keys = [fresh, fresh, "bug:" + newBugId(now - day), "bug:" + newBugId(now + day), "bug:private"].map((name) => ({
+    name
+  }))
+  env.BUGS.list = async () => ({ keys, list_complete: true })
+  for (const at of [now, now + minute, now + 92 * day, now + 93 * day]) {
+    const run = tick(at)
+    await run.intake()
+    await run.delivery()
+  }
+  assert.equal(emails.size, 1)
+  assert.deepEqual([...emails.keys()], ["ci/" + fresh])
+})

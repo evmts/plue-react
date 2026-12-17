@@ -1,0 +1,41 @@
+/** Read the private "heartbeat" KV value on stdin. No account or API key in this reader. */
+import { readFileSync } from "node:fs"
+import { pathToFileURL } from "node:url"
+
+export function render(data, now = Date.now()) {
+  if (!Number.isFinite(data.at) || (!data.current && !Array.isArray(data.checks))) throw Error("No valid observation")
+  const stale = data.at > now + 60000 || now - data.at >= 300000
+  const lines = [
+    "Smithers CI  |  " + new Date(data.at).toISOString() + (stale ? "  STALE — check the scheduled Worker" : ""),
+    "Mail batches pending " + data.queued + ", including " + data.review + " needing manual reconciliation",
+    "Mail states  " + (data.statuses.map((s) => s.status + " " + s.n).join(", ") || "No deliveries yet"),
+    "Registry  " + data.packages + " packages, " + data.scan.unavailable + " unavailable in last slice",
+    "Missing mirror entries  " + data.unmirrored,
+    "",
+    "Most recent probes",
+    ...data.checks.map((c) => (c.ok ? "  OK    " : "  CHECK ") + c.name.padEnd(28) + c.ms + " ms")
+  ]
+  const active = data.current
+  if (active) {
+    lines.push(
+      "",
+      active.day + " UTC so far  |  " + active.visitors + " observed browsers",
+      "Stage                         Browsers   Events"
+    )
+    for (const [k, v] of Object.entries(active.stages))
+      lines.push(k.padEnd(30) + String(v.visitors).padStart(8) + String(v.events).padStart(9))
+    lines.push("Stages overlap. Browser returns are opt-in. Replay answers are voluntary.")
+  } else lines.push("Site measurement unavailable")
+  lines.push("", "Recent events")
+  for (const event of data.recent) {
+    lines.push(new Date(event.at).toISOString() + "  " + (event.kind === "daily" ? event.id : event.detail))
+  }
+  lines.push("", data.lastReport?.detail ?? "First daily digest is scheduled for 16:00 UTC after the first observed day.")
+  return { stale, text: lines.join("\n") }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const result = render(JSON.parse(readFileSync(0, "utf8")))
+  console.log(result.text)
+  if (result.stale) process.exitCode = 2
+}

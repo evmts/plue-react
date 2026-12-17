@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "allowArbitraryExtensions": true,
+    "allowImportingTsExtensions": true,
+    "types": ["../../mvp/node_modules/@cloudflare/workers-types"],
+    "paths": {
+      "@smthrs/flow": ["../../mvp/node_modules/@smthrs/flow/src/index.ts"],
+      "@smthrs/plan": ["../../mvp/node_modules/@smthrs/plan/src/index.ts"],
+      "@smthrs/platform-cloudflare": ["../../mvp/node_modules/@smthrs/platform-cloudflare/src/index.ts"],
+      "@smthrs/notifications/Channels": ["../../mvp/node_modules/@smthrs/notifications/src/Channels.ts"]
+    }
+  },
+  "include": ["*.ts", "../worker.ts"]
+}

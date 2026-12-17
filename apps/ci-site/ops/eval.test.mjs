@@ -1,0 +1,95 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import test from "node:test"
+import { bundle } from "./build.mjs"
+const { Miniflare } = createRequire(new URL("../../sh/package.json", import.meta.url))("miniflare")
+
+test("the production Smithers flow records one private event after a duplicate cron tick", { timeout: 90000 }, async (t) => {
+  const messages = []
+  // The real notification adapter talks only to this test transport.
+  const worker = new Miniflare({
+    workers: [
+      {
+        dev: {
+          outboundService: {
+            type: "fetcher",
+            handler: async (request) => {
+              const url = new URL(request.url)
+              if (url.hostname === "api.resend.com") {
+                messages.push({ id: request.headers.get("Idempotency-Key"), body: await request.json() })
+                return Response.json({ id: "test-receipt" })
+              }
+              if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
+              if (url.hostname === "registry.npmjs.org")
+                return Response.json({
+                  name: decodeURIComponent(url.pathname.slice(1)),
+                  versions: {},
+                  time: {},
+                  bin: { "smithers-ci": "bin" }
+                })
+              return new Response("smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries")
+            }
+          }
+        },
+        config: {
+          name: "observe",
+          compatibilityDate: "2026-10-01",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "worker.js",
+            modules: { "worker.js": { type: "esm", contents: await bundle("harness.ts") } }
+          },
+          env: {
+            ALERT_EMAIL_TO: { type: "text", value: "oncall@example.com" },
+            ALERT_EMAIL_FROM: { type: "text", value: "observer@example.com" },
+            ALERT_EMAIL_API_KEY: { type: "text", value: "fixture" },
+            OBSERVER: { type: "durable-object", worker: "observe", exportName: "Observer" },
+            FUNNEL_DB: { type: "durable-object", worker: "observe", exportName: "FunnelStore" },
+            CI_STATUS: { type: "kv", id: "status" },
+            INQUIRIES: { type: "kv", id: "inquiries" },
+            BUGS: { type: "kv", id: "bugs" },
+            STREAM: { type: "kv", id: "stream" }
+          },
+          exports: {
+            Observer: { type: "durable-object", storage: "sqlite" },
+            FunnelStore: { type: "durable-object", storage: "sqlite" }
+          }
+        }
+      }
+    ]
+  })
+  t.after(() => worker.dispose())
+  await worker.ready
+  const input = await worker.getKVNamespace("INQUIRIES")
+  const output = await worker.getKVNamespace("STREAM")
+  await input.put("inquiry:" + "e".repeat(64), "must-not-appear")
+  const started = Date.now()
+  const at = Date.now()
+  const tick = async () => {
+    const response = await worker.dispatchFetch("https://observe/" + at)
+    assert.equal(await response.text(), "complete")
+  }
+  await Promise.all([tick(), tick()])
+  await worker.dispatchFetch("https://observe/" + (at - 60000))
+  const events = (await output.list({ prefix: "event:" })).keys.filter((x) => x.name.includes("inquiry:"))
+  assert.equal(events.length, 1)
+  assert.doesNotMatch(await output.get(events[0].name), /must-not-appear/)
+  const heartbeat = await output.get("heartbeat", "json")
+  const health = await (await worker.getKVNamespace("CI_STATUS")).get("health", "json")
+  assert.equal(health.checks.length, 8)
+  assert.doesNotMatch(JSON.stringify(health), /inbox|inquiry:|@example|must-not-appear|queued|recent/)
+  assert.equal(heartbeat.at, at)
+  assert.equal(heartbeat.queued, 0)
+  assert.equal(heartbeat.scan.unavailable, 0)
+  assert.ok(
+    heartbeat.checks.every((c) => c.ok),
+    JSON.stringify(heartbeat.checks)
+  )
+  assert.equal(messages.length, 1)
+  assert.deepEqual(messages[0].body.to, ["oncall@example.com"])
+  assert.doesNotMatch(messages[0].body.text, /must-not-appear/)
+  assert.equal(messages[0].id, "ci/inquiry:" + "e".repeat(64))
+  const elapsed = Date.now() - started
+  t.diagnostic("Receipt to intercepted provider plus duplicate delivery in " + elapsed + " ms")
+  assert.ok(elapsed < 5000)
+})

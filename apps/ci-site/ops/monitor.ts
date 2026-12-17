@@ -1,0 +1,396 @@
+import { publishedPackages } from "../../../.smithers/flows/release/published-packages.mjs"
+import { funnelSummary, type FunnelStorage } from "../funnel.ts"
+
+const minute = 60000
+const day = 1440 * minute
+const date = (time: number) => new Date(time).toISOString().slice(0, 10)
+const base32 = "0123456789abcdefghjkmnpqrstvwxyz"
+const maxBatch = 10
+type Input = {
+  list(options: { prefix: string; cursor?: string; limit: number }): Promise<{
+    keys: Array<{ name: string }>
+    list_complete: boolean
+    cursor?: string
+  }>
+}
+export type Sql = {
+  exec<T extends Record<string, string | number>>(sql: string, ...args: (string | number)[]): { toArray(): T[] }
+}
+export interface Sources extends FunnelStorage {
+  INQUIRIES: Input
+  BUGS: Input
+  CI_STATUS: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  STREAM: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  EXTRA_PACKAGES?: string
+  EXTRA_PACKAGES_2?: string
+}
+export type Letter = { id: string; subject: string; text: string }
+type EventRow = { id: string; at: number; kind: string; detail: string }
+type Sender = (letter: Letter) => Promise<string>
+
+export function packages(extra = ""): string[] {
+  return [...new Set([...publishedPackages, ...extra.split(",").filter(Boolean)])].filter((name) =>
+    /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]{0,159}$/.test(name)
+  )
+}
+
+function init(sql: Sql) {
+  sql.exec("CREATE TABLE IF NOT EXISTS ci_state(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+  sql.exec(`CREATE TABLE IF NOT EXISTS ci_events(id TEXT PRIMARY KEY, at INTEGER, kind TEXT, detail TEXT,
+    mirrored INTEGER DEFAULT 0, batch TEXT DEFAULT '')`)
+  sql.exec(`CREATE TABLE IF NOT EXISTS ci_mail(id TEXT PRIMARY KEY, subject TEXT, body TEXT,
+    status TEXT, started INTEGER DEFAULT 0, due INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0)`)
+  sql.exec("CREATE INDEX IF NOT EXISTS ci_recent ON ci_events(at DESC, id DESC)")
+  sql.exec("CREATE INDEX IF NOT EXISTS ci_batches ON ci_events(batch, kind, at)")
+  sql.exec("CREATE INDEX IF NOT EXISTS ci_mirror ON ci_events(mirrored,at)")
+  sql.exec("CREATE TABLE IF NOT EXISTS ci_checks(at INTEGER, name TEXT, ok INTEGER, ms INTEGER, PRIMARY KEY(at,name))")
+}
+
+export function monitor(sql: Sql, env: Sources, send: Sender, now: number, request = fetch) {
+  init(sql)
+  const read = (key: string) => sql.exec<{ v: string }>("SELECT v FROM ci_state WHERE k=?", key).toArray()[0]?.v
+  const save = (key: string, value: string) => sql.exec("INSERT OR REPLACE INTO ci_state VALUES(?,?)", key, value)
+  const start = Number(read("start") ?? now)
+  if (!read("start")) save("start", String(start))
+  const event = (id: string, kind: string, detail: string, at = now) =>
+    sql.exec("INSERT OR IGNORE INTO ci_events(id,at,kind,detail) VALUES(?,?,?,?)", id, at, kind, detail)
+  const count = (query: string, ...params: (string | number)[]) =>
+    sql.exec<{ n: number }>("SELECT count(*) n FROM " + query, ...params).toArray()[0].n
+
+  function check(name: string, ok: boolean, ms: number) {
+    if (sql.exec("SELECT 1 FROM ci_checks WHERE at=? AND name=?", now, name).toArray().length) return
+    sql.exec("INSERT INTO ci_checks VALUES(?,?,?,?)", now, name, +ok, ms)
+    const key = "state:" + name
+    const prior = read(key) ?? "healthy"
+    const next = ok ? "healthy" : prior === "healthy" ? "suspect" : "failed"
+    if (next !== prior && (prior === "failed" || next === "failed")) {
+      event(key + ":" + now, ok ? "recovery" : "incident", name + (ok ? " recovered" : " failed two checks"))
+    }
+    save(key, next)
+  }
+
+  // Start over on each completed traversal so even late-visible KV keys are seen.
+  // KV holds all customer content. Only validated opaque receipt IDs leave it.
+  async function inbox(prefix: "bug:" | "inquiry:", source: Input) {
+    const cursor = read(prefix + "cursor")
+    const page = await source.list({ prefix, limit: 500, ...(cursor ? { cursor } : {}) })
+    for (const { name } of page.keys) {
+      if (prefix === "bug:" && /^bug:[0-9a-hjkmnp-tv-z]{26}$/.test(name)) {
+        const at = [...name.slice(4, 14)].reduce((acc, c) => acc * 32 + base32.indexOf(c), 0)
+        if (at >= Math.max(start - 2 * minute, now - 90 * day) && at <= now + minute) event(name, "bug", name, at)
+      } else if (prefix === "inquiry:" && /^inquiry:[0-9a-f]{64}$/.test(name)) {
+        event(name, "inquiry", name)
+      }
+    }
+    save(prefix + "cursor", page.list_complete ? "" : (page.cursor ?? ""))
+  }
+
+  async function test(name: string, run: () => Promise<boolean>) {
+    const before = Date.now()
+    const ok = await run().catch(() => false)
+    check(name, ok, Date.now() - before)
+    return ok
+  }
+
+  const get = async (url: string) => {
+    const response = await request(url, { signal: AbortSignal.timeout(6000), redirect: "manual" })
+    if (!response.ok) throw Error("unavailable")
+    return response
+  }
+
+  async function registry(name: string) {
+    const etag = read("etag:" + name)
+    const response = await request("https://registry.npmjs.org/" + name.replace("/", "%2f"), {
+      signal: AbortSignal.timeout(4000),
+      redirect: "manual",
+      headers: etag ? { "If-None-Match": etag } : {}
+    })
+    if (etag && response.status === 304) return
+    // Unpublished names are on the release roster before their first upload.
+    if (response.status === 404) return
+    if (!response.ok) throw Error("registry unavailable")
+    const doc = (await response.json()) as {
+      name?: string
+      time?: Record<string, string>
+      versions?: Record<string, unknown>
+    }
+    if (doc.name !== name || !doc.time || !doc.versions) throw Error("invalid registry response")
+    for (const version of Object.keys(doc.versions)) {
+      const at = Date.parse(doc.time[version])
+      if (
+        !Number.isFinite(at) ||
+        at < Math.max(start, now - 90 * day) ||
+        at > now + minute ||
+        !/^[0-9][a-zA-Z0-9.+-]{0,99}$/.test(version)
+      )
+        continue
+      const label = name + "@" + version
+      event("npm:" + label, "npm", label, at)
+    }
+    const next = response.headers.get("ETag")
+    if (next && next.length < 256) save("etag:" + name, next)
+  }
+
+  async function releases() {
+    const all = packages([env.EXTRA_PACKAGES, env.EXTRA_PACKAGES_2].join(","))
+    const offset = Number(read("npm-offset") ?? 0) % all.length
+    const group = all.slice(offset, offset + 24)
+    const began = Date.now()
+    let unavailable = 0
+    for (let i = 0; i < group.length; i += 4) {
+      await Promise.all(
+        group.slice(i, i + 4).map((name) =>
+          registry(name).catch(() => {
+            unavailable++
+          })
+        )
+      )
+    }
+    save("npm-offset", String((offset + group.length) % all.length))
+    save("npm-count", String(all.length))
+    check("registry scan", unavailable === 0, Date.now() - began)
+    save("npm-unavailable", String(unavailable))
+    return unavailable === 0 ? "ok" : "partial"
+  }
+
+  async function health() {
+    const probe = async (path: string, marker: string) =>
+      (await (await get("https://ci.smithers.sh" + path)).text()).includes(marker)
+    await Promise.all([
+      test("homepage and pinned CLI", async () => {
+        const page = await (await get("https://ci.smithers.sh/")).text()
+        const version = /smithers-ci@(\d+\.\d+\.\d+(?:-[\w.-]+)?)/.exec(page)?.[1]
+        if (!version || !page.includes("--commits 10")) return false
+        const pkg = (await (await get("https://registry.npmjs.org/smithers-ci/" + version)).json()) as {
+          bin?: Record<string, string>
+        }
+        return !!pkg.bin?.["smithers-ci"]
+      }),
+      test("default npm executable", async () => {
+        const pkg = (await (await get("https://registry.npmjs.org/smithers-ci/latest")).json()) as {
+          bin?: Record<string, string>
+        }
+        return !!pkg.bin?.["smithers-ci"]
+      }),
+      test("quickstart", () => probe("/docs/getting-started/quickstart", "smithers-ci@")),
+      test("contact form", () => probe("/contact", "/api/inquiries")),
+      test("inquiry validation", async () =>
+        (
+          await request("https://ci.smithers.sh/api/inquiries", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "",
+            redirect: "manual",
+            signal: AbortSignal.timeout(6000)
+          })
+        ).status === 400),
+      test("bug intake", async () => (await get("https://bugs.smithers.sh/healthz")).status === 200)
+    ])
+    await test("measurement", async () => {
+      const snapshot = await funnelSummary(env, date(now))
+      save("today", JSON.stringify({ day: date(now), ...snapshot }))
+      return true
+    })
+    return "ok"
+  }
+
+  async function digest() {
+    // A missed 16:00 UTC trigger is caught up by the next invocation.
+    const latest = Date.parse(date(now - 16 * 60 * minute)) - day
+    const prior = read("report")
+    const from = prior ? Date.parse(prior) + day : Date.parse(date(start))
+    if (from > latest) return "not-due"
+    const yesterday = date(from)
+    const end = from + day
+    const states = sql
+      .exec<{ name: string; tests: number; errors: number; peak: number }>(
+        "SELECT name, count(*) tests, sum(1-ok) errors, max(ms) peak FROM ci_checks WHERE at>=? AND at<? GROUP BY name ORDER BY name",
+        end - day,
+        end
+      )
+      .toArray()
+    const lines = [
+      "Smithers CI • " + yesterday + " UTC",
+      start > end - day ? "Partial coverage. Monitoring began " + new Date(start).toISOString() : "",
+      "Failed probes / samples and maximum elapsed milliseconds",
+      ...states.map((r) => r.name + " " + r.errors + "/" + r.tests + " · " + r.peak + " ms"),
+      "Expected scheduled samples per continuous minute probe: 1440/day.",
+      "Tracked npm names: " + read("npm-count"),
+      "Events by receipt or observation time"
+    ]
+    for (const kind of ["inquiry", "bug", "npm", "incident", "recovery"]) {
+      lines.push(kind + " " + count("ci_events WHERE kind=? AND at>=? AND at<?", kind, end - day, end))
+    }
+    const stats = await funnelSummary(env, yesterday).catch(() => null)
+    if (stats) {
+      lines.push("Daily anonymous browsers " + stats.visitors, "Stage · browsers / events")
+      for (const [stage, r] of Object.entries(stats.stages)) lines.push(stage + " " + r.visitors + " / " + r.events)
+      const prior = start <= from - 7 * day ? await funnelSummary(env, date(from - 7 * day)).catch(() => null) : null
+      if (prior)
+        lines.push(
+          "Previous week, same weekday: " +
+            prior.visitors +
+            " browsers, " +
+            prior.stages.docs.visitors +
+            " docs visitors, " +
+            prior.stages.prompt_copy.visitors +
+            " prompt copies (unique browsers)."
+        )
+      lines.push("Outcomes are voluntary. Returns cover opt-in browsers. Offline product retention is unknown.")
+    } else lines.push("Site metrics unavailable. No visitor counts inferred.")
+    const downloads = await get("https://api.npmjs.org/downloads/point/" + yesterday + "/smithers-ci")
+      .then((r) => r.json() as Promise<{ downloads?: number; start?: string }>)
+      .catch(() => null)
+    lines.push(
+      "npm downloads (includes automation) " +
+        (downloads?.start === yesterday && Number.isSafeInteger(downloads?.downloads) ? downloads.downloads : "unavailable")
+    )
+    lines.push("Email batches awaiting confirmation " + count("ci_mail WHERE status!='accepted'"))
+    event("daily:" + yesterday, "daily", lines.join("\n"))
+    save("report", yesterday)
+    return stats ? "ok" : "partial"
+  }
+
+  async function delivery() {
+    const rows = sql
+      .exec<EventRow>("SELECT id,at,kind,detail FROM ci_events WHERE mirrored=0 ORDER BY at,id LIMIT 40")
+      .toArray()
+    for (const row of rows) {
+      try {
+        await env.STREAM.put("event:" + new Date(row.at).toISOString() + ":" + row.id, JSON.stringify(row), {
+          expirationTtl: 90 * 86400
+        })
+        sql.exec("UPDATE ci_events SET mirrored=1 WHERE id=?", row.id)
+      } catch {
+        // A mirror failure must not block the independent email channel.
+        break
+      }
+    }
+    // A stable batch and body survive retries, including a lost provider response.
+    for (const kind of ["incident", "recovery", "inquiry", "bug", "npm", "daily"]) {
+      const pending = sql
+        .exec<EventRow>(
+          "SELECT id,at,kind,detail FROM ci_events WHERE batch='' AND kind=? ORDER BY at,id LIMIT ?",
+          kind,
+          kind === "daily" ? 1 : maxBatch
+        )
+        .toArray()
+      if (!pending.length) continue
+      const id = "ci/" + pending[0].id
+      const subject = "Smithers CI · " + kind + (pending.length > 1 ? " × " + pending.length : "")
+      const text =
+        pending.map((r) => new Date(r.at).toISOString() + " " + r.detail).join("\n") +
+        (kind === "bug" || kind === "inquiry"
+          ? "\nOpen the private inbox using the receipt above. No customer content is attached."
+          : "")
+      sql.exec("INSERT OR IGNORE INTO ci_mail(id,subject,body,status) VALUES(?,?,?,'pending')", id, subject, text)
+      for (const row of pending) sql.exec("UPDATE ci_events SET batch=? WHERE id=?", id, row.id)
+    }
+    const due = sql
+      .exec<{ id: string; subject: string; body: string; started: number; attempts: number }>(
+        "SELECT id,subject,body,started,attempts FROM ci_mail WHERE status NOT IN ('accepted','review') AND due<=? ORDER BY due,rowid LIMIT 3",
+        now
+      )
+      .toArray()
+    for (const row of due) {
+      if (row.started && now - row.started >= 23 * 60 * minute) {
+        sql.exec("UPDATE ci_mail SET status='review' WHERE id=?", row.id)
+        continue
+      }
+      sql.exec("UPDATE ci_mail SET started=? WHERE id=?", row.started || now, row.id)
+      const status = await send({ id: row.id, subject: row.subject, text: row.body }).catch(() => "unavailable")
+      const next = status === "unconfigured" ? 5 * minute : Math.min(60, 2 ** Math.min(row.attempts, 6)) * minute
+      sql.exec(
+        "UPDATE ci_mail SET status=?,started=?,attempts=attempts+1,due=? WHERE id=?",
+        status,
+        status === "unconfigured" ? row.started : row.started || now,
+        now + next,
+        row.id
+      )
+      console.info("ci.observe.mail", { status })
+    }
+    const queued = count("ci_mail WHERE status!='accepted'")
+    const review = count("ci_mail WHERE status='review'")
+    const failed = sql
+      .exec<{ k: string }>("SELECT k FROM ci_state WHERE k LIKE 'state:%' AND v='failed'")
+      .toArray()
+      .map((x) => x.k.slice(6))
+    const heartbeat = {
+      at: now,
+      since: start,
+      queued,
+      review,
+      failed,
+      packages: Number(read("npm-count") || 0),
+      unmirrored: count("ci_events WHERE mirrored=0")
+    }
+    const recent = sql.exec<EventRow>("SELECT id,at,kind,detail FROM ci_events ORDER BY at DESC,id DESC LIMIT 50").toArray()
+    const lastReport = sql
+      .exec<EventRow>("SELECT id,at,kind,detail FROM ci_events WHERE kind='daily' ORDER BY at DESC LIMIT 1")
+      .toArray()[0]
+    const statuses = sql
+      .exec<{ status: string; n: number }>("SELECT status, count(*) n FROM ci_mail GROUP BY status")
+      .toArray()
+    const checks = sql
+      .exec<{ name: string; ok: number; ms: number }>("SELECT name,ok,ms FROM ci_checks WHERE at=? ORDER BY name", now)
+      .toArray()
+    const today = JSON.parse(read("today") ?? "null")
+    const current = today?.day === date(now) && checks.some((c) => c.name === "measurement" && c.ok) ? today : null
+    const scan = { unavailable: Number(read("npm-unavailable") ?? 0), offset: Number(read("npm-offset") ?? 0) }
+    const publicChecks = checks.filter((c) =>
+      [
+        "homepage and pinned CLI",
+        "default npm executable",
+        "quickstart",
+        "contact form",
+        "inquiry validation",
+        "bug intake",
+        "measurement",
+        "registry scan"
+      ].includes(c.name)
+    )
+    const published = await env.CI_STATUS.put("health", JSON.stringify({ at: now, checks: publicChecks }), {
+      expirationTtl: 3600
+    }).then(
+      () => true,
+      () => false
+    )
+    check("publish CI status", published, 0)
+    await env.STREAM.put(
+      "heartbeat",
+      JSON.stringify({ ...heartbeat, checks, statuses, recent, lastReport, current, scan }),
+      { expirationTtl: 7 * 86400 }
+    )
+    sql.exec("DELETE FROM ci_checks WHERE at<?", now - 9 * day)
+    sql.exec(
+      "DELETE FROM ci_events WHERE at<? AND mirrored=1 AND batch IN (SELECT id FROM ci_mail WHERE status='accepted')",
+      now - 91 * day
+    )
+    sql.exec(
+      "DELETE FROM ci_mail WHERE status='accepted' AND started<? AND id NOT IN (SELECT batch FROM ci_events)",
+      now - 91 * day
+    )
+    return queued ? "pending" : "ok"
+  }
+  return {
+    intake: async () =>
+      (
+        await Promise.all([
+          test("inquiry inbox", async () => {
+            await inbox("inquiry:", env.INQUIRIES)
+            return true
+          }),
+          test("bug inbox", async () => {
+            await inbox("bug:", env.BUGS)
+            return true
+          })
+        ])
+      ).every(Boolean)
+        ? "ok"
+        : "partial",
+    releases,
+    health,
+    digest,
+    delivery
+  }
+}

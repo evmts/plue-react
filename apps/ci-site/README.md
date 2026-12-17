@@ -46,7 +46,9 @@ scripts. The Worker validates the fields and writes to its private `INQUIRIES`
 KV namespace. Open the Worker's **Bindings** in Cloudflare, select
 **INQUIRIES**, then open a key beginning with `inquiry:` to read the message.
 The namespace name is the Worker name followed by `-inquiries`. Entries
-expire after 90 days. There is no public read endpoint or email notification.
+expire after 90 days. There is no public read endpoint. A separate scheduled [Smithers
+workflow](../mvp/docs/features/ci-monitoring.md) reconciles receipts with the
+private event stream and email outbox. Sending requires a configured provider.
 
 Deploy the Worker with the assets and all bindings on **every release**.
 An assets-only upload removes the form handler. Smoke-test the route without
