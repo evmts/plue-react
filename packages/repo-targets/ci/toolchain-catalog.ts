@@ -244,7 +244,7 @@ export const AUDITED_PACKAGE_PROFILES: Readonly<Record<string, PartialToolCapabi
   "packages/smithers/ui/repo-view": { bun: true, playwright: ["chromium"] },
   "packages/smithers/ui/terminal-frame": { bun: true, playwright: ["chromium"] },
   "packages/smithers/ui/ui-css": { bun: true },
-  "packages/smithers/ui/ui-styleguide": { bun: true },
+  "packages/smithers/ui/ui-styleguide": { bun: true, playwright: ["chromium"] },
   "packages/smithers/ui/views": {},
   "packages/smthrs-deprecation": {},
   "packages/testing": { nativeFilesystem: true, apt: ["ffmpeg"] }

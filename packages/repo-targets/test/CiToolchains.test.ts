@@ -571,7 +571,17 @@ describe("real repository CI graph tool derivation", () => {
       .filter(([, job]) => hasStep(job, "Install Playwright browsers"))
       .map(([id]) => id)
       .sort()
-    expect(playwrightJobs).toEqual(["packages-4", "packages-5", "packages-7", "packages-8", "repository", "test"])
+    expect(playwrightJobs).toEqual([
+      "packages-4",
+      "packages-5",
+      "packages-6",
+      "packages-7",
+      "packages-8",
+      "repository",
+      "test"
+    ])
+    // ui-styleguide:unitTests launches Chromium to verify the CSS cascade.
+    expect(stepRun(jobs["packages-6"]!, "Install Playwright browsers")).toContain("'chromium'")
     const webkitJobs = playwrightJobs.filter((id) =>
       stepRun(jobs[id]!, "Install Playwright browsers").includes("'webkit'")
     )

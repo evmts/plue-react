@@ -1851,7 +1851,6 @@ jobs:
           fi
         shell: "bash"
       - name: "Install PostgreSQL"
-        id: setup
         run: |
           case "$(uname -s)" in
             Linux)
@@ -1879,6 +1878,12 @@ jobs:
           fi
           echo "$version"
           printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
+        shell: "bash"
+      - name: "Install Playwright browsers"
+        id: setup
+        run: |
+          cd 'packages/smithers/ui'
+          pnpm exec playwright install --with-deps 'chromium'
         shell: "bash"
       - name: "Package test targets"
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
