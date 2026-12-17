@@ -196,7 +196,7 @@ function landing(h) {
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
       ecosystem(h),
       feature(h, "ci-as-code", "Configure your CI as code",
-        "Define your checks in TypeScript. Run the same tests, type checks, lint rules, and builds locally and in CI.",
+        ["Define checks in TypeScript and run them locally or in CI. The ", h.code.children(".provide()"), " examples require the Smithers rc.24 preview or a build of main."],
         "https://smithers.sh/docs/reference/api/targets/", "Browse all targets", packageExample(h)),
       h.details.class("nix").children(
         h.summary.children("Do you use Nix?"),

@@ -519,9 +519,9 @@
         Caching is withheld fail-closed only when a target cannot be sealed: <code>cache: false</code>, <code>sandbox: "none"</code>, open network access, attached services, mutating <code>fix: true</code> modes, or <code>Typecheck</code> with <code>buildMode</code> or <code>incremental</code> enabled. Dependency linking (<code>Install</code>, supporting both pnpm and Bun) also reconciles locally because <code>node_modules</code> links into a host-local store.
       </p>
 
-      <h3>Kernel-recorded CI for repositories without PACKAGE.ts</h3>
+      <h3>Reusing checks without PACKAGE.ts</h3>
       <p>
-        Hand-written input globs drift over time: missing one config file produces a false green build, and over-broad globs break caching on unrelated edits. For existing GitHub Actions repositories, <a href="https://github.com/smithersai/smithers-ci">smithers-ci</a> runs workflow steps inside bubblewrap under <code>smthrs-observe</code>, a Linux <code>seccomp-unotify</code> tracer that records every <code>openat</code>, <code>statx</code>, and <code>execve</code> syscall to build the exact SHA-256 read closure. Any step that opens a network socket is marked non-cacheable.
+        For TypeScript projects on GitHub Actions, <a href="https://ci.smithers.sh/docs/concepts/how-it-works">Smithers CI</a> records which files a step reads on Linux. If the step contacts an external service, Smithers normally runs it again. A test can still reuse a result when it starts its own local server and talks to it. Smithers also recognizes certain installs pinned by a lockfile, such as <code>npm ci</code>.
       </p>
 
       <h3>Generated CI workflows</h3>

@@ -64,8 +64,11 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const args of ["inventory", "--commits 10 --json"]) {
     assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
   }
-  assert.ok(quickstart.includes("published " + replay[1].split("@")[1] + " CLI can still print a speedup for a partial run"))
-  assert.match(quickstart, /unreleased source.*comparison.*null/)
+  assert.ok(quickstart.includes("Version <code>1.0.0-rc.23</code> can still print a speedup for a partial run"))
+  assert.match(quickstart, /1\.0\.0-rc\.24<\/code> preview, <code>"comparison": null<\/code> in the JSON\s+report rules out a speedup claim/)
+  assert.match(quickstart, /1\.0\.0-rc\.24<\/code> preview warns when the shallow boundary\s+hides the warmup commit/)
+  assert.ok(quickstart.includes("The disk can still fill between checks."))
+  assert.ok(quickstart.includes("A low-space stop returns exit code 4."))
   assert.match(prompt, /dependencies, reusable workflows, containers and services/)
   assert.match(prompt, /optional cache or coverage/)
   assert.match(prompt, /inventory in the repo.*unsupported uses line blocks that job.*unsupported host-action line alone does not/)
@@ -278,6 +281,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const sections = page.locator(".mechanism")
   assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "ci-as-code", "nix"])
   const config = page.locator("#ci-as-code")
+  assert.match(await config.locator(".lead").innerText(), /\.provide\(\) examples require the Smithers rc\.24 preview or a build of main/)
   assert.equal(await config.locator("h2").innerText(), "Configure your CI as code")
   assert.equal(await config.locator("figcaption").innerText(), "PACKAGE.ts")
   const sample = config.locator("pre:visible code")

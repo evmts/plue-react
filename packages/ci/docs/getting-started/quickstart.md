@@ -36,8 +36,10 @@ Look for **11**. Smithers measures the newest ten first-parent commits and
 uses the preceding commit for warmup. In a shallow copy, fetch the missing
 history and check the count again. For a depth-one checkout, use
 `git fetch --deepen=10`. With exactly ten commits, use `git fetch --deepen=1`.
-The published CLI can start cold without warning in that case. If the full
-repository has too little history, report the shortfall and give raw times only.
+With ten commits in a shallow copy, version `1.0.0-rc.23` can start cold
+without warning. The `1.0.0-rc.24` preview warns when the shallow boundary
+hides the warmup commit. If the full repository has too little history, report the
+shortfall and give raw times only.
 
 The default replay uses Linux with bubblewrap. On macOS or Windows, use a
 Linux VM or runner. Before downloading the CLI, run this in the same environment
@@ -212,14 +214,16 @@ and print nothing for 10 minutes, the replay stops it and reports `it made no
 progress for 10 minutes`. A step that waits that long on purpose needs a higher
 limit: `--stall-minutes 30`.
 
-The replay never fills your disk. A job's machine can hold tens of gigabytes
-for a large repository, and several run at once. The replay leaves 5 GB free on
-the disk that holds its folder, or 2% of the disk when that is more. Below
-that it starts no new job until a running one ends and its machine is removed,
-and below half of it, it ends what runs. When no space comes back, it stops
-with one line that says how much it held and where, prints the report of the
-commits it replayed before, and exits with code 4. Every report says the most
-disk the replay held at once; a smaller `--jobs` holds less.
+A large job can use tens of gigabytes. Check free space before replay and
+use `--jobs 1` to limit concurrent jobs. Smithers checks the disk holding
+its temporary folder every two seconds. When free space falls
+below 5 GB or 2% of the disk, whichever is larger, Smithers pauses new jobs.
+It stops the replay if space stays low after cleanup or falls below half
+that threshold. A low-space stop returns exit code 4.
+
+The disk can still fill between checks. If Smithers cannot read free space
+at startup, it silently skips this safeguard. When present, `diskHeldBytes`
+in the JSON report gives the largest sampled size of the replay folder.
 
 ## Read the counts
 
@@ -275,9 +279,9 @@ and runner-only step. Look for missing workflows, unavailable remote caches
 and differences between requested and installed tools. Two matching failures
 still mean the checks failed. If coverage is incomplete or uncertain, versions
 differ or results disagree, report only the raw times and limitations.
-The published 1.0.0-rc.23 CLI can still print a speedup for a partial run.
-Ignore that ratio. In the unreleased source, a JSON `comparison` of `null`
-rules out a speedup claim even when the legacy `speedup` field is numeric.
+Version `1.0.0-rc.23` can still print a speedup for a partial run. Ignore
+that ratio. In the `1.0.0-rc.24` preview, `"comparison": null` in the JSON
+report rules out a speedup claim even when the legacy `speedup` field is numeric.
 
 Compare the baseline and normal wall times for the same commits. Report the
 median of each column and keep the per-commit times, including slowdowns. Keep
@@ -545,9 +549,11 @@ No tool reads the cache: it is never in your checkout
 
 ## Report a live check on GitHub
 
-Confirm that `smithers-ci check --help` works first. The pinned replay above predates
-this command. For a trusted pnpm workspace with Smithers CI installed as a
-development dependency, add one step after checkout and installation.
+Live checks require the `1.0.0-rc.24` preview or a build of Smithers main.
+Version `1.0.0-rc.23` predates this command. In a trusted pnpm workspace
+with Smithers CI installed as a development dependency, confirm that
+`pnpm exec smithers-ci check --help` works. Then add one step after checkout
+and installation.
 
 ```yaml
 - name: Smithers CI
