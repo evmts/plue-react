@@ -27,7 +27,10 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(dryRun, /my checkout and CI unchanged.*smithers-ci\/SKILL.md.*pnpm setup.*uncommitted/)
   assert.ok(dryRun.includes("pnpm --config.verify-deps-before-run=false smithers affected --base HEAD~1 --dry-run --explain"))
   assert.doesNotMatch(dryRun, /--commits|pnpm install|pnpm smithers check/)
-  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 3/)
+  assert.match(prompt, /^Benchmark the last 10 commits with Smithers CI\./)
+  assert.match(prompt, /preceding commit for warmup/)
+  assert.match(prompt, /Report cache hits and explain why steps ran again/)
+  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 10\b/)
   assert.ok(replay)
   const inventory = "npx --yes " + replay[1] + " inventory"
   const stages = ["If tests require secrets, stop before setup", inventory, "Install only", replay[0]]
@@ -49,7 +52,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(prompt, /job’s Node first on PATH if one version fits all selected jobs/)
   assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install + ')'))
   assert.ok(quickstart.includes("cli=" + bin))
-  for (const args of ["inventory", "--commits 3"]) {
+  for (const args of ["inventory", "--commits 10"]) {
     assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
   }
   assert.ok(quickstart.includes("published " + replay[1].split("@")[1] + " CLI can still print a speedup for a partial run"))
@@ -311,7 +314,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   ]) assert.equal(await trace.locator(selector).getAttribute("href"), target)
   await cta.focus()
   await toggle.click()
-  assert.match(await preview.innerText(), /--commits 3/)
+  assert.match(await preview.innerText(), /--commits 10\b/)
   assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
   assert.match(await preview.innerText(), /proceed directly to the benchmark/)
   const instructions = await preview.textContent()

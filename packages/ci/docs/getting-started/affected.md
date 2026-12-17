@@ -50,7 +50,7 @@ pnpm smithers affected --test-timeout 30000
 
 This dry run shows which web unit tests Smithers selects for one merge.
 It produces no timings. For a read-only comparison of your own CI, use
-the [three-commit benchmark](quickstart.md) without running setup.
+the [ten-commit benchmark](quickstart.md) without running setup.
 
 > Preview T3 Code web unit tests in a clean, disposable clone of https://github.com/pingdotgg/t3code at 54e2ae0ccd963c1e19487e5266994cfc7d28bb84 with its parent commit available. Use only trusted code and the project’s Node and pnpm versions. Keep my checkout and CI unchanged. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl. Run the pnpm setup command once. Leave only its package.json edit uncommitted. Run pnpm --config.verify-deps-before-run=false smithers affected --base HEAD~1 --dry-run --explain without installing the workspace. Report selected and total files and why. Stop before running tests.
 

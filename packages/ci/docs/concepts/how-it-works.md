@@ -14,7 +14,7 @@ one test. How much work does the next run repeat?
 4. **Compare the results.** Look for missing jobs and disagreements first.
    Then compare how long the two runs took.
 
-[Run a three-commit comparison](../getting-started/quickstart.md) or follow
+[Run a ten-commit comparison](../getting-started/quickstart.md) or follow
 the steps below to understand the report.
 
 ## 1. Inventory

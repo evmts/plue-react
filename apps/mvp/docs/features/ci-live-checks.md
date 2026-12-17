@@ -4,12 +4,12 @@ Start with a trusted pnpm TypeScript checkout. Install this build in the
 workspace. The published replay example on the website does not include
 these new commands. Ask the agent to show the scripts before it runs them.
 
-> Compare the last three commits using Smithers CI. Keep the original checks.
+> Compare the last ten commits using Smithers CI. Keep the original checks.
 > Show the median of paired passing runs, every slower change, and any
 > disagreement. Stop on a mismatch. Show a proposed workflow diff before
 > editing anything.
 
-Use `smithers-ci bench` once, or `bench --background` to get a saved ID.
+Use `smithers-ci bench --commits 10` or add `--background` for a saved ID.
 The three-commit target of under two minutes includes setup. This is a goal,
 not a measured guarantee. A resume keeps the original receipts but measures
 again in a fresh cache. Timing receipts cannot restore the cache that later

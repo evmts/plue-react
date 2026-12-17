@@ -11,8 +11,8 @@ see how much work your targets can reuse.
 Run the first command for a readable report or the second for JSON.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 3
-bunx smithers-ci@1.0.0-rc.23 replay --commits 3 --json
+bunx smithers-ci@1.0.0-rc.23 --commits 10
+bunx smithers-ci@1.0.0-rc.23 replay --commits 10 --json
 ```
 
 ## How it is recognised
@@ -66,7 +66,7 @@ commands are not run.
 `--targets` names other patterns, separated by commas:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 3 --targets //packages/ci/...
+bunx smithers-ci@1.0.0-rc.23 --commits 10 --targets //packages/ci/...
 ```
 
 The report then lists each CI job with a pattern that the named ones do not
