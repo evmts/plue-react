@@ -88,13 +88,13 @@ const probe = (workspacePath: string) =>
 const select = [
   "node --input-type=commonjs <<'SMITHERS_SELECT'",
   "const env = process.env",
-  "const rows = JSON.parse(Buffer.from(env.ROWS,\"base64\").toString())",
+  "const checks = JSON.parse(Buffer.from(env.CHECKS,\"base64\").toString())",
   "const include = []",
   "const receipts = []",
-  "for (const [index, row] of rows.entries()) {",
+  "for (const [index, check] of checks.entries()) {",
   "  const key = env[\"KEY\"+index] || \"\"",
   "  if (key && env[\"HIT\"+index] === \"true\") continue",
-  "  include.push(row)",
+  "  include.push(check)",
   "  receipts.push(key)",
   "}",
   "const matrix = JSON.stringify({include})",
@@ -107,7 +107,7 @@ const output = (name: string) => Yaml.entry(name, "${{ steps.choose.outputs." + 
 
 /**
  * Produce a dependent matrix only when the caller has opted into declared,
- * offline checks. A missing cache entry always leaves its row in the matrix.
+ * offline checks. A missing cache entry always keeps that check in the matrix.
  *
  * @category rendering
  * @since 1.0.0
@@ -187,7 +187,7 @@ export const portablePlan = (
             Yaml.entry(
               "env",
               Yaml.mapping([
-                Yaml.entry("ROWS", encode(rows)),
+                Yaml.entry("CHECKS", encode(rows)),
                 ...scopes.flatMap((scope, i) =>
                   scope === null ? [] : [
                     Yaml.entry("KEY" + i, keys(i)),

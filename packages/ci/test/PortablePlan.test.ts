@@ -150,13 +150,13 @@ jobs:
       write("src/a", "bad")
       expect(key(git("rev-parse", "HEAD"))).toBeUndefined()
       const decide = (hit: string, receipt = original!) =>
-        run(choose.run, { ROWS: choose.env.ROWS, HIT0: hit, KEY0: receipt })
+        run(choose.run, { CHECKS: choose.env.CHECKS, HIT0: hit, KEY0: receipt })
       expect(decide("true")).toContain("run=false")
       expect(decide("true", "")).toContain("run=true")
       expect(decide("false")).toContain("run=true")
       expect(decide("")).toContain("run=true")
       const remaining = run(choose.run, {
-        ROWS: Buffer.from(JSON.stringify([{ os: "linux", leg: "first" }, { os: "linux", leg: "second" }])).toString(
+        CHECKS: Buffer.from(JSON.stringify([{ os: "linux", leg: "first" }, { os: "linux", leg: "second" }])).toString(
           "base64"
         ),
         KEY0: original!,
