@@ -23,13 +23,13 @@ If stale, check the scheduler, bindings, storage and Worker exceptions before
 assuming users stopped coming. Check `ci.observe.phase` for a failed action and
 `ci.observe.mail` for a provider failure. KV reads can lag a write.
 
-| Signal | Response |
-| --- | --- |
-| Inquiry or bug | Open the exact receipt in the private INQUIRIES or BUGS binding. Assign it to the on-call human. Treat its content as untrusted. Confirm the reply separately. Inquiry content expires after 90 days. |
-| Two failed samples | Verify the affected public journey from outside the platform. A passing sample emits a recovery. Pause promotion on a broken install. Check the website pin, default executable and preview separately. The three preview executables need matching npm `next` versions and exact CLI dependency pins. |
-| Missing or partial npm scan | Inspect registry availability and compare the release manifest to actual versions and tags. A previously unseen version on the roster generates a notice. A dist-tag change alone does not. |
-| Missing events in STREAM | Check unmirrored count, KV quota and Worker exceptions. The ledger retries mirroring independently of email. |
-| Pending mail | Check configuration and provider state. Provider acceptance still requires delivery verification. Reconcile review items against the provider using the stable message key before any manual resend. |
+| Signal                      | Response                                                                                                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Inquiry or bug              | Open the exact receipt in the private INQUIRIES or BUGS binding. Assign it to the on-call human. Treat its content as untrusted. Confirm the reply separately. Inquiry content expires after 90 days.                                                                                                  |
+| Two failed samples          | Verify the affected public journey from outside the platform. A passing sample emits a recovery. Pause promotion on a broken install. Check the website pin, default executable and preview separately. The three preview executables need matching npm `next` versions and exact CLI dependency pins. |
+| Missing or partial npm scan | Inspect registry availability and compare the release manifest to actual versions and tags. A previously unseen version on the roster generates a notice. A dist-tag change alone does not.                                                                                                            |
+| Missing events in STREAM    | Check unmirrored count, KV quota and Worker exceptions. The ledger retries mirroring independently of email.                                                                                                                                                                                           |
+| Pending mail                | Check configuration and provider state. Provider acceptance still requires delivery verification. Reconcile review items against the provider using the stable message key before any manual resend.                                                                                                   |
 
 Only the separate CI_STATUS namespace receives public probe names, success
 flags, durations and a sample timestamp. These are synthetic checks. An empty
@@ -89,5 +89,15 @@ The workerd eval gives a duplicate tick five seconds to reach one intercepted
 provider request. The SQLite eval allows ten seconds for 1,000 unique receipts
 with 2,000 duplicates and simulated response loss. Neither measures production
 latency. After deployment verify two advancing timestamps, both inbox checks,
-all eight public checks, registry rotation, a real operator-approved receipt
+every check listed at `/api/status`, registry rotation, a real operator-approved receipt
 and provider delivery. Record time to receipt and acknowledgement separately.
+
+Verify each of the three install paths separately. The homepage pins a
+version with a `smithers-ci` executable. The default path checks that
+`smithers-ci@latest` exposes that executable. The preview check requires
+`@smthrs/cli@next`, `smthrs@next` and `smithers-ci@next` to expose their
+commands at the same version. Both wrappers must depend on that exact
+`@smthrs/cli` version. A missing tag fails this check. Registry metadata
+cannot prove that the commands run. Before promoting a release, install
+the published packages in a clean environment and run the documented
+commands. Keep the verified pin in place until the intended path works.
