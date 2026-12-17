@@ -435,6 +435,24 @@ describe("Predictive CI frozen-policy chronological simulation, curves, audit an
     expect(incomplete.stages.pr.recallAtWorkBudget.w10.changeRecall).toBe(0)
   })
 
+  it("renders signed percentage-point differences and distinguishes zero from unavailable data", () => {
+    // Measured prediction latency can move simulated savings in either direction.
+    const report = evaluateChronological([])
+    const withSavings = (netComputeSavedFraction: number): ChronologicalReport => ({
+      ...report,
+      stages: { ...report.stages, pr: { ...report.stages.pr, netComputeSavedFraction } }
+    })
+    const baseline = withSavings(0.25)
+    const render = (savings: number) =>
+      renderPairedComparison(compareChronologicalReports(baseline, withSavings(savings)))
+
+    expect(render(0.125)).toContain("25.00% -> 12.50% (-12.50pp)")
+    expect(render(0.375)).toContain("25.00% -> 37.50% (+12.50pp)")
+    const unchanged = render(0.25)
+    expect(unchanged).toContain("25.00% -> 25.00% (+0.00pp)")
+    expect(unchanged).toContain("n/a -> n/a (n/a)")
+  })
+
   it("reports fixed-work ranking, newly-red exposure, all-green savings, frozen history mode and paired comparisons", () => {
     const baselineObs = makeDataset(40, 30).map((obs) => ({ ...obs, graphDistance: -1 }))
     const reversed = evaluateChronological(baselineObs, {

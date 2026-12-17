@@ -4,7 +4,7 @@
   const field = form.querySelector("textarea")
   const send = form.querySelector("button")
   const status = panel.querySelector("[role=status]")
-  const notify = event => window.dispatchEvent(new Event("smithers:report-" + event))
+  const notify = (event) => window.dispatchEvent(new Event("smithers:report-" + event))
   panel.addEventListener("toggle", () => {
     if (panel.open) notify("open")
   })
@@ -12,12 +12,13 @@
     field.setCustomValidity("")
     status.textContent = ""
   })
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault()
     if (send.disabled) return
     const summary = field.value.trim()
     // A last check for common paste mistakes. Never collect logs or location.href.
-    const sensitive = /@|[\\/]|\b(?:authorization|bearer|token|password|secret|api[_-]?key)\s*[:= ]|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)\S+|-----BEGIN/i
+    const sensitive =
+      /@|[\\/]|\b(?:authorization|bearer|token|password|secret|api[_-]?key)\s*[:= ]|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)\S+|-----BEGIN/i
     if (!summary || summary.length > 500 || sensitive.test(summary)) {
       field.setCustomValidity("Use a short description without links, addresses, paths or credentials.")
       field.reportValidity()
@@ -28,7 +29,10 @@
     status.textContent = "Sending…"
     try {
       const response = await fetch("https://bugs.smithers.sh/api/bugs", {
-        method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ summary, source: "smithers-ci-docs", reporter: "human", page: form.dataset.page }),
         signal: AbortSignal.timeout(10000)

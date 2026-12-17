@@ -23,8 +23,11 @@ for (const button of document.querySelectorAll(".prompt button")) {
     try {
       await navigator.clipboard.writeText(prompt.textContent)
       status.textContent = "Copied"
-      const stage = prompt.id === "prompt-benchmark" ? "benchmark_copy"
-        : prompt.id === "prompt-setup" ? "setup_copy" : "prompt_copy"
+      const stage = prompt.id === "prompt-benchmark" ?
+        "benchmark_copy"
+        : prompt.id === "prompt-setup"
+        ? "setup_copy"
+        : "prompt_copy"
       window.dispatchEvent(new Event("smithers:" + stage))
       if (hint) {
         button.classList.remove("manual")
