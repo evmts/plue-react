@@ -336,8 +336,21 @@ S.Shell.Test({
 })
 ```
 
-The run happens under a system-call trace. The trace names every path the run
-looked at, inside the workspace and outside it: each file it opened or asked
+If you enable `observe` and declare `outFiles` or `outDirs` on the same
+`Shell.Test`, the runner skips the ordinary target cache for that test and
+its direct and indirect dependents. A read record cannot reliably restore
+file permissions and empty directories. A downstream target's key can
+miss inputs that only the producing test read. Agent verdicts use a
+separate cache. Use `--no-cache` to bypass those reads as well.
+
+The runner refuses this combination with
+`S.Overlay` because the declared outputs would disappear with the
+temporary workspace. Apply the replacements in a separate checkout
+without `S.Overlay`, or omit `outFiles` and `outDirs` for temporary files.
+
+For other observed tests, the run happens under a system-call trace.
+The trace names every path the run looked at, inside the workspace and
+outside it: each file it opened or asked
 about, each directory it listed, each path it looked for and did not find. The
 stored result holds those paths and what was at each one. The next run is a
 cache hit when every one of them still holds the same thing. A change to any
@@ -1137,7 +1150,8 @@ is answered when the files it declares are the ones its last run read.
 | `NodeTest` or `ToolBuild` reused on `cache: true` alone, where nothing confines it            | Runs                                                     |
 | A confined target                                                                             | Answered                                                 |
 | A test, type check or lint reused [with evidence](#results-reused-with-evidence)              | Answered: its result is stored only after a confined run |
-| A `Shell.Test` with `observe` on a host that records reads                                    | Answered from its record, and what it left is put back   |
+| An observed `Shell.Test` declaring `outFiles` or `outDirs`, and its dependents                | Skip the ordinary target cache                           |
+| Other observed `Shell.Test` targets on a host that records reads                              | Answered from their records with files restored          |
 | A group of files, a fetch, a bundler graph: what the build makes itself                       | Answered                                                 |
 
 On a machine only the targets of that machine count: no other target sees its

@@ -57,7 +57,9 @@ interface TestFixture {
   readonly makeTracer: (body: string) => Promise<string>
 }
 
-const makeFixture = async (): Promise<TestFixture> => {
+const makeFixture = async (
+  extra: Parameters<typeof S.Package>[0]["targets"] = {}
+): Promise<TestFixture> => {
   const base = await Fs.realpath(await Fs.mkdtemp(Path.join(Os.tmpdir(), "smithers-observed-unstored-")))
   temporary.push(base)
   const root = Path.join(base, "ws")
@@ -91,6 +93,32 @@ const makeFixture = async (): Promise<TestFixture> => {
     observe: true
   })
 
+  const report = S.Shell.Test({
+    sandbox: "none",
+    data: [],
+    shell: "umask 077; /bin/cat undeclared.txt > report.txt",
+    observe: true,
+    outFiles: ["report.txt"]
+  })
+  const verify = S.Shell.Test({
+    sandbox: "none",
+    data: [report],
+    shell: "/usr/bin/grep -q pass report.txt"
+  })
+  const audit = S.Shell.Test({
+    sandbox: "none",
+    data: [verify],
+    shell: "test -s report.txt",
+    observe: true
+  })
+  const suite = S.Shell.Test({
+    sandbox: "none",
+    data: [],
+    shell: "mkdir -p results/empty && /bin/cat undeclared.txt > results/report.txt",
+    observe: true,
+    outDirs: ["results"]
+  })
+
   const index = PackageIndex.make({
     root,
     workspace: S.Workspace("observed-unstored", {
@@ -105,8 +133,13 @@ const makeFixture = async (): Promise<TestFixture> => {
       value: S.Package({
         targets: {
           terminal,
+          report,
+          verify,
+          audit,
+          suite,
           producer,
-          consumer
+          consumer,
+          ...extra
         }
       })
     }]
@@ -239,6 +272,83 @@ describe("closing unevidenced cached greens on observed targets", () => {
   )
 
   const host = executionServicesLive.observer(executionServicesLive.sandboxHost())
+  posixIt.each([
+    ["report", "report.txt", "report.txt"],
+    ["suite", "results", "results/report.txt"]
+  ])("preserves declared outputs on repeated observed %s runs", async (name, output, file) => {
+    const fx = await makeFixture()
+    const run = () => fx.run([name], executionServicesLive)
+    const check = async () => {
+      const path = Path.join(fx.root, file)
+      expect(await Fs.readFile(path, "utf8")).toBe("pass\n")
+      if (name === "report") expect((await Fs.stat(path)).mode & 0o777).toBe(0o600)
+      else expect(await Fs.readdir(Path.join(fx.root, "results", "empty"))).toEqual([])
+    }
+    expect((await run()).statuses).toEqual({ [name]: "ran" })
+    await check()
+    const repeated = await run()
+    await check()
+    expect(repeated.statuses).toEqual({ [name]: "ran" })
+    await Fs.rm(Path.join(fx.root, output), { recursive: true })
+    expect((await run()).statuses).toEqual({ [name]: "ran" })
+    await check()
+  })
+
+  posixIt("rechecks a plain consumer when the observed report changes", async () => {
+    const fx = await makeFixture()
+    const run = () => fx.run(["verify"], executionServicesLive)
+    expect((await run()).statuses).toEqual({ report: "ran", verify: "ran" })
+    await fx.write("undeclared.txt", "fail\n")
+    expect((await run()).statuses).toEqual({ report: "ran", verify: "failed" })
+  })
+
+  posixIt("keeps indirect consumers of observed outputs out of the cache", async () => {
+    const fx = await makeFixture()
+    const run = () => fx.run(["audit"], executionServicesLive)
+    const fresh = { report: "ran", verify: "ran", audit: "ran" }
+    expect((await run()).statuses).toEqual(fresh)
+    expect((await run()).statuses).toEqual(fresh)
+  })
+
+  posixIt("keeps declared outputs private to their machine", async () => {
+    const job = S.Shell.Test({
+      sandbox: "none",
+      machine: "ci",
+      shell: "umask 077; /bin/cat undeclared.txt > private.txt",
+      observe: true,
+      outFiles: ["private.txt"]
+    })
+    const fx = await makeFixture({ job })
+    const kept = Path.join(fx.base, "kept")
+    for (const value of ["one", "two"]) {
+      await fx.write("undeclared.txt", value)
+      const result = await fx.run(["job"], executionServicesLive, {
+        SMTHRS_MACHINES: Path.join(fx.base, "machines"),
+        SMTHRS_KEEP_MACHINES: JSON.stringify({ ci: kept })
+      })
+      expect(result.statuses, JSON.stringify(result.summary.results)).toEqual({ job: "ran" })
+      expect(await Fs.readFile(Path.join(kept, "private.txt"), "utf8")).toBe(value)
+      await expect(Fs.stat(Path.join(fx.root, "private.txt"))).rejects.toMatchObject({ code: "ENOENT" })
+    }
+  })
+
+  posixIt("refuses a declared output that would be discarded with the observed overlay", async () => {
+    const base = S.Filegroup({ srcs: [S.file("//declared.txt")] })
+    const overlay = S.Overlay({ base, replace: { "declared.txt": S.file("//undeclared.txt") } })
+    const copy = S.Shell.Test({
+      sandbox: "none",
+      data: [overlay],
+      shell: "/bin/cat declared.txt > copy.txt",
+      observe: true,
+      outFiles: ["copy.txt"]
+    })
+    const fx = await makeFixture({ base, overlay, copy })
+    const result = await fx.run(["copy"], executionServicesLive)
+    expect(result.statuses["copy"]).toBe("failed")
+    expect(result.summary.results.find((row) => row.label === "//:copy")?.error).toContain("without S.Overlay")
+    expect(await Fs.readFile(Path.join(fx.root, "declared.txt"), "utf8")).toBe("static\n")
+  })
+
   it.skipIf("reason" in host)("reuses matching records during cooldown and retries tracing on expiry", async () => {
     const fx = await makeFixture()
     const node = await fx.nodeOf("terminal")

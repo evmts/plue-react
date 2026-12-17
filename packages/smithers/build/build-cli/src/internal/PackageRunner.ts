@@ -3832,6 +3832,17 @@ const executeWith = (
       for (const node of planned.workList) place(node)
       return order
     })()
+    const hasBuildOutputs = (node: PackageNode): boolean => node.outFiles.length > 0 || node.outDirs.length > 0
+    // Read records do not reproduce declared outputs, and build manifests
+    // lose private modes and empty directories. Each dependent's key also
+    // lacks the producer's observed inputs. Propagate this in execution order.
+    const freshOutputs = new Set<string>()
+    for (const node of inOrder) {
+      if (
+        (node.observed !== undefined && hasBuildOutputs(node)) ||
+        node.dependencies.some((label) => freshOutputs.has(label))
+      ) freshOutputs.add(node.label)
+    }
     /** What each observed target that ran here and stored a record wrote, in the order they ran. */
     const wroteHere = new Map<string, ObservedReads.Producer>()
     /** The observed targets answered together before any target ran, each with the ids of the records that answer it. */
@@ -4404,7 +4415,9 @@ const executeWith = (
     const answerTogether = (): Effect.Effect<ReadonlyMap<string, ReadonlySet<string>>, unknown> =>
       Effect.gen(function*() {
         const kept = new Map<string, ReadonlySet<string>>()
-        const candidates = inOrder.filter((node) => node.observed !== undefined && node.refusal === undefined)
+        const candidates = inOrder.filter((node) =>
+          node.observed !== undefined && node.refusal === undefined && !freshOutputs.has(node.label)
+        )
         if (candidates.length === 0) return kept
         const host = (observing ??= services.observer(services.sandboxHost()))
         if ("reason" in host) return kept
@@ -5724,6 +5737,10 @@ const executeWith = (
             } but this rule runs against the real tree; it has no consumer-scoped overlay mount`
           )
         }
+        if (freshOutputs.has(node.label)) {
+          node = { ...node, cacheable: false }
+          if (node.observed === undefined) unstored(node, "it depends on an observed test with declared outputs")
+        }
         let cobuildRun: ActiveCobuildRun | undefined
         let cobuildSettled = false
         // Held from the moment the grant resolves, so an interrupt that lands
@@ -6239,6 +6256,15 @@ const executeWith = (
             case "Shell.Test":
             case "Foundry.Test": {
               if (node.observed !== undefined) {
+                if (freshOutputs.has(node.label)) {
+                  if (node.overlays.length > 0 && hasBuildOutputs(node)) {
+                    return fail(
+                      "An observed Shell.Test cannot preserve declared outputs from an overlay. " +
+                        "Apply replacements in a separate checkout without S.Overlay, or omit outFiles and outDirs for temporary files."
+                    )
+                  }
+                  return yield* runObservedUnstored(node, "an observed test in this chain declares outputs")
+                }
                 return yield* runObserved(node, node.observed)
               }
               if (node.rule === "Shell.Test" && (node.outFiles.length > 0 || node.outDirs.length > 0)) {
