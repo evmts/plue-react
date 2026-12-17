@@ -1,11 +1,13 @@
 // node --test packages/ci/scripts/splash.browser.mjs
 // Set CHROMIUM_EXECUTABLE_PATH to use an existing browser instead of Playwright's bundled Chromium.
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { createServer } from "node:http"
 import { test } from "node:test"
 import { chromium } from "playwright"
-import { build, indexes } from "./site/build.mjs"
+import { build, indexes, writeSite } from "./site/build.mjs"
 
 test("Effect UI renders the public docs, matching copy and reachable local links", async () => {
   const pages = await build()
@@ -362,4 +364,18 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       el => el.scrollWidth <= el.clientWidth
     )))
   }
+})
+
+test("a second build retires removed pages and preserves unrelated HTML", async t => {
+  const out = await mkdtemp(join(tmpdir(), "ci-rebuild-"))
+  t.after(() => rm(out, { recursive: true, force: true }))
+  const pages = await build()
+  const old = "docs/strategies/retired.html"
+  writeSite(out, new Map([...pages, [old, pages.get("docs.html")]]))
+  await writeFile(join(out, "notes.html"), "local notes")
+  assert.equal(await readFile(join(out, old), "utf8"), pages.get("docs.html"))
+  writeSite(out, pages)
+  await assert.rejects(readFile(join(out, old)), { code: "ENOENT" })
+  assert.equal(await readFile(join(out, "notes.html"), "utf8"), "local notes")
+  assert.equal(await readFile(join(out, "docs.html"), "utf8"), pages.get("docs.html"))
 })
