@@ -12,6 +12,7 @@
  * @since 1.0.0
  */
 
+import type { SfsWorkspace } from "@smthrs/sandbox"
 import * as Data from "effect/Data"
 import { execFile, spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
@@ -38,6 +39,7 @@ export interface Machine {
   readonly tree: string
   readonly home: string
   readonly tmp: string
+  readonly sfsLease?: SfsWorkspace.Lease | undefined
 }
 
 /**
@@ -1094,6 +1096,25 @@ const repository = async (root: string, tree: string, git: Git): Promise<void> =
 }
 
 /**
+ * Materialize exactly Git's fresh file set once before sharing an immutable
+ * machine base. An unrestricted scan could include ignored build results.
+ *
+ * @category lifecycle
+ * @since 1.0.0
+ */
+export const stageFresh = async (root: string, tree: string, held: Fresh): Promise<void> => {
+  await Fs.mkdir(tree, { recursive: true })
+  // Parents come before what they hold.
+  for (const directory of [...held.directories].sort()) {
+    await Fs.mkdir(NodePath.join(tree, ...directory.split("/")))
+  }
+  await inBatches(
+    [...held.files],
+    (name) => copy(NodePath.join(root, ...name.split("/")), NodePath.join(tree, ...name.split("/")))
+  )
+}
+
+/**
  * Makes a machine: removes what an earlier build left where it goes, copies
  * the workspace at `root` into its tree, and makes its home and its
  * temporary directory.
@@ -1112,39 +1133,48 @@ export const make = async (
   options: Start & {
     readonly machine: Machine
     readonly git?: Git | undefined
+    readonly sfsLease?: SfsWorkspace.Lease | undefined
   }
 ): Promise<Machine> => {
   setViewCache(options)
-  const { held, machine, root } = options
-  await remove(machine.directory)
-  await Fs.mkdir(machine.tree, { recursive: true })
-  await Fs.mkdir(machine.tmp, { recursive: true })
-  if (held === undefined) {
-    const skipped = new Set([NodePath.join(root, ...options.cacheDirectory.split("/")), NodePath.join(root, ".jj")])
-    await Fs.cp(root, machine.tree, {
-      recursive: true,
-      verbatimSymlinks: true,
-      filter: (source) => !skipped.has(source)
-    })
-  } else {
-    // Parents come before what they hold.
-    for (const directory of [...held.directories].sort()) {
-      await Fs.mkdir(NodePath.join(machine.tree, ...directory.split("/")))
+  const { held, machine, root, sfsLease } = options
+  const useMountedSfs = sfsLease !== undefined && sfsLease.backend !== "clone-fallback"
+  const targetMachine: Machine = useMountedSfs
+    ? { ...machine, tree: sfsLease.root, sfsLease }
+    : sfsLease !== undefined
+    ? { ...machine, sfsLease }
+    : machine
+  await remove(targetMachine.directory)
+  await Fs.mkdir(targetMachine.tmp, { recursive: true })
+  if (useMountedSfs) {
+    // The SFS mount already exposes the lazy private CoW tree; attach only sanitized
+    // repository metadata (alternates + credential-stripped config) when backed by git.
+    if (held !== undefined) {
+      await Fs.rm(NodePath.join(targetMachine.tree, ".git"), { recursive: true, force: true })
+      await repository(root, targetMachine.tree, options.git ?? PackageTree.runGit)
     }
-    await inBatches(
-      [...held.files],
-      (name) => copy(NodePath.join(root, ...name.split("/")), NodePath.join(machine.tree, ...name.split("/")))
-    )
-    await repository(root, machine.tree, options.git ?? PackageTree.runGit)
+  } else {
+    await Fs.mkdir(targetMachine.tree, { recursive: true })
+    if (held === undefined) {
+      const skipped = new Set([NodePath.join(root, ...options.cacheDirectory.split("/")), NodePath.join(root, ".jj")])
+      await Fs.cp(root, targetMachine.tree, {
+        recursive: true,
+        verbatimSymlinks: true,
+        filter: (source) => !skipped.has(source)
+      })
+    } else {
+      await stageFresh(root, targetMachine.tree, held)
+      await repository(root, targetMachine.tree, options.git ?? PackageTree.runGit)
+    }
   }
-  if (options.homeTemplate === undefined) await Fs.mkdir(machine.home, { recursive: true })
-  else await Fs.cp(options.homeTemplate, machine.home, { recursive: true, verbatimSymlinks: true })
+  if (options.homeTemplate === undefined) await Fs.mkdir(targetMachine.home, { recursive: true })
+  else await Fs.cp(options.homeTemplate, targetMachine.home, { recursive: true, verbatimSymlinks: true })
   for (const link of options.links ?? []) {
-    const path = NodePath.join(machine.home, link.path)
+    const path = NodePath.join(targetMachine.home, link.path)
     await Fs.mkdir(NodePath.dirname(path), { recursive: true })
     await Fs.symlink(link.target, path).catch(() => undefined)
   }
-  return machine
+  return targetMachine
 }
 
 /**

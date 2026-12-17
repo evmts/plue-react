@@ -2429,3 +2429,117 @@ describe("EngineChildren.cancel", () => {
       ])
     })))
 })
+
+describe("EngineChildren workspaceLease", () => {
+  const WorkspaceWorker = Flow.make("agent/test/children-workspace-worker", {
+    payload: {
+      task: Schema.String,
+      workspaceRoot: Schema.optionalKey(Schema.String),
+      workspaceLeaseId: Schema.optionalKey(Schema.String),
+      workspaceBackend: Schema.optionalKey(Schema.String)
+    },
+    success: Schema.String,
+    error: Schema.Never,
+    body: () => Node.succeed("")
+  })
+
+  it("acquires a private lease before admission, injects lease fields durably, releases it on settlement, failed admission or cancellation", () =>
+    run(Effect.gen(function*() {
+      const runtime = yield* engine("children-workspace-lease")
+      const store = yield* RunStore.RunStore
+      const control = yield* ControlService.Control
+      yield* registerChildren(runtime)
+      yield* runtime.register(WorkspaceWorker, (input) =>
+        Effect.succeed(
+          `${input.task}|${input.workspaceRoot ?? ""}|${input.workspaceLeaseId ?? ""}|${input.workspaceBackend ?? ""}`
+        ))
+
+      const acquired: Array<string> = []
+      const released: Array<string> = []
+      const workspaceLease: EngineChildren.ChildWorkspaceLeasePort = {
+        acquireForChild: ({ childExecutionId, label }) =>
+          Effect.sync(() => {
+            acquired.push(childExecutionId)
+            return {
+              leaseId: `lease:${label}`,
+              root: `/s/.views/${label}`,
+              backend: "fuse"
+            }
+          }),
+        releaseForChild: (childExecutionId) =>
+          Effect.sync(() => {
+            released.push(childExecutionId)
+          })
+      }
+
+      const acceptingControl = ControlService.make({
+        ...control,
+        cancel: () => Effect.succeed<Receipt>({ _tag: "Accepted", receiptId: "cancel-lease-1" })
+      })
+
+      const port = yield* children({
+        flows: [...childFlows, WorkspaceWorker],
+        workspaceLease
+      }).pipe(
+        Effect.provideService(FlowRuntime.FlowRuntime, runtime),
+        Effect.provideService(ControlService.Control, acceptingControl)
+      )
+
+      const workerChild = EngineChildren.childExecutionId("lease-parent", "w1")
+      const ghostChild = EngineChildren.childExecutionId("lease-parent", "ghost")
+      const cancelChild = EngineChildren.childExecutionId("lease-parent", "parked")
+      yield* store.create(cancelChild, JSON.stringify({ version: 1, flowName: Worker._tag, payload: {} }))
+
+      yield* runtime.register(Parent, () =>
+        Effect.gen(function*() {
+          // 1. Successful detached spawn acquires lease and injects workspace fields into durable payload.
+          const spawned = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "w1",
+            input: { task: "check", workspaceRoot: "/unrelated", workspaceBackend: "wrong" }
+          })
+          const out = (yield* port.await(spawned)).output
+
+          // 2. Conflicting label reuse refuses without releasing the same lease twice.
+          const conflict = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "w1",
+            input: { task: "other" }
+          }).pipe(
+            Effect.as("started"),
+            Effect.catch((error) => Effect.succeed(error.code))
+          )
+
+          // 3. Unregistered declared flow fails admission and releases its newly acquired lease.
+          const failedAdmission = yield* port.spawn({
+            flow: Unstarted._tag,
+            label: "ghost"
+          }).pipe(
+            Effect.as("started"),
+            Effect.catch((error) => Effect.succeed(error.code))
+          )
+
+          // 4. Cancelling an active child releases its workspace lease.
+          const cancelResult = yield* port.cancel!({ child: cancelChild })
+
+          return JSON.stringify({ out, conflict, failedAdmission, cancelResult })
+        }).pipe(Effect.orDie))
+
+      const summary = JSON.parse(
+        yield* runtime.execute(Parent, { executionId: "lease-parent", payload: {} })
+      ) as {
+        readonly out: string
+        readonly conflict: string
+        readonly failedAdmission: string
+        readonly cancelResult: { readonly child: string; readonly cancelled: boolean; readonly status: string }
+      }
+
+      expect(summary.out).toBe("check|/s/.views/w1|lease:w1|fuse")
+      expect(summary.conflict).toBe("failed")
+      expect(summary.failedAdmission).toBe("failed")
+      expect(summary.cancelResult).toEqual({ child: cancelChild, cancelled: true, status: "cancelled" })
+      expect(acquired).toContain(workerChild)
+      expect(acquired).toContain(ghostChild)
+      expect(released).toEqual([workerChild, ghostChild, cancelChild])
+    })))
+})

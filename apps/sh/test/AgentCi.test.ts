@@ -202,3 +202,24 @@ it("discards stale progress after a workspace edit", async () => {
   await t.settle()
   expect(await t.views().read("cloud-a", id).json()).toMatchObject({ status: "interrupted", results: [] })
 })
+
+it("supports opt-in isolated SFS CoW views with mountinfo guard, EXIT cleanup, and strict viewId validation", () => {
+  const command = checkCommand(repo, 90, ["//:lint"], {
+    isolatedSfsView: {
+      viewId: "ci-view-123",
+      ctlUrl: "http://127.0.0.1:7781",
+      mountRoot: "/s",
+      includeDirty: true,
+    },
+  })
+  expect(command).toContain("/proc/self/mountinfo")
+  expect(command).toContain("fuse.sfs")
+  expect(command).toContain("http://127.0.0.1:7781/ctl/views")
+  expect(command).toContain("DELETE")
+  expect(command).toContain("http://127.0.0.1:7781/ctl/views/ci-view-123")
+  expect(command).toContain("trap cleanup EXIT")
+  expect(command).toContain("cd '/s/.views/ci-view-123'")
+  expect(command).toContain('"includeDirty":true')
+  expect(() => checkCommand(repo, 90, [], { isolatedSfsView: { viewId: "../escape" } })).toThrow(/Invalid isolated SFS viewId/)
+  expect(() => checkCommand(repo, 90, [], { isolatedSfsView: { viewId: "bad;cmd" } })).toThrow(/Invalid isolated SFS viewId/)
+})

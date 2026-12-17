@@ -49,7 +49,8 @@
     "./index": "./src/index.ts",
     "./ScopedProcess": "./src/ScopedProcess.ts",
     "./ProcessConfinement": "./src/ProcessConfinement.ts",
-    "./ProcessSandbox": "./src/ProcessSandbox.ts"
+    "./ProcessSandbox": "./src/ProcessSandbox.ts",
+    "./NodeSfsWorkspace": "./src/NodeSfsWorkspace.ts"
   },
   "files": [
     "bin/**",
@@ -171,6 +172,16 @@
         "require": {
           "types": "./dist/cjs/ProcessSandbox.d.ts",
           "default": "./dist/cjs/ProcessSandbox.js"
+        }
+      },
+      "./NodeSfsWorkspace": {
+        "import": {
+          "types": "./dist/esm/NodeSfsWorkspace.d.ts",
+          "default": "./dist/esm/NodeSfsWorkspace.js"
+        },
+        "require": {
+          "types": "./dist/cjs/NodeSfsWorkspace.d.ts",
+          "default": "./dist/cjs/NodeSfsWorkspace.js"
         }
       }
     }

@@ -167,6 +167,7 @@ export const forkCitcSandbox = (
   sourceSandboxId: string,
   newSandbox: Sandbox,
   admission: RepositoryAdmission = noRepositoryAdmission,
+  options?: { readonly includeDirty?: boolean; readonly expectedGeneration?: number },
 ): Effect.Effect<void, ForbiddenError | HubTransportError, Hub> => Effect.gen(function* () {
   if (newSandbox.repo) yield* requireRepositoryAdmission(admission, newSandbox.repo.org, newSandbox.repo.repo)
   const actor = normalizeCitcActor(actorLogin)
@@ -174,11 +175,26 @@ export const forkCitcSandbox = (
   const repoId = newSandbox.repo ? canonicalSlug(newSandbox.repo.org, newSandbox.repo.repo) : undefined
   if (newSandbox.repo && !repoId) return yield* Effect.fail(hostingRefusal())
   if (repoId && sourceSandboxId === `main-${repoId.replace("/", "-")}`) {
+    if (options?.includeDirty === true) {
+      return yield* Effect.fail(
+        new ForbiddenError({
+          code: "dirty_fork_forbidden",
+          message: "Public main sandboxes only support committed forks.",
+        }),
+      )
+    }
     const source = yield* hub.getPublicSandboxCommit(actor, sourceSandboxId, repoId).pipe(Effect.mapError(hostingRefusal))
     yield* hub.createSandbox({ actor, sandboxId: newSandbox.id, mounts: [{ repoId: source.repoId, commitId: source.commitId }] }).pipe(Effect.mapError(hostingRefusal))
     return
   }
-  yield* hub.forkSandbox({ actor, sourceSandboxId, newSandboxId: newSandbox.id, independentRef: true }).pipe(Effect.mapError(hostingRefusal))
+  yield* hub.forkSandbox({
+    actor,
+    sourceSandboxId,
+    newSandboxId: newSandbox.id,
+    independentRef: true,
+    ...(options?.includeDirty === true ? { includeDirty: true } : {}),
+    ...(options?.expectedGeneration !== undefined ? { expectedGeneration: options.expectedGeneration } : {}),
+  }).pipe(Effect.mapError(hostingRefusal))
 })
 
 /** Authenticated app operations use real immutable storage, never display commit labels. */

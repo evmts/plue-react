@@ -167,7 +167,7 @@ describe("a machine the build is told to keep", () => {
       )
     }
     environment[Machine.keepVariable] = ""
-    expect(await run(["test"], untraced)).toEqual({ test: "hit" })
+    expect(await run(["test"], untraced)).toEqual({ test: "ran" })
   })
   tracedIt("runs a step again whose files cannot be put back, and fails when that run fails", async () => {
     const { kept, keep, logs, run } = await fixture((() => {

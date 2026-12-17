@@ -83,6 +83,10 @@
     "./MicrosandboxSandbox/*": null,
     "./VercelSandbox": "./src/VercelSandbox/index.ts",
     "./VercelSandbox/*": null,
+    "./SfsWorkspace": "./src/SfsWorkspace/index.ts",
+    "./SfsWorkspace/*": null,
+    "./SfsWorkspaceSandbox": "./src/SfsWorkspaceSandbox/index.ts",
+    "./SfsWorkspaceSandbox/*": null,
     "./internal/*": null,
     "./*/index": null,
     "./index": "./src/index.ts"
@@ -379,6 +383,28 @@
         }
       },
       "./VercelSandbox/*": null,
+      "./SfsWorkspace": {
+        "import": {
+          "types": "./dist/esm/SfsWorkspace/index.d.ts",
+          "default": "./dist/esm/SfsWorkspace/index.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SfsWorkspace/index.d.ts",
+          "default": "./dist/cjs/SfsWorkspace/index.js"
+        }
+      },
+      "./SfsWorkspace/*": null,
+      "./SfsWorkspaceSandbox": {
+        "import": {
+          "types": "./dist/esm/SfsWorkspaceSandbox/index.d.ts",
+          "default": "./dist/esm/SfsWorkspaceSandbox/index.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SfsWorkspaceSandbox/index.d.ts",
+          "default": "./dist/cjs/SfsWorkspaceSandbox/index.js"
+        }
+      },
+      "./SfsWorkspaceSandbox/*": null,
       "./internal/*": null,
       "./*/index": null,
       "./index": {

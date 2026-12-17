@@ -126,6 +126,101 @@ const script = (namespace: CodeStorage.RefNamespace) => [
 export const checkoutArgv = (branch: string, remote: string, namespace: CodeStorage.RefNamespace = "default"): Array<string> =>
   ["sh", "-c", script(namespace), "checkout", branch, remote]
 
+const SAFE_SFS_VIEW_ID = /^[A-Za-z0-9._-]{1,128}$/
+const GIT_SHA40 = /^[0-9a-f]{40}$/
+
+/**
+ * Opt-in SFS Copy-on-Write workspace checkout parameters for hosted CI jobs.
+ *
+ * Forks a committed-only private CoW view from the node's SFS daemon, verifies
+ * real `fuse.sfs` mount identity via `/proc/self/mountinfo`, and verifies BOTH
+ * `HEAD` commit SHA and `HEAD^{tree}` OID before any CI step runs.
+ */
+export interface SfsCheckoutOptions {
+  /** Canonical repository identifier mounted on the SFS daemon (e.g. `org/repo`). */
+  readonly repo: string
+  /** Expected 40-hex commit SHA pinned for this job. */
+  readonly sha: string
+  /** Expected 40-hex Git tree OID (`HEAD^{tree}`), verified before any step executes. */
+  readonly expectedTreeOid: string
+  /** Safe per-job view identifier matching `/^[A-Za-z0-9._-]{1,128}$/`. */
+  readonly viewId: string
+  /** SFS mount root inside the container (default `/s`). */
+  readonly mountRoot?: string | undefined
+  /** Loopback SFS control-plane base URL (default `http://127.0.0.1:7781`). */
+  readonly ctlUrl?: string | undefined
+  /** Target workspace path exposed to CI steps (default `/workspace`). */
+  readonly workspace?: string | undefined
+}
+
+const sfsCheckoutScript = [
+  "set -eu",
+  "umask 002",
+  // Verify $1 is genuinely backed by an SFS FUSE mount before trusting or forking any view.
+  `awk -v target="$1" '$5 == target { for (i = 7; i <= NF; i++) if ($i == "-") { fs = $(i + 1); if (fs == "fuse.sfs" || substr(fs, 1, 9) == "fuse.sfs.") found = 1; break } } END { exit !found }' /proc/self/mountinfo || exit ${pinnedCheckoutExit.init}`,
+  // Fork an isolated committed-only private CoW view via the loopback control plane.
+  `test -n "\${SFS_CTL_TOKEN:-}" || exit ${pinnedCheckoutExit.init}`,
+  `curl --max-time 15 -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $SFS_CTL_TOKEN" -d "$2" "$4/ctl/views" >/dev/null || exit ${pinnedCheckoutExit.fetch}`,
+  'cleanup() { curl --max-time 5 -fsS -X DELETE -H "Authorization: Bearer $SFS_CTL_TOKEN" "$4/ctl/views/$3" >/dev/null 2>&1 || true; }',
+  "trap 'cleanup \"$@\"' EXIT",
+  'view_path="$1/.views/$3"',
+  `test -d "$view_path" || exit ${pinnedCheckoutExit.worktree}`,
+  // Reject unverifiable mounts before touching the job workspace. Use a clean Git worktree.
+  `[ "$(git -C "$view_path" rev-parse --verify -q HEAD 2>/dev/null)" = "$6" ] || exit ${pinnedCheckoutExit.worktree}`,
+  `[ "$(git -C "$view_path" rev-parse --verify -q 'HEAD^{tree}' 2>/dev/null)" = "$7" ] || exit ${pinnedCheckoutExit.worktree}`,
+  `git -C "$view_path" diff-index --quiet HEAD -- || exit ${pinnedCheckoutExit.worktree}`,
+  'if [ "$5" != "$view_path" ]; then',
+  `  if [ -d "$5" ] && [ ! -L "$5" ]; then rmdir "$5" || exit ${pinnedCheckoutExit.init}; fi`,
+  `  ln -sT "$view_path" "$5" || exit ${pinnedCheckoutExit.worktree}`,
+  "fi",
+  "trap - EXIT",
+].join("\n")
+
+/**
+ * Opt-in hosted CI checkout command using a node-local SFS daemon to fork a
+ * committed-only private CoW view instead of cloning from scratch.
+ *
+ * All dynamic values (`mountRoot`, JSON `payload`, `viewId`, `ctlUrl`,
+ * `workspace`, `sha`, `expectedTreeOid`) travel as positional arguments, never
+ * interpolated into the shell script or JSON string literals.
+ */
+export const sfsCheckoutArgv = (options: SfsCheckoutOptions): Array<string> => {
+  if (!SAFE_SFS_VIEW_ID.test(options.viewId) || options.viewId === "." || options.viewId === "..") {
+    throw new Error(`Invalid SFS viewId: ${options.viewId}`)
+  }
+  if (!GIT_SHA40.test(options.sha)) {
+    throw new Error(`Invalid SFS commit sha: ${options.sha}`)
+  }
+  if (!GIT_SHA40.test(options.expectedTreeOid)) {
+    throw new Error(`Invalid SFS expectedTreeOid: ${options.expectedTreeOid}`)
+  }
+  const mountRoot = options.mountRoot ?? "/s"
+  const ctlUrl = options.ctlUrl ?? "http://127.0.0.1:7781"
+  if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(ctlUrl)) throw new Error("SFS requires a local controller")
+  const workspace = options.workspace ?? WORKSPACE
+  const payload = JSON.stringify({
+    viewId: options.viewId,
+    repoId: options.repo,
+    includeDirty: false,
+    includeScratch: false,
+    writable: true,
+    ephemeral: true,
+  })
+  return [
+    "sh",
+    "-c",
+    sfsCheckoutScript,
+    "sfs-checkout",
+    mountRoot,
+    payload,
+    options.viewId,
+    ctlUrl,
+    workspace,
+    options.sha,
+    options.expectedTreeOid,
+  ]
+}
+
 const FORGE_STAGE_OUTCOMES: ReadonlySet<string> = new Set<CiJob.CheckoutForgeStageOutcome>([
   "ok",
   "refused",

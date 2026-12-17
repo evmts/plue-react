@@ -4,6 +4,8 @@
  * @since 1.0.0
  */
 
+import { NodeSfsWorkspace } from "@smthrs/platform-node"
+import { SfsWorkspace } from "@smthrs/sandbox"
 import * as AgentTarget from "@smthrs/targets/AgentTarget"
 import type * as BundlerTarget from "@smthrs/targets/BundlerTarget"
 import type * as Compose from "@smthrs/targets/Compose"
@@ -28,6 +30,7 @@ import * as Context from "effect/Context"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import { minimatch } from "minimatch"
 import * as NodeChildProcess from "node:child_process"
@@ -103,6 +106,7 @@ import * as PeerCache from "./PeerCache.ts"
 import * as RecordStore from "./RecordStore.ts"
 import * as RulePolicy from "./RulePolicy.ts"
 import * as NativeRules from "./rules/NativeRules.ts"
+import * as SfsObserved from "./SfsObserved.ts"
 import { byCodeUnit, posix, sha256Hex } from "./Text.ts"
 import * as TreeGate from "./TreeGate.ts"
 import { isWithinDir } from "./TsDeclarationBoundary.ts"
@@ -158,6 +162,8 @@ export interface ExecutionServices {
   readonly noNewPrivileges: () => boolean
   /** The free space and the size of the disk that holds a path, or nothing where the host does not say. */
   readonly diskSpace: (path: string) => Promise<FullDisk.Space | undefined>
+  /** Optional SFS CoW workspace service override for opt-in `SMTHRS_SFS=auto|required|shadow` builds. */
+  readonly sfsWorkspace?: SfsWorkspace.SfsWorkspaceService | undefined
 }
 
 /**
@@ -1052,6 +1058,80 @@ const executeWith = (
         )
       )
       : undefined
+    // Opt-in private CoW SFS machine workspaces (`SMTHRS_SFS=auto|required|shadow`).
+    // Default (`off` / unset) leaves native machine checkouts untouched.
+    const sfsMode = SfsWorkspace.parseMode(hostEnvironment["SMTHRS_SFS"])
+    const needsSfs = sfsMode !== "off" && machinesKept !== undefined
+    const sfsScope = needsSfs ? yield* Scope.make() : undefined
+    if (sfsScope !== undefined) {
+      yield* Effect.addFinalizer(() => Scope.close(sfsScope, Exit.void))
+    }
+    const realRoot = (() => {
+      try {
+        return NodeFs.realpathSync(root)
+      } catch {
+        return root
+      }
+    })()
+    const resolvedCacheDir = NodePath.resolve(realRoot, cacheDirectory)
+    const cacheRel = posix(NodePath.relative(realRoot, resolvedCacheDir))
+    const sfsExcludes = [".jj", ...(cacheRel && !cacheRel.startsWith("../") ? [cacheRel] : [])]
+    const sfsWorkspaceService: SfsWorkspace.SfsWorkspaceService | undefined = !needsSfs
+      ? undefined
+      : services.sfsWorkspace ??
+        (yield* Scope.provide(sfsScope!)(
+          NodeSfsWorkspace.make({
+            defaultMode: sfsMode,
+            environment: hostEnvironment,
+            stateDir: NodePath.join(resolvedCacheDir, "sfs"),
+            ctlUrl: hostEnvironment["SMTHRS_SFS_CTL_URL"],
+            ctlToken: hostEnvironment["SMTHRS_SFS_CTL_TOKEN"],
+            mountRoot: hostEnvironment["SMTHRS_SFS_MOUNT_ROOT"]
+          })
+        ))
+    let sfsSnapshotPromise: Promise<SfsWorkspace.SnapshotRef | undefined> | undefined
+    const sfsSnapshotOf = (): Promise<SfsWorkspace.SnapshotRef | undefined> =>
+      sfsSnapshotPromise ??= (async () => {
+        if (sfsWorkspaceService === undefined) return undefined
+        const doc = await Effect.runPromise(sfsWorkspaceService.doctor()).catch((cause) => {
+          if (sfsMode === "required") throw cause
+          log(
+            `smthrs: sfs doctor unavailable (${Diagnostic.describe(cause)}); ` +
+              "falling back to native machine checkout [backend=clone-fallback]"
+          )
+          return undefined
+        })
+        if (doc === undefined) return undefined
+        if (doc.recommendedBackend === "clone-fallback" && sfsMode !== "required") {
+          log(
+            `smthrs: sfs host capability check selected clone-fallback (${doc.reason ?? "mount unavailable"}); ` +
+              "using native machine checkout [backend=clone-fallback]"
+          )
+          return undefined
+        }
+        try {
+          const start = await startOf()
+          if (start.held === undefined) {
+            return await Effect.runPromise(
+              sfsWorkspaceService.pinLocalSnapshot({ sourceDir: realRoot, exclude: sfsExcludes })
+            )
+          }
+          const tree = await Fs.mkdtemp(NodePath.join(start.kept, ".sfs-base-"))
+          try {
+            await Machine.stageFresh(start.root, tree, start.held)
+            return await Effect.runPromise(sfsWorkspaceService.pinLocalSnapshot({ sourceDir: tree }))
+          } finally {
+            await Fs.rm(tree, { recursive: true, force: true })
+          }
+        } catch (cause) {
+          if (sfsMode === "required") throw cause
+          log(
+            `smthrs: sfs snapshot pin failed (${Diagnostic.describe(cause)}); ` +
+              "falling back to native machine checkout [backend=clone-fallback]"
+          )
+          return undefined
+        }
+      })()
     /** The machines made so far, by name, and the ones being made. */
     const madeMachines = new Map<string, Machine.Machine>()
     const makingMachines = new Map<string, Promise<Machine.Machine>>()
@@ -1081,11 +1161,48 @@ const executeWith = (
         const began = performance.now()
         const made = parts.begin(node.label, "machine")
         const making = startOf()
-          .then((start) => Machine.make({ ...start, machine: Machine.named(start.kept, start.root, name) }))
+          .then(async (start) => {
+            let sfsLease: SfsWorkspace.Lease | undefined
+            if (sfsWorkspaceService !== undefined && sfsScope !== undefined) {
+              const snapshot = await sfsSnapshotOf()
+              if (snapshot !== undefined) {
+                const acquireEffect = sfsWorkspaceService.acquireLease({
+                  idempotencyKey: `machine:${serviceInvocationId}:${name}`,
+                  snapshotId: snapshot.snapshotId,
+
+                  writable: true,
+                  ephemeral: true,
+                  observed: sfsMode === "shadow",
+                  mode: sfsMode
+                })
+                try {
+                  sfsLease = await Effect.runPromise(Scope.provide(sfsScope)(acquireEffect))
+                } catch (cause) {
+                  if (sfsMode === "required") throw cause
+                  log(
+                    `smthrs: machine ${name} sfs lease failed (${Diagnostic.describe(cause)}); ` +
+                      "falling back to native checkout [backend=clone-fallback]"
+                  )
+                }
+              }
+            }
+            return Machine.make({
+              ...start,
+              machine: Machine.named(start.kept, start.root, name),
+              sfsLease
+            })
+          })
           .then((machine) => {
             made()
             madeMachines.set(name, machine)
-            log(`smthrs: machine ${name} has a fresh checkout, made in ${Math.round(performance.now() - began)} ms`)
+            const backend = machine.sfsLease === undefined
+              ? ""
+              : ` [backend=${machine.sfsLease.backend}${machine.sfsLease.observed ? ",shadow-observed" : ""}]`
+            log(
+              `smthrs: machine ${name} has a fresh checkout, made in ${
+                Math.round(performance.now() - began)
+              } ms${backend}`
+            )
             return machine
           })
         makingMachines.set(name, making)
@@ -1129,8 +1246,9 @@ const executeWith = (
       const real = NodeFs.realpathSync(root)
       return Machine.inSight([
         real,
-        NodePath.join(real, ...cacheDirectory.split("/")),
+        NodePath.resolve(real, cacheDirectory),
         machine.directory,
+        machine.tree,
         process.execPath,
         ...(path ?? "").split(NodePath.delimiter)
       ])
@@ -1257,6 +1375,9 @@ const executeWith = (
       const made = madeMachines.get(name)
       if (made === undefined) return
       madeMachines.delete(name)
+      if (made.sfsLease !== undefined && sfsWorkspaceService !== undefined) {
+        await Effect.runPromise(sfsWorkspaceService.releaseLease(made.sfsLease).pipe(Effect.ignore))
+      }
       await Machine.discard(made.directory)
     }
     /** What each target that ran on a kept machine left running, by label. */
@@ -1965,10 +2086,16 @@ const executeWith = (
      * group of targets reads nothing another left. A shard answers for the
      * target it was cut from.
      */
+    const observedRecorderId = (
+      host: Extract<ObservedReads.Observer, { readonly tracer: string }>
+    ): string => host.supervisor === true ? ObservedReads.recorder() : "strace"
+
     const heldBack = (node: PackageNode): string | undefined => {
       const whole = byLabel.get(node.label) ?? byLabel.get(node.label.slice(0, node.label.lastIndexOf("#")))!
       if (unproven.has(whole.label)) return unproven.get(whole.label)
-      const proven = whole.observed !== undefined || whole.evidence !== undefined || whole.lane !== undefined ||
+      const observedProven = whole.observed !== undefined &&
+        !("reason" in (observing ??= services.observer(services.sandboxHost())))
+      const proven = observedProven || whole.evidence !== undefined || whole.lane !== undefined ||
         writesNothing.has(whole.rule) ||
         ExecSandbox.enforceable(
           sandboxRequest(
@@ -2056,8 +2183,18 @@ const executeWith = (
     ): Effect.Effect<{ readonly output: unknown; readonly verified?: boolean | undefined } | undefined, unknown> =>
       Effect.gen(function*() {
         if (!readCache || !node.cacheable) return undefined
-        // A record of what an observed run read is looked up under its own key, and says what the run left.
-        if (key !== node.observed?.key && heldBack(node) !== undefined) return undefined
+        // An observed target is answered ONLY by verified, sealed observed records under its own
+        // `observed.key`, never by a plain declared-input entry under `node.keyPreview` (including
+        // legacy entries written under the old unobserved fallback).
+        let expectedObservedRecorder: string | undefined
+        if (node.observed !== undefined) {
+          if (key !== node.observed.key) return undefined
+          const host = (observing ??= services.observer(services.sandboxHost()))
+          if ("reason" in host) return undefined
+          expectedObservedRecorder = observedRecorderId(host)
+        } else if (heldBack(node) !== undefined) {
+          return undefined
+        }
         // The workspace may outlive the CAS on a persistent runner. Only a
         // decoded, content-verified product can stand in for remote bytes.
         // Evidence-bearing targets check their dependency reads separately.
@@ -2084,6 +2221,12 @@ const executeWith = (
           }).catch(() => null)
         )
         if (cached === null || !cached.exitOk || cached.target !== node.rule || cached.label !== node.label) {
+          return undefined
+        }
+        if (expectedObservedRecorder !== undefined && !RecordStore.isSealed(cached.output, expectedObservedRecorder)) {
+          return undefined
+        }
+        if (node.evidence !== undefined && CacheEvidence.decode(cached.output) === undefined) {
           return undefined
         }
         return { output: cached.output, verified: verified === cached }
@@ -2286,7 +2429,14 @@ const executeWith = (
         const executedMs = startedAt === undefined ? 0 : performance.now() - startedAt
         // A test, type-check or lint result is reusable only as the product of
         // a run confined to what its key covers.
-        if (node.evidence !== undefined && !evidenced) return
+        if (node.evidence !== undefined && (!evidenced || CacheEvidence.decode(output) === undefined)) return
+        // An observed target must only store sealed observed records under its own observed key,
+        // and never write a plain declared-input entry under `node.keyPreview`.
+        if (node.observed !== undefined) {
+          if (key !== node.observed.key) return
+          if (observing === undefined || "reason" in observing) return
+          if (!RecordStore.isSealed(output, observedRecorderId(observing))) return
+        }
         // A tool that replaces itself while running must not publish a result
         // under the identity observed before it ran.
         yield* verifyExecutables(node)
@@ -3976,23 +4126,27 @@ const executeWith = (
      */
     const recordsOf = (
       node: PackageNode,
-      key: string
+      key: string,
+      recorder: string
     ): Effect.Effect<
       { readonly records: ReadonlyArray<ObservedReads.Record>; readonly unread: ReadonlyArray<"missing" | "changed"> },
       unknown
     > =>
       Effect.gen(function*() {
         const entry = yield* cacheGet(node, key)
-        return yield* joined(() => RecordStore.loadAll(recordStore, entry?.output))
+        return yield* joined(() =>
+          RecordStore.loadAll(recordStore, entry?.output, { requireSealed: true, expectedRecorder: recorder })
+        )
       })
-    /** Writes a declaration's records into the content store and the entry that names them into the cache. */
+    /** Writes a declaration's records into the content store and the sealed entry that names them into the cache. */
     const putRecords = (
       node: PackageNode,
       stored: ObservedReads.Stored,
-      key: string
+      key: string,
+      recorder: string
     ): Effect.Effect<void, unknown> =>
       Effect.gen(function*() {
-        const entry = yield* joined(() => RecordStore.save(recordStore, stored))
+        const entry = yield* joined(() => RecordStore.save(recordStore, stored, { recorder, sealed: true }))
         yield* cachePut(node, entry, key, false)
       })
     const prune = (
@@ -4252,10 +4406,12 @@ const executeWith = (
         const kept = new Map<string, ReadonlySet<string>>()
         const candidates = inOrder.filter((node) => node.observed !== undefined && node.refusal === undefined)
         if (candidates.length === 0) return kept
-        if ("reason" in (observing ??= services.observer(services.sandboxHost()))) return kept
+        const host = (observing ??= services.observer(services.sandboxHost()))
+        if ("reason" in host) return kept
+        const recorder = observedRecorderId(host)
         const records = new Map<string, ReadonlyArray<ObservedReads.Record>>()
         for (const node of candidates) {
-          const stored = (yield* recordsOf(node, node.observed!.key)).records
+          const stored = (yield* recordsOf(node, node.observed!.key, recorder)).records
           if (stored.length === 0) continue
           records.set(node.label, stored)
           kept.set(node.label, new Set(stored.map((record) => record.id!)))
@@ -4477,26 +4633,41 @@ const executeWith = (
       }
     }
     /**
+     * Runs an observed target plainly without reading from or writing to the cache.
+     * Always terminal: unobserved executions never fall back to `node.keyPreview`.
+     */
+    const runObservedUnstored = (
+      node: PackageNode,
+      reason: string,
+      detail = ""
+    ): Effect.Effect<Outcome, unknown> =>
+      Effect.gen(function*() {
+        const plain = yield* timed(node.label, "step", spawnConsumer(node))
+        if (!plain.ok) return fail(plain.error)
+        wroteHere.delete(node.label)
+        unstored(node, reason, detail)
+        return green("ran")
+      })
+    /**
      * Runs a shell test that asks to be observed, or answers it from what an
      * earlier run read.
      *
      * The stored records are looked up by the declaration's own key. Each
      * holds the paths one run looked at; the first whose paths all hold what
      * that run left there answers. Otherwise the test runs under the tracer,
-     * and a green run whose reads are all known stores a new record. A red
-     * traced run proves nothing about the test, because a tracer changes what
-     * a few programs can do: the test runs again untraced, that run is the
-     * verdict, and the declaration is not traced again for a day.
+     * and a green run whose reads are all known stores a new sealed record. A
+     * red traced run proves nothing about the test, because a tracer changes
+     * what a few programs can do: the test runs again untraced, that run is
+     * the verdict, and the declaration is not traced again for a day.
      *
-     * Nothing is returned where a run cannot be observed: the host has no
-     * tracer, or tracing this declaration failed within the last day. The
-     * caller then runs it as any other shell test, keyed by its declared
-     * inputs.
+     * Where a run cannot be observed (the host has no recorder, or tracing
+     * this declaration failed within the last day), the target runs unstored
+     * and never falls back to `node.keyPreview`.
      */
     const runObserved = (
       node: PackageNode,
       observed: NonNullable<PackageNode["observed"]>
-    ): Effect.Effect<Outcome | undefined, unknown> =>
+    ): Effect.Effect<Outcome, unknown> =>
       Effect.gen(function*() {
         const host = (observing ??= services.observer(services.sandboxHost()))
         if ("reason" in host) {
@@ -4504,16 +4675,20 @@ const executeWith = (
             unobservedNoted = true
             log(
               `smthrs: reads are not observed on this host: ${host.reason}; ` +
-                "a target that asks for it is keyed by its declared inputs"
+                "targets that ask for it run without caching"
             )
           }
-          return undefined
+          const reason = awaitedBy(node)
+            ? "a step after it may read what it leaves, and its reads are not recorded"
+            : `this host cannot record what it reads: ${host.reason}`
+          return yield* runObservedUnstored(node, reason)
         }
+        const recorder = observedRecorderId(host)
         if (answered.has(node.label)) return green("hit")
         const machine = yield* onMachine(node)
         const place = machine?.tree ?? root
         const checked = parts.begin(node.label, "check")
-        const { records: earlier, unread } = yield* recordsOf(node, observed.key)
+        const { records: earlier, unread } = yield* recordsOf(node, observed.key, recorder)
         const awaited = awaitedBy(node)
         let why: string | undefined
         for (const stored of earlier) {
@@ -4562,7 +4737,8 @@ const executeWith = (
             yield* putRecords(
               node,
               ObservedReads.store(anchored, earlier.filter((record) => record !== stored))!,
-              observed.key
+              observed.key,
+              recorder
             )
           }
           checked()
@@ -4581,7 +4757,7 @@ const executeWith = (
         // The recorder on, which a failure may be the fault of as much as the build's.
         const recordedBy: CacheEvidence.Writer = {
           build: yield* joined(() => Planner.implementationFingerprint()),
-          recorder: host.supervisor === true ? ObservedReads.recorder() : "strace"
+          recorder
         }
         // A declaration whose run started a program that asks for rights runs as a runner runs it, every time.
         const asking = yield* joined(() => CacheEvidence.rightsNeeded(root, cacheDirectory, observed.key, recordedBy))
@@ -4596,30 +4772,17 @@ const executeWith = (
               "they are recorded again a day after that run, or by another build of Smithers build or another " +
               `recorder. That run's output is in ${attemptPath}`
           )
-          // Nothing says what it leaves for the targets that wait for it, so it runs every time: its row says that
-          // its recorded run failed, and not that this host cannot record one.
-          if (awaitedBy(node)) {
-            const plain = yield* timed(node.label, "step", spawnConsumer(node))
-            if (!plain.ok) return fail(plain.error)
-            wroteHere.delete(node.label)
-            unstored(node, detail + unrecordedUntil(previous.at))
-            return green("ran")
-          }
-          return undefined
+          return yield* runObservedUnstored(node, detail + unrecordedUntil(previous.at))
         }
         // A run that reached the network, or a program it did not start, stores nothing whether its reads are
         // recorded or not: for a day after such a run the declaration runs without the recording.
         const outside = yield* joined(() => CacheEvidence.reachedOutside(root, cacheDirectory, observed.key))
         if (outside !== undefined) {
-          const plain = yield* timed(node.label, "step", spawnConsumer(node))
-          if (!plain.ok) return fail(plain.error)
-          wroteHere.delete(node.label)
-          unstored(
+          return yield* runObservedUnstored(
             node,
             outside,
             ", when its reads were last recorded; they are recorded again a day after that run"
           )
-          return green("ran")
         }
         // One directory for a run's trace, removed with whatever the run left in it.
         const directory = NodePath.join(
@@ -4809,6 +4972,24 @@ const executeWith = (
             "keep",
             keep(node, observed, machine === undefined ? read.value : Machine.recorded(read.value, machine))
           )
+          // Non-authoritative SFS shadow comparison: never affects cache eligibility,
+          // seal authority, or cache keys — logs only diagnostic divergence vs. kernel recorder.
+          if (
+            sfsMode === "shadow" &&
+            machine?.sfsLease !== undefined &&
+            machine.sfsLease.observed &&
+            sfsWorkspaceService !== undefined
+          ) {
+            const shadowExit = yield* Effect.exit(sfsWorkspaceService.readJournal(machine.sfsLease))
+            if (Exit.isSuccess(shadowExit)) {
+              const comparison = SfsObserved.compareShadowEvidence(record, shadowExit.value)
+              log(SfsObserved.formatComparisonLine(node.label, comparison))
+            } else {
+              log(
+                `${node.label}  sfs-shadow (non-authoritative): journal unavailable for view=${machine.sfsLease.viewId}`
+              )
+            }
+          }
           // A program an earlier step left running answered this run, and nothing holds what that program did: the
           // run is the step's verdict, and nothing is stored.
           const stored = unheard !== undefined ? undefined : ObservedReads.store(record, earlier)
@@ -4827,7 +5008,7 @@ const executeWith = (
             yield* timed(
               node.label,
               "store",
-              Effect.andThen(putRecords(node, stored, observed.key), prune(observed, stored))
+              Effect.andThen(putRecords(node, stored, observed.key, recorder), prune(observed, stored))
             )
             wroteHere.set(node.label, { label: node.label, id: record.id!, made, touched })
             keptId = record.id!
@@ -5468,6 +5649,10 @@ const executeWith = (
 
     const tryVerifiedHit = (node: PackageNode): Effect.Effect<Outcome | undefined, unknown> =>
       Effect.gen(function*() {
+        // Observed targets never answer through plain declared-input cache hits.
+        if (node.observed !== undefined) return undefined
+        // Evidence-bearing targets must always pass CacheEvidence decoding and dependency-read verification.
+        if (node.evidence !== undefined) return yield* tryDefaultTargetHit(node)
         const native = NativeRules.get(node.rule)
         if (native !== undefined) {
           const cached = yield* cacheGet(node)
@@ -6054,6 +6239,9 @@ const executeWith = (
             }
             case "Shell.Test":
             case "Foundry.Test": {
+              if (node.observed !== undefined) {
+                return yield* runObserved(node, node.observed)
+              }
               if (node.rule === "Shell.Test" && (node.outFiles.length > 0 || node.outDirs.length > 0)) {
                 return yield* runBuild(node)
               }
@@ -6100,17 +6288,6 @@ const executeWith = (
                   })
                 }
                 return green(allHit ? "hit" : "ran")
-              }
-              if (node.observed !== undefined) {
-                const outcome = yield* runObserved(node, node.observed)
-                if (outcome !== undefined) return outcome
-                // Unobserved, nothing says what it leaves for the targets that wait for it: it runs every time.
-                if (awaitedBy(node)) {
-                  const spawned = yield* timed(node.label, "step", spawnConsumer(node))
-                  if (!spawned.ok) return fail(spawned.error)
-                  unstored(node, "a step after it may read what it leaves, and its reads are not recorded")
-                  return green("ran")
-                }
               }
               const cached = yield* cacheGet(node)
               if (cached !== undefined) {
@@ -7222,9 +7399,7 @@ const executeWith = (
         // waits for it is keyed on that key whether the observed one ran or
         // was answered, and measures its own files when it starts.
         const wrote = writes === 0 ? 0 : wroteBefore(node)
-        const observedHere = node.observed !== undefined &&
-          "tracer" in (observing ??= services.observer(services.sandboxHost()))
-        if (current === node && wrote > 0 && !observedHere) {
+        if (current === node && wrote > 0 && node.observed === undefined) {
           const again = yield* Effect.exit(
             plannedAgain(node, (measuredAt.get(placeOf(node)) ?? 0) < wrote ? "afresh" : "shared")
           )

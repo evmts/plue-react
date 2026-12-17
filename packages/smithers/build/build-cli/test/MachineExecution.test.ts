@@ -188,8 +188,8 @@ describe("targets on two machines", () => {
     expect(await Fs.readFile(Path.join(root, "shared.txt"), "utf8")).toBe("ok\n")
     expect(NodeFs.existsSync(Path.join(root, "leftover.flag"))).toBe(false)
     expect(git(root, "status", "--porcelain")).toBe("")
-    // On a host that records no reads a target is keyed by the files it declares.
-    expect(await run(all, untraced, 4)).toEqual({ mutate: "hit", pristine: "hit", homea: "hit", homeb: "hit" })
+    // Without an observer, even an unchanged checkout must run again.
+    expect(await run(all, untraced, 4)).toEqual({ mutate: "ran", pristine: "ran", homea: "ran", homeb: "ran" })
     await write("shared.txt", "ok, changed\n")
     expect(await run(all, untraced, 4)).toEqual({ mutate: "ran", pristine: "ran", homea: "ran", homeb: "ran" })
   })
@@ -214,8 +214,8 @@ describe("targets on two machines", () => {
       return { one, two: on("second", `test ! -e "$HOME/../../${first}"`, [one]) }
     })
     expect(await run(["two"], untraced)).toEqual({ one: "ran", two: "ran" })
-    // Answered from the cache, neither machine is made, and nothing is removed.
-    expect(await run(["two"], untraced)).toEqual({ one: "hit", two: "hit" })
+    // Each unrecorded run must recreate and dispose of both machines.
+    expect(await run(["two"], untraced)).toEqual({ one: "ran", two: "ran" })
   })
 
   posixIt("are gone when the build ends, with what was left where they are kept", async () => {
@@ -629,7 +629,7 @@ describe("the targets of one machine", () => {
     expect(await run(["uses", "broken"], untraced)).toEqual({ setup: "ran", uses: "ran", broken: "failed" })
     expect(NodeFs.existsSync(Path.join(root, "dist"))).toBe(false)
     // It always runs: what it built is on no machine of the next build.
-    expect(await run(["uses"], untraced)).toEqual({ setup: "ran", uses: "hit" })
+    expect(await run(["uses"], untraced)).toEqual({ setup: "ran", uses: "ran" })
   })
 })
 

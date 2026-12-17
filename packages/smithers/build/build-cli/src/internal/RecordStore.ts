@@ -39,6 +39,19 @@ export interface Reference {
 }
 
 /**
+ * Recorder proof attached to a sealed observed cache entry.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Proof {
+  /** The recorder identity that produced the observed records (e.g. `smthrs-observe:<sha256>` or `strace`). */
+  readonly recorder: string
+  /** Explicit seal marker proving the entry came from a completed observed run. */
+  readonly sealed: true
+}
+
+/**
  * The cache entry of a declaration's records.
  *
  * @category models
@@ -48,6 +61,21 @@ export interface Entry {
   readonly kind: "observed"
   readonly format: string
   readonly records: ReadonlyArray<Reference>
+  readonly recorder?: string | undefined
+  readonly sealed?: true | undefined
+}
+
+/**
+ * Options for decoding observed record references from a cache entry.
+ *
+ * @category loading
+ * @since 1.0.0
+ */
+export interface ReferenceOptions {
+  /** When true, refuse entries that lack `{ recorder, sealed: true }` proof. */
+  readonly requireSealed?: boolean | undefined
+  /** When set alongside `requireSealed`, require the entry's `recorder` to match exactly. */
+  readonly expectedRecorder?: string | undefined
 }
 
 /**
@@ -151,10 +179,50 @@ export const write = async (cas: string, record: ObservedReads.Record): Promise<
  * @category storing
  * @since 1.0.0
  */
-export const save = async (cas: string, stored: ObservedReads.Stored): Promise<Entry> => {
+export const save = async (
+  cas: string,
+  stored: ObservedReads.Stored,
+  proof?: Proof | undefined
+): Promise<Entry> => {
   const records: Array<Reference> = []
   for (const record of stored.records) records.push(await write(cas, record))
-  return { kind: "observed", format: ObservedReads.format, records }
+  return {
+    kind: "observed",
+    format: ObservedReads.format,
+    records,
+    ...(proof === undefined ? {} : { recorder: proof.recorder, sealed: proof.sealed })
+  }
+}
+
+/**
+ * Whether `output` is a structurally valid, sealed observed cache entry carrying
+ * non-empty recorder proof (and matching `expectedRecorder` when supplied).
+ *
+ * @category loading
+ * @since 1.0.0
+ */
+export const isSealed = (
+  output: unknown,
+  expectedRecorder?: string | undefined
+): output is Entry & Proof => {
+  if (typeof output !== "object" || output === null) return false
+  const value = output as {
+    readonly kind?: unknown
+    readonly format?: unknown
+    readonly records?: unknown
+    readonly recorder?: unknown
+    readonly sealed?: unknown
+  }
+  if (value.kind !== "observed" || value.format !== ObservedReads.format || !Array.isArray(value.records)) return false
+  if (value.sealed !== true || typeof value.recorder !== "string" || value.recorder.length === 0) return false
+  if (expectedRecorder !== undefined && value.recorder !== expectedRecorder) return false
+  if (value.records.length > ObservedReads.maximumRecords) return false
+  return Array.from(value.records).every((reference: unknown) => {
+    if (typeof reference !== "object" || reference === null) return false
+    const { bytes, digest, paths } = reference as { readonly [key in keyof Reference]?: unknown }
+    return typeof digest === "string" && hex.test(digest) && Number.isSafeInteger(paths) && (paths as number) >= 0 &&
+      (paths as number) <= ObservedReads.maximumPaths && Number.isSafeInteger(bytes) && (bytes as number) > 0
+  })
 }
 
 /**
@@ -163,8 +231,9 @@ export const save = async (cas: string, stored: ObservedReads.Stored): Promise<E
  * @category loading
  * @since 1.0.0
  */
-export const references = (output: unknown): ReadonlyArray<Reference> => {
+export const references = (output: unknown, options?: ReferenceOptions | undefined): ReadonlyArray<Reference> => {
   if (typeof output !== "object" || output === null) return []
+  if (options?.requireSealed === true && !isSealed(output, options.expectedRecorder)) return []
   const value = output as { readonly kind?: unknown; readonly format?: unknown; readonly records?: unknown }
   if (value.kind !== "observed" || value.format !== ObservedReads.format || !Array.isArray(value.records)) return []
   if (value.records.length > ObservedReads.maximumRecords) return []
@@ -319,7 +388,8 @@ export const read = async (
  */
 export const loadAll = async (
   cas: string,
-  output: unknown
+  output: unknown,
+  options?: ReferenceOptions | undefined
 ): Promise<{
   readonly records: ReadonlyArray<ObservedReads.Record>
   readonly unread: ReadonlyArray<"missing" | "changed">
@@ -327,7 +397,7 @@ export const loadAll = async (
   const records: Array<ObservedReads.Record> = []
   const unread: Array<"missing" | "changed"> = []
   const seen = new Set<string>()
-  for (const reference of references(output)) {
+  for (const reference of references(output, options)) {
     if (seen.has(reference.digest)) continue
     seen.add(reference.digest)
     const record = await read(cas, reference)

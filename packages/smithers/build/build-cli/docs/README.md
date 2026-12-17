@@ -15,6 +15,8 @@ That command selects CI-safe lint, build, test, and documentation targets under
 `packages/`, plans them as one graph, checks a content-addressed cache, and
 spawns work only for the targets whose inputs moved.
 
+See [Private CI workspaces](./private-ci-workspaces.md) for recorder requirements, experimental SFS modes and native fallback behavior.
+
 ## The problem it solves
 
 A repository of any size accumulates scripts: a test command per package, a

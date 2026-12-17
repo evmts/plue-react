@@ -424,4 +424,146 @@ describe("CitC Hub integration (R2 + DO SQLite + Router + CodeModeMcp + LocalSer
       await srv.close()
     }
   })
+
+  it("supports opt-in owner-only CAS-checked dirty CoW overlay inheritance on independent forks while keeping public main committed-only", async () => {
+    const { sql, close } = makeRealDoSqlAdapter()
+    const { bucket } = makeInMemoryR2Bucket()
+    const citcSql = makeDoSqlExecutor(sql)
+    const citcLayer = HubLive.pipe(
+      Layer.provide(Layer.mergeAll(ObjectStoreR2(bucket), MetadataStoreSql(citcSql))),
+    )
+    const citcRuntime = ManagedRuntime.make(citcLayer)
+
+    try {
+      await citcRuntime.runPromise(
+        Effect.gen(function* () {
+          const hub = yield* Hub
+          yield* hub.createRepo({ actor: "will", org: "acme", name: "app", visibility: "public" })
+          yield* hub.grantRole({ actor: "will", repoId: "acme/app", targetActor: "alice", role: "contributor" })
+
+          const baseBytes = new TextEncoder().encode("base-v1\n")
+          const baseSha = yield* hub.putBlob("will", baseBytes)
+          yield* hub.commit({
+            actor: "will",
+            repoId: "acme/app",
+            targetRef: "main",
+            message: "initial commit",
+            delta: [{ op: "put", path: "README.md", kind: "file", mode: 0o644, size: baseBytes.byteLength, sha256: baseSha }],
+          })
+
+          const parent = yield* hub.createSandbox({
+            actor: "will",
+            sandboxId: "parent-dirty-sbx",
+            mounts: [{ repoId: "acme/app", ref: "main" }],
+            allowedActors: ["alice"],
+          })
+          const dirtyBytes = new TextEncoder().encode("dirty-wip\n")
+          const dirtySha = yield* hub.putBlob("will", dirtyBytes, undefined, parent.sandboxId)
+          const saved = yield* hub.saveOverlay({
+            actor: "will",
+            sandboxId: parent.sandboxId,
+            expectedGeneration: parent.generation,
+            overlay: [{
+              repoId: "acme/app",
+              op: "put",
+              path: "wip.txt",
+              kind: "file",
+              mode: 0o644,
+              size: dirtyBytes.byteLength,
+              sha256: dirtySha,
+            }],
+          })
+          expect(saved.generation).toBe(2)
+
+          // 1. Generation CAS mismatch fails with HubConflictError.
+          const staleGen = yield* Effect.result(
+            hub.forkSandbox({
+              actor: "will",
+              sourceSandboxId: parent.sandboxId,
+              newSandboxId: "fork-stale-gen",
+              independentRef: true,
+              includeDirty: true,
+              expectedGeneration: 1,
+            }),
+          )
+          expect(staleGen._tag).toBe("Failure")
+          if (staleGen._tag === "Failure") expect(staleGen.failure._tag).toBe("HubConflictError")
+
+          // 2. Non-owner cannot inherit another user's private dirty overlay even when listed in allowedActors.
+          const nonOwnerDirty = yield* Effect.result(
+            hub.forkSandbox({
+              actor: "alice",
+              sourceSandboxId: parent.sandboxId,
+              newSandboxId: "fork-alice-dirty",
+              independentRef: true,
+              includeDirty: true,
+              expectedGeneration: saved.generation,
+            }),
+          )
+          expect(nonOwnerDirty._tag).toBe("Failure")
+          if (nonOwnerDirty._tag === "Failure") expect(nonOwnerDirty.failure._tag).toBe("HubPermissionError")
+
+          // 3. Default independent fork stays committed-only (empty overlay).
+          const cleanFork = yield* hub.forkSandbox({
+            actor: "will",
+            sourceSandboxId: parent.sandboxId,
+            newSandboxId: "fork-clean",
+            independentRef: true,
+          })
+          expect(cleanFork.overlay).toEqual([])
+
+          // 4. Owner with matching generation and includeDirty=true inherits the dirty overlay and blob scope.
+          const dirtyFork = yield* hub.forkSandbox({
+            actor: "will",
+            sourceSandboxId: parent.sandboxId,
+            newSandboxId: "fork-dirty",
+            independentRef: true,
+            includeDirty: true,
+            expectedGeneration: saved.generation,
+          })
+          expect(dirtyFork.overlay).toHaveLength(1)
+          expect(dirtyFork.overlay[0]?.path).toBe("wip.txt")
+          expect(dirtyFork.overlay[0]?.sha256).toBe(dirtySha)
+          const fetchedDirty = yield* hub.getBlob("will", dirtySha, ["acme/app"], dirtyFork.sandboxId)
+          expect(new TextDecoder().decode(fetchedDirty)).toBe("dirty-wip\n")
+
+          // 5. Public main-* sandboxes refuse includeDirty=true through CitcBridge.forkCitcSandbox.
+          const mainForkBlocked = yield* Effect.result(
+            forkCitcSandbox(
+              "will",
+              "main-acme-app",
+              {
+                id: "fork-from-main-dirty",
+                kind: "repo",
+                repo: { org: "acme", repo: "app", defaultBranch: "main" },
+                branch: "feat/dirty",
+                isMain: false,
+                parentSandboxId: "main-acme-app",
+                ownerId: "gh:1",
+                ownerLogin: "will",
+                status: "ready",
+                headCommit: null,
+                commits: [],
+                lease: { driver: null, viewers: [], acquiredAt: null },
+                createdAt: 1,
+                updatedAt: 1,
+              },
+              repositoryAdmission("acme/app", new Set(["will"])),
+              { includeDirty: true },
+            ),
+          )
+          expect(mainForkBlocked._tag).toBe("Failure")
+          if (mainForkBlocked._tag === "Failure") {
+            expect(mainForkBlocked.failure._tag).toBe("ForbiddenError")
+            if (mainForkBlocked.failure._tag === "ForbiddenError") {
+              expect(mainForkBlocked.failure.code).toBe("dirty_fork_forbidden")
+            }
+          }
+        }),
+      )
+    } finally {
+      await citcRuntime.dispose()
+      close()
+    }
+  })
 })

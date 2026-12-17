@@ -65,6 +65,37 @@ import * as ChildFlows from "./ChildFlows.ts"
 import { truncated } from "./internal/Truncate.ts"
 
 /**
+ * Private workspace lease bound to one detached child execution.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface ChildWorkspaceLease {
+  readonly leaseId: string
+  readonly root: string
+  readonly backend: string
+}
+
+/**
+ * Optional workspace lease port for isolating detached child runs in private
+ * Copy-on-Write workspaces (such as SFS leases via `@smthrs/sandbox`).
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface ChildWorkspaceLeasePort {
+  /** Reattach to the same immutable identity on replay, including completed runs. */
+  readonly acquireForChild: (input: {
+    readonly parentExecutionId: string
+    readonly childExecutionId: string
+    readonly flow: string
+    readonly label: string
+  }) => Effect.Effect<ChildWorkspaceLease, unknown>
+  /** Idempotent. The host must also reap detached children never awaited by their parent. */
+  readonly releaseForChild: (childExecutionId: string) => Effect.Effect<void, unknown>
+}
+
+/**
  * How a host wires detached children onto its engine.
  *
  * @category models
@@ -105,6 +136,15 @@ export interface Options {
    * parent's cell call in a poll loop forever. Defaults to 10 minutes.
    */
   readonly awaitTimeout?: Duration.Input | undefined
+  /**
+   * Optional private workspace lease port. When provided, `spawn` acquires an
+   * isolated workspace lease keyed by the child execution ID before admitting
+   * the child, injects `workspaceRoot`, `workspaceLeaseId`, and
+   * `workspaceBackend` into object payloads (preserving caller-supplied fields),
+   * releases newly acquired leases if admission fails, and `cancel` releases
+   * the lease when cancellation stops the child.
+   */
+  readonly workspaceLease?: ChildWorkspaceLeasePort | undefined
 }
 
 /**
@@ -440,7 +480,45 @@ export const make = (
         const flow = yield* declarationOf(input.flow, "agent/spawn")
         const label = input.label ?? input.flow
         const child = childExecutionId(parent.executionId, label)
-        const payload = input.input === undefined ? {} : input.input
+        const rawPayload = input.input === undefined ? {} : input.input
+        let alreadyExists = false
+        let lease: ChildWorkspaceLease | undefined
+        let payload: unknown = rawPayload
+        if (options.workspaceLease !== undefined) {
+          if (typeof rawPayload !== "object" || rawPayload === null || Array.isArray(rawPayload)) {
+            return yield* Effect.fail(failed("A workspace-backed child requires an object payload."))
+          }
+          alreadyExists = Option.isSome(
+            yield* rowOf(child).pipe(
+              Effect.timeoutOrElse({
+                duration: startTimeout,
+                orElse: () => Effect.fail(failed(`The child run ${child} was not created within its start budget.`))
+              })
+            )
+          )
+          lease = yield* options.workspaceLease
+            .acquireForChild({
+              parentExecutionId: parent.executionId,
+              childExecutionId: child,
+              flow: flow._tag,
+              label
+            })
+            .pipe(
+              Effect.mapError((cause) =>
+                failed(
+                  `agent/spawn could not acquire a workspace lease for child run ${child}: ${
+                    cause instanceof Error ? cause.message : String(cause)
+                  }`
+                )
+              )
+            )
+          payload = {
+            ...(rawPayload as Record<string, unknown>),
+            workspaceRoot: lease.root,
+            workspaceLeaseId: lease.leaseId,
+            workspaceBackend: lease.backend
+          }
+        }
         // Detached on purpose, and detached in the durable sense: `discard`
         // is what the engine records as the child's `onParentExit` policy, so
         // this child survives its parent's completion instead of being
@@ -482,7 +560,16 @@ export const make = (
                 orElse: () => Effect.fail(failed(`The child run ${child} was not created within its start budget.`))
               })
             ),
-          (fiber, exit) => Exit.isFailure(exit) ? Fiber.interrupt(fiber) : Effect.void
+          (fiber, exit) =>
+            Exit.isFailure(exit)
+              ? Fiber.interrupt(fiber).pipe(
+                Effect.andThen(
+                  !alreadyExists && lease !== undefined && options.workspaceLease !== undefined
+                    ? options.workspaceLease.releaseForChild(child).pipe(Effect.ignore)
+                    : Effect.void
+                )
+              )
+              : Effect.void
         )
         return { child }
       })
@@ -526,6 +613,9 @@ export const make = (
           return yield* Effect.fail(
             failed(`The child run ${child} handed its lineage to ${settled.flow} and holds no value.`)
           )
+        }
+        if (options.workspaceLease !== undefined) {
+          yield* options.workspaceLease.releaseForChild(child).pipe(Effect.ignore)
         }
         if (settled.exit._tag === "Failure") {
           return yield* Effect.fail(
@@ -783,11 +873,15 @@ export const make = (
               : failed(`agent/cancel could not cancel ${input.child}: ${cause._tag}`)
           )
         )
+        const releaseWorkspace = options.workspaceLease === undefined
+          ? Effect.void
+          : options.workspaceLease.releaseForChild(input.child).pipe(Effect.ignore)
         switch (receipt._tag) {
           case "Accepted":
           case "AlreadyApplied":
+            yield* releaseWorkspace
             return { child: input.child, cancelled: true, status: "cancelled" }
-          case "Terminal":
+          case "Terminal": {
             // The control plane answers `Terminal` both for a child that had
             // settled before this call and for one this call just finished
             // cancelling: a cancel that interrupts the child to completion
@@ -795,11 +889,14 @@ export const make = (
             // read above tells them apart. A child this call
             // read not yet cancelled and is `cancelled` now was stopped by
             // this request.
+            const cancelled = receipt.status === "cancelled" && row.value.status !== "cancelled"
+            if (cancelled) yield* releaseWorkspace
             return {
               child: input.child,
-              cancelled: receipt.status === "cancelled" && row.value.status !== "cancelled",
+              cancelled,
               status: receipt.status
             }
+          }
           default:
             return yield* Effect.fail(
               failed(`agent/cancel could not cancel ${input.child}: the control plane answered ${receipt._tag}.`)

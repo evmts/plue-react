@@ -28,6 +28,8 @@ export const SandboxBranch = Schema.Struct({
   kind: Schema.optional(Schema.Literal("job")),
   /** A job machine's kind, by the name the deployment declared it under; the default job machine when absent. */
   machine: Schema.optional(Schema.String),
+  /** Only a trusted job host with a pinned Git mirror may opt into an isolated view. */
+  sfsCheckout: Schema.optional(Schema.Struct({ viewId: Schema.String, expectedTreeOid: Schema.String })),
   artifacts: Schema.optional(Schema.String),
 })
 export type SandboxBranch = typeof SandboxBranch.Type

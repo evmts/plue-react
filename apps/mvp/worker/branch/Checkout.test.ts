@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, test } from "vitest"
 import { WORKSPACE } from "../../src/features/terminal/contract.ts"
-import { CHECKOUT_FAILURES, checkoutArgv, checkoutForgeLogFields, checkoutForgeSpanAttributes, classifyCheckoutTransport, createCheckoutForgeTracker, DEPTH, forgeRemote } from "./Checkout.ts"
+import { CHECKOUT_FAILURES, checkoutArgv, checkoutForgeLogFields, checkoutForgeSpanAttributes, classifyCheckoutTransport, createCheckoutForgeTracker, DEPTH, forgeRemote, sfsCheckoutArgv } from "./Checkout.ts"
 
 const root = mkdtempSync(join(tmpdir(), "checkout-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -543,5 +543,60 @@ describe("createCheckoutForgeTracker", () => {
       "ci.checkout.forge.refused.status": 502,
       "ci.checkout.forge.refused.outcome": "5xx",
     })
+  })
+})
+
+describe("sfsCheckoutArgv", () => {
+  const sha = "a".repeat(40)
+  const tree = "b".repeat(40)
+
+  test("forks a committed-only CoW view, checks mountinfo fuse.sfs, and verifies HEAD and HEAD^{tree} without script interpolation", () => {
+    const argv = sfsCheckoutArgv({
+      repo: 'org/repo"quoted;touch pwned',
+      sha,
+      expectedTreeOid: tree,
+      viewId: "ci-job-42_run-1",
+    })
+    expect(argv[0]).toBe("sh")
+    expect(argv[1]).toBe("-c")
+    const scriptBody = argv[2]!
+    expect(argv[3]).toBe("sfs-checkout")
+    expect(argv[4]).toBe("/s")
+    // JSON payload is encoded via JSON.stringify and passed as positional argument $2, never interpolated.
+    expect(JSON.parse(argv[5]!)).toEqual({
+      viewId: "ci-job-42_run-1",
+      repoId: 'org/repo"quoted;touch pwned',
+      includeDirty: false,
+      includeScratch: false,
+      writable: true,
+      ephemeral: true,
+    })
+    expect(argv[6]).toBe("ci-job-42_run-1")
+    expect(argv[7]).toBe("http://127.0.0.1:7781")
+    expect(argv[8]).toBe(WORKSPACE)
+    expect(argv[9]).toBe(sha)
+    expect(argv[10]).toBe(tree)
+    expect(scriptBody).toContain("/proc/self/mountinfo")
+    expect(scriptBody).toContain("fuse.sfs")
+    expect(scriptBody).toContain("/ctl/views")
+    expect(scriptBody).toContain("rev-parse --verify -q HEAD")
+    expect(scriptBody).toContain("HEAD^{tree}")
+    expect(scriptBody).not.toContain("ci-job-42_run-1")
+    expect(scriptBody).not.toContain("pwned")
+  })
+
+  test("rejects unsafe viewId and invalid commit or tree OIDs", () => {
+    expect(() =>
+      sfsCheckoutArgv({ repo: "org/repo", sha, expectedTreeOid: tree, viewId: "../escape" })
+    ).toThrow(/Invalid SFS viewId/)
+    expect(() =>
+      sfsCheckoutArgv({ repo: "org/repo", sha, expectedTreeOid: tree, viewId: "bad;view" })
+    ).toThrow(/Invalid SFS viewId/)
+    expect(() =>
+      sfsCheckoutArgv({ repo: "org/repo", sha: "not-a-sha", expectedTreeOid: tree, viewId: "job-1" })
+    ).toThrow(/Invalid SFS commit sha/)
+    expect(() =>
+      sfsCheckoutArgv({ repo: "org/repo", sha, expectedTreeOid: "not-a-tree", viewId: "job-1" })
+    ).toThrow(/Invalid SFS expectedTreeOid/)
   })
 })

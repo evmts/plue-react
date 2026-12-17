@@ -286,6 +286,10 @@ export interface HubService {
     readonly newSandboxId?: string
     readonly allowedRepos?: ReadonlyArray<string>
     readonly independentRef?: boolean
+    /** Opt-in: inherit source sandbox's private dirty overlay onto the new independent fork (owner-only, CAS-checked). */
+    readonly includeDirty?: boolean
+    /** Optional generation CAS guard (recommended whenever `includeDirty: true`). */
+    readonly expectedGeneration?: number
   }) => Effect.Effect<SandboxRecord, HubError>
 
   readonly saveOverlay: (input: {
@@ -1985,6 +1989,26 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
               }),
             )
           }
+          if (input.expectedGeneration !== undefined && src.generation !== input.expectedGeneration) {
+            return yield* Effect.fail(
+              new HubConflictError({
+                repo: input.sourceSandboxId,
+                expected: String(input.expectedGeneration),
+                actual: String(src.generation),
+                message: `sandbox ${input.sourceSandboxId} generation mismatch (expected ${input.expectedGeneration}, actual ${src.generation})`,
+              }),
+            )
+          }
+          if (input.includeDirty === true && input.actor !== src.owner) {
+            return yield* Effect.fail(
+              new HubPermissionError({
+                actor: input.actor,
+                repo: input.sourceSandboxId,
+                action: "read",
+                message: `only sandbox owner ${src.owner} can inherit dirty overlay from ${input.sourceSandboxId}`,
+              }),
+            )
+          }
           const newSandboxId = input.newSandboxId ?? (yield* nextId("sbx"))
           yield* validateIdentifier("sandboxId", newSandboxId)
           if (newSandboxId === input.sourceSandboxId) {
@@ -2008,6 +2032,17 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
               if (sourceRefRaw === undefined) return yield* Effect.fail(conflict(m.repoId, "Independent fork source ref is missing"))
               const sourceRef = JSON.parse(sourceRefRaw) as RefRecord
               if (sourceRef.repoId !== m.repoId || sourceRef.name !== m.ref) return yield* Effect.fail(conflict(m.repoId, "Independent fork source ref does not match its mount"))
+              if (input.includeDirty === true && sourceRef.commitId !== m.baseCommitId) {
+                return yield* Effect.fail(
+                  new HubConflictError({
+                    repo: m.repoId,
+                    ref: m.ref,
+                    expected: m.baseCommitId,
+                    actual: sourceRef.commitId,
+                    message: `dirty fork requires mount baseCommitId ${m.baseCommitId} to match ref ${m.ref} (${sourceRef.commitId})`,
+                  }),
+                )
+              }
               baseCommitId = sourceRef.commitId
               yield* loadCommitRecord(m.repoId, baseCommitId)
               forkChecks.push({ namespace: NS_REF, key: refKey(m.repoId, m.ref), expectedJson: sourceRefRaw })
@@ -2051,7 +2086,7 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
             })
           }
 
-          const inheritedOverlay = input.independentRef === true ? [] : src.overlay
+          const inheritedOverlay = input.independentRef === true && input.includeDirty !== true ? [] : src.overlay
           for (const entry of inheritedOverlay) {
             if (entry.op === "put" && entry.sha256 !== undefined) {
               yield* requireBlobReadAccess(src.owner, entry.sha256)

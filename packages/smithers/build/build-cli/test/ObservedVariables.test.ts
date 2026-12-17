@@ -380,17 +380,16 @@ describe("an observed test given a run's id by value", () => {
 })
 
 describe("a host that cannot observe a run", () => {
-  posixIt("keys the test by every variable it is given", async () => {
+  posixIt("runs observed targets unstored without caching regardless of given variables", async () => {
     const { run, write } = await fixture()
     const unobserving: ExecutionServices = {
       ...executionServicesLive,
       observer: () => ({ reason: "strace is not installed" })
     }
     expect(await given({ [commit]: id("a") }, () => run(["plain"], unobserving))).toEqual({ plain: "ran" })
-    expect(await given({ [commit]: id("a") }, () => run(["plain"], unobserving))).toEqual({ plain: "hit" })
-    // Nothing says whether the run used the variable, so another value is another result.
+    expect(await given({ [commit]: id("a") }, () => run(["plain"], unobserving))).toEqual({ plain: "ran" })
     expect(await given({ [commit]: id("b") }, () => run(["plain"], unobserving))).toEqual({ plain: "ran" })
-    expect(await given({ [commit]: id("b") }, () => run(["plain"], unobserving))).toEqual({ plain: "hit" })
+    expect(await given({ [commit]: id("b") }, () => run(["plain"], unobserving))).toEqual({ plain: "ran" })
     await write("docs/readme.md", "changed\n")
     expect(await given({ [commit]: id("b") }, () => run(["plain"], unobserving))).toEqual({ plain: "ran" })
   })

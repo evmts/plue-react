@@ -18,6 +18,7 @@ import * as Budget from "./branch/Budget.vibe"
 import {
   CHECKOUT_FAILURES,
   checkoutArgv,
+  sfsCheckoutArgv,
   checkoutForgeLogFields,
   type CheckoutForgeTracker,
   classifyCheckoutTransport,
@@ -541,7 +542,14 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
               return { _tag: "Woken", generation } as const
             }
             stage = "checkout"
-            const argv = try sync(() => checkoutArgv(branch.branch, forgeRemote(branch.owner, branch.name), branch.namespace))
+            const argv = try sync(() => branch.kind === "job" && branch.sfsCheckout !== undefined
+              ? sfsCheckoutArgv({
+                repo: branch.owner + "/" + branch.name,
+                sha: branch.branch,
+                expectedTreeOid: branch.sfsCheckout.expectedTreeOid,
+                viewId: branch.sfsCheckout.viewId,
+              })
+              : checkoutArgv(branch.branch, forgeRemote(branch.owner, branch.name), branch.namespace))
             const forgeTracker = try sync(() => createCheckoutForgeTracker())
             const ran = try timed(
               Effect.acquireUseRelease(

@@ -85,3 +85,6 @@ export * as TestNodeRuntime from "./TestNodeRuntime.ts"
 
 /** Scoped host allowlists for HTTP clients in a private network namespace. */
 export * as DestinationProxy from "./DestinationProxy.ts"
+
+/** Native Node SFS Copy-on-Write workspace lifecycle implementation (`fuse`, `nfs`, honest `clone-fallback`). */
+export * as NodeSfsWorkspace from "./NodeSfsWorkspace.ts"

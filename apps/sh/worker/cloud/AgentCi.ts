@@ -12,6 +12,7 @@ interface Grant {
   team: string
   repo: string
   members: string[]
+  isolatedSfsView?: boolean
   fundingId: string
   expiresAt: number
   netMicroUsd: number
@@ -52,22 +53,77 @@ const interrupted = result(2, "CI interrupted. No successful check was recorded.
 const target = /^\/\/[A-Za-z0-9_.@+\/-]*:[A-Za-z0-9_.@+\/-]+$/
 const quote = (word: string) => "'" + word.replaceAll("'", "'\\''") + "'"
 
+const safeSfsViewId = /^[A-Za-z0-9._-]{1,128}$/
+
+/**
+ * Opt-in SFS isolated CoW view configuration for {@link checkCommand}.
+ *
+ * When supplied, AgentCi forks an ephemeral private CoW view via the container's
+ * loopback SFS daemon (after verifying `fuse.sfs` in `/proc/self/mountinfo`),
+ * runs `smthrs ci` inside `<mountRoot>/.views/<viewId>`, and tears down the view in
+ * the `EXIT` trap so CI never mutates the developer's live `/s/<repo>` tree.
+ */
+export interface IsolatedSfsViewOptions {
+  readonly viewId: string
+  readonly ctlUrl?: string | undefined
+  readonly mountRoot?: string | undefined
+  readonly includeDirty?: boolean | undefined
+}
+
 // Only the host chooses the working directory and command. Model output is
 // advisory scheduler input, never a shell command or target selection.
-export function checkCommand(repo: string, seconds: number, hints: readonly string[], view?: string) {
+export function checkCommand(
+  repo: string,
+  seconds: number,
+  hints: readonly string[],
+  options?: { readonly progressId?: string; readonly isolatedSfsView?: IsolatedSfsViewOptions | undefined },
+) {
   const order = hints.filter(label => target.test(label)).join("\n")
+  const view = options?.isolatedSfsView
+  const setup: string[] = []
+  if (view !== undefined) {
+    if (!safeSfsViewId.test(view.viewId) || view.viewId === "." || view.viewId === "..") {
+      throw new Error(`Invalid isolated SFS viewId: ${view.viewId}`)
+    }
+    const mountRoot = view.mountRoot ?? "/s"
+    const ctlUrl = view.ctlUrl ?? "http://127.0.0.1:7781"
+    const payload = JSON.stringify({
+      viewId: view.viewId,
+      repoId: repo,
+      includeDirty: view.includeDirty ?? true,
+      includeScratch: true,
+      writable: true,
+      ephemeral: true,
+    })
+    const deleteUrl = `${ctlUrl}/ctl/views/${encodeURIComponent(view.viewId)}`
+    if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(ctlUrl)) throw new Error("SFS requires a local controller")
+    setup.push(
+      'controller=${SFS_CTL_TOKEN:?SFS controller unavailable}',
+      'unset SFS_CTL_TOKEN',
+      'created=0',
+      `cleanup() { rm -rf -- "$tmp"; if [ "$created" = 1 ]; then curl --max-time 5 -fsS -X DELETE -H "Authorization: Bearer $controller" ${quote(deleteUrl)} >/dev/null 2>&1 || true; fi; }`,
+      "trap cleanup EXIT",
+      `awk -v target=${quote(mountRoot)} '$5 == target { for (i = 7; i <= NF; i++) if ($i == "-") { fs = $(i + 1); if (fs == "fuse.sfs" || substr(fs, 1, 9) == "fuse.sfs.") found = 1; break } } END { exit !found }' /proc/self/mountinfo || exit 3`,
+      `curl --max-time 10 -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $controller" -d ${quote(payload)} ${quote(`${ctlUrl}/ctl/views`)} >/dev/null`,
+      "created=1",
+      "cd " + quote(`${mountRoot}/.views/${view.viewId}`),
+    )
+  } else {
+    setup.push("cd " + quote("/s/" + repo))
+  }
+  const progressId = options?.progressId
   return [
     "set -eu",
-    "cd " + quote("/s/" + repo),
     'tmp=$(mktemp -d)',
-    'trap \'rm -rf -- "$tmp"\' EXIT',
+    "trap 'rm -rf -- \"$tmp\"' EXIT",
+    ...setup,
     'cli=./node_modules/.bin/smthrs',
     'test -x "$cli" || exit 3',
     "export SMITHERS_CI_PRIORITY=" + quote(order),
     'viewer=""',
-    ...(view && /^[a-f0-9]{64}$/.test(view) ? [
+    ...(progressId && /^[a-f0-9]{64}$/.test(progressId) ? [
       'export SMITHERS_CI_RUN_FILE="$tmp/progress"',
-      'node -e ' + quote(relay) + ' "$tmp/progress" ' + view + " " + seconds + " >/dev/null 2>&1 &",
+      'node -e ' + quote(relay) + ' "$tmp/progress" ' + progressId + " " + seconds + " >/dev/null 2>&1 &",
       'viewer=$!',
     ] : []),
     "rc=0",
@@ -176,7 +232,10 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
     try { views.start(run) } catch { /* Optional observer. */ }
     const hints = classifier.priorities(scope)
     const work = Effect.gen(function* () {
-      const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints, run)))
+      const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints, {
+        progressId: run,
+        ...(grant.isolatedSfsView === true ? { isolatedSfsView: { viewId: 'ci-' + run } } : {}),
+      })))
       const response = completed._tag === "Success" ? completed.success : undefined
       const after = yield* Effect.result(revision())
       const rows = response && after._tag === "Success" && after.success === generation &&

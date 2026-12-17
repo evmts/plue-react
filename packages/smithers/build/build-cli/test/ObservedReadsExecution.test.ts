@@ -637,14 +637,14 @@ describe("an observed test", () => {
     expect(remembered.map((attempt) => attempt.label)).toEqual(["//:check"])
     // It names the build and the recorder the run failed under.
     expect(remembered[0]).toMatchObject({ build: expect.stringMatching(/./), recorder: recorderHere() })
-    // The next runs are keyed by the declared inputs, as any other shell test.
+    // The next runs stay unstored during cooldown rather than falling back to declared-input caching.
     expect(await run()).toEqual({ check: "ran" })
     expect(logs.some((line) => line.startsWith("//:check  its reads are not recorded: it passed, but failed while")))
       .toBe(true)
     expect(logs).toContainEqual(expect.stringContaining(
       "they are recorded again a day after that run, or by another build of Smithers build or another recorder."
     ))
-    expect(await run()).toEqual({ check: "hit" })
+    expect(await run()).toEqual({ check: "ran" })
     await write("docs/readme.md", "changed\n")
     expect(await run()).toEqual({ check: "ran" })
   })
@@ -1742,19 +1742,24 @@ describe("a job of observed steps", () => {
     expect(await ran()).toEqual([])
   })
 
-  posixIt("runs every step another waits for on a host that cannot observe a run", async () => {
+  posixIt("runs every observed step unstored on a host that cannot observe a run", async () => {
     const { ran, run, unstored, write } = await job()
     const unobserving: ExecutionServices = {
       ...executionServicesLive,
       observer: () => ({ reason: "strace is not installed" })
     }
     expect(await run(["test"], unobserving)).toEqual(all("ran"))
-    const reason = "a step after it may read what it leaves, and its reads are not recorded"
-    expect(unstored).toEqual({ install: reason, build: reason, lint: reason })
-    // The tree now holds what the steps left, which the last step declares with every other file.
+    const awaitedReason = "a step after it may read what it leaves, and its reads are not recorded"
+    const terminalReason = "this host cannot record what it reads: strace is not installed"
+    expect(unstored).toEqual({
+      install: awaitedReason,
+      build: awaitedReason,
+      lint: awaitedReason,
+      test: terminalReason
+    })
+    // Every observed step, including the terminal step, runs again unstored instead of hitting declared inputs.
     expect(await run(["test"], unobserving)).toEqual(all("ran"))
-    // Only the last step is answered, from the files it declares.
-    expect(await run(["test"], unobserving)).toEqual({ install: "ran", build: "ran", lint: "ran", test: "hit" })
+    expect(await run(["test"], unobserving)).toEqual(all("ran"))
     await write("docs/readme.md", "changed\n")
     await ran()
     expect(await run(["test"], unobserving)).toEqual(all("ran"))
@@ -2296,8 +2301,8 @@ describe("a step that reaches a file by other rules than an open's", () => {
 })
 
 describe("a host that cannot observe a run", () => {
-  posixIt("keys the test by its declared inputs and says so once", async () => {
-    const { logs, run, write } = await fixture()
+  posixIt("runs observed targets without caching and says so once", async () => {
+    const { logs, run, summaries, write } = await fixture()
     const unobserving: ExecutionServices = {
       ...executionServicesLive,
       observer: () => ({ reason: "strace is not installed" })
@@ -2305,9 +2310,15 @@ describe("a host that cannot observe a run", () => {
     expect(await run(["check", "second"], unobserving)).toEqual({ check: "ran", second: "ran", setup: "ran" })
     expect(logs.filter((line) => line.includes("reads are not observed"))).toEqual([
       "smthrs: reads are not observed on this host: strace is not installed; " +
-      "a target that asks for it is keyed by its declared inputs"
+      "targets that ask for it run without caching"
     ])
-    expect(await run(["check", "second"], unobserving)).toEqual({ check: "hit", second: "hit", setup: "ran" })
+    expect(summaries.at(-1)?.recorder).toEqual({ name: "none", why: "strace is not installed" })
+    expect(summaries.at(-1)?.notStored).toContainEqual({
+      reason: "this host cannot record what it reads: strace is not installed",
+      count: 2
+    })
+    // Re-running without a recorder never reuses a fallback declared-input cache entry.
+    expect(await run(["check", "second"], unobserving)).toEqual({ check: "ran", second: "ran", setup: "ran" })
     await write("docs/readme.md", "changed\n")
     expect(await run(["check"], unobserving)).toEqual({ check: "ran" })
   })

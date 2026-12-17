@@ -88,3 +88,9 @@ export * as SandboxHealth from "./SandboxHealth/index.ts"
 
 /** Heartbeat supervision over a remote sandbox session. */
 export * as SandboxSupervision from "./SandboxSupervision/index.ts"
+
+/** Platform-neutral SFS Copy-on-Write workspace service contract. */
+export * as SfsWorkspace from "./SfsWorkspace/index.ts"
+
+/** SFS Copy-on-Write sandbox provider for subagents and isolated workspaces. */
+export * as SfsWorkspaceSandbox from "./SfsWorkspaceSandbox/index.ts"
