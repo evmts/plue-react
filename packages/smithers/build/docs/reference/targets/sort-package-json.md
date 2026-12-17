@@ -12,7 +12,6 @@ import { packageManager } from "../../PACKAGE.ts"
 const manifestOrder = Smithers.SortPackageJson({
   packageManager,
   manifests: [Smithers.file("package.json")],
-  deps: [],
   check: true,
   cwd: "packages/greeter"
 })
@@ -28,7 +27,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `manifests`      | `Array<Input.File>`             | required | The manifests to sort. With none declared, the tool sorts the `package.json` in `cwd`.     |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets.                                                                        |
 | `check`          | `boolean`                       | required | Report only instead of rewriting.                                                          |
 | `cwd`            | `string`                        | `"."`    | Workspace-relative directory the tool runs in.                                             |
 

@@ -620,7 +620,6 @@ describe("@smthrs/targets deep fuzz suite 7: SafeFs, Input gitignore/limits, Gen
                 const lintT = LlmLint.LlmLint({
                   changes: Input.gitDiff("main"),
                   include: [Input.glob("src/**/*.ts")],
-                  deps: [],
                   prompt: "Check code",
                   rubric: "No bugs",
                   engine: "claude",
@@ -632,7 +631,6 @@ describe("@smthrs/targets deep fuzz suite 7: SafeFs, Input gitignore/limits, Gen
                 const secT = LlmLint.LlmLint({
                   changes: Input.gitDiff("main"),
                   include: [Input.glob("src/**/*.ts")],
-                  deps: [],
                   prompt: "Audit security",
                   rubric: "Security audit",
                   engine: "codex",

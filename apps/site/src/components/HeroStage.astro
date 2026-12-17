@@ -18,8 +18,7 @@ const test = Smithers.NodeTest({
   srcs: [
     Smithers.file("//.smithers/flows/fix/flow.ts"),
     Smithers.file("//test/fix.test.mjs")
-  ],
-  deps: []
+  ]
 })
 
 export const Package = Smithers.Package({ targets: { test } })`

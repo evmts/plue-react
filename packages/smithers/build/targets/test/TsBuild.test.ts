@@ -8,7 +8,6 @@ const base = {
   packageManager,
   srcs: [Input.glob("src/**/*.ts")],
   entries: [Input.file("src/index.ts")],
-  deps: [],
   tsconfig: Input.file("tsconfig.json"),
   outDir: "dist",
   cwd: "packages/example"

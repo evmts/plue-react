@@ -39,7 +39,6 @@ const policy = (rubric: string, overrides: Record<string, unknown> = {}): string
     ...Target.metadata(LlmLint.LlmLint({
       changes: Input.gitDiff("HEAD"),
       include: [Input.glob("//src/**")],
-      deps: [],
       prompt: "Inspect selected source.",
       rubric,
       model: "review-test-model",

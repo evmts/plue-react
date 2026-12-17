@@ -312,7 +312,6 @@ describe("@smthrs/build-cli Wave-6G: PackagePlanner & PackageRunner deep coverag
                 const confinedFallback = S.NodeTest({
                   runner: S.testRunner([S.file("fallback.test.mjs")]),
                   srcs: [S.file("fallback.test.mjs"), S.file("declared.txt")],
-                  deps: [],
                   cwd: "."
                 })
                 // 2. Producer + consumer with CacheEvidence where producer output changes between runs

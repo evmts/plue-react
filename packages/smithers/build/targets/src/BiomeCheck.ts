@@ -27,7 +27,7 @@ import * as Target from "./Target.ts"
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   config: Input.File,
   lint: Schema.Boolean,
   format: Schema.Boolean,

@@ -76,7 +76,8 @@ it("runs a step that depends on the shared repository filegroup in fast mode", a
               "export const Workspace",
               "const repository = S.Filegroup({ srcs: [S.file(\"//ci.json\")] })\nexport const Workspace"
             )
-              .replace("deps: []", "deps: [repository]").replace("targets: { ", "targets: { repository, ")
+              .replace("})\nexport const Package", "}).provide(repository)\nexport const Package")
+              .replace("targets: { ", "targets: { repository, ")
           }
         )
       ),

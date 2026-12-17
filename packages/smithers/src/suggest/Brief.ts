@@ -46,7 +46,6 @@ const samplePackage = `import { Smithers } from "@smthrs/targets"
 const test = Smithers.Vitest({
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,

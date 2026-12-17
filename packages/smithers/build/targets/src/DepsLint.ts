@@ -29,7 +29,7 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   packageJson: Input.File,
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   tool: Schema.Literals(["knip", "depcheck"]),
   ignoreDependencies: Schema.Array(Schema.NonEmptyString),
   ignoreBinaries: Schema.Array(Schema.NonEmptyString),

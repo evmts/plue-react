@@ -17,7 +17,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     test: Input.file("test/quickstart.test.vibe")
   }],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd
 })

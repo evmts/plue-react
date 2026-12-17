@@ -12,7 +12,6 @@ const review = Smithers.LlmLint({
   changes: Smithers.gitDiff("origin/main"),
   include: [Smithers.glob("//packages/**/*.ts")],
   context: [Smithers.glob("//docs/reference/*.md")],
-  deps: [],
   prompt: "You are reviewing a TypeScript monorepo.",
   rubric: "Public exports must carry JSDoc with @since and @category.",
   engine: "claude",
@@ -33,7 +32,6 @@ export const Package = Smithers.Package({
 | `changes`   | `Input.GitDiff`                  | required   | The base revision whose diff selects the reviewed files.                                                          |
 | `include`   | `Array<Input.Glob>`              | required   | Declared globs matched against workspace-relative changed paths. A path is reviewed when it matches at least one. |
 | `context`   | `Array<Input.Glob>`              | `[]`       | Declared globs read on every round and appended to every batch prompt whether or not they changed.                |
-| `deps`      | `Array<Target.Target>`           | required   | Dependency targets.                                                                                               |
 | `prompt`    | `string`                         | required   | The instruction text prepended to every batch.                                                                    |
 | `rubric`    | `string`                         | required   | What the model checks against.                                                                                    |
 | `engine`    | `"claude" \| "codex"`            | `"claude"` | The model CLI the review spawns.                                                                                  |

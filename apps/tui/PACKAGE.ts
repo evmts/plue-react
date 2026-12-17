@@ -71,12 +71,11 @@ const runtimeSourceInputs = [...runtimeNames].sort().map((name) => {
  */
 const check = Smithers.Typecheck({
   srcs: sources,
-  deps: [cli.nativeSources],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(cli.nativeSources)
 
 /**
  * The transcript suite.
@@ -90,9 +89,8 @@ const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["./test"]),
   srcs: sources,
-  deps: [cli.nativeSources],
   cwd
-})
+}).provide(cli.nativeSources)
 
 /**
  * The production terminal, command effects, cleanup, and packaged runtimes in
@@ -111,9 +109,8 @@ const e2eTests = Smithers.NodeTest({
     Smithers.file("//tsconfig.base.json"),
     Smithers.file("//tsconfig.json")
   ],
-  deps: [cli.nativeSources, ...runtimeSourceInputs],
   cwd
-})
+}).provide(cli.nativeSources, ...runtimeSourceInputs)
 
 /**
  * Fails when an app source starts a host timer or hand-rolls a retry. UI
@@ -155,7 +152,6 @@ const lintReads = Object.values(WorkspaceSources({ cwd }))
 const lint = Smithers.EsLint({
   sources: [Smithers.glob("src/**/*.ts"), Smithers.glob("src/**/*.tsx")],
   configs: [Smithers.file("eslint.config.js"), Smithers.file("//eslint.invariants.js")],
-  deps: lintReads,
   // Typed rules load tsconfig.json and the whole program it includes (src, test, e2e).
   data: [
     Smithers.file("tsconfig.json"),
@@ -166,7 +162,7 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...lintReads)
 
 /**
  * Checks formatting across the app, its suites, and its docs.
@@ -177,7 +173,6 @@ const lint = Smithers.EsLint({
 const fmt = Smithers.Dprint({
   sources: [Smithers.glob("**/*.{ts,tsx,json,md}")],
   config: Smithers.file("dprint.json"),
-  deps: [],
   fix: false,
   cwd
 })
@@ -358,10 +353,9 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [cli.nativeSources],
   cache: true,
   cwd
-})
+}).provide(cli.nativeSources)
 
 export const Package = Smithers.Package({
   targets: { bench, check, unitTests, e2eTests, importRules, lint, fmt, ...securityReview }

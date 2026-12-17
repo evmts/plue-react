@@ -21,8 +21,7 @@ const whatsabi = S.Pnpm.Pack({
 })
 
 const offline = S.Vitest({
-  deps: [deps],
   env: { SKIP_CACHED: "1" }
-})
+}).provide(deps)
 
 export const Package = S.Package({ targets: { deps, esm, cjs, types, whatsabi, offline } })

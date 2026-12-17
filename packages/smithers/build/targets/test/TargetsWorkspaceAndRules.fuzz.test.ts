@@ -407,34 +407,29 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
             const nodeTestTarget = NodeTest.NodeTest({
               runtime,
               runner: NodeTest.testRunner([Input.file("test/a.test.ts")]),
-              srcs: [Input.glob("src/**/*.ts")],
-              deps: []
+              srcs: [Input.glob("src/**/*.ts")]
             })
             const nodeBenchTarget = NodeBench.NodeBench({
               runtime,
               entry: Input.file("bench/run.ts"),
-              srcs: [Input.glob("src/**/*.ts")],
-              deps: []
+              srcs: [Input.glob("src/**/*.ts")]
             })
             const nodeBinTarget = NodeBinary.NodeBinary({
               runtime,
               entry: Input.file("src/cli.ts"),
               args: [],
-              srcs: [Input.glob("src/**/*.ts")],
-              deps: []
+              srcs: [Input.glob("src/**/*.ts")]
             })
             const biomeT = BiomeCheck.BiomeCheck({
               packageManager,
               sources: [Input.glob("src/**/*.ts")],
               config: Input.file("biome.json"),
               lint: true,
-              format: true,
-              deps: []
+              format: true
             })
             const bunSuiteT = BunSuite.BunSuite({
               tests: Input.glob("test/**/*.test.ts"),
               sources: Input.glob("src/**/*.ts"),
-              deps: [],
               cwd: "."
             })
             const csVer = ChangesetsTarget.Version({
@@ -455,23 +450,20 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               sources: [Input.glob("src/**/*.ts")],
               tool: "knip",
               ignoreDependencies: [],
-              ignoreBinaries: [],
-              deps: []
+              ignoreBinaries: []
             })
             const devT = Dev.Dev({
               command: "vite",
               args: [],
               inputs: [Input.file("index.html")],
               cwd: ".",
-              readyWhen: null,
-              deps: []
+              readyWhen: null
             })
             const dprintT = Dprint.Dprint({
               packageManager,
               config: Input.file("dprint.json"),
               sources: [Input.glob("src/**/*.ts")],
-              fix: false,
-              deps: []
+              fix: false
             })
             const dtsT = DtsBuild.DtsBuild({
               packageManager,
@@ -479,8 +471,7 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               entries: [Input.file("src/index.ts")],
               tsconfig: Input.file("tsconfig.json"),
               tool: { name: "tsc", declarationMap: false },
-              outDir: "dist/types",
-              deps: []
+              outDir: "dist/types"
             })
             const envT = Environment.Toolchain({
               downloads: {
@@ -493,16 +484,14 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               sources: [Input.glob("src/**/*.ts")],
               configs: [Input.file("eslint.config.js")],
               maxWarnings: 0,
-              fix: false,
-              deps: []
+              fix: false
             })
             const faultT = FaultSuite.FaultSuite({
               packageManager,
               tests: Input.glob("test/**/*.test.ts"),
               sources: Input.glob("src/**/*.ts"),
               config: Input.file("vitest.config.ts"),
-              cwd: ".",
-              deps: []
+              cwd: "."
             })
             const fetchUrlT = Fetch.Fetch({
               url: "https://example.com/archive.tar.gz",
@@ -516,8 +505,7 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               sources: [Input.glob("src/**/*.ts")],
               package: "@fuzz/demo",
               cliVersion: "0.13.4",
-              allowDirty: false,
-              deps: []
+              allowDirty: false
             })
             const lockT = Lockfile.Lockfile({ packageManager })
             const memT = MemoryTarget.Retain({ source: Reference.gitCommit("HEAD"), tags: ["bench"] })
@@ -528,8 +516,7 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               registry: "https://registry.npmjs.org",
               access: "public",
               tag: "latest",
-              provenance: false,
-              deps: []
+              provenance: false
             })
             const repoT = RepoTarget.Target(LocalRepository.make("../upstream"), "//:build")
             const skillsT = Skills.Install({
@@ -539,22 +526,19 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
             const sortPkgT = SortPackageJson.SortPackageJson({
               packageManager,
               manifests: [Input.file("package.json")],
-              check: true,
-              deps: []
+              check: true
             })
             const toolRunT = ToolRun.ToolRun({
               command: "tsx",
               args: ["src/index.ts"],
-              inputs: [Input.file("src/index.ts")],
-              deps: []
+              inputs: [Input.file("src/index.ts")]
             })
             const tcT = Typecheck.Typecheck({
               packageManager,
               srcs: [Input.glob("src/**/*.ts")],
               tsconfig: Input.file("tsconfig.json"),
               buildMode: false,
-              incremental: false,
-              deps: []
+              incremental: false
             })
             const typedocT = TypedocDocumentation.TypedocDocs({
               packageManager,
@@ -563,15 +547,13 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               tsconfig: Input.file("tsconfig.json"),
               config: null,
               outDir: "docs/api",
-              plugin: [],
-              deps: []
+              plugin: []
             })
             const vBenchT = VitestBench.VitestBench({
               packageManager,
               benches: [Input.glob("test/**/*.bench.ts")],
               sources: [Input.glob("src/**/*.ts")],
-              config: Input.file("vitest.config.ts"),
-              deps: []
+              config: Input.file("vitest.config.ts")
             })
             const vCovT = VitestCoverage.VitestCoverage({
               packageManager,
@@ -580,16 +562,14 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               config: Input.file("vitest.config.ts"),
               provider: "v8",
               reportsDirectory: "coverage",
-              thresholds: { lines: 80, statements: 80, functions: 80, branches: 80 },
-              deps: []
+              thresholds: { lines: 80, statements: 80, functions: 80, branches: 80 }
             })
             const vWatchT = VitestWatch.VitestWatch({
               packageManager,
               tests: [Input.glob("test/**/*.test.ts")],
               sources: [Input.glob("src/**/*.ts")],
               config: Input.file("vitest.config.ts"),
-              environment: "node",
-              deps: []
+              environment: "node"
             })
             const anvilT = Anvil.Fork({ forkUrl: Secret.Secret("RPC_URL"), forkBlockNumber: "latest", port: 8545 })
             const copyT = NodeArtifact.Copy({ from: Input.file("src/a.ts"), to: "dist/a.ts" })
@@ -601,8 +581,7 @@ describe("@smthrs/targets WorkspaceDeclaration, AgentTarget, Cargo/Go/Docker/Nix
               artifacts: [Input.glob("dist/**")],
               strict: true,
               pack: false,
-              attw: false,
-              deps: []
+              attw: false
             })
 
             if (!Package.isPackage(pkgDecl)) throw new Error("isPackage")

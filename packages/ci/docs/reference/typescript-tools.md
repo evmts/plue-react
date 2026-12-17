@@ -8,6 +8,10 @@ The examples use `import { Smithers as S } from "@smthrs/targets"`.
 For a configured project, [run affected checks](../getting-started/affected.md)
 to see what an edit changes.
 
+> **Preview**
+>
+> The `.provide()` examples require a build of [Smithers main](https://github.com/smithersai/smithers/tree/main) with target layers. Version `1.0.0-rc.23` predates this API.
+
 ## Build and test
 
 ### TypeScript
@@ -21,13 +25,20 @@ Use `S.Vitest` to select test files. Add `S.VitestCoverage` for coverage
 thresholds or `S.VitestWatch` to watch the suite locally.
 
 ```ts
-const install = S.Pnpm.Install()
+const pnpmInstall = S.Pnpm.Install()
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
-  units: "file",
-  deps: [install]
-})
+  units: "file"
+}).provide(pnpmInstall)
+
+export const Package = S.Package({ targets: { pnpmInstall, test } })
 ```
+
+Targets are Effect layers. Call `.provide()` on the check that needs the
+install. Share the same install across checks to run it once. For multiple
+prerequisites use `.provide(first, second)` or chain the calls.
+For several checks use `S.Target.mergeAll({ test, lint }).provide(pnpmInstall)`
+and spread the result into the package's `targets` map.
 
 ### Vite
 
@@ -82,7 +93,7 @@ Declare the package manifest and sources used to find missing and unused depende
 ### publint
 
 Use `S.PackageLint` to check package exports. Include the built files
-in `artifacts` and the build target in `deps` so the check sees the output.
+in `artifacts` and call `.provide(build)` so the check sees the output.
 
 ### Are the types wrong?
 

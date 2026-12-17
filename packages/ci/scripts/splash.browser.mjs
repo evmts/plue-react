@@ -266,8 +266,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await config.locator("figcaption").innerText(), "PACKAGE.ts")
   const sample = config.locator("pre:visible code")
   assert.match(await sample.textContent(), /import .* from "@smthrs\/targets"/)
-  assert.ok((await sample.textContent()).includes("const install = S.Pnpm.Install()\nconst test = S.Vitest({"))
-  assert.match(await sample.textContent(), /targets: \{ install, test \}/)
+  assert.ok((await sample.textContent()).includes("const pnpmInstall = S.Pnpm.Install()\nconst test = S.Vitest({"))
+  assert.match(await sample.textContent(), /targets: \{ pnpmInstall, test \}/)
   assert.equal(await config.locator(".lead + a").getAttribute("href"), "https://smithers.sh/docs/reference/api/targets/")
   for (const section of await page.locator(".mechanism:not(#ci-as-code)").all()) {
     const diagram = section.getByRole("img")
@@ -457,6 +457,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await rotating.clock.install()
   await rotating.goto(origin)
   const panel = rotating.locator(".package-example")
+  const examples = await panel.locator("pre").allTextContents()
+  assert.equal(examples.length, 4)
+  for (const example of examples) {
+    assert.ok(example.includes("}).provide(pnpmInstall)"))
+    assert.doesNotMatch(example, /\bdeps\s*:/)
+  }
   const active = panel.locator("pre:visible code")
   await rotating.clock.fastForward(8100)
   assert.match(await active.textContent(), /S\.Vitest/)

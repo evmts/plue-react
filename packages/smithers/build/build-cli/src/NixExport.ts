@@ -206,7 +206,11 @@ export const plan = async (index: PackageIndex) => {
         throw new NixExportError({ message: `${label}: unsupported Nix Vitest options: ${parsed.error.message}` })
       }
       await visit(target)
-      if (!installed) throw new NixExportError({ message: `${label}: include S.Pnpm.Install() in deps` })
+      if (!installed) {
+        throw new NixExportError({
+          message: `${label}: call .provide(install) with a declared S.Pnpm.Install() target`
+        })
+      }
       targets[label] = {
         kind: "test",
         vitest: { env: parsed.data.env },

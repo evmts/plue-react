@@ -115,7 +115,7 @@ it.each([1, 520])("reports a real target hit and restores %i outputs after all l
 const command = S.ToolBuild({
   tool: "sh", command: "sh",
   args: ["-c", "mkdir -p out && printf artifact > out/program && chmod 755 out/program && i=1; while [ $i -lt ${count} ]; do printf artifact-%s $i > out/file-$i; i=$((i+1)); done; printf run >> calls.log"],
-  inputs: [], outputs: ["out"], deps: [], env: {}, cache: true
+  inputs: [], outputs: ["out"], env: {}, cache: true
 })
 export const Package = S.Package({ targets: { command } })
 `, { ".gitignore": "calls.log\n.flows\n" }, "sandboxes: S.Sandboxes({ default: S.Sandbox.None() }),")

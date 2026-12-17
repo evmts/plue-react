@@ -23,24 +23,21 @@ const srcs = [
 const cargoFmt = Smithers.CargoLint({
   toolchain: rustToolchain,
   check: Smithers.Cargo.Fmt(),
-  srcs,
-  deps: []
+  srcs
 })
 
 // cargo clippy --all-targets --locked -- -D warnings
 const cargoClippy = Smithers.CargoLint({
   toolchain: rustToolchain,
   check: Smithers.Cargo.Clippy(),
-  srcs,
-  deps: []
+  srcs
 })
 
 // cargo test --locked
 const cargoTest = Smithers.CargoTest({
   toolchain: rustToolchain,
   check: Smithers.Cargo.Test(),
-  srcs,
-  deps: []
+  srcs
 })
 
 export const Package = Smithers.Package({
@@ -99,7 +96,6 @@ be either would make every declaration a question about which one it is.
 | `toolchain` | `RustToolchain.RustToolchain` | required | The declared toolchain, including the pin content digest.      |
 | `check`     | `LintCheck` / `TestCheck`     | required | Which gate this target runs.                                   |
 | `srcs`      | `Array<Input.Declared>`       | required | Crate sources, manifests, and the lockfile.                    |
-| `deps`      | `Array<Target.Target>`        | required | Dependency targets.                                            |
 | `cwd`       | `string`                      | `"."`    | Where cargo runs. Defaults to the root that owns `Cargo.lock`. |
 
 ## Outputs

@@ -21,17 +21,15 @@ const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
 const packManifest = Smithers.NodeTest({
   runtime,
   runner: Smithers.testRunner([Smithers.file("//scripts/pack-release.test.mjs")]),
-  srcs: [Smithers.glob("//scripts/**/*.mjs")],
-  deps: []
+  srcs: [Smithers.glob("//scripts/**/*.mjs")]
 })
 
 // node .smithers/flows/release/smoke-release.mjs dist/release-packs
 const releaseSmoke = Smithers.NodeTest({
   runtime,
   runner: Smithers.entrypoint(Smithers.file("//scripts/smoke-release.mjs"), ["dist/release-packs"]),
-  srcs: [Smithers.glob("//scripts/**/*.mjs")],
-  deps: [releasePack]
-})
+  srcs: [Smithers.glob("//scripts/**/*.mjs")]
+}).provide(releasePack)
 
 export const Package = Smithers.Package({
   targets: { packManifest, releaseSmoke }
@@ -45,10 +43,9 @@ export const Package = Smithers.Package({
 | `runtime` | `Runtime.Runtime`        | required | The declared interpreter. Never a hardcoded `node`.                            |
 | `runner`  | `Runner`                 | required | How the program is started. See [Runners](#runners).                           |
 | `srcs`    | `Array<Input.Declared>`  | required | What the program reads beyond its own entry point, digested as key material.   |
-| `deps`    | `Array<Target.Target>`   | required | Dependency targets. A gate that consumes a build's product depends on it here. |
 | `env`     | `Record<string, string>` | `{}`     | Environment merged over the host bootstrap environment.                        |
 | `cwd`     | `string`                 | `"."`    | Workspace-relative directory the program runs in.                              |
-| `cache`   | `boolean`                | none     | Omitted, a green verdict is reused after a confined run proves its reads; see [Caching](../../workspace/caching.md#results-reused-with-evidence). `true` asserts that `srcs` and `deps` cover everything the program reads and reuses the verdict without that proof. `false` never reuses it. |
+| `cache`   | `boolean`                | none     | Omitted, a green verdict is reused after a confined run proves its reads; see [Caching](../../workspace/caching.md#results-reused-with-evidence). `true` asserts that `srcs` and provided targets cover everything the program reads and reuses the verdict without that proof. `false` never reuses it. |
 
 ## Runners
 
@@ -80,7 +77,7 @@ unchanged, for a target whose `cwd` is the package.
 Collected from the attrs: the runner's declared files and every entry in `srcs`.
 
 A `testSuite` runner's directory paths are filters rather than file inputs.
-A suite with both `srcs` and `deps` empty refuses `cache: true`; declare the
+A suite without sources or provided targets refuses `cache: true`; declare the
 files or dependencies it reads before opting into caching.
 
 ## Outputs

@@ -37,7 +37,6 @@ export const declareAPackage = (): PackageSummary => {
   const test = S.Vitest({
     tests: [S.glob("test/**/*.test.ts")],
     sources: [sources],
-    deps: [],
     config: S.file("vitest.config.ts"),
     environment: "node",
     passWithNoTests: false,

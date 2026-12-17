@@ -25,13 +25,12 @@ your repository first.
 import { Smithers as S } from "@smthrs/targets"
 import { buildAndCheckPackage } from "../../package-targets.ts"
 
-export const Package = S.Package({
-  targets: buildAndCheckPackage({ deps: [], cwd: "packages/core" })
-})
+const { lib, test } = buildAndCheckPackage({ cwd: "packages/core" })
+export const Package = S.Package({ targets: { lib, test } })
 ```
 
 The returned keys become labels such as `//packages/core:lib` and
-`//packages/core:test`. Pass sibling target values in `deps` when the package
+`//packages/core:test`. Pass sibling targets to `.provide()` when the package
 needs them; no dependency edges are inferred from `package.json`.
 
 ## Package default labels

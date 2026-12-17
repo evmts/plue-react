@@ -16,7 +16,6 @@ const tsconfig = S.Tsconfig({
 const typecheck = S.Typecheck({
   packageManager,
   srcs: [S.glob("src/**/*.ts")],
-  deps: [],
   tsconfig: S.file("tsconfig.json"),
   buildMode: false,
   incremental: false
@@ -25,7 +24,6 @@ const build = S.TsBuild({
   packageManager,
   srcs: [S.glob("src/**/*.ts")],
   entries: [S.file("src/value.ts")],
-  deps: [],
   tsconfig: S.file("tsconfig.build.json"),
   tool: { name: "tsc" },
   format: "esm",
@@ -34,14 +32,12 @@ const build = S.TsBuild({
 const nodeTest = S.NodeTest({
   runtime,
   runner: S.testRunner([S.file("test/node.test.mjs")]),
-  srcs: [],
-  deps: [S.Target.subtree("//...", "srcs")]
-})
+  srcs: []
+}).provide(S.Target.subtree("//...", "srcs"))
 const vitest = S.Vitest({
   packageManager,
   tests: [S.glob("test/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: S.file("vitest.config.ts"),
   environment: "node",
   coverage: false,
@@ -50,7 +46,6 @@ const vitest = S.Vitest({
 const eslint = S.EsLint({
   packageManager,
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   configs: [S.file("eslint.config.js")],
   maxWarnings: 0,
   fix: false
@@ -58,11 +53,10 @@ const eslint = S.EsLint({
 const dprint = S.Dprint({
   packageManager,
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: S.file("dprint.json"),
   fix: false
 })
-const docs = S.DocsParity({ readme: S.file("README.md"), deps: [], minimumProseCharacters: 20 })
+const docs = S.DocsParity({ readme: S.file("README.md"), minimumProseCharacters: 20 })
 const generate = S.Generate({
   bin: S.Host.bin("node"),
   args: ["-e", "require('node:fs').writeFileSync('generated.txt', 'generated\\n')"],

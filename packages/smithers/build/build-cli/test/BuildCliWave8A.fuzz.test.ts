@@ -274,7 +274,6 @@ describe("@smthrs/build-cli Wave-8A: SdkIdentity, PackagePlanner & PackageRunner
                   config: S.file("//package.json"),
                   benches: [S.file("//src/data.txt")],
                   sources: [S.file("//src/data.txt")],
-                  deps: [],
                   tools: [S.Host.bin("mytool")],
                   sandbox: "none"
                 })

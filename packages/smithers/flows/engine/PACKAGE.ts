@@ -27,7 +27,6 @@ const flow = flowPackage.lib
 const standard = BuildAndCheckTypeScriptPackage({
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
   testData: ["VENDOR.md", "docs/**/*.md", "README.md"],
-  deps: [flow, capabilityPackage.lib],
   reads: Object.values(workspaceSources),
   // Examples are type-checked and linted. test/examples.test.ts, test/examples/*.test.ts
   // and test/quickstart.test.vibe run them.
@@ -38,7 +37,7 @@ const standard = BuildAndCheckTypeScriptPackage({
     test: Input.file("test/quickstart.test.vibe")
   }],
   cwd
-})
+}).provide(flow, capabilityPackage.lib)
 
 const bench = standard.bench
 const lib = standard.lib
@@ -57,7 +56,6 @@ const dependencyPolicy = Smithers.DepsLint({
     Smithers.glob("test/**/*.{ts,vibe}"),
     Smithers.file("knip.config.ts")
   ],
-  deps: [lib],
   tool: "knip",
   ignoreDependencies: [
     "eslint-plugin-jsdoc",
@@ -66,7 +64,7 @@ const dependencyPolicy = Smithers.DepsLint({
   ],
   ignoreBinaries: [],
   cwd: "packages/smithers/flows/engine"
-})
+}).provide(lib)
 
 // --- reference docs pipeline ----------------------------------------------
 const engineCwd = "packages/smithers/flows/engine"

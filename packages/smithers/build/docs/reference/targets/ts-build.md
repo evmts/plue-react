@@ -14,7 +14,6 @@ const lib = Smithers.TsBuild({
   packageManager,
   srcs: [Smithers.glob("src/**/*.ts")],
   entries: [Smithers.file("src/index.ts")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   tool: { name: "tsc" },
   format: "esm",
@@ -34,7 +33,6 @@ export const Package = Smithers.Package({
 | `packageManager` | `PackageManager.PackageManager` | optional | The declared package manager the tool runs through; filled from `WORKSPACE.ts` when omitted.                                                                                    |
 | `srcs`           | `Array<Input.Declared>`         | required | Source declarations. Digested as key material.                                                                                                                                  |
 | `entries`        | `Array<Input.File>`             | required | Entry point declarations. Passed to `tsup`; key material only for `tsc` and `program`.                                                                                          |
-| `deps`            | `Array<Target.Target>`          | required | Dependency targets.                                                                                                                                                             |
 | `declarationDeps` | `Array<Target.Target>`          | optional | Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) keyed by their closed declaration unit when both sides honor a verified declaration boundary. Refused for `tsup` and `program`. |
 | `tsconfig`        | `Input.File`                    | required | The tsconfig the build uses.                                                                                                                                                    |
 | `tool`            | `TsBuild.Tool`                  | required | Which builder to run: `{ name: "tsc" }`, `{ name: "tsup", external }`, or `{ name: "program", entry }`.                                                                         |

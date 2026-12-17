@@ -98,7 +98,7 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   srcs: Schema.Array(Input.Declared),
   entries: Schema.Array(Input.File),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   /**
    * Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) whose closed
    * declaration unit keys this declaration build for early cutoff at an

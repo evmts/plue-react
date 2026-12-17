@@ -75,7 +75,6 @@ describe("BiomeCheck paths and families", () => {
     const target = BiomeCheck({
       packageManager,
       sources,
-      deps: [],
       config: Input.file("//biome.json"),
       lint,
       format,
@@ -134,7 +133,6 @@ describe("BiomeCheck paths and families", () => {
       BiomeCheck({
         packageManager,
         sources: [source],
-        deps: [],
         config: Input.file("biome.json"),
         lint: true,
         format: false,
@@ -154,7 +152,6 @@ describe("BiomeCheck paths and families", () => {
     const target = declare(BiomeCheck, {
       packageManager,
       sources: [Input.glob("*.ts")],
-      deps: [],
       config: Input.file("biome.json"),
       lint: true,
       format: false
@@ -176,7 +173,6 @@ describe("BiomeCheck paths and families", () => {
       BiomeCheck({
         packageManager,
         sources,
-        deps: [],
         config: Input.file("biome.json"),
         lint: true,
         format: true
@@ -193,7 +189,6 @@ describe("BiomeCheck paths and families", () => {
     expect(plannedArgv(BiomeCheck({
       packageManager,
       sources: [Input.file("//root.ts"), Input.file("local.ts"), Input.file("local.ts")],
-      deps: [],
       config: Input.file("//biome.json"),
       cwd: "packages/foo",
       lint: true,
@@ -203,7 +198,6 @@ describe("BiomeCheck paths and families", () => {
       plannedCalls(BiomeCheck({
         packageManager,
         sources: [],
-        deps: [],
         config: Input.file("biome.json"),
         lint: false,
         format: true

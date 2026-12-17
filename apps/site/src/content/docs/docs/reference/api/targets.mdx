@@ -13,11 +13,15 @@ sidebar:
 > **Source:** [implementation](https://github.com/smithersai/smithers/tree/main/packages/smithers/build/targets/src) · [reference source](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md)
 
 
+> **Preview**
+>
+> The `.provide()` examples require a build of [Smithers main](https://github.com/smithersai/smithers/tree/main) with target layers. Version `1.0.0-rc.23` predates this API.
+
 ## Install
 
 Install it with the build CLI, beside the `effect` version `@smthrs/build-cli`
 depends on exactly; a `PACKAGE.ts` or `WORKSPACE.ts` file then imports it
-directly. Both packages are on npm under the `next` tag.
+directly. Use matching versions of the CLI and target library.
 
 ```json
 {
@@ -42,6 +46,33 @@ The `exports` map publishes the root index, explicit public module subpaths, and
 The second row stands for every public module. The subpaths `./internal/*` and
 `./index` map to `null`, so neither resolves. Registry installs use the built
 ESM/CommonJS distribution, and `effect` is a peer at exactly `4.1.1`.
+
+## Provide dependencies
+
+Each target is an Effect layer. Use `S.Vitest({}).provide(pnpmInstall)` for a
+single check. To give several checks the same prerequisite, group them by
+name and provide it once.
+
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const pnpmInstall = S.Pnpm.Install()
+const checks = S.Target.mergeAll({
+  test: S.Vitest({ units: "file" }),
+  types: S.Typecheck({
+    srcs: [S.glob("src/**/*.ts")],
+    tsconfig: S.file("tsconfig.json"),
+    buildMode: false,
+    incremental: false
+  })
+}).provide(pnpmInstall)
+
+export const Package = S.Package({ targets: { pnpmInstall, ...checks } })
+```
+
+The install runs once. The checks can then run independently and keep
+separate labels and cache entries. Use `.provide(a, b)` for two prerequisites.
+Chaining `.provide(a).provide(b)` adds the same edges.
 
 ## Artifact test lifecycle
 
@@ -208,7 +239,7 @@ Constructs a Package value from an explicit target map. Each map key is the targ
 - **Signature:** `Generate(attrs: Compose.GenerateAttrs): Target`
 - **Since:** `0.1.0`
 
-A generated-output target: check by default, `--write` applies. The attrs declare `emit`, `script`, `bin`, `command`, `args`, `env`, `secrets`, `sandbox`, `stdout`, `deps`, `data`, `changes`, and `mode`, and exactly one of `emit`, `script`, `bin`, or `command` is required along with a write set. `mode` defaults to `"write"`. The rule joins the `run` and `lint` verbs, caches check-mode verdicts (`RulePolicy` `cache: "check"`), never caches write mode, and fails with `ExecError`, `DriftError`, or `NotImplemented`. Only `bin` accepts separate `args`; `command` contains complete shell text, and `command` and `script` reject separate arguments.
+A generated-output target: check by default, `--write` applies. The attrs declare `emit`, `script`, `bin`, `command`, `args`, `env`, `secrets`, `sandbox`, `stdout`, `data`, `changes`, and `mode`, and exactly one of `emit`, `script`, `bin`, or `command` is required along with a write set. `mode` defaults to `"write"`. The rule joins the `run` and `lint` verbs, caches check-mode verdicts (`RulePolicy` `cache: "check"`), never caches write mode, and fails with `ExecError`, `DriftError`, or `NotImplemented`. Only `bin` accepts separate `args`; `command` contains complete shell text, and `command` and `script` reject separate arguments.
 
 ### `Smithers.Agents`
 
@@ -608,7 +639,6 @@ import { Smithers as S } from "@smthrs/targets"
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -617,7 +647,6 @@ const test = S.Vitest({
 const reviewChangedFiles = S.LlmLint({
   changes: S.gitDiff({ base: "origin/main" }),
   include: [S.glob("//packages/core/src/**/*.ts")],
-  deps: [],
   prompt: "Review the changed code for bugs.",
   rubric: "Report bugs that could lose saved data. Explain how each bug occurs.",
   engine: "codex",

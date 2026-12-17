@@ -115,7 +115,6 @@ const lib = S.Filegroup({ srcs: [S.glob("lib/**")] })
 const whole = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false
@@ -123,7 +122,6 @@ const whole = S.Vitest({
 const test = S.Vitest({
   tests: [${options.tests ?? `S.glob("test/**/*.test.ts", { exclude: ["test/skipped/**"] })`}],
   sources: [S.glob("src/**/*.ts"), S.glob("data/**")],
-  deps: [lib],
   config: S.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
@@ -131,7 +129,7 @@ const test = S.Vitest({
   packageManager: S.PackageManager.Pnpm({ version: "11.25.0", executable: ${JSON.stringify(pnpm)}, runtime }),
   env: { UNITS_LOG: ${JSON.stringify(log)}, UNITS_FIXTURE: "1" },
   cwd: "pkg"
-})
+}).provide(lib)
 ${options.extra ?? ""}
 export const Package = S.Package({ targets: { lib, test, whole${options.extra === undefined ? "" : ", extra"} } })
 `
@@ -332,12 +330,11 @@ describe("discover", () => {
       extra: `const extra = S.Vitest({
   tests: [S.file("test/a.test.ts")],
   sources: [S.gitDiff("HEAD")],
-  deps: [S.Filegroup({ srcs: [S.glob("lib/**")] })],
   config: null,
   environment: "node",
   passWithNoTests: false,
   units: "file"
-})`
+}).provide(S.Filegroup({ srcs: [S.glob("lib/**")] }))`
     })
     // A declared input that is neither a file nor a glob names no file to share,
     // and a dependency the package does not export has no label to read by.
@@ -404,12 +401,11 @@ describe("packages a unit imports by name", () => {
 const extra = S.Vitest({
   tests: [S.glob("named/*.test.ts")],
   sources: [],
-  deps: [linked.lib],
   config: null,
   environment: "node",
   passWithNoTests: false,
   units: "file"
-})`
+}).provide(linked.lib)`
     })
     await write(
       workspace.root,
@@ -576,7 +572,6 @@ describe("the build tool's own sources", () => {
             test: S.Vitest({
               tests: [S.file("test/Label.test.ts"), S.file("test/Ansi.test.ts")],
               sources: [S.file("src/Label.ts"), S.file("src/Ansi.ts")],
-              deps: [],
               config: null,
               environment: "node",
               passWithNoTests: false,
@@ -1740,7 +1735,6 @@ const runtime = S.Runtime.Node({ version: ">=26.4.0" })
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.js")],
   sources: [S.glob("src/**/*.js")],
-  deps: [],
   config: S.file("vitest.config.mjs"),
   environment: "node",
   coverage: ${options.coverage},

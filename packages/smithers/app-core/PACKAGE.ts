@@ -6,7 +6,6 @@ const cwd = "packages/smithers/app-core"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd
 })

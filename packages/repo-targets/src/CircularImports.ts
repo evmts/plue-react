@@ -61,6 +61,5 @@ export const CircularImports = (options: Options): ReturnType<typeof NodeTest> =
     ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
     runner: entrypoint(options.script ?? guard),
     srcs: [...options.sources, Input.file("tsconfig.json"), ...(options.script === undefined ? guardModules : [])],
-    deps: [],
     cwd: options.cwd
   })

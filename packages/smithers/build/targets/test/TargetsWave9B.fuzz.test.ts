@@ -1266,7 +1266,6 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
         expect(Exit.isFailure(parityMissingExit)).toBe(true)
 
         const dpTarget = DocsParity.DocsParity({
-          deps: [],
           readme: Input.file("README.md"),
           examples: [{ page: Input.file("README.md"), example: Input.file("ex.ts"), test: Input.file("ex.ts") }]
         } as never)

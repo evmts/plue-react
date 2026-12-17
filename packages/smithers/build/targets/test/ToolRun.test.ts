@@ -11,7 +11,6 @@ describe("ToolRun", () => {
       command: "firectl",
       args: ["dataset", "create", "pilot", "data/pilot.jsonl"],
       inputs: [Input.file("data/pilot.jsonl")],
-      deps: [],
       secrets: [HttpSecret(Secret("FIREWORKS_API_KEY"), ["https://api.fireworks.ai"])],
       cwd: "evals/authoring"
     })
@@ -32,7 +31,6 @@ describe("ToolRun", () => {
       command: "firectl",
       args: ["dataset", "create", "pilot", "data/pilot.jsonl"],
       inputs: [Input.file("data/pilot.jsonl")],
-      deps: [],
       secrets: [credential],
       env: { FIREWORKS_ACCOUNT: "pilot" },
       cwd: "evals/authoring"
@@ -50,16 +48,14 @@ describe("ToolRun", () => {
       command: "node",
       args: ["validate.mjs"],
       inputs: [],
-      deps: [],
       cwd: "evals/authoring"
     })
     const launch = ToolRun({
       command: "firectl",
       args: ["supervised-fine-tuning-job", "create"],
       inputs: [],
-      deps: [validate],
       cwd: "evals/authoring"
-    })
+    }).provide(validate)
     expect(Target.metadata(launch).dependencies).toContain(validate)
   })
 
@@ -67,8 +63,7 @@ describe("ToolRun", () => {
     const target = ToolRun({
       command: "firectl",
       args: ["whoami"],
-      inputs: [],
-      deps: []
+      inputs: []
     })
     const metadata = Target.metadata(target)
     expect(metadata.kinds).toEqual(["run"])

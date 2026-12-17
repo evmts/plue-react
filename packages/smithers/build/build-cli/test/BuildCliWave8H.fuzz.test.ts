@@ -229,10 +229,9 @@ describe("@smthrs/build-cli Wave-8H: Materialize/CacheEvidence/Unprovable/Refres
                   tests: [S.file("//src/a.test.ts")],
                   sources: [S.file("//src/a.test.ts")],
                   config: S.file("//vitest.config.ts"),
-                  deps: [depB],
                   environment: "node",
                   passWithNoTests: false
-                })
+                }).provide(depB)
                 const evIdx = PackageIndex.make({
                   root: evWs,
                   workspace: S.Workspace(`ev-${slug}`, {
@@ -601,7 +600,7 @@ export const Workspace = S.Workspace("cli-${slug}", {
 import { v } from "./helper.js"
 const a = S.Shell.Test({ shell: "echo " + v })
 const b = S.Shell.Test({ shell: "true" })
-const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")], deps: [] })
+const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")] })
 export const Package = S.Package({ targets: { a, b, bench } })
 `
                 )
@@ -636,7 +635,7 @@ export const Package = S.Package({ targets: { a, b, bench } })
 import { v } from "./helper.js"
 const a = S.Shell.Test({ shell: "echo " + v + "-edit" })
 const b = S.Shell.Test({ shell: "true" })
-const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")], deps: [] })
+const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")] })
 export const Package = S.Package({ targets: { a, b, bench } })
 `
                 )

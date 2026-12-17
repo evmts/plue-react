@@ -8,14 +8,13 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const standard = BuildAndCheckTypeScriptPackage({
   cwd,
-  deps: [fuzz.lib],
   reads: Object.values(workspaceSources),
   testData: ["test/__fuzz__/**"],
   // examples/ is type-checked and formatted with the tests, and run by
   // test/examples/; each example is documentation users copy, so it is not
   // held to the library lint rules.
   testSources: Smithers.glob("{test,examples}/**/*.ts")
-})
+}).provide(fuzz.lib)
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = standard
 
@@ -29,12 +28,11 @@ const modelServer = Smithers.Filegroup({
 // The unmodified Effect contribution tests use the fork's indexed-access setting.
 const fuzzTypes = Typecheck({
   cwd,
-  deps: [lib, fuzz.lib],
   tsconfig: Smithers.file("tsconfig.fuzz.json"),
   srcs: [Smithers.glob("{src,test}/**/*.ts"), Smithers.file("tsconfig.json"), Smithers.file("tsconfig.test.json")],
   buildMode: false,
   incremental: false
-})
+}).provide(lib, fuzz.lib)
 
 const securityReview = Smithers.SecurityReview({
   cwd,

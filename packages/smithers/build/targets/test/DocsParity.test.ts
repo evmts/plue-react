@@ -209,7 +209,6 @@ describe("DocsParity.exampleProblem", () => {
 describe("DocsParity", () => {
   const target = DocsParity.DocsParity({
     readme: { _tag: "File", path: "README.md" },
-    deps: [],
     cwd: "packages/smithers/flows/plan"
   })
 
@@ -225,7 +224,6 @@ describe("DocsParity", () => {
   it("declares each page example's page, source, and test as inputs and passes them to the check", () => {
     const withExample = DocsParity.DocsParity({
       readme: { _tag: "File", path: "README.md" },
-      deps: [],
       examples: [{
         page: { _tag: "File", path: "docs/quickstart.md" },
         example: { _tag: "File", path: "examples/quickstart.vibe" },
@@ -258,7 +256,6 @@ describe("DocsParity", () => {
     expect(() =>
       DocsParity.DocsParity({
         readme: { _tag: "File", path: "README.md" },
-        deps: [],
         minimumProseCharacters: 0,
         cwd: "packages/smithers/flows/plan"
       })
@@ -266,7 +263,6 @@ describe("DocsParity", () => {
     expect(() =>
       DocsParity.DocsParity({
         readme: { _tag: "File", path: "README.md" },
-        deps: [],
         minimumProseCharacters: DocsParity.maximumReadmeBytes + 1,
         cwd: "packages/smithers/flows/plan"
       })
@@ -370,7 +366,7 @@ describe("DocsParity execution", () => {
           `import * as S from ${rulesModule}\n` +
             `const runtime = S.Runtime.Node({ version: ">=26.4.0" })\n` +
             `const packageManager = S.PackageManager.Pnpm({ version: "11.21.0", runtime })\n` +
-            `const docs = S.DocsParity({ readme: S.file("README.md"), deps: [], cwd: "packages/${name}"${examples} })\n` +
+            `const docs = S.DocsParity({ readme: S.file("README.md"), cwd: "packages/${name}"${examples} })\n` +
             `export const Package = S.Package({ targets: { docs } })\n`
         )
       }

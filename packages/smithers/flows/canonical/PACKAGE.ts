@@ -20,7 +20,6 @@ const sources = Input.glob("{src,examples}/**/*.{ts,vibe}")
 const { bench, bunTest, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
   testData: ["docs/**/*.md", "PACKAGE.ts", "README.md"],
-  deps: [],
   reads: Object.values(workspaceSources),
   sources,
   examples: [{
@@ -35,9 +34,8 @@ const { bench, bunTest, check, circular, docs, docsFiles, fmt, lib, lint, test }
 const distSmoke = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("test/dist-smoke.mjs")]),
   srcs: [],
-  deps: [lib],
   cwd: "packages/smithers/flows/canonical"
-})
+}).provide(lib)
 
 /** Review changes to bytes that callers hash, persist, or compare across runtimes. */
 const reviewCanonicalBytes = Smithers.LlmLint({
@@ -48,7 +46,6 @@ const reviewCanonicalBytes = Smithers.LlmLint({
     Input.file("//packages/smithers/flows/canonical/README.md"),
     Input.glob("//packages/smithers/flows/canonical/docs/**/*.md")
   ],
-  deps: [],
   prompt: smithersReviewPrompt,
   rubric: [
     "1. Canonical bytes must remain RFC 8785 compliant: UTF-16 key order, finite number formatting, JSON escaping and explicit lone-surrogate policy.",

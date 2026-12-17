@@ -12,7 +12,6 @@ import { packageManager } from "../../PACKAGE.ts"
 const lint = Smithers.BiomeCheck({
   packageManager,
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [],
   config: Smithers.file("biome.json"),
   lint: true,
   format: true,
@@ -30,7 +29,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `sources`        | `Array<Input.Declared>`         | required | What to check. Reduced to path arguments; see below.                                       |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets.                                                                        |
 | `config`         | `Input.File`                    | required | The Biome configuration, passed as `--config-path`.                                        |
 | `lint`           | `boolean`                       | required | Run `biome check`.                                                                         |
 | `format`         | `boolean`                       | required | Run `biome format` in its default check mode.                                              |

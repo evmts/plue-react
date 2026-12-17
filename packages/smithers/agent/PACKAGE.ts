@@ -12,7 +12,6 @@ const cwd = "packages/smithers/agent"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docsFiles, fmt, lib, lint } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd,
   // examples/ is type-checked and formatted with the tests, and run by
@@ -51,14 +50,13 @@ const test = Smithers.Vitest({
     Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/effect-property.d.mts")
   ],
-  deps: [lib],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   env: { SMITHERS_MODEL_STEP_TEST_PG_PORT: "55439" },
   services: [modelStepPostgres],
   sandbox: { network: "loopback" }
-})
+}).provide(lib)
 
 /**
  * The quickstart's VibeLang tab is held to `examples/quickstart.vibe`; `docs`
@@ -72,9 +70,8 @@ const docs = Smithers.DocsParity({
     example: Smithers.file("examples/quickstart.vibe"),
     test: Smithers.file("test/quickstart.test.vibe")
   }],
-  deps: [check, test],
   cwd: "packages/smithers/agent"
-})
+}).provide(check, test)
 
 /** Memory and promotion stay portable; their regression tests never wait on wall time. */
 const importRules = ImportRules({

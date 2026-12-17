@@ -447,7 +447,6 @@ describe("LlmLint key material", () => {
       changes: Input.gitDiff("HEAD"),
       include: [Input.file("//child/[auth].ts")],
       context: [Input.file("//child/[auth].ts")],
-      deps: [],
       prompt: "Review",
       rubric: "Authorize",
       model: "claude-opus-5",
@@ -466,7 +465,6 @@ describe("LlmLint key material", () => {
         Input.glob("//docs/reference/*.md"),
         Input.glob("//docs/concepts/inputs.md")
       ],
-      deps: [],
       prompt: "p",
       rubric: "r",
       engine: "codex",
@@ -487,7 +485,6 @@ describe("LlmLint key material", () => {
       changes: { _tag: "GitDiff", base: "HEAD" },
       include: [Input.glob("//packages/*/src/**")],
       context: [Input.glob("//docs/reference/flow.md")],
-      deps: [],
       prompt: "p",
       rubric: "r",
       engine: "codex",
@@ -504,7 +501,6 @@ describe("LlmLint key material", () => {
     const target = LlmLint.LlmLint({
       changes: { _tag: "GitDiff", base: "HEAD" },
       include: [Input.glob("//packages/*/src/**")],
-      deps: [],
       prompt: "p",
       rubric: "r",
       model: "claude-opus-5",
@@ -524,7 +520,6 @@ describe("LlmLint key material", () => {
     const attrs = {
       changes: Input.gitDiff("HEAD"),
       include: [Input.glob("//packages/*/src/**")],
-      deps: [],
       prompt: "p",
       rubric: "r",
       model: "claude-opus-5",
@@ -541,7 +536,6 @@ describe("LlmLint key material", () => {
         LlmLint.LlmLint({
           changes: Input.gitDiff("HEAD"),
           include: [Input.glob("src/**/*.ts")],
-          deps: [],
           prompt: "p",
           rubric: "r",
           model: "claude-opus-5",
@@ -555,7 +549,6 @@ describe("LlmLint key material", () => {
     const target = LlmLint.LlmLint({
       changes: Input.gitDiff("HEAD"),
       include: [Input.glob("src/**/*.ts")],
-      deps: [],
       prompt: "p",
       rubric: "r",
       model: "claude-opus-5",
@@ -574,7 +567,6 @@ describe("LlmLint key material", () => {
     const target = LlmLint.LlmLint({
       changes: Input.gitDiff("HEAD"),
       include: [Input.glob("src/**/*.ts")],
-      deps: [],
       prompt: "p",
       rubric: "r",
       model: "claude-opus-5",
@@ -634,7 +626,6 @@ describe("LlmLint.review all scope", () => {
       Target.metadata(LlmLint.LlmLint({
         changes: Input.gitDiff("HEAD"),
         include: [Input.glob("src/**")],
-        deps: [],
         prompt: "p",
         rubric: "r",
         model: "m",

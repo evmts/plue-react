@@ -130,9 +130,8 @@ const check = Smithers.ToolRun({
   command: "pnpm",
   args: ["run", "check"],
   inputs: sources,
-  deps: [docsKit],
   cwd
-})
+}).provide(docsKit)
 
 /**
  * Build the site and verify its links against the CLI and release changelog.
@@ -145,11 +144,10 @@ const build = Smithers.ToolBuild({
   args: ["run", "build"],
   inputs: [...sources, appDocsImages, Smithers.file("//CHANGELOG.md")],
   outputs: ["dist"],
-  deps: [cliPackage.docsSources, docsKit],
   env: {},
   cache: true,
   cwd
-})
+}).provide(cliPackage.docsSources, docsKit)
 
 // --- reference docs pipeline ----------------------------------------------
 // Generated reference pages. Each documented package writes its own
@@ -507,9 +505,8 @@ const catalogPublicationTest = Smithers.Shell.Test({
 /** The API index must link every published package; keep this in the docs verb. */
 const docs = Smithers.DocsParity({
   cwd,
-  readme: Smithers.file("README.md"),
-  deps: [catalogPublicationTest]
-})
+  readme: Smithers.file("README.md")
+}).provide(catalogPublicationTest)
 
 /**
  * The collector and resolver behind `//apps/site:smithersLinks`:
@@ -528,7 +525,6 @@ const publishedLinksUnit = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
     Smithers.file("//pnpm-workspace.yaml")
   ],
-  deps: [],
   cwd
 })
 
@@ -630,7 +626,6 @@ const docsRedirectSources = [
  */
 const docsRedirectCheck = Smithers.Typecheck({
   srcs: docsRedirectSources,
-  deps: [],
   tsconfig: Smithers.file("docs-redirect/tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -651,7 +646,6 @@ const docsRedirectTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["docs-redirect/src"]),
   srcs: docsRedirectSources,
-  deps: [],
   cwd
 })
 
@@ -780,14 +774,12 @@ const smithersLinks = Smithers.NodeTest({
     Smithers.file("//apps/site/scripts/published-links.mjs"),
     Smithers.file("//.smithers/flows/release/pack-release.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs")
-  ],
-  deps: [build]
-})
+  ]
+}).provide(build)
 
 const bench = Smithers.NodeBench({
   entry: Smithers.file("bench/run.mjs"),
   srcs: [Smithers.file("bench/run.mjs"), Smithers.file("scripts/docs-text.mjs")],
-  deps: [],
   cache: true,
   cwd
 })

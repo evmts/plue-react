@@ -17,11 +17,10 @@ const cwd = "packages/smithers/ui/views"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [harnessPackage.lib, cryptoPackage.lib, flowPackage.lib],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.ts"),
   cwd
-})
+}).provide(harnessPackage.lib, cryptoPackage.lib, flowPackage.lib)
 
 /** Changed public APIs against the package README and every docs page. */
 const reviewDocsAgainstCode = ReviewDocsAgainstCode({

@@ -51,7 +51,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   testData: ["test/fixtures/**/*.mjs"],
   testEnv: postgresEnvironment,
   testTimeoutMs: 1_200_000,
-  deps: [],
   reads: Object.values(workspaceSources),
   // Examples are type-checked, linted and run by test/examples.test.ts.
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
@@ -95,7 +94,6 @@ const disasterRecovery = Smithers.NodeTest({
     Smithers.glob("//packages/smithers/flows/engine-store/scripts/flows-backup*.mjs"),
     Smithers.glob("//packages/smithers/flows/engine-store/src/**/*.{ts,vibe}")
   ],
-  deps: [],
   cwd: "packages/smithers/flows/engine-store"
 })
 

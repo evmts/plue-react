@@ -15,7 +15,6 @@ const workspaceSources = WorkspaceSources({ cwd })
 // test/examples/; each example is documentation users copy, so it is not held
 // to the library lint rules.
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: Object.values(workspaceSources),
   cwd,
   testSources: Smithers.glob("{test,examples}/**/*.{ts,vibe}"),

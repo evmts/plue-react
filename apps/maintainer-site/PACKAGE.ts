@@ -43,14 +43,12 @@ const test = Smithers.NodeTest({
     "test/work-metadata.test.mjs"
   ]),
   srcs: sources,
-  deps: [mvpPackage.workNotes],
   cwd
-})
+}).provide(mvpPackage.workNotes)
 
 const bench = Smithers.NodeBench({
   entry: Smithers.file("bench/run.mjs"),
   srcs: [...sources, Smithers.file("bench/run.mjs")],
-  deps: [],
   cache: true,
   cwd
 })

@@ -20,7 +20,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   }],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd
 })
@@ -108,9 +107,8 @@ const signalMutations = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs")
   ],
-  deps: [lib],
   timeout: "30m"
-})
+}).provide(lib)
 
 const securityReview = Smithers.SecurityReview({
   cwd: "packages/smithers/control",

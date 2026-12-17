@@ -53,9 +53,8 @@ The only test declaration in `PACKAGE.ts` is
 
 ```ts
 const offline = S.Vitest({
-  deps: [deps],
   env: { SKIP_CACHED: "1" }
-})
+}).provide(deps)
 ```
 
 `nix flake check` runs the full offline suite. The worker reads the same

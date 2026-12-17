@@ -143,15 +143,15 @@ test('no workflow references a dormant trusted setup, campaign or callee', async
 
 test('API baseline and docs drift targets are check-only and independent of release packing', async () => {
   const source = await readFile(flowsPackagePath, 'utf8')
-  const api = source.match(/const apiBaseline\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?)\n\}\)/)?.[1]
+  const api = source.match(/const apiBaseline\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?\n\}\)\.provide\([\s\S]*?)(?=\n\n)/)?.[1]
   assert.ok(api, 'apiBaseline must use NodeBinary')
   assert.match(api, /check-api-baseline\.mjs/)
   assert.match(api, /--build-declarations/)
-  assert.match(api, /deps:\s*\[Smithers\.Target\.subtree\("\/\/packages\/\.\.\.",\s*"lib"\)\]/)
+  assert.match(api, /\.provide\(Smithers\.Target\.subtree\("\/\/packages\/\.\.\.",\s*"lib"\)\)/)
   assert.doesNotMatch(api, /releasePack/)
-  const release = source.match(/const releasePack\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?)\n\}\)/)?.[1]
+  const release = source.match(/const releasePack\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?\n\}\)\.provide\([\s\S]*?)(?=\n\n)/)?.[1]
   assert.ok(release, 'releasePack must use NodeBinary')
-  assert.match(release, /deps:\s*\[\s*apiBaseline\s*,/, 'releasePack must depend on apiBaseline')
+  assert.match(release, /\.provide\(\s*apiBaseline\s*,/, 'releasePack must depend on apiBaseline')
   const docs = (await readFile(rootPackagePath, 'utf8')).match(/const docsDrift\s*=\s*Smithers\.Shell\.Diff\(\{([\s\S]*?)\n\}\)/)?.[1]
   assert.ok(docs, 'docsDrift must use Shell.Diff')
   assert.match(docs, /changes:\s*\[\]/)

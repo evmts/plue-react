@@ -124,48 +124,43 @@ const fixture = async (options: FixtureOptions = {}) => {
   await write("pkg/first.test.ts", `${firstUse(options.tolerant ?? true)}/bin/cat source.ts > /dev/null\n`)
   const sources = [S.file("source.ts")]
   // A format check that rewrites its sources is never reused, so it runs as the workspace declares: unconfined.
-  const fmt = S.Dprint({ sources, deps: [], config: S.file("config.json"), fix: true, cwd: "pkg" })
+  const fmt = S.Dprint({ sources, config: S.file("config.json"), fix: true, cwd: "pkg" })
   const one = S.NodeTest({
     runner: S.testRunner([S.file("first.test.ts")]),
     srcs: sources,
-    deps: [],
     cwd: "pkg",
     cache: true
   })
   const targets = {
     fmt,
     // Each consumer finishes after the format check, as most of a workspace does.
-    lint: S.EsLint({ sources, deps: [fmt], configs: [S.file("config.json")], maxWarnings: 0, fix: false, cwd: "pkg" }),
+    lint: S.EsLint({ sources, configs: [S.file("config.json")], maxWarnings: 0, fix: false, cwd: "pkg" }).provide(fmt),
     check: S.Typecheck({
       srcs: sources,
-      deps: [fmt],
       tsconfig: S.file("config.json"),
       buildMode: false,
       incremental: false,
       cwd: "pkg"
-    }),
+    }).provide(fmt),
     one,
     two: S.NodeTest({
       runner: S.testRunner([S.file("first.test.ts")]),
       srcs: sources,
-      deps: [one],
       cwd: "pkg",
       cache: true
-    }),
+    }).provide(one),
     test: S.Vitest({
       tests: [S.file("first.test.ts")],
       sources,
-      deps: [one],
       config: S.file("config.json"),
       environment: "node",
       passWithNoTests: false,
       cwd: "pkg"
-    }),
+    }).provide(one),
     // A declaration that asks for no reuse at all.
     fresh: S.NodeTest({
       runner: S.testRunner([S.file("first.test.ts")]),
       srcs: sources,
-      deps: [],
       cwd: "pkg",
       cache: false
     }),
@@ -173,7 +168,6 @@ const fixture = async (options: FixtureOptions = {}) => {
     open: S.Vitest({
       tests: [S.file("first.test.ts")],
       sources,
-      deps: [],
       config: S.file("config.json"),
       environment: "node",
       passWithNoTests: false,

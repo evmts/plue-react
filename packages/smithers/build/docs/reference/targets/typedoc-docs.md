@@ -14,7 +14,6 @@ export const packageManager = Smithers.PackageManager.Pnpm({ version: "11.21.0",
 const docs = Smithers.TypedocDocs({
   packageManager,
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   config: Smithers.file("//typedoc.json"),
   entryPoints: [Smithers.file("src/index.ts")],
@@ -34,7 +33,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `sources`        | `Array<Input.Declared>`         | required | Source declarations digested as key material.                                              |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets.                                                                        |
 | `tsconfig`       | `Input.File`                    | required | The tsconfig TypeDoc reads, passed as `--tsconfig`.                                        |
 | `config`         | `Input.File \| null`            | required | A TypeDoc options file passed as `--options`, or `null`.                                   |
 | `entryPoints`    | `Array<Input.File>`             | required | Entry point declarations passed as positional arguments.                                   |

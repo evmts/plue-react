@@ -107,14 +107,14 @@ error, because you named it deliberately.
 ## Where labels do not appear
 
 Labels never appear in target attributes. A dependency is a direct import of
-another `PACKAGE.ts` file's `Package` map, and the selected target value is placed
-in the attrs. The planner derives the label afterwards, from the map key.
+another `PACKAGE.ts` file's `Package` map. Pass the selected target to
+`.provide()`. The planner derives the label afterwards, from the map key.
 
 ```ts
 import { Smithers as S } from "@smthrs/targets"
 import { Package as plan } from "../plan/PACKAGE.ts"
 
-const lib = S.TsBuild({ deps: [plan.lib] /* ... */ })
+const lib = S.TsBuild({ /* ... */ }).provide(plan.lib)
 export const Package = S.Package({ targets: { lib } })
 ```
 

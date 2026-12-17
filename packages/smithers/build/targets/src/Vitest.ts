@@ -51,7 +51,7 @@ export const Attrs = Schema.Struct({
       "vite.config.*"
     ])))
   ),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   config: Schema.NullOr(Input.File).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
   environment: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed("node"))),
   passWithNoTests: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),

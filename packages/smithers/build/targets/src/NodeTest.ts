@@ -180,7 +180,7 @@ export const entrypoint = (entry: Input.File, args: ReadonlyArray<string> = []):
  * entry point; they complete the key material so a gate re-runs when what it
  * measures changes.
  *
- * `deps` accepts a subtree selector as well as a target, the same shape
+ * `.provide()` accepts a subtree selector as well as a target, the same shape
  * `NodeBinary` accepts. A gate that spawns a program built by another
  * package has to order itself after that package's build, and the package that
  * owns the build is often reached by selector rather than by import.
@@ -194,7 +194,7 @@ export const Attrs = Schema.Struct({
   /** Explicit deadline for a measured long-running gate; omitted targets retain Exec's ten-minute default. */
   timeout: Schema.optional(Shell.Duration),
   srcs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Dependency),
+  deps: Target.Dependencies,
   env: Schema.Record(Schema.String, Schema.String).pipe(
     Schema.withConstructorDefault(Effect.succeed({}))
   ),
@@ -210,22 +210,16 @@ export const Attrs = Schema.Struct({
   exclusive: Schema.optional(Schema.Boolean),
   /**
    * Replays a green verdict from the result cache without proof of what the
-   * program read. Set it only when `srcs` and `deps` cover everything the
+   * program read. Set it only when `srcs` and provided targets cover everything the
    * program reads: an undeclared input cannot re-key the target. Omitted, the
    * executor reuses a verdict only after a run confined to the declared
    * inputs; `false` never reuses one. The runtime executable, lockfile,
    * installed trees, and build implementation are key material either way. A
-   * `suite` run with no `srcs` and no `deps` declares no file at all, so it
+   * `suite` run with no `srcs` and no `.provide()` declares no file at all, so it
    * refuses `cache: true`.
    */
   cache: Schema.optional(Schema.Boolean)
-}).check(
-  Schema.makeFilter((attrs) =>
-    attrs.cache === true && attrs.runner.name === "suite" && attrs.srcs.length === 0 && attrs.deps.length === 0
-      ? "a suite run keys on no file of its own, so cache: true needs srcs or deps that cover what it reads"
-      : undefined
-  )
-)
+})
 
 /**
  * Attributes for {@link NodeTest}.
@@ -280,6 +274,10 @@ export const NodeTest = Target.make("NodeTest", {
   kinds: ["test"],
   success: Exec.Result,
   error: Exec.ExecError,
+  incomplete: (attrs) =>
+    attrs.cache === true && attrs.runner.name === "suite" && attrs.srcs.length === 0 && attrs.deps.length === 0
+      ? "a cached suite needs srcs or .provide() to cover what it reads"
+      : undefined,
   cache: (attrs) => attrs.cache === true,
   implementation: (attrs) =>
     Exec.runTool({

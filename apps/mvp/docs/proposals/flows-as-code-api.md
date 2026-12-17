@@ -101,7 +101,7 @@ Smithers' build package says it outright: smithers build is "a Bazel-style build
 | Visibility | "Omission from the map is the entire privacy mechanism" (`T/Package.ts:7-8`) | unchanged | Coarser than Bazel's lists; nobody has asked for finer |
 | Rule | `Target.make(id, options)` (`T/Target.ts:1397`; options `:831-884`) | widened; implemented by `Target.toLayer` | Alchemy's provider-as-Layer. A third party adds a rule through the same public interface (PLUGIN-1) |
 | Macro | plain functions: `BuildAndCheckTypeScriptPackage` (57 packages), `SdkRules` | unchanged | none |
-| `srcs`, `deps`, `data` | per-rule Schema attrs; the attr walk turns targets into edges and inputs into key material (`T/Target.ts:886-944`) | plus `Artifact` values | JavaScript references instead of label strings: a typo is a compile error |
+| `srcs`, `.provide()`, `data` | per-rule Schema attrs; the attr walk turns targets into edges and inputs into key material (`T/Target.ts:886-944`) | plus `Artifact` values | JavaScript references instead of label strings: a typo is a compile error |
 | Action | the `Exec` action for "flow body" rules; native spawns and a 70-case switch for the rest (`BI/PackageRunner.ts:2108-3130`) | exactly one durable action per target, or one child flow | One action per target keeps the graph and the cache one to one; macros make more targets |
 | Providers (`DefaultInfo`) | none: "smithers build has no output-file model yet" (`T/Filegroup.ts:33-34`); a consumer gets every transitive dependency's `outDirs` (`BI/PackageRunner.ts:164-183`) | `target.outputs` is a record of typed `Artifact`s | Files only now; metadata providers wait for a second consumer |
 | depset | `Filegroup`'s transitive union | unchanged | none |
@@ -200,12 +200,11 @@ A rule is `Target.make(id, options)` (`T/Target.ts:1397`; options at `:831-884`)
 const lib = Smithers.TsBuild({
   srcs: [sources],                                    // a glob: expanded and digested at plan time
   entries: [Smithers.file("src/index.ts")],
-  deps: [plan, crypto, keys, canonical, capability],   // targets: dependency edges; their keys enter this key
   tsconfig: Smithers.file("tsconfig.json"),
   tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },   // the program is a declared file
   format: "dual", outDir: "dist", cwd                  // outDir is a declared output root
-})
-const test = Smithers.Vitest({ tests: [tests], sources: [sources, examples], deps: [lib, plan, crypto, keys, canonical, capability], config: Smithers.file("vitest.config.ts"), environment: "node", passWithNoTests: false, cwd })
+}).provide(plan, crypto, keys, canonical, capability)
+const test = Smithers.Vitest({ tests: [tests], sources: [sources, examples], config: Smithers.file("vitest.config.ts"), environment: "node", passWithNoTests: false, cwd }).provide(lib, plan, crypto, keys, canonical, capability)
 ```
 
 - **Inputs** are inert values: `File`, `Glob`, `GitDiff`, `PnpmWorkspace`. "Constructors in this module only create values, so declaration evaluation remains pure" (`T/Input.ts:1-7`). A `//` prefix anchors a path at the workspace root; otherwise it is package-relative (`T/Input.ts:356-387`).
@@ -238,7 +237,7 @@ Bazel:   tanstackDb.lib ──outputs (digest d1)──▶ effect-electric.lib k
          same dist/ bytes → d1 unchanged → cache hit ("early cutoff")
 ```
 
-Dependencies arrive four ways: importing another package and reading a target (`deps: [tanstackDb.lib]`, `packages/effect-electric/PACKAGE.ts:9-13`); a subtree selector, used to dodge import cycles; a `//`-rooted file input; and a label string in a CI step.
+Dependencies arrive four ways: importing another package and reading a target (`.provide(tanstackDb.lib)`, `packages/effect-electric/PACKAGE.ts:9-13`); a subtree selector, used to dodge import cycles; a `//`-rooted file input; and a label string in a CI step.
 
 ### 3.4 How actions run in sandboxes that contain only what they declared
 
@@ -941,8 +940,8 @@ interface ExecutionManifest {
 ```
 packages/effect-tanstack-db/PACKAGE.ts              packages/effect-electric/PACKAGE.ts
   lib = S.TsBuild({ srcs, outDir: "dist" })          import { Package as tanstackDb } from "../effect-tanstack-db/PACKAGE.ts"
-     outputs: { dist: tree("dist") }                 lib  = S.TsBuild({ srcs, deps: [tanstackDb.lib.outputs.dist] })
-                                                     test = S.Vitest({ srcs: tests, deps: [lib.outputs.dist] })
+     outputs: { dist: tree("dist") }                 lib  = S.TsBuild({ srcs }).provide(tanstackDb.lib.outputs.dist)
+                                                     test = S.Vitest({ srcs: tests }).provide(lib.outputs.dist)
 
 key(db.lib)  = H(rule, attrs, digests(src/**), toolchains)         → produces dist @ d1
 key(el.lib)  = H(rule, attrs, digests(src/**), d1, toolchains)     ← keyed on d1, not on key(db.lib)
@@ -1181,8 +1180,8 @@ import { BuildAndCheckTypeScriptPackage, SdkRules } from "@smthrs/repo-targets"
 import { Package as tanstackDb } from "../effect-tanstack-db/PACKAGE.ts"
 const cwd = "packages/effect-electric"
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [tanstackDb.lib], sources: Input.glob("{src,examples}/**/*.ts"), cwd
-})
+  sources: Input.glob("{src,examples}/**/*.ts"), cwd
+}).provide(tanstackDb.lib)
 export const Package = Smithers.Package({ targets: { check, circular, docs, docsFiles, fmt, importRules, jevRules, lib, lint, test, ...securityReview } })
 ```
 
@@ -1193,9 +1192,8 @@ export const Package = Smithers.Package({ targets: { check, circular, docs, docs
 ```ts
 // packages/effect-electric/PACKAGE.ts
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [tanstackDb.lib.outputs.dist],                      // NEW: an artifact, not a target
   sources: S.glob("{src,examples}/**/*.ts"), cwd
-})
+}).provide(tanstackDb.lib.outputs.dist)
 
 // @smthrs/targets/TsBuild: the rule now names its output (NEW field)
 export const TsBuild = Target.make("TsBuild", {
@@ -1209,7 +1207,7 @@ export const TsBuild = Target.make("TsBuild", {
 
 - **The edge names an artifact.** `effect-electric`'s sandbox reads `effect-tanstack-db/dist/` and nothing else of that package.
 - **Early cutoff.** The key carries `dist/`'s digest (6.4), so a comment-only edit upstream rebuilds `effect-tanstack-db` and then hits the cache for `effect-electric`'s `lib` and `test`.
-- **A target still works as an edge.** `deps: [tanstackDb.lib]` keeps meaning "order and identity"; during migration it also keeps today's broad grant, marked non-shareable, until each consumer names its artifact (Sol).
+- **A target still works as an edge.** `.provide(tanstackDb.lib)` keeps meaning "order and identity"; during migration it also keeps today's broad grant, marked non-shareable, until each consumer names its artifact (Sol).
 - 57 `PACKAGE.ts` files call this macro; changing it changes all of them at once.
 
 ### 8.3 Smithers' `ci.yml`
@@ -1311,18 +1309,18 @@ The `^build:*` graph lives only in `nx.json`. Tevm's 68 `PACKAGE.ts` files (outs
 
 ```ts
 // TV/factory/TevmPackage.ts: a macro, as repo-targets' BuildAndCheckTypeScriptPackage is
-export const TevmPackage = (o: { cwd: string; deps: ReadonlyArray<TevmLib> }) => {
+export const TevmPackage = (o: { cwd: string }) => ({ provide: (...dependencies: ReadonlyArray<TevmLib>) => {
   const sources = S.glob("src/**/*.ts")
-  const dist = S.TsBuild({ srcs: [sources], entries: [S.file("src/index.ts")], deps: o.deps.map((d) => d.dist.outputs.dist),   // was ^build:dist
-                           tsconfig: S.file("tsconfig.json"), format: "dual", outDir: "dist", cwd: o.cwd })
-  const types = S.DtsBuild({ srcs: [sources], deps: o.deps.map((d) => d.types.outputs.types), outDir: "types", cwd: o.cwd })  // was ^build:types
-  const typecheck = S.Typecheck({ srcs: [sources, S.glob("test/**/*.ts")], deps: [types.outputs.types], cwd: o.cwd })
-  const test = S.Vitest({ tests: [S.glob("src/**/*.spec.ts")], sources: [sources], deps: [dist.outputs.dist], cwd: o.cwd })
+  const dist = S.TsBuild({ srcs: [sources], entries: [S.file("src/index.ts")],   // was ^build:dist
+                           tsconfig: S.file("tsconfig.json"), format: "dual", outDir: "dist", cwd: o.cwd }).provide(...dependencies.map((d) => d.dist.outputs.dist))
+  const types = S.DtsBuild({ srcs: [sources], outDir: "types", cwd: o.cwd }).provide(...dependencies.map((d) => d.types.outputs.types))  // was ^build:types
+  const typecheck = S.Typecheck({ srcs: [sources, S.glob("test/**/*.ts")], cwd: o.cwd }).provide(types.outputs.types)
+  const test = S.Vitest({ tests: [S.glob("src/**/*.spec.ts")], sources: [sources], cwd: o.cwd }).provide(dist.outputs.dist)
   return { dist, types, typecheck, test }
-}
+} })
 
 // TV/packages/actions/PACKAGE.ts: the codemod writes `deps` from package.json
-export const Package = S.Package({ targets: { ...TevmPackage({ cwd: "packages/actions", deps: [utils, errors, evm] }) } })
+export const Package = S.Package({ targets: { ...TevmPackage({ cwd: "packages/actions" }).provide(utils, errors, evm) } })
 
 // TV/PACKAGE.ts: one lint target fails when a package.json workspace dependency has no matching `deps` edge
 const workspaceEdges = S.NodeTest({ /* reads every package.json and PACKAGE.ts; compares */ })
@@ -1645,7 +1643,7 @@ Each slice lands on `main` with its tests and docs, is useful on its own, and de
 - **C1, flow bodies.** `node.pipe(Node.bindPlanned((x) => rest))` becomes `const x = yield* node; rest`; `Node.andThen(a, b)` becomes `yield* a; yield* b`; the body becomes `(payload) => Effect.gen(function* () { … })`; hand-written requirement unions are deleted. Over `.smithers/flows/**/flow.ts` (53 files) and `apps/mvp/worker/flows/`. A ts-morph script in `packages/smithers/migrate`.
 - **C2, files.** `Input.file`, `Input.glob`, `Smithers.file`, `Smithers.glob` keep their call sites and return `FileSet` values. Mechanical; expansion and digests don't change.
 - **C3, the factory.** `S.Flow({ flow: "<id>", … })` becomes a `flows` entry with the imported value; each `on` row becomes `Trigger.bind` with the imported flow and a traced `input`; rows naming no flow are deleted and listed in the change; `S.Factory.Home` becomes `home`; `S.Github.Policy` becomes a setting. The "mythical history" commentary (`FACTORY.ts:65-74`) is deleted, not ported (TODO-2).
-- **C4, artifact edges.** `deps: [producer]` becomes `deps: [producer.outputs.<name>]` only where the producer's declared outputs prove which files the consumer reads; elsewhere the codemod leaves the target edge and a diagnostic. It never converts a dependency silently (Astra).
+- **C4, artifact edges.** `.provide(producer)` becomes `.provide(producer.outputs.<name>)` only where the producer's declared outputs prove which files the consumer reads; elsewhere the codemod leaves the target edge and a diagnostic. It never converts a dependency silently (Astra).
 - **C5, Tevm.** Nx's `^build:*` edges become explicit `deps` from each `package.json`; the global `S` shim (`/// <reference path="./smithers.d.ts" />`, `TV/WORKSPACE.ts:1`) becomes standard imports.
 
 No codemod touches the shape of `PACKAGE.ts` files (question 2).

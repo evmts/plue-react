@@ -178,7 +178,6 @@ const fixture = async (options: FixtureOptions = {}) => {
     test: S.Vitest({
       tests: [S.file("case.test.ts")],
       sources,
-      deps: [...deps, ...Object.values(groups)],
       config: S.file("config.json"),
       environment: "node",
       passWithNoTests: false,
@@ -188,12 +187,11 @@ const fixture = async (options: FixtureOptions = {}) => {
           S.Host.bin(name, options.toolVariable === undefined ? {} : { env: options.toolVariable })
         )
       })
-    }),
-    node: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, deps: [], cwd }),
-    asserted: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, deps: [], cwd, cache: true }),
+    }).provide(...deps, ...Object.values(groups)),
+    node: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, cwd }),
+    asserted: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, cwd, cache: true }),
     check: S.Typecheck({
       srcs: [S.file("case.test.ts"), ...sources],
-      deps: [],
       tsconfig: S.file("config.json"),
       buildMode: false,
       incremental: false,
@@ -201,7 +199,6 @@ const fixture = async (options: FixtureOptions = {}) => {
     }),
     fmt: S.Dprint({
       sources: [S.file("case.test.ts"), ...sources],
-      deps: [],
       config: S.file(options.plugins === true ? "dprint.json" : "config.json"),
       fix: false,
       cwd
@@ -209,7 +206,6 @@ const fixture = async (options: FixtureOptions = {}) => {
     build: S.TsBuild({
       srcs: [S.file("source.ts")],
       entries: [S.file("source.ts")],
-      deps: [],
       tsconfig: S.file("config.json"),
       tool: { name: "program", entry: S.file("build.sh") },
       format: "esm",
@@ -218,7 +214,6 @@ const fixture = async (options: FixtureOptions = {}) => {
     }),
     lint: S.EsLint({
       sources: [S.file("case.test.ts"), ...sources],
-      deps: [],
       configs: [S.file("config.json")],
       maxWarnings: 0,
       fix: false,
@@ -333,7 +328,6 @@ describe("a plan", () => {
       unconfined: S.Vitest({
         tests: [S.file("case.test.ts")],
         sources: [],
-        deps: [],
         config: null,
         environment: "node",
         passWithNoTests: false,
@@ -342,24 +336,21 @@ describe("a plan", () => {
       }),
       incremental: S.Typecheck({
         srcs: [],
-        deps: [],
         tsconfig: S.file("config.json"),
         buildMode: false,
         incremental: true,
         cwd: "pkg"
       }),
-      fixing: S.EsLint({ sources: [], deps: [], configs: [], maxWarnings: 0, fix: true, cwd: "pkg" }),
+      fixing: S.EsLint({ sources: [], configs: [], maxWarnings: 0, fix: true, cwd: "pkg" }),
       asserted: S.NodeTest({
         runner: S.testRunner([S.file("case.test.ts")]),
         srcs: [],
-        deps: [],
         cwd: "pkg",
         cache: true
       }),
       refused: S.NodeTest({
         runner: S.testRunner([S.file("case.test.ts")]),
         srcs: [],
-        deps: [],
         cwd: "pkg",
         cache: false
       })

@@ -19,7 +19,6 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   // Examples are linted and type-checked with the sources and run by the suite.
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),

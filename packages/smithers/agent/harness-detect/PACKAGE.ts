@@ -6,7 +6,6 @@ const cwd = "packages/smithers/agent/harness-detect"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd
 })

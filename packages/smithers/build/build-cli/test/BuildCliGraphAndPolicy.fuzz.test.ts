@@ -376,7 +376,6 @@ const test = S.Shell.Test({
 const unitTest = S.Vitest({
   sources: [S.glob("src/**/*.ts")],
   tests: [S.glob("test/**/*.test.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: true,

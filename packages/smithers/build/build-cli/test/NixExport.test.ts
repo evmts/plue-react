@@ -189,8 +189,8 @@ it("explains invalid pins and incompatible workspace declarations", async () => 
 
 it("exports Vitest with the project install, live TypeScript inputs and literal environment", async () => {
   await declare(`const deps = S.Pnpm.Install()
-    const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
-    const unit = S.Vitest({ deps: [deps] })
+    const offline = S.Vitest({ env: { SKIP_CACHED: "1" } }).provide(deps)
+    const unit = S.Vitest({}).provide(deps)
     export const Package = S.Package({ targets: { deps, offline, unit } })`)
   const result = await run()
   expect(result.exitCode, result.output).toBe(0)
@@ -211,11 +211,11 @@ it("exports Vitest with the project install, live TypeScript inputs and literal 
 })
 
 it.each([
-  ["deps: []", "include S.Pnpm.Install() in deps"],
-  ["deps: [deps], sandbox: { network: true }", "unsupported Nix Vitest options"],
-  ["deps: [deps], env: { 'a=b': '1' }", "unsupported Nix Vitest options"]
+  ["S.Vitest({})", "call .provide(install) with a declared S.Pnpm.Install() target"],
+  ["S.Vitest({ sandbox: { network: true } }).provide(deps)", "unsupported Nix Vitest options"],
+  ["S.Vitest({ env: { 'a=b': '1' } }).provide(deps)", "unsupported Nix Vitest options"]
 ])("rejects incomplete or unsupported Nix Vitest options %s", async (options, reason) => {
   await declare(`const deps = S.Pnpm.Install()
-    export const Package = S.Package({ targets: { deps, unit: S.Vitest({ ${options} }) } })`)
+    export const Package = S.Package({ targets: { deps, unit: ${options} } })`)
   expect((await run()).output).toContain(reason)
 })

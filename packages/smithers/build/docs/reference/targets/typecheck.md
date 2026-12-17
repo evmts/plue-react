@@ -14,7 +14,6 @@ import { packageManager } from "../../PACKAGE.ts"
 const typecheck = Smithers.Typecheck({
   packageManager,
   srcs: [Smithers.glob("src/**/*.ts"), Smithers.glob("test/**/*.ts")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -32,7 +31,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `srcs`           | `Array<Input.Declared>`         | required | Source declarations. Digested as key material.                                             |
-| `deps`            | `Array<Target.Target>`          | required | Dependency targets.                                                                                                                                                                     |
 | `declarationDeps` | `Array<Target.Target>`          | optional | Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) keyed by their closed declaration unit when both sides honor a verified declaration boundary. Requires `buildMode: false` and `incremental: false`. |
 | `tsconfig`        | `Input.File`                    | required | The tsconfig to check.                                                                                                                                                                  |
 | `buildMode`      | `boolean`                       | required | Use `tsc -b` for project references instead of `tsc -p`.                                   |

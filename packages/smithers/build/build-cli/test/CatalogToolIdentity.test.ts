@@ -41,37 +41,33 @@ const fixture = async (bunOverride = false, relativeNode = false) => {
     build: S.TsBuild({
       srcs: [S.file("source.ts")],
       entries: [S.file("source.ts")],
-      deps: [dependency],
       tsconfig: S.file("config.json"),
       tool: { name: "tsc" },
       format: "esm",
       outDir: "dist"
-    }),
+    }).provide(dependency),
     check: S.Typecheck({
       srcs: [S.file("source.ts")],
-      deps: [dependency],
       tsconfig: S.file("config.json"),
       buildMode: false,
       incremental: false
-    }),
+    }).provide(dependency),
     test: S.Vitest({
       tests: [S.file("source.ts")],
       sources: [],
-      deps: [dependency],
       config: S.file("config.json"),
       environment: "node",
       passWithNoTests: false,
       coverage: false,
       ...(bunOverride ? { runtime: S.Runtime.Bun({ version: ">=1.4.0", executable: Path.join(root, "bin/bun") }) } : {})
-    }),
+    }).provide(dependency),
     lint: S.EsLint({
       sources: [S.file("source.ts")],
-      deps: [dependency],
       configs: [S.file("config.json")],
       maxWarnings: 0,
       fix: false
-    }),
-    fmt: S.Dprint({ sources: [S.file("source.ts")], deps: [dependency], config: S.file("config.json"), fix: false })
+    }).provide(dependency),
+    fmt: S.Dprint({ sources: [S.file("source.ts")], config: S.file("config.json"), fix: false }).provide(dependency)
   }
   const index = PackageIndex.make({
     root,
@@ -305,7 +301,6 @@ posixIt(
     await write("nested/bin/node", `#!/bin/sh\nprintf ran > '${unplannedMarker}'\nprintf '26.4.0\\n'\n`)
     const target = S.Typecheck({
       srcs: [S.file("source.ts")],
-      deps: [],
       tsconfig: S.file("config.json"),
       buildMode: false,
       incremental: false,

@@ -27,7 +27,6 @@ import { packageManager, runtime } from "./toolchain.ts"
 const vitestAttrs = {
   tests: [Input.glob("test/**/*.test.ts")],
   sources: [Input.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   coverage: false,
@@ -37,7 +36,6 @@ const vitestAttrs = {
 
 const typecheckAttrs = {
   srcs: [Input.glob("src/**/*.ts")],
-  deps: [],
   tsconfig: Input.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -49,13 +47,12 @@ describe("rules name the attrs the workspace resolves", () => {
     [Vitest({ ...vitestAttrs }), ["packageManager", "runtime"]],
     [Typecheck({ ...typecheckAttrs }), ["packageManager"]],
     [
-      Dprint({ sources: [Input.glob("src/**/*.ts")], deps: [], config: Input.file("dprint.json"), fix: false }),
+      Dprint({ sources: [Input.glob("src/**/*.ts")], config: Input.file("dprint.json"), fix: false }),
       ["packageManager"]
     ],
     [
       EsLint({
         sources: [Input.glob("src/**/*.ts")],
-        deps: [],
         configs: [Input.file("eslint.config.js")],
         maxWarnings: 0,
         fix: false
@@ -63,7 +60,7 @@ describe("rules name the attrs the workspace resolves", () => {
       ["packageManager"]
     ],
     [
-      NodeTest({ runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [], deps: [] }),
+      NodeTest({ runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [] }),
       ["runtime"]
     ]
   ]
@@ -79,7 +76,6 @@ describe("rules name the attrs the workspace resolves", () => {
       packageManager,
       srcs: [Input.glob("src/**/*.ts")],
       entries: [Input.file("src/index.ts")],
-      deps: [],
       tsconfig: Input.file("tsconfig.json"),
       tool: { name: "tsc" },
       format: "esm",
@@ -96,7 +92,7 @@ describe("an unresolved workspace attr refuses by name", () => {
   })
 
   it("the runtime rules say which declaration is missing", () => {
-    expect(() => plannedArgv(NodeTest({ runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [], deps: [] })))
+    expect(() => plannedArgv(NodeTest({ runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [] })))
       .toThrow(/no runtime is available/)
   })
 
@@ -119,7 +115,7 @@ describe("a filled attr produces the argv the declaration used to spell", () => 
 
   it("NodeTest runs under the workspace runtime", () => {
     expect(plannedArgv(
-      NodeTest({ runtime, runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [], deps: [] })
+      NodeTest({ runtime, runner: entrypoint(Input.file("scripts/circular.mjs")), srcs: [] })
     )).toEqual(["node", "scripts/circular.mjs"])
   })
 })
@@ -150,7 +146,6 @@ describe("Vitest coverage and watch deadlines", () => {
     packageManager,
     tests: [],
     sources: [],
-    deps: [],
     config: null,
     provider: "v8",
     reportsDirectory: "coverage",
@@ -166,7 +161,6 @@ describe("Vitest coverage and watch deadlines", () => {
       VitestWatch({
         tests: vitestAttrs.tests,
         sources: vitestAttrs.sources,
-        deps: vitestAttrs.deps,
         config: null,
         environment: "node",
         packageManager,
@@ -182,7 +176,6 @@ describe("Vitest coverage and watch deadlines", () => {
     const watch = VitestWatch({
       tests: vitestAttrs.tests,
       sources: vitestAttrs.sources,
-      deps: vitestAttrs.deps,
       config: null,
       environment: "node",
       packageManager,

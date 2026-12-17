@@ -14,7 +14,6 @@ const cwd = "packages/smithers/flows/sandbox"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, bunTest, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: Object.values(workspaceSources),
   sources: Smithers.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{

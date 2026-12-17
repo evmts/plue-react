@@ -32,7 +32,7 @@ describe("the installation payload (VIP-44)", () => {
   const dependency = Skills.Install({ library, agents: ["claude"] })
 
   it("leaves target references out of the durable payload", () => {
-    const target = Skills.Install({ library, agents: ["codex"], select: ["audit"], deps: [dependency] })
+    const target = Skills.Install({ library, agents: ["codex"], select: ["audit"] }).provide(dependency)
     expect((Target.metadata(target).attrs as Skills.Attrs).deps).toEqual([dependency])
     expect(Target.plan(target)).toMatchObject({
       ast: {
@@ -56,11 +56,12 @@ describe("the installation payload (VIP-44)", () => {
       select: ["audit"]
     })
     expect(Effect.runSync(Schema.decodeUnknownEffect(codec)(encoded))).toEqual(payload)
-    // A target reference passes through the JSON codec as the live object; once it is
-    // bytes it is a bare `_tag`, and that never decodes back to a target.
+    // A target is an Effect layer. Neither the layer nor its JSON shape
+    // can cross the durable boundary as a live declaration.
     const attrs = Schema.toCodecJson(Skills.Attrs)
-    const lossy = Effect.runSync(Schema.encodeEffect(attrs)({ library, agents: ["codex"], deps: [dependency] }))
-    const stored = JSON.parse(JSON.stringify(lossy))
+    const declaration = { library, agents: ["codex"] as const, deps: [dependency] }
+    expect(Effect.runSync(Effect.exit(Schema.encodeEffect(attrs)(declaration)))._tag).toBe("Failure")
+    const stored = JSON.parse(JSON.stringify(declaration))
     expect(stored.deps).toEqual([{ _tag: "Skills.Install" }])
     expect(Effect.runSync(Effect.exit(Schema.decodeUnknownEffect(attrs)(stored)))._tag).toBe("Failure")
     const fromBytes = JSON.parse(JSON.stringify(encoded))

@@ -21,43 +21,39 @@ const targets = () => {
     test: S.Vitest({
       tests: [S.file("case.test.ts")],
       sources: [source],
-      deps: [],
       config,
       environment: "node",
       passWithNoTests: false,
       cwd: "pkg"
     }),
-    node: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: [source], deps: [], cwd: "pkg" }),
+    node: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: [source], cwd: "pkg" }),
     check: S.Typecheck({
       srcs: [source],
-      deps: [],
       tsconfig: config,
       buildMode: false,
       incremental: false,
       cwd: "pkg"
     }),
-    lint: S.EsLint({ sources: [source], deps: [], configs: [config], maxWarnings: 0, fix: false, cwd: "pkg" }),
+    lint: S.EsLint({ sources: [source], configs: [config], maxWarnings: 0, fix: false, cwd: "pkg" }),
     build: S.TsBuild({
       srcs: [source],
       entries: [source],
-      deps: [],
       tsconfig: config,
       tool: { name: "tsc" },
       format: "esm",
       outDir: "dist",
       cwd: "pkg"
     }),
-    fmt: S.Dprint({ sources: [source], deps: [], config, fix: false, cwd: "pkg" }),
+    fmt: S.Dprint({ sources: [source], config, fix: false, cwd: "pkg" }),
     bench: S.VitestBench({
       benches: [S.file("case.bench.ts")],
       sources: [source],
-      deps: [],
       config,
       environment: "node",
       passWithNoTests: false,
       cwd: "pkg"
     }),
-    nodeBench: S.NodeBench({ entry: S.file("bench.mjs"), srcs: [source], deps: [], cwd: "pkg" })
+    nodeBench: S.NodeBench({ entry: S.file("bench.mjs"), srcs: [source], cwd: "pkg" })
   }
 }
 

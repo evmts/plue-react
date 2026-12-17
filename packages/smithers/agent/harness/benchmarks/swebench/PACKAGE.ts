@@ -29,12 +29,11 @@ const check = Smithers.Typecheck({
     Smithers.glob("//packages/smithers/agent/harness/benchmarks/swebench/*.ts"),
     Smithers.file("//tsconfig.base.json")
   ],
-  deps: [...Object.values(workspaceSources)],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 /** The rig's code, as `eslint.config.js` and `dprint.json` scope it. */
 const code = [Smithers.glob("*.ts"), Smithers.glob("*.mjs"), Smithers.glob("lib/*.mjs")]
@@ -48,12 +47,11 @@ const code = [Smithers.glob("*.ts"), Smithers.glob("*.mjs"), Smithers.glob("lib/
 const lint = Smithers.EsLint({
   sources: code,
   configs: [Smithers.file("eslint.config.js"), Smithers.file("//eslint.invariants.js")],
-  deps: [...Object.values(workspaceSources)],
   data: [Smithers.file("tsconfig.json"), Smithers.file("//tsconfig.base.json")],
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 /**
  * Checks formatting of the rig's scripts and fixture checks.
@@ -64,7 +62,6 @@ const lint = Smithers.EsLint({
 const fmt = Smithers.Dprint({
   sources: [...code, Smithers.glob("fixtures/*.mjs")],
   config: Smithers.file("dprint.json"),
-  deps: [],
   fix: false,
   cwd
 })
@@ -283,7 +280,6 @@ const bench = Smithers.NodeBench({
     Smithers.file("lib/codex-tokens.mjs"),
     Smithers.file("lib/format-money.mjs")
   ],
-  deps: [],
   cache: true,
   cwd
 })

@@ -172,7 +172,6 @@ describe("@smthrs/targets Input path/ref security, Owners, Secret, Reference, Ve
             const lib = Smithers.TsBuild({
               srcs: [srcGlob],
               entries: [Smithers.file("src/index.ts")],
-              deps: [],
               tsconfig: Smithers.file("tsconfig.json"),
               tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },
               format: "dual",
@@ -181,21 +180,19 @@ describe("@smthrs/targets Input path/ref security, Owners, Secret, Reference, Ve
             })
             const tc = Smithers.Typecheck({
               srcs: [srcGlob],
-              deps: [lib],
               tsconfig: Smithers.file("tsconfig.json"),
               buildMode: false,
               incremental: false,
               cwd: "."
-            })
+            }).provide(lib)
             const vit = Smithers.Vitest({
               tests: [Smithers.glob("test/**/*.test.ts")],
               sources: [srcGlob],
-              deps: [lib],
               config: Smithers.file("vitest.config.ts"),
               environment: "node",
               passWithNoTests: false,
               cwd: "."
-            })
+            }).provide(lib)
             if (!Target.isTarget(lib) || !Target.isTarget(vit) || !Target.isTarget(tc)) return false
             if (pkgName.length === 0 || Reference === undefined || Verb === undefined) return false
             return true

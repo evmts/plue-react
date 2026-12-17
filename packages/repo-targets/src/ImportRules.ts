@@ -104,7 +104,6 @@ export const ImportRules = (options: Options): ImportRulesTarget => {
       Smithers.file(script),
       ...modules.map((path) => Smithers.file(path))
     ],
-    deps: [],
     cwd
   })
 }

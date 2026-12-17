@@ -67,7 +67,7 @@ export const pluginPath = (plugin: Plugin): string =>
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   config: Input.File,
   fix: Schema.Boolean,
   /**

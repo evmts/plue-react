@@ -10,7 +10,6 @@ import { Smithers } from "@smthrs/targets"
 
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  deps: [],
   cwd: "packages/widget"
 })
 
@@ -30,7 +29,6 @@ smithers-build docs //packages/widget:docs
 | Name                     | Type                   | Default  | Description                                         |
 | ------------------------ | ---------------------- | -------- | --------------------------------------------------- |
 | `readme`                 | `Input.File`           | required | README declared as content-key input                |
-| `deps`                   | `Array<Target.Target>` | required | Target dependencies                                 |
 | `minimumProseCharacters` | integer                | `120`    | Required prose after markup-only blocks are removed |
 | `cwd`                    | `string`               | `"."`    | Workspace-relative package directory                |
 

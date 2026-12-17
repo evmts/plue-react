@@ -15,13 +15,12 @@ const publish = Smithers.NpmPublish({
   packageManager,
   packageJson: Smithers.file("//packages/greeter/package.json"),
   artifacts: [Smithers.glob("//packages/greeter/dist/**/*")],
-  deps: [lib, packageLint],
   registry: "https://registry.npmjs.org",
   access: "public",
   provenance: true,
   tag: "latest",
   dryRun: true
-})
+}).provide(lib, packageLint)
 
 export const Package = Smithers.Package({
   targets: { publish }
@@ -35,7 +34,6 @@ export const Package = Smithers.Package({
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `packageJson`    | `Input.File`                    | required | The manifest. Its directory is where the publish command runs.                             |
 | `artifacts`      | `Array<Input.Declared>`         | required | Built output declarations, digested as key material.                                       |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets: the build, the package lint, and versioning.                           |
 | `registry`       | `string`                        | required | Passed as `--registry`.                                                                    |
 | `access`         | `"public" \| "restricted"`      | required | Passed as `--access`.                                                                      |
 | `provenance`     | `boolean`                       | required | Spelled into the environment as `npm_config_provenance` and `pnpm_config_provenance`.      |

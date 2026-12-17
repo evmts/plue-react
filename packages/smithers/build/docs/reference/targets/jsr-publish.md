@@ -15,12 +15,11 @@ const publishJsr = Smithers.JsrPublish({
   packageManager,
   config: Smithers.file("//packages/greeter/jsr.json"),
   sources: [Smithers.glob("//packages/greeter/src/**/*.ts")],
-  deps: [publish],
   package: "@smthrs/flow",
   cliVersion: "0.13.4",
   allowDirty: false,
   dryRun: true
-})
+}).provide(publish)
 
 export const Package = Smithers.Package({
   targets: { publishJsr }
@@ -34,7 +33,6 @@ export const Package = Smithers.Package({
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `config`         | `Input.File`                    | required | The JSR config. Its directory is where `jsr publish` runs.                                 |
 | `sources`        | `Array<Input.Declared>`         | required | Source declarations digested as key material.                                              |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets, usually the npm publish target.                                        |
 | `package`        | `string`                        | required | The published identity. Key material only; jsr reads the name from the config file.        |
 | `cliVersion`     | `string`                        | required | One exact `jsr` CLI release, run as `jsr@<cliVersion>`. Ranges and dist-tags are refused.  |
 | `allowDirty`     | `boolean`                       | required | Append `--allow-dirty`.                                                                    |

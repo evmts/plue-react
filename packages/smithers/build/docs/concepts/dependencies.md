@@ -3,56 +3,46 @@ title: "Dependencies"
 description: "How importing a target from another PACKAGE.ts file becomes a dependency edge, and how edges reach key material, planning, and execution order."
 ---
 
-Examples importing `buildAndCheckPackage` use the [local helper defined here](../reference/targets/standard-package.md). Create that file in your repository before using those examples.
-
-A dependency edge is a direct import between `PACKAGE.ts` files. There are no label
-strings in target attributes.
+A target is an Effect layer. Call `.provide()` on the target that needs a
+prerequisite, then export both targets so each has a label.
 
 ```ts
-// packages/app/PACKAGE.ts
 import { Smithers as S } from "@smthrs/targets"
-import { Package as flow } from "../flow/PACKAGE.ts"
-import { buildAndCheckPackage } from "./package-targets.ts"
 
-const { lib, test, lint } = buildAndCheckPackage({
-  deps: [flow.lib],
-  cwd: "packages/app"
-})
+const pnpmInstall = S.Pnpm.Install()
+const test = S.Vitest({ units: "file" }).provide(pnpmInstall)
 
-export const Package = S.Package({ targets: { lib, test, lint } })
+export const Package = S.Package({ targets: { pnpmInstall, test } })
 ```
 
-`//packages/app:lib` now depends on `//packages/flow:lib`.
+Smithers runs the install before the tests. Share the same install target
+across checks to run it once. For several prerequisites, use
+`.provide(a, b)` or `.provide(a).provide(b)`. Both forms add two edges to
+the consumer. To run `a` before `b`, declare that dependency on `b` itself.
+Omit the call when a target has no prerequisites.
+
+To share one prerequisite across several independent checks, use
+`S.Target.mergeAll({ test, lint }).provide(pnpmInstall)`. Spread the result
+into the package's target map alongside `pnpmInstall`. Each check retains
+its own label and cache key.
 
 ## How an edge is recorded
 
-The edge is not the import. The edge is the target value ending up inside the
-attrs of another target call.
+Each call returns a new target and leaves the original unchanged. Building
+the Effect layer exposes the planner metadata as `S.Target.Declaration`.
+Commands run only when the executor runs the plan.
 
-`Target.make` walks the decoded attrs recursively, through arrays and plain
-objects, at any depth, with a visited set for cycles. Every value that passes
-`Target.isTarget` becomes a dependency; every value that passes
-`Input.isDeclared` becomes an input; recursion stops at both.
+Importing a target alone adds no edge. Pass the target to `.provide()` or
+use it in a rule-specific input such as `data`. Smithers also collects
+target references nested in arrays and plain objects. Rules that accept
+subtree selectors can take them directly, for example
+`gate.provide(S.Target.subtree("//packages/...", "lib"))`.
 
-Two consequences:
+## Cache keys
 
-- The `deps` attribute is a convention, not a mechanism. Every catalog target
-  declares `deps: Schema.Array(Target.Target)` as the conventional place, but a
-  target value anywhere in the attrs is an edge.
-- Importing a target and not using it declares nothing. The import is what makes
-  the module load; the attrs placement is what makes the edge.
-
-## Attrs edges and key material
-
-A dependency reaches key material twice.
-
-- The target's key material lists its dependencies as `{label, key}` pairs.
-- Inside the canonicalized attrs, every target reference is replaced by
-  `{_tag: "Target", key: <dependency key>}`.
-
-A dependency whose key changes therefore re-keys its dependents, transitively.
-An attrs value referencing a target that was not planned as a dependency fails
-with `attrs reference a target that was not planned as a dependency`.
+The planner records each prerequisite's label and key. Within canonical
+attributes it replaces a target reference with its dependency key. A change
+to a prerequisite therefore re-keys its dependents transitively.
 
 ## Transitive planning
 
@@ -81,8 +71,8 @@ so its own dependents skip too. Every target outside that cone still runs.
 
 ## Package-level convention
 
-The conventional shape is one `lib` target per package, imported by dependent
-packages:
+The [local package helper](../reference/targets/standard-package.md) creates a
+`lib` target for each package. Import it wherever another package needs the build.
 
 ```ts
 import { Smithers as S } from "@smthrs/targets"
@@ -91,17 +81,15 @@ import { Package as plan } from "../plan/PACKAGE.ts"
 import { buildAndCheckPackage } from "./package-targets.ts"
 
 const { lib, test, lint } = buildAndCheckPackage({
-  deps: [plan.lib, flow.lib],
   cwd: "packages/app"
-})
+}).provide(plan.lib, flow.lib)
 
 export const Package = S.Package({ targets: { lib, test, lint } })
 ```
 
-`buildAndCheckPackage` threads those deps into the emitted targets: `lib` gets them
-directly, `check` and `test` get `[lib, ...deps]`, and `lint`, `fmt`, and
-`docs` get `[]` because checking one package's sources does not require another
-package to be built.
+The helper provides both libraries to `lib`. It provides those libraries and
+the package's own `lib` to `check` and `test`. Formatting, lint and docs
+remain independent.
 
 ## Every package declares its edges
 

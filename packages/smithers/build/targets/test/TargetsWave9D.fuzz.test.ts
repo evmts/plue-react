@@ -75,7 +75,6 @@ describe("@smthrs/targets Wave-9D: TsBuild, RepoTarget, NodeTest, Flow, Outward,
               packageManager: pnpmPm,
               srcs: [Input.file("src/index.ts")],
               entries: [Input.file("src/index.ts")],
-              deps: [],
               tsconfig: Input.file("tsconfig.json"),
               tool: { name: "tsc" },
               format: input.format,
@@ -85,7 +84,6 @@ describe("@smthrs/targets Wave-9D: TsBuild, RepoTarget, NodeTest, Flow, Outward,
               packageManager: pnpmPm,
               srcs: [Input.file("src/index.ts")],
               entries: [Input.file("src/index.ts")],
-              deps: [],
               tsconfig: Input.file("tsconfig.json"),
               tool: { name: "program", entry: Input.file("scripts/build.ts") },
               format: "dual",
@@ -95,7 +93,6 @@ describe("@smthrs/targets Wave-9D: TsBuild, RepoTarget, NodeTest, Flow, Outward,
               packageManager: pnpmPm,
               srcs: [Input.file("src/index.ts")],
               entries: [Input.file("src/index.ts")],
-              deps: [],
               tsconfig: Input.file("tsconfig.json"),
               tool: { name: "tsup", external: ["effect"] },
               format: "dual",
@@ -114,14 +111,12 @@ describe("@smthrs/targets Wave-9D: TsBuild, RepoTarget, NodeTest, Flow, Outward,
             const ntSuite = NodeTest.NodeTest({
               runtime: nodeRt,
               runner: NodeTest.testSuite(["test/a.test.ts"]),
-              srcs: [Input.file("test/a.test.ts")],
-              deps: []
+              srcs: [Input.file("test/a.test.ts")]
             } as never)
             const ntEntry = NodeTest.NodeTest({
               runtime: nodeRt,
               runner: NodeTest.entrypoint(Input.file("test/run.ts"), ["--flag"]),
-              srcs: [Input.file("test/run.ts")],
-              deps: []
+              srcs: [Input.file("test/run.ts")]
             } as never)
             expect(Target.plan(ntSuite as never)).toBeDefined()
             expect(Target.plan(ntEntry as never)).toBeDefined()
@@ -156,7 +151,6 @@ describe("@smthrs/targets Wave-9D: TsBuild, RepoTarget, NodeTest, Flow, Outward,
             // PackageLint: Target.plan with publint + attw
             const pl = PackageLint.PackageLint({
               packageManager: pnpmPm,
-              deps: [],
               packageJson: Input.file("package.json"),
               artifacts: [Input.file("dist/index.js")],
               strict: true,

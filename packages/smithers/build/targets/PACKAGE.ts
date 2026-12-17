@@ -23,37 +23,33 @@ const lib = Smithers.TsBuild({
   ],
   entries: [Smithers.file("src/index.ts")],
   // The compiler reads the types of every workspace package the sources import.
-  deps: [...Object.values(workspaceSources)],
   tsconfig: Smithers.file("tsconfig.json"),
   tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },
   format: "dual",
   outDir: "dist",
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 const check = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json.
   srcs: [sources, Smithers.glob("test/**/*.ts"), testSupportSources, examples, Smithers.file("tsconfig.json")],
-  deps: [lib, ...Object.values(workspaceSources)],
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(lib, ...Object.values(workspaceSources))
 
 const test = Smithers.Vitest({
   tests: [tests],
   sources: [sources, examples, Smithers.file("README.md"), Smithers.glob("docs/**/*.md")],
-  deps: [lib, testSupport, ...Object.values(workspaceSources)],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(lib, testSupport, ...Object.values(workspaceSources))
 
 const lint = Smithers.EsLint({
   sources: [sources, examples],
-  deps: [...Object.values(workspaceSources)],
   configs: [Smithers.file("eslint.config.js"), rootJSDocConfig, rootInvariantsConfig],
   data: [
     Smithers.glob("test/**/*.ts"),
@@ -65,11 +61,10 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 const fmt = Smithers.Dprint({
   sources: [sources, Smithers.glob("test/**/*.ts"), testSupportSources, examples],
-  deps: [],
   config: Smithers.file("dprint.json"),
   fix: false,
   cwd
@@ -77,7 +72,6 @@ const fmt = Smithers.Dprint({
 
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  deps: [],
   cwd
 })
 
@@ -325,13 +319,12 @@ const bench = Smithers.VitestBench({
     Smithers.file("tsconfig.test.json"),
     Smithers.file("package.json")
   ],
-  deps: Object.values(workspaceSources),
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cache: true,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 export const Package = Smithers.Package({
   targets: {

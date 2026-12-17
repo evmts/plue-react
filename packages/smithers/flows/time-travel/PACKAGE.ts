@@ -13,7 +13,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
   testData: ["README.md", "CHANGELOG.md", "docs/**/*.md"],
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  deps: [],
   reads: Object.values(workspaceSources),
   cwd
 })

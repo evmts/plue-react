@@ -35,19 +35,18 @@ const fmt = standard.fmt
 /** Every registered build command needs an inventory link and a section. */
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  cwd: "packages/smithers/build",
-  deps: [
-    standard.docs,
-    Smithers.Shell.Test({
-      shell: "node --test packages/smithers/build/scripts/reference-docs.test.mjs",
-      data: [
-        Smithers.file("scripts/reference-docs.test.mjs"),
-        Smithers.file("docs/reference/cli.md"),
-        Smithers.file("build-cli/src/Cli.ts")
-      ]
-    })
-  ]
-})
+  cwd: "packages/smithers/build"
+}).provide(
+  standard.docs,
+  Smithers.Shell.Test({
+    shell: "node --test packages/smithers/build/scripts/reference-docs.test.mjs",
+    data: [
+      Smithers.file("scripts/reference-docs.test.mjs"),
+      Smithers.file("docs/reference/cli.md"),
+      Smithers.file("build-cli/src/Cli.ts")
+    ]
+  })
+)
 const circular = standard.circular
 
 /**
@@ -76,7 +75,6 @@ const lint = Smithers.EsLint({
     Smithers.glob("examples/**/*.ts"),
     Smithers.glob("terraform/modules/cache/service/**/*.js")
   ],
-  deps: [...Object.values(workspaceSources)],
   configs: [
     Smithers.file("eslint.config.js"),
     Smithers.file("//eslint.jsdoc.js"),
@@ -110,7 +108,7 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd: "packages/smithers/build"
-})
+}).provide(...Object.values(workspaceSources))
 
 /**
  * The package suite, with every file its suites read declared as key
@@ -171,12 +169,11 @@ const test = Smithers.Vitest({
     Smithers.file("//packages/smithers/build/targets/docs/reference/targets.md"),
     Smithers.file("//packages/smithers/flows/platform-node/src/ProcessSandbox.ts")
   ],
-  deps: [lib, infraPackage.docsFiles],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd: "packages/smithers/build"
-})
+}).provide(lib, infraPackage.docsFiles)
 
 /**
  * Runs the self-hosted cache service's suite.
@@ -212,12 +209,11 @@ const cacheService = Smithers.NodeTest({
     Smithers.file("//packages/smithers/build/terraform/modules/cache/migrations/0002_cobuild_leases.sql"),
     Smithers.file("//packages/smithers/build/infra/worker/protocol.ts")
   ],
-  deps: [
-    Smithers.Target.subtree("//packages/smithers/build/build-cli/...", "sourceFiles"),
-    Smithers.Target.subtree("//packages/smithers/build/infra/...", "sourceFiles")
-  ],
   cwd: "packages/smithers/build"
-})
+}).provide(
+  Smithers.Target.subtree("//packages/smithers/build/build-cli/...", "sourceFiles"),
+  Smithers.Target.subtree("//packages/smithers/build/infra/...", "sourceFiles")
+)
 
 /**
  * A throwaway Postgres for the self-hosted cache's integration seam.

@@ -157,12 +157,11 @@ export const review = (options: Options, rubric: Rubric): ReviewLint => {
     }),
     include,
     context,
-    deps: options.deps ?? [],
     prompt: smithersReviewPrompt,
     rubric: rubric.rubric,
     engine: options.engine ?? "codex",
     model: options.model ?? defaultModel,
     batchSize: rubric.batchSize,
     failOn: rubric.failOn
-  })
+  }).provide(...(options.deps ?? []))
 }

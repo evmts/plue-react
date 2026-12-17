@@ -684,9 +684,8 @@ describe("a test whose finished dependency reads a group of files", () => {
     const test = S.NodeTest({
       runner: S.testRunner([S.file("//check.test.mjs")]),
       srcs: [S.file("//check.test.mjs")],
-      deps: [built, rewrite],
       runtime: S.Runtime.Node({ version: ">=26.4.0" })
-    })
+    }).provide(built, rewrite)
     const { key, run } = await fixture({ rewrite, built, test }, {
       "config.txt": "one\n",
       "src/a.txt": "one\n",

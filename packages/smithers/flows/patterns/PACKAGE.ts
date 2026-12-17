@@ -12,7 +12,6 @@ const cwd = "packages/smithers/flows/patterns"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: Object.values(workspaceSources),
   // examples/ is type-checked, linted and formatted with the sources, and run
   // by test/examples.test.ts.

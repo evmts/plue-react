@@ -20,7 +20,7 @@ import * as Target from "./Target.ts"
  * `cwd` is the workspace-relative directory the runner starts in and defaults
  * to the workspace root. `benches` declares the benchmark files (`*.bench.ts`
  * or `*.bench.vibe`), `sources` declares the package sources and helpers they
- * exercise, and `deps` declares upstream workspace dependencies (such as
+ * exercise, and `.provide()` declares upstream workspace dependencies (such as
  * `WorkspaceSources` file groups) so changes to a dependency re-key and
  * re-select every dependent benchmark while leaving unaffected packages cached
  * and skipped.
@@ -36,7 +36,7 @@ export const Attrs = Schema.Struct({
   runtime: Schema.optional(Runtime.Runtime),
   benches: Schema.Array(Input.Declared),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   config: Schema.NullOr(Input.File),
   environment: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed("node"))),
   passWithNoTests: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
@@ -45,7 +45,7 @@ export const Attrs = Schema.Struct({
   /**
    * Replays a green benchmark run from the action-result cache when its
    * declared inputs, workspace dependencies, and toolchain have not changed.
-   * Set `cache: true` only when `benches`, `sources`, and `deps` cover every
+   * Set `cache: true` only when `benches`, `sources`, and provided targets cover every
    * file the benchmarks read.
    */
   cache: Schema.optional(Schema.Boolean),
@@ -91,7 +91,7 @@ export const benchArguments = (
  * Participates in the `bench` verb (`smthrs bench` and `smthrs affected bench`).
  * Coverage is always disabled so measurements reflect real execution cost rather
  * than V8 instrumentation overhead. When `cache: true` is declared with
- * complete `sources` and `deps`, unchanged benchmarks replay from cache and
+ * complete `sources` and provided targets, unchanged benchmarks replay from cache and
  * `affected bench` skips packages whose dependency closure did not change.
  *
  * @category targets

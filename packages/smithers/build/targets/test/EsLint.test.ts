@@ -29,7 +29,6 @@ describe("ESLint source paths", () => {
       packageManager,
       sources: [Input.glob("//packages/foo/src/**/*.ts")],
       configs: [config],
-      deps: [],
       maxWarnings: 0,
       fix: false,
       cwd: "packages/foo"
@@ -52,7 +51,6 @@ describe("ESLint source paths", () => {
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
       configs: [Input.file("eslint.config.js")],
-      deps: [],
       maxWarnings: 0,
       fix: false
     }
@@ -70,7 +68,6 @@ describe("ESLint source paths", () => {
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
       configs: [Input.file("eslint.config.js")],
-      deps: [],
       maxWarnings: 0,
       fix: false
     }
@@ -99,7 +96,7 @@ describe("ESLint source paths", () => {
         Input.glob("src/relative/**/*.ts")
       ]
       const configs = [Input.file("eslint.config.mjs")]
-      const target = EsLint.EsLint({ packageManager, sources, configs, deps: [], maxWarnings: 0, fix: false, cwd })
+      const target = EsLint.EsLint({ packageManager, sources, configs, maxWarnings: 0, fix: false, cwd })
       const argv = plannedArgv(target)
       const args = [eslint, ...argv.slice(3), "--format", "json"]
       const result = await execFile(process.execPath, args, { cwd: directory })
@@ -143,7 +140,6 @@ describe("ESLint source paths", () => {
         packageManager,
         sources: [Input.file("src/linted.ts"), Input.file("src/generated.ts")],
         configs: [Input.file("eslint.config.mjs")],
-        deps: [],
         maxWarnings: 0,
         fix: false,
         cwd: "."

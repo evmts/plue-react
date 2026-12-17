@@ -17,19 +17,17 @@ const reads = Object.values(workspaceSources)
 const sourceFiles = Smithers.Filegroup({ srcs: [sources], cwd })
 const check = Smithers.Typecheck({
   srcs: [sources],
-  deps: [sourceFiles, ...reads],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(sourceFiles, ...reads)
 const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["tests"]),
   srcs: [sources, Smithers.glob("//packages/smithers/ui/ui-css/tests/**/*.ts"), Smithers.file("bunfig.toml"), Smithers.file("package.json")],
-  deps: [styleguide, ...reads],
   cwd
-})
+}).provide(styleguide, ...reads)
 const docsFiles = Smithers.Filegroup({
   srcs: [Smithers.file("README.md"), Smithers.file("package.json")],
   cwd
@@ -39,10 +37,9 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [sources, Smithers.file("bench/run.ts")],
-  deps: [styleguide],
   cache: true,
   cwd
-})
+}).provide(styleguide)
 
 export const Package = Smithers.Package({
   targets: { bench, sourceFiles, check, unitTests, docsFiles, ...workspaceSources }

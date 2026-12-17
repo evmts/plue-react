@@ -125,7 +125,6 @@ export const make = (options: Options): PackageDefaults => {
  *     test: Smithers.Vitest({
  *       tests: [Smithers.glob("test/*.test.ts")],
  *       sources: [Smithers.glob("src/**")],
- *       deps: [],
  *       config: null,
  *       environment: "node",
  *       passWithNoTests: false,

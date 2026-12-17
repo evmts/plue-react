@@ -517,7 +517,6 @@ export const SecurityReview = (options: Options): SecurityTargets => {
     context: context.map((entry) =>
       (globMagic.test(entry.pattern) || entry.exclude.length > 0) ? entry : Input.file(entry.pattern)
     ),
-    deps: options.deps ?? [],
     prompt: securityPrompt,
     rubric,
     engine,
@@ -536,7 +535,7 @@ export const SecurityReview = (options: Options): SecurityTargets => {
         `Security review of changed ${cwd} sources against ${named} package checks plus a general sweep.`,
       changes: Input.gitDiff({ base: options.base ?? "origin/main", paths }),
       batchSize: options.batchSize ?? 4
-    }),
+    }).provide(...(options.deps ?? [])),
     securityAudit: LlmLint({
       ...shared,
       summary:
@@ -547,7 +546,7 @@ export const SecurityReview = (options: Options): SecurityTargets => {
       scope: "all",
       batchSize: options.auditBatchSize ?? 8,
       manual: true
-    })
+    }).provide(...(options.deps ?? []))
   }
 }
 

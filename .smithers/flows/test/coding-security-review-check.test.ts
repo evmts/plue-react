@@ -40,7 +40,6 @@ const policy = (overrides: { include?: string; scope?: "all"; manual?: true } = 
     Target.metadata(LlmLint.LlmLint({
       changes: Input.gitDiff("HEAD"),
       include: [Input.glob(overrides.include ?? "//src/**")],
-      deps: [],
       prompt: "Inspect the selected source for security flaws.",
       rubric: "Report exploitable flaws.",
       model: "claude-opus-5-5",

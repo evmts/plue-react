@@ -60,7 +60,6 @@ describe("ToolBuild", () => {
     args: ["--output", "include/native.h"],
     inputs: [],
     outputs: ["include/native.h"],
-    deps: [],
     env: {},
     cache: true
   })
@@ -71,12 +70,11 @@ describe("ToolBuild", () => {
     args: ["build", "--release"],
     inputs: [Input.file("Cargo.toml")],
     outputs: ["target/release/libnative.a"],
-    deps: [dependency],
     env: { CARGO_TERM_COLOR: "never" }
   }
 
   it("declares a cacheable build target whose outputs hang off its own cwd", () => {
-    const metadata = Target.metadata(ToolBuild({ ...base, cache: true, cwd: "packages/native" }))
+    const metadata = Target.metadata(ToolBuild({ ...base, cache: true, cwd: "packages/native" }).provide(dependency))
     expect(metadata.target).toBe("ToolBuild")
     expect(metadata.kinds).toEqual(["build"])
     expect(metadata.cacheable).toBe(true)
@@ -100,7 +98,7 @@ describe("ToolBuild", () => {
   })
 
   it("plans the command ahead of its args and captures the declared outputs after it", () => {
-    const calls = plannedCalls(ToolBuild({ ...base, cache: true, cwd: "packages/native" }))
+    const calls = plannedCalls(ToolBuild({ ...base, cache: true, cwd: "packages/native" }).provide(dependency))
     expect(calls).toHaveLength(2)
     expect(calls[0]?.action).toBe("smithers-build/exec")
     expect(calls[0]?.payload["argv"]).toEqual(["cargo", "build", "--release"])

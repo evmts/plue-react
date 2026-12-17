@@ -63,10 +63,9 @@ const declaration = (step: Step, variant: Readonly<Record<string, string>>, id: 
   args: ${JSON.stringify([...shell.slice(1), counts(step) ? `mkdir -p ${countsIn} && ${command}` : command])},
   inputs: [S.file(${JSON.stringify(`//${script}`)})],
   outputs: ${JSON.stringify(counts(step) ? [countsIn] : [])},
-  deps: [${deps.join(", ")}],
   env: {},
   cache: true
-})`
+})${deps.length === 0 ? "" : `.provide(${deps.join(", ")})`}`
 }
 
 interface Planned {

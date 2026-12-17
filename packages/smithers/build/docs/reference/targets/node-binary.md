@@ -21,8 +21,7 @@ const releasePack = Smithers.NodeBinary({
   runtime,
   entry: Smithers.file("//scripts/pack-release.mjs"),
   args: ["dist/release-packs"],
-  srcs: [Smithers.glob("//scripts/**/*.mjs")],
-  deps: []
+  srcs: [Smithers.glob("//scripts/**/*.mjs")]
 })
 
 export const Package = Smithers.Package({
@@ -38,7 +37,6 @@ export const Package = Smithers.Package({
 | `entry`   | `Input.File`             | required | The program. A `//`-rooted path is workspace-relative.  |
 | `args`    | `Array<string>`          | required | Arguments passed after the entry point, at most 64.     |
 | `srcs`    | `Array<Input.Declared>`  | required | What the program reads beyond its own entry point.      |
-| `deps`    | `Array<Target.Target>`   | required | Dependency targets.                                     |
 | `env`     | `Record<string, string>` | `{}`     | Environment merged over the host bootstrap environment. |
 | `cwd`     | `string`                 | `"."`    | Workspace-relative directory the program runs in.       |
 

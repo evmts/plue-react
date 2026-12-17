@@ -45,7 +45,6 @@ const tests = S.glob("test/**/*.test.ts")
 const lib = S.TsBuild({
   srcs: [sources],
   entries: [S.file("src/index.ts")],
-  deps: [],
   tsconfig: S.file("tsconfig.json"),
   tool: { name: "tsc" },
   format: "dual",
@@ -56,16 +55,14 @@ const lib = S.TsBuild({
 const test = S.Vitest({
   tests: [tests],
   sources: [sources],
-  deps: [lib],
   config: S.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(lib)
 
 const lint = S.EsLint({
   sources: [sources, tests],
-  deps: [],
   configs: [S.file("eslint.config.js"), S.file("//eslint.jsdoc.js")],
   maxWarnings: 0,
   fix: false,
@@ -101,8 +98,7 @@ const ci = S.GithubCiGen({
 // scripts/PACKAGE.ts
 const packManifest = S.NodeTest({
   runner: S.testRunner([S.file("//scripts/pack-release.test.mjs")]),
-  srcs: [S.glob("//scripts/**/*.mjs")],
-  deps: []
+  srcs: [S.glob("//scripts/**/*.mjs")]
 })
 
 export const Package = S.Package({ targets: { packManifest } })
@@ -154,10 +150,10 @@ different tool re-keys the target.
 The target call itself performs no I/O. It builds a flow, walks the decoded attrs
 for declared inputs and target references, and attaches planner metadata.
 
-## Imports are dependency edges
+## Provide target layers
 
-Import a target and put it in an attrs value. The target collector walks the whole
-attrs object, at any depth, through arrays and plain objects.
+Import a target and pass it to the check or build that depends on it.
+Use the returned declaration in the package map.
 
 ```ts
 import { buildAndCheckPackage } from "./package-targets.ts"
@@ -165,14 +161,13 @@ import { buildAndCheckPackage } from "./package-targets.ts"
 import { Smithers as S } from "@smthrs/targets"
 import { Package as greeter } from "../greeter/PACKAGE.ts"
 
-const { lib, test, lint } = buildAndCheckPackage({ deps: [greeter.lib], cwd: "packages/app" })
+const { lib, test, lint } = buildAndCheckPackage({ cwd: "packages/app" }).provide(greeter.lib)
 
 export const Package = S.Package({ targets: { lib, test, lint } })
 ```
 
-Every catalog target has a `deps` attribute typed as `Schema.Array(Target.Target)`,
-which is the conventional place to put edges. Nothing requires it: a target
-value in any attribute becomes an edge.
+Use `.provide(first, second)` for several prerequisites. A target reference
+in a rule-specific attribute such as `data` also creates an edge.
 
 Labels never appear in attrs. See [Dependencies](../concepts/dependencies.md).
 
@@ -209,7 +204,7 @@ import { buildAndCheckPackage } from "./package-targets.ts"
 // packages/plan/PACKAGE.ts
 import { Smithers as S } from "@smthrs/targets"
 
-const { lib, test, lint } = buildAndCheckPackage({ deps: [], cwd: "packages/plan" })
+const { lib, test, lint } = buildAndCheckPackage({ cwd: "packages/plan" })
 
 export const Package = S.Package({ targets: { lib, test, lint } })
 ```
@@ -218,7 +213,7 @@ The map key is the target name, so renaming is renaming a key:
 
 ```ts
 import { buildAndCheckPackage } from "./package-targets.ts"
-const standard = buildAndCheckPackage({ deps: [], cwd: "packages/plan" })
+const standard = buildAndCheckPackage({ cwd: "packages/plan" })
 
 export const Package = S.Package({
   targets: { build: standard.lib, check: standard.test }
@@ -229,17 +224,16 @@ Mix a macro with extra target calls in the same file:
 
 ```ts
 import { buildAndCheckPackage } from "./package-targets.ts"
-const standard = buildAndCheckPackage({ deps: [flow], cwd: "packages/engine" })
+const standard = buildAndCheckPackage({ cwd: "packages/engine" }).provide(flow)
 
 const dependencyPolicy = S.DepsLint({
   packageJson: S.file("package.json"),
   sources: [S.glob("src/**/*.ts"), S.glob("test/**/*.ts")],
-  deps: [standard.lib],
   tool: "knip",
   ignoreDependencies: ["@effect/platform-node"],
   ignoreBinaries: [],
   cwd: "packages/engine"
-})
+}).provide(standard.lib)
 
 export const Package = S.Package({
   targets: { lib: standard.lib, test: standard.test, lint: standard.lint, dependencyPolicy }

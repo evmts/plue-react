@@ -40,7 +40,6 @@ describe("rules render a rooted path against their own cwd", () => {
         entry: Input.file("//scripts/check.mjs"),
         args: [],
         srcs: [],
-        deps: [],
         cwd: "packages/foo"
       })
     )
@@ -53,7 +52,6 @@ describe("rules render a rooted path against their own cwd", () => {
         runtime,
         runner: { name: "entrypoint", entry: Input.file("//scripts/check.mjs"), args: [] },
         srcs: [],
-        deps: [],
         cwd: "packages/foo"
       })
     )

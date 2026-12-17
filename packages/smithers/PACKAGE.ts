@@ -126,7 +126,6 @@ const tuiSources = Smithers.Filegroup({
 const workspaceSources = WorkspaceSources({ cwd: "packages/smithers" })
 
 const { bench, check, circular, docs: readmeDocs, docsFiles, fmt, lib, lint } = BuildAndCheckTypeScriptPackage({
-  deps: [tuiSources],
   reads: [...Object.values(workspaceSources)],
   cwd: "packages/smithers",
   benches: Smithers.glob("test/*.bench.{ts,vibe}"),
@@ -157,27 +156,26 @@ const { bench, check, circular, docs: readmeDocs, docsFiles, fmt, lib, lint } = 
   lintEnv: { NODE_OPTIONS: "--max-old-space-size=4096" },
   sources: Smithers.glob("{src,examples}/**/*.ts"),
   lintData: [Smithers.glob("src/**/*.json")]
-})
+}).provide(tuiSources)
 
 /** Registered operator commands must remain in the package reference. */
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  cwd: "packages/smithers",
-  deps: [
-    readmeDocs,
-    Smithers.Shell.Test({
-      shell: "node --test packages/smithers/scripts/reference-docs.test.mjs",
-      data: [
-        Smithers.file("scripts/reference-docs.test.mjs"),
-        Smithers.file("docs/reference/cli/README.md"),
-        Smithers.file("src/internal/backend/catalog.mvp.json"),
-        Smithers.file("src/internal/backend/Definitions.ts"),
-        Smithers.file("src/cli/ControlCommands.ts"),
-        Smithers.file("src/cli/StepCacheCommands.ts")
-      ]
-    })
-  ]
-})
+  cwd: "packages/smithers"
+}).provide(
+  readmeDocs,
+  Smithers.Shell.Test({
+    shell: "node --test packages/smithers/scripts/reference-docs.test.mjs",
+    data: [
+      Smithers.file("scripts/reference-docs.test.mjs"),
+      Smithers.file("docs/reference/cli/README.md"),
+      Smithers.file("src/internal/backend/catalog.mvp.json"),
+      Smithers.file("src/internal/backend/Definitions.ts"),
+      Smithers.file("src/cli/ControlCommands.ts"),
+      Smithers.file("src/cli/StepCacheCommands.ts")
+    ]
+  })
+)
 
 /**
  * Changed public APIs and commands against the package README, every docs
@@ -320,8 +318,7 @@ const hostProcessSampler = Smithers.NodeTest({
   srcs: [
     Smithers.file("//packages/smithers/scripts/host-process-sampler.mjs"),
     Smithers.file("//packages/smithers/flows/journal/src/Redaction.ts")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -338,8 +335,7 @@ const commonJsBuild = Smithers.NodeTest({
     Smithers.file("//packages/smithers/scripts/compile-commonjs.mjs"),
     Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -358,9 +354,8 @@ const tuiBundleExternals = Smithers.NodeTest({
     Smithers.file("//apps/tui/package.json"),
     Smithers.file("//apps/tui/tsconfig.json"),
     Smithers.file("//tsconfig.base.json")
-  ],
-  deps: [lib]
-})
+  ]
+}).provide(lib)
 
 /**
  * The compiled TUI binary builder (`build-tui-binaries.mjs`): full Bun bytecode,
@@ -383,8 +378,7 @@ const tuiBinaries = Smithers.NodeTest({
     Smithers.file("//packages/smithers/LICENSE"),
     Smithers.file("//apps/tui/package.json"),
     Smithers.file("//packages/smithers/agent/harness/package.json")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -403,9 +397,8 @@ const cliBundle = Smithers.NodeTest({
     Smithers.file("//packages/smithers/bin/bundle-origin.mjs"),
     Smithers.file("//packages/smithers/package.json"),
     Smithers.file("//packages/smithers/build/build-cli/src/effect-resolution.js")
-  ],
-  deps: [lib]
-})
+  ]
+}).provide(lib)
 
 /**
  * The CLI's release installer: `install-cli.mjs` installs a packed release
@@ -421,8 +414,7 @@ const cliInstall = Smithers.NodeTest({
   srcs: [
     Smithers.file("//packages/smithers/scripts/install-cli.mjs"),
     Smithers.file("//packages/smithers/scripts/build-cli.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -583,8 +575,7 @@ const localSmithers = Smithers.NodeTest({
   srcs: [
     Smithers.file("//packages/smithers/test/support/check-local-smithers.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -599,8 +590,7 @@ const localSmithersUnit = Smithers.NodeTest({
   srcs: [
     Smithers.file("//packages/smithers/test/support/check-local-smithers.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /** Exercise the same standalone selector invoked by the pnpm setup prompt. */
@@ -610,8 +600,7 @@ const affectedWorkspace = Smithers.NodeTest({
     Smithers.file("//packages/smithers/test/affected-first-merge.test.mjs"),
     Smithers.file("//packages/smithers/test/affected-workspace.test.mjs")
   ]),
-  srcs: [Smithers.glob("bin/affected/*.mjs"), Smithers.file("//packages/smithers/bin/affected/package.json")],
-  deps: []
+  srcs: [Smithers.glob("bin/affected/*.mjs"), Smithers.file("//packages/smithers/bin/affected/package.json")]
 })
 
 /** Real HTTP children prove deadline, cancellation, exit and ownership cleanup. */
@@ -620,8 +609,7 @@ const serveStartup = Smithers.NodeTest({
   srcs: [
     Smithers.file("//packages/smithers/test/support/serve-startup.ts"),
     Smithers.file("//packages/smithers/test/fixtures/readiness-server.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /** Cold npx and bunx installs must execute and identify the exact candidate pack. */
@@ -631,8 +619,7 @@ const nodeRuntimeMatrix = Smithers.NodeTest({
     Smithers.file("//packages/smithers/test/node-runtime-matrix.mjs"),
     Smithers.file("//packages/smithers/test/support/runtime-matrix-identity.mjs"),
     Smithers.file("//.smithers/flows/release/release-registry.mjs")
-  ],
-  deps: []
+  ]
 })
 
 export const Package = Smithers.Package({

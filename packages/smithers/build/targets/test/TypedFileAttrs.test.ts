@@ -63,7 +63,6 @@ describe("entry-point file attrs", () => {
       packageManager,
       srcs: [],
       entries: [entry],
-      deps: [],
       tsconfig,
       tool: { name: "tsup" as const, external: [] },
       format: "esm" as const,
@@ -78,7 +77,6 @@ describe("entry-point file attrs", () => {
       packageManager,
       srcs: [],
       entries: [entry],
-      deps: [],
       tsconfig,
       tool: { name: "tsup" as const },
       outDir: "dist"
@@ -91,7 +89,6 @@ describe("entry-point file attrs", () => {
     const attrs = {
       packageManager,
       sources: [],
-      deps: [],
       tsconfig,
       config: null,
       entryPoints: [entry],
@@ -110,7 +107,6 @@ describe("LlmLint typed glob attrs", () => {
     changes: Input.gitDiff("HEAD"),
     include: [Input.glob("//packages/*/src/**")],
     context: [Input.glob("//docs/reference/*.md")],
-    deps: [],
     prompt: "p",
     rubric: "r",
     model: "claude-opus-5",
@@ -128,15 +124,13 @@ describe("LlmLint typed glob attrs", () => {
 describe("SortPackageJson declared manifests", () => {
   it("requires caller-declared files and collects each manifest once", () => {
     const manifest = Input.file("package.json")
-    const target = SortPackageJson.SortPackageJson({ packageManager, manifests: [manifest], deps: [], check: true })
+    const target = SortPackageJson.SortPackageJson({ packageManager, manifests: [manifest], check: true })
     const metadata = Target.metadata(target)
     expect(metadata.inputs).toEqual([manifest])
     expect(metadata.outputs).toEqual({ cwd: ".", paths: ["package.json"] })
-    expect(() =>
-      SortPackageJson.SortPackageJson({ packageManager, manifests: ["package.json"], deps: [], check: true } as never)
-    )
+    expect(() => SortPackageJson.SortPackageJson({ packageManager, manifests: ["package.json"], check: true } as never))
       .toThrow()
-    expect(() => SortPackageJson.SortPackageJson({ packageManager, manifests: [], deps: [], check: true } as never))
+    expect(() => SortPackageJson.SortPackageJson({ packageManager, manifests: [], check: true } as never))
       .toThrow()
   })
 })

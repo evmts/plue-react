@@ -6,8 +6,9 @@
 
 import { Action, type Flow, type FlowRuntime } from "@smthrs/flow"
 import * as Node from "@smthrs/plan/Node"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import type * as Layer from "effect/Layer"
+import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
@@ -353,6 +354,8 @@ export const splitPresentation = (
  */
 export interface Metadata {
   readonly target: string
+  /** A required prerequisite still missing from this declaration. */
+  readonly incomplete?: string
   readonly implementationDigest: string
   /** JSON-schema identity of the payload, success, and error contracts. */
   readonly schemaIdentity: unknown
@@ -403,9 +406,8 @@ export type Target<
   Success extends Schema.Top = Schema.Top,
   Error extends Schema.Top = Schema.Top,
   Requires = unknown
-> = {
+> = AnyTarget & {
   readonly _tag: Id
-  readonly [TargetTypeId]: Metadata
   readonly [TargetTypes]?: {
     readonly attrs: Attrs
     readonly success: Success
@@ -420,7 +422,21 @@ export type Target<
  * @category models
  * @since 0.1.0
  */
-export type AnyTarget = { readonly _tag: string; readonly [TargetTypeId]: Metadata }
+export interface AnyTarget extends Layer.Layer<Declaration> {
+  readonly _tag: string
+  readonly [TargetTypeId]: Metadata
+  /** Return a new declaration with these prerequisites. */
+  provide(...dependencies: ReadonlyArray<Dependency>): this
+}
+
+/**
+ * The declaration a target supplies as an Effect layer. Building the layer
+ * exposes the graph to tools without executing any of its commands.
+ *
+ * @category services
+ * @since 1.0.0
+ */
+export class Declaration extends Context.Service<Declaration, Metadata>()("smithers-build/Declaration") {}
 
 declare const TargetTypes: unique symbol
 const PlanTypeId = Symbol.for("smithers-build/Target/plan")
@@ -517,6 +533,32 @@ export const Dependency = Schema.Union([Target, DependencySelector])
  * @since 0.1.0
  */
 export type Dependency = typeof Dependency.Type
+
+/**
+ * Group independent checks by package key to supply shared prerequisites.
+ * Each returned target keeps its own rule, label and cache entry.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const mergeAll = <const T extends Readonly<Record<string, AnyTarget>>>(targets: T) => ({
+  provide: (...dependencies: ReadonlyArray<Dependency>): T =>
+    Object.fromEntries(
+      Object.entries(targets).map(([key, target]) => [key, target.provide(...dependencies)])
+    ) as T
+})
+
+/** Direct prerequisites normalized for planning and cache keys.
+ * @category schemas
+ * @since 1.0.0
+ */
+export const DirectDependencies = Schema.Array(Target).pipe(Schema.withConstructorDefault(Effect.succeed([])))
+
+/** Prerequisites for rules which also accept subtree selectors.
+ * @category schemas
+ * @since 1.0.0
+ */
+export const Dependencies = Schema.Array(Dependency).pipe(Schema.withConstructorDefault(Effect.succeed([])))
 
 /**
  * Selects one exported target name from every package in a subtree.
@@ -792,7 +834,10 @@ export const rule = <
  */
 export const metadata = (target: AnyTarget): Metadata => {
   if (!isTarget(target)) throw new TypeError("value is not a well-formed smithers build target")
-  return ownData(target, TargetTypeId) as Metadata
+  const value = ownData(target, TargetTypeId) as Metadata
+  const incomplete = ownData(value, "incomplete")
+  if (typeof incomplete === "string") throw new TypeError(incomplete)
+  return value
 }
 
 /**
@@ -871,6 +916,8 @@ export interface MakeOptions<
    * its implementation has a complete deterministic input contract.
    */
   readonly cache?: boolean | ((attrs: Attrs["Type"]) => boolean) | undefined
+  /** Check requirements that a subsequent provide call can still satisfy. */
+  readonly incomplete?: ((attrs: Attrs["Type"]) => string | undefined) | undefined
   readonly attrsForKind?: ((kind: Kind, attrs: Attrs["Type"]) => Attrs["Type"]) | undefined
   /**
    * The host platforms, as `process.platform` names them, a declaration may
@@ -1447,16 +1494,20 @@ export const make = <
       .digest("hex")
     return { schemaIdentity, implementationDigest }
   }
-  const definition = (attrsInput: Attrs["~type.make.in"] & Presentation) => {
-    // Resolved before the attrs are constructed so a rejection can name the
-    // PACKAGE.ts line the author has to edit.
-    const site = sourceSite()
+  // Keep the original declaration site when another package supplies a layer.
+  const construct = (
+    attrsInput: unknown,
+    site: SourceSite | undefined,
+    extra: ReadonlyArray<Dependency>
+  ) => {
     let attrs: Attrs["Type"]
+    let original: object
     let presentation: DeclaredPresentation
     try {
       const split = splitPresentation(snapshotAttrs(attrsInput, 0, { count: 0 }, new Map()))
       if (typeof split === "string") throw new TypeError(split)
       presentation = split.presentation
+      original = split.attrs as object
       attrs = options.attrs.make(split.attrs, strictMake)
     } catch (cause) {
       throw declarationRejected(id, site, cause)
@@ -1470,9 +1521,11 @@ export const make = <
     const dependencies: Array<AnyTarget> = []
     const dependencySelectors: Array<DependencySelector> = []
     collect(attrs, inputs, dependencies, dependencySelectors, new Set())
+    collect(extra, inputs, dependencies, dependencySelectors, new Set())
     if (options.inputs !== undefined) inputs.push(...options.inputs(attrs))
+    const incomplete = options.incomplete?.(attrs)
     const cacheableFor = (value: Attrs["Type"]): boolean =>
-      typeof options.cache === "function" ? options.cache(value) : options.cache ?? false
+      incomplete === undefined && (typeof options.cache === "function" ? options.cache(value) : options.cache ?? false)
     const resolvedVerbGate = typeof options.verbGate === "function" ? options.verbGate(attrs) : options.verbGate
     const verbGate = resolvedVerbGate === undefined ? undefined : [...new Set(resolvedVerbGate)]
     const hosts = options.hosts?.(attrs)
@@ -1509,6 +1562,7 @@ export const make = <
       const mappedDependencies: Array<AnyTarget> = []
       const mappedDependencySelectors: Array<DependencySelector> = []
       collect(mapped, mappedInputs, mappedDependencies, mappedDependencySelectors, new Set())
+      collect(extra, mappedInputs, mappedDependencies, mappedDependencySelectors, new Set())
       if (options.inputs !== undefined) mappedInputs.push(...options.inputs(mapped))
       const dependenciesForKind = [...new Set(mappedDependencies)]
       const view: KindView = freezeView({
@@ -1525,9 +1579,9 @@ export const make = <
       kindViews.set(kind, view)
       return view
     }
-    const target = { _tag: id }
     const value: Metadata = Object.freeze({
       target: id,
+      ...(incomplete === undefined ? {} : { incomplete }),
       implementationDigest: identify().implementationDigest,
       schemaIdentity: identify().schemaIdentity,
       kinds: Object.freeze([...new Set(options.kinds)]),
@@ -1548,6 +1602,30 @@ export const make = <
       featured: presentation.featured,
       ...(presentation.lifecycle === undefined ? {} : { lifecycle: presentation.lifecycle }),
       forKind
+    })
+    // Keep the layer machinery off the enumerable declaration surface.
+    const target: AnyTarget = Object.create(Layer.succeed(Declaration, value))
+    Object.defineProperty(target, "_tag", { value: id, enumerable: true })
+    Object.defineProperty(target, "provide", {
+      value: (...providers: ReadonlyArray<Dependency>) => {
+        if (providers.length === 0) return target
+        const supplied = providers.map((provider) => {
+          if (isTarget(provider)) return provider
+          if (isDependencySelector(provider)) return subtree(provider.pattern, provider.target)
+          throw new TypeError("provide expects a target or a subtree selector")
+        })
+        // Catalog rules keep their decoded dependency field. This preserves
+        // schema checks, attribute order, plan overrides and cache identity.
+        if (Object.hasOwn(options.attrs.fields, "deps")) {
+          const current = original as { readonly deps?: ReadonlyArray<Dependency> }
+          return construct({ ...current, ...presentation, deps: [...(current.deps ?? []), ...supplied] }, site, [])
+        }
+        const next = construct({ ...original, ...presentation }, site, [...extra, ...supplied])
+        if (Object.hasOwn(target, "files")) {
+          Object.defineProperty(next, "files", { value: Object.freeze({ _tag: "TargetFiles", target: next }) })
+        }
+        return next
+      }
     })
     Object.defineProperty(target, TargetTypeId, {
       configurable: false,
@@ -1570,6 +1648,7 @@ export const make = <
     })
     return declaration
   }
+  const definition = (input: Attrs["~type.make.in"] & Presentation) => construct(input, sourceSite(), [])
   return Object.assign(definition, {
     id,
     attrs: options.attrs,

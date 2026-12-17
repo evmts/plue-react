@@ -7,7 +7,6 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   cwd,
-  deps: [],
   reads: Object.values(workspaceSources)
 })
 export const Package = Smithers.Package({

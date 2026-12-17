@@ -26,13 +26,13 @@ planner expands and digests them during discovery. See
 
 ## How do I reference another target?
 
-Import it.
+Import the target and pass it to `.provide()`.
 
 ```ts
 import { Smithers } from "@smthrs/targets"
 import { Package as plan } from "../plan/PACKAGE.ts"
 
-const lib = Smithers.TsBuild({ packageManager, deps: [plan.lib] /* ... */ })
+const lib = Smithers.TsBuild({ packageManager /* ... */ }).provide(plan.lib)
 export const Package = Smithers.Package({ targets: { lib } })
 ```
 

@@ -44,7 +44,7 @@ export const Attrs = Schema.Struct({
   inputs: Schema.Array(Input.Declared),
   /** Declared output paths, not input references. */
   outputs: Schema.Array(Schema.NonEmptyString),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   env: Schema.Record(Schema.String, Schema.String),
   cache: Schema.Boolean,
   cwd: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed(".")))
@@ -1108,7 +1108,7 @@ export const captureOutputs = <R>(
  * every declared output into the {@link Outputs} success payload. A tool that
  * exits zero without creating a declared output fails the target, as it does
  * in Bazel. Declared `inputs` contribute content digests to key material and
- * `deps` contribute dependency edges. This is the deliberate escape hatch for
+ * Provided targets contribute dependency edges. This is the deliberate escape hatch for
  * tevm's Rust build targets and follows Bazel genrule prior art.
  *
  * Executing the plan requires {@link Exec.ExecLive} and

@@ -12,7 +12,6 @@ import { packageManager } from "../../PACKAGE.ts"
 const lint = Smithers.EsLint({
   packageManager,
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [],
   configs: [Smithers.file("eslint.config.js"), Smithers.file("//eslint.jsdoc.js")],
   maxWarnings: 0,
   fix: false,
@@ -30,7 +29,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material.               |
 | `sources`        | `Array<Input.Declared>`         | required | What to lint. Globs pass through to ESLint as patterns.                                                  |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets. Usually empty: linting sources needs nothing built.                                  |
 | `configs`        | `Array<Input.File>`             | required | Flat configs. The first is passed as `--config`; the rest are key material for files the config imports. |
 | `data`           | `Array<Input.Declared>`         | `[]`     | Files the run reads and does not lint, such as the test tree a typed rule resolves. Key material only.   |
 | `maxWarnings`    | `number`                        | required | The warning budget, passed as `--max-warnings`.                                                          |

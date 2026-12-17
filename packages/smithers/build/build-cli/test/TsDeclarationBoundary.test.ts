@@ -557,7 +557,6 @@ describe("real planner/runner declaration-aware graph propagation", () => {
       ? S.DtsBuild({
         srcs: [S.glob("src/**/*.ts")],
         entries: [S.file("src/index.ts")],
-        deps: [],
         tsconfig: S.file("tsconfig.json"),
         tool: { name: "tsc", declarationMap: true },
         outDir: "dist-types",
@@ -567,7 +566,6 @@ describe("real planner/runner declaration-aware graph propagation", () => {
       : S.TsBuild({
         srcs: [S.glob("src/**/*.ts")],
         entries: [S.file("src/index.ts")],
-        deps: [],
         tsconfig: S.file("tsconfig.json"),
         tool: { name: "tsc" },
         format: "esm",
@@ -589,7 +587,6 @@ describe("real planner/runner declaration-aware graph propagation", () => {
     const midLib = S.TsBuild({
       srcs: [S.glob("src/**/*.ts")],
       entries: [S.file("src/index.ts")],
-      deps: [],
       declarationDeps: [baseTarget],
       tsconfig: S.file("tsconfig.json"),
       tool: { name: "tsc" },
@@ -600,7 +597,6 @@ describe("real planner/runner declaration-aware graph propagation", () => {
 
     const appCheck = S.Typecheck({
       srcs: [S.glob("src/**/*.ts")],
-      deps: options.includeExtraSettledDep === true ? [extraRuntimeDep] : [],
       declarationDeps: options.appDeclaresBothBaseAndMid === true
         ? [baseTarget, midLib]
         : [options.useDtsOnlyBase === true ? baseTarget : midLib],
@@ -608,14 +604,13 @@ describe("real planner/runner declaration-aware graph propagation", () => {
       buildMode: false,
       incremental: false,
       cwd: "packages/app"
-    })
+    }).provide(...(options.includeExtraSettledDep === true ? [extraRuntimeDep] : []))
 
     const appTest = S.NodeTest({
       runner: S.testRunner([S.file("test/runtime.test.mjs")]),
       srcs: [S.file("test/runtime.test.mjs")],
-      deps: [midLib],
       cwd: "packages/app"
-    })
+    }).provide(midLib)
 
     const index = PackageIndex.make({
       root,

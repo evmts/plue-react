@@ -587,7 +587,6 @@ process.exit(0);
                         test: S.Vitest({
                           tests: [S.file("case.test.ts")],
                           sources,
-                          deps: [],
                           config: S.file("config.json"),
                           environment: "node",
                           passWithNoTests: false,
@@ -596,12 +595,10 @@ process.exit(0);
                         nodeTest: S.NodeTest({
                           runner: S.testRunner([S.file("case.test.ts")]),
                           srcs: sources,
-                          deps: [],
                           cwd
                         }),
                         check: S.Typecheck({
                           srcs: [S.file("case.test.ts"), ...sources],
-                          deps: [],
                           tsconfig: S.file("config.json"),
                           buildMode: false,
                           incremental: false,
@@ -609,7 +606,6 @@ process.exit(0);
                         }),
                         lint: S.EsLint({
                           sources: [S.file("case.test.ts"), ...sources],
-                          deps: [],
                           configs: [S.file("config.json")],
                           maxWarnings: 0,
                           fix: false,
@@ -617,7 +613,6 @@ process.exit(0);
                         }),
                         fmt: S.Dprint({
                           sources: [S.file("case.test.ts"), ...sources],
-                          deps: [],
                           config: S.file(withPlugins ? "dprint.json" : "config.json"),
                           fix: false,
                           cwd
@@ -625,7 +620,6 @@ process.exit(0);
                         build: S.TsBuild({
                           srcs: sources,
                           entries: sources,
-                          deps: [],
                           tsconfig: S.file("config.json"),
                           tool: { name: "program", entry: S.file("build.sh") },
                           format: "esm",

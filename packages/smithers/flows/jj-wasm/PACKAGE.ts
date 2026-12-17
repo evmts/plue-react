@@ -102,8 +102,7 @@ const cargoTest = Smithers.Cargo.Test({
  */
 const buildScript = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/smithers/flows/jj-wasm/build-wasm.test.mjs")]),
-  srcs: [Smithers.file("//packages/smithers/flows/jj-wasm/build-wasm.mjs")],
-  deps: []
+  srcs: [Smithers.file("//packages/smithers/flows/jj-wasm/build-wasm.mjs")]
 })
 
 /**
@@ -125,11 +124,10 @@ const buildScript = Smithers.NodeTest({
 const wasmReproducibility = Smithers.NodeTest({
   runner: Smithers.entrypoint(Smithers.file("//packages/smithers/flows/jj-wasm/build-wasm.mjs"), ["--verify"]),
   srcs: [...sources, Smithers.file("//packages/smithers/flows/jj/wasm/flows_jj.wasm")],
-  deps: [nativeSources],
   env: { CARGO_TARGET_DIR: "target/wasm-reproducibility" },
   hosts: ["linux"],
   cwd: "."
-})
+}).provide(nativeSources)
 
 /**
  * Security review of the wasm ABI, the jj ops it dispatches, and the build

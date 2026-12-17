@@ -26,10 +26,9 @@ const target = (name: string, deps: ReadonlyArray<string>, cache = true): string
   args: ["-e", "-c", "sh ${name}.sh"],
   inputs: [S.file("//${name}.sh")],
   outputs: [],
-  deps: [${deps.join(", ")}],
   env: {},
   cache: ${cache}
-})`
+})${deps.length === 0 ? "" : `.provide(${deps.join(", ")})`}`
 
 const packageFile = [
   `import { Smithers as S } from "@smthrs/targets"`,

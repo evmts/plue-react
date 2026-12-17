@@ -233,9 +233,10 @@ it("filters docs roots with artifact and all", async () => {
     root,
     "PACKAGE.ts",
     `import { Smithers as S } from "@smthrs/targets"
-const good = S.DocsParity({ deps: [], readme: S.file("README.md") })
-const stale = S.DocsParity({ deps: [], readme: S.file("README.md"), lifecycle: "artifact", summary: "Captured docs check" })
-export const Package = S.Package({ targets: { good, stale } })\n`
+const good = S.DocsParity({ readme: S.file("README.md") })
+const stale = S.DocsParity({ readme: S.file("README.md"), lifecycle: "artifact", summary: "Captured docs check" })
+export const Package = S.Package({ targets: { good, stale } })
+`
   )
   await write(root, "README.md", "# Fixture\nCaptured prose.\n")
   const all = await serve(root, ["docs", "//...", "--plan", "--lifecycle", "all"])

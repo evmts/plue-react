@@ -24,7 +24,7 @@ describe("hosts", () => {
   })
 
   it("restricts a Vitest suite to the hosts it names, and leaves an unrestricted one on every host", () => {
-    const suite = { tests: [], sources: [], deps: [], config: null, environment: "node", passWithNoTests: true }
+    const suite = { tests: [], sources: [], config: null, environment: "node", passWithNoTests: true }
     expect(Target.metadata(Vitest.Vitest({ ...suite, hosts: ["linux", "darwin"] })).hosts).toEqual(["linux", "darwin"])
     expect(Target.metadata(Vitest.Vitest(suite)).hosts).toBeUndefined()
     expect(() => Vitest.Vitest({ ...suite, hosts: ["plan9"] as never })).toThrow()

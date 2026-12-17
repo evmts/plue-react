@@ -166,7 +166,6 @@ const bench = Smithers.VitestBench({
     Smithers.file("bench/micro.config.ts"),
     Smithers.file("package.json")
   ],
-  deps: [],
   config: Smithers.file("bench/micro.config.ts"),
   environment: "node",
   passWithNoTests: false,

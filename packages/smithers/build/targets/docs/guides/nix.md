@@ -38,9 +38,9 @@ check in `PACKAGE.ts`. Vitest discovers its own config and runs in Node.
 ```ts
 import { Smithers as S } from "@smthrs/targets"
 
-const deps = S.Pnpm.Install()
-const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
-export const Package = S.Package({ targets: { deps, offline } })
+const pnpmInstall = S.Pnpm.Install()
+const offline = S.Vitest({ env: { SKIP_CACHED: "1" } }).provide(pnpmInstall)
+export const Package = S.Package({ targets: { pnpmInstall, offline } })
 ```
 
 The default inputs include `src/**`, root TypeScript, Vite and Vitest configs,

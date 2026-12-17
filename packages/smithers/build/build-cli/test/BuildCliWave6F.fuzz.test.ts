@@ -531,8 +531,7 @@ const t1 = S.Shell.Test({ shell: "true", data: [bld], sandbox: "none" })
 const t2 = S.Shell.Test({ shell: "true", data: [bld], sandbox: "none" })
 const perf = S.NodeBench({
   entry: S.file("//bench.mjs"),
-  srcs: [S.file("//bench.mjs")],
-  deps: []
+  srcs: [S.file("//bench.mjs")]
 })
 export const Package = S.Package({
   owners: { owners: ["pkg-owner"] },

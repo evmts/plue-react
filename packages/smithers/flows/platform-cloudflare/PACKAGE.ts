@@ -19,7 +19,6 @@ const cwd = "packages/smithers/flows/platform-cloudflare"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docsFiles, fmt, lib, lint } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   cwd
@@ -47,9 +46,8 @@ const sandboxCli = Smithers.NodeBinary({
   srcs: [],
   // As with releasePack, library builds are explicit graph dependencies.
   // NodeBinary always assembles the current manifests, bins and other published assets.
-  deps: [flows.automationModules, buildCli.observe, Smithers.Target.subtree("//packages/...", "lib")],
   timeout: "5m"
-})
+}).provide(flows.automationModules, buildCli.observe, Smithers.Target.subtree("//packages/...", "lib"))
 
 /**
  * The package suite at its 100% coverage threshold, over the declared
@@ -93,9 +91,8 @@ const docs = Smithers.DocsParity({
     example: Input.file("examples/quickstart.vibe"),
     test: Input.file("test/quickstart.test.vibe")
   }],
-  deps: [check, test],
   cwd
-})
+}).provide(check, test)
 
 /**
  * Changed public APIs against the package README and every docs page,

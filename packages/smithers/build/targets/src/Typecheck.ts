@@ -25,7 +25,7 @@ import * as Target from "./Target.ts"
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   srcs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   /**
    * Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) whose closed
    * declaration unit keys this typecheck for early cutoff at an enforced

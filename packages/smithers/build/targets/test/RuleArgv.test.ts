@@ -34,7 +34,6 @@ describe("PackageLint", () => {
     packageManager,
     packageJson: Input.file("package.json"),
     artifacts: [],
-    deps: [],
     cwd: "packages/example"
   }
 
@@ -60,7 +59,6 @@ describe("publication rules", () => {
       packageManager,
       config: Input.file("jsr.json"),
       sources: [],
-      deps: [],
       package: "@scope/name",
       cliVersion: "0.13.4"
     }
@@ -75,7 +73,6 @@ describe("publication rules", () => {
       packageManager,
       config: Input.file("jsr.json"),
       sources: [],
-      deps: [],
       package: "@scope/name",
       allowDirty: false
     }
@@ -88,7 +85,6 @@ describe("publication rules", () => {
     const base = {
       packageManager,
       sources: [],
-      deps: [],
       package: "@scope/name",
       cliVersion: "0.13.4",
       allowDirty: false
@@ -107,7 +103,6 @@ describe("publication rules", () => {
       packageManager,
       packageJson: Input.file("package.json"),
       artifacts: [],
-      deps: [],
       registry: "https://registry.npmjs.org",
       access: "public" as const,
       tag: "latest"
@@ -139,7 +134,6 @@ describe("publication rules", () => {
     const base = {
       packageManager,
       artifacts: [],
-      deps: [],
       registry: "https://registry.npmjs.org",
       access: "public" as const,
       provenance: false,
@@ -158,7 +152,6 @@ describe("SortPackageJson", () => {
   const base = {
     packageManager,
     manifests: [Input.file("package.json")] as const,
-    deps: [],
     cwd: "."
   }
 
@@ -175,7 +168,6 @@ describe("Vitest rules", () => {
     packageManager,
     tests: [Input.glob("test/**/*.test.ts")],
     sources: [Input.glob("src/**/*.ts")],
-    deps: [],
     config: Input.file("vitest.config.ts"),
     environment: "node",
     cwd: "packages/example"
@@ -183,7 +175,7 @@ describe("Vitest rules", () => {
 
   it("defaults to the root Node suite and auto-detects the Vitest config", () => {
     const deps = Install({ lockfilePath: "pnpm-lock.yaml" })
-    const target = Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+    const target = Vitest({ env: { SKIP_CACHED: "1" } }).provide(deps)
     const metadata = Target.metadata(target)
     expect(metadata.dependencies).toEqual([deps])
     expect(metadata.attrs).toMatchObject({
@@ -360,7 +352,6 @@ describe("TsBuild", () => {
     packageManager,
     srcs: [Input.glob("src/**/*.ts")],
     entries: [Input.file("src/index.ts")],
-    deps: [],
     tsconfig: Input.file("tsconfig.build.json"),
     outDir: "dist",
     cwd: "packages/example"
@@ -458,7 +449,6 @@ describe("TypedocDocs", () => {
     const target = TypedocDocs({
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       tsconfig: path("tsconfig.json"),
       config: Input.file("//typedoc.json"),
       entryPoints: [path("src/index.ts")],
@@ -490,7 +480,6 @@ describe("TypedocDocs", () => {
     const argv = plannedArgv(TypedocDocs({
       packageManager,
       sources: [Input.glob("//packages/example/src/**/*.ts")],
-      deps: [],
       tsconfig: Input.file("//packages/example/tsconfig.json"),
       config: Input.file("//typedoc.json"),
       entryPoints: [Input.file("//packages/example/src/index.ts")],
@@ -517,7 +506,6 @@ describe("TypedocDocs", () => {
     const argv = plannedArgv(TypedocDocs({
       packageManager,
       sources: [],
-      deps: [],
       tsconfig: Input.file("//tsconfig.json"),
       config: null,
       entryPoints: [Input.file("//src/index.ts")],
@@ -543,7 +531,6 @@ describe("ToolRun", () => {
       command: "deploy",
       args: ["--now"],
       inputs: [],
-      deps: [],
       env: { REGION: "us" },
       expectedExitCodes: [0, 2],
       timeoutMs: 5_000,
@@ -559,7 +546,7 @@ describe("ToolRun", () => {
 
   it("carries an explicit empty env and credential list for a bare declaration", () => {
     // The exec action never has to guess what "absent" means.
-    const bare = plannedCalls(ToolRun({ command: "deploy", args: [], inputs: [], deps: [] }))[0]
+    const bare = plannedCalls(ToolRun({ command: "deploy", args: [], inputs: [] }))[0]
     expect(bare?.payload["env"]).toEqual({})
     expect(bare?.payload["secrets"]).toEqual([])
     expect(bare?.payload["expectedExitCodes"]).toEqual([0])
@@ -567,7 +554,7 @@ describe("ToolRun", () => {
   })
 
   it("omits the timeout when the declaration names none", () => {
-    const call = plannedCalls(ToolRun({ command: "deploy", args: [], inputs: [], deps: [] }))[0]
+    const call = plannedCalls(ToolRun({ command: "deploy", args: [], inputs: [] }))[0]
     expect(call?.payload).not.toHaveProperty("timeoutMs")
   })
 })
@@ -579,7 +566,6 @@ describe("Dev", () => {
         command: "vite",
         args: [],
         inputs: [],
-        deps: [],
         cwd: "packages/example",
         readyWhen: "listening on" as never
       })
@@ -588,7 +574,7 @@ describe("Dev", () => {
 
   it("plans the command with its arguments", () => {
     expect(plannedArgv(
-      Dev({ command: "vite", args: ["--host"], inputs: [], deps: [], cwd: "packages/example", readyWhen: null })
+      Dev({ command: "vite", args: ["--host"], inputs: [], cwd: "packages/example", readyWhen: null })
     )).toEqual(["vite", "--host"])
   })
 })
@@ -662,7 +648,6 @@ describe("DepsLint", () => {
     runtime,
     packageJson: Input.file("package.json"),
     sources: [Input.glob("src/**/*.ts")],
-    deps: [],
     cwd: "packages/example"
   }
 

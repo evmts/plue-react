@@ -146,8 +146,9 @@ must not produce weaponized exploits or instructions to attack live systems.
 | `contextTokens`  | `200000`               | The model's context window every call fits.                   |
 | `required`       | `false`                | Empty selections and missing engines fail instead of passing. |
 | `budget`         | none                   | `modelCalls`, `promptTokens` and `wallMs` for the review.     |
-| `deps`           | `[]`                   | Targets that must run first.                                  |
 | `summary`        | generated              | One-line summary of `security`.                               |
+
+Use `security.provide(build)` and `securityAudit.provide(build)` if both checks require a build.
 
 ## Batching
 

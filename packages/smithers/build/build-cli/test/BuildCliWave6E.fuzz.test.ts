@@ -810,7 +810,6 @@ process.exit(0);
                     targets: {
                       review: S.LlmLint({
                         changes: S.gitDiff("HEAD"),
-                        deps: [],
                         include: [S.glob("//src/**")],
                         context: [S.glob("//docs/**")],
                         prompt: "Review base code",
@@ -834,7 +833,6 @@ process.exit(0);
                     targets: {
                       review: S.LlmLint({
                         changes: S.gitDiff("HEAD"),
-                        deps: [],
                         include: [S.glob("//src/**")],
                         context: [S.glob("//docs/**")],
                         prompt: `Review updated ${slug}`,

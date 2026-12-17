@@ -59,7 +59,7 @@ describe.skipIf(process.platform === "win32")("target tool environment", () => {
         `path: process.env.PATH, marker: process.env.NIX_MARKER ?? null, ` +
         `store: process.env.pnpm_config_store_dir ?? null }))\n`
     )
-    const target = S.NodeBinary({ runtime: node(), entry: S.file("entry.cjs"), args: [], srcs: [], deps: [] })
+    const target = S.NodeBinary({ runtime: node(), entry: S.file("entry.cjs"), args: [], srcs: [] })
     const nix = {
       storePath: "/nix/store/0000000000000000000000000000000-environment",
       hash: "0000000000000000000000000000000",

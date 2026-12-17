@@ -781,7 +781,6 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
       ? S.DtsBuild({
         srcs: [S.glob("src/**/*.ts")],
         entries: [S.file("src/index.ts")],
-        deps: [],
         tsconfig: S.file("tsconfig.json"),
         tool: { name: "tsc", declarationMap: true },
         outDir: "dist-types",
@@ -791,7 +790,6 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
       ? S.TsBuild({
         srcs: [S.glob("src/**/*.ts")],
         entries: [S.file("src/index.ts")],
-        deps: [],
         tsconfig: S.file("tsconfig.json"),
         tool: { name: "program", entry: S.file("build.mjs") },
         format: "esm",
@@ -801,7 +799,6 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
       : S.TsBuild({
         srcs: [S.glob("src/**/*.ts")],
         entries: [S.file("src/index.ts")],
-        deps: [],
         tsconfig: S.file("tsconfig.json"),
         tool: { name: "tsc" },
         format: "esm",
@@ -811,30 +808,25 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
 
     const baseSelfCheck = S.Typecheck({
       srcs: [S.glob("src/**/*.ts")],
-      deps: [baseTarget],
       tsconfig: S.file("tsconfig.json"),
       buildMode: false,
       incremental: false,
       cwd: "packages/base"
-    })
+    }).provide(baseTarget)
 
     const midLib = S.TsBuild({
       srcs: [S.glob("src/**/*.ts")],
       entries: [S.file("src/index.ts")],
-      deps: [baseTarget],
       ...(options.explicitEmptyOptOut === true ? { declarationDeps: [] } : {}),
       tsconfig: S.file("tsconfig.json"),
       tool: { name: "tsc" },
       format: "esm",
       outDir: "dist",
       cwd: "packages/mid"
-    })
+    }).provide(baseTarget)
 
     const appCheck = S.Typecheck({
       srcs: [S.glob("src/**/*.ts")],
-      deps: options.explicitPartialDeclDeps === true
-        ? [baseTarget]
-        : [options.useDtsOnlyBase === true ? baseTarget : midLib],
       ...(options.explicitEmptyOptOut === true
         ? { declarationDeps: [] }
         : options.explicitPartialDeclDeps === true
@@ -844,14 +836,17 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
       buildMode: options.appBuildMode === true,
       incremental: false,
       cwd: "packages/app"
-    })
+    }).provide(
+      ...(options.explicitPartialDeclDeps === true
+        ? [baseTarget]
+        : [options.useDtsOnlyBase === true ? baseTarget : midLib])
+    )
 
     const appTest = S.NodeTest({
       runner: S.testRunner([S.file("test/runtime.test.mjs")]),
       srcs: [S.file("test/runtime.test.mjs")],
-      deps: [midLib],
       cwd: "packages/app"
-    })
+    }).provide(midLib)
 
     const index = PackageIndex.make({
       root,
@@ -1073,7 +1068,7 @@ describe("real end-to-end automatic declarationDeps narrowing, opt-out, and fall
       expect(e1.planned.nodes.get("//packages/mid:lib")!.declarationDepLabels).toBeUndefined()
       expect(e1.planned.nodes.get("//packages/app:check")!.declarationDepLabels).toBeUndefined()
 
-      // 3. Explicit declarationDeps: [midLib] with deps: [baseTarget] never silently narrows deps.
+      // 3. Explicit declarationDeps: [midLib] with .provide(baseTarget) never silently narrows deps.
       const explicitMode = await createAutoWorkspace({ explicitPartialDeclDeps: true })
       const exPlan = await withPath(explicitMode.environment["PATH"]!, () =>
         plan({

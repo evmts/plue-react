@@ -157,7 +157,7 @@ not yet key material.
 
 Mutation, long-lived processes, model calls, and external publication are never
 cached. `cache: true` on a `NodeTest` is the declaration's assertion that `srcs`
-and `deps` cover everything it reads; a result stored on that assertion needs no
+and provided targets cover everything it reads; a result stored on that assertion needs no
 confined run and stays in the local tier unless one confined it. A `testSuite`
 runner names only directories, so `cache: true` requires at least one declared
 `srcs` input or dependency; runner directories alone cannot re-key a cached
@@ -1190,7 +1190,7 @@ installed tree is walked again only at a target's start, never after its run:
 the check that holds a tree for a run already measures it then.
 
 Two targets with no dependency between them have no order. One that reads what
-the other writes waits for it, through `deps` or `data`.
+the other writes waits for it, through `.provide()` or `data`.
 
 `build-cli/test/RemeasuredInputs.test.ts` runs real processes in a real
 workspace: a build that rewrites a file a test declares, adds one, deletes one

@@ -69,7 +69,6 @@ const check = (packageManager: PackageManager.PackageManager) =>
   S.Typecheck({
     packageManager,
     srcs: [],
-    deps: [],
     tsconfig: S.file("tsconfig.json"),
     buildMode: false,
     incremental: false
@@ -123,7 +122,7 @@ describe.skipIf(process.platform === "win32")("target toolchain enforcement", ()
       `require('node:fs').writeFileSync(${JSON.stringify(output)}, JSON.stringify(process.versions.node))\n`
     )
     const binary = (runtime: Runtime.Runtime) =>
-      S.NodeBinary({ runtime, entry: S.file("entry.cjs"), args: [], srcs: [], deps: [] })
+      S.NodeBinary({ runtime, entry: S.file("entry.cjs"), args: [], srcs: [] })
     expect(failure(await f.run(binary(node("999.0.0"))))).toMatchObject({
       _tag: "smithers-build/RuntimeError",
       code: "unsatisfied"
@@ -140,8 +139,7 @@ describe.skipIf(process.platform === "win32")("target toolchain enforcement", ()
     const target = S.NodeTest({
       runtime: node("^22.0.0", executable),
       runner: S.entrypoint(S.file("entry.cjs")),
-      srcs: [],
-      deps: []
+      srcs: []
     })
     expect(failure(await f.run(target))).toMatchObject({
       _tag: "smithers-build/RuntimeError",
@@ -168,7 +166,6 @@ describe.skipIf(process.platform === "win32")("target toolchain enforcement", ()
       entry: S.file("//project/entry.cjs"),
       args: [],
       srcs: [],
-      deps: [],
       cwd: "project",
       env: {
         PATH: `tools${Path.delimiter}${Path.dirname(process.execPath)}`,
@@ -211,7 +208,6 @@ describe.skipIf(process.platform === "win32")("target toolchain enforcement", ()
       packageManager,
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       environment: "node",
       coverage: false,
@@ -286,7 +282,6 @@ describe.skipIf(process.platform === "win32")("target toolchain enforcement", ()
       entry: S.file("entry.cjs"),
       args: [],
       srcs: [],
-      deps: [],
       cwd: "../outside"
     })
     expect(failure(await f.run(target))).toMatchObject({ message: "path leaves the workspace: ../outside" })

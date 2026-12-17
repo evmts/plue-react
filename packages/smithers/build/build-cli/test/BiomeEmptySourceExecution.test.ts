@@ -29,7 +29,6 @@ it("executes an empty Biome source set without invoking a tool over the working 
     const target = S.BiomeCheck({
       packageManager,
       sources: [S.glob("missing/**/*.ts")],
-      deps: [],
       config: S.file("biome.json"),
       lint: true,
       format: true

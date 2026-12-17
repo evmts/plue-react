@@ -34,7 +34,6 @@ const check = Smithers.Typecheck({
     Smithers.glob("//packages/smithers/ui/ui-styleguide/src/**/*.ts"),
     Smithers.glob("//packages/smithers/ui/ui-styleguide/tests/**/*.ts")
   ],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -86,9 +85,8 @@ const unitTests = Smithers.NodeTest({
     Smithers.glob("//packages/smithers/ui/ui-styleguide/scripts/**/*.ts"),
     Smithers.file("//pnpm-lock.yaml")
   ],
-  deps: [shikiThemes],
   cwd
-})
+}).provide(shikiThemes)
 
 /**
  * The package's documentation as a file group (`docs/**`, the README, and
@@ -163,7 +161,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [Smithers.glob("//packages/smithers/ui/ui-styleguide/src/**/*.ts"), Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })

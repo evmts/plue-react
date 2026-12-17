@@ -93,7 +93,7 @@ export const InstallError = Schema.TaggedStruct("SkillsInstallError", { message:
 /**
  * What the installation action receives: the library, the agents and the
  * selection. Every member is data with a JSON codec, as a durable payload
- * needs (VIP-44). A target's `deps` order its graph and never cross the
+ * needs (VIP-44). A target's provided dependencies order its graph and never cross the
  * durable boundary; they are `Target.Target` references, which have no JSON
  * form.
  *

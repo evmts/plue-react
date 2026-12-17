@@ -78,13 +78,12 @@ const lib = Smithers.TsBuild({
   ],
   entries: [Smithers.file("src/index.ts")],
   // The compiler reads the types of every workspace package the sources import.
-  deps: [...Object.values(workspaceSources)],
   tsconfig: Smithers.file("tsconfig.json"),
   tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },
   format: "dual",
   outDir: "dist",
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 /**
  * `smthrs-observe`, the recorder of what an observed step reads, for x86_64
@@ -108,12 +107,11 @@ const observe = Smithers.Shell.Build({
 const check = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json.
   srcs: [sources, javascript, examples, Smithers.glob("test/**/*.ts"), Smithers.file("tsconfig.json")],
-  deps: [lib, ...Object.values(workspaceSources)],
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(lib, ...Object.values(workspaceSources))
 
 const test = Smithers.Vitest({
   tests: [tests],
@@ -134,7 +132,6 @@ const test = Smithers.Vitest({
     // Shards.test.ts checks --shard against the pairs smithers-ci tests its Shard contract with.
     Smithers.file("//packages/ci/test/fixtures/shard-labels.json")
   ],
-  deps: [lib, observe, ...Object.values(workspaceSources)],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   // Recorded steps record with strace here, as on a host where smthrs-observe cannot run; `testObserve` runs the
@@ -151,11 +148,10 @@ const test = Smithers.Vitest({
   // the run finite with 1.7x headroom.
   timeoutMs: 3_600_000,
   cwd
-})
+}).provide(lib, observe, ...Object.values(workspaceSources))
 
 const lint = Smithers.EsLint({
   sources: [sources, javascript, examples],
-  deps: [...Object.values(workspaceSources)],
   configs: [
     Smithers.file("eslint.config.js"),
     Smithers.file("tsconfig.lint.json"),
@@ -171,11 +167,10 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 const fmt = Smithers.Dprint({
   sources: [sources, javascript, examples, Smithers.glob("test/**/*.ts")],
-  deps: [],
   config: Smithers.file("dprint.json"),
   fix: false,
   cwd
@@ -183,7 +178,6 @@ const fmt = Smithers.Dprint({
 
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  deps: [],
   cwd
 })
 
@@ -418,7 +412,6 @@ const testObserve = Smithers.Vitest({
     Smithers.file("test/ObserveSupervisor.test.ts")
   ],
   sources: [sources, javascript, helpers, fixtures, Smithers.file("TestPolicy.ts"), Smithers.file("vitest.config.ts")],
-  deps: [lib, observe, ...Object.values(workspaceSources)],
   config: Smithers.file("vitest.observe.config.ts"),
   environment: "node",
   env: { SMTHRS_OBSERVE_WITH: "smthrs-observe" },
@@ -426,7 +419,7 @@ const testObserve = Smithers.Vitest({
   coverage: false,
   timeoutMs: 3_600_000,
   cwd
-})
+}).provide(lib, observe, ...Object.values(workspaceSources))
 
 const bench = Smithers.VitestBench({
   benches: [Smithers.file("test/BuildCli.bench.ts")],
@@ -438,13 +431,12 @@ const bench = Smithers.VitestBench({
     Smithers.file("tsconfig.test.json"),
     Smithers.file("package.json")
   ],
-  deps: Object.values(workspaceSources),
   config: Smithers.file("vitest.bench.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cache: true,
   cwd
-})
+}).provide(...Object.values(workspaceSources))
 
 export const Package = Smithers.Package({
   targets: {

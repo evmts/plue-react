@@ -3402,7 +3402,7 @@ export const Attrs = Schema.Struct({
   context: Schema.Array(Schema.Union([Input.Glob, Input.File])).check(Schema.isMaxLength(maximumContextFiles)).pipe(
     Schema.withConstructorDefault(Effect.succeed<ReadonlyArray<Input.Glob | Input.File>>([]))
   ),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   prompt: Schema.String.check(Schema.isMaxLength(maximumConfigurationText)),
   rubric: Schema.String.check(Schema.isMaxLength(maximumConfigurationText)),
   engine: Engine.pipe(Schema.withConstructorDefault(Effect.succeed("claude" as const))),

@@ -25,7 +25,7 @@ import * as Target from "./Target.ts"
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   configs: Schema.Array(Input.File),
   /**
    * Files the run reads and does not lint: the rest of the program a typed

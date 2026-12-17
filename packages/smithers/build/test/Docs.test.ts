@@ -108,7 +108,7 @@ describe("packages/smithers/build prose", () => {
     const faq = read("docs/about/faq.md")
     expect(faq).toContain("Package.targets")
     expect(faq).toContain("import { Package as plan } from \"../plan/PACKAGE.ts\"")
-    expect(faq).toContain("deps: [plan.lib]")
+    expect(faq).toContain(".provide(plan.lib)")
     expect(faq).not.toContain("Exports that are targets")
     const review = read("API-REVIEW.md")
     expect(review).toContain("Package.targets")

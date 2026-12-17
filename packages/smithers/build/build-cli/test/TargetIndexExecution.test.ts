@@ -132,7 +132,7 @@ export const Package = S.Package({ targets: {} })\n`
       "PACKAGE.ts",
       packageModule(`const later = S.LlmLint({
       changes: S.gitDiff("HEAD"), include: [S.file("//child/auth.ts")],
-      context: [S.file("//child/auth.ts")], deps: [], prompt: "Review authorization",
+      context: [S.file("//child/auth.ts")], prompt: "Review authorization",
       rubric: "Reject unauthenticated writes", model: "claude-opus-5", batchSize: 1
     })`)
     )
@@ -312,7 +312,7 @@ export const Package = S.Package({ targets: {
       "PACKAGE.ts",
       packageModule().replace(
         "const good =",
-        "import { Package as infra } from \"./infra/PACKAGE.ts\"\nconst docsTest = S.Vitest({ tests: [S.glob(\"test/**/*.test.ts\")], sources: [], deps: [infra.docsFiles], config: null, environment: \"node\", passWithNoTests: false })\nconst good ="
+        "import { Package as infra } from \"./infra/PACKAGE.ts\"\nconst docsTest = S.Vitest({ tests: [S.glob(\"test/**/*.test.ts\")], sources: [], config: null, environment: \"node\", passWithNoTests: false }).provide(infra.docsFiles)\nconst good ="
       ).replace("all, good, notes, targetIndex", "docsTest, all, good, notes, targetIndex")
     )
     expect((await serve(root, ["target", "//:targetIndex", "--write"])).exitCode).toBe(0)
@@ -378,7 +378,7 @@ export const Package = S.Package({ targets: {} })
       "PACKAGE.ts",
       packageModule().replace(
         "const good =",
-        "const sharedInputs = S.Filegroup({ cwd: \"shared\", srcs: [S.glob(\"src/*.ts\")] })\nconst checkoutInputs = S.Filegroup({ cwd: \"./\", srcs: [S.glob(\"**/*\"), sharedInputs] })\nconst consumer = S.NodeTest({ runner: S.entrypoint(S.file(\"//scripts/notes.mjs\")), srcs: [], deps: [checkoutInputs] })\nconst good ="
+        "const sharedInputs = S.Filegroup({ cwd: \"shared\", srcs: [S.glob(\"src/*.ts\")] })\nconst checkoutInputs = S.Filegroup({ cwd: \"./\", srcs: [S.glob(\"**/*\"), sharedInputs] })\nconst consumer = S.NodeTest({ runner: S.entrypoint(S.file(\"//scripts/notes.mjs\")), srcs: [] }).provide(checkoutInputs)\nconst good ="
       ).replace(
         "all, good, notes, targetIndex",
         "sharedInputs, checkoutInputs, consumer, all, good, notes, targetIndex"

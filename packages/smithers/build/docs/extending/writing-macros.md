@@ -17,7 +17,6 @@ export const testPackage = ({ cwd }: { cwd: string }) => ({
   test: S.Vitest({
     tests: [S.glob("test/**/*.test.ts")],
     sources: [S.glob("src/**/*.ts")],
-    deps: [],
     config: null,
     environment: "node",
     passWithNoTests: false,

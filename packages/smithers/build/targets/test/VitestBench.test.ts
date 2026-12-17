@@ -18,7 +18,6 @@ describe("VitestBench and NodeBench targets", () => {
     const uncached = VitestBench.VitestBench({
       benches: [Input.glob("test/**/*.bench.ts")],
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: Input.file("vitest.config.ts"),
       environment: "node",
       cwd: "packages/example"
@@ -26,7 +25,6 @@ describe("VitestBench and NodeBench targets", () => {
     const cached = VitestBench.VitestBench({
       benches: [Input.glob("test/**/*.bench.ts")],
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: Input.file("vitest.config.ts"),
       environment: "jsdom",
       passWithNoTests: true,
@@ -70,7 +68,6 @@ describe("VitestBench and NodeBench targets", () => {
       runtime,
       benches: [Input.glob("test/**/*.bench.ts")],
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: Input.file("vitest.config.ts"),
       environment: "node",
       cwd: "packages/example"
@@ -100,7 +97,6 @@ describe("VitestBench and NodeBench targets", () => {
       args: ["--quick"],
       timeout: "30s",
       srcs: [Input.glob("src/**/*.ts")],
-      deps: [],
       cache: true,
       cwd: "apps/example"
     })

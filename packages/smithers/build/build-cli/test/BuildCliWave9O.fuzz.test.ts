@@ -489,7 +489,6 @@ describe("BuildCli Wave-9O: Watch, Affected, GitCommit, PackageLoader, TrustedRe
                   changes: { _tag: "GitDiff", base: "HEAD" },
                   include: [{ _tag: "Glob", pattern: "src/**/*.ts", exclude: ["src/**/*.gen.ts"] }],
                   context: [],
-                  deps: [],
                   prompt: "check",
                   rubric: "clean",
                   engine: "claude",

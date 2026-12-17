@@ -429,7 +429,7 @@ it("refuses primitive package declaration handles and workspace markers", () => 
 })
 it("defaults Biome's path arguments to the current directory without declared sources", () => {
   const argv = plannedArgv(
-    S.BiomeCheck({ packageManager, deps: [], sources: [], config: S.file("biome.json"), lint: true, format: false })
+    S.BiomeCheck({ packageManager, sources: [], config: S.file("biome.json"), lint: true, format: false })
   )
   expect(argv.at(-1)).toBe(".")
 })

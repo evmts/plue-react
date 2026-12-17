@@ -67,7 +67,7 @@ const bad = S.Shell.Test({ shell: "false" })
 const hello = S.Shell.Run({ shell: "true" })
 const pair = S.Suite({ tests: [good, bad] })
 const all = S.Suite({ tests: [pair, good] })
-const docs = S.DocsParity({ readme: S.file("README.md"), deps: [], minimumProseCharacters: 20 })
+const docs = S.DocsParity({ readme: S.file("README.md"), minimumProseCharacters: 20 })
 export const Package = S.Package({ targets: { good, bad, hello, pair, all, docs } })
 `
   )

@@ -15,7 +15,6 @@ const types = Smithers.DtsBuild({
   packageManager,
   srcs: [Smithers.glob("src/**/*.ts")],
   entries: [Smithers.file("src/index.ts")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.build.json"),
   tool: { name: "tsc", declarationMap: true },
   outDir: "dist",
@@ -33,7 +32,6 @@ export const Package = Smithers.Package({
 | ---------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `srcs`     | `Array<Input.Declared>` | required | Source declarations. Digested as key material.                                                                                                                            |
 | `entries`  | `Array<Input.File>`     | required | Entry point declarations. Passed to `tsup`; key material only for `tsc`.                                                                                                  |
-| `deps`            | `Array<Target.Target>`  | required | Dependency targets.                                                                                                                                                       |
 | `declarationDeps` | `Array<Target.Target>`  | optional | Compiler producer targets (`DtsBuild` or `tsc` `TsBuild`) keyed by their closed declaration unit when both sides honor a verified declaration boundary. Refused for `tsup`. |
 | `tsconfig`        | `Input.File`            | required | The tsconfig the emit uses.                                                                                                                                               |
 | `tool`            | `DtsBuild.Tool`         | required | Which emitter to run: `{ name: "tsc", declarationMap }` or `{ name: "tsup" }`. A discriminated union, so a declaration cannot carry a flag the selected tool never reads. |

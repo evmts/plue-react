@@ -231,7 +231,7 @@ export const boilerplate = (
     ],
     [
       "PACKAGE.ts",
-      `import { Smithers } from "@smthrs/targets"\n\n/** This package's targets. */\nexport const Package = Smithers.Package({\n  targets: {\n    test: Smithers.Vitest({\n      tests: [Smithers.glob("test/**/*.test.ts")],\n      sources: [Smithers.glob("src/**/*.ts")],\n      deps: [],\n      config: null,\n      environment: "node",\n      passWithNoTests: false,\n      coverage: false,\n      cwd: ${
+      `import { Smithers } from "@smthrs/targets"\n\n/** This package's targets. */\nexport const Package = Smithers.Package({\n  targets: {\n    test: Smithers.Vitest({\n      tests: [Smithers.glob("test/**/*.test.ts")],\n      sources: [Smithers.glob("src/**/*.ts")],\n      config: null,\n      environment: "node",\n      passWithNoTests: false,\n      coverage: false,\n      cwd: ${
         JSON.stringify(packagePath(name, payload))
       }\n    })\n  }\n})\n`
     ]

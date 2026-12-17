@@ -19,7 +19,6 @@ const old = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   testData: ["test/fixtures/**/*.mjs"],
   testTimeoutMs: 1_200_000,
-  deps: [],
   reads: Object.values(WorkspaceSources({ cwd })),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{

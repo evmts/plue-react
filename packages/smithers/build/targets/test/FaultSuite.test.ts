@@ -28,7 +28,6 @@ describe("FaultSuite", () => {
     const ordinary = attrsOf(Vitest.Vitest({
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       environment: "node",
       passWithNoTests: false

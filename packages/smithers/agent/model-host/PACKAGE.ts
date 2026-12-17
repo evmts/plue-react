@@ -27,10 +27,9 @@ const dependencies = [
   rpcPackage.check
 ]
 const standard = BuildAndCheckTypeScriptPackage({
-  deps: dependencies,
   reads: [...Object.values(workspaceSources)],
   cwd
-})
+}).provide(...dependencies)
 
 /** The package documentation as a file group: the README, every docs page and the manifest. */
 const docsFiles = Smithers.Filegroup({

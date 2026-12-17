@@ -129,29 +129,25 @@ function packageExample(h) {
   const examples = [
     ["Test", "test", `S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
-  units: "file",
-  deps: [install]
-})`],
+  units: "file"
+}).provide(pnpmInstall)`],
     ["Types", "types", `S.Typecheck({
   srcs: [S.glob("src/**/*.ts")],
   tsconfig: S.file("tsconfig.json"),
-  buildMode: false, incremental: false,
-  deps: [install]
-})`],
+  buildMode: false, incremental: false
+}).provide(pnpmInstall)`],
     ["Lint", "lint", `S.EsLint({
   sources: [S.glob("src/**/*.ts")],
   configs: [S.file("eslint.config.js")],
-  maxWarnings: 0, fix: false,
-  deps: [install]
-})`],
+  maxWarnings: 0, fix: false
+}).provide(pnpmInstall)`],
     ["Build", "build", `S.TsBuild({
   srcs: [S.glob("src/**/*.ts")],
   entries: [S.file("src/index.ts")],
   tsconfig: S.file("tsconfig.json"),
   tool: { name: "tsc" },
-  format: "esm", outDir: "dist",
-  deps: [install]
-})`]
+  format: "esm", outDir: "dist"
+}).provide(pnpmInstall)`]
   ]
   const keyword = word => h.span.children(word)
   return h.figure.class("package-example").children(
@@ -163,10 +159,10 @@ function packageExample(h) {
         h.label.children(i === 0 ? input.attr("checked", "") : input, h.span.children(label)),
         h.pre.children(h.code.children(
           keyword("import"), ' { Smithers as S } from "@smthrs/targets"\n\n',
-          keyword("const"), " install = S.Pnpm.Install()\n",
+          keyword("const"), " pnpmInstall = S.Pnpm.Install()\n",
           keyword("const"), " " + name + " = " + target + "\n\n",
           keyword("export const"), " Package = S.Package({\n",
-          "  targets: { install, " + name + " }\n",
+          "  targets: { pnpmInstall, " + name + " }\n",
           "})"
         ))
       ]

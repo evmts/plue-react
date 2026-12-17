@@ -60,13 +60,11 @@ const indexOf = (root: string) => {
   const b = S.NodeTest({
     runner: S.testRunner([S.file("//b/test.mjs")]),
     srcs: [S.glob("//b/src/**")],
-    deps: [a],
     cache: true
-  })
+  }).provide(a)
   const c = S.NodeTest({
     runner: S.testRunner([S.file("//c/test.mjs")]),
     srcs: [S.glob("//c/src/**")],
-    deps: [],
     cache: true
   })
   const packageJson = S.file("//package.json")

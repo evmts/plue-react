@@ -91,7 +91,7 @@ describe("destinations on download-performing rules", () => {
 
   it("are declared attrs of NodeBinary, Install, Go.ModDownload and the Cargo rules", () => {
     const targets = [
-      Smithers.NodeBinary({ entry: Input.file("tool.mjs"), args: [], srcs: [], deps: [], destinations: hosts }),
+      Smithers.NodeBinary({ entry: Input.file("tool.mjs"), args: [], srcs: [], destinations: hosts }),
       Smithers.Install({ lockfilePath: "pnpm-lock.yaml", destinations: hosts }),
       Smithers.Go.ModDownload({
         mod: Input.file("go.mod"),
@@ -108,9 +108,7 @@ describe("destinations on download-performing rules", () => {
   })
 
   it("reject a malformed host", () => {
-    expect(() =>
-      Smithers.NodeBinary({ entry: Input.file("t.mjs"), args: [], srcs: [], deps: [], destinations: ["Bad Host"] })
-    )
+    expect(() => Smithers.NodeBinary({ entry: Input.file("t.mjs"), args: [], srcs: [], destinations: ["Bad Host"] }))
       .toThrow()
   })
 

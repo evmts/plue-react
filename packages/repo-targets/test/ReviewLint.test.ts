@@ -240,9 +240,8 @@ describe("the macros take a caller's base revision, model tier and dependencies"
     const target = ReviewTagsMigrationsAndKeys({
       cwd: "packages/smithers/flows/journal",
       base: "origin/next",
-      model: "gpt-6-sol",
-      deps: [dependency]
-    })
+      model: "gpt-6-sol"
+    }).provide(dependency)
     const attrs = attrsOf(target)
 
     expect(attrs.changes.base).toBe("origin/next")

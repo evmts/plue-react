@@ -44,8 +44,6 @@ export interface Options {
    * only to run a package's tools through a second manager.
    */
   readonly packageManager?: PackageManager.PackageManager | undefined
-  /** @default [] */
-  readonly deps?: ReadonlyArray<Target.AnyTarget> | undefined
   /**
    * File groups whose files `lib`, `check`, `test` and `lint` read beside the
    * package's own: the sources of the other workspace packages it loads, from
@@ -219,6 +217,8 @@ export interface Options {
  * @since 0.1.0
  */
 export interface PackageTargets {
+  /** Supply prerequisites to the package build and its checks. */
+  readonly provide: (...dependencies: ReadonlyArray<Target.AnyTarget>) => PackageTargets
   readonly lib: ReturnType<typeof TsBuild>
   readonly check: ReturnType<typeof Typecheck>
   readonly test: ReturnType<typeof Vitest> | ReturnType<typeof NodeTest> | ReturnType<typeof Suite>
@@ -291,9 +291,10 @@ const defaultReads = (cwd: string): ReadonlyArray<Target.AnyTarget> => Object.va
  * @category macros
  * @since 0.1.0
  */
-export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets => {
+export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets => buildPackage(options, [])
+
+const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): PackageTargets => {
   const cwd = options.cwd
-  const deps = options.deps ?? []
   const reads = options.reads ?? defaultReads(cwd)
   const sources = options.sources ?? Input.glob("src/**/*.{ts,vibe}")
   const tests = options.tests ?? Input.glob("test/**/*.test.{ts,vibe}")
@@ -331,13 +332,12 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
       ...(options.buildInputs ?? [])
     ],
     entries: [entry],
-    deps: [...deps, ...reads],
     tsconfig,
     tool: { name: "program", entry: options.buildProgram ?? Input.file("scripts/build.mjs") },
     format: "dual",
     outDir: "dist",
     cwd
-  })
+  }).provide(...deps, ...reads)
   // The test tsconfig extends the package tsconfig, and `Typecheck` keys only
   // the file it names, so `check` declares the base as its own input. A
   // loosened compiler option in the base then re-keys `check` directly
@@ -358,12 +358,11 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
       Input.file("//packages/repo-targets/test-utils/effect-property.d.mts"),
       Input.file("//packages/repo-targets/test-utils/vitest-root-temp.d.mts")
     ],
-    deps: [lib, ...deps, ...reads],
     tsconfig: testTsconfig,
     buildMode: false,
     incremental: false,
     cwd
-  })
+  }).provide(lib, ...deps, ...reads)
   // What a suite reads beside its sources: its helpers, the test tsconfig its VibeLang plugin compiles under (which
   // extends the package's; both decide what the cases mean), the setup files the package vitest config loads, and
   // the declared test data.
@@ -389,12 +388,11 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
       ...(options.testHosts === undefined ? {} : { hosts: options.testHosts }),
       tests: [tests],
       sources: [sources, ...suiteReads],
-      deps: [lib, ...deps, ...reads, ...(options.testDeps ?? [])],
       config,
       environment: "node",
       passWithNoTests: false,
       cwd
-    })
+    }).provide(lib, ...deps, ...reads, ...(options.testDeps ?? []))
   const testParts: Record<string, ReturnType<typeof Vitest>> = Object.fromEntries(
     Object.entries(options.testParts ?? {}).map(([name, part]) => [name, vitestOf(part.config)])
   )
@@ -420,20 +418,18 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
         Input.file("//packages/repo-targets/test-utils/effect-property.d.mts"),
         ...(options.testData ?? []).map((pattern) => Input.glob(pattern))
       ],
-      deps: [lib, ...deps, ...reads],
       ...(options.testEnv === undefined ? {} : { env: options.testEnv }),
       ...(options.testHosts === undefined ? {} : { hosts: options.testHosts }),
       timeout: `${options.testTimeoutMs ?? 1_200_000}ms`,
       cwd
-    })
+    }).provide(lib, ...deps, ...reads)
   const bunTest = BunSuite({
     cwd,
     sources,
     tests,
     config: vitestConfig,
-    deps: [lib, ...deps, ...reads, ...(options.testDeps ?? [])],
     data: suiteReads
-  })
+  }).provide(lib, ...deps, ...reads, ...(options.testDeps ?? []))
   const benches = options.benches ?? Input.glob("test/**/*.bench.{ts,vibe}")
   const benchConfig = options.benchConfig === undefined ? vitestConfig : options.benchConfig
   const benchCache = options.benchCache ?? true
@@ -453,13 +449,12 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
         Input.file("package.json"),
         ...(options.benchData ?? []).map((pattern) => Input.glob(pattern))
       ],
-      deps: [...reads, ...(options.benchDeps ?? [])],
       config: benchConfig,
       environment: options.benchEnvironment ?? "node",
       passWithNoTests: false,
       cache: benchCache,
       cwd
-    })
+    }).provide(...reads, ...(options.benchDeps ?? []))
     : NodeBench({
       ...(options.packageManager === undefined ? {} : { runtime: options.packageManager.runtime }),
       entry: options.benchProgram,
@@ -472,17 +467,15 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
         Input.file("package.json"),
         ...(options.benchData ?? []).map((pattern) => Input.glob(pattern))
       ],
-      deps: [...reads, ...(options.benchDeps ?? [])],
       ...(options.benchEnv === undefined ? {} : { env: options.benchEnv }),
       timeout: `${options.benchTimeoutMs ?? 600_000}ms`,
       cache: benchCache,
       cwd
-    })
+    }).provide(...reads, ...(options.benchDeps ?? []))
   const lint = EsLint({
     ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
     ...(options.lintEnv === undefined ? {} : { env: options.lintEnv }),
     sources: [sources],
-    deps: [...reads],
     configs: eslintConfigs,
     // Typed rules load both tsconfigs and the test tsconfig's whole program,
     // which includes the test tree. Without them a confined run's project
@@ -491,13 +484,12 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
     maxWarnings: 0,
     fix: false,
     cwd
-  })
+  }).provide(...reads)
   const fmt = Dprint({
     ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
     // The config chooses what dprint checks, including package docs and tooling
     // outside src/ and test/. Declare the whole package as its discovery input.
     sources: [Input.glob("**/*", { allowEmpty: true })],
-    deps: [],
     config: dprintConfig,
     fix: false,
     cwd
@@ -507,9 +499,8 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
   const docs = DocsParity({
     readme,
     examples,
-    deps: examples.length === 0 ? [] : [check, test],
     cwd
-  })
+  }).provide(...(examples.length === 0 ? [] : [check, test]))
   const docsFiles = Filegroup({
     srcs: [Input.glob("docs/**/*.md"), readme, Input.file("package.json")],
     cwd
@@ -522,5 +513,10 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
     sources: [sources],
     cwd
   })
-  return { lib, check, test, testParts, bunTest, bench, lint, fmt, docs, circular, docsFiles }
+  // Keep the method out of target maps assembled with a spread.
+  const targets = { lib, check, test, testParts, bunTest, bench, lint, fmt, docs, circular, docsFiles }
+  return Object.defineProperty(targets, "provide", {
+    value: (...dependencies: ReadonlyArray<Target.AnyTarget>) =>
+      buildPackage(options, [...deps, ...dependencies])
+  }) as PackageTargets
 }

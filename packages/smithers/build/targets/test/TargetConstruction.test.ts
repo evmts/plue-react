@@ -8,13 +8,12 @@ import * as Input from "../src/Input.ts"
 import * as Target from "../src/Target.ts"
 
 const docsParity = () =>
-  Smithers.DocsParity({ readme: Smithers.file("README.md"), deps: [], cwd: "packages/smithers/build/targets" })
+  Smithers.DocsParity({ readme: Smithers.file("README.md"), cwd: "packages/smithers/build/targets" })
 
 describe("author input is read once, as data", () => {
   it("never invokes an accessor on the author's attrs", () => {
     let reads = 0
     const attrs = {
-      deps: [],
       cwd: "packages/smithers/build/targets",
       get readme() {
         reads += 1
@@ -27,7 +26,7 @@ describe("author input is read once, as data", () => {
 
   it("rejects a Proxy before the schema sees it", () => {
     const traps: Array<string> = []
-    const attrs = new Proxy({ readme: Smithers.file("README.md"), deps: [], cwd: "." }, {
+    const attrs = new Proxy({ readme: Smithers.file("README.md"), cwd: "." }, {
       get: (target, key, receiver) => {
         traps.push(String(key))
         return Reflect.get(target, key, receiver)
@@ -44,14 +43,13 @@ describe("author input is read once, as data", () => {
   it("rejects a nested accessor and names the offending key", () => {
     const inner: Record<string, unknown> = {}
     Object.defineProperty(inner, "path", { enumerable: true, get: () => "README.md" })
-    expect(() => Smithers.DocsParity({ readme: inner, deps: [], cwd: "." } as never))
+    expect(() => Smithers.DocsParity({ readme: inner, cwd: "." } as never))
       .toThrow(/"path" is an accessor/)
   })
 
   it("does not read the author's object again after construction", () => {
     const attrs = {
       readme: Smithers.file("README.md"),
-      deps: [] as Array<never>,
       cwd: "packages/smithers/build/targets"
     }
     const target = Smithers.DocsParity(attrs)

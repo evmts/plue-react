@@ -3,7 +3,7 @@
  * six target calls.
  *
  * These targets are executable and must stay equivalent to what
- * `BuildAndCheckTypeScriptPackage({ cwd: "packages/smithers/flows/flow", deps: [plan, crypto, keys, canonical, capability], examples })`
+ * `BuildAndCheckTypeScriptPackage({ cwd: "packages/smithers/flows/flow", examples }).provide(plan, crypto, keys, canonical, capability)`
  * emits, with `examples` holding the quickstart page to its VibeLang tab; the file exists to show
  * the expansion. Check and test also depend on the engine's source-only
  * file group: their suites and examples execute it, while depending on the
@@ -64,23 +64,21 @@ const lib = Smithers.TsBuild({
     Smithers.file("//packages/repo-targets/contracts/check-single-effect-version.mjs")
   ],
   entries: [Smithers.file("src/index.ts")],
-  deps: [plan, crypto, keys, canonical, capability, ...reads],
   tsconfig: Smithers.file("tsconfig.json"),
   tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },
   format: "dual",
   outDir: "dist",
   cwd
-})
+}).provide(plan, crypto, keys, canonical, capability, ...reads)
 
 const check = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json.
   srcs: [sources, examples, Smithers.glob("test/**/*.{ts,vibe}"), Smithers.file("tsconfig.json")],
-  deps: [lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads],
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
 const test = Smithers.Vitest({
   tests: [tests],
@@ -92,12 +90,11 @@ const test = Smithers.Vitest({
     Smithers.file("docs/testing.md"),
     Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
   ],
-  deps: [lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
 const bench = Smithers.VitestBench({
   benches: [Smithers.glob("test/**/*.bench.{ts,vibe}")],
@@ -109,17 +106,15 @@ const bench = Smithers.VitestBench({
     Smithers.file("tsconfig.test.json"),
     Smithers.file("package.json")
   ],
-  deps: [...reads],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cache: true,
   cwd
-})
+}).provide(...reads)
 
 const lint = Smithers.EsLint({
   sources: [sources, examples],
-  deps: [...reads],
   configs: [Smithers.file("eslint.config.js"), rootJSDocConfig, rootInvariantsConfig],
   data: [
     Smithers.glob("test/**/*.ts"),
@@ -130,11 +125,10 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...reads)
 
 const fmt = Smithers.Dprint({
   sources: [sources, examples, Smithers.glob("test/**/*.ts")],
-  deps: [],
   config: Smithers.file("dprint.json"),
   fix: false,
   cwd
@@ -147,9 +141,8 @@ const docs = Smithers.DocsParity({
     example: Smithers.file("examples/quickstart.vibe"),
     test: Smithers.file("test/quickstart.test.vibe")
   }],
-  deps: [check, test],
   cwd
-})
+}).provide(check, test)
 
 /**
  * The package's circular-dependency guard, run under the declared runtime.
@@ -182,9 +175,8 @@ const bunTest = Smithers.BunSuite({
     Smithers.file("docs/guides/build-a-body.md"),
     Smithers.file("docs/testing.md"),
     Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
-  ],
-  deps: [lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads]
-})
+  ]
+}).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
 // --- reference docs pipeline ----------------------------------------------
 // The colocated reference page `docs/reference/flow.md` is written by an

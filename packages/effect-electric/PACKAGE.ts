@@ -8,14 +8,13 @@ const cwd = "packages/effect-electric"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [tanstackDb.lib],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.ts"),
   testProgram: Smithers.file("//packages/effect-electric/scripts/test-services.mjs"),
   testData: ["scripts/test-services.yaml"],
   testHosts: ["linux"],
   cwd
-})
+}).provide(tanstackDb.lib)
 
 /** Security review: `security` reviews the diff, `securityAudit` audits the package. */
 const securityReview = Smithers.SecurityReview({

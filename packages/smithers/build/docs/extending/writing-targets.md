@@ -16,7 +16,6 @@ import * as Target from "./Target.ts"
 
 export const Attrs = Schema.Struct({
   srcs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
   tsconfig: Input.File,
   buildMode: Schema.Boolean,
   incremental: Schema.Boolean,

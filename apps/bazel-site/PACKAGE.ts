@@ -21,8 +21,7 @@ const links = Smithers.NodeTest({
     Smithers.file("//packages/smithers/build/README.md"),
     Smithers.file("//packages/smithers/build/docs/README.md"),
     Smithers.file("//packages/smithers/build/docs/about/what-is-smithers-build.md")
-  ],
-  deps: [sitePackage.apiReferenceSources]
-})
+  ]
+}).provide(sitePackage.apiReferenceSources)
 
 export const Package = Smithers.Package({ targets: { links } })

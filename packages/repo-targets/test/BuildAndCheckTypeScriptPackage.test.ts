@@ -28,7 +28,7 @@ import { packageManager } from "./toolchain.ts"
 const context: Target.ImplementationContext = { sourceFile: undefined, packageDirectory: undefined }
 
 describe("BuildAndCheckTypeScriptPackage docsFiles", () => {
-  const targets = BuildAndCheckTypeScriptPackage({ packageManager, deps: [], cwd: "packages/smithers/flows/plan" })
+  const targets = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/smithers/flows/plan" })
 
   it("emits a Filegroup over the package's documentation beside the verb targets", () => {
     const metadata = Target.metadata(targets.docsFiles)
@@ -48,7 +48,6 @@ describe("BuildAndCheckTypeScriptPackage docsFiles", () => {
   it("follows a readme override", () => {
     const overridden = BuildAndCheckTypeScriptPackage({
       packageManager,
-      deps: [],
       cwd: "packages/x",
       readme: { _tag: "File", path: "docs/README.md" }
     })
@@ -176,7 +175,7 @@ describe("BuildAndCheckTypeScriptPackage lib", () => {
 })
 
 describe("BuildAndCheckTypeScriptPackage", () => {
-  const targets = BuildAndCheckTypeScriptPackage({ packageManager, deps: [], cwd: "packages/smithers/flows/plan" })
+  const targets = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/smithers/flows/plan" })
 
   it("changes only the outer test deadline when a package needs a larger suite budget", () => {
     const standard = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/example" })
@@ -444,9 +443,8 @@ describe("BuildAndCheckTypeScriptPackage dependencies", () => {
   it("hands every declared dependency to lib, check, and test, each behind its own lib", () => {
     const targets = BuildAndCheckTypeScriptPackage({
       packageManager,
-      cwd: "packages/example",
-      deps: [upstream, second]
-    })
+      cwd: "packages/example"
+    }).provide(upstream, second)
     expect(Target.metadata(targets.lib).dependencies).toEqual([upstream, second])
     expect(Target.metadata(targets.check).dependencies).toEqual([targets.lib, upstream, second])
     expect(Target.metadata(targets.test).dependencies).toEqual([targets.lib, upstream, second])
@@ -467,10 +465,9 @@ describe("BuildAndCheckTypeScriptPackage dependencies", () => {
       const targets = BuildAndCheckTypeScriptPackage({
         packageManager,
         cwd: "packages/example",
-        deps: [upstream],
         reads: [group],
         ...(testProgram === undefined ? {} : { testProgram })
-      })
+      }).provide(upstream)
       expect(Target.metadata(targets.lib).dependencies).toEqual([upstream, group])
       expect(Target.metadata(targets.check).dependencies).toEqual([targets.lib, upstream, group])
       expect(Target.metadata(targets.test).dependencies).toEqual([targets.lib, upstream, group])
@@ -489,7 +486,7 @@ describe("BuildAndCheckTypeScriptPackage dependencies", () => {
    * package's own WorkspaceSources.
    */
   it("reads the workspace packages a member's manifest reaches when it names no reads", () => {
-    const targets = BuildAndCheckTypeScriptPackage({ packageManager, deps: [], cwd: "packages/smithers/flows/keys" })
+    const targets = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/smithers/flows/keys" })
     const expected = Object.values(WorkspaceSources({ cwd: "packages/smithers/flows/keys" }))
     const reached = (target: Target.AnyTarget) =>
       Target.metadata(target).dependencies.filter(Filegroup.isFilegroup).map((group) => Target.metadata(group).attrs)
@@ -547,7 +544,7 @@ describe("BuildAndCheckTypeScriptPackage dependencies", () => {
   })
 
   it("keeps the self-lib edges when a package declares no dependencies", () => {
-    const targets = BuildAndCheckTypeScriptPackage({ packageManager, deps: [], cwd: "packages/example" })
+    const targets = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/example" })
     expect(Target.metadata(targets.lib).dependencies).toEqual([])
     expect(Target.metadata(targets.check).dependencies).toEqual([targets.lib])
     expect(Target.metadata(targets.test).dependencies).toEqual([targets.lib])

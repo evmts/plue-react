@@ -15,12 +15,11 @@ file. A change reruns only the units that read a changed file.
 const test = Smithers.Vitest({
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [Smithers.glob("src/**/*.ts"), Smithers.glob("test/fixtures/**/*")],
-  deps: [lib],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   units: "file"
-})
+}).provide(lib)
 ```
 
 ```sh

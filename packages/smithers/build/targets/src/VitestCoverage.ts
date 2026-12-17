@@ -30,7 +30,7 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   tests: Schema.Array(Input.Declared),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   config: Schema.NullOr(Input.File),
   provider: Schema.Literals(["v8", "istanbul"]),
   reportsDirectory: Schema.NonEmptyString,

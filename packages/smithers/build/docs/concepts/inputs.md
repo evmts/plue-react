@@ -404,7 +404,6 @@ import { rootJSDocConfig } from "../../PACKAGE.ts"
 
 const lint = S.EsLint({
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   configs: [S.file("eslint.config.js"), rootJSDocConfig],
   maxWarnings: 0,
   fix: false,

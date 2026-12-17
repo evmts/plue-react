@@ -71,7 +71,6 @@ const tool = (cwd: string | undefined) => S.ToolBuild({
     S.gitDiff()
   ],
   outputs: ["dist", "types"],
-  deps: [],
   env: {},
   cache: true,
   ...(cwd === undefined ? {} : { cwd })

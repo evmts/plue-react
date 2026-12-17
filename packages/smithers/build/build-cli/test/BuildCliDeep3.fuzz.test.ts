@@ -301,7 +301,6 @@ describe("@smthrs/build-cli deep fuzz suite 3: Machine, Mount, TrustedReview, Re
                     LlmLint.LlmLint({
                       changes: Input.gitDiff("HEAD"),
                       include: [Input.glob("//src/**")],
-                      deps: [],
                       prompt: "Check code quality.",
                       rubric: `No issues in ${slug}`,
                       model: "review-test-model",

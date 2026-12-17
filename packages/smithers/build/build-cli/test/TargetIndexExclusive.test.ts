@@ -48,15 +48,14 @@ export const Workspace = S.Workspace("fixture", {
     Path.join(root, "app/PACKAGE.ts"),
     `import { Smithers as S } from "@smthrs/targets"
 export const Package = S.Package({ targets: {
-  unit: S.NodeTest({ runner: S.testSuite(["src"]), srcs: [S.glob("src/**/*")], deps: [], cwd: "app" }),
+  unit: S.NodeTest({ runner: S.testSuite(["src"]), srcs: [S.glob("src/**/*")], cwd: "app" }),
   browser: S.NodeTest({
     runner: S.entrypoint(S.file("run-e2e.mjs")),
     srcs: [S.glob("e2e/**/*")],
-    deps: [],
     exclusive: true,
     cwd: "app"
   }),
-  declaredOrdinary: S.NodeTest({ runner: S.testSuite(["src"]), srcs: [], deps: [], exclusive: false, cwd: "app" }),
+  declaredOrdinary: S.NodeTest({ runner: S.testSuite(["src"]), srcs: [], exclusive: false, cwd: "app" }),
   shellE2e: S.Shell.Test({ shell: "true", exclusive: true }),
   shellUnit: S.Shell.Test({ shell: "true" })
 } })

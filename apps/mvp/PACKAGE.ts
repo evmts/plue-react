@@ -769,7 +769,6 @@ const reviewDocsAgainstCode = ReviewDocsAgainstCode({
 const workerIoLintTests = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("eslint.worker-inflight.test.mjs")]),
   srcs: [Smithers.file("eslint.worker-inflight.js"), Smithers.file("eslint.config.js")],
-  deps: [],
   cwd
 })
 
@@ -777,7 +776,6 @@ const workerIoLintTests = Smithers.NodeTest({
 const failureLintTests = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("eslint.frontend-failures.test.mjs")]),
   srcs: [Smithers.file("eslint.frontend-failures.js"), Smithers.file("eslint.config.js")],
-  deps: [],
   cwd
 })
 
@@ -880,7 +878,6 @@ const bench = Smithers.NodeBench({
     Smithers.file("bench/stats.ts"),
     Smithers.file("src/features/issues/publicContent.mjs")
   ],
-  deps: [],
   cache: true,
   cwd
 })

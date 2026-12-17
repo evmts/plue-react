@@ -12,10 +12,10 @@ project honors `SKIP_CACHED` for tests that depend on a provider.
 ```ts
 import { Smithers as S } from "@smthrs/targets"
 
-const deps = S.Pnpm.Install()
-const offline = S.Vitest({ deps: [deps], env: { SKIP_CACHED: "1" } })
+const pnpmInstall = S.Pnpm.Install()
+const offline = S.Vitest({ env: { SKIP_CACHED: "1" } }).provide(pnpmInstall)
 
-export const Package = S.Package({ targets: { deps, offline } })
+export const Package = S.Package({ targets: { pnpmInstall, offline } })
 ```
 
 The Nix exporter supports this root Node invocation. Choose the same target
@@ -32,12 +32,11 @@ const test = Smithers.Vitest({
   packageManager,
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [lib],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd: "packages/greeter"
-})
+}).provide(lib)
 
 export const Package = Smithers.Package({
   targets: { test }
@@ -51,7 +50,6 @@ export const Package = Smithers.Package({
 | `packageManager`  | `PackageManager.PackageManager` | workspace | The declared package manager and its version contribute to the cache key. |
 | `tests`           | `Array<Input.Declared>`         | under `src/` | Defaults to `src/**/*.test.*` and `src/**/*.spec.*`. |
 | `sources`         | `Array<Input.Declared>`         | root inputs | Defaults to `src/**`, `package.json`, `pnpm-workspace.yaml`, `tsconfig*.json`, `vite.config.*` and `vitest.config.*`. |
-| `deps`            | `Array<Target.Target>`          | required | Dependency targets, usually the package's `lib`.                                                                                                                |
 | `config`          | `Input.File \| null`            | `null` | Use an explicit Vitest config or let Vitest discover one. |
 | `environment`     | `string`                        | `"node"` | The Vitest environment, for example `node` or `jsdom`. |
 | `coverage`        | `boolean`                       | `true`   | Whether the run may compute coverage. `false` renders `--coverage.enabled=false`, which a config with coverage enabled needs on an engine with no V8 inspector. |

@@ -15,7 +15,6 @@ const nativeLib = Smithers.ToolBuild({
   args: ["build", "--release"],
   inputs: [Smithers.glob("src/**/*.rs"), Smithers.glob("Cargo.toml")],
   outputs: ["target/release"],
-  deps: [],
   env: { CARGO_TERM_COLOR: "never" },
   cache: true,
   cwd: "packages/native"
@@ -36,7 +35,6 @@ export const Package = Smithers.Package({
 | `args`    | `Array<string>`          | required | Arguments passed after the executable.                                                     |
 | `inputs`  | `Array<Input.Declared>`  | required | Input declarations digested as key material.                                               |
 | `outputs` | `Array<string>`          | required | Output paths, relative to `cwd`, digested after the run.                                   |
-| `deps`    | `Array<Target.Target>`   | required | Dependency targets.                                                                        |
 | `env`     | `Record<string, string>` | required | Environment merged over the host `process.env`.                                            |
 | `cache`   | `boolean`                | required | Whether a green result is stored.                                                          |
 | `cwd`     | `string`                 | `"."`    | Workspace-relative directory the command runs in.                                          |

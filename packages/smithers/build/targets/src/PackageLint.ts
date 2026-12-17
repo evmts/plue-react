@@ -16,7 +16,7 @@ import * as Target from "./Target.ts"
  * Attributes for {@link PackageLint}.
  *
  * `cwd` is the workspace-relative package directory both tools lint and
- * defaults to the workspace root. The built artifacts arrive through `deps`
+ * defaults to the workspace root. The built artifacts arrive through `.provide(build)`
  * edges, so `packageJson` and `artifacts` are declared key material.
  *
  * @category schemas
@@ -26,7 +26,7 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   packageJson: Input.File,
   artifacts: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   strict: Schema.Boolean,
   pack: Schema.Boolean,
   attw: Schema.Boolean,

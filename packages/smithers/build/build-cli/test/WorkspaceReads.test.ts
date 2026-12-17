@@ -94,13 +94,12 @@ const reached = S.Filegroup({ srcs: [S.glob("src/**"), S.file("package.json")], 
 const test = S.Vitest({
   tests: [S.file("test/b.test.ts")],
   sources: [S.glob("src/**")],
-  deps: [reached],
   config: null,
   environment: "node",
   passWithNoTests: false,
   cwd
-})
-const docs = S.DocsParity({ readme: S.file("README.md"), deps: [], minimumProseCharacters: 20, cwd })
+}).provide(reached)
+const docs = S.DocsParity({ readme: S.file("README.md"), minimumProseCharacters: 20, cwd })
 export const Package = S.Package({ targets: { reached, test, docs } })
 `
   )

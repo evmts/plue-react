@@ -45,7 +45,6 @@ const suiteSources = [
  */
 const check = Smithers.Typecheck({
   srcs: [...sources, ...suiteSources],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -65,7 +64,6 @@ const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["tests"]),
   srcs: [...sources, ...suiteSources],
-  deps: [],
   cwd
 })
 
@@ -81,8 +79,7 @@ const workerDeployQualification = Smithers.NodeTest({
   srcs: [
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
     Smithers.file("//apps/bug-worker/package.json")
-  ],
-  deps: []
+  ]
 })
 
 /** Security review of anonymous intake and authenticated report retrieval. */
@@ -145,7 +142,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })

@@ -14,12 +14,11 @@ const packageLint = Smithers.PackageLint({
   packageManager,
   packageJson: Smithers.file("package.json"),
   artifacts: [Smithers.glob("dist/**/*")],
-  deps: [lib],
   strict: true,
   pack: true,
   attw: true,
   cwd: "packages/greeter"
-})
+}).provide(lib)
 
 export const Package = Smithers.Package({
   targets: { packageLint }
@@ -33,7 +32,6 @@ export const Package = Smithers.Package({
 | `packageManager` | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material. |
 | `packageJson`    | `Input.File`                    | required | The manifest being checked. Key material.                                                  |
 | `artifacts`      | `Array<Input.Declared>`         | required | Built output declarations, so a rebuild re-keys the check.                                 |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets, usually the build that produced the artifacts.                         |
 | `strict`         | `boolean`                       | required | Report publint warnings as errors.                                                         |
 | `pack`           | `boolean`                       | required | Let publint pack the package. When false it reads the directory as-is.                     |
 | `attw`           | `boolean`                       | required | Also run arethetypeswrong.                                                                 |
@@ -56,7 +54,7 @@ pnpm exec attw --pack .
 
 Collected from the attrs: `packageJson`, plus every declaration in `artifacts`.
 
-The built files arrive through the `deps` edges. Declaring them as `artifacts`
+The built files arrive through `.provide(build)`. Declaring them as `artifacts`
 too is what makes their content part of this target's key.
 
 ## Channels

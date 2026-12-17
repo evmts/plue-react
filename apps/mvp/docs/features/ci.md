@@ -10,6 +10,13 @@ FlowExecution DO                                   SandboxObject DO + container 
  settles { outcome, steps }                          egress: the package registries; nothing else
 ```
 
+## Target dependencies
+
+In `PACKAGE.ts`, provide prerequisites to the check that needs them with
+`S.Vitest({}).provide(pnpmInstall)`. To share the same install across checks,
+use `S.Target.mergeAll({ test, lint }).provide(pnpmInstall)` and spread the
+result into the package target map. See [Dependencies](../../../../packages/smithers/build/docs/concepts/dependencies.md).
+
 ## Jobs
 
 `ci/job` is `@smthrs/sandbox`'s `CiJob` ([its API](../../../../packages/smithers/flows/sandbox/docs/api.md#cijob)): a child flow that reserves one machine for one job, checks out exactly the commit, runs each step in order and settles an outcome value, never a failure.

@@ -6,7 +6,7 @@ import { plannedCalls } from "./plan.ts"
 
 describe("Dev lifetime", () => {
   it("plans an unbounded exec while ordinary batch commands retain the default deadline", () => {
-    const attrs = { command: "node", args: ["watch.mjs"], inputs: [], deps: [], cwd: "." }
+    const attrs = { command: "node", args: ["watch.mjs"], inputs: [], cwd: "." }
     const service = plannedCalls(Dev({ ...attrs, readyWhen: null }))[0]!
     const batch = plannedCalls(ToolRun(attrs))[0]!
     expect(service.action).toBe("smithers-build/exec")

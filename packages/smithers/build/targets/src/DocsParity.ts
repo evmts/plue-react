@@ -414,7 +414,7 @@ export const CheckDocsLive = (options: {
  */
 export const Attrs = Schema.Struct({
   readme: Input.File,
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   minimumProseCharacters: Schema.Int.check(
     Schema.isGreaterThanOrEqualTo(1),
     Schema.isLessThanOrEqualTo(maximumReadmeBytes)
@@ -424,7 +424,7 @@ export const Attrs = Schema.Struct({
   /**
    * Page examples held to their sources: each `page` must show its `example`
    * file verbatim in a fence named for the file's extension, and `test` must
-   * import that file. List the package's `test` target in `deps` so the docs
+   * import that file. Call `.provide(test)` so the docs
    * verb also compiles and runs the example.
    *
    * @default []

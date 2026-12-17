@@ -597,7 +597,6 @@ describe("@smthrs/targets Exec, Sandbox, SecretProxy, LlmLint/JevLint/SecurityRe
                 args: ["--out", subDir],
                 inputs: [Input.file("src/in.ts")],
                 outputs: [subDir],
-                deps: [],
                 env: {},
                 cache: true
               })

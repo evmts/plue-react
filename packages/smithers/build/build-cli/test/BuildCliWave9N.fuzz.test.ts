@@ -386,7 +386,7 @@ describe("BuildCli Wave-9N: ObservedReads, Cache remote CAS, Cli bench/TTY/base,
                     `import { Smithers as S } from "@smthrs/targets"`,
                     `const ok = S.Shell.Test({ shell: "echo ok" })`,
                     `const approved = S.Shell.Run({ shell: "echo ap", approval: "required" })`,
-                    `const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")], deps: [] })`,
+                    `const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")] })`,
                     `export const Package = S.Package({ targets: { ok, approved, bench } })`
                   ].join("\n")
                 )

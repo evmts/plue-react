@@ -82,7 +82,6 @@ describe("Typecheck", () => {
   const base = {
     packageManager,
     srcs: [Input.glob("src/**/*.ts")],
-    deps: [],
     tsconfig: Input.file("tsconfig.json"),
     cwd: "packages/example"
   }
@@ -119,7 +118,6 @@ describe("Typecheck", () => {
       packageManager,
       srcs: [Input.glob("src/**/*.ts")],
       entries: [Input.file("src/index.ts")],
-      deps: [],
       tsconfig: Input.file("tsconfig.json"),
       tool: { name: "tsc", declarationMap: true },
       outDir: "dist",
@@ -143,7 +141,6 @@ describe("Dprint", () => {
   const base = {
     packageManager,
     sources: [Input.glob("src/**/*.ts")],
-    deps: [],
     config: Input.file("dprint.json"),
     cwd: "packages/example"
   }
@@ -159,7 +156,6 @@ describe("Dprint", () => {
 describe("EsLint", () => {
   const base = {
     packageManager,
-    deps: [],
     maxWarnings: 0,
     cwd: "packages/example"
   }
@@ -195,7 +191,6 @@ describe("DtsBuild", () => {
     packageManager,
     srcs: [Input.glob("src/**/*.ts")],
     entries: [Input.file("src/index.ts")],
-    deps: [],
     tsconfig: Input.file("tsconfig.build.json"),
     outDir: "dist/types",
     cwd: "packages/example"
@@ -262,7 +257,6 @@ describe("Node programs", () => {
       entry: Input.file("//scripts/pack.mjs"),
       args: ["--dry-run"],
       srcs: [],
-      deps: [],
       env: { REGION: "us" },
       cwd: "packages/example"
     }))[0]
@@ -277,7 +271,6 @@ describe("Node programs", () => {
       entry: Input.file("//scripts/check-api-baseline.mjs"),
       args: ["--build-declarations"],
       srcs: [],
-      deps: [],
       timeout: "30m"
     }))[0]
     expect(call?.payload["timeoutMs"]).toBe(1_800_000)
@@ -288,7 +281,6 @@ describe("Node programs", () => {
       runtime,
       runner: S.entrypoint(Input.file("scripts/check.mjs")),
       srcs: [],
-      deps: [],
       env: {},
       cwd: "packages/example"
     }))[0]
@@ -326,7 +318,6 @@ describe("success shapes a rule maps out of its runs", () => {
       packageManager,
       packageJson: Input.file("package.json"),
       artifacts: [],
-      deps: [],
       cwd: "packages/example",
       strict: true,
       pack: true
@@ -350,7 +341,6 @@ describe("success shapes a rule maps out of its runs", () => {
     const base = {
       packageManager,
       sources: [Input.file("src/main.ts")],
-      deps: [],
       config: Input.file("biome.json"),
       cwd: "packages/example"
     }
@@ -398,7 +388,6 @@ describe("success shapes a rule maps out of its runs", () => {
       packageManager,
       tests: [Input.glob("test/**/*.test.ts")],
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: null,
       provider: "v8",
       reportsDirectory: "coverage",
@@ -420,7 +409,6 @@ describe("SortPackageJson", () => {
     const metadata = Target.metadata(SortPackageJson.SortPackageJson({
       packageManager,
       manifests: [Input.file("package.json")],
-      deps: [],
       check: false,
       cwd: "."
     }))
@@ -486,7 +474,6 @@ describe("generated-file rules", () => {
   it("DocsParity resolves the README against the declaring package", () => {
     const call = plannedCalls(DocsParity.DocsParity({
       readme: Input.file("README.md"),
-      deps: [],
       cwd: "packages/example"
     }))[0]
     expect(call?.action).toBe("smithers-build/check-docs")

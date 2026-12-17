@@ -309,7 +309,7 @@ export const Workspace = S.Workspace("w8c-cli", {
 const t1 = S.Shell.Test({ shell: "echo t1-${ver}", data: [S.file("//src/a.txt"), S.nodeModules("dep")], sandbox: "none" })
 const t2 = S.Shell.Test({ shell: "echo t2-${ver}", sandbox: "none" })
 const artTest = S.Shell.Test({ shell: "echo art", lifecycle: "artifact", summary: "Captured artifact", sandbox: "none" })
-const perf = S.NodeBench({ entry: S.file("//src/b.bench.mjs"), srcs: [S.file("//src/b.bench.mjs")], deps: [] })
+const perf = S.NodeBench({ entry: S.file("//src/b.bench.mjs"), srcs: [S.file("//src/b.bench.mjs")] })
 export const Package = S.Package({ targets: { t1, t2, artTest, perf } })
 `
                 await writeFile(ws, "PACKAGE.ts", pkgSource("v1"))
@@ -512,7 +512,6 @@ export const Package = S.Package({ targets: { t1, t2, artTest, perf } })
                   Target.metadata(LlmLint.LlmLint({
                     changes: Input.gitDiff("HEAD"),
                     include: [Input.glob("//src/**")],
-                    deps: [],
                     prompt: "Inspect selected source.",
                     rubric: "Check secrets",
                     model: "review-test-model",

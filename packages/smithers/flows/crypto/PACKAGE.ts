@@ -10,7 +10,6 @@ const { bench, bunTest, check, circular, docs: readmeDocs, docsFiles, fmt, lib, 
   BuildAndCheckTypeScriptPackage({
     // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
     testData: ["docs/**/*.md"],
-    deps: [],
     reads: Object.values(workspaceSources),
     sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
     examples: [{
@@ -24,19 +23,18 @@ const { bench, bunTest, check, circular, docs: readmeDocs, docsFiles, fmt, lib, 
 /** The API's every-public-export promise includes wildcard root exports. */
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  cwd: "packages/smithers/flows/crypto",
-  deps: [
-    readmeDocs,
-    Smithers.Shell.Test({
-      shell: "node --test packages/smithers/flows/crypto/scripts/reference-docs.test.mjs",
-      data: [
-        Smithers.file("scripts/reference-docs.test.mjs"),
-        Smithers.file("docs/api.md"),
-        Smithers.glob("src/*.{ts,vibe}")
-      ]
-    })
-  ]
-})
+  cwd: "packages/smithers/flows/crypto"
+}).provide(
+  readmeDocs,
+  Smithers.Shell.Test({
+    shell: "node --test packages/smithers/flows/crypto/scripts/reference-docs.test.mjs",
+    data: [
+      Smithers.file("scripts/reference-docs.test.mjs"),
+      Smithers.file("docs/api.md"),
+      Smithers.glob("src/*.{ts,vibe}")
+    ]
+  })
+)
 
 /** Security review: `security` reviews the diff, `securityAudit` audits every file. */
 const securityReview = Smithers.SecurityReview({

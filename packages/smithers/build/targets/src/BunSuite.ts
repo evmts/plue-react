@@ -84,10 +84,9 @@ export const BunSuite = (options: Options): ReturnType<typeof Vitest> =>
     runtime: Runtime.Bun({ version: options.version ?? ">=1.4.0" }),
     tests: [options.tests ?? Input.glob("test/**/*.test.{ts,vibe}")],
     sources: [options.sources ?? Input.glob("src/**/*.{ts,vibe}"), ...(options.data ?? [])],
-    deps: options.deps ?? [],
     config: options.config === undefined ? Input.file("vitest.config.ts") : options.config,
     environment: options.environment ?? "node",
     coverage: false,
     passWithNoTests: false,
     cwd: options.cwd
-  })
+  }).provide(...(options.deps ?? []))

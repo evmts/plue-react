@@ -1,17 +1,77 @@
 import * as Node from "@smthrs/plan/Node"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { describe, expect, expectTypeOf, it } from "vitest"
+import * as Compose from "../src/Compose.ts"
 import * as Exec from "../src/Exec.ts"
 import * as Input from "../src/Input.ts"
+import * as Pnpm from "../src/Pnpm.ts"
 import * as Shell from "../src/Shell.ts"
 import * as Target from "../src/Target.ts"
 import * as ToolBuild from "../src/ToolBuild.ts"
 import * as ToolRun from "../src/ToolRun.ts"
+import { Vitest } from "../src/Vitest.ts"
 
 const Leaf = Target.make("RuleTestLeaf", {
   attrs: Schema.Struct({}),
   kinds: ["build"],
   implementation: () => Target.notImplemented("RuleTestLeaf")
+})
+
+describe("target layers", () => {
+  it("provides prerequisites without mutating a reusable declaration", () => {
+    const install = Pnpm.Install()
+    const other = Leaf({})
+    const base = Vitest({ units: "file", summary: "Unit tests", featured: true })
+    const test = base.provide(install).provide(other)
+    expectTypeOf(test).toEqualTypeOf(base)
+    expect(Layer.isLayer(install)).toBe(true)
+    expect(Effect.runSync(Effect.provide(Target.Declaration, test))).toBe(Target.metadata(test))
+    expect(Target.metadata(base).dependencies).toEqual([])
+    expect(Target.metadata(test)).toMatchObject({ summary: "Unit tests", featured: true })
+    expect(Target.metadata(test).attrs).toEqual(
+      Target.metadata(Vitest({ units: "file", deps: [install, other] })).attrs
+    )
+    expect(Target.metadata(base.provide(install, other)).forKind("test").dependencies).toEqual([install, other])
+    expect(base.provide()).toBe(base)
+    expect(() => base.provide("install" as never)).toThrow(/provide expects/)
+  })
+
+  it("shares one install across independent named checks", () => {
+    const install = Pnpm.Install()
+    const test = Vitest({})
+    const lint = Leaf({})
+    const checks = Target.mergeAll({ test, lint }).provide(install)
+    expectTypeOf(checks.test).toEqualTypeOf(test)
+    expectTypeOf(checks.lint).toEqualTypeOf(lint)
+    expect(Object.keys(checks)).toEqual(["test", "lint"])
+    for (const check of Object.values(checks)) {
+      expect(Target.metadata(check).dependencies).toHaveLength(1)
+      expect(Target.metadata(check).dependencies[0]).toBe(install)
+    }
+    expect(Target.metadata(lint).dependencies).toEqual([])
+  })
+
+  it("keeps dependencies across mapped views and updates file references", () => {
+    const mapped = Target.make("Mapped", {
+      attrs: Schema.Struct({ write: Schema.Boolean }),
+      kinds: ["build", "lint"],
+      attrsForKind: (kind) => ({ write: kind === "build" }),
+      implementation: () => Target.notImplemented("Mapped")
+    })
+    const first = Leaf({})
+    const second = Leaf({})
+    const base = Compose.attachFiles(mapped({ write: true }))
+    const result = base.provide(first, second).provide(first)
+    expect(result.files.target).toBe(result)
+    expect(base.files.target).toBe(base)
+    const view = Target.metadata(result).forKind("lint")
+    expect(view.attrs).toEqual({ write: false })
+    expect(view.dependencies).toEqual([first, second])
+    const selector = Target.subtree("//packages/...", "lib")
+    expect(Target.metadata(Leaf({}).provide(selector)).dependencySelectors).toEqual([selector])
+  })
 })
 
 describe("Target metadata traversal", () => {
@@ -382,7 +442,7 @@ describe("Target implementation contract", () => {
   })
 
   it("retains the declared tool rule contracts", () => {
-    const run = Target.plan(ToolRun.ToolRun({ command: "true", args: [], inputs: [], deps: [] }))
+    const run = Target.plan(ToolRun.ToolRun({ command: "true", args: [], inputs: [] }))
     expectTypeOf<Node.Success<typeof run>>().toEqualTypeOf<Exec.Result>()
     expectTypeOf<Node.Error<typeof run>>().toEqualTypeOf<Exec.ExecError>()
     const build = Target.plan(ToolBuild.ToolBuild({
@@ -390,7 +450,6 @@ describe("Target implementation contract", () => {
       command: "true",
       args: [],
       inputs: [],
-      deps: [],
       outputs: [],
       env: {},
       cache: false
@@ -500,7 +559,6 @@ describe("Target own __proto__ attrs", () => {
       command: "true",
       args: [],
       inputs: [],
-      deps: [],
       outputs: [],
       env: parsed("{\"ORDINARY\":\"kept\",\"__proto__\":\"kept\"}") as Record<string, string>,
       cache: false

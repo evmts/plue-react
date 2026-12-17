@@ -13,7 +13,6 @@ const workspaceSources = WorkspaceSources({ cwd })
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The conformance suite loads the committed wasm build.
   testData: ["wasm/**"],
-  deps: [],
   reads: Object.values(workspaceSources),
   cwd,
   sources: Smithers.glob("{src,examples}/**/*.{ts,vibe}"),
@@ -79,7 +78,6 @@ const thirdPartyNotices = Smithers.NodeTest({
     Smithers.file("//rust-toolchain.toml"),
     Smithers.file("//packages/smithers/flows/jj/THIRD_PARTY_NOTICES.md")
   ],
-  deps: [],
   // The check runs `cargo metadata`, which resolves the lockfile against the host's cargo registry: a host tool and
   // host state no declaration covers. It runs every time and its result is never reused.
   cache: false
@@ -101,8 +99,7 @@ const thirdPartyNoticesUnit = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
     Smithers.file("//.smithers/flows/release/release-rehearsal.mjs"),
     Smithers.file("//.github/workflows/ci.yml")
-  ],
-  deps: []
+  ]
 })
 
 const securityReview = Smithers.SecurityReview({

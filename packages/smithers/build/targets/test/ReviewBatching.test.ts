@@ -456,7 +456,6 @@ describe("LlmLint.review token budget", () => {
 const attrs = () => ({
   changes: Input.gitDiff("HEAD"),
   include: [Input.glob("src/**")],
-  deps: [],
   prompt: "Review",
   rubric: "Rubric",
   model: "test",

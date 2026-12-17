@@ -89,12 +89,11 @@ const wireSources = Smithers.Filegroup({
 const test = Smithers.Vitest({
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [wireSources],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(wireSources)
 
 export const Package = Smithers.Package({ targets: { test, wireInputs, wireSources } })
 ```

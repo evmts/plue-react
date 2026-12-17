@@ -340,7 +340,7 @@ export const Workspace = S.Workspace("landing", {
 export const Package = S.Package({ targets: { targetIndex: S.TargetIndex({}) } })
 `)
   for (const name of ["a", "b"]) write(`packages/${name}/PACKAGE.ts`, `import { Smithers as S } from "@smthrs/targets"
-export const Package = S.Package({ targets: { test: S.NodeTest({ runner: S.testRunner([S.file("x.ts")]), srcs: [S.glob("**/*.ts")], deps: [] }) } })
+export const Package = S.Package({ targets: { test: S.NodeTest({ runner: S.testRunner([S.file("x.ts")]), srcs: [S.glob("**/*.ts")] }) } })
 `)
   const generate = () => {
     const result = spawnSync(process.execPath, ["--import", sourceLoader, cli, "target", "//:targetIndex", "--write"], { cwd: root, encoding: "utf8", env: { ...process.env, CI: "", NODE_OPTIONS: "" } })

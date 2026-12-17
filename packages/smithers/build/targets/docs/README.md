@@ -85,7 +85,6 @@ import { Smithers } from "@smthrs/targets"
 const test = Smithers.Vitest({
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [Smithers.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -95,7 +94,21 @@ const test = Smithers.Vitest({
 export const Package = Smithers.Package({ targets: { test } })
 ```
 
-Each map key is the target's name in a label, so the suite above is
+To run a prerequisite first, compose target layers with `.provide()`.
+For example, in a root pnpm package you can share the install across checks.
+
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const pnpmInstall = S.Pnpm.Install()
+const test = S.Vitest({ units: "file" }).provide(pnpmInstall)
+export const Package = S.Package({ targets: { pnpmInstall, test } })
+```
+
+Use `.provide(a, b)` for independent prerequisites. Each call returns a new
+target. Omitting the call leaves the check independent.
+
+Each map key is the target's name in a label, so the suite in `packages/example` is
 `//packages/example:test`:
 
 ```bash

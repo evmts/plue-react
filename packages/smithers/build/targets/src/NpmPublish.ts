@@ -23,7 +23,7 @@ export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   packageJson: Input.File,
   artifacts: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   registry: Schema.NonEmptyString,
   access: Schema.Literals(["public", "restricted"]),
   provenance: Schema.Boolean,

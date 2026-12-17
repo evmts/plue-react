@@ -42,7 +42,6 @@ const overrideManifest = {
 const SampleRule = Target.make("BenchSampleTarget", {
   attrs: Schema.Struct({
     srcs: Schema.Array(Input.Declared),
-    deps: Schema.Array(Target.Target),
     cwd: Schema.NonEmptyString
   }),
   kinds: ["build"],
@@ -79,7 +78,7 @@ describe("@smthrs/targets", () => {
   test("Target.make instantiation + metadata extraction", async ({ bench }) => {
     const srcs = [Input.glob("src/**/*.ts"), Input.file("package.json")]
     await bench("Target instantiate + metadata", () => {
-      const target = SampleRule({ srcs, deps: [], cwd: packageDir })
+      const target = SampleRule({ srcs, cwd: packageDir })
       Target.metadata(target)
     }).run(opts)
   })

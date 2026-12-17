@@ -250,9 +250,8 @@ const repoAbout = Smithers.ToolRun({
   command: "gh",
   args: ["repo", "edit", "smithersai/smithers", "--description", project.description],
   inputs: [projectCopySource],
-  deps: [projectCopy],
   cwd: "."
-})
+}).provide(projectCopy)
 
 // Explicitly snapshot every contributor's current edits. This run-only target
 // is never executed by build, test, lint, or CI and never cached or replayed.
@@ -260,7 +259,6 @@ const commit = Smithers.ToolRun({
   command: "node",
   args: [".smithers/flows/land/commit.mjs"],
   inputs: [Smithers.file("//.smithers/flows/land/commit.mjs")],
-  deps: [],
   cwd: "."
 })
 
@@ -833,7 +831,6 @@ const jsdocTree = Smithers.EsLint({
     ...workspaceSources
   ],
   configs: [Smithers.file("eslint.config.js"), rootJSDocConfig],
-  deps: [],
   maxWarnings: 0,
   fix: false
 })
@@ -854,8 +851,7 @@ const jsdocRules = Smithers.NodeTest({
     Smithers.file("//eslint.jsdoc.test.mjs"),
     Smithers.file("//eslint.jsdoc.js"),
     Smithers.file("//eslint.config.js")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -869,8 +865,7 @@ const jsdocRules = Smithers.NodeTest({
  */
 const referenceHostHooks = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.github/scripts/reference-host/job-started.test.mjs")]),
-  srcs: [Smithers.file("//.github/scripts/reference-host/job-started.sh"), Smithers.file("//.github/scripts/reference-host/setup-runner.sh")],
-  deps: []
+  srcs: [Smithers.file("//.github/scripts/reference-host/job-started.sh"), Smithers.file("//.github/scripts/reference-host/setup-runner.sh")]
 })
 
 /**

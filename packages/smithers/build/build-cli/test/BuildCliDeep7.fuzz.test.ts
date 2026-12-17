@@ -576,7 +576,6 @@ describe("@smthrs/build-cli deep fuzz suite 7: Resolver, InstalledTree, Executor
                 const testT = S.Vitest({
                   tests: [Input.glob("test/**/*.test.ts")],
                   sources: [Input.glob("src/**/*.ts")],
-                  deps: [],
                   config: Input.file("vitest.config.ts"),
                   environment: "node",
                   passWithNoTests: false,

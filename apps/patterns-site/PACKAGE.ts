@@ -58,8 +58,7 @@ const links = Smithers.NodeTest({
     Smithers.glob("//apps/patterns-site/site/**"),
     Smithers.file("//apps/patterns-site/catalog.mjs"),
     ...linked
-  ],
-  deps: [sitePackage.apiReferenceSources]
-})
+  ]
+}).provide(sitePackage.apiReferenceSources)
 
 export const Package = Smithers.Package({ targets: { links } })

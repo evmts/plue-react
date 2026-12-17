@@ -39,21 +39,19 @@ const testSupport = Smithers.Filegroup({
 })
 const check = Smithers.Typecheck({
   srcs: [sources, ...testSupportFiles],
-  deps: [testSupport],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(testSupport)
 const test = Smithers.Vitest({
   tests: [Smithers.glob("test/**/*.test.ts")],
   sources: [sources, ...testSupportFiles],
-  deps: [testSupport],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(testSupport)
 
 /** The whole checkout is the subject of repository-wide engineering gates. */
 const repositoryPackages = Object.fromEntries(
@@ -109,8 +107,7 @@ const conflictMarkers = Smithers.Shell.Diff({
  */
 const conflictMarkersUnit = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/check-conflict-markers.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -140,8 +137,7 @@ const coverageDirectoriesUnit = Smithers.NodeTest({
     Smithers.file("//eslint.invariants.js"),
     Smithers.file("//eslint.jsdoc.js"),
     Smithers.file("//packages/smithers/flows/database/package.json")
-  ],
-  deps: []
+  ]
 })
 
 /** Tracked files must resolve declared paths and exclude local build and agent state. */
@@ -154,8 +150,7 @@ const trackedHygiene = Smithers.Shell.Diff({
 
 const trackedHygieneUnit = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/check-tracked-hygiene.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -181,9 +176,8 @@ const toolchainPins = Smithers.NodeTest({
     Smithers.file("//rust-toolchain.toml"),
     Smithers.file("//PACKAGE.ts"),
     Smithers.file("//.github/scripts/ci/cloud.sh")
-  ],
-  deps: [workflowSources]
-})
+  ]
+}).provide(workflowSources)
 
 /**
  * One `effect` version across every manifest, both lockfiles, and the install.
@@ -204,8 +198,7 @@ const effectVersion = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/pack-release.mjs"),
     Smithers.file("//pnpm-lock.yaml"),
     Smithers.file("//bun.lock")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -231,8 +224,7 @@ const releaseContracts = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/fixtures/installed-consumer/dependency-adapters.mjs"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs"),
     Smithers.file("//.pnpmfile.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -247,8 +239,7 @@ const releaseContracts = Smithers.NodeTest({
  */
 const testPinRegister = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/check-test-pins.test.mjs")]),
-  srcs: [...contracts, Smithers.file("//packages/repo-targets/contracts/test-pins.md")],
-  deps: []
+  srcs: [...contracts, Smithers.file("//packages/repo-targets/contracts/test-pins.md")]
 })
 
 /** The workspace packages whose manifests declare private Effect adapters. */
@@ -274,8 +265,7 @@ const privateEffectAdapters = Smithers.NodeTest({
     Smithers.file("//package.json"),
     Smithers.file("//pnpm-lock.yaml"),
     Smithers.file("//pnpm-workspace.yaml")
-  ],
-  deps: []
+  ]
 })
 
 const driftJob = Smithers.NodeTest({
@@ -290,15 +280,13 @@ const driftJob = Smithers.NodeTest({
     Smithers.file("//.github/workflows/drift.yml"),
     Smithers.file("//.github/workflows/ci.yml"),
     Smithers.file("//.github/workflows/release.yml")
-  ],
-  deps: []
+  ]
 })
 
 /** The Windows kernel suite runs independently of the native and Node host jobs. */
 const nativeWindowsWorkflow = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/native-windows.test.mjs")]),
-  srcs: [...contracts, Smithers.file("//.github/workflows/native-windows.yml")],
-  deps: []
+  srcs: [...contracts, Smithers.file("//.github/workflows/native-windows.yml")]
 })
 
 /**
@@ -322,22 +310,19 @@ const webBundleContract = Smithers.NodeTest({
   srcs: [
     Smithers.glob("//packages/repo-targets/browser/**/*.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /** Real-runner sentinels: a declared runner executes its suite and fails closed. */
 const runnerContract = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/runner-contract.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /** Every red required target in a CI log has an owned known-red entry. */
 const knownRedCoverage = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/check-known-red-coverage.test.mjs")]),
-  srcs: [...contracts, Smithers.file("//packages/smithers/build/build-cli/src/KnownRed.ts")],
-  deps: []
+  srcs: [...contracts, Smithers.file("//packages/smithers/build/build-cli/src/KnownRed.ts")]
 })
 
 /** Exercises real Bun coverage collection and sealed process receipts. */
@@ -348,8 +333,7 @@ const bunCoverage = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/bun-coverage/run.test.mjs")
   ]),
   srcs: [Smithers.glob("//packages/repo-targets/bun-coverage/**/*")],
-  timeout: "2m",
-  deps: []
+  timeout: "2m"
 })
 
 /**
@@ -371,8 +355,7 @@ const workspacePackages = Smithers.NodeTest({
     // fuzz-repo.mjs writes the observer's syscall header from these two.
     Smithers.file("//packages/smithers/build/build-cli/scripts/build-observe.mjs"),
     Smithers.file("//packages/smithers/build/build-cli/src/internal/RecordedCalls.ts")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -391,7 +374,6 @@ const contractsLint = Smithers.EsLint({
   ],
   // The root config imports the JSDoc rule set; a confined run sees only what is declared here.
   configs: [Smithers.file("//eslint.config.js"), Smithers.file("//eslint.jsdoc.js")],
-  deps: [],
   maxWarnings: 0,
   fix: false
 })
@@ -410,8 +392,7 @@ const contractsLint = Smithers.EsLint({
  */
 const packageContract = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/package-contract.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -426,8 +407,7 @@ const publicExportMaps = Smithers.NodeTest({
     Smithers.file("//packages/smithers/build/build-cli/scripts/public-export-map.mjs"),
     Smithers.file("//packages/repo-targets/contracts/fixtures/public-export-surface.json"),
     Smithers.file("//pnpm-workspace.yaml")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -441,8 +421,7 @@ const publicExportMaps = Smithers.NodeTest({
  */
 const barrels = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/barrels.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -458,8 +437,7 @@ const reliabilityWorkflow = Smithers.NodeTest({
     ...contracts,
     Smithers.file("//.smithers/flows/release/release-rehearsal.mjs"),
     Smithers.file("//.github/workflows/reliability.yml")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -478,8 +456,7 @@ const projectCopyChanges = Smithers.NodeTest({
     Smithers.file("//apps/site/scripts/generate-project-copy.mjs"),
     Smithers.file("//apps/site/src/data/project.json"),
     Smithers.file("//apps/site/docs/installation.mdx")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -501,8 +478,7 @@ const faultSkips = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/contracts/fault-gaps.md"),
     Smithers.file("//.smithers/flows/release/release-gates.mjs"),
     Smithers.file("//packages/repo-targets/ci/shards.ts")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -514,8 +490,7 @@ const faultSkips = Smithers.NodeTest({
  */
 const machinePaths = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/machine-paths.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -527,8 +502,7 @@ const machinePaths = Smithers.NodeTest({
  */
 const scratchArtifacts = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/scratch-artifacts.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -541,8 +515,7 @@ const scratchArtifacts = Smithers.NodeTest({
  */
 const cliVerbs = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/cli-verbs.test.mjs")]),
-  srcs: contracts,
-  deps: []
+  srcs: contracts
 })
 
 /**
@@ -581,8 +554,7 @@ const reviewJsdocAgainstCode = ReviewJsdocAgainstCode({ cwd })
  */
 const lockfileParity = Smithers.NodeTest({
   runner: Smithers.entrypoint(Smithers.file("//packages/repo-targets/contracts/check-lockfile-parity.mjs")),
-  srcs: [...contracts, Smithers.file("//bun.lock"), Smithers.pnpmWorkspace("//pnpm-workspace.yaml")],
-  deps: []
+  srcs: [...contracts, Smithers.file("//bun.lock"), Smithers.pnpmWorkspace("//pnpm-workspace.yaml")]
 })
 
 /**
@@ -593,8 +565,7 @@ const lockfileParity = Smithers.NodeTest({
  */
 const lockfileParityUnit = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/check-lockfile-parity.test.mjs")]),
-  srcs: [...contracts],
-  deps: []
+  srcs: [...contracts]
 })
 
 /**
@@ -622,8 +593,7 @@ const dependencyBoundaries = Smithers.NodeTest({
     ...contracts,
     Smithers.file("//packages/repo-targets/src/ImportAnalysis.ts"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -644,8 +614,7 @@ const dependencyBoundariesUnit = Smithers.NodeTest({
     ...contracts,
     Smithers.file("//packages/repo-targets/src/ImportAnalysis.ts"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
-  ],
-  deps: []
+  ]
 })
 
 /** The repository conformance suites and the workspace reader they share. */
@@ -658,8 +627,7 @@ const conformanceCheck = Smithers.Typecheck({
   tsconfig: Smithers.file("conformance/tsconfig.conformance.json"),
   cwd,
   buildMode: false,
-  incremental: false,
-  deps: []
+  incremental: false
 })
 
 /**
@@ -671,9 +639,8 @@ const conformanceCheck = Smithers.Typecheck({
  */
 const repositoryConformance = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/conformance/repositoryConformance.test.ts")]),
-  srcs: conformanceSources,
-  deps: [conformanceCheck]
-})
+  srcs: conformanceSources
+}).provide(conformanceCheck)
 
 /**
  * Every workspace member with tests is reachable from the command CI runs.
@@ -691,16 +658,14 @@ const testScriptWiring = Smithers.NodeTest({
     Smithers.file("//.github/workflows/ci.yml"),
     Smithers.file("//package.json"),
     Smithers.file("//pnpm-workspace.yaml")
-  ],
-  deps: [repositoryInputs]
-})
+  ]
+}).provide(repositoryInputs)
 
 /** Mac distribution deletion and lifecycle handoff contract. */
 const macDistribution = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/mac-distribution.test.mjs")]),
-  srcs: [...contracts],
-  deps: [repositoryInputs]
-})
+  srcs: [...contracts]
+}).provide(repositoryInputs)
 
 /**
  * No shipped Node composition installs an HTTP client that ignores the egress
@@ -713,8 +678,7 @@ const macDistribution = Smithers.NodeTest({
  */
 const egressHttpClient = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/egress-http-client.test.mjs")]),
-  srcs: [...contracts],
-  deps: []
+  srcs: [...contracts]
 })
 
 /**
@@ -728,7 +692,6 @@ const ciInventory = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/contracts/ci-terminal-media.test.mjs")
   ]),
   srcs: [...contracts],
-  deps: [],
   cache: false
 })
 
@@ -984,21 +947,19 @@ const mvpDocs = Smithers.NodeTest({
     Smithers.file("//.specs/engineering/README.md"),
     Smithers.file("//.specs/design/README.md"),
     Smithers.file("//.specs/engineering/spec.md")
-  ],
-  deps: [repositoryInputs]
-})
+  ]
+}).provide(repositoryInputs)
 
 const workspaceSources = WorkspaceSources({ cwd })
 const bench = Smithers.VitestBench({
   benches: [Smithers.glob("test/**/*.bench.{ts,vibe}")],
   sources: [sources, ...testSupportFiles],
-  deps: [testSupport, ...Object.values(workspaceSources)],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cache: true,
   cwd
-})
+}).provide(testSupport, ...Object.values(workspaceSources))
 
 export const Package = Smithers.Package({
   targets: {

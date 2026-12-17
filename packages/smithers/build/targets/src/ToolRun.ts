@@ -30,7 +30,7 @@ export const Attrs = Schema.Struct({
   command: Schema.NonEmptyString,
   args: Schema.Array(Schema.String),
   inputs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   env: Schema.Record(Schema.String, Schema.String).pipe(
     Schema.withConstructorDefault(Effect.succeed({}))
   ),

@@ -20,7 +20,6 @@ const sftLaunch = Smithers.ToolRun({
   command: "node",
   args: ["scripts/launch-job.mjs"],
   inputs: [Smithers.file("scripts/launch-job.mjs")],
-  deps: [],
   secrets: [fireworksKey],
   env: { FIREWORKS_API_ORIGIN: Smithers.SecretOrigin("https://api.fireworks.ai") },
   cwd: "evals/authoring"
@@ -63,7 +62,6 @@ long-lived watch process, which is [Dev](dev.md).
 | `command`           | `string`                 | required    | The executable. Spawned directly, not through a shell.                                        |
 | `args`              | `Array<string>`          | required    | Arguments passed after the executable.                                                        |
 | `inputs`            | `Array<Input.Declared>`  | required    | Input declarations digested as key material and as ordering.                                  |
-| `deps`              | `Array<Target.Target>`   | required    | Dependency targets. A `run` target may depend on a check that must pass first.                |
 | `secrets`           | `Array<HttpCredential>`          | `[]`        | Destination-bound HTTP credentials. The child receives placeholders, never their values. |
 | `env`               | `Record<string, string>` | `{}`        | Non-secret environment merged over the scrubbed tool environment.                                         |
 | `expectedExitCodes` | `Array<number>`          | `[0]`       | Exit codes treated as success.                                                                |

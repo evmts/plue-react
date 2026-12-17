@@ -14,12 +14,11 @@ const dependencyPolicy = Smithers.DepsLint({
   packageManager,
   packageJson: Smithers.file("package.json"),
   sources: [Smithers.glob("src/**/*.ts"), Smithers.glob("test/**/*.ts")],
-  deps: [lib],
   tool: "knip",
   ignoreDependencies: ["@effect/platform-node"],
   ignoreBinaries: [],
   cwd: "packages/app"
-})
+}).provide(lib)
 
 export const Package = Smithers.Package({
   targets: { dependencyPolicy }
@@ -34,7 +33,6 @@ export const Package = Smithers.Package({
 | `packageManager`     | `PackageManager.PackageManager` | required | The declared package manager the tool runs through; its name and version are key material.   |
 | `packageJson`        | `Input.File`                    | required | The manifest being checked. Both tools read it from `cwd`; this declaration is key material. |
 | `sources`            | `Array<Input.Declared>`         | required | Source declarations. Key material.                                                           |
-| `deps`               | `Array<Target.Target>`          | required | Dependency targets.                                                                          |
 | `tool`               | `"knip" \| "depcheck"`          | required | Which checker to run.                                                                        |
 | `ignoreDependencies` | `Array<string>`                 | required | Dependencies to ignore.                                                                      |
 | `ignoreBinaries`     | `Array<string>`                 | required | Binaries to ignore.                                                                          |

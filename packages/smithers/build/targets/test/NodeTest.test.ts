@@ -13,6 +13,7 @@ import * as Exec from "../src/Exec.ts"
 import * as Input from "../src/Input.ts"
 import * as NodeBinary from "../src/NodeBinary.ts"
 import * as NodeTest from "../src/NodeTest.ts"
+import { Package } from "../src/Package.ts"
 import * as Runtime from "../src/Runtime.ts"
 import * as Target from "../src/Target.ts"
 import * as Vitest from "../src/Vitest.ts"
@@ -31,8 +32,7 @@ describe("NodeTest", () => {
         Input.file("//scripts/pack-release.test.mjs"),
         Input.file("//scripts/flows-backup.test.mjs")
       ]),
-      srcs: [],
-      deps: []
+      srcs: []
     }))
     expect(NodeTest.runArgv(attrs)).toEqual([
       "node",
@@ -46,8 +46,7 @@ describe("NodeTest", () => {
     const attrs = attrsOf<NodeTest.Attrs>(NodeTest.NodeTest({
       runtime: bun,
       runner: NodeTest.testRunner([Input.file("//scripts/pack-release.test.mjs")]),
-      srcs: [],
-      deps: []
+      srcs: []
     }))
     expect(NodeTest.runArgv(attrs)).toEqual(["bun", "test", "scripts/pack-release.test.mjs"])
     expect(Runtime.test(runtime, ["a.mjs"])).toEqual(["node", "--test", "a.mjs"])
@@ -62,7 +61,6 @@ describe("NodeTest", () => {
       runtime: bun,
       runner: NodeTest.testSuite(["src", "scripts"]),
       srcs: [],
-      deps: [],
       cwd: "apps/server"
     }))
     expect(NodeTest.runArgv(attrs)).toEqual(["bun", "test", "src", "scripts"])
@@ -70,8 +68,7 @@ describe("NodeTest", () => {
     expect(NodeTest.runArgv(attrsOf<NodeTest.Attrs>(NodeTest.NodeTest({
       runtime,
       runner: NodeTest.testSuite(["src"]),
-      srcs: [],
-      deps: []
+      srcs: []
     })))).toEqual(["node", "--test", "src"])
   })
 
@@ -85,7 +82,6 @@ describe("NodeTest", () => {
           runtime: declared,
           runner,
           srcs: [],
-          deps: [],
           cwd: "apps/app"
         })
         const payload = Exec.Payload.make(plannedCalls(target)[0]!.payload as never)
@@ -103,8 +99,7 @@ describe("NodeTest", () => {
     const attrs = attrsOf<NodeTest.Attrs>(NodeTest.NodeTest({
       runtime,
       runner: NodeTest.entrypoint(Input.file("//scripts/smoke-release.mjs"), ["dist/release-packs"]),
-      srcs: [],
-      deps: []
+      srcs: []
     }))
     expect(NodeTest.runArgv(attrs)).toEqual(["node", "scripts/smoke-release.mjs", "dist/release-packs"])
   })
@@ -115,7 +110,6 @@ describe("NodeTest", () => {
         runtime,
         runner: NodeTest.entrypoint(Input.file("scripts/smoke-release.mjs")),
         srcs: [],
-        deps: [],
         ...(timeout === undefined ? {} : { timeout })
       })
       expect(Exec.Payload.make(plannedCalls(target)[0]!.payload as never).timeoutMs).toBe(milliseconds)
@@ -128,24 +122,21 @@ describe("NodeTest", () => {
     const src = Input.glob("//scripts/lib/**")
     const runners = [NodeTest.testRunner([test]), NodeTest.entrypoint(test), NodeTest.testSuite(["scripts"])]
     for (const runner of runners) {
-      const target = NodeTest.NodeTest({ runtime, runner, srcs: [src], deps: [], cache: true })
+      const target = NodeTest.NodeTest({ runtime, runner, srcs: [src], cache: true })
       expect(Target.metadata(target).cacheable).toBe(true)
       expect(Target.metadata(target).inputs).toEqual(runner.name === "suite" ? [src] : [test, src])
     }
     for (const runner of runners.slice(0, 2)) {
-      const target = NodeTest.NodeTest({ runtime, runner, srcs: [], deps: [], cache: true })
+      const target = NodeTest.NodeTest({ runtime, runner, srcs: [], cache: true })
       expect(Target.metadata(target).inputs).toEqual([test])
     }
-    const dependency = NodeTest.NodeTest({ runtime, runner: NodeTest.testRunner([test]), srcs: [], deps: [] })
-    expect(
-      Target.metadata(NodeTest.NodeTest({ runtime, runner: runners[2]!, srcs: [], deps: [dependency], cache: true }))
-        .cacheable
-    ).toBe(true)
-    expect(Target.metadata(NodeTest.NodeTest({ runtime, runner: runners[2]!, srcs: [], deps: [] })).cacheable)
-      .toBe(false)
-    expect(() => NodeTest.NodeTest({ runtime, runner: runners[2]!, srcs: [], deps: [], cache: true })).toThrow(
-      /cache: true needs srcs or deps/
-    )
+    const dependency = NodeTest.NodeTest({ runtime, runner: NodeTest.testRunner([test]), srcs: [] })
+    const suite = NodeTest.NodeTest({ runtime, runner: runners[2]!, srcs: [], cache: true })
+    expect(() => Package({ targets: { suite } })).toThrow(/cached suite needs srcs or .provide/)
+    expect(() => Target.metadata(suite)).toThrow(/cached suite needs srcs or .provide/)
+    const provided = suite.provide(dependency)
+    expect(Target.metadata(Package({ targets: { provided, dependency } }).provided).cacheable).toBe(true)
+    expect(Target.metadata(NodeTest.NodeTest({ runtime, runner: runners[2]!, srcs: [] })).cacheable).toBe(false)
   })
 
   it("refuses invalid or unbounded entrypoint deadlines", () => {
@@ -155,7 +146,6 @@ describe("NodeTest", () => {
           runtime,
           runner: NodeTest.entrypoint(Input.file("scripts/smoke-release.mjs")),
           srcs: [],
-          deps: [],
           timeout
         })
       ).toThrow()
@@ -167,7 +157,6 @@ describe("NodeTest", () => {
       runtime,
       runner: NodeTest.entrypoint(Input.file("scripts/circular.mjs")),
       srcs: [],
-      deps: [],
       cwd: "packages/smithers/flows/plan"
     }))
     expect(NodeTest.runArgv(attrs)).toEqual(["node", "scripts/circular.mjs"])
@@ -180,8 +169,7 @@ describe("NodeTest", () => {
    * run, no file list on an entry-point run, and never both.
    */
   it("refuses a runner that is neither form", () => {
-    const declare = (runner: unknown): unknown =>
-      NodeTest.NodeTest({ runtime, runner: runner as never, srcs: [], deps: [] })
+    const declare = (runner: unknown): unknown => NodeTest.NodeTest({ runtime, runner: runner as never, srcs: [] })
     expect(() => declare({ name: "test-runner", tests: [] })).toThrow()
     expect(() => declare({ name: "suite", paths: [] })).toThrow()
     expect(() => declare({ name: "entrypoint" })).toThrow()
@@ -208,8 +196,7 @@ describe("NodeBinary", () => {
       runtime,
       entry: Input.file("//scripts/pack-release.mjs"),
       args: ["dist/release-packs"],
-      srcs: [],
-      deps: []
+      srcs: []
     })
     expect(NodeBinary.runArgv(attrsOf<NodeBinary.Attrs>(target)))
       .toEqual(["node", "scripts/pack-release.mjs", "dist/release-packs"])
@@ -225,7 +212,6 @@ describe("NodeBinary", () => {
       entry: Input.file("//packages/smithers/flows/jj-wasm/build-wasm.mjs"),
       args: [],
       srcs: [],
-      deps: [],
       env: { CARGO_TARGET_DIR: "target/scratch" }
     }))
     expect(attrs.env).toEqual({ CARGO_TARGET_DIR: "target/scratch" })
@@ -242,7 +228,6 @@ describe("NodeBinary", () => {
         runtime: loader,
         runner: NodeTest.testRunner([Input.file("//a.test.mjs")]),
         srcs: [],
-        deps: [],
         env: declared
       }),
       NodeBinary.NodeBinary({
@@ -250,7 +235,6 @@ describe("NodeBinary", () => {
         entry: Input.file("//build.mjs"),
         args: [],
         srcs: [],
-        deps: [],
         env: declared
       }),
       Vitest.Vitest({
@@ -258,7 +242,6 @@ describe("NodeBinary", () => {
         packageManager,
         tests: [],
         sources: [],
-        deps: [],
         config: null,
         environment: "node",
         passWithNoTests: false,
@@ -266,7 +249,7 @@ describe("NodeBinary", () => {
       })
     ]
     for (const target of targets) expect(plannedCalls(target)[0]!.payload["env"]).toEqual(env)
-    const plain = NodeBinary.NodeBinary({ runtime, entry: Input.file("//build.mjs"), args: [], srcs: [], deps: [] })
+    const plain = NodeBinary.NodeBinary({ runtime, entry: Input.file("//build.mjs"), args: [], srcs: [] })
     expect(plannedCalls(plain)[0]!.payload["env"]).toEqual({})
   })
 
@@ -276,9 +259,8 @@ describe("NodeBinary", () => {
       runtime,
       entry: Input.file("//scripts/pack-release.mjs"),
       args: [],
-      srcs: [],
-      deps: [selector]
-    })
+      srcs: []
+    }).provide(selector)
     expect(Target.metadata(target).dependencies).toEqual([])
     expect(Target.metadata(target).dependencySelectors).toEqual([selector])
   })
@@ -288,15 +270,13 @@ describe("NodeBinary", () => {
       runtime,
       runner: NodeTest.entrypoint(Input.file("//scripts/linux.mjs")),
       srcs: [],
-      deps: [],
       hosts: ["linux"]
     })
     expect(Target.metadata(linuxOnly).hosts).toEqual(["linux"])
     const anyHost = NodeTest.NodeTest({
       runtime,
       runner: NodeTest.entrypoint(Input.file("//scripts/any.mjs")),
-      srcs: [],
-      deps: []
+      srcs: []
     })
     expect(Target.metadata(anyHost).hosts).toBeUndefined()
   })

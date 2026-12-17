@@ -128,7 +128,6 @@ const manifestWorkspace = (
 const assertTypecheckPlan = (toolchain: WorkspaceToolchain.WorkspaceToolchain): void => {
   const target = S.Typecheck({
     srcs: [],
-    deps: [],
     tsconfig: S.file("tsconfig.json"),
     buildMode: false,
     incremental: false
@@ -374,7 +373,6 @@ describe("resolving workspace manifest declarations", () => {
       runtime: exact,
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       environment: "node",
       coverage: false,
@@ -513,7 +511,6 @@ describe("filling a target's workspace attrs", () => {
   it("fills only the attrs the rule named", () => {
     const target = S.Typecheck({
       srcs: [S.glob("src/**/*.ts")],
-      deps: [],
       tsconfig: S.file("tsconfig.json"),
       buildMode: false,
       incremental: false
@@ -532,7 +529,6 @@ describe("filling a target's workspace attrs", () => {
       runtime: bun,
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       environment: "node",
       coverage: false,
@@ -556,7 +552,6 @@ describe("filling a target's workspace attrs", () => {
   it("returns the attrs untouched when the workspace declares nothing", () => {
     const target = S.Typecheck({
       srcs: [S.glob("src/**/*.ts")],
-      deps: [],
       tsconfig: S.file("tsconfig.json"),
       buildMode: false,
       incremental: false
@@ -574,7 +569,6 @@ describe("filling a target's workspace attrs", () => {
     const target = S.Vitest({
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       environment: "node",
       coverage: false,

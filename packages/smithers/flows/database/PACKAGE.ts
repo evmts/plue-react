@@ -20,7 +20,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint } = BuildAndChec
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
   testData: ["docs/**/*.md"],
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  deps: [],
   reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
@@ -59,7 +58,6 @@ const bunTest = Smithers.NodeTest({
     Smithers.file("bunfig.toml"),
     Smithers.file("package.json")
   ],
-  deps: [],
   cwd: "packages/smithers/flows/database"
 })
 

@@ -755,7 +755,6 @@ describe("@smthrs/targets deep fuzz suite 2: Compose, ExecStage, SecretProxyTunn
                   runtime,
                   packageJson: Input.file(`packages/${pkgName}/package.json`),
                   sources: [Input.glob(`packages/${pkgName}/src/**`)],
-                  deps: [],
                   cwd: `packages/${pkgName}`,
                   tool: "knip",
                   ignoreDependencies: ["opt-dep"],

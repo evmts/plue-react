@@ -13,7 +13,6 @@ describe("review authoring and public receipts", () => {
       changes: Input.gitDiff({ base: "HEAD", paths: ["src/**"] }),
       include: [Input.file("src/a[1].ts")],
       context: [Input.file("docs/a[1].md"), context],
-      deps: [],
       prompt: "Review",
       rubric: "Defects",
       model: "fixture",

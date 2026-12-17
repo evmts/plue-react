@@ -186,7 +186,7 @@ export const Package=S.Package({targets:{command:S.Api.Compat({baseline:${baseli
     const { options } = await fixture(
       `const published=S.Npm.Published({manifest:S.file("//package.json")})
 const runner=S.testRunner([S.file("//t.mjs")])
-export const Package=S.Package({targets:{published,command:S.NodeTest({runner,srcs:[],deps:[published],cache:true})}})`,
+export const Package=S.Package({targets:{published,command:S.NodeTest({runner,srcs:[],cache:true}).provide(published)}})`,
       { "t.mjs": "" }
     )
     const node = (await PackageExec.plan(options)).nodes.get("//:command")!

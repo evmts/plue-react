@@ -20,7 +20,6 @@ it("accepts the captured coverage result at the runner output verification bound
       packageManager,
       tests: [],
       sources: [],
-      deps: [],
       config: null,
       provider: "v8",
       reportsDirectory,

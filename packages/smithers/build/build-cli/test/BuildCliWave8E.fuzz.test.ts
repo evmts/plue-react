@@ -177,7 +177,6 @@ ${traceBody}
                 const vitestTarget = S.Vitest({
                   tests: [S.file("//input.txt")],
                   sources: [S.file("//input.txt")],
-                  deps: [],
                   config: null,
                   environment: "node",
                   passWithNoTests: false,
@@ -185,8 +184,7 @@ ${traceBody}
                 })
                 const benchTarget = S.NodeBench({
                   entry: S.file("//bench.mjs"),
-                  srcs: [S.file("//bench.mjs")],
-                  deps: []
+                  srcs: [S.file("//bench.mjs")]
                 })
                 const cargoFetchMissing = S.Cargo.Fetch({
                   workspace: S.file("//Cargo.toml"),
@@ -423,8 +421,10 @@ ${traceBody}
                   `import { Smithers as S } from "@smthrs/targets"\r\n` +
                   `const t1 = S.Shell.Test({ shell: "echo t1-${v}", data: [S.file("//src/a.txt")], sandbox: "none" })\r\n` +
                   `const artTest = S.Shell.Test({ shell: "echo art", lifecycle: "artifact", summary: "artifact", sandbox: "none" })\r\n` +
-                  `const perf = S.NodeBench({ entry: S.file("//src/b.bench.mjs"), srcs: [S.file("//src/b.bench.mjs")], deps: [] })\r\n` +
-                  `const unitTest = S.Vitest({ tests: [S.glob("test/*.test.ts")], sources: [S.file("//src/a.txt")], deps: [], config: null, environment: "node", passWithNoTests: false, units: "file" })\r\n` +
+                  `const perf = S.NodeBench({ entry: S.file("//src/b.bench.mjs"), srcs: [S.file("//src/b.bench.mjs")] })
+` +
+                  `const unitTest = S.Vitest({ tests: [S.glob("test/*.test.ts")], sources: [S.file("//src/a.txt")], config: null, environment: "node", passWithNoTests: false, units: "file" })
+` +
                   `export const Package = S.Package({ targets: { t1, artTest, perf, unitTest } })\r\n`
 
                 await writeFile(ws, "PACKAGE.ts", pkgSrc("v1"))

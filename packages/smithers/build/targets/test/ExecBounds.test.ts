@@ -9,7 +9,7 @@ import { VitestWatch } from "../src/VitestWatch.ts"
 import { packageManager } from "./toolchain.ts"
 
 const toolRun = (extra: Record<string, unknown>) =>
-  ToolRun({ command: "firectl", args: [], inputs: [], deps: [], ...extra } as never)
+  ToolRun({ command: "firectl", args: [], inputs: [], ...extra } as never)
 
 describe("declarations reject exec payloads the shared runner would refuse", () => {
   it("bounds Shell durations to the shared exec range", () => {
@@ -40,7 +40,6 @@ describe("declarations reject exec payloads the shared runner would refuse", () 
           packageManager,
           tests: [],
           sources: [],
-          deps: [],
           config: null,
           environment: "node",
           passWithNoTests: false,
@@ -53,7 +52,6 @@ describe("declarations reject exec payloads the shared runner would refuse", () 
         packageManager,
         tests: [],
         sources: [],
-        deps: [],
         config: null,
         provider: "v8",
         reportsDirectory: "coverage",
@@ -67,7 +65,6 @@ describe("declarations reject exec payloads the shared runner would refuse", () 
           packageManager,
           tests: [],
           sources: [],
-          deps: [],
           config: null,
           environment: "node",
           cwd: ".",

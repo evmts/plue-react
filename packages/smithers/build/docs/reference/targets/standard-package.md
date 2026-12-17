@@ -28,7 +28,6 @@ import { Typecheck } from "@smthrs/targets/Typecheck";
 import { Vitest } from "@smthrs/targets/Vitest";
 export interface Options {
     readonly packageManager?: PackageManager.PackageManager | undefined;
-    readonly deps?: ReadonlyArray<Target.AnyTarget> | undefined;
     readonly cwd?: string | undefined;
     readonly sources?: Input.Glob | undefined;
     readonly tests?: Input.Glob | undefined;
@@ -42,6 +41,7 @@ export interface Options {
     readonly circularScript?: Input.File | undefined;
 }
 export interface PackageTargets {
+    provide(...targets: ReadonlyArray<Target.AnyTarget>): PackageTargets;
     readonly lib: ReturnType<typeof TsBuild>;
     readonly check: ReturnType<typeof Typecheck>;
     readonly test: ReturnType<typeof Vitest>;
@@ -51,9 +51,8 @@ export interface PackageTargets {
     readonly circular: ReturnType<typeof NodeTest>;
     readonly docsFiles: ReturnType<typeof Filegroup>;
 }
-export const buildAndCheckPackage = (options: Options): PackageTargets => {
+export const buildAndCheckPackage = (options: Options, ...deps: ReadonlyArray<Target.AnyTarget>): PackageTargets => {
     const cwd = options.cwd ?? ".";
-    const deps = options.deps ?? [];
     const sources = options.sources ?? Input.glob("src/**/*.ts");
     const tests = options.tests ?? Input.glob("test/**/*.test.ts");
     const tsconfig = options.tsconfig ?? Input.file("tsconfig.json");
@@ -69,36 +68,32 @@ export const buildAndCheckPackage = (options: Options): PackageTargets => {
         ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
         srcs: [sources],
         entries: [Input.file("src/index.ts")],
-        deps,
         tsconfig,
         tool: options.buildProgram === undefined ? { name: "tsc" } : { name: "program", entry: options.buildProgram },
         format: "esm",
         outDir: "dist",
         cwd
-    });
+    }).provide(...deps);
     const check = Typecheck({
         ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
         srcs: [sources, Input.glob("test/**/*.ts")],
-        deps: [lib, ...deps],
         tsconfig: testTsconfig,
         buildMode: false,
         incremental: false,
         cwd
-    });
+    }).provide(lib, ...deps);
     const test = Vitest({
         ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
         tests: [tests],
         sources: [sources],
-        deps: [lib, ...deps],
         config: vitestConfig,
         environment: "node",
         passWithNoTests: false,
         cwd
-    });
+    }).provide(lib, ...deps);
     const lint = EsLint({
         ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
         sources: [sources],
-        deps: [],
         configs: eslintConfigs,
         maxWarnings: 0,
         fix: false,
@@ -107,7 +102,6 @@ export const buildAndCheckPackage = (options: Options): PackageTargets => {
     const fmt = Dprint({
         ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
         sources: [sources, Input.glob("test/**/*.ts")],
-        deps: [],
         config: dprintConfig,
         fix: false,
         cwd
@@ -115,7 +109,6 @@ export const buildAndCheckPackage = (options: Options): PackageTargets => {
     const readme = options.readme ?? Input.file("README.md");
     const docs = DocsParity({
         readme,
-        deps: [],
         cwd
     });
     const docsFiles = Filegroup({
@@ -126,10 +119,13 @@ export const buildAndCheckPackage = (options: Options): PackageTargets => {
         ...(options.packageManager === undefined ? {} : { runtime: options.packageManager.runtime }),
         runner: entrypoint(options.circularScript ?? Input.file("scripts/circular.mjs")),
         srcs: [sources, tsconfig],
-        deps: [],
         cwd
     });
-    return { lib, check, test, lint, fmt, docs, circular, docsFiles };
+    const targets = { lib, check, test, lint, fmt, docs, circular, docsFiles };
+    return Object.defineProperty(targets, "provide", {
+        value: (...more: ReadonlyArray<Target.AnyTarget>) =>
+            buildAndCheckPackage(options, ...deps, ...more)
+    }) as PackageTargets;
 };
 ```
 
@@ -139,8 +135,8 @@ export const buildAndCheckPackage = (options: Options): PackageTargets => {
 import { Smithers } from "@smthrs/targets"
 import { buildAndCheckPackage } from "./package-targets.ts"
 
-const targets = buildAndCheckPackage({ cwd: "packages/core" })
-export const Package = Smithers.Package({ targets })
+const { lib, check, test, lint } = buildAndCheckPackage({ cwd: "packages/core" })
+export const Package = Smithers.Package({ targets: { lib, check, test, lint } })
 ```
 
 Each returned target has its own label, inputs, dependencies, and execution.

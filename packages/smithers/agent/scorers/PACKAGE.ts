@@ -16,7 +16,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   }],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   cwd
 })

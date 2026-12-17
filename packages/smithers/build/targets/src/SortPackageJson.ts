@@ -26,7 +26,7 @@ import { BuildError, captureOutputs, Outputs } from "./ToolBuild.ts"
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   manifests: Schema.NonEmptyArray(Input.File),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   check: Schema.Boolean,
   cwd: Schema.NonEmptyString.pipe(Schema.withConstructorDefault(Effect.succeed(".")))
 })

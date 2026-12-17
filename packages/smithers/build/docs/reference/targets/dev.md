@@ -12,10 +12,9 @@ const dev = Smithers.Dev({
   command: "pnpm",
   args: ["exec", "vite", "dev"],
   inputs: [Smithers.glob("src/**/*.ts")],
-  deps: [lib],
   cwd: "packages/web",
   readyWhen: null
-})
+}).provide(lib)
 
 export const Package = Smithers.Package({
   targets: { dev }
@@ -29,7 +28,6 @@ export const Package = Smithers.Package({
 | `command`   | `string`                | required | The executable. Spawned directly, not through a shell.                                |
 | `args`      | `Array<string>`         | required | Arguments passed after the executable.                                                |
 | `inputs`    | `Array<Input.Declared>` | required | Input declarations digested as startup key material.                                  |
-| `deps`      | `Array<Target.Target>`  | required | Dependency targets.                                                                   |
 | `cwd`       | `string`                | required | Workspace-relative directory the command runs in. **No default.**                     |
 | `readyWhen` | `string \| null`        | required | A readiness marker. Key material only; the shared exec action has no readiness probe. |
 

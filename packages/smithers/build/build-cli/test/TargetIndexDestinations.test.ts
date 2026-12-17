@@ -51,11 +51,10 @@ export const Package = S.Package({ targets: {
     entry: S.file("fetch.mjs"),
     args: [],
     srcs: [S.file("//pnpm-lock.yaml")],
-    deps: [],
     destinations: ["release-assets.githubusercontent.com", "github.com", "github.com"]
   }),
-  undeclared: S.NodeBinary({ entry: S.file("fetch.mjs"), args: [], srcs: [], deps: [] }),
-  offline: S.NodeBinary({ entry: S.file("fetch.mjs"), args: [], srcs: [], deps: [], destinations: [] }),
+  undeclared: S.NodeBinary({ entry: S.file("fetch.mjs"), args: [], srcs: [] }),
+  offline: S.NodeBinary({ entry: S.file("fetch.mjs"), args: [], srcs: [], destinations: [] }),
   modules: S.Go.ModDownload({
     mod: S.file("//go.mod"),
     sum: S.file("//go.sum"),

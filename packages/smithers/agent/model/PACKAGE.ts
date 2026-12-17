@@ -15,7 +15,6 @@ const workspaceSources = WorkspaceSources({ cwd })
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
   testData: ["test/fixtures/**", "README.md", "docs/**/*.md"],
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
@@ -47,8 +46,7 @@ const reviewJsdocAgainstCode = ReviewJsdocAgainstCode({ cwd })
 // preserves launch order; the fake executables never call providers (#2290).
 const providerLiveGuards = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/smithers/agent/model/scripts/provider-live.test.mjs")]),
-  srcs: [Smithers.file("//packages/smithers/agent/model/scripts/provider-live.sh")],
-  deps: []
+  srcs: [Smithers.file("//packages/smithers/agent/model/scripts/provider-live.sh")]
 })
 
 const securityReview = Smithers.SecurityReview({

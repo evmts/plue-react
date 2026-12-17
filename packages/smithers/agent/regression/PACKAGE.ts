@@ -62,9 +62,8 @@ const test = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.entrypoint(Smithers.file("//packages/smithers/agent/regression/run.ts")),
   srcs: sources,
-  deps: reads,
   cwd
-})
+}).provide(...reads)
 
 /**
  * Replays the example character suite offline: every golden transcript must
@@ -78,9 +77,8 @@ const character = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.entrypoint(Smithers.file("//packages/smithers/agent/regression/character/run.ts")),
   srcs: characterSources,
-  deps: reads,
   cwd
-})
+}).provide(...reads)
 
 /**
  * The character runner's own `bun:test` suites, every `character/*.test.ts`:
@@ -97,9 +95,8 @@ const characterUnit = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["character"]),
   srcs: [...sources, ...characterSources],
-  deps: reads,
   cwd
-})
+}).provide(...reads)
 
 /**
  * Checks the suite's own sources against its tsconfig.
@@ -110,12 +107,11 @@ const characterUnit = Smithers.NodeTest({
 const check = Smithers.Typecheck({
   // tsconfig.json extends the root base.
   srcs: [...sources, ...characterSources, Smithers.file("//tsconfig.base.json")],
-  deps: reads,
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(...reads)
 
 /**
  * Security review of the eval harness: `security` reviews the diff against
@@ -209,7 +205,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...characterSources, Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })

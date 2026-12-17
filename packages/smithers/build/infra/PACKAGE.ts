@@ -55,12 +55,11 @@ const sourceFiles = Smithers.Filegroup({ srcs: sources, cwd })
  */
 const check = Smithers.Typecheck({
   srcs: sources,
-  deps: [cliSources, cliTestHelpers],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: true,
   incremental: false,
   cwd
-})
+}).provide(cliSources, cliTestHelpers)
 
 /**
  * Runs the worker protocol, migration, and redaction suites.
@@ -81,12 +80,11 @@ const suite = Smithers.Vitest({
     Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs")
   ],
-  deps: [cliSources, cliTestHelpers],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cwd
-})
+}).provide(cliSources, cliTestHelpers)
 
 /**
  * Lints the worker and the operator scripts.
@@ -104,7 +102,6 @@ const lint = Smithers.EsLint({
     Smithers.file("//packages/smithers/build/infra/deployment.ts"),
     Smithers.file("//packages/smithers/build/infra/alchemy.run.ts")
   ],
-  deps: [],
   // The flat config imports both shared rule sets.
   configs: [
     Smithers.file("//packages/smithers/build/infra/eslint.config.js"),
@@ -132,7 +129,6 @@ const fmt = Smithers.Dprint({
     Smithers.file("eslint.config.js"),
     Smithers.file("dprint.json")
   ],
-  deps: [],
   config: Smithers.file("dprint.json"),
   fix: false,
   cwd
@@ -146,7 +142,6 @@ const fmt = Smithers.Dprint({
  */
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  deps: [],
   cwd
 })
 
@@ -317,13 +312,12 @@ const workspaceSources = WorkspaceSources({ cwd })
 const bench = Smithers.VitestBench({
   benches: [Smithers.glob("worker/test/**/*.bench.{ts,vibe}")],
   sources,
-  deps: [cliSources, ...Object.values(workspaceSources)],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   cache: true,
   cwd
-})
+}).provide(cliSources, ...Object.values(workspaceSources))
 
 export const Package = Smithers.Package({
   targets: {

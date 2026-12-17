@@ -12,7 +12,6 @@ const cwd = "packages/smithers/agent/fs"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
@@ -31,12 +30,11 @@ const checkTypes = Smithers.Typecheck({
     Smithers.file("tsconfig.json"),
     Smithers.file("tsconfig.test.json")
   ],
-  deps: [lib],
   tsconfig: Smithers.file("tsconfig.types.json"),
   buildMode: false,
   incremental: false,
   cwd: "packages/smithers/agent/fs"
-})
+}).provide(lib)
 
 /**
  * Changed public APIs against the package README, every docs page, and the

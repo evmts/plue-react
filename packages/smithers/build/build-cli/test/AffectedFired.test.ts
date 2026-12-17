@@ -105,7 +105,7 @@ export const Package = S.Package({ targets: { sources: S.Filegroup({ srcs: [S.gl
       "packages/other/PACKAGE.ts",
       `import { Smithers as S } from "@smthrs/targets"
 export const Package = S.Package({ targets: { test: S.Vitest({
-  tests: [S.glob("test/**/*.test.ts")], sources: [S.glob("src/**")], deps: [],
+  tests: [S.glob("test/**/*.test.ts")], sources: [S.glob("src/**")],
   config: null, environment: "node", passWithNoTests: false, cwd: "packages/other"
 }) } })`
     )
@@ -167,9 +167,9 @@ export const Package = S.Package({ targets: { sources: S.Filegroup({ srcs: [S.gl
       `import { Smithers as S } from "@smthrs/targets"
 import { Package as root } from "../../PACKAGE.ts"
 export const Package = S.Package({ targets: { test: S.Vitest({
-  tests: [S.glob("test/**/*.test.ts")], sources: [S.glob("src/**")], deps: [root.workspace],
+  tests: [S.glob("test/**/*.test.ts")], sources: [S.glob("src/**")],
   config: null, environment: "node", passWithNoTests: false, cwd: "packages/other"
-}) } })`
+}).provide(root.workspace) } })`
     )
     const listed = await serve(root, [
       "affected",
@@ -220,7 +220,7 @@ const partialExclusiveWorkspace = async (modules = false) => {
 const exclusive = S.Vitest({
   tests: [S.file("exclusive.test.ts")],
   sources: [S.file("//packages/affected/src/a.txt"), S.file("//pnpm-workspace.yaml")],
-  deps: [], config: S.file("vitest.config.ts"), environment: "node", passWithNoTests: false,
+  config: S.file("vitest.config.ts"), environment: "node", passWithNoTests: false,
   coverage: false, exclusive: true, cwd: "packages/dependency"
 })
 export const Package = S.Package({ targets: { exclusive } })
@@ -395,7 +395,10 @@ it.each(["failed", "skipped"])("affected reports an exclusive dependency's %s ex
       await write(
         root,
         "packages/dependency/PACKAGE.ts",
-        declaration.replace("deps: []", "deps: [S.Shell.Test({ shell: \"false\", sandbox: \"none\" })]")
+        declaration.replace(
+          "})\nexport const Package",
+          "}).provide(S.Shell.Test({ shell: \"false\", sandbox: \"none\" }))\nexport const Package"
+        )
       )
     }
     const result = await serve(root, [

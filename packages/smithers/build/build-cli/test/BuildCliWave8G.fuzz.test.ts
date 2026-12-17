@@ -171,7 +171,7 @@ export const Workspace = S.Workspace("cli-${slug}", {
 import { tag } from "./helper.js"
 const a = S.Shell.Test({ shell: "echo " + tag })
 const b = S.Shell.Test({ shell: "true", data: [a] })
-const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")], deps: [] })
+const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")] })
 export const Package = S.Package({ targets: { a, b, bench } })
 `
                 )
@@ -227,7 +227,7 @@ export const Package = S.Package({ targets: { a, b, bench } })
 import { tag } from "./helper.js"
 const a = S.Shell.Test({ shell: "echo " + tag + "-v2" })
 const b = S.Shell.Test({ shell: "true", data: [a] })
-const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")], deps: [] })
+const bench = S.NodeBench({ entry: S.file("//bench.mjs"), srcs: [S.file("//bench.mjs")] })
 export const Package = S.Package({ targets: { a, b, bench } })
 `
                 )

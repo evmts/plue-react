@@ -77,7 +77,7 @@ function run(directory, name) {
 test("server Bun assertion failure reaches the selected NodeTest runner", () => {
   const directory = fixture()
   try {
-    declaration(directory, 'S.NodeTest({ runtime: S.Runtime.Bun({ version: ">=1.4.0" }), runner: S.testSuite(["src", "scripts"]), srcs: [S.glob("src/**"), S.glob("scripts/**")], deps: [] })')
+    declaration(directory, 'S.NodeTest({ runtime: S.Runtime.Bun({ version: ">=1.4.0" }), runner: S.testSuite(["src", "scripts"]), srcs: [S.glob("src/**"), S.glob("scripts/**")] })')
     write(directory, "src/sentinel.test.ts", 'import { test, expect } from "bun:test"; test("server sentinel", () => expect(2 + 2).toBe(5))\n')
     write(directory, "scripts/fixture.ts", "export {}\n")
     const result = run(directory, "server")
@@ -93,7 +93,7 @@ test("server Bun assertion failure reaches the selected NodeTest runner", () => 
 test("coverage failure reaches Vitest and the real target runner despite passing assertions", () => {
   const directory = fixture("packages/smithers/gateway/node_modules")
   try {
-    declaration(directory, 'S.Vitest({ tests: [S.glob("test/**")], sources: [S.glob("src/**")], deps: [], config: S.file("vitest.config.mjs"), environment: "node", passWithNoTests: false })')
+    declaration(directory, 'S.Vitest({ tests: [S.glob("test/**")], sources: [S.glob("src/**")], config: S.file("vitest.config.mjs"), environment: "node", passWithNoTests: false })')
     write(directory, "src/classify.mjs", 'export const classify = value => value ? "yes" : "no"\n')
     write(directory, "test/sentinel.test.mjs", 'import { expect, test } from "vitest"; import { classify } from "../src/classify.mjs"; test("coverage sentinel assertion passes", () => expect(classify(true)).toBe("yes"))\n')
     write(directory, "vitest.config.mjs", 'export default { test: { maxWorkers: 1, coverage: { enabled: true, provider: "v8", include: ["src/**"], thresholds: { branches: 100, functions: 100, lines: 100, statements: 100 } } } }\n')

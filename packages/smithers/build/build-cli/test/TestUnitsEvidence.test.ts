@@ -70,7 +70,6 @@ describe("additive Vite module graph evidence adapter with real Vite server", ()
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -301,7 +300,6 @@ export const Package = S.Package({ targets: { test } })
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -354,7 +352,6 @@ export const Package = S.Package({ targets: { test } })
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -480,7 +477,6 @@ describe("compiler-backed TestUnits planning, globs, diagnostics, and facts-vs-p
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts"), S.glob("types/**/*.d.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,

@@ -57,16 +57,14 @@ const makeSyntheticGraph = (packageCount: number): LoadedGraph => {
     const testTarget = Smithers.NodeTest({
       runner: Smithers.entrypoint(Smithers.file("test/run.ts")),
       srcs: [Smithers.glob("src/**/*.ts"), Smithers.glob("test/**/*.ts")],
-      deps: [lib],
       cwd: pkgPath
-    })
+    }).provide(lib)
     const benchTarget = Smithers.NodeBench({
       entry: Smithers.file("bench/run.ts"),
       srcs: [Smithers.glob("src/**/*.ts"), Smithers.glob("bench/**/*.ts")],
-      deps: [lib],
       cache: true,
       cwd: pkgPath
-    })
+    }).provide(lib)
     packages.push({
       packagePath: pkgPath,
       file: `${pkgPath}/PACKAGE.ts`,

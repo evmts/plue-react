@@ -49,7 +49,6 @@ const test = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.entrypoint(validator),
   srcs: [validator, dataset, ...workspaceManifests],
-  deps: [],
   cwd
 })
 
@@ -65,7 +64,6 @@ const validatorTest = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testRunner([validatorTests]),
   srcs: [validator, validatorTests, dataset, ...workspaceManifests],
-  deps: [],
   cwd
 })
 
@@ -78,7 +76,6 @@ const validatorTest = Smithers.NodeTest({
 const check = Smithers.Typecheck({
   // tsconfig.json extends the root base.
   srcs: [validator, validatorTests, Smithers.file("//tsconfig.base.json")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -98,10 +95,9 @@ const datasetUpload = Smithers.ToolRun({
   command: "firectl",
   args: ["dataset", "create", "pilot-sft-v0", "data/pilot-sft.jsonl"],
   inputs: [dataset],
-  deps: [test],
   secrets: [fireworksCredential],
   cwd
-})
+}).provide(test)
 
 /**
  * Launches the supervised fine-tuning job on Kimi K3. Irreversible: every run
@@ -129,7 +125,6 @@ const sftLaunch = Smithers.ToolRun({
     "smithers-authoring pilot v0"
   ],
   inputs: [],
-  deps: [],
   secrets: [fireworksCredential],
   cwd
 })
@@ -164,7 +159,6 @@ const sftLaunchPilot = Smithers.ToolRun({
     "smithers-authoring pilot llama8b v0"
   ],
   inputs: [],
-  deps: [],
   secrets: [fireworksCredential],
   cwd
 })
@@ -233,7 +227,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [validator, dataset, Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })

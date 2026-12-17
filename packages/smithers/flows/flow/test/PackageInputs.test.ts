@@ -32,8 +32,8 @@ const packageBindings = (source: string): ReadonlyMap<string, string> => {
 it.each(["check", "test"])("keys %s on every package its suites and engine import", (target) => {
   const start = declaration.indexOf(`const ${target} = Smithers.`)
   expect(start).toBeGreaterThanOrEqual(0)
-  const block = declaration.slice(start, declaration.indexOf("\n})", start))
-  const deps = /deps: \[([^\]]*)\]/.exec(block)?.[1]!.split(",").map((name) => name.trim()) ?? []
+  const block = declaration.slice(start, declaration.indexOf("\n\n", start))
+  const deps = /\.provide\(([^)]*)\)/.exec(block)?.[1]!.split(",").map((name) => name.trim()) ?? []
   expect(deps).toContain("engineSourceInputs")
   const bindings = packageBindings(declaration)
   const covered = new Set(deps.flatMap((name) => bindings.has(name) ? [bindings.get(name)!] : []))

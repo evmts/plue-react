@@ -486,10 +486,9 @@ describe("@smthrs/build-cli Wave-8F: PackageRunner MachineKeep/putBack/Serve/Mat
                   tests: [S.file("//src/a.test.ts")],
                   sources: [S.file("//src/a.test.ts")],
                   config: S.file("//vitest.config.ts"),
-                  deps: [depBuild],
                   environment: "node",
                   passWithNoTests: false
-                })
+                }).provide(depBuild)
                 const evIdx = PackageIndex.make({
                   root: evWs,
                   workspace: S.Workspace(`ev-${slug}`, {
@@ -1163,16 +1162,14 @@ import(d)
                   tests: [S.file("a.test.ts")],
                   sources: [S.file("a.test.ts")],
                   config: S.file("vitest.config.ts"),
-                  deps: [bBuild],
                   environment: "node",
                   passWithNoTests: false,
                   units: "file"
-                })
+                }).provide(bBuild)
                 const badUnitsTest = S.Vitest({
                   tests: [S.gitDiff("HEAD") as unknown as ReturnType<typeof S.file>],
                   sources: [S.file("a.test.ts")],
                   config: S.file("vitest.config.ts"),
-                  deps: [],
                   environment: "node",
                   passWithNoTests: false,
                   units: "file"

@@ -415,7 +415,6 @@ const diffTarget = S.Shell.Diff({
 const llmLint = S.LlmLint({
   changes: S.gitDiff("HEAD"),
   include: [S.glob("src/**/*.ts")],
-  deps: [],
   prompt: "Check",
   rubric: "Clean",
   model: "claude-sonnet-4",

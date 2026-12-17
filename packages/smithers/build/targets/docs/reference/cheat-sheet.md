@@ -242,7 +242,6 @@ import { Smithers as S } from "@smthrs/targets"
 const test = S.Vitest({
   tests: [S.glob("test/**/*.test.ts")],
   sources: [S.glob("src/**/*.ts")],
-  deps: [],
   config: null,
   environment: "node",
   passWithNoTests: false,
@@ -261,7 +260,6 @@ export const packageDefaults = S.PackageDefaults({
     test: S.Vitest({
       tests: [S.glob("test/**/*.test.ts")],
       sources: [S.glob("src/**/*.ts")],
-      deps: [],
       config: null,
       environment: "node",
       passWithNoTests: false,
@@ -394,7 +392,6 @@ const tsconfig = S.Tsconfig({
 const lib = S.TsBuild({
   srcs: [sources],
   entries: [entry],
-  deps: [],
   tsconfig: tsconfigFile,
   tool: { name: "tsup", external: ["effect"] },
   format: "dual",
@@ -404,7 +401,6 @@ const lib = S.TsBuild({
 const tscBuild = S.TsBuild({
   srcs: [sources],
   entries: [entry],
-  deps: [],
   tsconfig: tsconfigFile,
   tool: { name: "tsc" },
   format: "esm",
@@ -414,7 +410,6 @@ const tscBuild = S.TsBuild({
 const vibeBuild = S.TsBuild({
   srcs: [S.glob("src/**/*.{ts,vibe}")],
   entries: [S.file("src/index.vibe")],
-  deps: [],
   tsconfig: tsconfigFile,
   tool: { name: "tsc" },
   format: "esm",
@@ -423,7 +418,6 @@ const vibeBuild = S.TsBuild({
 const customProgramBuild = S.TsBuild({
   srcs: [sources],
   entries: [entry],
-  deps: [],
   tsconfig: tsconfigFile,
   tool: { name: "program", entry: S.file("scripts/build.ts") },
   format: "esm",
@@ -433,51 +427,45 @@ const customProgramBuild = S.TsBuild({
 const dts = S.DtsBuild({
   srcs: [sources],
   entries: [entry],
-  deps: [lib],
   tsconfig: tsconfigFile,
   tool: { name: "tsc", declarationMap: true },
   outDir: "dist"
-})
+}).provide(lib)
 const vibeDts = S.DtsBuild({
   srcs: [S.glob("src/**/*.{ts,vibe}")],
   entries: [S.file("src/index.vibe")],
-  deps: [vibeBuild],
   tsconfig: tsconfigFile,
   tool: { name: "tsc", declarationMap: true },
   outDir: "dist/vibe"
-})
+}).provide(vibeBuild)
 const dtsWithTsup = S.DtsBuild({
   srcs: [sources],
   entries: [entry],
-  deps: [lib],
   tsconfig: tsconfigFile,
   tool: { name: "tsup" },
   outDir: "dist/tsup"
-})
+}).provide(lib)
 
 const typecheck = S.Typecheck({
   srcs: [sources],
-  deps: [lib],
   tsconfig: tsconfigFile,
   buildMode: false,
   incremental: false,
   cwd: "."
-})
+}).provide(lib)
 
 const vitest = S.Vitest({
   tests: [tests],
   sources: [sources],
-  deps: [lib],
   config: S.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
   coverage: true,
   timeoutMs: 1_200_000
-})
+}).provide(lib)
 const coverage = S.VitestCoverage({
   tests: [tests],
   sources: [sources],
-  deps: [vitest],
   config: S.file("vitest.config.ts"),
   provider: "v8",
   reportsDirectory: "coverage",
@@ -488,32 +476,28 @@ const coverage = S.VitestCoverage({
     lines: 90,
     statements: 90
   }
-})
+}).provide(vitest)
 const watch = S.VitestWatch({
   tests: [tests],
   sources: [sources],
-  deps: [lib],
   config: S.file("vitest.config.ts"),
   environment: "node",
   timeoutMs: "unbounded"
-})
+}).provide(lib)
 
 const biome = S.BiomeCheck({
   sources: [sources],
-  deps: [],
   config: S.file("biome.json"),
   lint: true,
   format: true
 })
 const dprint = S.Dprint({
   sources: [sources],
-  deps: [],
   config: S.file("dprint.json"),
   fix: false
 })
 const eslint = S.EsLint({
   sources: [sources],
-  deps: [],
   configs: [S.file("eslint.config.js")],
   maxWarnings: 0,
   fix: false
@@ -521,27 +505,23 @@ const eslint = S.EsLint({
 const dependencies = S.DepsLint({
   packageJson: packageJsonFile,
   sources: [sources],
-  deps: [lib],
   tool: "knip",
   ignoreDependencies: ["typescript"],
   ignoreBinaries: ["node"]
-})
+}).provide(lib)
 const packageLint = S.PackageLint({
   packageJson: packageJsonFile,
   artifacts: [S.glob("dist/**")],
-  deps: [lib, dts],
   strict: true,
   pack: true,
   attw: true
-})
+}).provide(lib, dts)
 const docsParity = S.DocsParity({
   readme: S.file("README.md"),
-  deps: [lib],
   minimumProseCharacters: 200
-})
+}).provide(lib)
 const sortedPackageJson = S.SortPackageJson({
   manifests: [packageJsonFile],
-  deps: [],
   check: true
 })
 
@@ -577,14 +557,13 @@ const pnpmWorkspace = S.PnpmWorkspace({
 
 const typedoc = S.TypedocDocs({
   sources: [sources],
-  deps: [dts],
   tsconfig: tsconfigFile,
   config: S.file("typedoc.json"),
   entryPoints: [entry],
   outDir: "docs/api",
   plugin: [],
   cwd: "."
-})
+}).provide(dts)
 const published = S.Npm.Published({ manifest: packageJsonFile })
 const apiCompatibility = S.Api.Compat({
   baseline: published,
@@ -667,7 +646,6 @@ const dev = S.Dev({
   command: "pnpm",
   args: ["dev"],
   inputs: [sources],
-  deps: [],
   cwd: ".",
   readyWhen: null
 })
@@ -677,7 +655,6 @@ const toolBuild = S.ToolBuild({
   args: ["build"],
   inputs: [S.glob("src/**/*.zig")],
   outputs: ["zig-out"],
-  deps: [],
   env: {},
   cache: true
 })
@@ -685,7 +662,6 @@ const toolRun = S.ToolRun({
   command: "curl",
   args: [`${S.SecretOrigin("https://api.github.com")}/rate_limit`],
   inputs: [],
-  deps: [],
   env: {},
   secrets: [credential],
   expectedExitCodes: [0],
@@ -695,14 +671,12 @@ const toolRun = S.ToolRun({
 const nodeTests = S.NodeTest({
   runner: S.testRunner([S.file("test/unit.test.ts"), S.file("test/integration.test.ts")]),
   srcs: [tests],
-  deps: [S.Target.subtree("//packages/...", "lib")],
   env: { NODE_ENV: "test" }
-})
+}).provide(S.Target.subtree("//packages/...", "lib"))
 const nodeBinary = S.NodeBinary({
   entry: S.file("src/cli.ts"),
   args: ["--help"],
   srcs: [sources],
-  deps: [],
   env: {}
 })
 
@@ -769,14 +743,13 @@ const llmLint = S.LlmLint({
   changes,
   include: [S.glob("src/**")],
   context: [S.glob("docs/**")],
-  deps: [tests],
   prompt: "Review these changes for correctness.",
   rubric: "Report concrete bugs, unsafe behavior, and missing tests.",
   engine: "codex",
   model: "gpt-6-luna",
   batchSize: 4,
   failOn: "error"
-})
+}).provide(tests)
 
 const docsPage = S.Docs.Page({
   agent: S.Agents.codex,
@@ -1149,22 +1122,20 @@ const downstream = S.Npm.Downstream({
 const directNpmPublish = S.NpmPublish({
   packageJson: S.file("package.json"),
   artifacts: [S.glob("dist/**")],
-  deps: [build],
   registry: "https://registry.npmjs.org",
   access: "public",
   provenance: true,
   tag: "latest",
   dryRun: true
-})
+}).provide(build)
 const jsrPublish = S.JsrPublish({
   config: S.file("jsr.json"),
   sources: [sources],
-  deps: [build, directNpmPublish],
   package: "@acme/widget",
   cliVersion: "0.13.4",
   allowDirty: false,
   dryRun: true
-})
+}).provide(build, directNpmPublish)
 
 const changesetsVersion = S.Changesets.Version({
   config: S.file(".changeset/config.json"),

@@ -42,7 +42,7 @@ export const Attrs = Schema.Struct({
   entry: Input.File,
   args: Schema.Array(Schema.NonEmptyString).check(Schema.isMaxLength(NodeTest.maximumArguments)),
   srcs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Dependency),
+  deps: Target.Dependencies,
   /** Explicit deadline for a long-running build; omitted targets retain Exec's ten-minute default. */
   timeout: Schema.optional(Shell.Duration),
   env: Schema.Record(Schema.String, Schema.String).pipe(

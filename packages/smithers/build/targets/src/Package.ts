@@ -135,6 +135,7 @@ export const Package = <const T extends Readonly<Record<string, MapValue>>>(opti
     const value = descriptor.value
     let target: Target.AnyTarget
     if (Target.isTarget(value)) {
+      Target.metadata(value) // Check prerequisites after the final provide call.
       target = value
     } else if (isWrappableInput(value)) {
       // A declared file or glob listed directly in a Package map — the Force

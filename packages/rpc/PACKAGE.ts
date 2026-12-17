@@ -35,7 +35,6 @@ const failureCodes = [
 const check = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json.
   srcs: [sources, Smithers.glob("test/**/*.ts"), ...failureCodes, Smithers.file("tsconfig.json")],
-  deps: Object.values(workspaceSources),
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
@@ -59,7 +58,6 @@ const unitTests = Smithers.Vitest({
     Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs")
   ],
-  deps: Object.values(workspaceSources),
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
@@ -80,7 +78,6 @@ const bench = Smithers.VitestBench({
     Smithers.file("tsconfig.json"),
     Smithers.file("package.json")
   ],
-  deps: Object.values(workspaceSources),
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   cache: true,
@@ -92,7 +89,7 @@ const bench = Smithers.VitestBench({
  * @category documentation
  */
 const docsFiles = Smithers.Filegroup({ srcs: [Smithers.glob("docs/**/*.md")] })
-const docs = Smithers.DocsParity({ readme: Smithers.file("README.md"), deps: [docsFiles], cwd })
+const docs = Smithers.DocsParity({ readme: Smithers.file("README.md"), cwd }).provide(docsFiles)
 
 const lint = Smithers.EsLint({
   sources: [sources],
@@ -102,7 +99,6 @@ const lint = Smithers.EsLint({
     Smithers.file("//eslint.jsdoc.js"),
     Smithers.file("//eslint.invariants.js")
   ],
-  deps: [],
   maxWarnings: 0,
   fix: false,
   cwd
@@ -110,7 +106,6 @@ const lint = Smithers.EsLint({
 const fmt = Smithers.Dprint({
   sources: [Smithers.glob("**/*.{ts,json,md,js}")],
   config: Smithers.file("dprint.json"),
-  deps: [],
   fix: false,
   cwd
 })
@@ -257,9 +252,7 @@ const { importRules, jevRules } = SdkRules({
  */
 export const Package = Smithers.Package({
   targets: {
-    bench,
-    check,
-    unitTests,
+    ...Smithers.Target.mergeAll({ bench, check, unitTests }).provide(...Object.values(workspaceSources)),
     lint,
     fmt,
     docs,

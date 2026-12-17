@@ -26,7 +26,7 @@ import { BuildError, captureOutputs, Outputs } from "./ToolBuild.ts"
 export const Attrs = Schema.Struct({
   packageManager: Schema.optional(PackageManager.PackageManager),
   sources: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Target),
+  deps: Target.DirectDependencies,
   tsconfig: Input.File,
   config: Schema.NullOr(Input.File),
   entryPoints: Schema.Array(Input.File),

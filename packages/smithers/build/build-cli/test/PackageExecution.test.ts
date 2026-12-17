@@ -2233,7 +2233,6 @@ const dist = S.ToolBuild({
   args: ["-c", ${JSON.stringify(`${script} && printf 'run\\n' >> "$RUNS"`)}],
   inputs: [],
   outputs: ${JSON.stringify(outputs)},
-  deps: [],
   env: { RUNS: ${JSON.stringify(runsLog)} },
   cache: true${cwd === undefined ? "" : `,\n  cwd: ${JSON.stringify(cwd)}`}
 })

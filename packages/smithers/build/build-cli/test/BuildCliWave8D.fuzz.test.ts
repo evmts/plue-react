@@ -573,8 +573,7 @@ exit 0
                   sources: [S.glob("src/**")],
                   environment: "node",
                   passWithNoTests: false,
-                  units: "file",
-                  deps: []
+                  units: "file"
                 })
                 const tuIndex = PackageIndex.make({
                   root: tuWs,

@@ -61,12 +61,11 @@ const checkTests = Smithers.Typecheck({
     Smithers.file("shadcn-provenance.json"),
     Smithers.glob("provenance/*.json")
   ],
-  deps: reads,
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(...reads)
 
 /**
  * What generated views are built from beyond `src/`: the script that
@@ -96,12 +95,11 @@ const cssSources = Smithers.Target.subtree("//packages/smithers/ui/ui-css/...", 
  */
 const check = Smithers.Typecheck({
   srcs: sources,
-  deps: [checkTests, ...reads],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(checkTests, ...reads)
 
 /**
  * The component suite: everything under `tests/`, run by Bun against a
@@ -121,16 +119,15 @@ const unitTests = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/src/ImportAnalysis.ts"),
     ...testSources
   ],
-  deps: [
-    viewsSources,
-    cssSources,
-    ...reads,
-    // The tests execute flow and engine source through their public exports.
-    Smithers.Target.subtree("//packages/smithers/flows/flow/...", "lib"),
-    Smithers.Target.subtree("//packages/smithers/flows/engine/...", "sourceInputs")
-  ],
   cwd
-})
+}).provide(
+  viewsSources,
+  cssSources,
+  ...reads,
+  // The tests execute flow and engine source through their public exports.
+  Smithers.Target.subtree("//packages/smithers/flows/flow/...", "lib"),
+  Smithers.Target.subtree("//packages/smithers/flows/engine/...", "sourceInputs")
+)
 
 /**
  * Browser probes for generated views: real Chromium through Playwright. A
@@ -154,9 +151,8 @@ const browserProbes = Smithers.NodeTest({
     Smithers.file("tests/timeline-screenshots.client.tsx"),
     Smithers.file("//apps/mvp/docs/design/timeline/timeline.html")
   ],
-  deps: [viewsSources, cssSources, ...reads],
   cwd
-})
+}).provide(viewsSources, cssSources, ...reads)
 
 /**
  * The package's documentation as a file group (`docs/**`, the README, and
@@ -171,21 +167,20 @@ const docsFiles = Smithers.Filegroup({
 /** Every public entry needs API documentation, including erased props types. */
 const docs = Smithers.DocsParity({
   readme: Smithers.file("README.md"),
-  cwd,
-  deps: [
-    Smithers.Shell.Test({
-      shell: "node --test packages/smithers/ui/scripts/reference-docs.test.mjs",
-      data: [
-        Smithers.file("scripts/reference-docs.test.mjs"),
-        Smithers.file("scripts/reference-docs.mjs"),
-        Smithers.file("package.json"),
-        ...sources,
-        Smithers.glob("src/**/*.vibe"),
-        Smithers.glob("docs/**/*.md")
-      ]
-    })
-  ]
-})
+  cwd
+}).provide(
+  Smithers.Shell.Test({
+    shell: "node --test packages/smithers/ui/scripts/reference-docs.test.mjs",
+    data: [
+      Smithers.file("scripts/reference-docs.test.mjs"),
+      Smithers.file("scripts/reference-docs.mjs"),
+      Smithers.file("package.json"),
+      ...sources,
+      Smithers.glob("src/**/*.vibe"),
+      Smithers.glob("docs/**/*.md")
+    ]
+  })
+)
 
 /**
  * The component sources as a file group, for the packages that compose these
@@ -382,10 +377,9 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [viewsSources, cssSources],
   cache: true,
   cwd
-})
+}).provide(viewsSources, cssSources)
 
 export const Package = Smithers.Package({
   targets: {

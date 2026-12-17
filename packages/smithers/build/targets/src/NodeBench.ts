@@ -32,7 +32,7 @@ export const Attrs = Schema.Struct({
   ),
   timeout: Schema.optional(Shell.Duration),
   srcs: Schema.Array(Input.Declared),
-  deps: Schema.Array(Target.Dependency),
+  deps: Target.Dependencies,
   env: Schema.Record(Schema.String, Schema.String).pipe(
     Schema.withConstructorDefault(Effect.succeed({}))
   ),

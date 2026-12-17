@@ -12,7 +12,6 @@ describe("Dprint", () => {
     const target = Dprint({
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config,
       fix,
       cwd: "packages/foo"
@@ -32,7 +31,6 @@ describe("Dprint", () => {
     const target = Dprint({
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: Input.file("dprint.json"),
       fix: false,
       cwd: "packages/example"
@@ -50,7 +48,6 @@ describe("Dprint", () => {
     const target = Dprint({
       packageManager,
       sources: [Input.glob("src/**/*.ts")],
-      deps: [],
       config: Input.file("dprint.json"),
       fix: false,
       plugins: [typescript, json],
@@ -75,7 +72,6 @@ describe("Dprint", () => {
       Dprint({
         packageManager,
         sources: [],
-        deps: [],
         config: Input.file("dprint.json"),
         fix: false,
         plugins: [plugin],

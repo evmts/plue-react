@@ -48,12 +48,11 @@ const reads = Object.values(workspaceSources)
  */
 const check = Smithers.Typecheck({
   srcs: sources,
-  deps: reads,
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(...reads)
 
 /**
  * The suite: everything under `test/`, run by Bun against happy-dom, each
@@ -72,9 +71,8 @@ const unitTests = Smithers.NodeTest({
     Smithers.glob("//packages/smithers/ui/terminal-frame/test/**/*.ts"),
     Smithers.glob("//packages/smithers/ui/terminal-frame/test/**/*.tsx")
   ],
-  deps: [uiSources, ...reads],
   cwd
-})
+}).provide(uiSources, ...reads)
 
 /**
  * Browser probes: the frame in real Chromium under its own CSP. Needs
@@ -91,9 +89,8 @@ const browserProbes = Smithers.NodeTest({
     Smithers.glob("//packages/smithers/ui/terminal-frame/browser/**/*.ts"),
     Smithers.glob("//packages/smithers/ui/terminal-frame/browser/**/*.tsx")
   ],
-  deps: [uiSources, ...reads],
   cwd
-})
+}).provide(uiSources, ...reads)
 
 /** The package's documentation as a file group: `docs/**`, the README and package.json. */
 const docsFiles = Smithers.Filegroup({
@@ -136,10 +133,9 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [uiSources],
   cache: true,
   cwd
-})
+}).provide(uiSources)
 
 export const Package = Smithers.Package({
   targets: {

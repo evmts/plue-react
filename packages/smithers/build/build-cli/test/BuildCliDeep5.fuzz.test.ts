@@ -280,7 +280,6 @@ describe("@smthrs/build-cli deep fuzz suite 5: ObservedReads + Live Traced Execu
                   config: S.file("vitest.config.ts"),
                   tests: [S.glob("test/**/*.test.ts")],
                   sources: [S.glob("src/**/*.ts")],
-                  deps: [],
                   environment: "node",
                   passWithNoTests: false,
                   units: "file"

@@ -75,7 +75,6 @@ const repositoryWorkflows = Smithers.Filegroup({
 })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts } = BuildAndCheckTypeScriptPackage({
-  deps: [],
   reads: [...Object.values(sources), cacheModule],
   // test/docs.test.ts reads the docs pages and the splash page; test/cli runs bin/ and test/cli/program.mjs;
   // test/closure/zig copies and builds the Zig project under test/fixtures/closure-zig.
@@ -145,7 +144,6 @@ const benchHeavy = Smithers.Vitest({
     Smithers.glob("test/**/*.sh"),
     Smithers.glob("test/fixtures/*.json")
   ],
-  deps: [lib, ...Object.values(sources), cacheModule],
   config: Smithers.file("vitest.benchmark.config.ts"),
   environment: "node",
   coverage: false,
@@ -154,7 +152,7 @@ const benchHeavy = Smithers.Vitest({
   timeoutMs: 2_400_000,
   tools: ["strace", "bwrap", "npm"].map((name) => Smithers.Host.bin(name)),
   cwd
-})
+}).provide(lib, ...Object.values(sources), cacheModule)
 
 // Guard both the Node bundle and the optional native inventory package.
 const launcherBuild = Smithers.NodeTest({
@@ -165,8 +163,7 @@ const launcherBuild = Smithers.NodeTest({
     Smithers.file("//packages/ci/package.json"),
     Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
-  ],
-  deps: []
+  ]
 })
 
 export const Package = Smithers.Package({

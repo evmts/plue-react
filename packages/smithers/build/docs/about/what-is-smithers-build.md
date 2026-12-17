@@ -19,7 +19,7 @@ import { buildAndCheckPackage } from "./package-targets.ts"
 // packages/greeter/PACKAGE.ts
 import { Smithers as S } from "@smthrs/targets"
 
-const { lib, test, lint } = buildAndCheckPackage({ deps: [], cwd: "packages/greeter" })
+const { lib, test, lint } = buildAndCheckPackage({ cwd: "packages/greeter" })
 
 export const Package = S.Package({ targets: { lib, test, lint } })
 ```

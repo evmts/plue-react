@@ -12,7 +12,6 @@ import { packageManager } from "../../PACKAGE.ts"
 const fmt = Smithers.Dprint({
   packageManager,
   sources: [Smithers.glob("src/**/*.ts"), Smithers.glob("test/**/*.ts")],
-  deps: [],
   config: Smithers.file("dprint.json"),
   fix: false,
   cwd: "packages/greeter"
@@ -29,7 +28,6 @@ export const Package = Smithers.Package({
 | ---------------- | ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
 | `packageManager` | `PackageManager.PackageManager` | optional | The declared package manager the tool runs through; its name and version are key material.                      |
 | `sources`        | `Array<Input.Declared>`         | required | Declared key material only. dprint discovers what to format from its configuration, not from these declarations. |
-| `deps`           | `Array<Target.Target>`          | required | Dependency targets. Usually empty: formatting sources needs nothing built.                                      |
 | `config`         | `Input.File`                    | required | The dprint configuration file, passed as `--config`. It decides which files are formatted.                      |
 | `fix`            | `boolean`                       | required | `false` runs `dprint check`; `true` runs `dprint fmt` and rewrites files.                                        |
 | `plugins`        | `Array<Dprint.Plugin>`          | planned  | The plugins `config` pins, as `{ url, sha256 }`; the planner fills them in. Leave it out.                        |

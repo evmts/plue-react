@@ -131,7 +131,7 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
             })
 
             const sel = Target.subtree(input.subPattern, "build")
-            const ok = dummyRule({ deps: [sel, sel], label: "ok" })
+            const ok = dummyRule({ label: "ok" }).provide(sel, sel)
             const meta = Target.metadata(ok)
             expect(meta.dependencySelectors.length).toBe(1)
             expect(meta.forKind("lint").dependencySelectors.length).toBe(1)
@@ -340,7 +340,6 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
                 packageManager: PackageManager.Pnpm(
                   { version: "11.25.0", runtime: Runtime.Node({ version: ">=26.4.0" }) } as never
                 ),
-                deps: [],
                 config: Input.file("biome.json"),
                 sources: [Input.file("src/a.ts")]
               } as never
@@ -352,7 +351,6 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
                 packageManager: PackageManager.Pnpm(
                   { version: "11.25.0", runtime: Runtime.Node({ version: ">=26.4.0" }) } as never
                 ),
-                deps: [],
                 config: Input.file("biome.json"),
                 sources: [Input.file("src/a.ts")]
               } as never
@@ -364,7 +362,6 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
                 packageManager: PackageManager.Pnpm(
                   { version: "11.25.0", runtime: Runtime.Node({ version: ">=26.4.0" }) } as never
                 ),
-                deps: [],
                 config: Input.file("biome.json"),
                 sources: [Input.glob("src/**/*.ts")]
               } as never
@@ -716,7 +713,6 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
             const tsEntry = TsBuild.TsBuild({
               srcs: [Input.file("src/index.ts")],
               entries: [Input.file("src/index.ts")],
-              deps: [],
               tsconfig: Input.file("tsconfig.json"),
               tool: { name: "tsc" },
               format: "esm",

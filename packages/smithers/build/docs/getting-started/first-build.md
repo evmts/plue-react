@@ -58,7 +58,6 @@ import { buildAndCheckPackage } from "./package-targets.ts"
 import { Smithers as S } from "@smthrs/targets"
 
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = buildAndCheckPackage({
-  deps: [],
   cwd: "packages/greeter"
 })
 
@@ -88,9 +87,8 @@ import { Smithers as S } from "@smthrs/targets"
 import { Package as greeter } from "../greeter/PACKAGE.ts"
 
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = buildAndCheckPackage({
-  deps: [greeter.lib],
   cwd: "packages/app"
-})
+}).provide(greeter.lib)
 
 export const Package = S.Package({
   targets: { check, circular, docs, docsFiles, fmt, lib, lint, test }

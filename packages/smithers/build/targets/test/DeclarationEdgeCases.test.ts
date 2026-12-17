@@ -38,7 +38,6 @@ describe("public declaration edge cases", () => {
     const attrs = TsBuild.Attrs.make({
       srcs: [],
       entries: [],
-      deps: [],
       tsconfig: Input.file("tsconfig.json"),
       tool: { name: "tsc" },
       format: "esm",

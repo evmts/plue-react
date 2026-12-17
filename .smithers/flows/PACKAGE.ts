@@ -18,8 +18,7 @@ const pack = Smithers.NodeTest({
     Smithers.glob("//.smithers/flows/**/flow.ts"),
     Smithers.file("//.smithers/factory.json"),
     Smithers.file("//.smithers/home.json")
-  ],
-  deps: []
+  ]
 })
 
 /** Files read by the app's durable fuzz runner, owned by this flow package. */
@@ -37,12 +36,11 @@ const automationModules = Smithers.Filegroup({ cwd: ".smithers/flows", srcs: [Sm
 
 const check = Smithers.Typecheck({
   srcs: [sources],
-  deps: [automationModules, testingPackage.check],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(automationModules, testingPackage.check)
 const suite = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//.smithers/flows/test/content.test.ts"),
@@ -72,9 +70,8 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
     Smithers.file("//apps/bug-worker/package.json")
   ],
-  deps: [automationModules],
   cwd
-})
+}).provide(automationModules)
 
 // Lints flow sources; suites and fixtures are formatted, not linted.
 const lint = Smithers.EsLint({
@@ -84,7 +81,6 @@ const lint = Smithers.EsLint({
     Smithers.file("//eslint.invariants.js"),
     Smithers.file("//eslint.jsdoc.js")
   ],
-  deps: [...Object.values(workspaceSources), reviewPackage.reviewSources, wikiPackage.wikiSources],
   data: [
     Smithers.file("tsconfig.json"),
     Smithers.file("//tsconfig.base.json"),
@@ -106,11 +102,10 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-})
+}).provide(...Object.values(workspaceSources), reviewPackage.reviewSources, wikiPackage.wikiSources)
 const fmt = Smithers.Dprint({
   sources: [Smithers.glob("**/*.{ts,tsx,js,jsx,mjs,json,md}")],
   config: Smithers.file("dprint.json"),
-  deps: [],
   fix: false,
   cwd
 })
@@ -118,7 +113,6 @@ const fmt = Smithers.Dprint({
 const recording = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/test/recording.test.ts")]),
   srcs: [sources],
-  deps: [],
   cwd
 })
 // The coding host build's default-file listing, against the build script and
@@ -127,7 +121,6 @@ const recording = Smithers.NodeTest({
 const codingHostBundle = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/test/coding-default-files.test.ts")]),
   srcs: [sources, Smithers.file("//.smithers/flows/coding/build.mjs")],
-  deps: [],
   cwd
 })
 const issueSweep = Smithers.NodeTest({
@@ -154,7 +147,6 @@ const issueSweep = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/issue-sweep/test/judge.test.ts")
   ]),
   srcs: [sources, Smithers.glob("//.smithers/flows/land/**/*")],
-  deps: [],
   cwd
 })
 // The runner placement against a real `smthrs runner serve` and the ACP test agent.
@@ -165,7 +157,6 @@ const issueSweepRunner = Smithers.NodeTest({
     Smithers.file("//packages/smithers/bin/smithers.mjs"),
     Smithers.file("//packages/smithers/agent/test/fixtures/acp-test-agent.mjs")
   ],
-  deps: [],
   cwd
 })
 // Boots real microVMs; skips itself, naming why, without msb or the snapshot.
@@ -177,13 +168,11 @@ const issueSweepVm = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/issue-sweep/test/vm.claude.real.test.ts")
   ]),
   srcs: [sources],
-  deps: [],
   cwd
 })
 const provider = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/test/provider-runtime.test.ts")]),
   srcs: [sources],
-  deps: [],
   cwd
 })
 
@@ -319,9 +308,8 @@ const coding = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/coding-host-bundle.test.ts")
   ]),
   srcs: codingSources,
-  deps: codingDependencies,
   cwd
-})
+}).provide(...codingDependencies)
 const codingPolicy = Smithers.NodeTest({
   runtime: node,
   runner: Smithers.testRunner([
@@ -346,10 +334,9 @@ const codingPolicy = Smithers.NodeTest({
     ...codingProjectInputs,
     Smithers.file("//packages/smithers/flows/flow/test/MemoryFlowRuntime.ts")
   ],
-  deps: codingDependencies,
   cwd,
   cache: true
-})
+}).provide(...codingDependencies)
 const codingRuntime = Smithers.NodeTest({
   runtime: node,
   runner: Smithers.testRunner([
@@ -398,10 +385,9 @@ const codingRuntime = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/moved-off-agent-dispatch.test.ts")
   ]),
   srcs: [...codingSources, ...codingProjectInputs],
-  deps: codingDependencies,
   cwd,
   cache: true
-})
+}).provide(...codingDependencies)
 // Agent memory: the dependency-doc import, calibration, the transcript miner
 // and the wrapped-harness launch, each over `@smthrs/agent/Memory`.
 const memory = Smithers.NodeTest({
@@ -418,10 +404,9 @@ const memory = Smithers.NodeTest({
     ...codingProjectInputs,
     Smithers.file("//.smithers/flows/test/fixtures/memory-calibrate-e2e.jsonl")
   ],
-  deps: codingDependencies,
   cwd,
   cache: true
-})
+}).provide(...codingDependencies)
 const codingConfigBun = Smithers.NodeTest({
   runtime: bun,
   runner: Smithers.testRunner([
@@ -437,9 +422,8 @@ const codingConfigBun = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/coding-source-publication.test.ts")
   ]),
   srcs: [...codingSources, ...codingProjectInputs],
-  deps: codingDependencies,
   cwd
-})
+}).provide(...codingDependencies)
 
 // Explicit uncached slow gates: preflight refuses missing native tools instead
 // of letting integration cases silently skip. The JJ and exporter bytes the
@@ -465,14 +449,12 @@ const testCoverage = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/PACKAGE.ts"),
     Smithers.file("//.smithers/flows/test/coding-native-gate.mjs")
   ],
-  deps: codingDependencies,
   cwd
-})
+}).provide(...codingDependencies)
 // Snapshot regeneration must preserve the formatting gate it feeds.
 const coverageSnapshotFormat = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/test/coverage-campaign/format.test.mjs")]),
   srcs: [Smithers.glob("test/coverage-campaign/*.mjs"), Smithers.file("dprint.json"), Smithers.file("package.json")],
-  deps: [],
   cwd
 })
 const codingNativeBun = Smithers.Shell.Test({
@@ -489,12 +471,11 @@ const codingHostSize = Smithers.NodeTest({
   runtime: node,
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/test/coding-host-size.test.ts")]),
   srcs: codingSources,
-  deps: codingDependencies,
   cwd,
   // The NodeTest runner has no complete executable/input cache contract.
   // Measure the current bundle instead of reusing an earlier size receipt.
   cache: false
-})
+}).provide(...codingDependencies)
 const codingBundle = Smithers.Shell.Test({
   bin: Smithers.Runtime.bin,
   runtime: node,
@@ -519,9 +500,8 @@ const wiki = Smithers.NodeTest({
   ]),
   srcs: [sources],
   // The scripted reviewer and the teachings pin import @smthrs/testing's BuiltinScript.
-  deps: [testingPackage.check],
   cwd
-})
+}).provide(testingPackage.check)
 
 // Subscription judges share the native resolver and use the configured proxy.
 // The fixtures serve a local account pool and refuse a proxy tunnel, so no
@@ -533,9 +513,8 @@ const egress = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/subscription-judge.test.ts")
   ]),
   srcs: codingSources,
-  deps: codingDependencies,
   cwd
-})
+}).provide(...codingDependencies)
 
 /** Explicit cross-package inputs; declaration-scoped globs do not cross child packages. */
 const packageDocInputs = libraryPackages().flatMap(({ dir }) => {
@@ -577,7 +556,6 @@ const packageDocs = Smithers.NodeTest({
     Smithers.file("//apps/site/docs-redirect/src/docsRedirectMap.ts"),
     ...packageDocInputs
   ],
-  deps: [],
   cwd
 })
 
@@ -590,9 +568,8 @@ const repository = Smithers.NodeTest({
   // It reads this repository's own projected catalog to prove the policy flow
   // is discovered into it.
   srcs: [...codingSources, Smithers.file("//.smithers/factory.json")],
-  deps: codingDependencies,
   cwd
-})
+}).provide(...codingDependencies)
 
 // The wiki, release-content and canary fixtures, also in no target until now.
 // Grouped by the inputs they read, as `suite` and `codingRuntime` are: each
@@ -618,10 +595,9 @@ const fixtures = Smithers.NodeTest({
     ...codingSources,
     Smithers.file("//packages/smithers/agent/model/docs/guides/decide-with-jev.md")
   ],
-  deps: codingDependencies,
   cwd,
   timeout: "20m"
-})
+}).provide(...codingDependencies)
 
 // Security review over the files this package owns. `wiki/` is a nested
 // package with its own review; suites, fixtures and installs are excluded.
@@ -649,9 +625,8 @@ const issuesFileTree = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/issues/file-tree/fake-smithers.mjs"),
     Smithers.file("//packages/smithers/test/roundbytes.mjs")
   ],
-  deps: [mvpPackage.issueFileTreeSources],
   cwd
-})
+}).provide(mvpPackage.issueFileTreeSources)
 
 /**
  * The untrusted-report boundary for issue and pull-request triage.
@@ -679,7 +654,6 @@ const triagePublish = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/issue-triage/flow.mdx"),
     Smithers.file("//.smithers/flows/pr-triage/flow.mdx")
   ],
-  deps: [],
   cwd
 })
 
@@ -711,15 +685,13 @@ const mutationSubjects = [...new Set(behavioralMutations.map((mutant) => mutant.
 /** Required fast behavioral mutation tier, including both exact-byte guards. */
 const mutationGate = Smithers.NodeTest({
   runner: Smithers.entrypoint(Smithers.file("//.smithers/flows/bench/mutations/check-mutations.mjs")),
-  srcs: [...benchSources, Smithers.file("//tsconfig.base.json"), Smithers.file("//tsconfig.json")],
-  deps: [...mutationSubjects, ...codingDependencies]
-})
+  srcs: [...benchSources, Smithers.file("//tsconfig.base.json"), Smithers.file("//tsconfig.json")]
+}).provide(...mutationSubjects, ...codingDependencies)
 
 /** Deterministic scheduler and journal cost regressions, after output validation. */
 const benchmarkGate = Smithers.NodeTest({
   runner: Smithers.entrypoint(Smithers.file("//.smithers/flows/bench/gate/gate.mjs")),
-  srcs: benchSources,
-  deps: []
+  srcs: benchSources
 })
 
 /**
@@ -735,7 +707,6 @@ const signalCampaign = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/bench/signal-campaign/flow.test.ts")
   ]),
   srcs: [sources, ...benchSources],
-  deps: [],
   cwd
 })
 
@@ -762,9 +733,8 @@ const campaignVerifiers = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/release-rehearsal.mjs"),
     Smithers.file("//.github/workflows/reliability.yml")
   ],
-  deps: [...mutationSubjects, ...codingDependencies],
   cwd
-})
+}).provide(...mutationSubjects, ...codingDependencies)
 
 /** Offline quality definitions, GitHub page replay, fallback, and artifact rendering. */
 const quality = Smithers.NodeTest({
@@ -780,9 +750,8 @@ const quality = Smithers.NodeTest({
     Smithers.glob("//.smithers/flows/quality/**/*.mjs"),
     Smithers.glob("//.smithers/flows/quality/fixtures/*.json")
   ],
-  deps: [automationModules],
   cwd
-})
+}).provide(automationModules)
 
 /**
  * The runner every `checks/*` command check spawns, `checks/coding-check.sh`,
@@ -800,7 +769,6 @@ const checkRunner = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/checks/check-cache.mjs"),
     Smithers.file("//packages/smithers/build/build-cli/src/KnownRed.ts")
   ],
-  deps: [],
   cwd
 })
 
@@ -808,7 +776,6 @@ const checkRunner = Smithers.NodeTest({
 const automation = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/automation/run-module.test.ts")]),
   srcs: [runModuleSource],
-  deps: [],
   cwd
 })
 
@@ -846,9 +813,8 @@ const land = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/land/affected-receipt.test.mjs")
   ]),
   srcs: [sources, ...landSources],
-  deps: [repoTargetsPackage.repositoryInputs],
   cwd
-})
+}).provide(repoTargetsPackage.repositoryInputs)
 
 // Farm contracts need the host's ShellCheck and Python. The mini proof
 // additionally opts in through the farm suite's live-host configuration.
@@ -858,7 +824,6 @@ const landFarm = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/land/farm/mini-live.test.mjs")
   ]),
   srcs: [Smithers.glob("//.smithers/flows/land/farm/**/*"), Smithers.file("//.smithers/flows/land/process.mjs")],
-  deps: [],
   exclusive: true,
   cwd
 })
@@ -873,7 +838,6 @@ const landCommit = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/contracts/check-tracked-hygiene.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-root.mjs")
   ],
-  deps: [],
   timeout: "30m",
   cwd
 })
@@ -924,8 +888,7 @@ const packManifest = Smithers.NodeTest({
     Smithers.file("//.github/workflows/ci.yml"),
     Smithers.file("//.github/workflows/release.yml"),
     Smithers.file("//.github/workflows/npm-dist-tag.yml")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -941,8 +904,7 @@ const packManifest = Smithers.NodeTest({
  */
 const changelog = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/release/generate-changelog.test.mjs")]),
-  srcs: releaseSources,
-  deps: []
+  srcs: releaseSources
 })
 
 /**
@@ -958,8 +920,7 @@ const changelog = Smithers.NodeTest({
  */
 const releaseCut = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/release/cut-release.test.mjs")]),
-  srcs: releaseSources,
-  deps: []
+  srcs: releaseSources
 })
 
 /**
@@ -995,8 +956,7 @@ const releaseSuite = Smithers.NodeTest({
     Smithers.file("//.pnpmfile.mjs"),
     Smithers.file("//.github/workflows/release.yml"),
     Smithers.file("//.github/workflows/ci.yml")
-  ],
-  deps: []
+  ]
 })
 
 /**
@@ -1025,9 +985,8 @@ const apiBaseline = Smithers.NodeBinary({
     Smithers.file("//package.json"),
     Smithers.file("//pnpm-lock.yaml"),
     Smithers.file("//pnpm-workspace.yaml")
-  ],
-  deps: [Smithers.Target.subtree("//packages/...", "lib")]
-})
+  ]
+}).provide(Smithers.Target.subtree("//packages/...", "lib"))
 
 /**
  * Packs every publishable workspace package into {@link packDirectory}.
@@ -1050,12 +1009,11 @@ const releasePack = Smithers.NodeBinary({
   // `dist/esm` and `dist/cjs`, which is what `assertBuilt` in the packing
   // program requires; nothing here depends on a prior `pnpm run build`.
   // `smthrs-observe` is built by build-cli's `observe`, not its `lib`; packing refuses a build-cli without it.
-  deps: [
-    apiBaseline,
-    Smithers.Target.subtree("//packages/...", "lib"),
-    Smithers.Target.subtree("//packages/smithers/build/build-cli/...", "observe")
-  ]
-})
+}).provide(
+  apiBaseline,
+  Smithers.Target.subtree("//packages/...", "lib"),
+  Smithers.Target.subtree("//packages/smithers/build/build-cli/...", "observe")
+)
 
 /**
  * Installs the packed artifacts into a scratch project and imports every
@@ -1074,9 +1032,8 @@ const releaseSmoke = Smithers.NodeTest({
   timeout: "30m",
   runner: Smithers.entrypoint(Smithers.file("//.smithers/flows/release/smoke-release.mjs"), [packDirectory]),
   srcs: releaseSources,
-  deps: [releasePack],
   cache: false
-})
+}).provide(releasePack)
 
 /**
  * What an npm consumer of the published set actually resolves.
@@ -1098,7 +1055,6 @@ const releaseSmoke = Smithers.NodeTest({
 const npmDedupe = Smithers.NodeTest({
   runner: Smithers.entrypoint(Smithers.file("//.smithers/flows/release/check-npm-dedupe.mjs")),
   srcs: releaseSources,
-  deps: [],
   cache: false
 })
 
@@ -1113,8 +1069,7 @@ const npmDedupe = Smithers.NodeTest({
  */
 const npmDedupeUnit = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/release/check-npm-dedupe.test.mjs")]),
-  srcs: releaseSources,
-  deps: []
+  srcs: releaseSources
 })
 
 /** Verifies immutable-artifact publication and partial-retry refusal using a fake registry. */
@@ -1124,8 +1079,7 @@ const releaseIntegrity = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/installer-release.test.mjs"),
     Smithers.file("//.smithers/flows/release/restore-release.test.mjs")
   ]),
-  srcs: releaseSources,
-  deps: []
+  srcs: releaseSources
 })
 
 /**
@@ -1138,9 +1092,8 @@ const releaseTools = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/journeys/release-install.test.mjs"),
     Smithers.file("//.smithers/flows/release/host/host-maintenance-evidence.test.mjs")
   ]),
-  srcs: releaseSources,
-  deps: [repoTargetsPackage.repositoryInputs]
-})
+  srcs: releaseSources
+}).provide(repoTargetsPackage.repositoryInputs)
 
 /**
  * Every `release/<step>` flow through the flow API: the real graph and layer
@@ -1169,7 +1122,6 @@ const releaseSteps = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/npm-dedupe/flow.test.ts")
   ]),
   srcs: [sources, ...releaseSources],
-  deps: [],
   cwd
 })
 
@@ -1555,12 +1507,11 @@ const issueClaim = Smithers.NodeTest({
     // The proxy imports `@smthrs/integrations` through this export map.
     Smithers.file("//packages/smithers/agent/integrations/package.json")
   ],
-  deps: [
-    Smithers.Filegroup({ cwd: ".specs/engineering", srcs: [Smithers.glob("checks/*.md")] }),
-    Smithers.Filegroup({ cwd: "packages/smithers/agent/integrations", srcs: [Smithers.glob("src/**/*.ts")] })
-  ],
   cwd
-})
+}).provide(
+  Smithers.Filegroup({ cwd: ".specs/engineering", srcs: [Smithers.glob("checks/*.md")] }),
+  Smithers.Filegroup({ cwd: "packages/smithers/agent/integrations", srcs: [Smithers.glob("src/**/*.ts")] })
+)
 
 /**
  * Every check in `evidence/check-commands.json` binds to files and test
@@ -1576,8 +1527,7 @@ const evidenceBindings = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/evidence/check-commands.json")
   ],
   // Bindings name argv files relative to the checkout root, so the suite runs there.
-  deps: [repoTargetsPackage.repositoryInputs]
-})
+}).provide(repoTargetsPackage.repositoryInputs)
 
 /**
  * Checks the release workflow's rehearsal driver, the gate inventory and the
@@ -1601,7 +1551,6 @@ const releaseRehearsal = Smithers.NodeTest({
     Smithers.file("//.github/workflows/release.yml"),
     Smithers.file("//.github/workflows/ci.yml")
   ],
-  deps: [],
   cwd
 })
 
@@ -1619,7 +1568,6 @@ const releaseVersion = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/release/set-release-version.test.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs")
   ],
-  deps: [],
   cwd
 })
 
@@ -1639,7 +1587,6 @@ const moduleLint = Smithers.EsLint({
     Smithers.file("//eslint.jsdoc.js"),
     Smithers.file("//eslint.invariants.js")
   ],
-  deps: [],
   maxWarnings: 0,
   fix: false
 })
@@ -1651,7 +1598,6 @@ const bench = Smithers.NodeBench({
     Smithers.file("release/generate-changelog.mjs"),
     Smithers.file("release/release-peer-ranges.mjs")
   ],
-  deps: [],
   cache: true,
   cwd
 })

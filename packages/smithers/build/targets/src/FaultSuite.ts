@@ -128,7 +128,6 @@ export const FaultSuite = (options: Options): ReturnType<typeof Vitest> =>
       options.sources ?? Input.glob("src/**/*.{ts,vibe}"),
       options.fixtures ?? Input.glob("test/faults/**/*", { exclude: ["test/faults/**/*.test.{ts,vibe}"] })
     ],
-    deps: options.deps ?? [],
     config: options.config === undefined ? Input.file("vitest.faults.config.ts") : options.config,
     environment: options.environment ?? "node",
     coverage: false,
@@ -139,4 +138,4 @@ export const FaultSuite = (options: Options): ReturnType<typeof Vitest> =>
     ...(options.services === undefined ? {} : { services: options.services }),
     ...(options.sandbox === undefined ? {} : { sandbox: options.sandbox }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs })
-  })
+  }).provide(...(options.deps ?? []))
