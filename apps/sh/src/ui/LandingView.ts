@@ -3,8 +3,7 @@ import type { Html } from "@effect/ui/html"
 const SOURCE_URL = "https://github.com/smithersai/smithers"
 export const CI_URL = "https://ci.smithers.sh"
 export const PATTERNS_URL = "https://patterns.smithers.sh"
-export const FLOWS_GUIDE_URL =
-  "https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md"
+export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"
 export const LANDING_TITLE = `Smithers · ${LANDING_TAGLINE}`
@@ -15,7 +14,7 @@ export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4
 
 export const PROJECTS = [
   {
-    id: "flows", name: "@smthrs/flows", href: `${SOURCE_URL}/tree/main/packages/smithers/flows`,
+    id: "flows", name: "@smthrs/flows", href: "/docs/reference/api/flows/",
     description: "Resume workflows from the last completed step.",
     icon: "M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3",
   },
@@ -25,12 +24,12 @@ export const PROJECTS = [
     icon: "M2 12h3l3-8 4 16 4-16 3 8h3",
   },
   {
-    id: "agent", name: "@smthrs/agent", href: `${SOURCE_URL}/tree/main/packages/smithers/agent`,
+    id: "agent", name: "@smthrs/agent", href: "/docs/reference/api/agent/",
     description: "Build agents with tools and human approvals.",
     icon: "M8 4V2h8v2M5 7h14v13H5zM2 11v5m20-5v5M9 12v2m6-2v2",
   },
   {
-    id: "zmux", name: "zmux", href: "https://github.com/smithersai/zmux",
+    id: "zmux", name: "zmux", href: "https://smithersai.github.io/zmux/",
     description: "Share persistent terminal sessions with agents.",
     icon: "M4 6l6 6-6 6m9 0h7",
   },
@@ -110,7 +109,7 @@ export const renderLanding = <Msg>(h: Html.H<Msg>) =>
       ),
       h.h2.class("landing-section").children("Smithers ecosystem"),
       PROJECTS.map(({ id, name, href, description, icon }) =>
-        h.a.key(id).class("landing-project").attr("href", href).attr("aria-label", name).children(
+        h.a.key(id).class("landing-project").attr("href", href).attr("target", "_self").attr("aria-label", name).children(
           h.svg.class(`project-icon icon-${id}`).attr("aria-hidden", "true").attr("viewBox", "0 0 24 24")
             .children(h.path.attr("d", icon)),
           h.h3.children(name),
