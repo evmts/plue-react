@@ -36,11 +36,16 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     expect(raw).toContain("bunx smithers-ci --commits 5")
 
     await page.goto("/", { waitUntil: "networkidle" })
-    await expect(page).toHaveTitle("Smithers 1.0 — Durable workflows with a build system's cache")
-    await expect(page.locator(".landing-eyebrow")).toHaveText("Durable workflows with a build system's cache · 1.0")
+    await expect(page).toHaveTitle("Smithers 1.0: Durable flows with a build system's cache")
+    await expect(page.locator(".landing-eyebrow")).toHaveText("Durable flows with a build system's cache · 1.0")
     expect(await page.locator(".landing-wordmark path").count()).toBeGreaterThan(300)
-    await expect(page.getByRole("region", { name: "Quickstart" })).toContainText("1 of 3 steps ran")
+    await expect(page.getByRole("region", { name: "Quickstart" })).toContainText("2 of 2 steps ran")
     await expect(page.locator("a", { hasText: "Explore live repo" })).toHaveCount(0)
+
+    const preview = page.getByRole("region", { name: "Hosted Sandbox Preview" })
+    await expect(preview).toContainText("Free preview. Optional cloud forks cost about $0.15/hour")
+    await expect(preview.getByRole("link", { name: "Cloud pricing" })).toHaveAttribute("href", "/cloud")
+    expect(raw).toContain('href="/cloud"')
 
     // The hosted preview is labelled as needing GitHub sign-in before its button opens /app.
     await expect(page.getByRole("region", { name: "Hosted Sandbox Preview" })).toContainText("Sign in with GitHub")
