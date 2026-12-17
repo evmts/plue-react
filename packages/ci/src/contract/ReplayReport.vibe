@@ -371,7 +371,9 @@ export type Asked = typeof Asked.Type
  * `notReplayedCommits` and in no time. `speedup` is baseline wall time
  * divided by normal-mode wall time. It and the three wall times cover only the
  * commits whose baseline passed, because a failed baseline stops early and its
- * time measures nothing; `speedupCommits` says how many that is, and when it
+ * time measures nothing. Use `comparison` to check eligibility. A partial run
+ * can retain a numeric `speedup` for compatibility. `speedupCommits` gives the
+ * number of passing commits, and when it
  * is 0 there is no speedup and `speedup` is 0. A document without it covers
  * every commit. A report where normal mode's verdict differs from the
  * baseline's at any commit covers none: it has mismatches and no speedup. A
@@ -537,7 +539,7 @@ export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["co
     report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
     (report.toolVersions?.length ?? 0) > 0 || (report.withheld?.length ?? 0) > 0 || incomplete(report, native) ||
     report.commits.some((pair) =>
-      incomplete(pair, native) || (pair.baseline.ok && (pair.baseline.counts.skipped > 0 || pair.normal.counts.skipped > 0)) ||
+      incomplete(pair, native) || !pair.baseline.ok || pair.baseline.counts.skipped > 0 || pair.normal.counts.skipped > 0 ||
       (report.jobs !== undefined && pair.jobs !== undefined && pair.jobs.total > report.jobs.total)
     )
   ) return null

@@ -330,7 +330,7 @@ describe("smithers-ci on a repository whose CI fails here", { timeout: 600_000 }
     expect(outcome.stderr).toContain(`  error    \`${missing}\` is not installed on this machine\n`)
   })
 
-  it("reports the failing commit with its reason, and the speedup over the others", async () => {
+  it("reports the failing commit and raw timings for passing commits without a speedup", async () => {
     const file = ".github/workflows/ci.yml"
     const root = repositoryOf(
       { [file]: workflow("sh check.sh"), "check.sh": "exit 0\n" },
@@ -339,14 +339,18 @@ describe("smithers-ci on a repository whose CI fails here", { timeout: 600_000 }
     )
     const outcome = await spawn(bin, ["--commits", "3", "--no-apply-check"], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-    expect(outcome.stdout).toMatch(/× (faster|slower) over 2 of 3 commits\n/)
+    expect(outcome.stdout).toContain("Totals for replayed work only · 2 of 3 commits")
+    expect(outcome.stdout).toContain("Median for 2 passing commits")
+    expect(outcome.stdout).not.toMatch(/×|Median CI time/)
     expect(outcome.stdout).toMatch(/failed steps\n\w{7} {2}baseline, normal {2}\S+ {2}exit 7: the check broke\n/)
     const json = await spawn(bin, ["--commits", "3", "--no-apply-check", "--json"], root)
     const report = JSON.parse(json.stdout) as {
+      readonly comparison: unknown
       readonly speedupCommits: number
       readonly commits: ReadonlyArray<{ readonly baseline: { readonly failures?: ReadonlyArray<unknown> } }>
     }
     expect(report.speedupCommits).toBe(2)
+    expect(report.comparison).toBeNull()
     expect(report.commits[1]?.baseline.failures).toEqual([
       expect.objectContaining({ reason: "the check broke", exitCode: 7, command: "sh check.sh" })
     ])

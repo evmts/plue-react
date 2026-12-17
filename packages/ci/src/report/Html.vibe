@@ -25,7 +25,6 @@ import {
   coldStart,
   commitsLeftOut,
   count,
-  coverage,
   cpuTime,
   diskHeld,
   duration,
@@ -361,7 +360,6 @@ export const html: RenderReport = (report) => {
         body.push(`<p class="summary">Mean ${duration(sample.baselineMeanMs)} → ${duration(sample.normalMeanMs)} · slowest normal ${duration(sample.normalSlowestMs)}<br>${sample.withinFiveSeconds} of ${sample.commits} within 5s · ${sample.slower} slower</p>`)
         body.push("<h2>Total CI time</h2>")
         if (speed !== undefined) body.push(`<p class="hero">${speedup(speed)}</p>`)
-        if (coverage(report) !== "") body.push(`<p class="summary">${coverage(report)}</p>`)
       } else {
         for (const line of limits) body.push(`<p class="summary">${escape(line)}</p>`)
       }

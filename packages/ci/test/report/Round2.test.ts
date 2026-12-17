@@ -6,8 +6,8 @@
 import * as Schema from "effect/Schema"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { comparisonOf, type ReplayCommit, ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { failedSteps } from "../../src/report/Format.vibe"
+import { comparisonOf, observedTimings, type ReplayCommit, ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { coverage, failedSteps } from "../../src/report/Format.vibe"
 import { html, text } from "../../src/report/index.vibe"
 
 const example: ReplayReport = Schema.decodeUnknownSync(ReplayReport)(
@@ -122,6 +122,7 @@ describe("paired timing summaries", () => {
 
   it("puts the median before the total and shows the slow change on the same scale", () => {
     const sample = comparisonOf(report)
+    expect(coverage(report)).toBe("")
     expect(sample).toMatchObject({
       commits: 3,
       baselineMedianMs: 24000,
@@ -145,10 +146,9 @@ describe("paired timing summaries", () => {
   })
 
   it("uses passing pairs for the totals and ratios even if saved aggregates claim a speedup", () => {
-    const failed = { ...green.baseline, ok: false }
     const saved = {
       ...report,
-      commits: [pair(100, 200), { ...green, jobs, baseline: failed, normal: failed }],
+      commits: [pair(100, 200)],
       baselineWallMs: 100,
       normalWallMs: 200,
       speedup: 10,
@@ -164,14 +164,44 @@ describe("paired timing summaries", () => {
     }
   })
 
-  it("uses paired fast totals and omits their ratio if any passing commit lacks a fast run", () => {
+  it("rebuilds partial totals from the same passing pairs as the raw medians", () => {
+    const saved = {
+      ...report,
+      commits: [pair(100, 200), pair(200, 400)],
+      baselineWallMs: 30000,
+      normalWallMs: 3000,
+      speedup: 10,
+      comparison: comparisonOf(report)
+    }
+    const failed = { ...green.baseline, ok: false }
+    const mixed = { ...saved, commits: [...saved.commits, { ...green, jobs, baseline: failed, normal: failed }] }
+    for (
+      const partial of [
+        { ...saved, jobs: { replayed: 1, total: 2 } },
+        { ...saved, toolVersions: [{ job: "test", tool: "node", asked: "22", found: "26" }] },
+        mixed,
+        { ...mixed, speedupCommits: 2 }
+      ]
+    ) {
+      expect(comparisonOf(partial)).toBeNull()
+      for (const rendered of [text(partial), html(partial)]) {
+        expect(rendered).toContain("Median for 2 passing commits · baseline 150ms · normal 300ms")
+        expect(rendered).toContain("600ms")
+        expect(rendered).not.toMatch(/×|faster|30\.0s|3\.0s|class="hero"/)
+        if (partial.commits.length === 3) expect(rendered).toContain("2 of 3 commits")
+      }
+    }
+  })
+
+  it("omits the fast total if any passing commit lacks a fast run", () => {
     const { fast, ...first } = pair(200, 100)
     const measured = { ...first, fast: { ...fast!, wallMs: 50 } }
-    const saved = { ...report, commits: [measured], fastWallMs: 1 }
+    const saved = { ...report, commits: [measured], fastWallMs: 9876 }
     const missing = { ...saved, commits: [measured, first] }
     for (const render of [text, html]) {
       expect(render(saved)).toContain("4.0×")
-      expect(render(missing)).not.toMatch(/4\.0×|400×/)
+      expect(render(missing)).not.toMatch(/4\.0×|9\.9s/)
+      expect(render({ ...missing, jobs: { replayed: 1, total: 2 } })).not.toMatch(/×|9\.9s/)
     }
   })
 
@@ -194,7 +224,7 @@ describe("paired timing summaries", () => {
 
   it("averages both middle values, excludes failed baselines and includes five seconds", () => {
     const failed = { ...green.baseline, ok: false }
-    expect(comparisonOf({
+    expect(observedTimings({
       ...none,
       jobs,
       commits: [pair(5000, 5000), { ...green, jobs, baseline: failed, normal: failed }, pair(10000, 5001)]

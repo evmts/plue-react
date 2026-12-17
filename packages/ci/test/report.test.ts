@@ -170,14 +170,15 @@ describe("text", () => {
     const { fast: _fast, model: _model, skipped: _skipped, ...plain } = red
     const unnamed = { ...plain, baseline: { ...green.baseline, ...counted }, normal: { ...green.normal, ...counted } }
     expect(text({ ...clean, jobs, commits: [green, { ...unnamed, mismatches: [] }] }).split("\n")).toContain(
-      "0000000      1  fail 22m 00s  fail 4m 00s               ██████████  █▉"
+      "0000000      1  fail 22m 00s  fail 4m 00s"
     )
   })
 
-  it("leads with the median when nothing mismatched", () => {
+  it("shows only the raw passing median when both modes agreed on a failing commit", () => {
     const lines = text({ ...clean, jobs }).split("\n")
-    expect(lines[0]).toBe("Median CI time · 1 passing commit")
-    expect(lines).toContain("5.5× faster over 1 of 2 commits")
+    expect(lines[0]).toBe("Totals for replayed work only · 1 of 2 commits")
+    expect(lines).toContain("Median for 1 passing commit · baseline 22m 00s · normal 4m 00s")
+    expect(lines.join("\n")).not.toContain("×")
     expect(lines).toContain("2 commits · 0 mismatches")
     expect(text(clean)).not.toContain("✗")
   })
@@ -876,9 +877,10 @@ describe("failed steps", () => {
     speedupCommits: 0
   }
 
-  it("says in the text how many commits the speedup covers, and lists each failure once", () => {
+  it("counts the passing commits in the text and lists each failure once", () => {
     const shown = text(partly)
-    expect(shown).toContain("5.5× faster over 1 of 2 commits\n")
+    expect(shown).toContain("Totals for replayed work only · 1 of 2 commits\n")
+    expect(shown).not.toContain("×")
     expect(shown).toContain([
       "failed steps",
       "bbbbbbb  baseline, normal  lint <job>  exit 127: `docker` is not installed on this machine",
@@ -1066,7 +1068,7 @@ describe("failed steps", () => {
       baseline: { ...commit.baseline, ok: false, wallMs: 1100 },
       normal: { ...commit.normal, ok: false, wallMs: 100 }
     }
-    expect(text(short([...slower, failed], 1400))).toContain(startLonger)
+    expect(text(short([...slower, failed], 1400))).not.toContain(startLonger)
   })
 
   it("gives the CPU time each way's steps used on one line, in the text and on the page", () => {
@@ -1083,6 +1085,9 @@ describe("failed steps", () => {
       "the steps used 0ms of CPU time as the baseline and 500ms in normal mode"
     )
     expect(body(html(example))).toContain("10m 00s in normal mode and 3m 30s in fast mode")
+    const complete = { ...clean, jobs, commits: [green] }
+    expect(text(complete)).toContain("3m 30s in fast mode (20.0× less)")
+    expect(text({ ...clean, jobs })).toContain("3m 30s in fast mode\n")
     // On a machine whose processes could not be read there is no such line.
     for (const unread of [normalOnly(), { ...normalOnly(), baselineCpuMs: 1 }, { ...normalOnly(), normalCpuMs: 1 }]) {
       expect(text(unread)).not.toContain("CPU time")
@@ -1160,7 +1165,8 @@ describe("failed steps", () => {
 
   it("shows the same on the page, escaped", () => {
     const page = body(html(partly))
-    expect(page).toContain("<p class=\"hero\">5.5× faster</p>\n<p class=\"summary\">over 1 of 2 commits</p>")
+    expect(page).toContain("<p class=\"summary\">Totals for replayed work only · 1 of 2 commits</p>")
+    expect(page).not.toMatch(/×|class="hero"/)
     expect(page).toContain(
       "<li><code>lint &lt;job&gt;</code> <span class=\"sub\">baseline, normal: exit 127: `docker` is not installed on this machine</span></li>"
     )

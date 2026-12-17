@@ -17,8 +17,8 @@
  * for. On a repository that
  * already builds with Smithers build, the patterns replayed stand above the
  * speedup. When fast mode was asked for and could not be measured, a line says
- * so and why. The speedup covers the commits whose baseline passed and says so
- * when that is not all of them, and every step that failed is listed with its
+ * so and why. When only some commits passed, the report gives their count
+ * and raw times without a speedup. Every step that failed is listed with its
  * exit code and the first line of its error output. The run of each way
  * before the first counted commit has one line with its times, or a line
  * that says why that commit started with an empty cache. When normal mode
@@ -50,7 +50,6 @@ import {
   coldStart,
   commitsLeftOut,
   count,
-  coverage,
   cpuTime,
   diskHeld,
   duration,
@@ -181,10 +180,7 @@ export const text: RenderReport = (report) => {
     sections.push([normalDiffers(report) ? noSpeedupMismatch : noSpeedup])
   } else {
     sections.push(
-      sample === null ? [...limits] : [
-        "Total CI time",
-        ...(speed === undefined ? [] : [`${speedup(speed)} ${coverage(report)}`.trimEnd()])
-      ]
+      sample === null ? [...limits] : ["Total CI time", ...(speed === undefined ? [] : [speedup(speed)])]
     )
     sections.push(modes.map((mode) =>
       [

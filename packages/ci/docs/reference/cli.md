@@ -427,9 +427,15 @@ commits, once with the existing checks (baseline) and once with Smithers
 (normal). The mean, slowest normal run, number of normal runs within five
 seconds and number of slowdowns show what the median hides. The commit table
 shows both verdicts and times. Its bars share one scale across all changes.
-A mismatch, an early stop or no passing comparison suppresses the median.
+On main, a commit that failed in both modes rules out a speedup for the
+window. The report counts the passing commits and shows their raw medians
+and totals under **Totals for replayed work only**. It omits the fast total
+if any passing commit lacks a fast run. A mismatch, a flaky verdict, an
+early stop or no passing pair suppresses the medians.
 
-`--json` puts these figures in `comparison` (`null` when suppressed).
+`--json` puts the full summary in `comparison`. It is `null` for partial
+results even when the report shows raw medians. The legacy numeric `speedup`
+field alone cannot establish a speedup.
 `commits`, `slower` and `withinFiveSeconds` are counts. `baselineMedianMs`,
 `normalMedianMs`, `baselineMeanMs`, `normalMeanMs` and `normalSlowestMs` are
 durations. The separate `replayElapsedMs` measures the whole replay, including
@@ -494,7 +500,8 @@ A mismatch is defined in [How it works](../concepts/how-it-works.md#3-replay).
 A report where normal mode's result differs from the baseline's has no speedup:
 it leads with the number of mismatches and what to do, and `speedup` is 0 over 0
 commits under `--json`. A mismatch of the run with the files `apply` writes
-says why (`cause` under `--json`) and leaves the speedup as measured.
+says why (`cause` under `--json`). The raw times remain available, and main
+withholds the speedup.
 A target that failed and then passed on a rerun is `flaky`. The report counts
 flaky verdicts apart from mismatches, and they never make the exit code `1`.
 

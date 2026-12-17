@@ -862,8 +862,8 @@ A report where normal mode's result differs from your CI's at any commit has no
 speedup: a mode that gives another result has not measured your CI. The report
 leads with the number of mismatches, says there is no speedup and what to do,
 and lists each mismatch with its commit. A step that fails only with the files
-`apply` writes committed is listed too, with its reason, and takes no speedup
-away: on your files as they are, normal mode gave your CI's result.
+`apply` writes committed is listed too, with its reason. On main, this also
+rules out a speedup claim. The original timings remain available.
 
 ## 4. Report
 
@@ -938,14 +938,14 @@ stands in. When its program is missing, the report says `` `docker` is not
 installed on this machine ``. A value shaped like a credential is withheld, by
 the rule the inventory uses.
 
-Over the commits where the baseline passed it gives the total wall time of each
-way and the speedup: the baseline wall time divided by the normal-mode wall
-time. A failed baseline stops at its failure, so its time says nothing about
-your CI. Such a commit is shown with its failure and left out of these numbers,
-and the report says how many commits they cover, and how many jobs:
-`over 4 of 5 commits and 3 of 5 jobs`. It also gives the number of mismatches and
-the number of flaky verdicts over every commit. With a mismatch of normal mode,
-these numbers cover no commit and no speedup is printed.
+For a complete passing comparison, the speedup is the total baseline wall
+time divided by the total normal-mode wall time. A failed baseline stops
+early. Even if both modes agree on that failure, the report on main omits
+the speedup. It lists the failure and gives raw medians and totals for the
+passing commits, with coverage such as
+`Totals for replayed work only · 4 of 5 commits · 3 of 5 jobs`. It counts
+mismatches and flaky verdicts across every commit. Either suppresses medians
+and speedups.
 
 When no job passes the first run or the run after it, or, with `--no-trial`, no
 step passes in the baseline of any commit, your CI does not pass on this machine and there is
