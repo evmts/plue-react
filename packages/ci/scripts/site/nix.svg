@@ -1,9 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="nix-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 26 500 156" role="img" aria-labelledby="nix-title">
   <title id="nix-title">Nix supplies pinned tools to Smithers through a dev shell. Smithers can also export supported checks for nix flake check.</title>
-  <g stroke="var(--line)" fill="var(--surface)">
-    <rect x="1" y="37" width="116" height="140" rx="7"/>
-    <rect x="368" y="37" width="131" height="140" rx="7"/>
-  </g>
   <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
     <path d="M129 82H356m-7-7 7 7-7 7M356 153H129m7-7-7 7 7 7" stroke="var(--green)"/>
     <g transform="translate(59 88)" stroke-width="4.5">
@@ -15,7 +11,7 @@
       <path d="M408 76h50m-40-6h1m7 0h1m-6 22 8 7 15-15"/>
     </g>
   </g>
-  <g font-size="18" text-anchor="middle" font-weight="600" fill="var(--ink)">
+  <g font-size="20" text-anchor="middle" font-weight="600" fill="var(--ink)">
     <text x="59" y="143">Nix</text>
     <text x="433" y="143">Smithers</text>
     <text x="242" y="65" fill="var(--green)">Pinned tools</text>

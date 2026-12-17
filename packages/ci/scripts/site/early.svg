@@ -1,21 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="early-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" role="img" aria-labelledby="early-title">
   <title id="early-title">Example passing run. The agent starts its next task at the early signal, a median of {{elapsed}}% through simulated runtime. CI confirms success when every required check passes.</title>
-  <g font-size="17" font-weight="600" fill="var(--ink)">
-    <text x="14" y="52">CI starts</text>
-    <text x="{{elapsed}}%" y="52" text-anchor="middle" fill="var(--green)">Likely to pass</text>
-    <text x="486" y="52" text-anchor="end">Verified</text>
-    <path d="M23 81H474" stroke="var(--line)" stroke-width="8"/>
-    <line x1="23" y1="81" x2="{{elapsed}}%" y2="81" stroke="var(--fill)" stroke-width="8"/>
-    <line x1="{{elapsed}}%" y1="81" x2="476" y2="81" stroke="var(--fill)" stroke-width="8" stroke-dasharray="3 6"/>
-    <circle cx="23" cy="81" r="8" fill="var(--surface)" stroke="var(--green)" stroke-width="3"/>
-    <line x1="{{elapsed}}%" y1="81" x2="{{elapsed}}%" y2="130" stroke="var(--green)" stroke-width="1.5"/>
-    <circle cx="{{elapsed}}%" cy="81" r="11" fill="var(--soft)" stroke="var(--green)" stroke-width="3"/>
-    <circle cx="{{elapsed}}%" cy="81" r="4" fill="var(--green)"/>
-    <circle cx="474" cy="81" r="14" fill="var(--green)"/>
-    <path d="M467 81l5 5 9-10" stroke="var(--paper)" stroke-width="2.7" stroke-linecap="round" fill="none"/>
-    <rect x="300" y="123" width="196" height="40" rx="5" fill="var(--soft)"/>
-    <text x="398" text-anchor="middle" y="149" fill="var(--green)">Next task starts →</text>
-    <text x="14" y="138" fill="var(--ink)">Early signal at {{elapsed}}% of runtime</text>
-    <text x="14" y="163" font-weight="400" font-size="15" fill="var(--muted)">Median in simulation</text>
+  <g font-size="17" fill="var(--ink)">
+    <text x="4" y="34">CI starts</text>
+    <text x="{{elapsed}}%" y="34" text-anchor="middle" fill="var(--green)">Likely to pass</text>
+    <text x="416" y="34" text-anchor="end">Verified</text>
+    <path d="M13 60H404" stroke="var(--line)" stroke-width="4"/>
+    <line x1="13" y1="60" x2="{{elapsed}}%" y2="60" stroke="var(--fill)" stroke-width="4"/>
+    <line x1="{{elapsed}}%" y1="60" x2="404" y2="60" stroke="var(--fill)" stroke-width="4" stroke-dasharray="3 5"/>
+    <circle cx="13" cy="60" r="6" fill="var(--paper)" stroke="var(--green)" stroke-width="2"/>
+    <line x1="{{elapsed}}%" y1="60" x2="{{elapsed}}%" y2="95" stroke="var(--green)" stroke-width="1.5"/>
+    <circle cx="{{elapsed}}%" cy="60" r="9" fill="var(--paper)" stroke="var(--green)" stroke-width="2"/>
+    <circle cx="{{elapsed}}%" cy="60" r="4" fill="var(--green)"/>
+    <circle cx="404" cy="60" r="12" fill="var(--green)"/>
+    <path d="M398 60l4 4 8-9" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    <text x="{{elapsed}}%" y="115" text-anchor="middle" fill="var(--green)">Next task starts</text>
+    <text x="{{elapsed}}%" y="138" text-anchor="middle" fill="var(--muted)" font-size="15">{{elapsed}}% of runtime (simulation median)</text>
   </g>
 </svg>

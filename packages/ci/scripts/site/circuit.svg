@@ -12,15 +12,9 @@
       <stop stop-color="#1858b1"/><stop offset=".15" stop-color="#58b6ff"/><stop offset=".48" stop-color="#2288ff"/>
       <stop offset=".5" stop-color="#b1deff"/><stop offset=".7" stop-color="#0074de"/><stop offset="1" stop-color="#0062d2"/>
     </linearGradient>
-    <linearGradient id="wire">
-      <stop stop-color="var(--rule)" stop-opacity=".2"/><stop offset=".62" stop-color="var(--rule)"/><stop offset="1" stop-color="var(--rule)"/>
-    </linearGradient>
-    <linearGradient id="pulse">
-      <stop stop-color="#299dff" stop-opacity="0"/><stop offset=".65" stop-color="#299dff"/><stop offset="1" stop-color="#15a1ff"/>
-    </linearGradient>
-    <filter id="bloom" x="-60%" y="-80%" width="220%" height="260%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="bloom" x="-60%" y="-80%" width="220%" height="260%"><feGaussianBlur stdDeviation="7"/></filter>
     <filter id="depth" x="-60%" y="-70%" width="220%" height="260%">
-      <feDropShadow dy="12" stdDeviation="14" flood-color="#0a2020" flood-opacity=".22"/>
+      <feDropShadow dy="9" stdDeviation="10" flood-color="#0a2020" flood-opacity=".22"/>
     </filter>
     <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
       <circle cx="8" cy="8" r=".85" fill="var(--rule)"/>
@@ -29,27 +23,17 @@
     <mask id="fade"><rect width="1200" height="310" fill="url(#falloff)"/></mask>
     <path id="tile" d="M477 138Q463 130 477 122L586 59Q600 51 614 59L723 122Q737 130 723 138L614 201Q600 209 586 201Z"/>
     <path id="slab" d="M470 130V146Q470 151 477 155L586 218Q600 226 614 218L723 155Q730 151 730 146V130Z"/>
-    <g id="channels" stroke="url(#wire)" stroke-width="1.15">
-      <path d="M0 47H306Q319 47 329 53L447 121Q457 127 472 127H531"/>
-      <path d="M0 86H258Q272 86 283 92L362 138Q373 144 387 144H528"/>
-      <path d="M0 126H189Q203 126 214 132L253 155Q264 161 278 161H519"/>
-      <path d="M0 178H489" stroke="var(--rule)"/>
-      <path d="M0 218H243Q258 218 268 212L287 201Q298 195 311 195H521"/>
-      <path d="M0 251H309Q323 251 334 245L381 218Q392 212 406 212H488Q501 212 511 206L541 189"/>
-      <path d="M0 286H353Q367 286 378 280L423 254Q434 248 448 248H470Q485 248 495 242L550 210"/>
-      <path d="M0 14H358Q372 14 383 20L514 96" stroke-dasharray="2 4"/>
-    </g>
   </defs>
-  <rect width="1200" height="310" fill="url(#dots)" mask="url(#fade)" opacity=".6"/>
-  <use href="#channels"/><use href="#channels" transform="translate(1200) scale(-1 1)"/>
-  <g stroke-width="2" stroke-linecap="round">
-    <path class="cart-wire" d="M278 126H452Q460 126 469 131L512 157"/>
-    <path class="profile-wire" d="M278 175H510"/>
-    <path class="config-wire" d="M278 222H376Q389 222 403 214L422 203Q434 196 451 196H541"/>
-    <path d="M712 143H747Q760 143 775 134L791 125Q801 119 817 119H956" stroke="var(--fill)"/>
+  <rect width="1200" height="310" fill="url(#dots)" mask="url(#fade)" opacity=".46"/>
+  <g class="routes" stroke="var(--line)" stroke-width="1.6">
+    <path class="cart-wire" d="M265 125H390Q405 125 417 132L462 158Q474 165 490 165H540"/>
+    <path class="profile-wire" d="M265 171H540"/>
+    <path class="config-wire" d="M265 217H390Q405 217 417 210L462 184Q474 177 490 177H540"/>
+    <path d="M660 165H710Q726 165 738 158L783 132Q795 125 810 125H935"/>
+    <path class="second-wire" d="M660 171H935"/>
+    <path class="third-wire" d="M660 177H710Q726 177 738 184L783 210Q795 217 810 217H935"/>
   </g>
-  <g class="inbound"><path d="M320 160H422v2H320Z" fill="url(#pulse)"/><circle cx="422" cy="161" r="3" fill="#259fff"/></g>
-  <g class="outbound"><path d="M724 177H826v2H724Z" fill="url(#pulse)"/><circle cx="826" cy="178" r="3" fill="#259fff"/></g>
+  <path class="vertical" d="M600 0V310" stroke="var(--fill)" stroke-width="3"/>
   <g filter="url(#depth)">
     <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
     <use href="#slab" y="24" fill="url(#light)"/>

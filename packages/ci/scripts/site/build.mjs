@@ -28,19 +28,23 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   if (!preview) return h.div.class("prompt").children(text, button)
   return h.div.class("prompt").children(
     button,
-    h.details.children(h.summary.children("Preview prompt"), text)
+    h.details.children(h.summary.attr("title", "Preview prompt").children("{{preview}}", "Preview prompt"), text)
   )
 }
 
 const lead = "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions."
 
-function feature(h, id, label, title, copy, href, action, example) {
-  return h.section.class("mechanism").attr("id", id).children(
+function feature(h, id, title, copy, href, action, example) {
+  const preview = id === "classifier" || id === "early"
+  const label = id + "-heading" + (preview ? " " + id + "-preview" : "")
+  return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", label).children(
     h.div.children(
-      h.span.class("kicker").children(label),
-      h.h2.children(title),
+      h.div.class("feature-title").children(
+        h.h2.attr("id", id + "-heading").children(title),
+        ...(preview ? [h.span.attr("id", id + "-preview").children("Preview")] : [])
+      ),
       h.p.class("lead").children(...(Array.isArray(copy) ? copy : [copy])),
-      h.a.attr("href", href).children(action + " →")
+      h.a.attr("href", href).children(action)
     ),
     example ?? h.a.class("diagram").attr("href", href).children("{{" + id + "}}")
   )
@@ -51,14 +55,14 @@ function feature(h, id, label, title, copy, href, action, example) {
 function editExample(h) {
   const tests = ["cart", "checkout", "profile"]
   const examples = [
-    ["cart.ts", ["cart", "checkout"], "Checkout imports the cart. Past failures put the cart tests first."],
-    ["profile.ts", ["profile"], "Only the profile tests depend on this file. Smithers reuses the other two results."],
+    ["cart.ts", ["cart", "checkout"], "Past failures put cart tests first. Checkout depends on the cart."],
+    ["profile.ts", ["profile"], "Only the profile tests need to run. Smithers reuses the other two results."],
     ["tsconfig.json", tests, "All three suites use this configuration, so all three run."]
   ]
   return h.div.class("circuit").attr("role", "group").attr("aria-label", "Example of affected checks").children(
     h.div.class("wires").attr("aria-hidden", "true").children("{{circuit}}"),
     h.div.class("edits").children(
-      h.p.children("Try an edit"),
+      h.p.children("Try a file change"),
       ...examples.map(([file], i) => {
         const choice = h.input.attr("type", "radio").attr("name", "edit").attr("value", file)
         return h.label.children(i === 0 ? choice.attr("checked", "") : choice, h.span.children(file))
@@ -72,7 +76,7 @@ function editExample(h) {
           ...[...affected, ...reused].map((test, index) =>
             h.div.class(index < affected.length ? "run" : "reuse").children(
               h.code.children(test + ".test.ts"),
-              h.span.children(index === 0 ? "Run first" : index < affected.length ? "Run" : "Reused")
+              h.span.children(index === 0 && affected.length > 1 ? "First" : index < affected.length ? "Run" : "Reused")
             )),
           h.small.children(reason)
         )
@@ -85,25 +89,27 @@ const targets = repo + "/blob/main/packages/smithers/build/targets/docs/"
 const recipes = targets + "reference/cheat-sheet.md#"
 const typescript = recipes + "typescript-testing-linting-and-documentation"
 const integrations = [
-  ["TypeScript", "S.TsBuild", "Compile TypeScript and emit declarations as separate targets. Run type checks without emitting files.", typescript],
-  ["Vite and Vitest", "S.Vitest", "Follow Vite’s import graph to rerun affected tests in the WhatsABI example.", repo + "/tree/main/nix/whatsabi#check-an-edit"],
-  ["ESLint", "S.EsLint", "Run lint checks with the source files and rules they depend on.", typescript],
-  ["Biome", "S.BiomeCheck", "Check formatting and lint rules together for a TypeScript package.", typescript],
-  ["dprint", "S.Dprint", "Keep formatting separate so changing a style rule can leave tests cached.", typescript],
-  ["pnpm", "S.Pnpm.Install", "Install from the lockfile and use the same dependencies to build, test and pack a library.", targets + "guides/nix.md#export-native-packages-and-checks"],
-  ["Bun workspaces", "smithers-bun init", "Preview the build and lint plan from your workspace manifests before writing a config.", repo + "/tree/main/packages/smithers/build/build-cli/bun"],
-  ["GitHub Actions", "S.Github.CiGen", "Generate workflows from your targets and keep the YAML you maintain by hand.", recipes + "git-github-repositories-publishing-and-memory"],
-  ["Docker", "S.Docker.Serve", "Start a service for a test and wait for its readiness check before running the suite.", targets + "reference/targets.md#smithersdocker"]
+  ["TypeScript", "S.TsBuild", "Type-check without emitting files.", typescript],
+  ["Vite and Vitest", "S.Vitest", "Rerun tests affected by an edit.", repo + "/tree/main/nix/whatsabi#check-an-edit"],
+  ["ESLint", "S.EsLint", "Track lint rules alongside source files.", typescript],
+  ["Biome", "S.BiomeCheck", "Check lint and formatting together.", typescript],
+  ["dprint", "S.Dprint", "Keep tests cached when only formatting changes.", typescript],
+  ["pnpm", "S.Pnpm.Install", "Install dependencies from the lockfile.", targets + "guides/nix.md#export-native-packages-and-checks"],
+  ["Bun workspaces", "smithers-bun init", "Preview build and lint tasks from your manifests.", repo + "/tree/main/packages/smithers/build/build-cli/bun"],
+  ["GitHub Actions", "S.Github.CiGen", "Generate workflows alongside your own YAML.", recipes + "git-github-repositories-publishing-and-memory"],
+  ["Docker", "S.Docker.Serve", "Wait for a service to be ready before testing.", targets + "reference/targets.md#smithersdocker"]
 ]
 
-function integrationCards(h) {
-  return h.section.class("integrations").attr("aria-label", "Build and test integrations").children(
-    ...integrations.map(([name, api, detail, url]) =>
-      h.a.attr("href", url).children(
-        h.h2.children(name, h.span.attr("aria-hidden", "true").children("↗")),
-        h.p.children(detail),
+function integrationList(h) {
+  return h.section.class("integrations").attr("aria-labelledby", "integrations-title").children(
+    h.h2.attr("id", "integrations-title").children("Integrations"),
+    h.ul.children(...integrations.map(([name, api, detail, url]) =>
+      h.li.children(h.a.attr("href", url).children(
+        h.strong.children(name),
+        h.span.children(detail),
         h.code.children(api)
       ))
+    ))
   )
 }
 
@@ -128,41 +134,41 @@ function landing(h) {
       h.div.class("pipeline").children("{{pipeline}}"),
       h.div.class("pitch").children(
         h.h1.children("Smithers CI"),
-        h.p.class("tagline").children("Fail fast. Reuse work."),
+        h.p.class("tagline").children(h.em.children("Fail fast"), h.span.class("visually-hidden").children(","), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
-          copyPrompt(h, "benchmark", benchmark, "Copy prompt", true),
-          h.a.class("preview-link").attr("href", "/docs").children("Read docs as a human")
+          copyPrompt(h, "benchmark", benchmark, "Copy agent prompt", true),
+          h.a.class("preview-link").attr("href", "/docs").children("Read docs")
         )
       )
     ),
     h.section.class("demo").attr("id", "demo").children(
-      h.h2.children("How ", h.strong.children("Smithers CI"), " works"),
+      h.h2.children("How it works"),
       editExample(h)
     ),
     h.div.class("features").children(
-      feature(h, "classifier", "Predictive CI · Preview", "Fail fast",
-        "A local classifier learns from your own pull requests and runs the checks most likely to fail first.",
+      feature(h, "classifier", "Fail fast",
+        "A local classifier learns from your own pull requests to run likely failures first.",
         "/docs/predictive-ci", "How it works"),
-      feature(h, "affected", "Incremental CI", "Succeed fast",
-        "Smithers follows dependencies from your changes and reuses results when inputs stay the same.",
+      feature(h, "affected", "Succeed fast",
+        "Smithers runs only affected checks and reuses results for unchanged inputs.",
         "/docs/getting-started/affected", "Run affected checks"),
-      feature(h, "early", "Predictive CI · Preview", "Move on before CI finishes",
+      feature(h, "early", "Move on before CI finishes",
         "Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
-      integrationCards(h),
-      feature(h, "ci-as-code", "TypeScript", "Configure your CI as code",
+      integrationList(h),
+      feature(h, "ci-as-code", "Configure your CI as code",
         "Use the same checks locally and in CI. This example runs Vitest after pnpm installs your dependencies.",
         repo + "/blob/main/packages/smithers/build/docs/reference/targets/vitest.md", "Configure Vitest", packageExample(h)),
-      feature(h, "nix", "Optional integration", "Bring your own Nix flake",
-        ["Pin tools with your dev shell or export supported checks to ", h.code.children("nix flake check"), "."],
+      feature(h, "nix", "Bring your own Nix flake",
+        ["If you use Nix, pin tools with your dev shell or export checks to ", h.code.children("nix flake check"), "."],
         targets + "guides/nix.md", "Set up Nix")
     ),
     h.section.class("results").attr("id", "results").children(
       h.div.children(
         h.h2.children("Inside the benchmarks"),
         h.p.class("lead").children("Compare warm TypeScript checks, a simulated failure and the early signals that held up."),
-        h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data →")
+        h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data")
       ),
       heroTrace(h)
     )
@@ -194,7 +200,7 @@ async function render(title, description, path, content) {
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     ))
-  const body = html.replace(/{{(mark|emblem|pipeline|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
+  const body = html.replace(/{{(mark|emblem|pipeline|copy|preview|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   return `<!doctype html>
 ${generated}
@@ -282,7 +288,7 @@ function article(file, md) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render("Fail fast. Reuse work.", lead, "/", landing))
+  pages.set("index.html", await render("Fail fast, reuse work", lead, "/", landing))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }

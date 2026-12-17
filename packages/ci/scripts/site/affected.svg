@@ -1,34 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="affected-title">
-  <title id="affected-title">An edit to cart.ts reruns cart tests and checkout tests that depend on the cart. The unrelated profile tests reuse their cached result.</title>
-  <g fill="none" stroke="var(--green)" stroke-width="2">
-    <path d="M117 45h57m-6-6 6 6-6 6M137 45q11 0 11 11v40q0 11 11 11h15m-6-6 6 6-6 6"/>
-    <path d="M335 45h51m-6-6 6 6-6 6M335 107h51m-6-6 6 6-6 6"/>
-    <path d="M335 169h51" stroke="var(--rule)" stroke-dasharray="5 4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="affected-title">
+  <title id="affected-title">Editing cart.ts reruns cart and checkout tests. The unrelated profile tests reuse their cached result.</title>
+  <g fill="none" stroke="var(--ink)" stroke-width="1.6">
+    <path d="M112 36h61m-6-6 6 6-6 6M135 36q9 0 9 9v30q0 9 9 9h20m-6-6 6 6-6 6"/>
+    <circle cx="131" cy="36" r="2" fill="var(--ink)"/>
   </g>
-  <g fill="var(--surface)" stroke="var(--line)">
-    <rect x="1" y="22" width="116" height="46" rx="5" stroke="var(--green)" fill="var(--soft)"/>
-    <rect x="178" y="22" width="157" height="46" rx="5"/>
-    <rect x="178" y="84" width="157" height="46" rx="5"/>
-    <rect x="178" y="146" width="157" height="46" rx="5"/>
-    <rect x="390" y="146" width="109" height="46" rx="5" fill="var(--soft)"/>
-  </g>
-  <g fill="var(--green)">
-    <circle cx="137" cy="45" r="3.5"/>
-    <path d="M14 41h10m-5-5v10m4 5h9" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round"/>
-    <rect x="390" y="22" width="109" height="46" rx="5"/>
-    <rect x="390" y="84" width="109" height="46" rx="5"/>
-  </g>
-  <path d="M414 38v14l11-7zm0 62v14l11-7z" fill="var(--paper)"/>
-  <path d="M404 169l5 5 9-10" fill="none" stroke="var(--green)" stroke-width="2.4" stroke-linecap="round"/>
-  <g font-size="17" font-weight="600" fill="var(--ink)">
-    <text x="40" y="51" font-family="var(--mono)" fill="var(--green)">cart.ts</text>
-    <g text-anchor="middle">
-      <text x="257" y="51">Cart tests</text>
-      <text x="257" y="113">Checkout tests</text>
-      <text x="257" y="175" fill="var(--muted)">Profile tests</text>
+  <rect x="4" y="14" width="108" height="44" rx="6" fill="var(--surface)" stroke="var(--rule)"/>
+  <path d="M16 33h10m-5-5v10m0 5h9" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round"/>
+  <path d="M190 60h222M190 106h222" stroke="var(--line)"/>
+  <path d="M355 29v14l11-7zm0 48v14l11-7z" fill="var(--ink)"/>
+  <path d="M333 132l5 5 10-11" fill="none" stroke="var(--green)" stroke-width="2.4" stroke-linecap="round"/>
+  <g font-size="18" fill="var(--ink)">
+    <text x="35" y="42" font-family="var(--mono)" font-size="16">cart.ts</text>
+    <text x="190" y="42">Cart</text><text x="190" y="90">Checkout</text>
+    <text x="190" y="138" fill="var(--muted)">Profile</text>
+    <g text-anchor="end">
+      <text x="412" y="42">Run</text><text x="412" y="90">Run</text>
+      <text x="412" y="138" fill="var(--green)">Reused</text>
     </g>
-    <text x="436" y="51" fill="var(--paper)">Run</text>
-    <text x="436" y="113" fill="var(--paper)">Run</text>
-    <text x="426" y="175" fill="var(--green)">Reused</text>
   </g>
 </svg>

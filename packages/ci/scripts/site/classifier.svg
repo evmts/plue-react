@@ -1,36 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="classifier-title">
-  <title id="classifier-title">The classifier ranks checks for a cart change. Cart tests run first, followed by checkout tests and lint.</title>
-  <g fill="none" stroke="var(--rule)" stroke-width="1.6">
-    <path d="M153 45H168Q180 45 180 57V95Q180 107 192 107H208M153 107H208M153 169H168Q180 169 180 157V119Q180 107 192 107"/>
-    <path d="M290 107H305Q317 107 317 95V57Q317 45 329 45H344M290 107H344M290 107H305Q317 107 317 119V157Q317 169 329 169H344"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="classifier-title">
+  <title id="classifier-title">Example ranking from past pull requests. The classifier puts cart tests first, then checkout tests, then lint.</title>
+  <g fill="var(--surface)" stroke="var(--rule)">
+    <rect x="36" y="21" width="93" height="82" rx="7"/>
+    <rect x="24" y="31" width="93" height="82" rx="7"/>
+    <rect x="12" y="41" width="93" height="82" rx="7"/>
   </g>
-  <path d="M290 107H305Q317 107 317 95V57Q317 45 329 45H344m-7-6 7 6-7 6" fill="none" stroke="var(--green)" stroke-width="2.5"/>
-  <g fill="var(--surface)" stroke="var(--line)">
-    <rect x="1" y="22" width="152" height="46" rx="5"/>
-    <rect x="1" y="84" width="152" height="46" rx="5"/>
-    <rect x="1" y="146" width="152" height="46" rx="5"/>
-    <rect x="346" y="22" width="153" height="46" rx="5" fill="var(--green)" stroke="none"/>
-    <rect x="346" y="84" width="153" height="46" rx="5"/>
-    <rect x="346" y="146" width="153" height="46" rx="5"/>
+  <g stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M34 70v23m23 0V75q0-9-9-9h-3m5-5-5 5 5 5" stroke="var(--ink)"/>
+    <g stroke="var(--ink)"><circle cx="34" cy="66" r="4"/><circle cx="34" cy="97" r="4"/><circle cx="57" cy="97" r="4"/></g>
+    <path d="M76 70h13m-6.5-6.5v13" stroke="var(--green)"/>
+    <path d="M76 93h13" stroke="var(--bad)"/>
+    <path d="M137 84h48m-7-7 7 7-7 7" stroke="var(--rule)"/>
   </g>
-  <g stroke="var(--green)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M13 41h9m-4.5-4.5v9M23 51h8"/>
-    <path d="M16 101v12m0-5q0-4 5-4h6v-3"/>
-    <circle cx="16" cy="100" r="2.6"/><circle cx="16" cy="114" r="2.6"/><circle cx="28" cy="99" r="2.6"/>
-    <path d="M13 167a9 9 0 1 1 2 8m-3-13v6h6m4-4v6l3 2"/>
-  </g>
-  <circle cx="249" cy="107" r="42" fill="var(--soft)" stroke="var(--rule)"/>
-  <g fill="var(--surface)" stroke="var(--green)" stroke-width="2.5">
-    <path d="M249 89v15m0-6-19 24m19-24 19 24" fill="none"/>
-    <circle cx="249" cy="87" r="5" fill="var(--green)"/>
-    <circle cx="249" cy="107" r="5"/><circle cx="230" cy="124" r="5"/><circle cx="268" cy="124" r="5"/>
-  </g>
-  <g fill="var(--ink)" font-size="16" font-weight="600">
-    <text x="36" y="51">Cart change</text>
-    <text x="36" y="113">Dependencies</text>
-    <text x="36" y="175">Past failures</text>
-    <text x="357" y="51" fill="var(--paper)">1. Cart tests</text>
-    <text x="357" y="113">2. Checkout tests</text>
-    <text x="357" y="175">3. Lint</text>
+  <rect x="202" y="14" width="214" height="44" rx="6" fill="var(--soft)"/>
+  <path d="M214 106h190" stroke="var(--line)"/>
+  <g font-size="18" fill="var(--ink)">
+    <text x="70" y="151" text-anchor="middle">Past PRs</text>
+    <g fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
+    <text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text>
+    <text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text>
   </g>
 </svg>

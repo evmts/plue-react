@@ -18,3 +18,6 @@ explorer, agent prompt and diagrams available by keyboard and touch.
 
 Use one benchmark prompt across package managers. Link the Bun instructions
 for agents and introduce the local classifier under “Fail fast”.
+
+Tie the demo’s paths to the selected edit, simplify the feature diagrams
+and keep all nine integrations easy to scan on small screens.
