@@ -133,6 +133,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
       if (name !== "index.html") assert.ok(index["llms.txt"].includes("(" + absolute + ")"))
     }
     for (const [, path, id] of html.matchAll(/href="(\/[^"#]*|)(?:#([^"]+))?"/g)) {
+      if (path === "/status") continue // Worker route covered in apps/ci-site/status.eval.mjs
       const target = !path ? name : path === "/" ? "index.html" : path.slice(1) + ".html"
       assert.ok(pages.has(target), name + " → " + target)
       if (id) assert.ok(pages.get(target).includes('id="' + id + '"'), name + " → " + target + "#" + id)

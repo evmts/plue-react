@@ -10,7 +10,7 @@ Run from the repository root with workspace dependencies installed.
 
 ```sh
 node packages/ci/scripts/site/build.mjs
-node --test packages/ci/scripts/splash.browser.mjs packages/ci/scripts/report.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs
+node --test packages/ci/scripts/splash.browser.mjs packages/ci/scripts/report.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs apps/ci-site/*.eval.mjs
 ```
 
 The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
@@ -22,6 +22,23 @@ Release from a clean checkout to avoid stale assets.
 
 The landing and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
 
+## CI availability
+
+The Worker renders `/status` with the catalog’s Effect UI HTML renderer and
+serves the same snapshot at `/api/status`. The status source is the
+`health` key in `CI_STATUS` (the site stack’s `ci-status` KV namespace).
+The monitor writes a UTC millisecond `at` and a `checks` array of
+`{name, ok, ms}`. Only recognized names, numeric outcomes and durations
+are public. An HTTP 200 means the reader responded. Use `overall` to
+distinguish `passing`, `degraded` and `unknown` results.
+
+All eight probes must pass in a snapshot less than five minutes old
+to show a passing result. A fresh failure takes precedence over missing
+data. An absent snapshot, stale sample or unreadable store means unknown.
+These checks cover site availability and preflight requests. They cannot
+verify report delivery, replay correctness or Smithers Cloud availability.
+The page shares the site Worker and can be unavailable during a site outage.
+
 ## Consulting inquiries
 
 The form at `/contact` posts to `/api/inquiries` with or without
@@ -31,7 +48,7 @@ KV namespace. Open the Worker's **Bindings** in Cloudflare, select
 The namespace name is the Worker name followed by `-inquiries`. Entries
 expire after 90 days. There is no public read endpoint or email notification.
 
-Deploy the Worker with the assets and both bindings on **every release**.
+Deploy the Worker with the assets and all bindings on **every release**.
 An assets-only upload removes the form handler. Smoke-test the route without
 writing a record by posting an empty URL-encoded form and checking for HTTP 400.
 The browser tests use local workerd and temporary KV for real submissions.

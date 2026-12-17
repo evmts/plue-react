@@ -1,0 +1,70 @@
+import { Html, HtmlServer } from "@effect/ui/html"
+import { Effect, Schema } from "effect"
+
+type Snapshot = {
+  overall: "passing" | "degraded" | "unknown"
+  at: number | null
+  checks: Array<{ name: string; ok: number | null; ms: number | null }>
+}
+
+const headline = {
+  passing: "All availability checks passed",
+  degraded: "Some checks failed",
+  unknown: "Current results incomplete or unavailable"
+}
+
+// Like the static guides, use the catalog's Effect UI renderer. No browser JS
+// or call to a second host is required to read the most recent probe results.
+export async function renderStatus(report: Snapshot) {
+  const page = Html.component({ name: "CIStatus", model: Schema.Struct({}), message: Schema.Never }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) =>
+      h.main.children(
+        h.a.attr("href", "/").children("← Smithers CI"),
+        h.h1.children("Smithers CI status"),
+        h.h2.class(report.overall).children(headline[report.overall]),
+        h.p.children(
+          report.at === null ?
+            "No verified check time." :
+            "Last check at " + new Date(report.at).toISOString().slice(0, 19).replace("T", " ") + " UTC."
+        ),
+        h.table.children(
+          h.thead.children(
+            h.tr.children(...["Check", "Result", "Time"].map((label) => h.th.attr("scope", "col").children(label)))
+          ),
+          h.tbody.children(...report.checks.map(({ name, ok, ms }) =>
+            h.tr.children(
+              h.th.attr("scope", "row").children(name),
+              h.td.children(ok === null ? "Unknown" : ok ? "Passed" : "Failed"),
+              h.td.children(ms === null ? "—" : ms + " ms")
+            )
+          ))
+        ),
+        h.p.children(
+          "Refresh for the latest results. Missing checks and results five minutes old or older show as unknown."
+        ),
+        h.p.children(
+          "These probes check availability and validate requests. They don’t submit a real report, check out a repository or run a build. Local replay runs independently of Smithers Cloud."
+        ),
+        h.nav.children(
+          h.a.attr("href", "/docs#report-issue").children("Report an issue"),
+          " · ",
+          h.a.attr("href", "/api/status").children("View JSON")
+        )
+      )
+  })
+  const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}, { static: true }))
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smithers CI status</title>
+<style>
+body{background:#060c16;color:#edf4ff;font:1rem/1.5 system-ui;margin:0}
+main{max-width:40rem;padding:2rem 1rem;margin:auto}
+a{color:#7ac6ff}h1{margin-bottom:.2rem}h2{font-size:1.2rem;margin:0;color:#ffdc98}
+.passing{color:#85e4bb}.degraded{color:#ffaca0}p{color:#c0cde0}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:.65rem .25rem;border-bottom:1px solid #344154}tbody th{font-weight:400}
+tbody th::first-letter{text-transform:uppercase}tr>:last-child{text-align:right}
+</style></head><body>${html}</body></html>`
+}

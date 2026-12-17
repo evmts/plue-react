@@ -8,6 +8,7 @@ export const deployment = Effect.gen(function*() {
     name,
     main: "worker.ts",
     env: {
+      CI_STATUS: Cloudflare.KV.Namespace("ci-status", { title: name + "-status" }),
       FUNNEL_DB: Cloudflare.DurableObject("FunnelStore"),
       FUNNEL_LIMIT: Cloudflare.RateLimit("FUNNEL_LIMIT", { namespaceId: 71008, simple: { limit: 120, period: 60 } }),
       INQUIRIES: Cloudflare.KV.Namespace("ci-inquiries", { title: name + "-inquiries" }),

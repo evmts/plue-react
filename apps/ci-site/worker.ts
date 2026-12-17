@@ -1,8 +1,10 @@
 import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
+import { statusResponse, type StatusBinding } from "./status.ts"
 import { funnel } from "./funnel.ts"
 export { FunnelStore } from "./funnel-store.ts"
 
 type Bindings = Parameters<typeof funnel>[1] & {
+  CI_STATUS?: StatusBinding
   INQUIRIES: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   INQUIRY_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
@@ -60,8 +62,10 @@ const feedback = {
 
 export default {
   async fetch(request: Request, env: Bindings) {
-    if (new URL(request.url).pathname === "/api/funnel") return funnel(request, env)
-    if (new URL(request.url).pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
+    const { pathname } = new URL(request.url)
+    if (pathname === "/status" || pathname === "/api/status") return statusResponse(request, env.CI_STATUS)
+    if (pathname === "/api/funnel") return funnel(request, env)
+    if (pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
     const status = await receive(request, env).catch(() => 503 as const)
     const headers = new Headers({ "Cache-Control": "no-store" })
     if (status === 405) headers.set("Allow", "POST")

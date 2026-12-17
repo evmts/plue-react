@@ -276,6 +276,7 @@ async function render(title, description, path, content) {
       ) : h.footer.children(
         h.a.attr("href", "https://smithers.sh").children("Smithers"),
         h.a.attr("href", "/contact").children("Have us review a workflow"),
+        h.a.attr("href", "/status").children("CI status"),
         h.a.attr("href", "#report-issue").children("Report an issue")
       ),
       measurement(h, path)

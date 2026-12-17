@@ -1,37 +1,7 @@
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
-import { join } from "node:path"
 import test from "node:test"
-import { Effect } from "effect"
-import { build } from "esbuild"
 import { chromium } from "playwright"
-import { deployment } from "./alchemy.run.ts"
-
-// Use the same workerd runtime as the main site tests.
-const { Miniflare } = createRequire(new URL("../sh/package.json", import.meta.url))("miniflare")
-const site = Effect.runSync(deployment)
-const limit = site.env.INQUIRY_LIMIT
-const bundle = await build({
-  entryPoints: [join(import.meta.dirname, site.main)], bundle: true, write: false, format: "esm", external: ["cloudflare:*"]
-})
-
-async function start(t, storage = true) {
-  const worker = new Miniflare({ workers: [{ config: {
-    name: site.name, compatibilityDate: "2026-10-01", // Pinned workerd predates the hosted compatibility date.
-    manifest: { mainModule: "worker.js", modules: { "worker.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
-    assets: { directory: join(import.meta.dirname, site.assets.directory), hasUserWorker: true },
-    env: {
-      ...(storage ? { INQUIRIES: { type: "kv", id: "test-inquiries" } } : {}),
-      FUNNEL_DB: { type: "durable-object", worker: site.name, exportName: "FunnelStore" },
-      FUNNEL_LIMIT: { type: "rate-limit", namespace: site.env.FUNNEL_LIMIT.namespaceId, simple: site.env.FUNNEL_LIMIT.simple },
-      INQUIRY_LIMIT: { type: "rate-limit", namespace: limit.namespaceId, simple: limit.simple }
-    },
-    exports: { FunnelStore: { type: "durable-object", storage: "sqlite" } }
-  } }] })
-  t.after(() => worker.dispose())
-  const { origin } = await worker.ready
-  return { worker, origin, endpoint: origin + "/api/inquiries" }
-}
+import { site, limit, start } from "./site.fixture.mjs"
 
 const fields = { name: "Alex Li", email: "alex+ci@example.com", message: "Cut our build time in half." }
 
