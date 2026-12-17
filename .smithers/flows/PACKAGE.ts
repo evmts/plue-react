@@ -60,6 +60,7 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/worker-rollout.test.ts"),
     Smithers.file("//.smithers/flows/test/alchemy-rollout.test.ts"),
     Smithers.file("//.smithers/flows/test/notes.test.ts"),
+    Smithers.file("//.smithers/flows/test/report-ci-bug.test.ts"),
     Smithers.file("//.smithers/flows/test/telegram-inbox.test.ts")
   ]),
   srcs: [
@@ -68,6 +69,7 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/claude-sync/flow.vibe"),
     Smithers.file("//.smithers/flows/claude-sync/tsconfig.json"),
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
+    Smithers.file("//apps/bug-worker/src/bugReportSchema.ts"),
     Smithers.file("//apps/bug-worker/package.json")
   ],
   cwd

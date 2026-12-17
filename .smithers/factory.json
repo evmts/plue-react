@@ -2025,6 +2025,20 @@
       "flows": []
     },
     {
+      "id": "report-ci-bug",
+      "description": "Show a redacted Smithers CI report to a person and request permission before sending it.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/report-ci-bug/flow.ts",
+      "capabilities": [
+        "net:post:https://bugs.smithers.sh/api/bugs"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "review/change",
       "description": "Reviews one pull request's change the stack proposes and returns a verdict on its first line.",
       "summary": null,

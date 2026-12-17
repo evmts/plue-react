@@ -349,3 +349,22 @@ Custom allowlisted triggers record the repository association in an app-database
 Hosted admission requires database migration `0143_hosted_ci_pending`. The quota reservation and original launch details commit together before the first start request. The private table keeps the execution ID, original repository spelling, installation ID, reviewed digest and delivery state separate from the public run projection. Delivery claims the intent for one minute with a committed update. No database lock spans the hosted start RPC. The durable `triggers/StartHosted` action retries an unavailable receiver without a wall-clock deadline, doubling from one second to five minutes. It rechecks policy and installation on each attempt. The original owner can reclaim immediately, so recovery needs no new GitHub delivery. Failed requests release the claim, and another delivery can recover it after a crash when the lease expires. Matching and ordinary allowlisted starts retain their 30-minute retry window. If a request or reply is lost, the durable dispatch retries with the original event, ref and digest, even when the quota is full. The execution object deduplicates the same ID and intent. A concurrent delivery for that commit can finish the same pending launch. After acknowledgement the entry counts toward installation capacity without authorizing another delivery. Settled entries older than an hour are removed on the installation’s next admission.
 
 If installation access or deployment permission is withdrawn while delivery is pending, the durable owner requests cancellation from that execution's object. The object records a permanent cancellation marker before confirming. Only then can an absent engine row settle as stopped. An active engine run keeps its slot until it settles. An unavailable receiver leaves the reservation charged and the cancellation retryable. Stopped launches still count toward the hourly limit.
+
+## Report a Smithers CI issue
+
+On a [CI guide](https://ci.smithers.sh/docs), open **Report an issue**.
+The form sends the summary and public page path to the bug worker with
+\`source\` set to \`smithers-ci-docs\` and \`reporter\` set to \`human\`.
+Use the private security link for vulnerabilities. Email support for a reply.
+
+From a trusted Smithers checkout, run
+\`pnpm exec smthrs flow start report-ci-bug --data '{"problem":"mismatch"}'\`.
+Choose \`mismatch\`, \`missing\`, \`crash\` or \`partial\`. A person reviews the exact
+draft and destination before the agent can submit. Only \`accepted\` has a
+receipt. A decline sends nothing. If the result is \`unconfirmed\`, check with
+support before retrying. The worker may have saved the report.
+
+Run \`node --test packages/ci/scripts/report.browser.mjs\` and, in
+\`.smithers/flows\`, \`node --import vibelang/register --test test/report-ci-bug.test.ts\`.
+These tests use local intake or transport doubles and allow two seconds for
+the receipt after the simulated service responds or the person approves.

@@ -273,7 +273,11 @@ async function render(title, description, path, content) {
         h.a.class("mobile").attr("href", "/blog/launch").children("Launch"),
         h.a.class("mobile").attr("href", "/docs/about/benchmarks").children("Benchmarks"),
         h.a.attr("href", "#top").children("Back to top ↑")
-      ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source.")),
+      ) : h.footer.children(
+        h.a.attr("href", "https://smithers.sh").children("Smithers"),
+        h.a.attr("href", "/contact").children("Have us review a workflow"),
+        h.a.attr("href", "#report-issue").children("Report an issue")
+      ),
       measurement(h, path)
     ))
   const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
@@ -281,6 +285,7 @@ async function render(title, description, path, content) {
   const scripts = [asset("funnel.js")]
   if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"), asset("circuit.js"))
   if (body.includes('class="prompt"')) scripts.push(asset("copy.js"))
+  if (!branded) scripts.push(asset("report.js"))
   if (benchmarks) scripts.push(asset("inspect.js"))
   if (path === "/contact") scripts.push(asset("inquiry.js"))
   return `<!doctype html>
@@ -312,6 +317,24 @@ ${scripts.length ? "<script>\n" + scripts.join("\n") + "\n</script>" : ""}
 }
 
 const route = name => "/" + name.replace(/(?:\/README)?\.md$/, "")
+function reportIssue(h, page) {
+  return h.details.attr("id", "report-issue").children(
+    h.summary.children("Report an issue"),
+    h.form.attr("hidden", "").attr("data-page", page).children(
+      h.label.children("What did you expect and what happened?",
+        h.textarea.attr("rows", "3").attr("required", "").attr("maxlength", "500")
+          .attr("autocomplete", "off").attr("aria-describedby", "report-scope")),
+      h.small.attr("id", "report-scope").children(
+        "Send up to 500 characters and this page’s public path to Smithers. Omit code, logs, names and secrets. ",
+        h.a.attr("href", "https://smithers.sh/privacy/").children("Privacy")),
+      h.button.attr("type", "submit").children("Send report")
+    ),
+    h.p.attr("role", "status").attr("tabindex", "-1").children(""),
+    h.p.children("Need a reply? ", h.a.attr("href", "mailto:support@smithers.sh").children("Email support"), " · ",
+      h.a.attr("href", repo + "/security/advisories/new").children("Report a security issue privately"))
+  )
+}
+
 function article(file, md) {
   const text = md.replace(/^---[^]*?\n---\n|^# .+\n/, "")
   const title = md.match(/^title: "(.+)"/m)?.[1] ?? md.match(/^# (.+)/)?.[1] ?? "Smithers CI"
@@ -337,6 +360,7 @@ function article(file, md) {
   return render(title, description, route(file), h => h.main.class("reader").children(
     h.div.class("docs").children(
       h.h1.children(title),
+      reportIssue(h, route(file)),
       h.details.class("jump").children(h.summary.children("On this page"), ...links(h)),
       ...(file === "docs/about/benchmarks.md" ? [explorer(h), comparisons(h)] : []),
       Markdown.view(h, document, { views: {
@@ -402,6 +426,10 @@ export function indexes(pages) {
   return {
     "llms.txt": [
       "# Smithers CI", "", "> Smithers CI supports TypeScript projects only. Compare CI times on past commits. Reuse unchanged checks. Predictive CI runs likely failures first.",
+      "", "## Report an issue", "",
+      "Show the exact redacted draft and destination first. Only with explicit permission, POST the summary as JSON to https://bugs.smithers.sh/api/bugs.",
+      "Omit code, paths, logs, identifiers and secrets. Confirm only HTTP 201 with a receipt id. Do not retry automatically.",
+      "[Payload and approval](https://ci.smithers.sh/docs/getting-started/quickstart#report-a-smithers-ci-bug)",
       "", "## Documentation", "", ...links, ""
     ].join("\n"),
     "sitemap.xml": [

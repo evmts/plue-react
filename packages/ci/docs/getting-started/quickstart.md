@@ -10,6 +10,9 @@ The local CLI does not start a container for you.
 
 ## Start with your agent
 
+Keep the version pin. This prompt measures caching over ten commits after
+one warmup commit. Ignore any speedup printed for a partial run.
+
 On Linux with working bubblewrap, paste the prompt below into your coding
 agent. On macOS or Windows, use a Linux VM or runner. The benchmark can
 download dependencies. You do not need a Smithers account.
@@ -661,9 +664,18 @@ report. The next attempt replaces its comment and gets a new check.
 
 ## Report a Smithers CI bug
 
+On any CI guide, open **Report an issue** below the title. Describe what
+you expected and what happened. Select **Send report** and keep your receipt.
+[Email support](mailto:support@smithers.sh) if you need a reply.
+
 If Smithers crashes or gives a different verdict on the same checks, first rule
 out missing tools and flaky tests. Show the user the exact report and destination.
 Only send a report with the user’s explicit permission.
+
+If you work in the Smithers source repository, the
+[report-ci-bug flow](https://github.com/smithersai/smithers/blob/main/apps/mvp/docs/features/ci.md#report-a-smithers-ci-issue)
+prepares a draft and waits for approval. Agents in other repositories can
+use the API directly.
 
 Send one JSON object to `POST https://bugs.smithers.sh/api/bugs` with
 `Content-Type: application/json`. Only a short, nonempty `summary` is required
@@ -671,6 +683,9 @@ Send one JSON object to `POST https://bugs.smithers.sh/api/bugs` with
 
 ```json
 {
+  "source": "smithers-ci-docs",
+  "reporter": "agent",
+  "page": "/docs/getting-started/quickstart",
   "summary": "Smithers CI replay omitted a failing check on the second commit",
   "version": "1.0.0-rc.23",
   "platform": "linux-arm64"

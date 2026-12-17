@@ -12,6 +12,8 @@ If you mostly wait for the first failure, you can also
 
 ## Try it on ten commits
 
+Keep the version pin. Ignore any speedup printed for a partial run.
+
 Use a trusted repository on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project's tools. On macOS or Windows, run the comparison in a Linux VM. Check the [setup instructions](https://ci.smithers.sh/docs/getting-started/quickstart) first. If a job needs secrets or hosted services, compare it in its original CI environment.
 
 ```sh

@@ -738,6 +738,7 @@ describe("discovery over the project flows directory", () => {
       "release/runbook",
       "release/smoke",
       "release/version",
+      "report-ci-bug",
       "telegram-inbox",
       "uphill",
       "vibelang-fuzz"
@@ -805,6 +806,7 @@ describe("discovery over the project flows directory", () => {
       "release/runbook",
       "release/smoke",
       "release/version",
+      "report-ci-bug",
       "telegram-inbox",
       "vibelang-fuzz"
     ]
@@ -861,6 +863,7 @@ describe("discovery over the project flows directory", () => {
       "release/runbook",
       "release/smoke",
       "release/version",
+      "report-ci-bug",
       "telegram-inbox",
       "vibelang-fuzz"
     ]

@@ -10,12 +10,14 @@ Run from the repository root with workspace dependencies installed.
 
 ```sh
 node packages/ci/scripts/site/build.mjs
-node --test packages/ci/scripts/splash.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs
+node --test packages/ci/scripts/splash.browser.mjs packages/ci/scripts/report.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs
 ```
 
 The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
 writes the static Worker assets to `apps/ci-site/dist`. The tests need
 Playwright Chromium or a local browser set via `CHROMIUM_EXECUTABLE_PATH`.
+The report eval intercepts all browser requests and uses the production
+bug handler with in-memory storage. It never sends a live report.
 Release from a clean checkout to avoid stale assets.
 
 The landing and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.

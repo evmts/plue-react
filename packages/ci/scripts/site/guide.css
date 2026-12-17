@@ -37,3 +37,13 @@
   .guide { font-size: 16px }
   .guide header { padding: 22px 0 }
 }
+.guide footer { flex-wrap: wrap; gap: 12px 20px }
+#report-issue { max-width: 68ch; font-size: 15px; margin: 0 0 20px }
+#report-issue summary { font-weight: 600 }
+#report-issue form:not([hidden]) { display: grid; gap: 10px; margin: 12px 0 }
+#report-issue textarea { width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--muted); border-radius: 6px;
+  color: var(--ink); background: var(--paper); font: inherit; display: block; margin-top: 6px }
+#report-issue button { background: var(--green); color: var(--paper); border-radius: 6px }
+#report-issue button:disabled { opacity: .7; cursor: wait }
+#report-issue p { margin: 8px 0 }
+#report-issue [role=status] { font-weight: 600 }

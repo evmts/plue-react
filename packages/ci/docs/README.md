@@ -8,6 +8,11 @@ own repository. You can compare results before changing a workflow.
 
 ## Benchmark ten commits
 
+Keep the version pin. This command measures caching. For a full comparison,
+fetch 11 first-parent commits including one for warmup. Ignore any speedup
+shown for a partial run. Check [coverage](getting-started/quickstart.md#what-it-prints)
+before quoting results.
+
 Use a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or
 newer and the tools your project needs. On macOS or Windows, use a Linux VM or
 runner. The benchmark executes repository scripts and may download dependencies.
