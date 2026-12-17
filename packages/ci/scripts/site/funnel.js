@@ -105,7 +105,11 @@
     document.querySelector(".prompt details")?.addEventListener("toggle", (event) => {
       if (event.target.open) measure("prompt_preview")
     })
-    document.querySelector(".inquiry form")?.addEventListener("input", () => measure(settings.dataset.page === "invite" ? "invite_start" : "inquiry_start"), { once: true })
+    document.querySelector(".inquiry form")?.addEventListener(
+      "input",
+      () => measure(settings.dataset.page === "invite" ? "invite_start" : "inquiry_start"),
+      { once: true }
+    )
     for (const link of document.querySelectorAll("a[href^=\"https://github.com/smithersai/smithers\"]")) {
       link.addEventListener("click", () => measure("github"))
     }
