@@ -133,10 +133,16 @@ it("installs isolation on hosted runners and verifies it before a strict replay"
   expect(check).toBeGreaterThan(0)
   expect(steps[check - 1].if).toBe("runner.environment == 'github-hosted'")
   expect(steps[check - 1].run).toContain("apt-get install -y -qq --no-install-recommends bubblewrap")
-  expect(steps[check + 1].env.SMITHERS_CI_REQUIRE_JAIL).toBe("1")
-  expect(steps[check + 1].run).toContain("--commits 3 --json")
-  expect(steps[check + 1].run).toContain('cd "$tools" && npm install')
-  expect(steps[check + 1].run).toContain('"$launcher" "$tools/node_modules/smithers-ci/bin/smithers-ci.mjs"')
+  const install = steps[check + 1]
+  expect(install.id).toBe("launcher")
+  expect(install.run).toContain('cd "$tools" && npm install')
+  expect(install.run).toContain('echo "node=$launcher" >> "$GITHUB_OUTPUT"')
+  expect(install.run).toContain('echo "cli=$tools/node_modules/smithers-ci/bin/smithers-ci.mjs" >> "$GITHUB_OUTPUT"')
+  const replay = steps[check + 2]
+  expect(replay.env.SMITHERS_CI_REQUIRE_JAIL).toBe("1")
+  expect(replay.env.LAUNCHER).toBe("${{ steps.launcher.outputs.node }}")
+  expect(replay.env.CLI).toBe("${{ steps.launcher.outputs.cli }}")
+  expect(replay.run).toContain('"$LAUNCHER" "$CLI" --commits 3 --json')
   expect(comparisonWorkflow(true)).not.toContain("bwrap")
 })
 

@@ -414,6 +414,14 @@ elapsed time. After a full commit, Smithers estimates the remaining time from
 the pace of completed commits. A skip, retry or overrun can make the estimate
 unavailable. The next update still arrives in ten seconds.
 
+The published CLI at `1.0.0-rc.23` can print a qualified ratio, for example
+`over 2 of 3 jobs`. Check coverage and versions before using
+any comparison. For partial runs, use only the times of the work that ran.
+The main branch labels these totals **Totals for replayed work only** and
+omits the ratio. In the generated comparison workflow on main, you can add
+a second `actions/setup-node` step between CLI installation and replay if
+the project needs a different Node version. The CLI keeps its own launcher.
+
 Read **Median CI time** first. Each bar compares the same set of passing
 commits, once with the existing checks (baseline) and once with Smithers
 (normal). The mean, slowest normal run, number of normal runs within five

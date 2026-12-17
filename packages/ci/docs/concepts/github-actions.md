@@ -398,6 +398,11 @@ every job left out with the matching
 | `services`        | starts service containers                                                           |
 | `needs`           | needs a job that is left out                                                        |
 
+The published CLI at `1.0.0-rc.23` can group several checkout options under
+`checks out something other than the commit being replayed`. The main branch
+identifies more of the requested checkout options and describes which matrix
+variants did not run.
+
 For a matrix that spans systems, the report lists the variants left out.
 A run on macOS can cover Mac variants. Windows variants stay in GitHub Actions.
 

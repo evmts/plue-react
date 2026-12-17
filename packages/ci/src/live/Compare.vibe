@@ -41,24 +41,35 @@ const replay = `      - name: Install replay isolation
       - name: Verify replay isolation
         shell: bash
         run: bwrap --ro-bind / / true
+      - name: Install the CLI outside the checkout
+        id: launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Install outside the project so its package manager rules do not change the CLI.
+          launcher=$(node -p 'process.execPath')
+          tools=$(mktemp -d "$RUNNER_TEMP/smithers-cli.XXXXXXXX")
+          (cd "$tools" && npm install --no-audit --no-fund --prefix "$tools" smithers-ci@${workflowRelease})
+          echo "node=$launcher" >> "$GITHUB_OUTPUT"
+          echo "cli=$tools/node_modules/smithers-ci/bin/smithers-ci.mjs" >> "$GITHUB_OUTPUT"
+      # If the checks require a different Node version, insert a second
+      # actions/setup-node step here for that version. The CLI keeps Node 26.
       - name: Replay three commits
         shell: bash
         env:
           SMITHERS_CI_REQUIRE_JAIL: "1"
+          LAUNCHER: \${{ steps.launcher.outputs.node }}
+          CLI: \${{ steps.launcher.outputs.cli }}
         run: |
           set -euo pipefail
-          # Install outside the project so its package manager rules do not change the CLI.
-          launcher=$(command -v node)
-          tools=$(mktemp -d "$RUNNER_TEMP/smithers-cli.XXXXXXXX")
-          (cd "$tools" && npm install --no-audit --no-fund --prefix "$tools" smithers-ci@${workflowRelease})
-          "$launcher" "$tools/node_modules/smithers-ci/bin/smithers-ci.mjs" --commits 3 --json | jq -e '
+          "$LAUNCHER" "$CLI" --commits 3 --json | jq -e '
             def covered:
               (.jobs.total > 0 and .jobs.replayed == .jobs.total and
                ([.notRead, .notReplayed, .stepsLeftOut, .runnerSteps] | all(length == 0)));
             def passing: (.ok == true and .counts.skipped == 0);
             def timing: {ok,wallMs,counts:{skipped:.counts.skipped}};
             if (.toolVersions | length) > 0 then
-              "Comparison blocked. Tool versions differ. Put the requested project tools on PATH after saving the CLI launcher." | halt_error(4)
+              "Comparison blocked. Tool versions differ. Set up the requested tools between the CLI installation and replay steps." | halt_error(4)
             elif (.withheld | length) > 0 then
               "Comparison blocked. Remote cache access differs from the original workflow." | halt_error(4)
             else . end |
