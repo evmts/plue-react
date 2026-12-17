@@ -405,7 +405,22 @@ describe("open runtime path probe detection", () => {
   })
 })
 
-describe("PackageExec.plan Vitest file units expansion and isolation", () => {
+// Windows package managers commonly use command shims. The file runners
+// need a directly executable command, so Windows retains the native suite.
+it.runIf(process.platform === "win32")("keeps the native Vitest target on Windows", async () => {
+  const fx = await makeFixture({ executableOverride: process.execPath })
+  const result = await plan({
+    environment,
+    index: fx.index,
+    cacheDirectory: ".flows",
+    verb: "test",
+    patterns: ["//pkg:test"]
+  })
+  expect(result.nodes.get("//pkg:test")!.rule).toBe("Vitest")
+  expect([...result.nodes.keys()].some((label) => label.startsWith("//pkg:test#"))).toBe(false)
+})
+
+describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file units expansion and isolation", () => {
   it("keeps coverage blobs local to their checkout even with the same test bytes and tool", async () => {
     const first = await makeFixture({})
     const second = await makeFixture({ executableOverride: first.pnpm })
@@ -841,7 +856,7 @@ const capturingReporter = (chunks: Array<string>): Reporter.Reporter => ({
   close: () => undefined
 })
 
-describe("PackageExec.run end-to-end Vitest file units execution", () => {
+describe.skipIf(process.platform === "win32")("PackageExec.run end-to-end Vitest file units execution", () => {
   it("merges real Vitest v8 coverage and fails the suite when one branch loses coverage", async () => {
     const tools = await mkTempDir("vu-real-")
     const modules = NodePath.resolve(import.meta.dirname, "../node_modules")
