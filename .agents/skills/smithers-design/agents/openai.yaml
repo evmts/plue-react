@@ -1,0 +1,6 @@
+interface:
+  display_name: "Smithers Design"
+  short_description: "Use Smithers branding for sites, diagrams and UI"
+  default_prompt: "Use $smithers-design to polish this page with its existing Smithers assets and preserve the copy."
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/favicon.svg"

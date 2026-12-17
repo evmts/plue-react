@@ -380,6 +380,9 @@ durations before choosing a benchmark. The sandbox rules below still apply.
 
 ## Where to read next
 
+For visual design and UI polish, use the [Smithers design skill](.agents/skills/smithers-design/SKILL.md)
+to find the original brand assets and the styles for each product.
+
 Task-specific maintenance guidance lives in
 [the repository skill](.agents/skills/smithers-maintenance/SKILL.md): use it for
 workspace graph changes, generated docs, benchmarks, and flow authoring. Read

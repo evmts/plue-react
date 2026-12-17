@@ -304,8 +304,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       const code = await sample.boundingBox()
       assert.ok(width >= 1024 ? heading.x + heading.width <= code.x : heading.y + heading.height < code.y)
       assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth))
+      const resultsTop = () => page.locator("#results").evaluate(section => section.offsetTop)
+      const beforeEdit = await resultsTop()
       for (const file of ["cart.ts", "profile.ts", "tsconfig.json"]) {
         await example.getByRole("radio", { name: file }).check()
+        assert.equal(await resultsTop(), beforeEdit, file + " moves the benchmarks at " + width)
         assert.ok(await plan.evaluate(el => {
           const reason = (el.querySelector(".reason") ?? el).getBoundingClientRect()
           const result = document.querySelector("#results").getBoundingClientRect()
