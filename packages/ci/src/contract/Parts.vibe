@@ -56,7 +56,11 @@ export type Failure = typeof Failure.Type
  * @category parts
  * @since 0.1.0
  */
-export type ReadInventory<R = never> = (root: string) => Effect.Effect<Inventory, Failure, R>
+export type ReadInventory<R = never> = (
+  root: string,
+  /** A machine reader narrows the matrix before looking for the versions it asks for. */
+  selectVariant?: (inventory: Inventory) => Inventory
+) => Effect.Effect<Inventory, Failure, R>
 
 /**
  * One generated file, by path relative to the repository root. `written` is
@@ -188,6 +192,8 @@ export interface ReplayRequest {
    * The report says what was asked for in `ReplayReport.asked`.
    */
   readonly only?: ReadonlyArray<string> | undefined
+  /** One exact matrix row of a single job in only. Its prerequisites keep their full matrices. */
+  readonly variant?: Readonly<Record<string, string>> | undefined
 }
 
 /**

@@ -110,7 +110,7 @@ effect function installed(probe: Probe, question: Question) {
  * @category parts
  * @since 0.1.0
  */
-export effect function onThisMachine(inventory: Inventory, machine: Machine = thisMachine(), root = ".") {
+export effect function onThisMachine(inventory: Inventory, machine: Machine = thisMachine(), root = ".", strictRuntime = false) {
   const search = hostPath(root, machinePath(machine))
   const probe: Probe = { search, head: search.program("head"), patience: machine.patience ?? patience }
   const here = (job: Job) => runsOn(job, machine.host)
@@ -129,7 +129,7 @@ export effect function onThisMachine(inventory: Inventory, machine: Machine = th
     const have = try find(probe, tool, shellStatus !== undefined)
     if (have !== undefined) found.set(tool, have)
   }
-  return onMachine(settled, machine.host, found)
+  return onMachine(settled, machine.host, found, strictRuntime)
 }
 
 /**
@@ -140,6 +140,9 @@ export effect function onThisMachine(inventory: Inventory, machine: Machine = th
  * @category parts
  * @since 0.1.0
  */
-export const readHere: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProcessSpawner> = effect function (root) {
-  return try onThisMachine(try read(root), undefined, root)
+export const readHere: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProcessSpawner> = effect function (root, selectVariant) {
+  const inventory = try read(root)
+  return selectVariant === undefined
+    ? try onThisMachine(inventory, undefined, root)
+    : try onThisMachine(selectVariant(inventory), undefined, root, true)
 }

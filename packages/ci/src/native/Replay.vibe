@@ -940,6 +940,9 @@ const replayIn = <R>(
 export const run = <R>(generic: RunReplay<R>) =>
   (request: ReplayRequest, parts: ReplayParts<R>): ReplayReport!Failure!(R | Host) => effect {
     const file = try committedWorkspace(request.root)
+    if (file !== undefined && request.variant !== undefined) {
+      throw failure("unsupported", "--variant requires imported CI jobs. This commit has its own workspace.")
+    }
     if (file !== undefined) return try own(request, parts, file)
     if (request.targets !== undefined) throw failure("unsupported", noWorkspace)
     return try generic(request, parts)

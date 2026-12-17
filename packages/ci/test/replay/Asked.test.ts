@@ -9,9 +9,10 @@ import * as Schema from "effect/Schema"
 import { rmSync } from "node:fs"
 import { afterAll, describe, expect, it } from "vitest"
 import { unknownJobs, unknownJobsSentence } from "../../src/contract/Command.vibe"
-import type { Inventory } from "../../src/contract/Inventory.vibe"
+import { docker, type Inventory } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
-import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { comparisonOf, ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { onMachine } from "../../src/inventory/Tools.ts"
 import { asking, noneAsked, toReplay } from "../../src/replay/Asked.vibe"
 import { run } from "../../src/replay/index.vibe"
 import { inventoryWith, job, makeSmallRepository } from "./fixture.ts"
@@ -104,8 +105,8 @@ describe("an id that names no job", () => {
 
 const base = parts("none") as unknown as ReplayParts<never>
 
-const replaying = (root: string, extra: Partial<ReplayRequest>) =>
-  run({ root, commits: 1, modes: ["normal"], ...extra }, base).pipe(
+const replaying = (root: string, extra: Partial<ReplayRequest>, reader: ReplayParts<never> = base) =>
+  run({ root, commits: 1, modes: ["normal"], ...extra }, reader).pipe(
     Effect.provide(Layer.provideMerge(options as never, NodeServices.layer))
   ) as Effect.Effect<ReplayReport, Failure>
 
@@ -131,4 +132,81 @@ describe("a replay asked for one job", () => {
     const failure = await Effect.runPromise(Effect.flip(replaying(root, { only: ["zzz"] })))
     expect(failure).toMatchObject({ code: "unsupported", message: noneAsked(["zzz"]) })
   }, 540_000)
+})
+
+describe("a replay of one variant", () => {
+  it("keeps needs and runs precisely the same variant on the baseline and normal sides", async () => {
+    const root = makeSmallRepository([
+      job("build", "sh a.sh"),
+      { ...job("matrix", "test ${{ matrix.n }} = 2", { needs: ["build"] }), matrix: [{ n: "1" }, { n: "2" }] },
+      job("other", "exit 1")
+    ])
+    created.push(root)
+    const request = { only: ["matrix"], variant: { n: "2" } }
+    const unsupported = await Effect.runPromise(Effect.flip(replaying(root, request)))
+    expect(unsupported.message).toContain("before probing tools")
+    const report = await Effect.runPromise(replaying(root, request, {
+      ...base,
+      read: (path, select) => Effect.map(base.read(path), (inventory) => select!(inventory))
+    }))
+    expect(Schema.decodeUnknownSync(ReplayReport)(report)).toEqual(report)
+    expect(report.asked).toEqual({
+      jobs: ["matrix"],
+      variant: { n: "2" },
+      needed: [{ job: "build", for: ["matrix"] }],
+      notAsked: 1
+    })
+    expect(report.notReplayed).toEqual([{
+      job: "matrix",
+      reasons: [{ feature: "variant-not-asked", detail: JSON.stringify({ n: "1" }) }]
+    }])
+    expect(report.commits[0]?.baseline).toMatchObject({ ok: true, counts: { ran: 2 } })
+    expect(report.commits[0]?.normal).toMatchObject({ ok: true, counts: { ran: 2 } })
+    expect(report.mismatches).toBe(0)
+    expect(comparisonOf(report)).toBeNull()
+  }, 540_000)
+
+  it("checks Node on an enabled Docker job before running its command", async () => {
+    const root = makeSmallRepository([{
+      ...job("matrix", "true"),
+      matrix: [{ n: "22" }, { n: "24" }],
+      unsupported: [{ feature: docker, detail: "uses docker" }]
+    }])
+    created.push(root)
+    const probe = (version: string): ReplayParts<never> => ({
+      ...base,
+      read: (path, select) =>
+        Effect.map(base.read(path), (inventory) => {
+          const selected = select!({
+            ...inventory,
+            toolchains: [{ source: "ci.yml", name: "node", job: "matrix", version: "${{ matrix.n }}" }]
+          })
+          expect(selected.jobs[0]?.unsupported).toEqual([])
+          return onMachine(selected, "linux", new Map([["node", { program: "node", version }]]), true)
+        })
+    })
+    const request = { only: ["matrix"], variant: { n: "22" }, allowDocker: true }
+    const refused = await Effect.runPromise(Effect.flip(replaying(root, request, probe("24.0.0"))))
+    expect(refused.message).toContain("node 22")
+    const report = await Effect.runPromise(replaying(root, request, probe("22.0.0")))
+    expect(report.commits[0]?.normal.ok).toBe(true)
+  }, 540_000)
+
+  it("refuses fast, shared or applied runs even through the programmatic API", async () => {
+    for (
+      const extra of [
+        { modes: ["fast"] as const },
+        { cache: "https://example.invalid" },
+        { applied: true },
+        { targets: ["//:ci"] }
+      ]
+    ) {
+      const failure = await Effect.runPromise(Effect.flip(replaying(".", {
+        only: ["matrix"],
+        variant: { n: "2" },
+        ...extra
+      })))
+      expect(failure).toMatchObject({ code: "unsupported", message: expect.stringContaining("--variant") })
+    }
+  })
 })

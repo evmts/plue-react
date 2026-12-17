@@ -546,6 +546,9 @@ const reports: ReadonlyArray<unknown> = [
   { commits: [{ normal: { counts: {} } }] },
   { ...sound, baselineWallMs: "30000" },
   { ...sound, normalWallMs: null },
+  { ...sound, asked: null },
+  { ...sound, asked: { jobs: ["test"], variant: { node: {} } } },
+  { ...sound, asked: { jobs: ["test"], variant: [] } },
   { ...sound, mismatches: "none" },
   { ...sound, mismatches: Number.NaN },
   { ...sound, baselineWallMs: Number.POSITIVE_INFINITY },
@@ -631,13 +634,48 @@ describe("what a box reports", () => {
     expect(box.collect(failed, "4", 137)).toBe(137)
   })
 
+  it("keeps the reported variant in the summary and job table without promoting a ratio", () => {
+    const job = "ci.yml:test"
+    const asked = { jobs: [job], variant: { node: "22" }, needed: [], notAsked: 2 }
+    const report = { ...sound, asked, jobs: { replayed: 1, total: 1 }, comparison: null }
+    const lines = box.summary(report, "2")
+    expect(lines).toContain("requested jobs: [\"ci.yml:test\"] variant {\"node\":\"22\"}")
+    expect(lines).toContain("jobs replayed: 1 of 1 in requested scope")
+    expect(box.table([{ job, exit: 0, report }], "2")[1]).toContain("ci.yml:test variant {\"node\":\"22\"}")
+    expect(lines.join("\n")).not.toMatch(/speedup|faster|×/)
+    const failed = sound.commits.map((pair) => ({
+      ...pair,
+      normal: { ...pair.normal, ok: false, counts: { ...counts, skipped: 1 } }
+    }))
+    expect(box.summary({ ...sound, commits: failed }, "2").at(-1)).toContain("normal 0.001 s (failed, 1 skipped)")
+  })
+
+  it("keeps control characters and long report fields out of summary and job lines", () => {
+    const value = "row\nsecond\r\t\u001b[1m\u2028\u2029\u202e" + "x".repeat(2000)
+    const report = {
+      ...sound,
+      asked: { jobs: [value], variant: { [value]: value } },
+      stopped: value,
+      recorder: { name: "none", why: value },
+      commits: sound.commits.map((pair) => ({ ...pair, commit: value }))
+    }
+    const summary = box.summary(report, "2")
+    const table = box.table([{ job: value, exit: 0, report }], "2")
+    for (const line of [...summary, ...table]) {
+      expect(line).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u)
+      expect(line.length).toBeLessThan(700)
+    }
+    expect(summary.join(" ")).toContain("unverified commit")
+    expect(table[1]).toContain("…")
+  })
+
   it("sums a sound report up, and says a report of another shape is none", () => {
     expect(box.summary(sound, "2")).toEqual([
       "box: 2 vCPU",
       "jobs replayed: -",
       "mismatches: 0",
-      "speedup: 3 (baseline 30 s, normal 10 s)",
-      "a5a7dc0: 1 files, baseline 0 s, normal 0 s, reused 1 of 3, 0 mismatches"
+      "reported totals for replayed work: baseline 30 s, normal 10 s",
+      "a5a7dc0: 1 files, baseline 0.001 s (ok), normal 0.001 s (ok), reused 1 of 3, 0 mismatches"
     ])
     const said: Array<string> = []
     vi.spyOn(console, "error").mockImplementation((line: string) => void said.push(line))

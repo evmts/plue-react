@@ -52,7 +52,7 @@ import { defaultSettings, type Row } from "../contract/Selection.vibe"
 import { path as targetMapPath, TargetMap } from "../contract/TargetMap.vibe"
 import { check } from "../apply/index.vibe"
 import type { BaselineActivity } from "./Activity.ts"
-import { toReplay } from "./Asked.vibe"
+import { oneVariant, toReplay, variantsNotAsked } from "./Asked.vibe"
 import { refusal as ownWorkspace } from "../native/Workspace.vibe"
 import { withReasons } from "../native/Results.vibe"
 import {
@@ -666,6 +666,12 @@ export const ownStop = <E>(cause: Cause.Cause<E>): string | undefined => {
  */
 export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayReport!Failure!(R | Host) =>
   scoped(effect {
+    const variant = request.variant
+    if (variant !== undefined && (request.only?.length !== 1 || request.modes.length !== 1 ||
+      request.modes[0] !== "normal" || request.targets !== undefined || request.cache !== undefined || request.applied)) {
+      throw failure("unsupported", "--variant requires one --job in normal mode with --no-apply-check and no shared cache or targets")
+    }
+    const selectVariant = variant === undefined ? undefined : oneVariant(request.only![0]!, variant)
     const fs = try FileSystem.FileSystem
     const path = try Path.Path
     const options = try Options
@@ -850,9 +856,20 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      * commit's own tree. It fails `unsupported` when nothing of that CI can be replayed on this machine.
      */
     effect function prepared(): Prepared!Failure!(R | Host) {
-      const whole: Inventory = try onNormalCopy(parts.read(normalCopy))
+      // The machine must probe every job this replay can enable. Restoring these jobs after
+      // probing would let them and their dependents run with unchecked runtime versions.
+      let selected = false
+      const beforeProbe = selectVariant === undefined ? undefined : (raw: Inventory): Inventory => {
+        selected = true
+        const permitted = allowDocker ? allowingDocker(raw) : raw
+        return selectVariant(keeps ? keepingPrograms(permitted) : permitted)
+      }
+      const whole: Inventory = try onNormalCopy(parts.read(normalCopy, beforeProbe))
+      if (variant !== undefined && !selected) {
+        throw failure("unsupported", "--variant requires an inventory reader that selects the row before probing tools")
+      }
       // Asked for some jobs, the replay runs those and the jobs they need; the rest of the CI is not asked for.
-      const chosen = toReplay(whole, request.only)
+      const chosen = toReplay(whole, request.only, variant)
       if ("refusal" in chosen) throw failure("unsupported", chosen.refusal)
       const read = chosen.inventory
       // Where a job's programs are kept until it ends, a step that leaves one running leaves no job out.
@@ -884,6 +901,10 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       }
       // A variant for another system, and a job with a step that has no target, are left out and listed.
       const replayed = replayable(narrowed, targetMap, thisHost())
+      const omitted = variant === undefined ? [] : variantsNotAsked(read, request.only![0]!)
+      if (variant !== undefined && !replayed.units.some((unit) => unit.job === request.only![0])) {
+        throw failure("unsupported", nothingToReplay([...notReplayed(inventory), ...variantsFailedHere(inventory, failedHere), ...replayed.left]))
+      }
       const labels = [...new Set(targetsOf(replayed.units))]
       if (labels.length === 0) throw failure("unsupported", nothingToReplay(replayed.left))
       // Smithers build is pointed at this one file, beside the copy. A repository with a workspace file of its own
@@ -899,7 +920,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         units: replayed.units,
         labels,
         splits: splitOf(replayed.units),
-        left: [...notReplayed(inventory), ...variantsFailedHere(inventory, failedHere), ...replayed.left],
+        left: [...notReplayed(inventory), ...omitted, ...variantsFailedHere(inventory, failedHere), ...replayed.left],
         jobs: jobsFor(request.jobs, targetMap.maxJobs, options.cores ?? coreCount()),
         asked: chosen.asked
       }

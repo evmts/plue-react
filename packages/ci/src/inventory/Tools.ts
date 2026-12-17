@@ -235,7 +235,12 @@ export const neededTools = (inventory: Inventory, host: string): ReadonlyArray<s
  * @since 0.1.0
  * @throws {never}
  */
-export const onMachine = (inventory: Inventory, host: string, found: ReadonlyMap<string, Found>): Inventory => {
+export const onMachine = (
+  inventory: Inventory,
+  host: string,
+  found: ReadonlyMap<string, Found>,
+  strictRuntime = false
+): Inventory => {
   const inCi = new Set(ciJobs(inventory).map((job) => job.id))
   const runs = runnable(inventory)
   const versions: Array<ToolVersion> = []
@@ -264,6 +269,25 @@ export const onMachine = (inventory: Inventory, host: string, found: ReadonlyMap
         continue
       }
       const version = have.version
+      // A selected variant uses only the runtime already on PATH. An unknown
+      // range cannot establish a match, even though differs tolerates it.
+      if (strictRuntime) {
+        const requests = tools.filter((tool) =>
+          tool.name === name && (tool.version !== undefined || name === "node" || name === "bun")
+        )
+          .flatMap((tool) => here.map((row) => expand(tool.version ?? "", row)))
+        const bad = requests.find((wanted) =>
+          version === undefined ||
+          !/^v?\d+(?:\.\d+)?(?:\.(?:\d+|[xX*]))?$/.test(wanted.trim()) || differs(wanted, version)
+        )
+        if (bad !== undefined) {
+          missing.push({
+            feature: missingTool,
+            detail: `${name} ${bad || "(unknown)"} (PATH has ${version ?? "unknown"})`
+          })
+          continue
+        }
+      }
       if (version === undefined) continue
       for (const wanted of asked) {
         if (differs(wanted, version)) versions.push({ job: job.id, tool: name, asked: wanted, found: version })

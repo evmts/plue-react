@@ -279,27 +279,47 @@ export const sift = (listing) => {
   }
 }
 
-/** The lines that sum a replay's JSON up. */
+/** Bound report text before writing it to a terminal or a row in jobs.txt. */
+const field = (value) => {
+  const text = value.slice(0, 256).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (ch) =>
+    `\\u{${ch.codePointAt(0).toString(16)}}`)
+  return text.length > 256 || value.length > 256 ? text.slice(0, 256) + "…" : text
+}
+
+/** Scope is reported by the box. A job count alone says nothing about matrix coverage. */
+const variantOf = (asked) => asked?.variant === undefined ? "" : ` variant ${field(JSON.stringify(asked.variant))}`
+
+/** Never promote a box's legacy speedup or saved comparison to a verified result. */
 export const summary = (report, cpu) => {
-  const seconds = (ms) => `${Math.round(ms / 1000)} s`
-  const lines = [
-    `box: ${cpu} vCPU`,
-    `jobs replayed: ${report.jobs === undefined ? "-" : `${report.jobs.replayed} of ${report.jobs.total}`}`,
+  const seconds = (ms) => `${ms / 1000} s`
+  const { asked, jobs } = report
+  const totals = `baseline ${seconds(report.baselineWallMs)}, normal ${seconds(report.normalWallMs)}`
+  const lines = [`box: ${cpu} vCPU`]
+  if (asked !== undefined) {
+    lines.push(`requested jobs: ${field(JSON.stringify(asked.jobs))}${variantOf(asked)}`)
+  }
+  lines.push(
+    `jobs replayed: ${jobs === undefined ? "-" : `${jobs.replayed} of ${jobs.total}`}${asked ? " in requested scope" : ""}`,
     `mismatches: ${report.mismatches}`,
-    `speedup: ${report.speedup} (baseline ${seconds(report.baselineWallMs)}, normal ${seconds(report.normalWallMs)})`
-  ]
+    `reported totals for replayed work: ${totals}`
+  )
   if (report.recorder !== undefined) {
-    lines.push(`recorder: ${report.recorder.name}${report.recorder.why === undefined ? "" : ` (${report.recorder.why})`}`)
+    lines.push(`recorder: ${report.recorder.name}${report.recorder.why === undefined ? "" : ` (${field(report.recorder.why)})`}`)
   }
   for (const commit of report.commits) {
     const counts = commit.normal.counts
     const steps = counts.hit + counts.ran + counts.failed + counts.skipped
+    const id = /^[a-f0-9]{7,64}$/i.test(commit.commit) ? commit.commit : "unverified commit"
+    const result = (run) => {
+      const skipped = run.counts.skipped === 0 ? "" : `, ${run.counts.skipped} skipped`
+      return `${seconds(run.wallMs)} (${run.ok ? "ok" : "failed"}${skipped})`
+    }
     lines.push(
-      `${commit.commit}: ${commit.changedFiles} files, baseline ${seconds(commit.baseline.wallMs)}, normal ` +
-        `${seconds(commit.normal.wallMs)}, reused ${counts.hit} of ${steps}, ${commit.mismatches.length} mismatches`
+      `${id}: ${commit.changedFiles} files, baseline ${result(commit.baseline)}, normal ` +
+        `${result(commit.normal)}, reused ${counts.hit} of ${steps}, ${commit.mismatches.length} mismatches`
     )
   }
-  if (report.stopped !== undefined) lines.push(`stopped: ${report.stopped}`)
+  if (report.stopped !== undefined) lines.push(`stopped: ${field(report.stopped)}`)
   return lines
 }
 
@@ -508,12 +528,18 @@ const totals = (run) =>
   typeof run.ok === "boolean" && [run.wallMs, run.workMs].every(elapsed) &&
   ["hit", "ran", "failed", "skipped"].every((key) => count(run.counts[key]))
 
+const requestedScope = (asked) =>
+  Array.isArray(asked?.jobs) && asked.jobs.every(named) &&
+  (asked.variant === undefined || (asked.variant !== null && typeof asked.variant === "object" &&
+    !Array.isArray(asked.variant) && Object.values(asked.variant).every((value) => typeof value === "string")))
+
 /** The version-one report fields used for a collection receipt, its summary and its job table. */
 const reportShape = (report) =>
   report.version === 1 && named(report.repository) &&
   [report.baselineWallMs, report.normalWallMs, report.speedup].every(elapsed) &&
   count(report.mismatches) && (report.speedupCommits === undefined || count(report.speedupCommits)) &&
   (report.stopped === undefined || named(report.stopped)) &&
+  (report.asked === undefined || requestedScope(report.asked)) &&
   (report.jobs === undefined || [report.jobs.replayed, report.jobs.total].every(count)) &&
   (report.recorder === undefined || (["smthrs-observe", "strace", "none"].includes(report.recorder.name) &&
     (report.recorder.why === undefined || named(report.recorder.why)))) &&
@@ -553,13 +579,13 @@ export const table = (rows, cpu) => {
   for (const row of rows) {
     const figures = figuresOf(row.report)
     if (figures === undefined) {
-      cells.push([row.job, String(row.exit), "-", "-", "-", "-"])
+      cells.push([field(row.job), String(row.exit), "-", "-", "-", "-"])
       continue
     }
     total.baseline += figures.baseline
     total.normal += figures.normal
     cells.push([
-      row.job,
+      field(row.job) + variantOf(row.report.asked),
       String(row.exit),
       seconds(figures.baseline),
       seconds(figures.normal),
@@ -710,7 +736,7 @@ const run = async (argv) => {
   if (controller.signal.aborted) return controller.signal.reason === "SIGTERM" ? 143 : 130
   if (options.jobs.length === 0) return collect(out, options.cpu, runs[0].code)
   const rows = boxes.map((box, index) => {
-    console.log(plain(`${box.job}:`))
+    console.log(plain(`${field(box.job)}:`))
     let report
     const exit = collect(box.out, options.cpu, runs[index].code, (value) => { report = value })
     return { job: box.job, exit, report }

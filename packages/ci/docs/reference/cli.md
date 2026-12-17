@@ -92,6 +92,7 @@ it. The workflow `apply` writes runs this check as its first step; see
 | `--jobs`           | `smithers-ci`, `smithers-ci replay`                          | none     | Most jobs to run at once, in the baseline and in each mode; the default is this machine's core count divided by 4, at least 1, as a GitHub runner gives each job 4 cores.  |
 | `--cache`          | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | none     | URL of a shared cache, with no user name or password; its token is read from SMITHERS_CACHE_TOKEN.                                                                         |
 | `--job`            | `smithers-ci`, `smithers-ci replay`                          | none     | A CI job to replay, by the id `inventory --json` gives it; give it again for more. The jobs it needs come with it; the others are not asked for. The default is every job. |
+| `--variant`        | `smithers-ci`, `smithers-ci replay`                          | none     | One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Uses the tools on PATH.                            |
 | `--targets`        | `smithers-ci`, `smithers-ci replay`                          | none     | Smithers build patterns to replay, separated by commas, on a repository that already builds with Smithers build; the default is what its CI runs.                          |
 | `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay every job, without first running the CI once to leave out the jobs that fail on this machine.                                                                       |
 | `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them.                                                   |
@@ -149,6 +150,28 @@ An id that names no job is a usage error (exit `2`) that lists the jobs there
 are. `--job` replays normal mode only: with `--mode fast` or `--mode both` it is
 a usage error, and so it is beside `--targets`. `apply` takes no `--job`: it
 writes every job, whatever a replay was asked for.
+
+### One matrix variant
+
+Copy every key and value from one row in `inventory --json`. For example, with
+the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
+
+```sh
+"$NODE26" "$CLI" replay --job ci.yml:test --variant node=22 --variant os=ubuntu-latest --no-apply-check
+```
+
+The baseline and normal mode run the same variant and its prerequisite jobs.
+The filter installs nothing. For the selected job and its prerequisites, every
+explicit setup version must be a numeric version or a wildcard such as `22.x`
+that matches the tool initially on PATH. Node and Bun setup actions must
+supply a version. Prerequisites keep their matrices,
+so conflicting requirements block the run. Check axes without setup actions and
+any PATH changes made by workflow steps separately. Run this in the foreground.
+A saved job cannot resume a variant selection. A missing or ambiguous
+row blocks the newest commit and skips an older commit with a reason. The
+report lists the selection and omitted rows. Use raw times only. Each invocation
+uses its own local cache. Fast mode, shared caches and apply checks are unavailable
+for this filter.
 
 ### The first run
 
@@ -605,6 +628,7 @@ what the job names.
 | `unreadable-file`      | is in a file that could not be opened                                                                                                    |
 | `uses`                 | uses the action ACTION, which Smithers CI does not run                                                                                   |
 | `variable`             | reads a Make variable that has no value here                                                                                             |
+| `variant-not-asked`    | has matrix rows outside the requested scope (ROWS)                                                                                       |
 | `vpath`                | uses Make's `vpath` search                                                                                                               |
 | `working-directory`    | runs in a directory it cannot name inside the repository                                                                                 |
 | `workspace-pattern`    | is in a workspace pattern that was not read                                                                                              |

@@ -336,6 +336,13 @@ describe("a replay asked for some jobs only", () => {
     asked: { jobs: ["ci.yml:test"], needed: [{ job: "ci.yml:build", for: ["ci.yml:test"] }], notAsked: 47 }
   }
 
+  it("names the matrix row and escapes its values in HTML", () => {
+    const one = { ...asked, asked: { ...asked.asked!, variant: { node: "22", value: "<x>" } } }
+    expect(text(one)).toContain("asked for ci.yml:test {\"node\":\"22\",\"value\":\"<x>\"}")
+    expect(html(one)).toContain("&lt;x&gt;")
+    expect(html(one)).not.toContain("<x>")
+  })
+
   it("counts the jobs asked for, never a share of the CI's jobs, in the terminal", () => {
     const lines = text(asked).split("\n")
     expect(lines).toContain("Totals for replayed work only · 1 of 2 commits · 1 job asked for")

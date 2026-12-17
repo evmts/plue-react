@@ -87,8 +87,9 @@ A file comes back only when the box's artifact holds it once, as a plain file of
 at most 1 GiB. A link, a directory, a larger file or a name the artifact holds
 twice stays in the artifact, and the command says which and why.
 
-The command prints the jobs replayed, the mismatches, the speedup and, for each
-commit, how many steps were reused, with the box's size beside the times. It
+The command prints the reported job scope, raw timings, mismatches and
+per-commit outcomes. The job table includes any reported matrix selection.
+The collector cannot verify a speedup from a box's report. It
 exits with the replay's exit code, or with the box's when `exit` holds none.
 
 ## The box

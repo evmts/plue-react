@@ -86,3 +86,40 @@ describe("--job", () => {
     expect(outcome.stderr).toContain("Unrecognized flag: --job in command smithers-ci apply")
   })
 })
+
+describe("--variant", () => {
+  const args = ["replay", "--variant", "node=22", "--no-apply-check"]
+  const one = [...args, "--job", "justfile:test"]
+
+  it("passes each axis literally to the replay and preserves the requested job", async () => {
+    const outcome = await runIn([...one, "--variant", "other=a=b"])
+    expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+    expect(requestOf(outcome.stderr)).toMatchObject({
+      only: ["justfile:test"],
+      variant: { node: "22", other: "a=b" },
+      modes: ["normal"]
+    })
+    expect(requestOf(outcome.stderr)).not.toHaveProperty("applied")
+  })
+
+  it("refuses unsupported modes, malformed axes and ambiguous job selections", async () => {
+    for (
+      const flags of [
+        args,
+        [...one, "--job", "justfile:build"],
+        [...one, "--variant", "node=23"],
+        [...one, "--variant", "node"],
+        [...one, "--variant", "=22"],
+        [...one, "--cache", "https://example.invalid"],
+        one.filter((word) => word !== "--no-apply-check"),
+        [...one, "--mode", "both"],
+        [...one, "--mode", "fast"],
+        [...one, "--targets", "//:ci"]
+      ]
+    ) {
+      const outcome = await runIn(flags)
+      expect(outcome.code, flags.join(" ")).toBe(exitCodes.usage)
+      expect(requestOf(outcome.stderr)).toBeNull()
+    }
+  })
+})

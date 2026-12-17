@@ -14,7 +14,10 @@ log_limit=$((64 * 1024 * 1024))
 append_log() {
   local file="$out/$1" kept=0
   if [ -f "$file" ]; then kept=$(wc -c < "$file"); fi
-  head -c "$((log_limit - kept))" >> "$file" && cat > /dev/null
+  if (( kept < log_limit )); then
+    head -c "$((log_limit - kept))" >> "$file" || return 1
+  fi
+  cat > /dev/null
 }
 logged() (
   set -o pipefail

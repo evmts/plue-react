@@ -230,6 +230,13 @@ const job = Flag.String("job").pipe(
   Flag.withDescription(helpOf("job"))
 )
 
+const variant = Flag.String("variant").pipe(
+  Flag.filter((value) => value.indexOf("=") > 0, () => "a matrix axis as key=value"),
+  Flag.map((value) => [value.slice(0, value.indexOf("=")), value.slice(value.indexOf("=") + 1)] as const),
+  Flag.atLeast(0),
+  Flag.withDescription(helpOf("variant"))
+)
+
 const targets = Flag.String("targets").pipe(
   Flag.map((value) => value.split(",").map((pattern) => pattern.trim()).filter((pattern) => pattern !== "")),
   Flag.filter((patterns) => patterns.length > 0, () => "one or more Smithers build patterns, such as //packages/ci/..."),
@@ -291,6 +298,7 @@ const replayFlags = {
   jobs,
   cache,
   job,
+  variant,
   targets,
   noTrial,
   noApplyCheck,
@@ -331,6 +339,7 @@ interface ReplayInput {
   readonly jobs: Option.Option<number>
   readonly cache: Option.Option<string>
   readonly job: ReadonlyArray<string>
+  readonly variant: ReadonlyArray<readonly [string, string]>
   readonly targets: Option.Option<ReadonlyArray<string>>
   readonly out: Option.Option<string>
   readonly json: boolean
@@ -366,6 +375,7 @@ const requestOf = (root: string, input: ReplayInput): ReplayRequest => ({
   cache: Option.getOrUndefined(input.cache),
   targets: Option.getOrUndefined(input.targets),
   ...(input.job.length === 0 ? {} : { only: input.job }),
+  ...(input.variant.length === 0 ? {} : { variant: Object.fromEntries(input.variant) }),
   trial: !input.noTrial,
   ...(input.noApplyCheck ? {} : { applied: true }),
   warm: !input.cold,
@@ -380,6 +390,14 @@ const requestOf = (root: string, input: ReplayInput): ReplayRequest => ({
  * must name a job of the CI.
  */
 const jobRefusal = (input: ReplayInput, read: Inventory): string | undefined => {
+  if (input.variant.length > 0) {
+    if (input.job.length !== 1) return "--variant requires exactly one --job"
+    if (new Set(input.variant.map(([key]) => key)).size !== input.variant.length) {
+      return "--variant needs each matrix key exactly once"
+    }
+    if (!input.noApplyCheck) return "--variant measures a subset of the matrix. Give --no-apply-check"
+    if (Option.isSome(input.cache)) return "--variant uses a local cache. Leave --cache out"
+  }
   if (input.job.length === 0) return undefined
   if (Option.isSome(input.targets) || ownWorkspace(read) !== undefined) {
     return "--job chooses CI jobs, and --targets the targets of a repository that builds with Smithers build: give one"

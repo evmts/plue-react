@@ -81,6 +81,7 @@ const sample = (flag: keyof typeof flags, out: string): ReadonlyArray<string> =>
     jobs: ["--jobs", "3"],
     cache: ["--cache", "https://cache.example.invalid"],
     job: ["--job", "justfile:test"],
+    variant: ["--variant", "node=22", "--job", "justfile:test", "--no-apply-check"],
     targets: ["--targets", "//packages/ci/..."],
     out: ["--out", out],
     json: ["--json"],

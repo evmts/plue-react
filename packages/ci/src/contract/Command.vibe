@@ -59,6 +59,11 @@ export const flags = {
     help:
       "A CI job to replay, by the id `inventory --json` gives it; give it again for more. The jobs it needs come with it; the others are not asked for. The default is every job."
   },
+  variant: {
+    on: ["", "replay"],
+    default: "",
+    help: "One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all rows."
+  },
   targets: {
     on: ["", "replay"],
     default: "",

@@ -5,8 +5,46 @@
  * @since 0.1.0
  */
 
-import type { Inventory } from "../contract/Inventory.vibe"
+import type { Inventory, NotReplayed } from "../contract/Inventory.vibe"
 import type { Asked } from "../contract/ReplayReport.vibe"
+import { variantKey } from "../contract/TargetMap.vibe"
+
+/**
+ * Keep a single exact row, including its runner. An absent or duplicate row
+ * is rejected below. An empty matrix would instead run an unmatrixed job.
+ * Idempotent so a reader can do this before probing this machine's tools.
+ *
+ * @category resolution
+ * @since 1.0.0
+ */
+export const oneVariant = (id: string, variant: Readonly<Record<string, string>>) =>
+  (inventory: Inventory): Inventory => {
+    const key = variantKey(variant)
+    const jobs = inventory.jobs.map((job) => {
+      if (job.id !== id) return job
+      const matrix = job.matrix.filter((row) => variantKey(row) === key)
+      if (matrix.length !== 1 || job.matrix.length === 1) return job
+      const runners = job.runners?.filter((_, index) => job.matrix[index] === matrix[0])
+      const omittedVariants = [...(job.omittedVariants ?? []), ...job.matrix.filter((row) => row !== matrix[0])]
+      return { ...job, matrix, omittedVariants, ...(runners === undefined ? {} : { runners }) }
+    })
+    return { ...inventory, jobs }
+  }
+
+/**
+ * Report the other variants separately from failures on this machine.
+ *
+ * @category reporting
+ * @since 1.0.0
+ */
+export const variantsNotAsked = (inventory: Inventory, id: string): ReadonlyArray<NotReplayed> => {
+  const omitted = inventory.jobs.find((job) => job.id === id)?.omittedVariants ?? []
+  const reasons = omitted.map((row) => ({
+    feature: "variant-not-asked",
+    detail: JSON.stringify(row)
+  }))
+  return reasons.length === 0 ? [] : [{ job: id, reasons }]
+}
 
 /**
  * `inventory` with the jobs `ids` names and every job they need, directly or
@@ -67,7 +105,8 @@ export const noneAsked = (ids: ReadonlyArray<string>): string =>
  */
 export const toReplay = (
   inventory: Inventory,
-  only: ReadonlyArray<string> | undefined
+  only: ReadonlyArray<string> | undefined,
+  variant?: Readonly<Record<string, string>>
 ): { readonly inventory: Inventory; readonly asked?: Asked } | { readonly refusal: string } => {
   const chosen = only === undefined ? { inventory } : asking(inventory, only)
   if (only !== undefined && chosen.inventory.jobs.length === 0) return { refusal: noneAsked(only) }
@@ -89,5 +128,19 @@ export const toReplay = (
       refusal: `Replay cannot supply required API keys (${[...names].sort().join(", ")}). Verify the secret mappings in the repository's trusted CI workflow. Keep online checks enabled. Do not paste keys or substitute offline results.`
     }
   }
-  return chosen
+  if (variant === undefined) return chosen
+  if (!("asked" in chosen) || only?.length !== 1 || Object.keys(variant).length === 0) {
+    return { refusal: "--variant requires exactly one --job and all matrix keys" }
+  }
+  const id = only[0]!
+  const selected = oneVariant(id, variant)(chosen.inventory)
+  const rows = selected.jobs.find((job) => job.id === id)!.matrix
+  if (rows.length !== 1 || variantKey(rows[0]!) !== variantKey(variant)) {
+    return { refusal: `--variant must match exactly one complete matrix row of ${id} at this commit` }
+  }
+  const versions = selected.toolVersions?.filter((v) => selected.jobs.some((job) => job.id === v.job))
+  return {
+    inventory: { ...selected, ...(versions === undefined ? {} : { toolVersions: versions }) },
+    asked: { ...chosen.asked, variant }
+  }
 }

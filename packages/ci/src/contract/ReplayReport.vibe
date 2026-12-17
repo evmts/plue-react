@@ -353,6 +353,7 @@ export type Needed = typeof Needed.Type
  */
 export const Asked = Schema.Struct({
   jobs: Schema.Array(Schema.NonEmptyString),
+  variant: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   needed: Schema.Array(Needed),
   notAsked: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 })

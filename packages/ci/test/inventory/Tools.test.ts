@@ -296,3 +296,26 @@ describe("onMachine", () => {
     expect(onMachine(read, "darwin", have({ swift: "6.0", node: "26.5.0" })).jobs).toEqual(read.jobs)
   })
 })
+
+describe("Node probes for a selected row", () => {
+  const found = have({ node: "22.19.0" })
+  const requested = (value?: string) =>
+    inventory([job("test", { matrix: [{ n: "22" }] })], [tool("node", "test", value)])
+  it("accepts a known matching Node and refuses mismatches, missing versions and unresolved ranges", () => {
+    for (const value of ["22", "22.x", "22.19.0", "${{ matrix.n }}"]) {
+      expect(onMachine(requested(value), "linux", found, true).jobs[0]?.unsupported).toEqual([])
+    }
+    for (const value of ["24", ">=22", "22.19.0.x", "lts/*", "${{ matrix.unknown }}", undefined]) {
+      expect(onMachine(requested(value), "linux", found, true).jobs[0]?.unsupported[0]?.feature).toBe(missingTool)
+    }
+    expect(onMachine(requested("22"), "linux", have({ node: undefined }), true).jobs[0]?.unsupported).toHaveLength(1)
+    expect(onMachine(requested("24"), "linux", found).toolVersions).toHaveLength(1)
+    const python = inventory([job("test")], [tool("python", "test", "3.11")])
+    expect(onMachine(python, "linux", have({ python: "3.12.0" }), true).jobs[0]?.unsupported).toHaveLength(1)
+    const pnpm = inventory([job("test")], [tool("pnpm", "test")])
+    expect(onMachine(pnpm, "linux", have({ pnpm: undefined }), true).jobs[0]?.unsupported).toEqual([])
+    const bun = inventory([job("test")], [tool("bun", "test", "1.1.0")])
+    expect(onMachine(bun, "linux", have({ bun: "1.0.0" }), true).jobs[0]?.unsupported).toHaveLength(1)
+    expect(onMachine(bun, "linux", have({ bun: "1.1.0" }), true).jobs[0]?.unsupported).toEqual([])
+  })
+})

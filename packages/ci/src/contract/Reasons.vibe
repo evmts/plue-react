@@ -209,6 +209,12 @@ export const reasons: Readonly<Record<string, Reason>> = {
     subject: matched(/(?:^|[\s:])(docker:\/\/[^\s;,]+|(?:\.{1,2}\/|[\w.-]+\/)[^\s:;,]*)/)
   },
   variable: { sentence: "reads a Make variable that has no value here" },
+  "variant-not-asked": {
+    sentence: "has matrix rows outside the requested scope ({})",
+    slot: "ROWS",
+    none: "other variants",
+    subject: whole
+  },
   vpath: { sentence: "uses Make's `vpath` search" },
   "working-directory": { sentence: "runs in a directory it cannot name inside the repository" },
   "workspace-pattern": { sentence: "is in a workspace pattern that was not read" },
