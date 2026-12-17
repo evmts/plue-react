@@ -18,6 +18,8 @@ Use a trusted repository on Linux with working bubblewrap, Git, Node.js 26.4 or 
 npx --yes smithers-ci@1.0.0-rc.23 --commits 10
 ```
 
+A full comparison needs 11 commits of history. Smithers uses the first for warmup and measures the next ten.
+
 This published version replays your existing commands in temporary copies, once as usual and once with caching. Your checkout stays unchanged. Check which jobs ran, which were left out and whether the results agree. A matching pair of failures is still a failure. If normal mode disagrees with the baseline, Smithers withholds the speedup and exits with an error.
 
 ## Where the time goes

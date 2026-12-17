@@ -403,9 +403,10 @@ These shortcuts belong to this build's executable. Check the installed
 program's help before using them with an older registry version. Each command
 below follows `smithers-ci`.
 
-1. Use `bench` for three commits in the foreground. To leave and come back,
-   use `bench --background`. Save the ID it prints. For a shorter preview or
-   a larger sample, add `--commits N` (1–100 in the background). Only run a
+1. Use `bench --commits 10` for ten measured commits in the foreground.
+   To leave and come back, use `bench --background --commits 10` and save
+   the ID it prints. Both commands default to three commits when you omit
+   `--commits N` (1–100 in the background). Only run a
    repository whose scripts you trust. The normal replay protections apply.
 2. Check `status ID` for elapsed time, progress and completed pairs. An
    unknown health state means the worker missed its heartbeat. Wait and
