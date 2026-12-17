@@ -334,6 +334,28 @@ jobs:
       })
     })
 
+  it.effect("never substitutes the working copy when a self-repository lookup fails", () =>
+    effect {
+      const root = try repository({
+        ".github/workflows/ci.yml": "on: push\njobs: { test: { runs-on: ubuntu-latest, steps: [{ uses: $/tool }] } }",
+        "tool/action.yml": "runs: { using: composite, steps: [{ run: echo workspace, shell: bash }] }"
+      })
+      const real = try ChildProcessSpawner
+      const faulty = makeSpawner((command) =>
+        command._tag === "StandardCommand" && command.args.includes("ls-tree")
+          ? fail(denied("spawn"))
+          : real.spawn(command)
+      )
+      provide ChildProcessSpawner = faulty {
+        const inventory = try read(root)
+        try Effect.try(() => {
+          const job = inventory.jobs[0]
+          expect(job?.steps).toEqual([])
+          expect(job?.unsupported.some((problem) => problem.feature === "uses" && problem.detail.includes("$/tool"))).toBe(true)
+        })
+      }
+    })
+
   it.effect("takes the branch checked out as the default when no remote names one, and none when HEAD is detached", () =>
     effect {
       const workflow = `
