@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   chunkBytes,
   hasFile,
@@ -294,51 +294,35 @@ it("fails closed while another real filesystem writer truncates and regrows arti
   expect(truncated).toBe(true)
 })
 
-it("refuses a file truncated while its first chunk is published", async () => {
-  const { watch } = await import("node:fs")
-  const cas = await fresh(), size = chunkBytes + 1, digest = hash(Buffer.alloc(size))
-  const path = Path.join(cas, digest)
-  const handle = await Fs.open(path, "w")
-  try {
-    await handle.truncate(size)
-  } finally {
-    await handle.close()
-  }
-  let truncated: Promise<void> | undefined
-  const watcher = watch(cas, (_event, name) => {
-    if (truncated === undefined && name?.includes(".tmp-")) truncated = Fs.truncate(path, 0)
-  })
-  try {
-    await expect(prepare(cas, fileOutput(digest))).rejects.toThrow("truncated during chunking")
-    await truncated
-    expect((await Fs.stat(path)).size).toBe(0)
-  } finally {
-    watcher.close()
-  }
-})
+// The OS can batch fs.watch notifications until after prepare has finished.
+// Pause at the actual first chunk publication and mutate the input then.
+vi.mock("node:fs/promises", async (importOriginal) => ({ ...await importOriginal<typeof Fs>() }))
 
-it("refuses a file that grows after its initial size and bytes were captured", async () => {
-  const { watch } = await import("node:fs")
-  const cas = await fresh(), size = chunkBytes + 1, digest = hash(Buffer.alloc(size))
-  const path = Path.join(cas, digest)
-  const handle = await Fs.open(path, "w")
-  try {
-    await handle.truncate(size)
-  } finally {
-    await handle.close()
-  }
-  let grown: Promise<void> | undefined
-  const watcher = watch(cas, (_event, name) => {
-    if (grown === undefined && name?.includes(".tmp-")) grown = Fs.appendFile(path, Buffer.alloc(1))
+for (const change of ["truncated", "grown"] as const) {
+  it(`refuses a file ${change} while its first chunk is published`, async () => {
+    const cas = await fresh(), size = chunkBytes + 1, digest = hash(Buffer.alloc(size))
+    const path = Path.join(cas, digest)
+    const handle = await Fs.open(path, "w")
+    try {
+      await handle.truncate(size)
+    } finally {
+      await handle.close()
+    }
+    const rename = Fs.rename
+    const publication = vi.spyOn(Fs, "rename").mockImplementationOnce(async (from, to) => {
+      await rename(from, to)
+      if (change === "truncated") await Fs.truncate(path, 0)
+      else await Fs.appendFile(path, Buffer.alloc(1))
+    })
+    try {
+      const reason = change === "truncated" ? "truncated during chunking" : "changed during chunking"
+      await expect(prepare(cas, fileOutput(digest))).rejects.toThrow(reason)
+      expect((await Fs.stat(path)).size).toBe(change === "truncated" ? 0 : size + 1)
+    } finally {
+      publication.mockRestore()
+    }
   })
-  try {
-    await expect(prepare(cas, fileOutput(digest))).rejects.toThrow("changed during chunking")
-    await grown
-    expect((await Fs.stat(path)).size).toBe(size + 1)
-  } finally {
-    watcher.close()
-  }
-})
+}
 
 it("refuses aggregate remote file amplification before downloading chunks or assembling files", async () => {
   const cas = await fresh()

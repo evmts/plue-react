@@ -556,9 +556,9 @@ jobs:
       }
       const { include } = generated.jobs.ci.strategy.matrix
       expect(include.map((leg) => [leg["tools"], leg["version-node"]])).toEqual([
-        ["node 18", 18],
-        ["node 20", 20],
-        ["node 22", 22]
+        ["node 18, job ci.yml:test (node 18)", 18],
+        ["node 20, job ci.yml:test (node 20)", 20],
+        ["node 22, job ci.yml:lint", 22]
       ])
       // The workflow's own command, as a runner would run it for each machine.
       const command = generated.jobs.ci.steps.flatMap((step) =>
@@ -609,11 +609,14 @@ jobs:
     const without = repository(inventory, sources)
     try {
       expect(execute(first, "first").statuses.get("check-1")).toBe("ran")
-      // The entries alone, without the content store that holds each step's record of what it read: the step runs.
+      // Traced reads need their record in the content store. A host without tracing keys this check on
+      // the whole checkout, so an identical checkout can reuse the verdict from the entry alone.
       cpSync(join(stateOf(first), "cache"), join(stateOf(without), "cache"), { recursive: true })
-      expect(execute(without, "without").statuses.get("check-1")).toBe("ran")
+      expect(execute(without, "without").statuses.get("check-1")).toBe(observes ? "ran" : "hit")
+      writeFileSync(join(without, "input.txt"), "different\n")
+      expect(execute(without, "changed").statuses.get("check-1")).toBe("failed")
       // What `actions/cache` saves on one runner and restores on the next: the results, from outside the checkout.
-      for (const kept of ["cache", contentStore]) {
+      for (const kept of observes ? ["cache", contentStore] : ["cache"]) {
         cpSync(join(stateOf(first), kept), join(stateOf(second), kept), { recursive: true })
       }
       expect(execute(second, "second").statuses.get("check-1")).toBe("hit")

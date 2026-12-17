@@ -175,7 +175,8 @@ const run = (root: string, settings: Settings) => {
     "SMTHRS_MACHINES",
     "SMITHERS_CACHE_URL",
     "SMITHERS_CACHE_TOKEN",
-    "SMITHERS_CACHE_NAMESPACE"
+    "SMITHERS_CACHE_NAMESPACE",
+    "SMITHERS_COBUILD_CONTEXT"
   ])
   const given = Object.fromEntries(
     ["SMITHERS_CACHE_URL", "SMITHERS_CACHE_TOKEN"].map((name) => [name, evaluate(step.env?.[name] as string, settings)])
@@ -202,6 +203,7 @@ const run = (root: string, settings: Settings) => {
   delete environment["SMITHERS_CACHE_READ_TOKEN"]
   delete environment["SMITHERS_CACHE_WRITE_TOKEN"]
   delete environment["SMITHERS_CACHE_NAMESPACE"]
+  delete environment["SMITHERS_COBUILD_CONTEXT"]
   const result = spawnSync("bash", ["-c", `${command} --results-file "$1"`, "bash", resultsFile], {
     cwd: root,
     encoding: "utf8",

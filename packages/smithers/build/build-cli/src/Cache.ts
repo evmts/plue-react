@@ -30,8 +30,108 @@ import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as NodePath from "node:path"
 import * as NodeUtil from "node:util/types"
+import { isCobuildId, isOwnerNonce } from "./internal/CobuildProtocol.ts"
 import { errorCode, failureMessage, optionalOpenFlag } from "./internal/Fs.ts"
 import * as OutputCas from "./internal/OutputCas.ts"
+import {
+  type AdaptiveRestoreOptions,
+  type CacheEconomicsStore,
+  type CacheExecutionObservation,
+  defaultAdaptiveRestoreOptions,
+  endpointIdentifier,
+  type NormalizedAdaptiveRestoreOptions,
+  openEconomicsStore,
+  type RestoreCostHints,
+  type RestorePlan
+} from "./internal/RemoteCacheEconomics.ts"
+import {
+  type CacheTargetTelemetry,
+  type CacheTelemetryEvent,
+  type CacheTelemetryOptions,
+  type CacheTelemetrySnapshot,
+  createTelemetryCollector,
+  type NormalizedTelemetryConfig,
+  type TelemetryCollector,
+  telemetryFromEnvironment
+} from "./internal/RemoteCacheTelemetry.ts"
+import {
+  cancelStream,
+  createEndpointTransport,
+  createSharedOperationGroup,
+  discardResponseBody,
+  type EndpointTransport,
+  type FastAdaptiveLimiter,
+  inspectCasOutput,
+  LookupCancelled,
+  makeFastAdaptiveLimiter,
+  readBoundedStreamBytes,
+  RestoreBudgetExceeded,
+  type SharedWaiterOptions,
+  type TransportResponse
+} from "./internal/RemoteCacheTransport.ts"
+
+export type {
+  AdaptiveRestoreOptions,
+  CacheExecutionObservation,
+  CacheTargetTelemetry,
+  CacheTelemetryEvent,
+  CacheTelemetryOptions,
+  CacheTelemetrySnapshot
+}
+
+/**
+ * Per-lookup options for {@link CacheStore.get}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CacheGetOptions {
+  /** Cancels this caller's wait without aborting concurrent lookups that still wait. */
+  readonly signal?: AbortSignal | undefined
+  /** Known local execution cost in milliseconds, used to bound remote restore waiting. */
+  readonly expectedExecutionMs?: number | undefined
+  /** Explicit upper bound in milliseconds for remote restore waiting on this lookup. */
+  readonly maxRestoreWaitMs?: number | undefined
+  /** Optional target rule name for pre-metadata adaptive economics lookup. */
+  readonly target?: string | undefined
+  /** Optional target label for pre-metadata adaptive economics lookup. */
+  readonly label?: string | undefined
+  /**
+   * Optional per-caller check evaluated after metadata lookup and before remote
+   * blob hydration. When it resolves `true`, the caller's workspace already has
+   * verified outputs matching `entry`, so remote CAS downloads are skipped for
+   * this caller.
+   */
+  readonly outputsPresent?: ((entry: CachedResult) => Promise<boolean>) | undefined
+}
+
+/**
+ * The cobuild lease one publication is made under, for {@link CacheStore.put}.
+ *
+ * The lease is the caller's: the cache only asks whether it is still held and
+ * names it to the service, which refuses a result from a replaced owner.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CachePutCobuild {
+  /** The cobuild the lease belongs to, sent as `Smithers-Cobuild-Id`. */
+  readonly id: string
+  /** This runner's lease generation, sent as `Smithers-Cobuild-Owner`. */
+  readonly owner: string
+  /**
+   * Whether this runner still holds the lease. Asked before the first upload
+   * and again immediately before the result entry is sent; `false` or a throw
+   * skips the publication.
+   */
+  readonly isCurrent: () => boolean
+  /**
+   * Called exactly once per `put`: `true` only when the service stored or
+   * confirmed the result entry (HTTP 200 or 201), `false` for every other
+   * outcome, including a lost lease, a local-only result and a failed `put`.
+   */
+  readonly onPublish: (published: boolean) => void
+}
 
 /**
  * One stored target execution result.
@@ -57,14 +157,32 @@ export interface CachedResult {
  * @slop
  */
 export interface CacheStore {
-  get(key: string): Promise<CachedResult | null>
+  get(key: string, options?: CacheGetOptions): Promise<CachedResult | null>
   /**
    * Stores only successful results; failed results are rejected before publication.
    * `shared: false` keeps it in the local tier only: a
    * result produced by an unconfined run is evidence for this machine and
    * nothing more, so it never reaches a store other machines read.
    */
-  put(key: string, r: CachedResult, options?: { readonly shared?: boolean | undefined }): Promise<void>
+  put(
+    key: string,
+    r: CachedResult,
+    options?: {
+      readonly shared?: boolean | undefined
+      /** Observed local execution duration in milliseconds for adaptive restore economics. */
+      readonly executionDurationMs?: number | undefined
+      /**
+       * Publishes under a cobuild lease: the remote result entry is sent only
+       * while the lease is held, and the service refuses it from a replaced
+       * owner. Omitted means an ordinary, unfenced publication.
+       */
+      readonly cobuild?: CachePutCobuild | undefined
+    }
+  ): Promise<void>
+  /** Records an observed local execution duration for adaptive restore-vs-rerun decisions. */
+  readonly recordExecutionCost?: ((observation: CacheExecutionObservation) => void) | undefined
+  /** Returns a point-in-time snapshot of granular cache telemetry when opted in. */
+  readonly telemetry?: (() => CacheTelemetrySnapshot) | undefined
   close(): Promise<void>
 }
 
@@ -144,9 +262,11 @@ const remoteFileResultTimestamp = "1970-01-01T00:00:00.000Z"
  * Each exchange holds at most one 16 MiB artifact in memory, so a handle
  * holds at most this many. A restore of many small files is bound by round
  * trips and a large file by per-stream throughput, so both scale with it.
- * Admission starts at {@link initialRemoteTransferConcurrency}; a `429`
- * halves it and a long run of admitted exchanges raises it by one, so the
- * handle settles at what the service admits.
+ * Admission starts at {@link initialRemoteTransferConcurrency} and doubles
+ * after each full wave of admitted exchanges. The first `429` ends the
+ * doubling: each wave of them halves admission once, and from then on only a
+ * long run of admitted exchanges raises it by one, so the handle settles at
+ * what the service admits.
  *
  * @category constants
  * @since 1.0.0
@@ -158,8 +278,9 @@ export const remoteTransferConcurrency = 8
  *
  * Every cache service admits at least two artifact transfers at once per
  * isolate or process and answers the rest with `429`: the self-hosted service
- * and older hosted deployments admit exactly two. A handle starts there and
- * probes higher only after a long run of admitted exchanges.
+ * and older hosted deployments admit exactly two. A handle starts there, or
+ * at what this endpoint last admitted when that was learned recently, and
+ * probes higher from it.
  *
  * @category constants
  * @since 1.0.0
@@ -459,9 +580,67 @@ const remoteKeySupported = (key: string): boolean =>
   Buffer.byteLength(key, "utf8") <= 512 &&
   !/[\u0000-\u001f\u007f]/.test(key)
 
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
+const cachedResultKeys = new Set(["key", "target", "label", "exitOk", "output", "storedAt"])
+const timeoutKeys = new Set(["get", "put"])
+const cacheIoNames = [
+  "openTemp",
+  "statHandle",
+  "rename",
+  "writeContents",
+  "openDirectory",
+  "syncHandle",
+  "closeHandle",
+  "removeTemp"
+] as const
+const cacheIoKeys = new Set<string>(cacheIoNames)
+const adaptiveRestoreKeys = new Set([
+  "mode",
+  "minWaitMs",
+  "maxWaitMs",
+  "waitBudgetRatio",
+  "skipRatio",
+  "minExecutionSampleMs",
+  "probeEverySkips",
+  "persist"
+])
+const telemetryKeys = new Set(["enabled", "onEvent", "log", "json"])
+const getOptionKeys = new Set([
+  "signal",
+  "expectedExecutionMs",
+  "maxRestoreWaitMs",
+  "target",
+  "label",
+  "outputsPresent"
+])
+const putCobuildKeys = new Set(["id", "owner", "isCurrent", "onPublish"])
+const putOptionKeys = new Set(["shared", "executionDurationMs", "cobuild"])
+const executionObservationKeys = new Set(["key", "target", "label", "durationMs"])
+const openCacheOptionKeys = new Set([
+  "workspaceRoot",
+  "cacheDirectory",
+  "endpoint",
+  "readToken",
+  "writeToken",
+  "publishNamespace",
+  "fetch",
+  "warn",
+  "timeouts",
+  "io",
+  "platform",
+  "adaptiveRestore",
+  "telemetry"
+])
+const emptyGetOptions: CacheGetOptions = Object.freeze({})
+const emptyPutOptions: {
+  readonly shared?: boolean | undefined
+  readonly executionDurationMs?: number | undefined
+  readonly cobuild?: CachePutCobuild | undefined
+} = Object.freeze({})
+
 const normalizeCachedResult = (key: string, value: unknown): CachedResult => {
   const record = plainDataRecord(value, "cached result")
-  exactDataKeys(record, new Set(["key", "target", "label", "exitOk", "output", "storedAt"]), "cached result")
+  exactDataKeys(record, cachedResultKeys, "cached result")
   const storedKey = dataMember(record, "key", "cached result")
   const target = dataMember(record, "target", "cached result")
   const label = dataMember(record, "label", "cached result")
@@ -679,7 +858,7 @@ const readEntryFile = async (path: string, io: CacheIo = {}): Promise<unknown> =
           after.ctimeNs === opened.ctimeNs &&
           BigInt(total) === opened.size
         ) {
-          candidate = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, total))
+          candidate = utf8Decoder.decode(buffer.subarray(0, total))
         }
       }
     } catch {
@@ -947,22 +1126,54 @@ const writeLocal = async (
 /** A remote exchange that outlived its deadline. */
 class RemoteTimeout extends Error {}
 
+/** A split credential has no writer in this job. Remote reads stay available. */
+class ReadOnlyPublication extends Error {}
+
 /** A remote CAS answer this client cannot use, or the run of timeouts that disables the remote. */
 class RemoteCasFailure extends Data.TaggedError("smithers-build/RemoteCasFailure")<{ readonly message: string }> {}
+
+const isCallerAbort = (cause: unknown): boolean =>
+  cause instanceof RestoreBudgetExceeded || cause instanceof LookupCancelled
+
+const abortableSleep = (milliseconds: number, signal?: AbortSignal): Promise<void> => {
+  if (signal?.aborted) return Promise.reject(signal.reason ?? new LookupCancelled({ reason: "aborted" }))
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(signal?.reason ?? new LookupCancelled({ reason: "aborted" }))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, milliseconds)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
+}
 
 const withDeadline = async <A>(
   operation: "get" | "put" | "findMissing",
   milliseconds: number,
-  run: (signal: AbortSignal) => Promise<A>
+  run: (signal: AbortSignal) => Promise<A>,
+  outerSignal?: AbortSignal
 ): Promise<A> => {
+  if (outerSignal?.aborted) throw outerSignal.reason ?? new LookupCancelled({ reason: "aborted" })
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let onOuterAbort: (() => void) | undefined
   const expiry = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const cause = new RemoteTimeout(`remote cache ${operation} timed out after ${milliseconds}ms`)
       controller.abort(cause)
       reject(cause)
     }, milliseconds)
+    if (outerSignal !== undefined) {
+      onOuterAbort = (): void => {
+        const reason = outerSignal.reason ?? new LookupCancelled({ reason: "aborted" })
+        controller.abort(reason)
+        reject(reason)
+      }
+      outerSignal.addEventListener("abort", onOuterAbort, { once: true })
+    }
   })
   const running = Promise.resolve().then(() => run(controller.signal))
   running.catch(() => undefined)
@@ -970,17 +1181,13 @@ const withDeadline = async <A>(
     return await Promise.race([running, expiry])
   } finally {
     clearTimeout(timer)
+    if (outerSignal !== undefined && onOuterAbort !== undefined) {
+      outerSignal.removeEventListener("abort", onOuterAbort)
+    }
   }
 }
 
-const cancelBody = (body: ReadableStream<Uint8Array> | null): void => {
-  if (body === null) return
-  try {
-    void body.cancel().catch(() => undefined)
-  } catch {
-    // Cancellation is best effort and must not replace the cache outcome.
-  }
-}
+const cancelBody = cancelStream
 
 /**
  * Reads a response body with a hard byte ceiling.
@@ -992,73 +1199,21 @@ const cancelBody = (body: ReadableStream<Uint8Array> | null): void => {
  * passes the limit. `response.text()` and `response.json()` have neither
  * property: both buffer whatever arrives.
  */
-const readBoundedBytes = async (response: Response, limit: number): Promise<Buffer | undefined> => {
-  const declared = response.headers.get("content-length")
-  let declaredLength: number | undefined
-  if (declared !== null) {
-    const length = Number(declared)
-    if (!/^\d+$/.test(declared) || !Number.isSafeInteger(length) || length > limit) {
-      cancelBody(response.body)
-      return undefined
-    }
-    declaredLength = length
-  }
-  const body = response.body
-  if (body === null) return declaredLength === undefined || declaredLength === 0 ? Buffer.alloc(0) : undefined
-  const reader = body.getReader()
-  let bytes = Buffer.allocUnsafe(Math.min(limit, Math.max(1024, declaredLength ?? 64 * 1024)))
-  let total = 0
-  let chunks = 0
-  let releaseFailed = false
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      chunks += 1
-      if (chunks > maximumRemoteBodyChunks || !(value instanceof Uint8Array)) {
-        try {
-          void reader.cancel().catch(() => undefined)
-        } catch {
-          // The refusal remains a refusal when cancellation itself fails.
-        }
-        return undefined
-      }
-      if (value.byteLength === 0) continue
-      total += value.byteLength
-      if (total > limit) {
-        try {
-          void reader.cancel().catch(() => undefined)
-        } catch {
-          // The refusal remains a refusal when cancellation itself fails.
-        }
-        return undefined
-      }
-      if (total > bytes.byteLength) {
-        let capacity = bytes.byteLength
-        while (capacity < total) capacity = Math.min(limit, Math.max(capacity * 2, total))
-        const grown = Buffer.allocUnsafe(capacity)
-        bytes.copy(grown, 0, 0, total - value.byteLength)
-        bytes = grown
-      }
-      Buffer.from(value.buffer, value.byteOffset, value.byteLength).copy(bytes, total - value.byteLength)
-    }
-  } finally {
-    try {
-      reader.releaseLock()
-    } catch {
-      releaseFailed = true
-    }
-  }
-  if (releaseFailed) return undefined
-  if (declaredLength !== undefined && total !== declaredLength) return undefined
-  return bytes.subarray(0, total)
-}
+const readBoundedBytes = (
+  response: TransportResponse,
+  limit: number,
+  signal?: AbortSignal
+): Promise<Buffer | undefined> => readBoundedStreamBytes(response, limit, maximumRemoteBodyChunks, signal)
 
-const readBoundedBody = async (response: Response, limit: number): Promise<string | undefined> => {
-  const bytes = await readBoundedBytes(response, limit)
+const readBoundedBody = async (
+  response: TransportResponse,
+  limit: number,
+  signal?: AbortSignal
+): Promise<string | undefined> => {
+  const bytes = await readBoundedBytes(response, limit, signal)
   if (bytes === undefined) return undefined
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    return utf8Decoder.decode(bytes)
   } catch {
     return undefined
   }
@@ -1072,7 +1227,7 @@ const validateTimeouts = (
 ): { readonly get: number; readonly put: number } => {
   if (value === undefined) return remoteTimeouts
   const record = plainDataRecord(value, "remote cache timeouts")
-  exactDataKeys(record, new Set(["get", "put"]), "remote cache timeouts")
+  exactDataKeys(record, timeoutKeys, "remote cache timeouts")
   const timeouts = {
     get: dataMember(record, "get", "remote cache timeouts"),
     put: dataMember(record, "put", "remote cache timeouts")
@@ -1125,6 +1280,10 @@ export interface OpenCacheOptions {
   readonly io?: CacheIo | undefined
   /** The host whose publication rules apply; a POSIX host can ask for the Windows answer. */
   readonly platform?: NodeJS.Platform | undefined
+  /** Adaptive restore-vs-rerun cost policy and local economics persistence. */
+  readonly adaptiveRestore?: AdaptiveRestoreOptions | undefined
+  /** Opt-in granular operator telemetry (off by default unless `SMITHERS_CACHE_TELEMETRY` is set). */
+  readonly telemetry?: boolean | CacheTelemetryOptions | undefined
 }
 
 interface NormalizedOpenCacheOptions {
@@ -1134,12 +1293,14 @@ interface NormalizedOpenCacheOptions {
   readonly readToken: () => string | undefined
   readonly writeToken: () => string | undefined
   readonly publishNamespace: string | undefined
-  readonly fetch: typeof globalThis.fetch
+  readonly customFetch: typeof globalThis.fetch | undefined
   readonly warn: (line: string) => void
   readonly timeouts: { readonly get: number; readonly put: number }
   readonly artifactTimeouts: { readonly get: number; readonly put: number }
   readonly io: CacheIo
   readonly platform: NodeJS.Platform
+  readonly adaptiveRestore: NormalizedAdaptiveRestoreOptions
+  readonly telemetry: NormalizedTelemetryConfig
 }
 
 /** A rejected cache setting with a diagnostic the operator can act on. */
@@ -1185,19 +1346,11 @@ const normalizeEndpoint = (value: unknown): string | undefined => {
 const normalizeCacheIo = (value: unknown): CacheIo => {
   if (value === undefined) return Object.freeze({})
   const record = plainDataRecord(value, "cache I/O overrides")
-  const names = [
-    "openTemp",
-    "statHandle",
-    "rename",
-    "writeContents",
-    "openDirectory",
-    "syncHandle",
-    "closeHandle",
-    "removeTemp"
-  ] as const
-  exactDataKeys(record, new Set(names), "cache I/O overrides")
-  const methods = Object.fromEntries(names.map((name) => [name, dataMember(record, name, "cache I/O overrides")]))
-  for (const name of names) {
+  exactDataKeys(record, cacheIoKeys, "cache I/O overrides")
+  const methods = Object.fromEntries(
+    cacheIoNames.map((name) => [name, dataMember(record, name, "cache I/O overrides")])
+  )
+  for (const name of cacheIoNames) {
     const method = methods[name]
     if (method !== undefined && typeof method !== "function") {
       throw new TypeError(`cache I/O override ${name} must be a function`)
@@ -1272,25 +1425,285 @@ export const publishNamespaceFromEnvironment = (value: string | undefined): stri
     : normalizePublishNamespace(declared, "SMITHERS_CACHE_NAMESPACE")
 }
 
+const normalizeAdaptiveRestore = (value: unknown): NormalizedAdaptiveRestoreOptions => {
+  if (value === undefined) return defaultAdaptiveRestoreOptions
+  const record = plainDataRecord(value, "remote cache adaptiveRestore")
+  exactDataKeys(record, adaptiveRestoreKeys, "remote cache adaptiveRestore")
+  const mode = dataMember(record, "mode", "remote cache adaptiveRestore") ?? defaultAdaptiveRestoreOptions.mode
+  const minWaitMs = dataMember(record, "minWaitMs", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.minWaitMs
+  const maxWaitMs = dataMember(record, "maxWaitMs", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.maxWaitMs
+  const waitBudgetRatio = dataMember(record, "waitBudgetRatio", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.waitBudgetRatio
+  const skipRatio = dataMember(record, "skipRatio", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.skipRatio
+  const minExecutionSampleMs = dataMember(record, "minExecutionSampleMs", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.minExecutionSampleMs
+  const probeEverySkips = dataMember(record, "probeEverySkips", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.probeEverySkips
+  const persist = dataMember(record, "persist", "remote cache adaptiveRestore") ??
+    defaultAdaptiveRestoreOptions.persist
+
+  if (mode !== "enforce" && mode !== "observe" && mode !== "off") {
+    throw new TypeError("remote cache adaptiveRestore.mode must be \"enforce\", \"observe\", or \"off\"")
+  }
+  if (
+    typeof minWaitMs !== "number" || !Number.isSafeInteger(minWaitMs) || minWaitMs < 1 ||
+    minWaitMs > maximumRemoteTimeoutMs
+  ) {
+    throw new TypeError(`remote cache adaptiveRestore.minWaitMs must be an integer from 1 to ${maximumRemoteTimeoutMs}`)
+  }
+  if (
+    typeof maxWaitMs !== "number" || !Number.isSafeInteger(maxWaitMs) || maxWaitMs < minWaitMs ||
+    maxWaitMs > maximumRemoteTimeoutMs
+  ) {
+    throw new TypeError(
+      `remote cache adaptiveRestore.maxWaitMs must be an integer from ${minWaitMs} to ${maximumRemoteTimeoutMs}`
+    )
+  }
+  if (
+    typeof waitBudgetRatio !== "number" || !Number.isFinite(waitBudgetRatio) || waitBudgetRatio <= 0 ||
+    waitBudgetRatio > 10
+  ) {
+    throw new TypeError("remote cache adaptiveRestore.waitBudgetRatio must be a finite number in (0, 10]")
+  }
+  if (typeof skipRatio !== "number" || !Number.isFinite(skipRatio) || skipRatio <= 0 || skipRatio > 10) {
+    throw new TypeError("remote cache adaptiveRestore.skipRatio must be a finite number in (0, 10]")
+  }
+  if (
+    typeof minExecutionSampleMs !== "number" || !Number.isFinite(minExecutionSampleMs) ||
+    minExecutionSampleMs < 0 || minExecutionSampleMs > maximumRemoteTimeoutMs
+  ) {
+    throw new TypeError(
+      `remote cache adaptiveRestore.minExecutionSampleMs must be a finite number from 0 to ${maximumRemoteTimeoutMs}`
+    )
+  }
+  if (
+    typeof probeEverySkips !== "number" || !Number.isSafeInteger(probeEverySkips) || probeEverySkips < 1 ||
+    probeEverySkips > 10_000
+  ) {
+    throw new TypeError("remote cache adaptiveRestore.probeEverySkips must be an integer from 1 to 10000")
+  }
+  if (typeof persist !== "boolean") {
+    throw new TypeError("remote cache adaptiveRestore.persist must be a boolean")
+  }
+  return Object.freeze({
+    mode,
+    minWaitMs,
+    maxWaitMs,
+    waitBudgetRatio,
+    skipRatio,
+    minExecutionSampleMs,
+    probeEverySkips,
+    persist
+  })
+}
+
+const normalizeTelemetry = (value: unknown, warn: (line: string) => void): NormalizedTelemetryConfig => {
+  if (value === undefined) return telemetryFromEnvironment(process.env["SMITHERS_CACHE_TELEMETRY"], warn)
+  if (typeof value === "boolean") {
+    return Object.freeze({ enabled: value, onEvent: undefined, log: value ? warn : undefined, json: false })
+  }
+  const record = plainDataRecord(value, "remote cache telemetry")
+  exactDataKeys(record, telemetryKeys, "remote cache telemetry")
+  const enabledRaw = dataMember(record, "enabled", "remote cache telemetry")
+  const onEvent = dataMember(record, "onEvent", "remote cache telemetry")
+  const log = dataMember(record, "log", "remote cache telemetry")
+  const json = dataMember(record, "json", "remote cache telemetry") ?? false
+  if (enabledRaw !== undefined && typeof enabledRaw !== "boolean") {
+    throw new TypeError("remote cache telemetry.enabled must be a boolean")
+  }
+  if (onEvent !== undefined && typeof onEvent !== "function") {
+    throw new TypeError("remote cache telemetry.onEvent must be a function")
+  }
+  if (log !== undefined && typeof log !== "function") {
+    throw new TypeError("remote cache telemetry.log must be a function")
+  }
+  if (typeof json !== "boolean") {
+    throw new TypeError("remote cache telemetry.json must be a boolean")
+  }
+  const enabled = enabledRaw ?? (onEvent !== undefined || log !== undefined || json)
+  const resolvedLog = !enabled
+    ? undefined
+    : log !== undefined
+    ? (log as (line: string) => void)
+    : onEvent === undefined
+    ? warn
+    : undefined
+  return Object.freeze({
+    enabled,
+    onEvent: enabled ? (onEvent as ((event: CacheTelemetryEvent) => void) | undefined) : undefined,
+    log: resolvedLog,
+    json
+  })
+}
+
+const normalizeGetOptions = (value: unknown): CacheGetOptions => {
+  if (value === undefined) return emptyGetOptions
+  const record = plainDataRecord(value, "cache get options")
+  exactDataKeys(record, getOptionKeys, "cache get options")
+  const signal = dataMember(record, "signal", "cache get options")
+  const expectedExecutionMs = dataMember(record, "expectedExecutionMs", "cache get options")
+  const maxRestoreWaitMs = dataMember(record, "maxRestoreWaitMs", "cache get options")
+  const target = dataMember(record, "target", "cache get options")
+  const label = dataMember(record, "label", "cache get options")
+  const outputsPresent = dataMember(record, "outputsPresent", "cache get options")
+  if (signal !== undefined && !(signal instanceof AbortSignal)) {
+    throw new TypeError("cache get signal must be an AbortSignal")
+  }
+  if (
+    expectedExecutionMs !== undefined &&
+    (typeof expectedExecutionMs !== "number" || !Number.isFinite(expectedExecutionMs) || expectedExecutionMs <= 0)
+  ) {
+    throw new TypeError("cache get expectedExecutionMs must be a finite positive number")
+  }
+  if (
+    maxRestoreWaitMs !== undefined &&
+    (typeof maxRestoreWaitMs !== "number" || !Number.isFinite(maxRestoreWaitMs) || maxRestoreWaitMs < 1 ||
+      maxRestoreWaitMs > maximumRemoteTimeoutMs)
+  ) {
+    throw new TypeError(`cache get maxRestoreWaitMs must be a finite number from 1 to ${maximumRemoteTimeoutMs}`)
+  }
+  if (target !== undefined && (typeof target !== "string" || target.length === 0 || target.length > 8 * 1024)) {
+    throw new TypeError("cache get target must be bounded non-empty text")
+  }
+  if (label !== undefined && (typeof label !== "string" || label.length === 0 || label.length > 8 * 1024)) {
+    throw new TypeError("cache get label must be bounded non-empty text")
+  }
+  if (outputsPresent !== undefined && typeof outputsPresent !== "function") {
+    throw new TypeError("cache get outputsPresent must be a function")
+  }
+  return {
+    ...(signal === undefined ? {} : { signal }),
+    ...(expectedExecutionMs === undefined ? {} : { expectedExecutionMs }),
+    ...(maxRestoreWaitMs === undefined ? {} : { maxRestoreWaitMs }),
+    ...(target === undefined ? {} : { target }),
+    ...(label === undefined ? {} : { label }),
+    ...(outputsPresent === undefined
+      ? {}
+      : { outputsPresent: outputsPresent as NonNullable<CacheGetOptions["outputsPresent"]> })
+  }
+}
+
+// A caller can abandon an uncooperative workspace check without cancelling
+// another caller that shares the same metadata.
+const checkWorkspace = async (
+  check: NonNullable<CacheGetOptions["outputsPresent"]>,
+  entry: CachedResult,
+  signal?: AbortSignal
+): Promise<boolean> => {
+  if (signal?.aborted) return false
+  let onAbort: (() => void) | undefined
+  try {
+    const pending = Promise.resolve().then(() => check(entry))
+    if (signal === undefined) return (await pending) === true
+    // Absorb late rejections when the caller's signal wins the race first.
+    pending.catch(() => undefined)
+    const cancelled = new Promise<false>((resolve) => {
+      onAbort = () => resolve(false)
+      signal.addEventListener("abort", onAbort, { once: true })
+    })
+    return (await Promise.race([pending, cancelled])) === true
+  } catch {
+    return false
+  } finally {
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort)
+  }
+}
+
+const normalizePutCobuild = (value: unknown): CachePutCobuild | undefined => {
+  if (value === undefined) return undefined
+  const record = plainDataRecord(value, "cache put cobuild")
+  exactDataKeys(record, putCobuildKeys, "cache put cobuild")
+  const id = dataMember(record, "id", "cache put cobuild")
+  const owner = dataMember(record, "owner", "cache put cobuild")
+  const isCurrent = dataMember(record, "isCurrent", "cache put cobuild")
+  const onPublish = dataMember(record, "onPublish", "cache put cobuild")
+  if (typeof id !== "string" || !isCobuildId(id)) {
+    throw new TypeError("cache put cobuild id must be 64 lowercase hex characters")
+  }
+  if (typeof owner !== "string" || !isOwnerNonce(owner)) {
+    throw new TypeError("cache put cobuild owner must be 32 lowercase hex characters")
+  }
+  if (typeof isCurrent !== "function") throw new TypeError("cache put cobuild isCurrent must be a function")
+  if (typeof onPublish !== "function") throw new TypeError("cache put cobuild onPublish must be a function")
+  return {
+    id,
+    owner,
+    isCurrent: isCurrent as CachePutCobuild["isCurrent"],
+    onPublish: onPublish as CachePutCobuild["onPublish"]
+  }
+}
+
+/** Whether the caller still holds its lease; a check that throws is a lease that is not held. */
+const holdsCobuildLease = (cobuild: CachePutCobuild): boolean => {
+  try {
+    return cobuild.isCurrent() === true
+  } catch {
+    return false
+  }
+}
+
+const normalizePutOptions = (
+  value: unknown
+): {
+  readonly shared?: boolean | undefined
+  readonly executionDurationMs?: number | undefined
+  readonly cobuild?: CachePutCobuild | undefined
+} => {
+  if (value === undefined) return emptyPutOptions
+  const record = plainDataRecord(value, "cache put options")
+  exactDataKeys(record, putOptionKeys, "cache put options")
+  const shared = dataMember(record, "shared", "cache put options")
+  const executionDurationMs = dataMember(record, "executionDurationMs", "cache put options")
+  const cobuild = normalizePutCobuild(dataMember(record, "cobuild", "cache put options"))
+  if (shared !== undefined && typeof shared !== "boolean") {
+    throw new TypeError("cache put shared must be a boolean")
+  }
+  if (
+    executionDurationMs !== undefined &&
+    (typeof executionDurationMs !== "number" || !Number.isFinite(executionDurationMs) || executionDurationMs <= 0)
+  ) {
+    throw new TypeError("cache put executionDurationMs must be a finite positive number")
+  }
+  return {
+    ...(shared === undefined ? {} : { shared }),
+    ...(executionDurationMs === undefined ? {} : { executionDurationMs }),
+    ...(cobuild === undefined ? {} : { cobuild })
+  }
+}
+
+const normalizeExecutionObservation = (value: unknown): CacheExecutionObservation => {
+  const record = plainDataRecord(value, "cache execution observation")
+  exactDataKeys(record, executionObservationKeys, "cache execution observation")
+  const key = dataMember(record, "key", "cache execution observation")
+  const target = dataMember(record, "target", "cache execution observation")
+  const label = dataMember(record, "label", "cache execution observation")
+  const durationMs = dataMember(record, "durationMs", "cache execution observation")
+  if (typeof key !== "string" || key.length === 0 || key.length > maximumCacheKeyCodeUnits) {
+    throw new TypeError(`cache key must contain 1 to ${maximumCacheKeyCodeUnits} UTF-16 code units`)
+  }
+  if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs <= 0) {
+    throw new TypeError("cache execution observation durationMs must be a finite positive number")
+  }
+  if (target !== undefined && (typeof target !== "string" || target.length === 0 || target.length > 8 * 1024)) {
+    throw new TypeError("cache execution observation target must be bounded non-empty text")
+  }
+  if (label !== undefined && (typeof label !== "string" || label.length === 0 || label.length > 8 * 1024)) {
+    throw new TypeError("cache execution observation label must be bounded non-empty text")
+  }
+  return {
+    key,
+    durationMs,
+    ...(target === undefined ? {} : { target }),
+    ...(label === undefined ? {} : { label })
+  }
+}
+
 const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCacheOptions => {
   const record = plainDataRecord(value, "cache options")
-  exactDataKeys(
-    record,
-    new Set([
-      "workspaceRoot",
-      "cacheDirectory",
-      "endpoint",
-      "readToken",
-      "writeToken",
-      "publishNamespace",
-      "fetch",
-      "warn",
-      "timeouts",
-      "io",
-      "platform"
-    ]),
-    "cache options"
-  )
+  exactDataKeys(record, openCacheOptionKeys, "cache options")
   const timeoutOverride = dataMember(record, "timeouts", "cache options")
   const timeouts = validateTimeouts(timeoutOverride)
   const workspaceRoot = dataMember(record, "workspaceRoot", "cache options")
@@ -1299,7 +1712,7 @@ const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCache
   // One declared credential keeps serving both directions, so a deployment
   // that has not split its secrets behaves exactly as it did before.
   const writeToken = dataMember(record, "writeToken", "cache options") ?? readToken
-  const fetch = dataMember(record, "fetch", "cache options") ?? globalThis.fetch
+  const customFetch = dataMember(record, "fetch", "cache options")
   const warn = dataMember(record, "warn", "cache options") ?? ((line: string) => process.stderr.write(`${line}\n`))
   const platform = dataMember(record, "platform", "cache options") ?? process.platform
   if (
@@ -1319,9 +1732,12 @@ const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCache
   ) throw new TypeError("cache cacheDirectory must be bounded usable text")
   if (typeof readToken !== "function") throw new TypeError("remote cache readToken must be a function")
   if (typeof writeToken !== "function") throw new TypeError("remote cache writeToken must be a function")
-  if (typeof fetch !== "function") throw new TypeError("remote cache fetch must be a function")
+  if (customFetch !== undefined && typeof customFetch !== "function") {
+    throw new TypeError("remote cache fetch must be a function")
+  }
   if (typeof warn !== "function") throw new TypeError("remote cache warn must be a function")
   if (typeof platform !== "string") throw new TypeError("cache platform must be a string")
+  const warnFn = warn as (line: string) => void
   return Object.freeze({
     workspaceRoot,
     cacheDirectory: Config.normalizeCacheDirectory(cacheDirectory ?? Config.defaultCacheDirectory),
@@ -1329,12 +1745,14 @@ const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCache
     readToken: readToken as () => string | undefined,
     writeToken: writeToken as () => string | undefined,
     publishNamespace: normalizePublishNamespace(dataMember(record, "publishNamespace", "cache options")),
-    fetch: fetch as typeof globalThis.fetch,
-    warn: warn as (line: string) => void,
+    customFetch: customFetch as typeof globalThis.fetch | undefined,
+    warn: warnFn,
     timeouts,
     artifactTimeouts: timeoutOverride === undefined ? remoteArtifactTimeouts : timeouts,
     io: normalizeCacheIo(dataMember(record, "io", "cache options")),
-    platform: platform as NodeJS.Platform
+    platform: platform as NodeJS.Platform,
+    adaptiveRestore: normalizeAdaptiveRestore(dataMember(record, "adaptiveRestore", "cache options")),
+    telemetry: normalizeTelemetry(dataMember(record, "telemetry", "cache options"), warnFn)
   })
 }
 
@@ -1343,22 +1761,84 @@ type Fetched =
   | { readonly _tag: "miss" }
   | { readonly _tag: "busy" }
   | { readonly _tag: "degrade"; readonly status?: number | undefined }
-  | { readonly _tag: "entry"; readonly result: CachedResult }
+  | { readonly _tag: "aborted" }
+  | { readonly _tag: "entry"; readonly result: CachedResult; readonly bytes: number; readonly durationMs: number }
+
+type RemoteGetOutcome =
+  | {
+    readonly _tag: "entry"
+    readonly result: CachedResult
+    readonly coalesced: boolean
+    readonly bytes: number
+    readonly durationMs: number
+  }
+  | { readonly _tag: "miss"; readonly coalesced: boolean }
+  | { readonly _tag: "budget_exceeded"; readonly elapsedMs: number; readonly budgetMs: number }
+  | { readonly _tag: "cancelled"; readonly reason: unknown }
+
+type HydrateOutcome =
+  | {
+    readonly _tag: "hydrated"
+    readonly downloadedBytes: number
+    readonly downloadedCount: number
+    readonly wasProbe: boolean
+  }
+  | { readonly _tag: "failed" }
+  | { readonly _tag: "adaptive_skip"; readonly plan: RestorePlan }
+  | {
+    readonly _tag: "budget_exceeded"
+    readonly elapsedMs: number
+    readonly budgetMs: number
+    readonly downloadedBytes: number
+    readonly artifactCount: number
+  }
+  | { readonly _tag: "cancelled"; readonly reason: unknown }
+
+interface DownloadOutcome {
+  readonly ok: boolean
+  readonly bytes: number
+}
+
+interface UploadOutcome {
+  readonly status: number | "aborted"
+  readonly bytes: number
+}
+
+/** What became of one remote publication; only `published` stored or confirmed the result entry. */
+type RemotePublication = "published" | "lease_lost" | "unpublished"
 
 class RemoteStore {
   private readonly endpoint: string
   private readonly readToken: () => string | undefined
   private readonly writeToken: () => string | undefined
   private readonly publishNamespace: string | undefined
-  private readonly fetch: typeof globalThis.fetch
+  private readonly transport: EndpointTransport
   private readonly warn: (line: string) => void
   private readonly timeouts: { readonly get: number; readonly put: number }
   private readonly artifactTimeouts: { readonly get: number; readonly put: number }
+  private readonly economics: CacheEconomicsStore
+  private readonly telemetry: TelemetryCollector
   private degraded = false
   private publishDenied = false
   private conflictWarned = false
   private busyWarned = false
   private limitWarned = false
+  private findMissingTimeouts = 0
+  private slowWarned = false
+  // Every content-store exchange of this handle, across all target workers,
+  // shares one adaptive bound with slow-start and AIMD congestion avoidance.
+  private readonly transfers: FastAdaptiveLimiter
+  // Local artifact work (verification, chunking, assembly, and the exchanges
+  // it waits on) shares a fixed bound, which bounds the memory it holds.
+  private readonly work: FastAdaptiveLimiter
+  // Coalesces concurrent metadata lookups, blob downloads, and blob uploads
+  // across callers while preserving per-caller cancellation and wait budgets.
+  private readonly metadataGets = createSharedOperationGroup<Fetched>()
+  private readonly downloads = createSharedOperationGroup<DownloadOutcome>()
+  private readonly uploads = createSharedOperationGroup<UploadOutcome>()
+  // Restores take permits in the order they were requested, so the first
+  // target to ask finishes first instead of every target finishing last.
+  private restores = 0
 
   private skipLimit(): void {
     if (this.limitWarned) return
@@ -1370,39 +1850,40 @@ class RemoteStore {
     this.slowWarned = true
     this.warn("smthrs: remote cache findMissing timed out; skipped one publication")
   }
-  // Every content-store exchange of this handle, across all target workers,
-  // shares one adaptive bound. Metadata requests keep their own concurrency.
-  private readonly transfers = OutputCas.makeLimiter(remoteTransferConcurrency, initialRemoteTransferConcurrency)
-  // Local artifact work (verification, chunking, assembly, and the exchanges
-  // it waits on) shares a fixed bound, which bounds the memory it holds.
-  private readonly work = OutputCas.makeLimiter(remoteTransferConcurrency)
-  private findMissingTimeouts = 0
-  private slowWarned = false
-  // Concurrent restores of targets that share bytes fetch each digest once.
-  private readonly downloads = new Map<string, Promise<boolean>>()
-  // Restores take permits in the order they were requested, so the first
-  // target to ask finishes first instead of every target finishing last.
-  private restores = 0
+
+  currentConcurrency(): number {
+    return this.transfers.capacity()
+  }
 
   /**
    * Runs one exchange, retrying a `429` (and, when `retryTimeout`, a
    * deadline) on the {@link remoteTransferRetry} schedule. Resolves the last
-   * status, or `"timeout"` when the deadline outlived the budget. Other
-   * failures reject at once.
+   * status, `"timeout"` when the deadline outlived the budget, or `"aborted"`
+   * when every subscriber detached. Other failures reject at once.
    */
   private async retrying(
     retryTimeout: boolean,
     run: () => Promise<{ readonly status: number; readonly retryAfter?: string | null | undefined }>,
-    priority = 0
-  ): Promise<number | "timeout"> {
+    priority = 0,
+    signal?: AbortSignal
+  ): Promise<number | "timeout" | "aborted"> {
     let waited = 0
     for (let attempt = 1;; attempt += 1) {
+      if (signal?.aborted) return "aborted"
       let outcome: number | "timeout"
       let retryAfterMs = 0
+      let epoch = this.transfers.epoch()
       try {
         // Each attempt takes its own permit, so a lowered admission holds
         // back retries too, and a backoff wait holds no permit.
-        const answer = await this.transfers(run, priority)
+        const answer = await this.transfers(
+          () => {
+            epoch = this.transfers.epoch()
+            return run()
+          },
+          priority,
+          signal
+        )
         outcome = answer.status
         const header = answer.retryAfter?.trim()
         if (header) {
@@ -1413,86 +1894,334 @@ class RemoteStore {
           }
         }
       } catch (cause) {
+        if (isCallerAbort(cause) || signal?.aborted) return "aborted"
         if (!(retryTimeout && cause instanceof RemoteTimeout)) throw cause
         outcome = "timeout"
       }
-      if (outcome === 429) this.transfers.busy()
-      else if (outcome !== "timeout") {
-        if (outcome < 500) this.transfers.admitted()
+      if (outcome === 429) {
+        this.transfers.busy(epoch)
+        this.economics.recordConcurrency(this.transfers.capacity(), true)
+        this.telemetry.setConcurrency(this.transfers.capacity(), this.transfers.peak())
+      } else if (outcome !== "timeout") {
+        if (outcome < 500) {
+          this.transfers.admitted()
+          this.economics.recordConcurrency(this.transfers.capacity(), false)
+          this.telemetry.setConcurrency(this.transfers.capacity(), this.transfers.peak())
+        }
         return outcome
       }
+      if (signal?.aborted) return "aborted"
       if (this.degraded) return outcome
       const policy = outcome === "timeout" ? remoteTransferRetry.slow : remoteTransferRetry.busy
       const next = RetryPolicy.nextDelay(policy, attempt, { random: Math.random(), elapsedMs: waited })
       if (Option.isNone(next) || retryAfterMs > remoteTransferRetryBudgetMs - waited) return outcome
+      if (outcome === 429) this.telemetry.inc("retries429")
+      else if (outcome === "timeout") this.telemetry.inc("retriesTimeout")
       const delay = Math.max(next.value, retryAfterMs)
       waited += delay
-      await new Promise((resolve) => setTimeout(resolve, delay))
+      try {
+        await abortableSleep(delay, signal)
+      } catch {
+        return "aborted"
+      }
     }
   }
 
   /** Reads missing outputs into the CAS; never writes a declared output path. */
-  async hydrate(cas: string, output: unknown): Promise<boolean> {
+  async hydrate(
+    cas: string,
+    output: unknown,
+    context: {
+      readonly key: string
+      readonly target: string
+      readonly label: string
+      readonly hints: RestoreCostHints
+      readonly signal?: AbortSignal | undefined
+      readonly startedAtMs: number
+      readonly alreadyProbed: boolean
+    }
+  ): Promise<HydrateOutcome> {
+    if (context.signal?.aborted) return { _tag: "cancelled", reason: context.signal.reason }
     // Publications keep priority zero; each restore takes the next ticket.
     this.restores += 1
     const ticket = this.restores
+    const hydrationController = new AbortController()
+    let budgetTimer: ReturnType<typeof setTimeout> | undefined
+    let missingFiles = 0
+    let totalBudgetMs: number | undefined
+    let wasProbe = context.alreadyProbed
+    let downloadedBytes = 0
+    let downloadedCount = 0
+    let hydrationFailed = false
+    let abortReason:
+      | { readonly _tag: "adaptive_skip"; readonly plan: RestorePlan }
+      | { readonly _tag: "budget_exceeded"; readonly elapsedMs: number; readonly budgetMs: number }
+      | { readonly _tag: "cancelled"; readonly reason: unknown }
+      | undefined
+
+    const onCallerAbort = (): void => {
+      const reason = context.signal?.reason
+      abortReason ??= { _tag: "cancelled", reason }
+      hydrationController.abort(new LookupCancelled({ reason }))
+    }
+    context.signal?.addEventListener("abort", onCallerAbort, { once: true })
+
+    const ensurePlan = (missingCount: number): boolean => {
+      if (missingFiles > 0) return abortReason === undefined && !hydrationFailed
+      missingFiles = Math.max(1, missingCount)
+      const elapsedSoFar = Math.max(0, performance.now() - context.startedAtMs)
+      const plan = this.economics.planHydration(
+        context.key,
+        context.target,
+        context.label,
+        missingFiles,
+        elapsedSoFar,
+        { ...context.hints, alreadyProbed: context.alreadyProbed },
+        this.transfers.capacity()
+      )
+      if (plan.action === "skip_slow_restore") {
+        abortReason = { _tag: "adaptive_skip", plan }
+        hydrationController.abort(new RestoreBudgetExceeded({ elapsedMs: elapsedSoFar, budgetMs: plan.budgetMs ?? 0 }))
+        return false
+      }
+      if (plan.action === "budget_exceeded") {
+        abortReason = { _tag: "budget_exceeded", elapsedMs: elapsedSoFar, budgetMs: plan.budgetMs ?? 0 }
+        hydrationController.abort(new RestoreBudgetExceeded({ elapsedMs: elapsedSoFar, budgetMs: plan.budgetMs ?? 0 }))
+        return false
+      }
+      wasProbe = wasProbe || plan.probe
+      if (plan.budgetMs !== undefined) {
+        totalBudgetMs = elapsedSoFar + plan.budgetMs
+        const budgetCap = totalBudgetMs
+        budgetTimer = setTimeout(() => {
+          const elapsedMs = Math.max(0, performance.now() - context.startedAtMs)
+          abortReason ??= { _tag: "budget_exceeded", elapsedMs, budgetMs: budgetCap }
+          hydrationController.abort(new RestoreBudgetExceeded({ elapsedMs, budgetMs: budgetCap }))
+        }, plan.budgetMs)
+      }
+      return true
+    }
+
+    const scopedWork: OutputCas.Limiter = async (run) => {
+      if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) {
+        throw hydrationController.signal.reason ?? new LookupCancelled({ reason: "aborted" })
+      }
+      return this.work(
+        async () => {
+          if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) {
+            throw hydrationController.signal.reason ?? new LookupCancelled({ reason: "aborted" })
+          }
+          return run()
+        },
+        ticket,
+        hydrationController.signal
+      )
+    }
+
     try {
-      return await OutputCas.hydrate(cas, output, (digest) => {
-        const pending = this.downloads.get(digest)
-        if (pending !== undefined) return pending
-        const download = this.download(cas, digest, ticket).finally(() => this.downloads.delete(digest))
-        this.downloads.set(digest, download)
-        return download
-      }, (run) => this.work(run, ticket))
+      const ok = await OutputCas.hydrate(cas, output, async (digest, missingCount) => {
+        if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) return false
+        if (!ensurePlan(missingCount)) return false
+        if (totalBudgetMs !== undefined) {
+          const elapsedMs = Math.max(0, performance.now() - context.startedAtMs)
+          if (elapsedMs >= totalBudgetMs) {
+            abortReason ??= { _tag: "budget_exceeded", elapsedMs, budgetMs: totalBudgetMs }
+            hydrationController.abort(new RestoreBudgetExceeded({ elapsedMs, budgetMs: totalBudgetMs }))
+            return false
+          }
+        }
+        // One hydration-level budgetTimer aborts hydrationController.signal for
+        // every in-flight blob of this restore without allocating a timer per blob.
+        const joined = await this.downloads.runOrJoin(
+          digest,
+          (groupSignal) => this.download(cas, digest, ticket, groupSignal),
+          {
+            signal: hydrationController.signal,
+            startedAtMs: context.startedAtMs
+          }
+        )
+        if (joined._tag === "budget_exceeded") {
+          abortReason ??= { _tag: "budget_exceeded", elapsedMs: joined.elapsedMs, budgetMs: joined.budgetMs }
+          hydrationController.abort(
+            new RestoreBudgetExceeded({ elapsedMs: joined.elapsedMs, budgetMs: joined.budgetMs })
+          )
+          return false
+        }
+        if (joined._tag === "cancelled") {
+          if (hydrationFailed && abortReason === undefined) return false
+          if (joined.reason instanceof RestoreBudgetExceeded) {
+            abortReason ??= {
+              _tag: "budget_exceeded",
+              elapsedMs: joined.reason.elapsedMs,
+              budgetMs: joined.reason.budgetMs
+            }
+          } else {
+            abortReason ??= { _tag: "cancelled", reason: joined.reason }
+          }
+          return false
+        }
+        if (joined.coalesced) {
+          this.telemetry.inc("coalescedDownloads")
+          if (joined.value.ok) this.telemetry.addBytes("savedByDedup", joined.value.bytes)
+        }
+        if (joined.value.ok) {
+          downloadedBytes += joined.value.bytes
+          downloadedCount += 1
+          return true
+        }
+        // A missing (404) or busy (429) blob dooms this restore; abort sibling
+        // downloads belonging solely to this restore immediately when the remote
+        // is still healthy, freeing transfer permits and sockets.
+        if (!this.degraded && abortReason === undefined) {
+          hydrationFailed = true
+          hydrationController.abort(new LookupCancelled({ reason: "hydration_failed" }))
+        }
+        return false
+      }, scopedWork)
+      if (abortReason !== undefined) {
+        if (abortReason._tag === "adaptive_skip") return abortReason
+        if (abortReason._tag === "cancelled") return abortReason
+        return {
+          _tag: "budget_exceeded",
+          elapsedMs: abortReason.elapsedMs,
+          budgetMs: abortReason.budgetMs,
+          downloadedBytes,
+          artifactCount: missingFiles
+        }
+      }
+      return ok ? { _tag: "hydrated", downloadedBytes, downloadedCount, wasProbe } : { _tag: "failed" }
     } catch (cause) {
+      if (abortReason !== undefined) {
+        if (abortReason._tag === "adaptive_skip") return abortReason
+        if (abortReason._tag === "cancelled") return abortReason
+        return {
+          _tag: "budget_exceeded",
+          elapsedMs: abortReason.elapsedMs,
+          budgetMs: abortReason.budgetMs,
+          downloadedBytes,
+          artifactCount: missingFiles
+        }
+      }
+      if (hydrationFailed) return { _tag: "failed" }
+      if (cause instanceof RestoreBudgetExceeded) {
+        return {
+          _tag: "budget_exceeded",
+          elapsedMs: cause.elapsedMs,
+          budgetMs: cause.budgetMs,
+          downloadedBytes,
+          artifactCount: missingFiles
+        }
+      }
+      if (isCallerAbort(cause) || context.signal?.aborted) {
+        return { _tag: "cancelled", reason: context.signal?.reason ?? cause }
+      }
       if (cause instanceof OutputCas.OutputLimitError) this.skipLimit()
       else this.degrade("GET", { cause })
-      return false
+      return { _tag: "failed" }
+    } finally {
+      clearTimeout(budgetTimer)
+      context.signal?.removeEventListener("abort", onCallerAbort)
     }
   }
 
   /** Fetches one verified artifact into the CAS. */
-  private async download(cas: string, digest: string, priority: number): Promise<boolean> {
-    if (this.degraded) return false
-    const status = await this.retrying(false, () =>
-      withDeadline("get", this.artifactTimeouts.get, async (signal) => {
-        const response = await this.fetch(`${this.endpoint}/cas/${digest}`, {
-          method: "GET",
-          headers: this.headers("read"),
-          redirect: "error",
-          signal
-        })
-        if (response.status !== 200) {
-          cancelBody(response.body)
-          return { status: response.status, retryAfter: response.headers.get("retry-after") }
-        }
-        const bytes = await readBoundedBytes(response, OutputCas.chunkBytes)
-        if (bytes === undefined) {
-          throw new RemoteCasFailure({ message: "remote CAS body exceeds its bound or is truncated" })
-        }
-        signal.throwIfAborted()
-        await OutputCas.writeBlob(cas, digest, bytes, signal)
-        return { status: 200 }
-      }), priority)
-    if (status === 200) return true
-    if (status === 429) this.skipBusy()
-    else if (status !== 404) this.degrade("GET", { status: status as number })
-    return false
+  private async download(
+    cas: string,
+    digest: string,
+    priority: number,
+    groupSignal: AbortSignal
+  ): Promise<DownloadOutcome> {
+    if (this.degraded || groupSignal.aborted) return { ok: false, bytes: 0 }
+    const endSpan = this.telemetry.beginRemoteSpan()
+    let downloadedBytes = 0
+    try {
+      this.telemetry.inc("blobDownloads")
+      const status = await this.retrying(
+        false,
+        () =>
+          withDeadline("get", this.artifactTimeouts.get, async (signal) => {
+            const reqStart = performance.now()
+            const response = await this.transport.fetch(`${this.endpoint}/cas/${digest}`, {
+              method: "GET",
+              headers: this.headers("read"),
+              redirect: "error",
+              signal
+            })
+            const ttfbMs = performance.now() - reqStart
+            if (response.status !== 200) {
+              if (response.status === 404 || response.status === 429) discardResponseBody(response)
+              else cancelBody(response.body)
+              return { status: response.status, retryAfter: response.headers.get("retry-after") }
+            }
+            const bodyStart = performance.now()
+            const bytes = await readBoundedBytes(response, OutputCas.chunkBytes, signal)
+            const bodyMs = performance.now() - bodyStart
+            if (bytes === undefined) {
+              throw new RemoteCasFailure({ message: "remote CAS body exceeds its bound or is truncated" })
+            }
+            signal.throwIfAborted()
+            if (this.telemetry.enabled) {
+              this.telemetry.addPhaseMs("downloadMs", ttfbMs + bodyMs)
+              this.telemetry.addBytes("downloaded", bytes.byteLength)
+            }
+            this.economics.recordBlobDownload(ttfbMs, bodyMs, bytes.byteLength)
+            const verifyStart = this.telemetry.enabled ? performance.now() : 0
+            await OutputCas.writeBlob(cas, digest, bytes, signal)
+            if (this.telemetry.enabled) {
+              this.telemetry.addPhaseMs("verificationAndWriteMs", performance.now() - verifyStart)
+            }
+            downloadedBytes = bytes.byteLength
+            return { status: 200 }
+          }, groupSignal),
+        priority,
+        groupSignal
+      )
+      if (status === 200) return { ok: true, bytes: downloadedBytes }
+      if (status === "aborted") return { ok: false, bytes: 0 }
+      if (status === 429) {
+        this.skipBusy()
+        if (this.telemetry.enabled) this.telemetry.emit({ kind: "busy", key: digest, durationMs: 0, detail: "cas_get" })
+      } else if (status !== 404) {
+        this.degrade("GET", { status: status as number })
+      }
+      return { ok: false, bytes: 0 }
+    } catch (cause) {
+      if (isCallerAbort(cause) || groupSignal.aborted) return { ok: false, bytes: 0 }
+      this.degrade("GET", { cause })
+      return { ok: false, bytes: 0 }
+    } finally {
+      endSpan()
+    }
   }
 
-  private async upload(cas: string, digests: ReadonlyArray<string>): Promise<boolean> {
+  private async upload(
+    cas: string,
+    digests: ReadonlyArray<string>,
+    cobuild?: CachePutCobuild
+  ): Promise<{ readonly ok: boolean; readonly leaseLost?: boolean | undefined; readonly uploadedBytes: number }> {
+    let uploadedBytes = 0
     for (let offset = 0; offset < digests.length; offset += 128) {
-      if (this.degraded || this.publishDenied) return false
+      if (this.degraded || this.publishDenied) return { ok: false, uploadedBytes }
+      if (offset > 0 && cobuild !== undefined && !holdsCobuildLease(cobuild)) {
+        return { ok: false, leaseLost: true, uploadedBytes }
+      }
       const batch = digests.slice(offset, offset + 128)
+      const batchSet = new Set(batch)
       // Bulk probes can perform one backend lookup per digest. Keep requests
       // small and allow 25ms per lookup above the metadata publication budget,
       // capped by the artifact budget (including an explicit timeout override).
       const milliseconds = Math.min(this.artifactTimeouts.get, this.timeouts.put + batch.length * 25)
       let missing: Array<string> = []
-      const status = await this.work(() =>
-        this.retrying(true, () =>
+      const endProbeSpan = this.telemetry.beginRemoteSpan()
+      let status: number | "timeout" | "aborted"
+      try {
+        this.telemetry.inc("findMissingProbes")
+        const probeStart = this.telemetry.enabled ? performance.now() : 0
+        // findMissing holds no 16 MiB artifact buffer, so it uses `transfers`
+        // directly instead of tying up a `this.work` slot across retries.
+        status = await this.retrying(true, () =>
           withDeadline("findMissing", milliseconds, async (signal) => {
-            const response = await this.fetch(`${this.endpoint}/cas/findMissing`, {
+            const response = await this.transport.fetch(`${this.endpoint}/cas/findMissing`, {
               method: "POST",
               headers: this.headers("write"),
               body: JSON.stringify({ digests: batch }),
@@ -1500,21 +2229,30 @@ class RemoteStore {
               signal
             })
             if (response.status !== 200) {
-              cancelBody(response.body)
+              if (response.status === 429) discardResponseBody(response)
+              else cancelBody(response.body)
               return { status: response.status, retryAfter: response.headers.get("retry-after") }
             }
-            const text = await readBoundedBody(response, 128 * 1024)
+            const text = await readBoundedBody(response, 128 * 1024, signal)
             if (text === undefined) throw new RemoteCasFailure({ message: "invalid remote CAS missing-digest body" })
             const value = JSON.parse(text) as { missing?: unknown }
-            if (
-              value === null || !Array.isArray(value.missing) || value.missing.length > batch.length ||
-              !value.missing.every((digest: unknown) => typeof digest === "string" && batch.includes(digest)) ||
-              new Set(value.missing).size !== value.missing.length
-            ) throw new RemoteCasFailure({ message: "invalid remote CAS missing-digest list" })
+            if (value === null || !Array.isArray(value.missing) || value.missing.length > batch.length) {
+              throw new RemoteCasFailure({ message: "invalid remote CAS missing-digest list" })
+            }
+            const seen = new Set<string>()
+            for (const digest of value.missing) {
+              if (typeof digest !== "string" || !batchSet.has(digest) || seen.has(digest)) {
+                throw new RemoteCasFailure({ message: "invalid remote CAS missing-digest list" })
+              }
+              seen.add(digest)
+            }
             missing = value.missing as Array<string>
             return { status: 200 }
           }))
-      )
+        if (this.telemetry.enabled) this.telemetry.addPhaseMs("findMissingMs", performance.now() - probeStart)
+      } finally {
+        endProbeSpan()
+      }
       if (status === "timeout") {
         // A slow batch is a busy server, not a dead one: it costs this entry.
         // Only a run of them with no answer between disables the remote.
@@ -1528,48 +2266,90 @@ class RemoteStore {
         } else {
           this.skipSlow()
         }
-        return false
+        return { ok: false, uploadedBytes }
       }
       if (status === 429) {
         this.skipBusy()
-        return false
+        return { ok: false, uploadedBytes }
       }
       if (status === 401 || status === 403) {
         this.denyPublication()
-        return false
+        return { ok: false, uploadedBytes }
       }
       if (status !== 200) {
-        this.degrade("PUT", { status })
-        return false
+        this.degrade("PUT", { status: status as number })
+        return { ok: false, uploadedBytes }
       }
       this.findMissingTimeouts = 0
-      for (const digest of missing) {
-        if (this.degraded || this.publishDenied) return false
-        const putStatus = await this.work(async () => {
-          const bytes = await OutputCas.readBlob(cas, digest)
-          return this.retrying(false, () =>
-            withDeadline("put", this.artifactTimeouts.put, async (signal) => {
-              const headers = this.headers("write")
-              headers.set("content-type", "application/octet-stream")
-              const response = await this.fetch(`${this.endpoint}/cas/${digest}`, {
-                method: "PUT",
-                headers,
-                body: new Uint8Array(bytes),
-                redirect: "error",
-                signal
-              })
-              cancelBody(response.body)
-              return { status: response.status, retryAfter: response.headers.get("retry-after") }
-            }))
-        })
-        if (putStatus === 200 || putStatus === 201) continue
+      for (let index = 0; index < missing.length; index += 1) {
+        if (this.degraded || this.publishDenied) return { ok: false, uploadedBytes }
+        if (index > 0 && cobuild !== undefined && !holdsCobuildLease(cobuild)) {
+          return { ok: false, leaseLost: true, uploadedBytes }
+        }
+        const digest = missing[index]!
+        const joined = await this.uploads.runOrJoin(
+          digest,
+          async (groupSignal): Promise<UploadOutcome> =>
+            this.work(async () => {
+              const bytes = await OutputCas.readBlob(cas, digest)
+              // Zero-copy view onto the verified Buffer avoids allocating and
+              // copying up to 16 MiB per upload attempt.
+              const payload = new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength)
+              const endUploadSpan = this.telemetry.beginRemoteSpan()
+              try {
+                this.telemetry.inc("blobUploads")
+                const reqStart = this.telemetry.enabled ? performance.now() : 0
+                const putStatus = await this.retrying(
+                  false,
+                  () =>
+                    withDeadline("put", this.artifactTimeouts.put, async (signal) => {
+                      const headers = this.headers("write")
+                      headers.set("content-type", "application/octet-stream")
+                      const response = await this.transport.fetch(`${this.endpoint}/cas/${digest}`, {
+                        method: "PUT",
+                        headers,
+                        body: payload,
+                        redirect: "error",
+                        signal
+                      })
+                      if (response.status === 200 || response.status === 201 || response.status === 429) {
+                        discardResponseBody(response)
+                      } else {
+                        cancelBody(response.body)
+                      }
+                      return { status: response.status, retryAfter: response.headers.get("retry-after") }
+                    }, groupSignal),
+                  0,
+                  groupSignal
+                )
+                if ((putStatus === 200 || putStatus === 201) && this.telemetry.enabled) {
+                  this.telemetry.addPhaseMs("uploadMs", performance.now() - reqStart)
+                  this.telemetry.addBytes("uploaded", bytes.byteLength)
+                }
+                return { status: putStatus as number | "aborted", bytes: bytes.byteLength }
+              } finally {
+                endUploadSpan()
+              }
+            })
+        )
+        if (joined._tag !== "resolved") return { ok: false, uploadedBytes }
+        const putStatus = joined.value.status
+        if (joined.coalesced) {
+          this.telemetry.inc("coalescedUploads")
+          if (putStatus === 200 || putStatus === 201) this.telemetry.addBytes("savedByDedup", joined.value.bytes)
+        }
+        if (putStatus === 200 || putStatus === 201) {
+          uploadedBytes += joined.value.bytes
+          continue
+        }
+        if (putStatus === "aborted") return { ok: false, uploadedBytes }
         if (putStatus === 401 || putStatus === 403) this.denyPublication()
         else if (putStatus === 429) this.skipBusy()
-        else this.degrade("PUT", { status: putStatus as number })
-        return false
+        else this.degrade("PUT", { status: putStatus })
+        return { ok: false, uploadedBytes }
       }
     }
-    return true
+    return { ok: true, uploadedBytes }
   }
 
   constructor(options: {
@@ -1577,19 +2357,30 @@ class RemoteStore {
     readonly readToken: () => string | undefined
     readonly writeToken: () => string | undefined
     readonly publishNamespace: string | undefined
-    readonly fetch: typeof globalThis.fetch
+    readonly transport: EndpointTransport
     readonly warn: (line: string) => void
     readonly timeouts: { readonly get: number; readonly put: number }
     readonly artifactTimeouts: { readonly get: number; readonly put: number }
+    readonly economics: CacheEconomicsStore
+    readonly telemetry: TelemetryCollector
   }) {
     this.endpoint = options.endpoint.replace(/\/+$/, "")
     this.readToken = options.readToken
     this.writeToken = options.writeToken
     this.publishNamespace = options.publishNamespace
-    this.fetch = options.fetch
+    this.transport = options.transport
     this.warn = options.warn
     this.timeouts = options.timeouts
     this.artifactTimeouts = options.artifactTimeouts
+    this.economics = options.economics
+    this.telemetry = options.telemetry
+    const initialConcurrency = options.economics.warmInitialConcurrency(
+      initialRemoteTransferConcurrency,
+      remoteTransferConcurrency
+    )
+    this.transfers = makeFastAdaptiveLimiter(remoteTransferConcurrency, initialConcurrency)
+    this.work = makeFastAdaptiveLimiter(remoteTransferConcurrency)
+    this.telemetry.setConcurrency(this.transfers.capacity(), this.transfers.peak())
   }
 
   /**
@@ -1617,6 +2408,12 @@ class RemoteStore {
   private degrade(operation: "GET" | "PUT", failure?: { readonly status: number } | { readonly cause: unknown }): void {
     if (this.degraded) return
     this.degraded = true
+    const detail = failure === undefined
+      ? "request failed"
+      : "status" in failure
+      ? `HTTP ${failure.status}`
+      : this.describe(failure.cause)
+    this.telemetry.emit({ kind: "degraded", key: operation, durationMs: 0, detail })
     this.warn(
       `smthrs: remote cache disabled after a failure: ${operation}` +
         (failure === undefined
@@ -1692,106 +2489,184 @@ class RemoteStore {
     ) {
       throw new TypeError("remote cache token must be bounded control-free text")
     }
+    // An explicitly separate writer can be unavailable on read-only jobs.
+    // Never send anonymous writes in its place. A legacy anonymous endpoint
+    // without split credentials still supports local development.
+    if (direction === "write" && this.writeToken !== this.readToken && !token?.trim()) {
+      throw new ReadOnlyPublication()
+    }
     if (token !== undefined && token !== "") {
       headers.set("authorization", `Bearer ${token}`)
     }
     return headers
   }
 
-  async get(key: string): Promise<CachedResult | null> {
-    if (this.degraded || !remoteKeySupported(key)) return null
-    let fetched: Fetched
-    try {
-      // The whole exchange runs inside one deadline: the request, the body,
-      // and the parse. Reading the body outside it left a hung response able
-      // to stall the run after the request itself had already come back.
-      fetched = await withDeadline(
-        "get",
-        this.timeouts.get,
-        async (signal): Promise<Fetched> => {
-          const response = await this.fetch(this.url(key), {
-            method: "GET",
-            headers: this.headers("read"),
-            redirect: "error",
-            signal
-          })
-          if (response.status === 404) {
-            cancelBody(response.body)
-            return { _tag: "miss" }
-          }
-          if (response.status === 429) {
-            cancelBody(response.body)
-            return { _tag: "busy" }
-          }
-          if (response.status !== 200) {
-            cancelBody(response.body)
-            return { _tag: "degrade", status: response.status }
-          }
-          const text = await readBoundedBody(response, remoteEntryLimit)
-          if (text === undefined) return { _tag: "degrade" }
-          let value: unknown
-          try {
-            value = JSON.parse(text) as unknown
-          } catch {
-            return { _tag: "degrade" }
-          }
-          const envelope = typeof value === "object" && value !== null && !Array.isArray(value) &&
-            Object.hasOwn(value, "keyDigest") && Object.hasOwn(value, "result")
-          if (envelope && (value as Record<string, unknown>)["keyDigest"] !== key) {
-            return { _tag: "degrade" }
-          }
-          const candidate = envelope ? (value as Record<string, unknown>)["result"] : value
-          const decoded = decodeFor(key, candidate)
-          if (decoded === null) return { _tag: "degrade" }
-          // The compared remote result has a canonical timestamp. Preserve
-          // the publication time in the local receipt and cache inspection.
-          const createdAtMs = envelope && Object.hasOwn(value as Record<string, unknown>, "createdAtMs")
-            ? (value as Record<string, unknown>)["createdAtMs"]
-            : undefined
-          if (
-            decoded.storedAt === remoteFileResultTimestamp && typeof createdAtMs === "number" &&
-            Number.isSafeInteger(createdAtMs) && Math.abs(createdAtMs) <= 8_640_000_000_000_000
-          ) {
-            return {
-              _tag: "entry",
-              result: Object.freeze({ ...decoded, storedAt: new Date(createdAtMs).toISOString() })
+  async get(key: string, waiter: SharedWaiterOptions = {}): Promise<RemoteGetOutcome> {
+    if (this.degraded || !remoteKeySupported(key)) return { _tag: "miss", coalesced: false }
+    const joined = await this.metadataGets.runOrJoin(
+      key,
+      async (groupSignal): Promise<Fetched> => {
+        if (this.degraded) return { _tag: "miss" }
+        if (groupSignal.aborted) return { _tag: "aborted" }
+        const endSpan = this.telemetry.beginRemoteSpan()
+        const reqStart = performance.now()
+        this.telemetry.inc("metadataRequests")
+        try {
+          // The whole exchange runs inside one deadline: the request, the body,
+          // and the parse. Reading the body outside it left a hung response able
+          // to stall the run after the request itself had already come back.
+          const fetched = await withDeadline(
+            "get",
+            this.timeouts.get,
+            async (signal): Promise<Fetched> => {
+              const response = await this.transport.fetch(this.url(key), {
+                method: "GET",
+                headers: this.headers("read"),
+                redirect: "error",
+                signal
+              })
+              if (response.status === 404) {
+                discardResponseBody(response)
+                const latency = performance.now() - reqStart
+                this.telemetry.addPhaseMs("metadataLookupMs", latency)
+                this.economics.recordMetadataLatency(latency)
+                return { _tag: "miss" }
+              }
+              if (response.status === 429) {
+                discardResponseBody(response)
+                return { _tag: "busy" }
+              }
+              if (response.status !== 200) {
+                cancelBody(response.body)
+                return { _tag: "degrade", status: response.status }
+              }
+              const bytes = await readBoundedBytes(response, remoteEntryLimit, signal)
+              if (bytes === undefined) return { _tag: "degrade" }
+              let text: string
+              try {
+                text = utf8Decoder.decode(bytes)
+              } catch {
+                return { _tag: "degrade" }
+              }
+              let value: unknown
+              try {
+                value = JSON.parse(text) as unknown
+              } catch {
+                return { _tag: "degrade" }
+              }
+              const envelope = typeof value === "object" && value !== null && !Array.isArray(value) &&
+                Object.hasOwn(value, "keyDigest") && Object.hasOwn(value, "result")
+              if (envelope && (value as Record<string, unknown>)["keyDigest"] !== key) {
+                return { _tag: "degrade" }
+              }
+              const candidate = envelope ? (value as Record<string, unknown>)["result"] : value
+              const decoded = decodeFor(key, candidate)
+              if (decoded === null) return { _tag: "degrade" }
+              const latency = performance.now() - reqStart
+              if (this.telemetry.enabled) {
+                this.telemetry.addPhaseMs("metadataLookupMs", latency)
+                this.telemetry.addBytes("downloaded", bytes.byteLength)
+              }
+              this.economics.recordMetadataLatency(latency)
+              // The compared remote result has a canonical timestamp. Preserve
+              // the publication time in the local receipt and cache inspection.
+              const createdAtMs = envelope && Object.hasOwn(value as Record<string, unknown>, "createdAtMs")
+                ? (value as Record<string, unknown>)["createdAtMs"]
+                : undefined
+              if (
+                decoded.storedAt === remoteFileResultTimestamp && typeof createdAtMs === "number" &&
+                Number.isSafeInteger(createdAtMs) && Math.abs(createdAtMs) <= 8_640_000_000_000_000
+              ) {
+                return {
+                  _tag: "entry",
+                  result: Object.freeze({ ...decoded, storedAt: new Date(createdAtMs).toISOString() }),
+                  bytes: bytes.byteLength,
+                  durationMs: latency
+                }
+              }
+              return { _tag: "entry", result: decoded, bytes: bytes.byteLength, durationMs: latency }
+            },
+            groupSignal
+          )
+          if (fetched._tag === "busy") {
+            this.skipBusy()
+            if (this.telemetry.enabled) {
+              this.telemetry.emit({ kind: "busy", key, durationMs: performance.now() - reqStart, detail: "ac_get" })
             }
+          } else if (fetched._tag === "degrade") {
+            this.degrade("GET", fetched.status === undefined ? undefined : { status: fetched.status })
           }
-          return { _tag: "entry", result: decoded }
+          return fetched
+        } catch (cause) {
+          if (isCallerAbort(cause) || groupSignal.aborted) return { _tag: "aborted" }
+          this.degrade("GET", { cause })
+          return { _tag: "miss" }
+        } finally {
+          endSpan()
         }
-      )
-    } catch (cause) {
-      this.degrade("GET", { cause })
-      return null
+      },
+      this.telemetry.enabled ? { ...waiter, onJoin: () => this.telemetry.inc("coalescedGets") } : waiter
+    )
+    if (joined._tag === "cancelled") return { _tag: "cancelled", reason: joined.reason }
+    if (joined._tag === "budget_exceeded") {
+      return { _tag: "budget_exceeded", elapsedMs: joined.elapsedMs, budgetMs: joined.budgetMs }
     }
-    if (fetched._tag === "entry") return fetched.result
-    if (fetched._tag === "busy") this.skipBusy()
-    if (fetched._tag === "degrade") {
-      this.degrade("GET", fetched.status === undefined ? undefined : { status: fetched.status })
+    if (joined.coalesced && this.telemetry.enabled && joined.value._tag === "entry") {
+      this.telemetry.addBytes("savedByDedup", joined.value.bytes)
+      this.telemetry.emit({
+        kind: "coalesced",
+        key,
+        target: joined.value.result.target,
+        label: joined.value.result.label,
+        durationMs: joined.value.durationMs,
+        bytes: joined.value.bytes,
+        coalesced: true,
+        detail: "ac_get"
+      })
     }
-    return null
+    if (joined.value._tag === "entry") {
+      return {
+        _tag: "entry",
+        result: joined.value.result,
+        coalesced: joined.coalesced,
+        bytes: joined.value.bytes,
+        durationMs: joined.value.durationMs
+      }
+    }
+    return { _tag: "miss", coalesced: joined.coalesced }
   }
 
-  async put(key: string, result: CachedResult, cas: string): Promise<void> {
+  /**
+   * Publishes one result and says what became of it.
+   *
+   * With `cobuild`, the lease is asked for before preparation/upload and again
+   * immediately before the result entry is sent, and that one request names
+   * the lease so the service can refuse a replaced owner with `412`. Blobs are
+   * content-addressed and carry no lease. A lost lease costs this publication
+   * only: the remote stays enabled and nothing is warned.
+   */
+  async put(
+    key: string,
+    result: CachedResult,
+    ensureContentRoot: () => Promise<string>,
+    cobuild?: CachePutCobuild
+  ): Promise<RemotePublication> {
     const published = this.publishedKey(key)
-    if (this.degraded || this.publishDenied || !remoteKeySupported(published)) return
+    if (this.degraded || this.publishDenied || !remoteKeySupported(published)) return "unpublished"
+    if (cobuild !== undefined && !holdsCobuildLease(cobuild)) return "lease_lost"
     try {
       // The envelope names the key it is filed under, which is the namespaced
       // one. The result inside keeps the content key it was produced for, so
       // the entry a trusted build reads is byte-identical whoever publishes it.
       // File indexes carry no timestamps or machine identity. The stored
       // result's timestamp is canonical too, so identical publishers agree.
-      // Preparation chunks large files and holds one chunk at a time, so it
-      // shares the work bound. The upload takes its own permits per
-      // exchange; holding this one across it could exhaust the bound.
-      const prepared = await this.work(async () => {
-        if (this.degraded || this.publishDenied) return undefined
-        const value = await OutputCas.prepare(cas, result.output)
-        const remoteResult = value.digests.length === 0 ? result : {
-          ...result,
-          output: value.output,
-          storedAt: remoteFileResultTimestamp
-        }
+      // Metadata-only results skip CAS confinement, chunking, and the 16 MiB
+      // `this.work` queue so cobuild lease holders never stall behind blob I/O.
+      const casShape = inspectCasOutput(result.output)
+      const encodeEnvelope = (
+        remoteResult: CachedResult,
+        digests: ReadonlyArray<string>
+      ): { readonly body: string; readonly bodyBytes: number; readonly digests: ReadonlyArray<string> } => {
         const body = JSON.stringify({
           keyDigest: published,
           result: remoteResult,
@@ -1799,51 +2674,129 @@ class RemoteStore {
             target: result.target,
             label: result.label,
             exitOk: result.exitOk,
-            ...(value.digests.length === 0 ? {} : {
-              boundary: { declaredOutputs: { outputs: value.digests.map((digest) => ({ digest })) } }
+            ...(digests.length === 0 ? {} : {
+              boundary: { declaredOutputs: { outputs: digests.map((digest) => ({ digest })) } }
             })
           },
           createdAtMs: Date.parse(result.storedAt)
         })
-        if (Buffer.byteLength(body, "utf8") > remoteEntryLimit) {
+        const bodyBytes = Buffer.byteLength(body, "utf8")
+        if (bodyBytes > remoteEntryLimit) {
           throw new OutputCas.OutputLimitError(`remote cache request exceeds its ${remoteEntryLimit}-byte limit`)
         }
-        return { body, digests: value.digests }
-      })
-      if (prepared === undefined || this.degraded || this.publishDenied) return
-      if (!await this.upload(cas, prepared.digests) || this.degraded || this.publishDenied) return
-      const body = prepared.body
-      const status = await withDeadline("put", this.timeouts.put, async (signal) => {
-        const response = await this.fetch(this.url(published), {
-          method: "PUT",
-          headers: this.headers("write"),
-          body,
-          redirect: "error",
-          signal
+        return { body, bodyBytes, digests }
+      }
+
+      let prepared:
+        | { readonly body: string; readonly bodyBytes: number; readonly digests: ReadonlyArray<string> }
+        | undefined
+      let cas: string | undefined
+      if (casShape === "none") {
+        prepared = encodeEnvelope(result, [])
+      } else {
+        // In split read/write mode, verify write credentials before touching
+        // the content store or chunking large files on disk.
+        if (this.writeToken !== this.readToken) this.headers("write")
+        try {
+          cas = await ensureContentRoot()
+        } catch {
+          return "unpublished"
+        }
+        const casDir = cas
+        const prepareStart = this.telemetry.enabled ? performance.now() : 0
+        prepared = await this.work(async () => {
+          if (this.degraded || this.publishDenied) return undefined
+          const value = await OutputCas.prepare(casDir, result.output)
+          const remoteResult = value.digests.length === 0 ? result : {
+            ...result,
+            output: value.output,
+            storedAt: remoteFileResultTimestamp
+          }
+          return encodeEnvelope(remoteResult, value.digests)
         })
-        // Draining inside the deadline keeps a server that answers and then
-        // holds the connection open from stalling the run.
-        cancelBody(response.body)
-        return response.status
-      })
-      if (status === 200 || status === 201) return
-      if (status === 401 || status === 403) return this.denyPublication()
-      if (status === 429) return this.skipBusy()
-      if (status === 409) {
+        if (this.telemetry.enabled) this.telemetry.addPhaseMs("prepareMs", performance.now() - prepareStart)
+      }
+      if (prepared === undefined || this.degraded || this.publishDenied) return "unpublished"
+      if (prepared.digests.length > 0) {
+        const uploaded = await this.upload(cas!, prepared.digests, cobuild)
+        if (uploaded.leaseLost) return "lease_lost"
+        if (!uploaded.ok || this.degraded || this.publishDenied) return "unpublished"
+        this.economics.recordPublicationShape(
+          key,
+          result.target,
+          result.label,
+          uploaded.uploadedBytes,
+          prepared.digests.length
+        )
+      }
+      const { body, bodyBytes } = prepared
+      const endPutSpan = this.telemetry.beginRemoteSpan()
+      let status: number | "lease_lost"
+      try {
+        const putStart = this.telemetry.enabled ? performance.now() : 0
+        status = await withDeadline("put", this.timeouts.put, async (signal) => {
+          const headers = this.headers("write")
+          if (cobuild !== undefined) {
+            // Asked last, with no await before the request leaves, so a lease
+            // lost during the uploads never reaches the service as a result.
+            if (!holdsCobuildLease(cobuild)) return "lease_lost"
+            headers.set("Smithers-Cobuild-Id", cobuild.id)
+            headers.set("Smithers-Cobuild-Owner", cobuild.owner)
+          }
+          const response = await this.transport.fetch(this.url(published), {
+            method: "PUT",
+            headers,
+            body,
+            redirect: "error",
+            signal
+          })
+          // Draining small bodies or cancelling inside the deadline keeps keep-alive
+          // warm without stalling on a server that holds the connection open.
+          if (
+            response.status === 200 || response.status === 201 || response.status === 409 ||
+            response.status === 412 || response.status === 429
+          ) {
+            discardResponseBody(response)
+          } else {
+            cancelBody(response.body)
+          }
+          return response.status
+        })
+        if ((status === 200 || status === 201) && this.telemetry.enabled) {
+          this.telemetry.addPhaseMs("uploadMs", performance.now() - putStart)
+          this.telemetry.addBytes("uploaded", bodyBytes)
+        }
+      } finally {
+        endPutSpan()
+      }
+      if (status === 200 || status === 201) return "published"
+      // The service refuses a fenced result whose lease another runner now
+      // holds. That runner publishes instead, so nothing is wrong here.
+      if (status === "lease_lost" || (status === 412 && cobuild !== undefined)) return "lease_lost"
+      if (status === 401 || status === 403) this.denyPublication()
+      else if (status === 429) this.skipBusy()
+      else if (status === 409) {
         if (!this.conflictWarned) {
           this.conflictWarned = true
           this.warn("smthrs: remote cache conflict; keeping the first published result")
         }
-        return
-      }
-      this.degrade("PUT", { status })
+      } else this.degrade("PUT", { status })
     } catch (cause) {
+      if (cause instanceof ReadOnlyPublication) return "unpublished"
       if (cause instanceof OutputCas.OutputLimitError) this.skipLimit()
       else this.degrade("PUT", { cause })
     }
+    return "unpublished"
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    await Promise.all([
+      this.metadataGets.drain(250),
+      this.downloads.drain(250),
+      this.uploads.drain(250)
+    ])
+    await this.transport.close()
+  }
 }
 
 /**
@@ -1875,63 +2828,556 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
     workspaceRoot,
     options.cacheDirectory
   )
-  const remote = options.endpoint === undefined
+  const contentRoot = NodePath.join(workspaceRoot, ...options.cacheDirectory.split("/"), "cas")
+  // An outside cache directory bounds its own content store.
+  const boundary = Config.isOutsideCacheDirectory(options.cacheDirectory) ? NodePath.dirname(cacheRoot) : workspaceRoot
+  const cacheBase = NodePath.dirname(cacheRoot)
+  const transport = options.endpoint === undefined
+    ? null
+    : createEndpointTransport({
+      endpoint: options.endpoint,
+      customFetch: options.customFetch,
+      connections: remoteTransferConcurrency
+    })
+  const telemetry = createTelemetryCollector(
+    options.telemetry,
+    transport === null ? "local-only" : transport.kind
+  )
+  const economics: CacheEconomicsStore | null = options.endpoint === undefined
+    ? null
+    : await openEconomicsStore({
+      cacheBase,
+      boundary,
+      endpointKey: endpointIdentifier(options.endpoint),
+      policy: options.adaptiveRestore
+    })
+  const remote = options.endpoint === undefined || transport === null || economics === null
     ? null
     : new RemoteStore({
       endpoint: options.endpoint,
       readToken: options.readToken,
       writeToken: options.writeToken,
       publishNamespace: options.publishNamespace,
-      fetch: options.fetch,
+      transport,
       warn: options.warn,
       timeouts: options.timeouts,
-      artifactTimeouts: options.artifactTimeouts
+      artifactTimeouts: options.artifactTimeouts,
+      economics,
+      telemetry
     })
-  const contentRoot = NodePath.join(workspaceRoot, ...options.cacheDirectory.split("/"), "cas")
-  // An outside cache directory bounds its own content store.
-  const boundary = Config.isOutsideCacheDirectory(options.cacheDirectory) ? NodePath.dirname(cacheRoot) : workspaceRoot
+  let contentRootCreated = false
   const ensureContentRoot = async (): Promise<string> => {
-    await confineDirectory(boundary, contentRoot, "content store")
+    const resolved = await Fs.realpath(contentRoot).catch((cause: unknown) => {
+      if (errorCode(cause) === "ENOENT") return undefined
+      throw cause
+    })
+    if (resolved !== undefined) {
+      if (!inside(boundary, resolved)) {
+        throw new Error(`content store leaves its allowed root: ${contentRoot} resolves to ${resolved}`)
+      }
+      if (contentRootCreated) return contentRoot
+    }
     await Fs.mkdir(contentRoot, { recursive: true })
     await confineDirectory(boundary, contentRoot, "content store")
+    contentRootCreated = true
     return contentRoot
   }
+  // Coalesced remote reads share one frozen CachedResult reference; track which
+  // references have been persisted or are being written locally so concurrent
+  // callers never perform redundant temp-file writes and fsyncs.
+  const persistedResults = new WeakSet<CachedResult>()
+  const inflightLocalWrites = new Map<CachedResult, Promise<void>>()
+  const writeLocalOnce = async (key: string, entry: CachedResult): Promise<void> => {
+    if (persistedResults.has(entry)) return
+    const existing = inflightLocalWrites.get(entry)
+    if (existing !== undefined) {
+      await existing
+      return
+    }
+    const writeStart = telemetry.enabled ? performance.now() : 0
+    const write = writeLocal(cacheRoot, key, entry, options.io, options.platform)
+      .then(() => {
+        persistedResults.add(entry)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (inflightLocalWrites.get(entry) === write) inflightLocalWrites.delete(entry)
+        if (telemetry.enabled) telemetry.addPhaseMs("localWriteMs", performance.now() - writeStart)
+      })
+    inflightLocalWrites.set(entry, write)
+    await write
+  }
+  const recordCancelled = (
+    key: string,
+    startedAt: number,
+    target?: string,
+    label?: string
+  ): null => {
+    if (telemetry.enabled) {
+      const elapsed = performance.now() - startedAt
+      telemetry.addLookupMs(elapsed)
+      telemetry.inc("cancelledLookups")
+      telemetry.emit({ kind: "cancelled", key, target, label, durationMs: elapsed })
+    }
+    return null
+  }
+  // Learned economics are written once, when the handle closes: a lookup
+  // that rewrote the file would spend on disk the time the cache saves.
+  const recordAdaptiveSkip = (
+    key: string,
+    startedAt: number,
+    plan: RestorePlan,
+    phase: "pre_metadata" | "hydration",
+    target?: string,
+    label?: string
+  ): null => {
+    if (telemetry.enabled) {
+      const elapsed = performance.now() - startedAt
+      const saved = Math.max(0, (plan.predictedRestoreMs ?? 0) - (plan.expectedExecutionMs ?? 0))
+      telemetry.addLookupMs(elapsed)
+      telemetry.inc("adaptiveSkips")
+      telemetry.inc("misses")
+      if (plan.estimatedBytes > 0) telemetry.addBytes("avoidedBySkip", plan.estimatedBytes)
+      telemetry.addAdaptiveSavingsMs(saved)
+      if (target !== undefined && label !== undefined) {
+        telemetry.recordTargetOutcome({ target, label, outcome: "adaptive_skip", estimatedMsSaved: saved })
+      }
+      telemetry.emit({
+        kind: "adaptive_skip",
+        key,
+        target,
+        label,
+        durationMs: elapsed,
+        bytes: plan.estimatedBytes,
+        expectedExecutionMs: plan.expectedExecutionMs,
+        predictedRestoreMs: plan.predictedRestoreMs,
+        detail: phase
+      })
+      telemetry.logAdaptiveDecision(
+        "adaptive_skip",
+        label ?? key,
+        `predicted ${Math.round(plan.predictedRestoreMs ?? 0)}ms vs recent local ${
+          Math.round(plan.expectedExecutionMs ?? 0)
+        }ms`
+      )
+    }
+    economics?.recordPendingMiss(key)
+    return null
+  }
+  const recordBudgetExceeded = (
+    key: string,
+    startedAt: number,
+    elapsedMs: number,
+    budgetMs: number,
+    bytesReceived: number,
+    artifactCount: number,
+    target?: string,
+    label?: string
+  ): null => {
+    economics?.recordSlowAbort(key, target, label, elapsedMs, bytesReceived, artifactCount)
+    if (telemetry.enabled) {
+      const totalElapsed = performance.now() - startedAt
+      telemetry.addLookupMs(totalElapsed)
+      telemetry.inc("budgetExceeded")
+      telemetry.inc("misses")
+      if (target !== undefined && label !== undefined) {
+        telemetry.recordTargetOutcome({ target, label, outcome: "budget_exceeded", durationMs: totalElapsed })
+      }
+      const expectedExec = economics?.expectedExecutionMs(key, target, label)
+      telemetry.emit({
+        kind: "budget_exceeded",
+        key,
+        target,
+        label,
+        durationMs: totalElapsed,
+        bytes: bytesReceived,
+        expectedExecutionMs: expectedExec,
+        detail: `budget=${Math.round(budgetMs)}ms`
+      })
+      telemetry.logAdaptiveDecision(
+        "budget_exceeded",
+        label ?? key,
+        `waited ${Math.round(elapsedMs)}ms (budget ${Math.round(budgetMs)}ms)`
+      )
+    }
+    economics?.recordPendingMiss(key)
+    return null
+  }
   return {
-    async get(key: string): Promise<CachedResult | null> {
+    async get(key: string, rawOptions?: CacheGetOptions): Promise<CachedResult | null> {
+      const getOptions = normalizeGetOptions(rawOptions)
+      const trackTime = telemetry.enabled || remote !== null
+      const lookupStart = trackTime ? performance.now() : 0
+      if (getOptions.signal?.aborted) {
+        return recordCancelled(key, lookupStart, getOptions.target, getOptions.label)
+      }
+      const localReadStart = telemetry.enabled ? performance.now() : 0
       const local = await readLocal(cacheRoot, key, options.io)
-      let result = local ?? (remote === null ? null : await remote.get(key))
-      if (result === null) return null
-      if (remote !== null) {
+      if (telemetry.enabled) telemetry.addPhaseMs("localReadMs", performance.now() - localReadStart)
+      if (getOptions.signal?.aborted) {
+        return recordCancelled(key, lookupStart, local?.target ?? getOptions.target, local?.label ?? getOptions.label)
+      }
+      if (remote === null || economics === null) {
+        if (telemetry.enabled) {
+          const elapsed = performance.now() - lookupStart
+          telemetry.addLookupMs(elapsed)
+          if (local !== null) {
+            telemetry.inc("localHits")
+            telemetry.recordTargetOutcome({ target: local.target, label: local.label, outcome: "local_hit" })
+            telemetry.emit({ kind: "local_hit", key, target: local.target, label: local.label, durationMs: elapsed })
+          } else {
+            telemetry.inc("misses")
+            telemetry.emit({
+              kind: "miss",
+              key,
+              target: getOptions.target,
+              label: getOptions.label,
+              durationMs: elapsed
+            })
+          }
+        }
+        return local
+      }
+
+      const hints: RestoreCostHints = {
+        expectedExecutionMs: getOptions.expectedExecutionMs,
+        maxRestoreWaitMs: getOptions.maxRestoreWaitMs,
+        target: local?.target ?? getOptions.target,
+        label: local?.label ?? getOptions.label,
+        maySkipHydration: getOptions.outputsPresent !== undefined
+      }
+      let result: CachedResult | null = local
+      let metadataFromRemote = false
+      let metadataBytes = 0
+      let metadataCoalesced = false
+      let wasProbe = false
+
+      if (result === null) {
+        const prePlan = economics.planPreMetadata(key, hints, remote.currentConcurrency())
+        wasProbe = prePlan.probe
+        if (prePlan.action === "skip_slow_restore") {
+          return recordAdaptiveSkip(key, lookupStart, prePlan, "pre_metadata", hints.target, hints.label)
+        }
+        const fetched = await remote.get(key, {
+          signal: getOptions.signal,
+          budgetMs: prePlan.budgetMs,
+          startedAtMs: lookupStart
+        })
+        if (fetched._tag === "cancelled") {
+          return recordCancelled(key, lookupStart, hints.target, hints.label)
+        }
+        if (fetched._tag === "budget_exceeded") {
+          return recordBudgetExceeded(
+            key,
+            lookupStart,
+            fetched.elapsedMs,
+            fetched.budgetMs,
+            0,
+            0,
+            hints.target,
+            hints.label
+          )
+        }
+        if (fetched._tag === "miss") {
+          economics.recordPendingMiss(key)
+          if (telemetry.enabled) {
+            const elapsed = performance.now() - lookupStart
+            telemetry.addLookupMs(elapsed)
+            telemetry.inc("misses")
+            telemetry.emit({
+              kind: "miss",
+              key,
+              target: hints.target,
+              label: hints.label,
+              durationMs: elapsed,
+              coalesced: fetched.coalesced
+            })
+          }
+          return null
+        }
+        result = fetched.result
+        metadataFromRemote = true
+        metadataBytes = fetched.bytes
+        metadataCoalesced = fetched.coalesced
+      }
+
+      const resolvedHints: RestoreCostHints = {
+        ...hints,
+        target: result.target,
+        label: result.label
+      }
+      const casShape = inspectCasOutput(result.output)
+      const hasArtifacts = casShape !== "none"
+      let verifiedWorkspaceFastPath = false
+      if (casShape === "files" && result.exitOk && getOptions.outputsPresent !== undefined) {
+        verifiedWorkspaceFastPath = await checkWorkspace(getOptions.outputsPresent, result, getOptions.signal)
+        if (getOptions.signal?.aborted) {
+          return recordCancelled(key, lookupStart, result.target, result.label)
+        }
+      }
+
+      let hydratedBytes = 0
+      let hydratedArtifacts = 0
+      if (hasArtifacts && !verifiedWorkspaceFastPath) {
         try {
           const cas = await ensureContentRoot()
-          if (!await remote.hydrate(cas, result.output)) {
-            // A legacy local manifest may lack the remote chunk index. Read
-            // the remote representation before treating that local gap as a miss.
-            if (local === null) return null
-            result = await remote.get(key)
-            if (result === null || !await remote.hydrate(cas, result.output)) return local
+          const hydrate = (entry: CachedResult) =>
+            remote.hydrate(cas, entry.output, {
+              key,
+              target: entry.target,
+              label: entry.label,
+              hints: resolvedHints,
+              signal: getOptions.signal,
+              startedAtMs: lookupStart,
+              alreadyProbed: wasProbe
+            })
+          let hydrated = await hydrate(result)
+          if (hydrated._tag === "failed" && local !== null) {
+            // Legacy local manifests can lack the remote chunk index. Use
+            // the original deadline for both the fallback lookup and retry.
+            const plan = economics.planPreMetadata(key, resolvedHints, remote.currentConcurrency())
+            if (plan.action === "skip_slow_restore") {
+              return recordAdaptiveSkip(key, lookupStart, plan, "pre_metadata", result.target, result.label)
+            }
+            wasProbe = plan.probe
+            const fallback = await remote.get(key, {
+              signal: getOptions.signal,
+              budgetMs: plan.budgetMs,
+              startedAtMs: lookupStart
+            })
+            if (fallback._tag === "cancelled") {
+              return recordCancelled(key, lookupStart, result.target, result.label)
+            }
+            if (fallback._tag === "budget_exceeded") {
+              return recordBudgetExceeded(
+                key,
+                lookupStart,
+                fallback.elapsedMs,
+                fallback.budgetMs,
+                0,
+                0,
+                result.target,
+                result.label
+              )
+            }
+            if (fallback._tag !== "entry") return local
+            result = fallback.result
+            metadataFromRemote = true
+            metadataBytes = fallback.bytes
+            metadataCoalesced = fallback.coalesced
+            hydrated = await hydrate(result)
           }
+          if (hydrated._tag === "cancelled") {
+            return recordCancelled(key, lookupStart, result.target, result.label)
+          }
+          if (hydrated._tag === "adaptive_skip") {
+            return recordAdaptiveSkip(key, lookupStart, hydrated.plan, "hydration", result.target, result.label)
+          }
+          if (hydrated._tag === "budget_exceeded") {
+            return recordBudgetExceeded(
+              key,
+              lookupStart,
+              hydrated.elapsedMs,
+              hydrated.budgetMs,
+              hydrated.downloadedBytes,
+              hydrated.artifactCount,
+              result.target,
+              result.label
+            )
+          }
+          if (hydrated._tag === "failed") {
+            if (local !== null) return local
+            economics.recordPendingMiss(key)
+            if (telemetry.enabled) {
+              const elapsed = performance.now() - lookupStart
+              telemetry.addLookupMs(elapsed)
+              telemetry.inc("misses")
+              telemetry.emit({ kind: "miss", key, target: result.target, label: result.label, durationMs: elapsed })
+            }
+            return null
+          }
+          hydratedBytes = hydrated.downloadedBytes
+          hydratedArtifacts = hydrated.downloadedCount
+          wasProbe = wasProbe || hydrated.wasProbe
         } catch {
           return local
         }
       }
-      if (result !== local) {
-        await writeLocal(cacheRoot, key, result, options.io, options.platform).catch(() => undefined)
+
+      if (getOptions.signal?.aborted) return recordCancelled(key, lookupStart, result.target, result.label)
+      if (result !== local) await writeLocalOnce(key, result)
+      if (getOptions.signal?.aborted) return recordCancelled(key, lookupStart, result.target, result.label)
+
+      if (!metadataFromRemote && hydratedArtifacts === 0) {
+        if (telemetry.enabled) {
+          const totalMs = performance.now() - lookupStart
+          telemetry.addLookupMs(totalMs)
+          telemetry.inc("localHits")
+          telemetry.recordTargetOutcome({ target: result.target, label: result.label, outcome: "local_hit" })
+          telemetry.emit({
+            kind: "local_hit",
+            key,
+            target: result.target,
+            label: result.label,
+            durationMs: totalMs,
+            ...(verifiedWorkspaceFastPath ? { detail: "outputs_present" } : {})
+          })
+        }
+      } else {
+        const totalMs = performance.now() - lookupStart
+        const totalBytes = metadataBytes + hydratedBytes
+        if (!verifiedWorkspaceFastPath) {
+          economics.recordRestoreHit(key, result.target, result.label, totalMs, totalBytes, hydratedArtifacts, wasProbe)
+        }
+        if (telemetry.enabled) {
+          telemetry.addLookupMs(totalMs)
+          telemetry.inc("remoteHits")
+          telemetry.recordTargetOutcome({
+            target: result.target,
+            label: result.label,
+            outcome: "remote_hit",
+            durationMs: totalMs,
+            bytesDownloaded: totalBytes
+          })
+          const expectedExec = economics.expectedExecutionMs(
+            key,
+            result.target,
+            result.label,
+            getOptions.expectedExecutionMs
+          )
+          if (expectedExec !== undefined && totalMs > expectedExec) {
+            telemetry.inc("slowerThanLocalHits")
+            telemetry.recordTargetOutcome({ target: result.target, label: result.label, outcome: "slower_than_local" })
+            telemetry.emit({
+              kind: "slower_than_local",
+              key,
+              target: result.target,
+              label: result.label,
+              durationMs: totalMs,
+              bytes: totalBytes,
+              expectedExecutionMs: expectedExec
+            })
+            telemetry.logSlowRestore(result.label, totalMs, expectedExec)
+          }
+          telemetry.emit({
+            kind: "remote_hit",
+            key,
+            target: result.target,
+            label: result.label,
+            durationMs: totalMs,
+            bytes: totalBytes,
+            expectedExecutionMs: expectedExec,
+            coalesced: metadataCoalesced,
+            ...(verifiedWorkspaceFastPath ? { detail: "outputs_present" } : {})
+          })
+        }
       }
       return result
     },
-    async put(key: string, r: CachedResult, putOptions?: { readonly shared?: boolean | undefined }): Promise<void> {
-      sanitizeKey(key)
-      const result = normalizeCachedResult(key, r)
-      if (!result.exitOk) throw new TypeError("only successful results may be cached")
-      await writeLocal(cacheRoot, key, result, options.io, options.platform)
-      if (remote !== null && putOptions?.shared !== false) {
-        // Remote preparation may fail; the complete local result is already safe.
-        await ensureContentRoot().then((cas) => remote.put(key, result, cas)).catch(() => undefined)
+    async put(
+      key: string,
+      r: CachedResult,
+      rawPutOptions?: {
+        readonly shared?: boolean | undefined
+        readonly executionDurationMs?: number | undefined
+        readonly cobuild?: CachePutCobuild | undefined
       }
+    ): Promise<void> {
+      const putStart = telemetry.enabled ? performance.now() : 0
+      const putOptions = normalizePutOptions(rawPutOptions)
+      const cobuild = putOptions.cobuild
+      let publication: RemotePublication = "unpublished"
+      try {
+        sanitizeKey(key)
+        const result = normalizeCachedResult(key, r)
+        if (!result.exitOk) throw new TypeError("only successful results may be cached")
+        const writeStart = telemetry.enabled ? performance.now() : 0
+        await writeLocal(cacheRoot, key, result, options.io, options.platform)
+        if (telemetry.enabled) telemetry.addPhaseMs("localWriteMs", performance.now() - writeStart)
+        const implicitExecMs = economics?.consumePendingMiss(key)
+        const observedExecMs = putOptions.executionDurationMs ??
+          (implicitExecMs !== undefined &&
+              implicitExecMs >= options.adaptiveRestore.minExecutionSampleMs &&
+              implicitExecMs <= 60 * 60 * 1000
+            ? implicitExecMs
+            : undefined)
+        if (observedExecMs !== undefined) {
+          economics?.recordExecution({ key, target: result.target, label: result.label, durationMs: observedExecMs })
+          if (telemetry.enabled) {
+            telemetry.addPhaseMs("observedExecutionMs", observedExecMs)
+            telemetry.recordTargetOutcome({
+              target: result.target,
+              label: result.label,
+              outcome: "execution",
+              durationMs: observedExecMs
+            })
+            telemetry.emit({
+              kind: "execution_recorded",
+              key,
+              target: result.target,
+              label: result.label,
+              durationMs: observedExecMs
+            })
+          }
+        }
+        if (remote !== null && putOptions.shared !== false) {
+          // Remote preparation may fail; the complete local result is already safe.
+          publication = await remote.put(key, result, ensureContentRoot, cobuild)
+            .catch((): RemotePublication => "unpublished")
+        }
+        if (telemetry.enabled) {
+          const publishMs = performance.now() - putStart
+          telemetry.addPublishMs(publishMs)
+          telemetry.emit({
+            kind: "put",
+            key,
+            target: result.target,
+            label: result.label,
+            durationMs: publishMs,
+            ...(cobuild === undefined ? {} : { detail: `cobuild_${publication}` })
+          })
+        }
+      } finally {
+        if (cobuild !== undefined) {
+          // Reported once whatever happened above, so a lease is never left
+          // waiting on a publication that will not come.
+          try {
+            cobuild.onPublish(publication === "published")
+          } catch {
+            options.warn("smthrs: cobuild publication callback failed; the cached result is unaffected")
+          }
+        }
+      }
+    },
+    recordExecutionCost(observation: CacheExecutionObservation): void {
+      const normalized = normalizeExecutionObservation(observation)
+      economics?.recordExecution(normalized)
+      if (telemetry.enabled) {
+        telemetry.addPhaseMs("observedExecutionMs", normalized.durationMs)
+        if (normalized.target !== undefined && normalized.label !== undefined) {
+          telemetry.recordTargetOutcome({
+            target: normalized.target,
+            label: normalized.label,
+            outcome: "execution",
+            durationMs: normalized.durationMs
+          })
+        }
+        telemetry.emit({
+          kind: "execution_recorded",
+          key: normalized.key,
+          target: normalized.target,
+          label: normalized.label,
+          durationMs: normalized.durationMs
+        })
+      }
+    },
+    telemetry(): CacheTelemetrySnapshot {
+      return telemetry.snapshot()
     },
     async close(): Promise<void> {
       if (remote !== null) await remote.close()
+      if (economics !== null) await economics.flush()
+      telemetry.emitCloseSummary()
     }
   }
 }

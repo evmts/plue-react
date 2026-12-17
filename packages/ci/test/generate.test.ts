@@ -34,6 +34,7 @@ import {
   cacheAction,
   cacheNamespace,
   checkoutAction,
+  cobuildContext,
   compiledCode,
   contentStore,
   keptFiles,
@@ -227,7 +228,8 @@ describe("files", () => {
       SMTHRS_MACHINES: machinesDirectory,
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL }}",
       SMITHERS_CACHE_TOKEN: token,
-      SMITHERS_CACHE_NAMESPACE: cacheNamespace
+      SMITHERS_CACHE_NAMESPACE: cacheNamespace,
+      SMITHERS_COBUILD_CONTEXT: cobuildContext(undefined)
     })
     const notice = stepsOf(plain).findIndex((entry) => entry["name"] === "Shared cache")
     expect(stepsOf(plain)[notice]).toEqual({
@@ -251,7 +253,8 @@ describe("files", () => {
       SMTHRS_MACHINES: machinesDirectory,
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL || 'https://cache.example.com/it''s' }}",
       SMITHERS_CACHE_TOKEN: token,
-      SMITHERS_CACHE_NAMESPACE: cacheNamespace
+      SMITHERS_CACHE_NAMESPACE: cacheNamespace,
+      SMITHERS_COBUILD_CONTEXT: cobuildContext("https://cache.example.com/it's")
     })
     expect(stepsOf(cached).map((entry) => entry["name"])).not.toContain("Shared cache")
     for (const workflow of [plain, cached]) expect(workflow).not.toMatch(/TOKEN: (?!\$\{\{ |>-\n +\$\{\{ )/)

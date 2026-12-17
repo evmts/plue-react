@@ -136,7 +136,7 @@ export const toReplay = (
   const selected = oneVariant(id, variant)(chosen.inventory)
   const rows = selected.jobs.find((job) => job.id === id)!.matrix
   if (rows.length !== 1 || variantKey(rows[0]!) !== variantKey(variant)) {
-    return { refusal: `--variant must match exactly one complete matrix row of ${id} at this commit` }
+    return { refusal: `--variant must match exactly one complete matrix variant of ${id} at this commit` }
   }
   const versions = selected.toolVersions?.filter((v) => selected.jobs.some((job) => job.id === v.job))
   return {

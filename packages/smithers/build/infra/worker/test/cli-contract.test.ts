@@ -13,6 +13,9 @@ import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { type CachedResult, openCache, publishNamespaceFromEnvironment } from "@smthrs/build-cli/Cache"
+import { makeActionCache } from "../D1ActionCache.ts"
+import { makeCobuildStore } from "../D1CobuildStore.ts"
+import { makeTestDatabase } from "./d1.ts"
 import { createHandler, maxConcurrentActionCachePublications } from "../protocol.ts"
 import { MemoryActionCache, MemoryContentStore } from "./MemoryStores.ts"
 
@@ -56,6 +59,45 @@ const openAgainst = (
   })
 
 describe("the CLI remote cache against the Worker", () => {
+  it("rejects delayed metadata from a replaced owner without degrading later publications", async () => {
+    const db = await makeTestDatabase()
+    const lease = makeCobuildStore(db.database)
+    const actionCache = makeActionCache(db.database)
+    const handler = createHandler({
+      actionCache,
+      cobuildStore: lease,
+      contentStore: new MemoryContentStore(),
+      readTokenHash: hashOf(readCredential),
+      writeTokenHash: hashOf(writeCredential)
+    })
+    const id = hashOf("attempt + key")
+    const oldOwner = "a".repeat(32)
+    const owner = "b".repeat(32)
+    const result = resultFor(hashOf("key"))
+    const warnings: Array<string> = []
+    const outcomes: Array<boolean> = []
+    const publisher = await openAgainst(handler, warnings)
+    const publish = (nonce: string) => publisher.put(result.key, result, {
+      // Model a suspended process whose last local view is still "owned".
+      cobuild: { id, owner: nonce, isCurrent: () => true, onPublish: ok => outcomes.push(ok) }
+    })
+    try {
+      expect(await lease.transition(id, "acquire", oldOwner)).toMatchObject({ state: "owned" })
+      db.sqlite.exec("UPDATE smithers_build_cobuild_lease SET expires_at_ms = 0")
+      expect(await lease.transition(id, "acquire", owner)).toMatchObject({ state: "owned" })
+      await publish(oldOwner)
+      expect(outcomes).toEqual([false])
+      expect(await actionCache.get(result.key)).toBeNull()
+      await publish(owner)
+      expect(outcomes).toEqual([false, true])
+      expect(await actionCache.get(result.key)).not.toBeNull()
+      expect(warnings).toEqual([])
+    } finally {
+      await publisher.close()
+      db.close()
+    }
+  })
+
   it("publishes a result and reads it back from a fresh workspace", async () => {
     const actionCache = new MemoryActionCache()
     const handler = createHandler({

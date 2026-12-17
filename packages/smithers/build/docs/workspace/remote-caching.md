@@ -144,6 +144,63 @@ Behavior:
   and `409` found a different result under the same key. A `409` warns without
   failing the run or disabling subsequent remote reads.
 
+### Measuring restore cost
+
+Use `SMITHERS_CACHE_TELEMETRY=json` for a cache summary on close. Compare the
+same target on a new checkout, a second run with local state intact and a new
+checkout backed by the populated remote. Keep inputs and tool versions fixed.
+Record time for the command as well as cache activity. A fast cache lookup
+can still lead to a slow build if it has to restore a large directory.
+
+The summary separates metadata requests, transfers, local verification and
+writes, publication and estimated execution cost. Concurrent requests overlap.
+Use active remote wall time for the interval spent accessing the remote.
+Summed durations help locate expensive stages and can exceed elapsed time.
+Check bytes and request counts alongside hits. A hit on a persistent machine
+may need only the action record. For a declared result whose files are already
+present, the runner checks their contents before downloading replacements.
+
+The cache uses observed execution times to bound remote waits. An abandoned
+restore or a prediction that running locally would finish sooner is a miss.
+The target still needs a successful execution or verified result. A later
+probe can detect that the remote has recovered. Programmatic callers can
+set `adaptiveRestore.mode` to `"observe"` to compare estimates with real
+transfers before using them to skip work.
+
+### Sharing a cold miss
+
+Give the processes working on one trusted build the same fresh
+`SMITHERS_COBUILD_CONTEXT`. For example, a controller can generate an ID once
+with `node -p 'crypto.randomUUID()'` and pass it to its children. Leave it
+unset to disable coordination. Change it for every retry. Never put a secret
+in this value.
+
+Processes sharing a local cache can coordinate offline. Separate checkouts
+can coordinate through a shared cache with write access and cobuild support.
+Readers still check local state first. The context and the full action key
+identify a claim. Changing the runtime or declared inputs changes the key.
+Keep side effects and work with unknown inputs out of the shared path.
+
+After a miss one worker builds. Peers can take other ready targets, then
+check for a verified result. The owner renews a 30-second lease every 10
+seconds. An expired owner cannot publish a participating result after another
+worker takes over. Failures belong to this attempt and never become reusable
+successes. Timeouts and an unavailable coordinator can lead to independent
+execution, so a claim cannot guarantee exactly one execution.
+
+Read the `smthrs: cobuild` summary alongside the cache summary. An `owned`
+target acquired a lease. A `waited-hit` reused a result after contention,
+while a warm cache hit needed no lease. A `shared-fail` came from another
+worker in this attempt. A `fail-open` ran independently. A `lease-lost`
+means a worker could no longer prove ownership. None of these counts alone
+measures CPU time saved.
+
+For a first trial, start two workers on the same cold target. Compare target
+executions, waiting time and the time until both finish against a run without
+coordination. Count work started before the first publication separately from
+ordinary warm hits. Check that both workers return the same result and files.
+Repeat after stopping the first worker and with a new attempt after failure.
+
 ### Output files and chunking
 
 A fresh machine can restore declared output files and directories from the same
@@ -170,9 +227,8 @@ checks aggregate index sizes before assembling large files. Complete legacy
 local results remain usable above the remote limits.
 
 A cache handle runs its CAS exchanges concurrently across targets, through one
-shared admission bound. It starts at two exchanges, which both services admit,
-halves after a `429`, and grows by one after a long run of admitted exchanges,
-up to eight. A restore fetches an entry's missing files, indexes, and chunks
+shared admission bound. The client can reuse a recent concurrency estimate
+and backs off on throttling. A restore fetches an entry's missing files, indexes, and chunks
 through that bound; targets that share bytes fetch each digest once. Local
 verification, chunking, and assembly share a second fixed bound of eight units.
 Both bounds admit restores in the order they were requested, so the first

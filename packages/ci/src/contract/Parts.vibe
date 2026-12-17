@@ -192,7 +192,7 @@ export interface ReplayRequest {
    * The report says what was asked for in `ReplayReport.asked`.
    */
   readonly only?: ReadonlyArray<string> | undefined
-  /** One exact matrix row of a single job in only. Its prerequisites keep their full matrices. */
+  /** One exact matrix variant of the single job in `only`. Its prerequisites keep their full matrices. */
   readonly variant?: Readonly<Record<string, string>> | undefined
 }
 

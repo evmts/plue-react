@@ -866,7 +866,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       }
       const whole: Inventory = try onNormalCopy(parts.read(normalCopy, beforeProbe))
       if (variant !== undefined && !selected) {
-        throw failure("unsupported", "--variant requires an inventory reader that selects the row before probing tools")
+        throw failure("unsupported", "--variant requires an inventory reader that selects the variant before probing tools")
       }
       // Asked for some jobs, the replay runs those and the jobs they need; the rest of the CI is not asked for.
       const chosen = toReplay(whole, request.only, variant)

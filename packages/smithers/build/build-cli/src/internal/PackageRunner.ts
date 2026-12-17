@@ -41,7 +41,7 @@ import * as AgentFake from "../AgentFake.ts"
 import * as AgentSession from "../AgentSession.ts"
 import * as AnvilExec from "../AnvilExec.ts"
 import * as BenchReport from "../BenchReport.ts"
-import { ensureCacheDirectory, openCache } from "../Cache.ts"
+import { type CachedResult, ensureCacheDirectory, openCache } from "../Cache.ts"
 import * as Diagnostic from "../Diagnostic.ts"
 import * as DockerExec from "../DockerExec.ts"
 import { declaredToolchain, runInstall } from "../engine.ts"
@@ -65,6 +65,7 @@ import { runTarget } from "../TargetExecution.ts"
 import * as Workspace from "../Workspace.ts"
 import * as ApprovalBridge from "./ApprovalBridge.ts"
 import * as CacheEvidence from "./CacheEvidence.ts"
+import * as Cobuild from "./Cobuild.ts"
 import * as DigestIndexFile from "./DigestIndexFile.ts"
 import * as DprintPlugins from "./DprintPlugins.ts"
 import * as FullDisk from "./FullDisk.ts"
@@ -944,6 +945,19 @@ const executeWith = (
     // Stable across consumers and candidate trees, fresh for each execute call,
     // including concurrent commands embedded in the same Node process.
     const serviceInvocationId = randomUUID()
+    // A child repository runs this CLI over its own declarations; it inherits
+    // the same scrubbed environment, never the parent's cache credentials.
+    const hostEnvironment = options.environment ?? process.env
+    const cobuildSettings = yield* Cobuild.Services
+    const cobuild = Cobuild.openSession({
+      workspaceRoot: root,
+      cacheDirectory,
+      environment: hostEnvironment,
+      remoteCache: options.remoteCache,
+      log,
+      warn: reporter.warn,
+      settings: cobuildSettings
+    })
     const store = yield* Effect.acquireRelease(
       services.cache({
         workspaceRoot: root,
@@ -964,9 +978,6 @@ const executeWith = (
     const credentialNames = options.remoteCache === undefined
       ? []
       : Workspace.credentialEnvNames(options.remoteCache.credentials)
-    // A child repository runs this CLI over its own declarations; it inherits
-    // the same scrubbed environment, never the parent's cache credentials.
-    const hostEnvironment = options.environment ?? process.env
     const repoResolutions = RepoResolution.resolver(index, hostEnvironment)
     const reports = new Map<string, Executor.TargetReport>()
     const notGreen = new Set<string>()
@@ -1967,19 +1978,108 @@ const executeWith = (
       return waiting
     }
 
-    const cacheGet = (
+    interface ActiveCobuildRun {
+      readonly key: string
+      readonly lease: Cobuild.Lease | undefined
+      readonly allowRemotePublish: boolean
+      localStored: boolean
+      remotePublished: boolean
+    }
+    const activeCobuilds = new Map<string, ActiveCobuildRun>()
+    /**
+     * When each target's own work began: its dispatch, then the cache miss or
+     * the cobuild lease that let it run. A stored result reports the time since,
+     * so neither a lookup nor a wait for another runner is counted as execution.
+     */
+    const executionStarts = new Map<string, number>()
+
+    const isRemotelyPublishable = (node: PackageNode): boolean => {
+      if (node.evidence !== undefined) {
+        // Match the early unproven paths in runWithEvidence. A failure on either
+        // path says nothing about what a run under the declared key would do.
+        if (
+          node.nixEnvironment === undefined && options.environment !== undefined &&
+          options.environment["PATH"] !== process.env["PATH"]
+        ) return false
+        if ((node.installedTrees ?? []).some((directory) => installedEntries(root, directory) === undefined)) {
+          return false
+        }
+        const scratch = sandboxRequest(
+          node,
+          planned.nodes,
+          index.workspace,
+          cacheDirectory,
+          [],
+          root,
+          boundaryReadsMapFor(node.label),
+          promotedManifestReadsFor(node)
+        )
+        return !ExecSandbox.isUnenforceable(ExecSandbox.select(scratch, services.sandboxHost()))
+      }
+      return ExecSandbox.enforceable(
+        sandboxRequest(
+          node,
+          planned.nodes,
+          index.workspace,
+          cacheDirectory,
+          [],
+          undefined,
+          boundaryReadsMapFor(node.label),
+          promotedManifestReadsFor(node)
+        ),
+        services.sandboxHost()
+      )
+    }
+
+    const cacheLookup = (
       node: PackageNode,
-      key: string = node.keyPreview
-    ): Effect.Effect<{ readonly output: unknown } | undefined, unknown> =>
+      key: string
+    ): Effect.Effect<{ readonly output: unknown; readonly verified?: boolean | undefined } | undefined, unknown> =>
       Effect.gen(function*() {
         if (!readCache || !node.cacheable) return undefined
         // A record of what an observed run read is looked up under its own key, and says what the run left.
         if (key !== node.observed?.key && heldBack(node) !== undefined) return undefined
-        const cached = yield* joined(() => store.get(key).catch(() => null))
+        // The workspace may outlive the CAS on a persistent runner. Only a
+        // decoded, content-verified product can stand in for remote bytes.
+        // Evidence-bearing targets check their dependency reads separately.
+        let verified: CachedResult | undefined
+        const declared = node.declaredOutputs
+        const cached = yield* joined((signal) =>
+          store.get(key, {
+            signal,
+            target: node.rule,
+            label: node.label,
+            outputsPresent: declared === undefined || node.evidence !== undefined ? undefined : async (entry) => {
+              if (!entry.exitOk || entry.target !== node.rule || entry.label !== node.label) return false
+              const stored = decodeTargetOutputs(entry.output)
+              if (stored === undefined) return false
+              const decoded = Executor.decodeCacheOutput(stored.result)
+              if (!("value" in decoded)) return false
+              const value = Target.metadata(node.declaration).decodeSuccess(decoded.value)
+              if (value === undefined || await verifyOutputs(root, declared, value, { cacheDirectory, signal })) {
+                return false
+              }
+              verified = entry
+              return true
+            }
+          }).catch(() => null)
+        )
         if (cached === null || !cached.exitOk || cached.target !== node.rule || cached.label !== node.label) {
           return undefined
         }
-        return { output: cached.output }
+        return { output: cached.output, verified: verified === cached }
+      })
+
+    const cacheGet = (
+      node: PackageNode,
+      key: string = node.keyPreview
+    ): Effect.Effect<{ readonly output: unknown; readonly verified?: boolean | undefined } | undefined, unknown> =>
+      Effect.gen(function*() {
+        // A run this invocation holds the cobuild decision for already looked, and started then.
+        if (activeCobuilds.has(node.label)) return undefined
+        const found = yield* cacheLookup(node, key)
+        if (found === undefined) executionStarts.set(node.label, performance.now())
+        return found
       })
 
     let unconfinedWarned = false
@@ -2162,6 +2262,9 @@ const executeWith = (
     ): Effect.Effect<void, unknown> =>
       Effect.gen(function*() {
         if (!node.cacheable) return
+        // Measured before the checks and the lease renewal below, which are not the target's work.
+        const startedAt = executionStarts.get(node.label)
+        const executedMs = startedAt === undefined ? 0 : performance.now() - startedAt
         // A test, type-check or lint result is reusable only as the product of
         // a run confined to what its key covers.
         if (node.evidence !== undefined && !evidenced) return
@@ -2177,6 +2280,32 @@ const executeWith = (
             return
           }
         }
+        let shared = publishable(node, confined, evidenced)
+        const active = activeCobuilds.get(node.label)
+        const cobuildTracked = active !== undefined && active.key === key
+        if (cobuildTracked && shared) {
+          if (!active.allowRemotePublish) {
+            shared = false
+          } else if (active.lease?.kind === "remote") {
+            const confirmed = yield* joined((signal) => active.lease!.verifyForRemotePublish(signal))
+            if (!confirmed) shared = false
+          }
+        }
+        const putCobuild = cobuildTracked && shared && active.lease?.kind === "remote" && cobuild !== undefined
+          ? {
+            id: active.lease.cobuildId,
+            owner: active.lease.owner,
+            isCurrent: () => {
+              const current = active.lease!.isOwned()
+              if (!current) cobuild.noteLeaseLost(node.label)
+              return current
+            },
+            onPublish: (published: boolean) => {
+              if (published) active.remotePublished = true
+            }
+          }
+          : undefined
+        let stored = false
         yield* joined(() =>
           store.put(key, {
             key,
@@ -2185,10 +2314,20 @@ const executeWith = (
             exitOk: true,
             output,
             storedAt: new Date().toISOString()
-          }, { shared: publishable(node, confined, evidenced) }).catch((cause: unknown) => {
+          }, {
+            shared,
+            ...(executedMs > 0 ? { executionDurationMs: executedMs } : {}),
+            ...(putCobuild === undefined ? {} : { cobuild: putCobuild })
+          }).then(() => {
+            stored = true
+          }).catch((cause: unknown) => {
             unstoredReasons.set(node.label, "the cache could not store it")
             log(`smthrs: could not store ${node.label} in the cache: ${Diagnostic.describe(cause)}`)
           })
+        ).pipe(
+          Effect.ensuring(Effect.sync(() => {
+            if (cobuildTracked && stored) active.localStored = true
+          }))
         )
       })
 
@@ -2919,10 +3058,10 @@ const executeWith = (
       }))
 
     /** Runs a consumer node under its declared services, rooted at the real tree. */
-    const underServices = (
+    const underServices = <A>(
       node: PackageNode,
-      body: Effect.Effect<Outcome, unknown>
-    ): Effect.Effect<Outcome> =>
+      body: Effect.Effect<A, unknown>
+    ): Effect.Effect<A | Outcome> =>
       Effect.map(
         withServices(node.label, node.serviceDeps, root, body),
         (result) => result.ok ? result.value : fail(result.error)
@@ -5094,10 +5233,125 @@ const executeWith = (
         return outcome
       })
 
+    type DispatchOutcome = Outcome | { readonly status: "deferred"; readonly retryAfterMs: number }
+    interface PreparedDeferred {
+      readonly node: PackageNode
+      readonly remotelyPublishable: boolean
+      readonly nativeExecute?: ReturnType<NonNullable<ReturnType<typeof NativeRules.get>>["prepare"]> | undefined
+    }
+    const preparedDeferred = new Map<string, PreparedDeferred>()
+
+    const tryDefaultTargetHit = (node: PackageNode): Effect.Effect<Outcome | undefined, unknown> =>
+      Effect.gen(function*() {
+        const cached = yield* cacheGet(node)
+        if (cached === undefined) return undefined
+        if (node.evidence === undefined) {
+          if (cached.verified || (yield* answerTargetHit(node, cached.output))) {
+            const hitProven = ExecSandbox.enforceable(
+              sandboxRequest(
+                node,
+                planned.nodes,
+                index.workspace,
+                cacheDirectory,
+                [],
+                undefined,
+                boundaryReadsMapFor(node.label),
+                promotedManifestReadsFor(node)
+              ),
+              services.sandboxHost()
+            )
+            recordDeclarationUnit(node, hitProven)
+            return green("hit", benchRowsOf(node, cached.output))
+          }
+          return undefined
+        }
+        // The entry answers only while every dependency output its
+        // run could read still measures as it did then.
+        const entry = CacheEvidence.decode(cached.output)
+        if (entry === undefined) return undefined
+        const reads = yield* dependencyReads(node)
+        const boundaryBroken = reads.some(([, digest]) => digest.startsWith("dts-unit-invalid:"))
+        if (!boundaryBroken && JSON.stringify(entry.reads) === JSON.stringify(reads)) {
+          if (yield* answerTargetHit(node, entry.result)) {
+            recordDeclarationUnit(node, true)
+            return green("hit", benchRowsOf(node, entry.result))
+          }
+          return undefined
+        }
+        const was = new Map(entry.reads)
+        const now = new Map(reads)
+        const moved = [...new Set([...was.keys(), ...now.keys()])]
+          .filter((path) => was.get(path) !== now.get(path))
+        log(
+          `${node.label}  not reused: its stored result read dependency outputs that have changed: ${
+            moved.sort(byCodeUnit).join(", ")
+          }`
+        )
+        return undefined
+      })
+
+    const tryVerifiedHit = (node: PackageNode): Effect.Effect<Outcome | undefined, unknown> =>
+      Effect.gen(function*() {
+        const native = NativeRules.get(node.rule)
+        if (native !== undefined) {
+          const cached = yield* cacheGet(node)
+          if (cached === undefined) return undefined
+          if (native.cache === "artifacts") {
+            return (yield* restoreBuild(node, cached.output)) ? green("hit") : undefined
+          }
+          return green("hit")
+        }
+        switch (node.rule) {
+          case "Shell.Build":
+          case "Foundry.Build": {
+            const cached = yield* cacheGet(node)
+            return cached !== undefined && (yield* restoreBuild(node, cached.output)) ? green("hit") : undefined
+          }
+          case "Shell.Test":
+          case "Foundry.Test": {
+            const cached = yield* cacheGet(node)
+            if (cached === undefined) return undefined
+            if (node.rule === "Shell.Test" && (node.outFiles.length > 0 || node.outDirs.length > 0)) {
+              if (!(yield* restoreBuild(node, cached.output))) return undefined
+            }
+            replayCachedStreams(node, cached.output)
+            return green("hit")
+          }
+          case "Npm.Pack":
+          case "Go.Binary": {
+            const cached = yield* cacheGet(node)
+            return cached !== undefined && (yield* restoreBuild(node, cached.output)) ? green("hit") : undefined
+          }
+          case "Cargo.Build":
+          case "Cargo.Doc":
+          case "Cargo.Test":
+          case "Cargo.Nextest":
+          case "Cargo.Clippy":
+          case "Cargo.Deny":
+          case "Cargo.Fmt":
+          case "Size.Budgets":
+          case "Markdown.CodeBlocks":
+          case "Api.Compat":
+          case "Go.Test":
+          case "Go.Fuzz":
+          case "Foundry.Fmt":
+          case "Test":
+          case "Generate": {
+            const cached = yield* cacheGet(node)
+            return cached === undefined ? undefined : green("hit")
+          }
+          default:
+            return yield* tryDefaultTargetHit(node)
+        }
+      })
+
     /**
      * Executes one node's rule body inside its invocation and service lifetime.
      */
-    const dispatch = (node: PackageNode): Effect.Effect<Outcome, unknown> =>
+    const dispatch = (
+      node: PackageNode,
+      prepared?: PreparedDeferred | undefined
+    ): Effect.Effect<DispatchOutcome, unknown> =>
       Effect.gen(function*() {
         // Only the rules routed through `runBuild`/`spawnConsumer` above mount an
         // overlay scratch tree. Any other rule that spawns a process would compile
@@ -5110,187 +5364,329 @@ const executeWith = (
             } but this rule runs against the real tree; it has no consumer-scoped overlay mount`
           )
         }
+        let cobuildRun: ActiveCobuildRun | undefined
+        let cobuildSettled = false
+        // Held from the moment the grant resolves, so an interrupt that lands
+        // before this fiber resumes still gives the lease back.
+        let cobuildLease: Cobuild.Lease | undefined
+        executionStarts.set(node.label, performance.now())
         return yield* Effect.gen(function*() {
-          yield* verifyExecutables(node)
-          const declarationDepSet = new Set(node.declarationDepLabels ?? [])
-          const plannedDepKeys = new Map<string, string>()
-          const rawPlannedDeps = (node.keyMaterial.inputs as Readonly<Record<string, unknown>>)["dependencies"]
-          if (Array.isArray(rawPlannedDeps)) {
-            for (const row of rawPlannedDeps) {
-              if (
-                typeof row === "object" && row !== null &&
-                typeof (row as { readonly label?: unknown }).label === "string" &&
-                typeof (row as { readonly key?: unknown }).key === "string"
-              ) {
-                plannedDepKeys.set(
-                  (row as { readonly label: string }).label,
-                  (row as { readonly key: string }).key
-                )
+          if (prepared === undefined) {
+            yield* verifyExecutables(node)
+            const declarationDepSet = new Set(node.declarationDepLabels ?? [])
+            const plannedDepKeys = new Map<string, string>()
+            const rawPlannedDeps = (node.keyMaterial.inputs as Readonly<Record<string, unknown>>)["dependencies"]
+            if (Array.isArray(rawPlannedDeps)) {
+              for (const row of rawPlannedDeps) {
+                if (
+                  typeof row === "object" && row !== null &&
+                  typeof (row as { readonly label?: unknown }).label === "string" &&
+                  typeof (row as { readonly key?: unknown }).key === "string"
+                ) {
+                  plannedDepKeys.set(
+                    (row as { readonly label: string }).label,
+                    (row as { readonly key: string }).key
+                  )
+                }
               }
             }
-          }
-          const settledDependencies = node.dependencies.flatMap((label) => {
-            if (declarationDepSet.has(label)) return []
-            const dependency = byLabel.get(label)
-            if (dependency === undefined) return []
-            const key = runtimeKeyFor(label)
-            const baseline = plannedDepKeys.get(label) ?? dependency.runtimeKeyPreview ?? dependency.keyPreview
-            return key !== undefined && key !== baseline
-              ? [{ label, key }]
-              : []
-          })
-          if ((node.targetExecutablePaths?.length ?? 0) > 0 || settledDependencies.length > 0) {
-            const binaries: Array<unknown> = []
-            const environment = Exec.toolEnvironment(
-              node.env,
-              credentialNames,
-              {},
-              node.nixEnvironment === undefined
-                ? undefined
-                : { path: node.nixEnvironment.path.join(NodePath.delimiter), variables: node.nixEnvironment.variables }
-            )
-            for (const path of node.targetExecutablePaths ?? []) {
-              binaries.push(
-                yield* joined(() =>
-                  binaryIdentity({ root, environment, toolBytes: new Map() }, NodePath.join(root, path))
-                )
+            const settledDependencies = node.dependencies.flatMap((label) => {
+              if (declarationDepSet.has(label)) return []
+              const dependency = byLabel.get(label)
+              if (dependency === undefined) return []
+              const key = runtimeKeyFor(label)
+              const baseline = plannedDepKeys.get(label) ?? dependency.runtimeKeyPreview ?? dependency.keyPreview
+              return key !== undefined && key !== baseline
+                ? [{ label, key }]
+                : []
+            })
+            if ((node.targetExecutablePaths?.length ?? 0) > 0 || settledDependencies.length > 0) {
+              const binaries: Array<unknown> = []
+              const environment = Exec.toolEnvironment(
+                node.env,
+                credentialNames,
+                {},
+                node.nixEnvironment === undefined
+                  ? undefined
+                  : {
+                    path: node.nixEnvironment.path.join(NodePath.delimiter),
+                    variables: node.nixEnvironment.variables
+                  }
               )
-            }
-            // Preview keys cannot read products that do not exist yet. Once
-            // producers settle, consumers and their dependents use these bytes.
-            const inputs = { ...node.keyMaterial.inputs as object, targetExecutables: binaries, settledDependencies }
-            const keyMaterial = { ...node.keyMaterial, inputs }
-            const key = Planner.keyOf(keyMaterial)
-            node = {
-              ...node,
-              keyMaterial,
-              keyPreview: key,
-              keyTemplate: node.keyTemplate === undefined ? undefined : {
-                ...node.keyTemplate,
-                inputs: { ...node.keyTemplate.inputs as object, targetExecutables: binaries, settledDependencies }
+              for (const path of node.targetExecutablePaths ?? []) {
+                binaries.push(
+                  yield* joined(() =>
+                    binaryIdentity({ root, environment, toolBytes: new Map() }, NodePath.join(root, path))
+                  )
+                )
               }
-            }
-            effectiveKeys.set(node.label, key)
-            effectiveRuntimeKeys.set(node.label, key)
-          }
-          // Enforced closed declaration-unit early cutoff: composed on top of
-          // `node.keyTemplate` (preserving any `settledDependencies` and
-          // `targetExecutables` applied above). Every unclosed boundary fails
-          // closed to the producer's full runtime key, and `effectiveRuntimeKeys`
-          // always retains full upstream runtime propagation for downstream
-          // non-declaration consumers.
-          if (declarationDepSet.size > 0 && node.keyTemplate !== undefined) {
-            const runtimeDepLabels = new Set<string>()
-            const exposedPaths = new Set<string>()
-            const exposedDirs = new Set<string>()
-            const exposedLinks: Array<{ readonly path: string; readonly target: string }> = []
-            const addExposedInput = (file: Input.FileDigest): void => {
-              if (file.link !== undefined) exposedLinks.push({ path: file.path, target: file.link })
-              else exposedPaths.add(file.path)
-            }
-            for (const input of node.declaredInputs) {
-              for (const file of input.files) addExposedInput(file)
-            }
-            for (const path of node.readSet) {
-              try {
-                if (NodeFs.lstatSync(NodePath.join(root, ...path.split("/"))).isDirectory()) exposedDirs.add(path)
-                else exposedPaths.add(path)
-              } catch {
-                exposedPaths.add(path)
+              // Preview keys cannot read products that do not exist yet. Once
+              // producers settle, consumers and their dependents use these bytes.
+              const inputs = { ...node.keyMaterial.inputs as object, targetExecutables: binaries, settledDependencies }
+              const keyMaterial = { ...node.keyMaterial, inputs }
+              const key = Planner.keyOf(keyMaterial)
+              node = {
+                ...node,
+                keyMaterial,
+                keyPreview: key,
+                keyTemplate: node.keyTemplate === undefined ? undefined : {
+                  ...node.keyTemplate,
+                  inputs: { ...node.keyTemplate.inputs as object, targetExecutables: binaries, settledDependencies }
+                }
               }
+              effectiveKeys.set(node.label, key)
+              effectiveRuntimeKeys.set(node.label, key)
             }
-            for (const overlay of node.overlays) exposedPaths.add(overlay.path)
-            const addRuntimeSubgraph = (startLabels: ReadonlyArray<string>): void => {
-              const stack = [...startLabels]
-              while (stack.length > 0) {
-                const depLabel = stack.pop()!
-                if (runtimeDepLabels.has(depLabel)) continue
-                runtimeDepLabels.add(depLabel)
-                const dep = byLabel.get(depLabel)
-                if (dep === undefined) continue
-                for (const dir of dep.outDirs) exposedDirs.add(dir)
-                for (const file of dep.outFiles) exposedPaths.add(file)
-                if (dep.declaredOutputs !== undefined) {
-                  for (const out of declaredOutputPaths(dep.declaredOutputs)) exposedDirs.add(out)
+            // Enforced closed declaration-unit early cutoff: composed on top of
+            // `node.keyTemplate` (preserving any `settledDependencies` and
+            // `targetExecutables` applied above). Every unclosed boundary fails
+            // closed to the producer's full runtime key, and `effectiveRuntimeKeys`
+            // always retains full upstream runtime propagation for downstream
+            // non-declaration consumers.
+            if (declarationDepSet.size > 0 && node.keyTemplate !== undefined) {
+              const runtimeDepLabels = new Set<string>()
+              const exposedPaths = new Set<string>()
+              const exposedDirs = new Set<string>()
+              const exposedLinks: Array<{ readonly path: string; readonly target: string }> = []
+              const addExposedInput = (file: Input.FileDigest): void => {
+                if (file.link !== undefined) exposedLinks.push({ path: file.path, target: file.link })
+                else exposedPaths.add(file.path)
+              }
+              for (const input of node.declaredInputs) {
+                for (const file of input.files) addExposedInput(file)
+              }
+              for (const path of node.readSet) {
+                try {
+                  if (NodeFs.lstatSync(NodePath.join(root, ...path.split("/"))).isDirectory()) exposedDirs.add(path)
+                  else exposedPaths.add(path)
+                } catch {
+                  exposedPaths.add(path)
                 }
-                if (dep.lane?.kind === "cargo") {
-                  for (const file of dep.lane.outFiles) exposedPaths.add(file)
+              }
+              for (const overlay of node.overlays) exposedPaths.add(overlay.path)
+              const addRuntimeSubgraph = (startLabels: ReadonlyArray<string>): void => {
+                const stack = [...startLabels]
+                while (stack.length > 0) {
+                  const depLabel = stack.pop()!
+                  if (runtimeDepLabels.has(depLabel)) continue
+                  runtimeDepLabels.add(depLabel)
+                  const dep = byLabel.get(depLabel)
+                  if (dep === undefined) continue
+                  for (const dir of dep.outDirs) exposedDirs.add(dir)
+                  for (const file of dep.outFiles) exposedPaths.add(file)
+                  if (dep.declaredOutputs !== undefined) {
+                    for (const out of declaredOutputPaths(dep.declaredOutputs)) exposedDirs.add(out)
+                  }
+                  if (dep.lane?.kind === "cargo") {
+                    for (const file of dep.lane.outFiles) exposedPaths.add(file)
+                  }
+                  if (dep.rule === "Filegroup") {
+                    for (const input of dep.declaredInputs) {
+                      if (input.declaration._tag === "GitDiff") continue
+                      for (const file of input.files) addExposedInput(file)
+                    }
+                  }
+                  if (dep.rule === "Go.Packages") {
+                    for (const path of dep.readSet) exposedPaths.add(path)
+                  }
+                  for (const next of dep.dependencies) stack.push(next)
                 }
-                if (dep.rule === "Filegroup") {
-                  for (const input of dep.declaredInputs) {
-                    if (input.declaration._tag === "GitDiff") continue
-                    for (const file of input.files) addExposedInput(file)
+              }
+              addRuntimeSubgraph(node.dependencies.filter((depLabel) => !declarationDepSet.has(depLabel)))
+              const consumerTsconfigRel = consumerTsconfigOf(node)
+              const actionResolved: Record<string, string> = {}
+              const runtimeResolved: Record<string, string> = {}
+              const active = new Map<string, TsDeclarationSurface.ClosedDeclarationUnit>()
+              const declLabels = node.declarationDepLabels ?? []
+              const remaining = new Set<string>(declLabels)
+              for (const declLabel of declLabels) {
+                const producer = byLabel.get(declLabel)
+                const runtimeKey = runtimeKeyFor(declLabel) ??
+                  producer?.runtimeKeyPreview ??
+                  producer?.keyPreview ??
+                  "missing"
+                runtimeResolved[declLabel] = runtimeKey
+                actionResolved[declLabel] = runtimeKey
+              }
+              // Fixed-point check: any declarationDep that fails closed becomes a
+              // normal runtime dependency whose transitive graph joins sandbox
+              // reads, so re-verify remaining active boundaries against it.
+              let changed = true
+              while (changed) {
+                changed = false
+                const consumerExposedPaths = [...exposedPaths]
+                const consumerExposedDirs = [...exposedDirs]
+                for (const declLabel of [...remaining]) {
+                  const unit = declarationUnits.get(declLabel)
+                  const verdict = unit === undefined
+                    ? { ok: false as const, reason: "missing-declaration-unit" }
+                    : TsDeclarationSurface.verifyConsumerDeclarationBoundary({
+                      workspaceRoot: root,
+                      consumerTsconfigRel,
+                      consumerExposedPaths,
+                      consumerExposedDirs,
+                      consumerExposedLinks: exposedLinks,
+                      runtimeDepLabels,
+                      unit
+                    })
+                  if (!verdict.ok) {
+                    remaining.delete(declLabel)
+                    addRuntimeSubgraph([declLabel])
+                    changed = true
                   }
                 }
-                if (dep.rule === "Go.Packages") {
-                  for (const path of dep.readSet) exposedPaths.add(path)
-                }
-                for (const next of dep.dependencies) stack.push(next)
               }
+              for (const declLabel of remaining) {
+                const unit = declarationUnits.get(declLabel)!
+                actionResolved[declLabel] = `dts-unit:${unit.digest}`
+                active.set(declLabel, unit)
+              }
+              if (active.size > 0) activeDeclarationBoundaries.set(node.label, active)
+              else activeDeclarationBoundaries.delete(node.label)
+              const actionMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, actionResolved)
+              const actionKey = Planner.keyOf(actionMaterial)
+              const runtimeMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, runtimeResolved)
+              const runtimeKey = Planner.keyOf(runtimeMaterial)
+              node = { ...node, keyMaterial: actionMaterial, keyPreview: actionKey }
+              effectiveKeys.set(node.label, actionKey)
+              effectiveRuntimeKeys.set(node.label, runtimeKey)
             }
-            addRuntimeSubgraph(node.dependencies.filter((depLabel) => !declarationDepSet.has(depLabel)))
-            const consumerTsconfigRel = consumerTsconfigOf(node)
-            const actionResolved: Record<string, string> = {}
-            const runtimeResolved: Record<string, string> = {}
-            const active = new Map<string, TsDeclarationSurface.ClosedDeclarationUnit>()
-            const declLabels = node.declarationDepLabels ?? []
-            const remaining = new Set<string>(declLabels)
-            for (const declLabel of declLabels) {
-              const producer = byLabel.get(declLabel)
-              const runtimeKey = runtimeKeyFor(declLabel) ??
-                producer?.runtimeKeyPreview ??
-                producer?.keyPreview ??
-                "missing"
-              runtimeResolved[declLabel] = runtimeKey
-              actionResolved[declLabel] = runtimeKey
-            }
-            // Fixed-point check: any declarationDep that fails closed becomes a
-            // normal runtime dependency whose transitive graph joins sandbox
-            // reads, so re-verify remaining active boundaries against it.
-            let changed = true
-            while (changed) {
-              changed = false
-              const consumerExposedPaths = [...exposedPaths]
-              const consumerExposedDirs = [...exposedDirs]
-              for (const declLabel of [...remaining]) {
-                const unit = declarationUnits.get(declLabel)
-                const verdict = unit === undefined
-                  ? { ok: false as const, reason: "missing-declaration-unit" }
-                  : TsDeclarationSurface.verifyConsumerDeclarationBoundary({
-                    workspaceRoot: root,
-                    consumerTsconfigRel,
-                    consumerExposedPaths,
-                    consumerExposedDirs,
-                    consumerExposedLinks: exposedLinks,
-                    runtimeDepLabels,
-                    unit
+          }
+          let preparedNativeExecute = prepared?.nativeExecute
+          if (cobuild !== undefined) {
+            const remotelyPublishable = prepared !== undefined
+              ? prepared.remotelyPublishable
+              : isRemotelyPublishable(node)
+            const eligible = prepared !== undefined || Cobuild.isEligibleNode(node, {
+              readCache,
+              heldBack: heldBack(node) !== undefined,
+              remotelyPublishable
+            })
+            if (eligible) {
+              if (prepared === undefined) {
+                const native = NativeRules.get(node.rule)
+                if (native !== undefined) {
+                  preparedNativeExecute = native.prepare(node, { root, signal: undefined, nodes: planned.nodes })
+                }
+              }
+              const savePrepared = (): void => {
+                preparedDeferred.set(node.label, {
+                  node,
+                  remotelyPublishable,
+                  ...(preparedNativeExecute === undefined ? {} : { nativeExecute: preparedNativeExecute })
+                })
+              }
+              const phase = cobuild.phase(node.label, node.keyPreview)
+              let runDecision: Extract<Cobuild.EnterDecision, { readonly _tag: "run" }>
+              if (typeof phase === "object") {
+                // Already saw `finished`: skip another cobuild RPC and only re-probe the cache.
+                if (options.signal?.aborted) {
+                  cobuild.clearWait(node.label)
+                  return fail("cobuild aborted")
+                }
+                const afterHit = yield* tryVerifiedHit(node)
+                if (afterHit !== undefined) {
+                  const waitedMs = cobuild.noteWaitedHit(node.label)
+                  if (waitedMs !== undefined && waitedMs > 0) parts.spend(node.label, "cobuildWait", waitedMs)
+                  return afterHit
+                }
+                const retry = cobuild.onFinishedWithoutHit({
+                  label: node.label,
+                  mode: phase.mode,
+                  timeoutMs: node.timeoutMs
+                })
+                if (retry._tag === "defer") {
+                  savePrepared()
+                  return { status: "deferred" as const, retryAfterMs: retry.retryAfterMs }
+                }
+                runDecision = retry as Extract<Cobuild.EnterDecision, { readonly _tag: "run" }>
+              } else {
+                // Probe the cache before entering only on the initial attempt; busy polls
+                // ask the coordinator first so active waits do not hammer `/ac/<key>`.
+                if (phase === "fresh") {
+                  const initialHit = yield* tryVerifiedHit(node)
+                  if (initialHit !== undefined) {
+                    const waitedMs = cobuild.noteWaitedHit(node.label)
+                    if (waitedMs !== undefined && waitedMs > 0) parts.spend(node.label, "cobuildWait", waitedMs)
+                    return initialHit
+                  }
+                }
+                const entered = yield* joined((signal) =>
+                  cobuild.enter({
+                    label: node.label,
+                    key: node.keyPreview,
+                    timeoutMs: node.timeoutMs,
+                    remotePublishable: remotelyPublishable,
+                    signal
+                  }).then((decision) => {
+                    if (decision._tag === "run") cobuildLease = decision.lease
+                    return decision
                   })
-                if (!verdict.ok) {
-                  remaining.delete(declLabel)
-                  addRuntimeSubgraph([declLabel])
-                  changed = true
+                )
+                if (entered._tag === "aborted") {
+                  cobuild.clearWait(node.label)
+                  return fail("cobuild aborted")
+                }
+                if (entered._tag === "defer") {
+                  savePrepared()
+                  return { status: "deferred" as const, retryAfterMs: entered.retryAfterMs }
+                }
+                if (entered._tag === "failed") {
+                  if (entered.waitedMs > 0) parts.spend(node.label, "cobuildWait", entered.waitedMs)
+                  return fail("cobuild attempt failed on another runner (retry with a new SMITHERS_COBUILD_CONTEXT)")
+                }
+                if (entered._tag === "finished") {
+                  const afterHit = yield* tryVerifiedHit(node)
+                  if (afterHit !== undefined) {
+                    const waitedMs = cobuild.noteWaitedHit(node.label)
+                    if (waitedMs !== undefined && waitedMs > 0) parts.spend(node.label, "cobuildWait", waitedMs)
+                    return afterHit
+                  }
+                  const retry = cobuild.onFinishedWithoutHit({
+                    label: node.label,
+                    mode: entered.mode,
+                    timeoutMs: node.timeoutMs
+                  })
+                  if (retry._tag === "defer") {
+                    savePrepared()
+                    return { status: "deferred" as const, retryAfterMs: retry.retryAfterMs }
+                  }
+                  runDecision = retry as Extract<Cobuild.EnterDecision, { readonly _tag: "run" }>
+                } else {
+                  // A target that waited on another runner before taking over or failing open
+                  // checks the cache once before executing in case a result landed meanwhile.
+                  if (phase === "waiting") {
+                    const postWaitHit = yield* tryVerifiedHit(node)
+                    if (postWaitHit !== undefined) {
+                      const waitedMs = cobuild.noteWaitedHit(node.label)
+                      if (waitedMs !== undefined && waitedMs > 0) parts.spend(node.label, "cobuildWait", waitedMs)
+                      return postWaitHit
+                    }
+                    cobuild.clearWait(node.label)
+                  }
+                  runDecision = entered
                 }
               }
+              // Deferred polls skipped executable verification; re-check once before running.
+              if (prepared !== undefined) yield* verifyExecutables(node)
+              if (runDecision.waitedMs > 0) parts.spend(node.label, "cobuildWait", runDecision.waitedMs)
+              cobuildRun = {
+                key: node.keyPreview,
+                lease: runDecision.lease,
+                allowRemotePublish: runDecision.allowRemotePublish,
+                localStored: false,
+                remotePublished: false
+              }
+              activeCobuilds.set(node.label, cobuildRun)
+              // The wait for another runner and the grant are not this target's work.
+              executionStarts.set(node.label, performance.now())
             }
-            for (const declLabel of remaining) {
-              const unit = declarationUnits.get(declLabel)!
-              actionResolved[declLabel] = `dts-unit:${unit.digest}`
-              active.set(declLabel, unit)
-            }
-            if (active.size > 0) activeDeclarationBoundaries.set(node.label, active)
-            else activeDeclarationBoundaries.delete(node.label)
-            const actionMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, actionResolved)
-            const actionKey = Planner.keyOf(actionMaterial)
-            const runtimeMaterial = keyMaterialWithDeclarationDeps(node.keyTemplate, runtimeResolved)
-            const runtimeKey = Planner.keyOf(runtimeMaterial)
-            node = { ...node, keyMaterial: actionMaterial, keyPreview: actionKey }
-            effectiveKeys.set(node.label, actionKey)
-            effectiveRuntimeKeys.set(node.label, runtimeKey)
           }
           const native = NativeRules.get(node.rule)
           if (native !== undefined) {
             // Validate the planned payload before a cache hit can bypass execution.
-            const execute = native.prepare(node, { root, signal: undefined, nodes: planned.nodes })
+            const execute = preparedNativeExecute ??
+              native.prepare(node, { root, signal: undefined, nodes: planned.nodes })
             const run = (): Effect.Effect<Outcome, unknown> =>
               Effect.gen(function*() {
                 const result = yield* joined(execute)
@@ -6320,52 +6716,8 @@ const executeWith = (
               return green("ran")
             }
             default: {
-              const cached = yield* cacheGet(node)
-              if (cached !== undefined) {
-                if (node.evidence === undefined) {
-                  if (yield* answerTargetHit(node, cached.output)) {
-                    const hitProven = ExecSandbox.enforceable(
-                      sandboxRequest(
-                        node,
-                        planned.nodes,
-                        index.workspace,
-                        cacheDirectory,
-                        [],
-                        undefined,
-                        boundaryReadsMapFor(node.label),
-                        promotedManifestReadsFor(node)
-                      ),
-                      services.sandboxHost()
-                    )
-                    recordDeclarationUnit(node, hitProven)
-                    return green("hit", benchRowsOf(node, cached.output))
-                  }
-                } else {
-                  // The entry answers only while every dependency output its
-                  // run could read still measures as it did then.
-                  const entry = CacheEvidence.decode(cached.output)
-                  if (entry !== undefined) {
-                    const reads = yield* dependencyReads(node)
-                    const boundaryBroken = reads.some(([, digest]) => digest.startsWith("dts-unit-invalid:"))
-                    if (!boundaryBroken && JSON.stringify(entry.reads) === JSON.stringify(reads)) {
-                      if (yield* answerTargetHit(node, entry.result)) {
-                        recordDeclarationUnit(node, true)
-                        return green("hit", benchRowsOf(node, entry.result))
-                      }
-                    } else {
-                      const was = new Map(entry.reads)
-                      const now = new Map(reads)
-                      const moved = [...new Set([...was.keys(), ...now.keys()])]
-                        .filter((path) => was.get(path) !== now.get(path))
-                      log(
-                        `${node.label}  not reused: its stored result read dependency outputs that have changed: ${
-                          moved.sort(byCodeUnit).join(", ")
-                        }`
-                      )
-                    }
-                  }
-                }
-              }
+              const defaultHit = yield* tryDefaultTargetHit(node)
+              if (defaultHit !== undefined) return defaultHit
               const hasActiveBoundaries = (activeDeclarationBoundaries.get(node.label)?.size ?? 0) > 0
               const boundaryBefore = hasActiveBoundaries && node.cacheable
                 ? yield* dependencyReads(node)
@@ -6500,13 +6852,52 @@ const executeWith = (
               return green("ran", benchRowsOf(node, exit.value))
             }
           }
-        }).pipe(Effect.catchCause((failure) =>
-          Effect.sync(() => {
-            const cause = Cause.squash(failure)
+        }).pipe(
+          Effect.tap((outcome) =>
+            Effect.gen(function*() {
+              if (cobuildRun === undefined || outcome.status === "deferred") return
+              const lease = cobuildRun.lease
+              if (lease === undefined) return
+              if (outcome.status === "ran") {
+                const published = lease.kind === "remote" ? cobuildRun.remotePublished : cobuildRun.localStored
+                if (published && lease.isOwned()) {
+                  yield* Effect.promise(() => lease.finish())
+                } else {
+                  yield* Effect.promise(() => lease.abandon())
+                }
+              } else if (outcome.status === "failed") {
+                if (!options.signal?.aborted && stoppedBy === undefined && lease.isOwned()) {
+                  yield* Effect.promise(() => lease.fail())
+                } else {
+                  yield* Effect.promise(() => lease.abandon())
+                }
+              } else {
+                yield* Effect.promise(() => lease.abandon())
+              }
+              cobuildSettled = true
+            }).pipe(Effect.uninterruptible)
+          ),
+          Effect.ensuring(Effect.suspend(() => {
+            executionStarts.delete(node.label)
+            if (node.shards > 1) {
+              for (const label of executionStarts.keys()) {
+                if (label.startsWith(`${node.label}#`)) executionStarts.delete(label)
+              }
+            }
+            if (cobuildRun !== undefined) activeCobuilds.delete(node.label)
+            // A lease no outcome settled is given back, whether this dispatch failed, was
+            // interrupted while it ran, or was interrupted as the grant arrived.
+            const unsettled = cobuildSettled ? undefined : cobuildLease
+            return unsettled === undefined ? Effect.void : Effect.promise(() => unsettled.abandon())
+          })),
+          Effect.catchCause((failure) =>
+            Effect.sync(() => {
+              const cause = Cause.squash(failure)
 
-            return fail(Diagnostic.describe(cause, "target failed"))
-          })
-        ))
+              return fail(Diagnostic.describe(cause, "target failed"))
+            })
+          )
+        )
       })
 
     /**
@@ -6595,9 +6986,27 @@ const executeWith = (
         return current
       }).pipe(Effect.catchCause((cause) => Effect.succeed(Diagnostic.describe(Cause.squash(cause)))))
 
+    const startedTargets = new Map<string, number>()
+
     /** Settles one node: gate and dependency checks, refusal, then dispatch. */
-    const settle = (node: PackageNode): Effect.Effect<Outcome, unknown> =>
+    const settle = (node: PackageNode): Effect.Effect<DispatchOutcome, unknown> =>
       Effect.gen(function*() {
+        const prepared = preparedDeferred.get(node.label)
+        if (prepared !== undefined) {
+          let keepPrepared = false
+          return yield* (prepared.node.serviceDeps.length > 0
+            ? underServices(prepared.node, dispatch(prepared.node, prepared))
+            : dispatch(prepared.node, prepared)).pipe(
+              Effect.tap((outcome) =>
+                Effect.sync(() => {
+                  keepPrepared = outcome.status === "deferred"
+                })
+              ),
+              Effect.ensuring(Effect.sync(() => {
+                if (!keepPrepared) preparedDeferred.delete(node.label)
+              }))
+            )
+        }
         // A red gate is a refusal with the gate report attached; a red data or
         // plain dependency skips the consumer; an independent skip fails it. A suite aggregates its members
         // instead of skipping.
@@ -6662,8 +7071,7 @@ const executeWith = (
           const stale = yield* approvalRecheck({ ...node, approval: node.approval })
           if (stale !== undefined) return fail(stale)
         }
-        if (node.serviceDeps.length > 0) return yield* underServices(node, dispatch(node))
-        return yield* dispatch(node)
+        return yield* (node.serviceDeps.length > 0 ? underServices(node, dispatch(node)) : dispatch(node))
       })
 
     reporter.begin({
@@ -6683,11 +7091,15 @@ const executeWith = (
     }
     const inTurn = <A, E>(node: PackageNode, body: Effect.Effect<A, E>): Effect.Effect<A, E> =>
       node.machine === undefined ? body : machineTurns.get(node.machine)!.withPermit(body)
-    const runOne = (label: string) =>
+    const runOne = (label: string): Effect.Effect<Executor.ScheduleDecision, unknown> =>
       Effect.gen(function*() {
         const node = byLabel.get(label)!
-        const started = performance.now()
-        if (!node.dependencies.some((dependency) => notGreen.has(dependency))) reporter.targetStarted(label)
+        const firstStarted = startedTargets.get(label)
+        const started = firstStarted ?? performance.now()
+        if (firstStarted === undefined) {
+          startedTargets.set(label, started)
+          if (!node.dependencies.some((dependency) => notGreen.has(dependency))) reporter.targetStarted(label)
+        }
         const settled = yield* inTurn(node, treeGate(takesExclusiveTreePermit(node), settle(node))).pipe(
           Effect.onInterrupt(() =>
             Effect.sync(() => {
@@ -6695,6 +7107,10 @@ const executeWith = (
             })
           )
         )
+        if (settled.status === "deferred") {
+          return Executor.defer(settled.retryAfterMs)
+        }
+        startedTargets.delete(label)
         // A machine target that failed on a disk the build's other machines filled did not fail on its own.
         const buildsOwn = settled.status === "failed" && node.machine !== undefined
           ? yield* joined(() =>
@@ -6817,6 +7233,8 @@ const executeWith = (
       // Named only when the run had a step that asks to be observed, and so asked the host what records it.
       ...(observing === undefined ? {} : { recorder: ObservedReads.recorderOf(observing) })
     }
+    const cobuildSummary = cobuild?.summaryLine()
+    if (cobuildSummary !== undefined) log(cobuildSummary)
     reporter.summary(summary)
     return summary
   })).pipe(

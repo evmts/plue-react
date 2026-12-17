@@ -291,7 +291,11 @@ const renderTarget = (
 ): string => {
   const data = [...filesOf(target, narrowed), ...target.dependencies.map((label) => variables.get(label) as string)]
   const observed = observes(target, narrowed)
-  const held = narrows(target, narrowed) && target.runEnv.length > 0
+  const confined = narrows(target, narrowed)
+  const held = confined && target.runEnv.length > 0
+  // Only an explicit declaration on a self-contained check can close its network. The step's environment
+  // also distinguishes it from unmarked work when the planner coalesces otherwise identical commands.
+  const offline = target.machine === undefined && target.env["SMITHERS_COBUILD_OFFLINE"] === "true"
   const inheritEnv = inheritedBy(target, passed, observed || held)
   const buildOutputs = builds(target, narrowed) ? target.outputs : undefined
   const build = buildOutputs !== undefined
@@ -302,9 +306,8 @@ const renderTarget = (
     ...(inheritEnv.length === 0 ? [] : [`inheritEnv: ${JSON.stringify(inheritEnv)}`]),
     ...(target.host === undefined ? [] : [`hosts: [${text(target.host)}]`]),
     // A target that declares what it reads is held to it: a read outside its
-    // inputs fails the target instead of passing on a stale result. The
-    // network stays open, as it is for the step in the original CI.
-    `sandbox: ${narrows(target, narrowed) ? "{ network: true }" : text("none")}`,
+    // inputs fails the target instead of passing on a stale result.
+    `sandbox: ${confined ? `{ network: ${!offline} }` : text("none")}`,
     ...(observed ? [observation(target)] : []),
     ...(held ? [given(target)] : []),
     // The steps of one job share a checkout, a home and a temporary directory no other job sees.
@@ -634,6 +637,70 @@ export const cacheNamespace = "${{ github.event_name == 'pull_request' && " +
   "format('pr-{0}', github.event.pull_request.number) || " +
   "github.ref_name != github.event.repository.default_branch && format('run-{0}', github.run_id) || '' }}"
 
+// True only for a push to the repository's default branch: never a pull request, never a tag named after the
+// default branch, never a push to a feature or pull-request branch, and never when the default branch is empty.
+const trustedDefaultBranchPush = "github.event_name == 'push' && github.ref_type == 'branch' && " +
+  "github.event.repository.default_branch != '' && " +
+  "github.ref_name == github.event.repository.default_branch"
+
+/**
+ * The repository variable that opts into cooperative builds across parallel
+ * matrix legs on trusted default-branch pushes when a shared cache is
+ * configured (`SMITHERS_COBUILD=true`).
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const cobuildVariable = "SMITHERS_COBUILD"
+
+/**
+ * The environment variable expression for `SMITHERS_COBUILD_CONTEXT`, scoping
+ * cooperative build leases to repository, workflow run id and run attempt
+ * across parallel matrix legs. Evaluates to the empty string unless
+ * `SMITHERS_COBUILD=true`, a shared cache is configured with its write token,
+ * and the run is a trusted push to the repository's default branch.
+ *
+ * @category workflow
+ * @throws {never}
+ * @since 1.0.0
+ */
+export const cobuildContext = (cache: string | undefined): string =>
+  `\${{ vars.${cobuildVariable} == 'true' && ` +
+  (cache === undefined ? "vars.SMITHERS_CACHE_URL != '' && " : "") +
+  "secrets.SMITHERS_CACHE_TOKEN != '' && " +
+  `${trustedDefaultBranchPush} && ` +
+  "format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt) || '' }}"
+
+/**
+ * The repository variable that opts into skipping the workflow's
+ * `actions/cache` archive transfers on self-hosted runners with a shared
+ * cache, for trusted default-branch pushes
+ * (`SMITHERS_SKIP_ACTIONS_CACHE=true`).
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const skipActionsCacheVariable = "SMITHERS_SKIP_ACTIONS_CACHE"
+
+/**
+ * The step condition controlling whether the generated workflow runs
+ * `actions/cache`. Always true by default. With
+ * `SMITHERS_SKIP_ACTIONS_CACHE=true`, skips the GitHub Actions archive transfer
+ * only on self-hosted runners with a configured shared cache URL during a
+ * trusted push to the repository's default branch. A step condition cannot
+ * read a secret, so the cache's token is not part of it. GitHub empties
+ * `runner.temp` for each job, so a skipped run starts with no local state and
+ * saves none for the pull requests that would restore it.
+ *
+ * @category workflow
+ * @throws {never}
+ * @since 1.0.0
+ */
+export const actionsCacheCondition = (cache: string | undefined): string =>
+  `!(vars.${skipActionsCacheVariable} == 'true' && ${selfHosted} && ` +
+  (cache === undefined ? "vars.SMITHERS_CACHE_URL != '' && " : "") +
+  `${trustedDefaultBranchPush})`
+
 /**
  * The checkout a generated workflow starts with, at the commit of its release v4.4.0: a tag can be moved to other
  * code, a commit cannot. A repository whose own jobs pin the action elsewhere keeps its pin ({@link actionRefs}).
@@ -801,6 +868,7 @@ const renderWorkflow = (
                 ...(confined ? sandboxSetup : machines.size > 0 ? ownTmpSetup : tokenSetup(cache)),
                 step(
                   [
+                    Yaml.entry("if", actionsCacheCondition(cache)),
                     Yaml.entry("uses", pinned(cacheAction, refs)),
                     Yaml.entry(
                       "with",
@@ -815,7 +883,9 @@ const renderWorkflow = (
                     "Unconfined results never reach a remote cache, so the runner keeps its own. It also keeps " +
                     "what each step left, so a later step runs without the steps before it, and the compiled " +
                     "code of smthrs, so the next run starts sooner. All of it is kept outside the checkout: a " +
-                    "step that lists its files finds only the repository's."
+                    "step that lists its files finds only the repository's. Set " +
+                    `${skipActionsCacheVariable}=true to skip this archive on a self-hosted runner with a shared ` +
+                    "cache, for pushes to the default branch: those runs then start with no local state."
                   ]
                 ),
                 ...(cache !== undefined ? [] : [
@@ -844,7 +914,8 @@ const renderWorkflow = (
                         ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
                         Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
                         Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
-                        Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace)
+                        Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
+                        Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache))
                       ])
                     )
                   ],

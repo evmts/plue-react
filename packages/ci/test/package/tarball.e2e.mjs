@@ -248,6 +248,7 @@ for (const way of ways) {
           // A repository that has set neither the variable nor the secrets, as after `apply`.
           "vars.SMITHERS_CACHE_URL": "",
           "github.event_name == 'pull_request' && secrets.SMITHERS_CACHE_READ_TOKEN || github.ref_type != 'branch' && secrets.SMITHERS_CACHE_READ_TOKEN || github.ref_name != github.event.repository.default_branch && secrets.SMITHERS_CACHE_READ_TOKEN || github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && secrets.SMITHERS_CACHE_TOKEN || ''": "",
+          "vars.SMITHERS_COBUILD == 'true' && vars.SMITHERS_CACHE_URL != '' && secrets.SMITHERS_CACHE_TOKEN != '' && github.event_name == 'push' && github.ref_type == 'branch' && github.event.repository.default_branch != '' && github.ref_name == github.event.repository.default_branch && format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt) || ''": "",
           "github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name != github.event.repository.default_branch && format('run-{0}', github.run_id) || ''": ""
         })
         const result = await run("bash", ["-e", "-c", filled.run], { cwd: repository, env: { ...environment, ...filled.env } })

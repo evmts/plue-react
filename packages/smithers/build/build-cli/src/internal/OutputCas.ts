@@ -430,6 +430,8 @@ const visitAll = async <T>(
 /**
  * Fetches missing artifacts and assembles large files in a sibling temporary
  * file. A missing/corrupt chunk never publishes a partial whole file.
+ * Each fetch gets the number of distinct whole files absent at the start
+ * of restoration, including when fetching a chunk of one of those files.
  *
  * `limit` bounds every fetch, local verification, and assembly. Share one
  * limiter across concurrent hydrations to bound the whole process: each unit
@@ -442,7 +444,7 @@ const visitAll = async <T>(
 export const hydrate = async (
   cas: string,
   output: unknown,
-  fetchBlob: (digest: string) => Promise<boolean>,
+  fetchBlob: (digest: string, missingCount: number) => Promise<boolean>,
   limit: Limiter = makeLimiter(1)
 ): Promise<boolean> => {
   const files = new Map<string, FileReference>()
@@ -465,8 +467,8 @@ export const hydrate = async (
   const missing = [...files.values()].filter((file) => !complete.has(file.digest))
   for (const file of missing) budget.reference(file.index ?? file.digest)
   const fetchedDirect = await visitAll(missing, limit, async (file) => {
-    if (file.index === undefined) return fetchBlob(file.digest)
-    return await hasFile(cas, file.index) || fetchBlob(file.index)
+    if (file.index === undefined) return fetchBlob(file.digest, missing.length)
+    return await hasFile(cas, file.index) || fetchBlob(file.index, missing.length)
   })
   if (!fetchedDirect) return false
 
@@ -485,7 +487,11 @@ export const hydrate = async (
 
   const chunks = new Set<string>()
   for (const index of indexes.values()) for (const chunk of index.chunks) chunks.add(chunk.digest)
-  const fetchedChunks = await visitAll(chunks, limit, async (digest) => await hasFile(cas, digest) || fetchBlob(digest))
+  const fetchedChunks = await visitAll(
+    chunks,
+    limit,
+    async (digest) => await hasFile(cas, digest) || fetchBlob(digest, missing.length)
+  )
   if (!fetchedChunks) return false
 
   return visitAll(indexes, limit, async ([digest, index]) => {

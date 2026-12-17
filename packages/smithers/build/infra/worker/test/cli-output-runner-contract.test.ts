@@ -128,7 +128,13 @@ export const Package = S.Package({ targets: { command } })
   expect(result).not.toBeNull()
   const hash = (value: string) => createHash("sha256").update(value).digest("hex")
   const batches: Array<number> = []
+  let reads = 0
   class SlowContentStore extends MemoryContentStore {
+    override async get(digest: string) {
+      reads++
+      return super.get(digest)
+    }
+
     override async presentDigests(digests: ReadonlyArray<string>): Promise<ReadonlySet<string>> {
       batches.push(digests.length)
       // One 520-digest probe would exceed the metadata read budget.
@@ -160,7 +166,7 @@ export const Package = S.Package({ targets: { command } })
   expect(actionCache.entries.has(key)).toBe(true)
   expect(batches).toEqual(count === 520 ? [128, 128, 128, 128, 8] : [1])
   await Fs.rm(Path.join(f.root, ".flows"), { recursive: true, force: true })
-  await Fs.rm(Path.join(f.root, "out"), { recursive: true })
+
   const remoteCache: RemoteCacheAccess = {
     endpoint,
     credentials: {
@@ -172,7 +178,15 @@ export const Package = S.Package({ targets: { command } })
     writeToken,
     publishNamespace: undefined
   }
+  // A persistent runner can lose its local CAS while the actual products
+  // survive. Verify them against the action result before fetching any bytes.
+  const intact = await PackageExec.execute(f.plan, { ...f.options, remoteCache })
+  expect(intact.results).toMatchObject([{ label: "//:command", status: "hit" }])
+  expect(reads).toBe(0)
+  if (count === 1) await Fs.writeFile(Path.join(f.root, "out/program"), "modified")
+  else await Fs.rm(Path.join(f.root, "out"), { recursive: true })
   const second = await PackageExec.execute(f.plan, { ...f.options, remoteCache })
+  expect(reads).toBe(count)
   expect(second.ok, JSON.stringify(second.results)).toBe(true)
   expect(second.results).toMatchObject([{ label: "//:command", status: "hit" }])
   expect(await Fs.readFile(Path.join(f.root, "out/program"), "utf8")).toBe("artifact")

@@ -62,7 +62,7 @@ export const flags = {
   variant: {
     on: ["", "replay"],
     default: "",
-    help: "One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all rows."
+    help: "One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all variants."
   },
   targets: {
     on: ["", "replay"],

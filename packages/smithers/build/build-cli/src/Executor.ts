@@ -24,6 +24,7 @@ import * as Queue from "effect/Queue"
 import * as SchemaIssue from "effect/SchemaIssue"
 import type * as Scope from "effect/Scope"
 import * as Os from "node:os"
+import { performance } from "node:perf_hooks"
 import * as NodeUtil from "node:util/types"
 import type * as BenchReport from "./BenchReport.ts"
 import { entryLimit, outputDepthLimit, outputMemberLimit } from "./Cache.ts"
@@ -431,6 +432,50 @@ export interface ScheduleOptions {
   readonly stop?: (() => boolean) | undefined
 }
 
+const scheduleDeferSymbol: unique symbol = Symbol.for("smithers-build/Executor/defer") as never
+
+/**
+ * Bounded deferral returned by a scheduled worker so {@link scheduleEffect}
+ * releases its job slot for independent ready work and re-dispatches the
+ * target after `retryAfterMs`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ScheduleDefer {
+  readonly [scheduleDeferSymbol]: true
+  readonly _tag: "defer"
+  readonly retryAfterMs: number
+}
+
+/**
+ * Creates a {@link ScheduleDefer} decision for {@link scheduleEffect}.
+ *
+ * @category execution
+ * @since 1.0.0
+ */
+export const defer = (retryAfterMs: number): ScheduleDefer => ({
+  [scheduleDeferSymbol]: true,
+  _tag: "defer",
+  retryAfterMs
+})
+
+const isScheduleDefer = (value: unknown): value is ScheduleDefer =>
+  typeof value === "object" && value !== null && scheduleDeferSymbol in value &&
+  (value as { readonly _tag?: unknown })._tag === "defer"
+
+/**
+ * What one scheduled target invocation may return to {@link scheduleEffect}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type ScheduleDecision = void | ScheduleDefer
+
+type ScheduleEvent<E> =
+  | { readonly _tag: "done"; readonly label: string; readonly exit: Exit.Exit<unknown, E> }
+  | { readonly _tag: "wake" }
+
 /**
  * Runs a dependency frontier with scoped workers, optionally ordering runnable
  * ordinary targets by explicit priority and longest remaining-duration
@@ -442,7 +487,7 @@ export interface ScheduleOptions {
 export const scheduleEffect = <E, R>(
   targets: ReadonlyArray<Planner.PlannedTarget>,
   jobs: number,
-  runOne: (label: string) => Effect.Effect<void, E, R>,
+  runOne: (label: string) => Effect.Effect<unknown, E, R>,
   signal?: AbortSignal | undefined,
   options?: ScheduleOptions | undefined
 ): Effect.Effect<void, Error, Exclude<R, Scope.Scope>> =>
@@ -467,27 +512,42 @@ export const scheduleEffect = <E, R>(
     }
     const priority = options?.priority
     const remainingChain = remainingChainDurations(validated.order, validated.dependents, options?.durations)
-    const completed = yield* Queue.make<{ readonly label: string; readonly exit: Exit.Exit<void, E> }>({
-      capacity: jobs
-    })
+    const events = yield* Queue.make<ScheduleEvent<E>>()
     const running = new Map<string, Fiber.Fiber<unknown, unknown>>()
+    const deferred = new Map<string, number>()
+    let earliestWakeAt = Number.POSITIVE_INFINITY
+    const promoteDueDeferred = (now: number): void => {
+      if (now < earliestWakeAt) return
+      let nextEarliest = Number.POSITIVE_INFINITY
+      for (const [label, wakeAt] of deferred) {
+        if (wakeAt <= now) {
+          deferred.delete(label)
+          ready.push(label)
+        } else if (wakeAt < nextEarliest) {
+          nextEarliest = wakeAt
+        }
+      }
+      earliestWakeAt = nextEarliest
+    }
     let active = 0
     let exclusiveActive = false
-    let dispatched = 0
+    let settled = 0
     let failure: Error | undefined
     while (true) {
       if (signal?.aborted) failure ??= Diagnostic.error(signal.reason, "execution aborted")
-      while (failure === undefined && !exclusiveActive && active < jobs && ready.length > 0) {
+      while (failure === undefined && !exclusiveActive && active < jobs) {
+        // Rejoin ready work only after the requested delay. Other work can use the slot immediately.
+        if (deferred.size > 0) promoteDueDeferred(performance.now())
+        if (ready.length === 0) break
         // Only reorder runnable, ordinary targets. Dependencies and exclusive barriers remain authoritative.
         const ordinary = selectOrdinaryIndex(ready, exclusiveLabels, priority, remainingChain)
         if (ordinary < 0 && active > 0) break
         const label = ready.splice(ordinary < 0 ? 0 : ordinary, 1)[0]!
         exclusiveActive = exclusiveLabels.has(label)
         active += 1
-        dispatched += 1
         const fiber = yield* Effect.scoped(Effect.suspend(() => runOne(label))).pipe(
           Effect.exit,
-          Effect.flatMap((exit) => Queue.offer(completed, { label, exit })),
+          Effect.flatMap((exit) => Queue.offer(events, { _tag: "done", label, exit })),
           Effect.forkScoped({ startImmediately: true })
         )
         running.set(label, fiber)
@@ -495,21 +555,67 @@ export const scheduleEffect = <E, R>(
       }
       if (active === 0) {
         if (failure !== undefined) return yield* Effect.fail(failure)
-        if (dispatched !== targets.length) {
-          return yield* Effect.fail(
-            new Error(`scheduler stalled after dispatching ${dispatched} of ${targets.length} targets`)
-          )
+        if (deferred.size === 0) {
+          if (settled !== targets.length) {
+            return yield* Effect.fail(
+              new Error(`scheduler stalled after dispatching ${settled} of ${targets.length} targets`)
+            )
+          }
+          return
         }
-        return
       }
-      const { label, exit } = yield* Queue.take(completed)
+      // If all slots are taken, only a completion can dispatch more work. An overdue
+      // timer would otherwise wake the scheduler in a tight loop until a slot opens.
+      const nextWakeAt = failure === undefined && deferred.size > 0 && active < jobs && !exclusiveActive
+        ? earliestWakeAt
+        : undefined
+      const event = nextWakeAt === undefined
+        ? yield* Queue.take(events)
+        : yield* Effect.suspend(() => {
+          if (signal?.aborted) return Effect.succeed<ScheduleEvent<E>>({ _tag: "wake" })
+          const wake = (): void => {
+            Queue.offerUnsafe(events, { _tag: "wake" })
+          }
+          const remainingMs = nextWakeAt - performance.now()
+          // Add 1ms cushion when positive so libuv's 1ms coarse timer does not
+          // fire sub-millisecond early relative to `performance.now()` and spin
+          // an extra wake iteration.
+          const delay = remainingMs <= 0 ? 0 : Math.ceil(remainingMs) + 1
+          // Keep the wake timer ref'd: when `active === 0 && deferred.size > 0`,
+          // this timer is the only handle keeping a standalone CLI process alive
+          // until the next deferred target retries. `Effect.ensuring` always clears it.
+          const timer = setTimeout(wake, delay)
+          const listeningAbort = signal !== undefined
+          if (listeningAbort) signal.addEventListener("abort", wake, { once: true })
+          return Queue.take(events).pipe(
+            Effect.ensuring(Effect.sync(() => {
+              clearTimeout(timer)
+              if (listeningAbort) signal.removeEventListener("abort", wake)
+            }))
+          )
+        })
+      if (event._tag === "wake") {
+        if (signal?.aborted) failure ??= Diagnostic.error(signal.reason, "execution aborted")
+        continue
+      }
+      const { label, exit } = event
       if (signal?.aborted) failure ??= Diagnostic.error(signal.reason, "execution aborted")
       running.delete(label)
       active -= 1
       if (exclusiveLabels.has(label)) exclusiveActive = false
       if (Exit.isFailure(exit)) {
         failure ??= Diagnostic.error(Cause.squash(exit.cause), "scheduled target rejected")
+      } else if (isScheduleDefer(exit.value)) {
+        // Never due at once: a worker that keeps deferring with no delay would otherwise spin
+        // the dispatch loop without letting other ready work or a timer in.
+        const delay = Number.isFinite(exit.value.retryAfterMs) && exit.value.retryAfterMs >= 1
+          ? exit.value.retryAfterMs
+          : 1
+        const wakeAt = performance.now() + delay
+        deferred.set(label, wakeAt)
+        if (wakeAt < earliestWakeAt) earliestWakeAt = wakeAt
       } else {
+        settled += 1
         for (const dependent of validated.dependents.get(label) ?? []) {
           const left = remaining.get(dependent)! - 1
           remaining.set(dependent, left)

@@ -85,25 +85,25 @@ it. The workflow `apply` writes runs this check as its first step; see
 
 ## Flags
 
-| Flag               | Commands                                                     | Default  | What it does                                                                                                                                                               |
-| ------------------ | ------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--commits`        | `smithers-ci`, `smithers-ci replay`                          | `20`     | How many past commits to replay.                                                                                                                                           |
-| `--mode`           | `smithers-ci`, `smithers-ci replay`                          | `normal` | normal, fast, or both.                                                                                                                                                     |
-| `--jobs`           | `smithers-ci`, `smithers-ci replay`                          | none     | Most jobs to run at once, in the baseline and in each mode; the default is this machine's core count divided by 4, at least 1, as a GitHub runner gives each job 4 cores.  |
-| `--cache`          | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | none     | URL of a shared cache, with no user name or password; its token is read from SMITHERS_CACHE_TOKEN.                                                                         |
-| `--job`            | `smithers-ci`, `smithers-ci replay`                          | none     | A CI job to replay, by the id `inventory --json` gives it; give it again for more. The jobs it needs come with it; the others are not asked for. The default is every job. |
-| `--variant`        | `smithers-ci`, `smithers-ci replay`                          | none     | One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Uses the tools on PATH.                            |
-| `--targets`        | `smithers-ci`, `smithers-ci replay`                          | none     | Smithers build patterns to replay, separated by commas, on a repository that already builds with Smithers build; the default is what its CI runs.                          |
-| `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay every job, without first running the CI once to leave out the jobs that fail on this machine.                                                                       |
-| `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them.                                                   |
-| `--cold`           | `smithers-ci`, `smithers-ci replay`                          | `false`  | Count from an empty cache: skip the run before the first counted commit that fills the caches a CI run finds.                                                              |
-| `--reruns`         | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many times a failed step runs again to tell a flaky failure from a broken one; 0 turns it off.                                                                         |
-| `--stall-minutes`  | `smithers-ci`, `smithers-ci replay`                          | `10`     | Stop a step whose processes use no CPU and print nothing for this many minutes; it counts as failed.                                                                       |
-| `--out`            | `smithers-ci`, `smithers-ci replay`                          | none     | Also write the report as an HTML file here.                                                                                                                                |
-| `--json`           | `smithers-ci`, `smithers-ci inventory`, `smithers-ci replay` | `false`  | Print the document as JSON.                                                                                                                                                |
-| `--allow-root`     | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay even when run as root, where a past commit's commands could change this machine.                                                                                    |
-| `--check`          | `smithers-ci apply`                                          | `false`  | Write nothing; name each file apply would change, and exit 1 if there is one.                                                                                              |
-| `--allow-docker`   | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | `false`  | Take the jobs that run docker or podman too, and let a replayed step reach a container daemon, which can read and write every file of this machine.                        |
+| Flag               | Commands                                                     | Default  | What it does                                                                                                                                                                                        |
+| ------------------ | ------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--commits`        | `smithers-ci`, `smithers-ci replay`                          | `20`     | How many past commits to replay.                                                                                                                                                                    |
+| `--mode`           | `smithers-ci`, `smithers-ci replay`                          | `normal` | normal, fast, or both.                                                                                                                                                                              |
+| `--jobs`           | `smithers-ci`, `smithers-ci replay`                          | none     | Most jobs to run at once, in the baseline and in each mode; the default is this machine's core count divided by 4, at least 1, as a GitHub runner gives each job 4 cores.                           |
+| `--cache`          | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | none     | URL of a shared cache, with no user name or password; its token is read from SMITHERS_CACHE_TOKEN.                                                                                                  |
+| `--job`            | `smithers-ci`, `smithers-ci replay`                          | none     | A CI job to replay, by the id `inventory --json` gives it; give it again for more. The jobs it needs come with it; the others are not asked for. The default is every job.                          |
+| `--variant`        | `smithers-ci`, `smithers-ci replay`                          | none     | One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all variants. |
+| `--targets`        | `smithers-ci`, `smithers-ci replay`                          | none     | Smithers build patterns to replay, separated by commas, on a repository that already builds with Smithers build; the default is what its CI runs.                                                   |
+| `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay every job, without first running the CI once to leave out the jobs that fail on this machine.                                                                                                |
+| `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them.                                                                            |
+| `--cold`           | `smithers-ci`, `smithers-ci replay`                          | `false`  | Count from an empty cache: skip the run before the first counted commit that fills the caches a CI run finds.                                                                                       |
+| `--reruns`         | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many times a failed step runs again to tell a flaky failure from a broken one; 0 turns it off.                                                                                                  |
+| `--stall-minutes`  | `smithers-ci`, `smithers-ci replay`                          | `10`     | Stop a step whose processes use no CPU and print nothing for this many minutes; it counts as failed.                                                                                                |
+| `--out`            | `smithers-ci`, `smithers-ci replay`                          | none     | Also write the report as an HTML file here.                                                                                                                                                         |
+| `--json`           | `smithers-ci`, `smithers-ci inventory`, `smithers-ci replay` | `false`  | Print the document as JSON.                                                                                                                                                                         |
+| `--allow-root`     | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay even when run as root, where a past commit's commands could change this machine.                                                                                                             |
+| `--check`          | `smithers-ci apply`                                          | `false`  | Write nothing; name each file apply would change, and exit 1 if there is one.                                                                                                                       |
+| `--allow-docker`   | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | `false`  | Take the jobs that run docker or podman too, and let a replayed step reach a container daemon, which can read and write every file of this machine.                                                 |
 
 A flag's value is the next argument, as in `--commits 5`. `--no-trial`, `--no-apply-check`, `--cold`, `--json`, `--allow-root`, `--check` and `--allow-docker` take no value.
 `--help` and `-h` are accepted on every command and print its commands and flags.
@@ -153,7 +153,7 @@ writes every job, whatever a replay was asked for.
 
 ### One matrix variant
 
-Copy every key and value from one row in `inventory --json`. For example, with
+Copy every key and value from one variant in `inventory --json`. For example, with
 the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
 
 ```sh
@@ -168,8 +168,8 @@ supply a version. Prerequisites keep their matrices,
 so conflicting requirements block the run. Check axes without setup actions and
 any PATH changes made by workflow steps separately. Run this in the foreground.
 A saved job cannot resume a variant selection. A missing or ambiguous
-row blocks the newest commit and skips an older commit with a reason. The
-report lists the selection and omitted rows. Use raw times only. Each invocation
+variant blocks the newest commit and skips an older commit with a reason. The
+report lists the selection and omitted variants. Use raw times only. Each invocation
 uses its own local cache. Fast mode, shared caches and apply checks are unavailable
 for this filter.
 
@@ -628,7 +628,7 @@ what the job names.
 | `unreadable-file`      | is in a file that could not be opened                                                                                                    |
 | `uses`                 | uses the action ACTION, which Smithers CI does not run                                                                                   |
 | `variable`             | reads a Make variable that has no value here                                                                                             |
-| `variant-not-asked`    | has matrix rows outside the requested scope (ROWS)                                                                                       |
+| `variant-not-asked`    | has matrix variants outside the requested scope (VARIANTS)                                                                               |
 | `vpath`                | uses Make's `vpath` search                                                                                                               |
 | `working-directory`    | runs in a directory it cannot name inside the repository                                                                                 |
 | `workspace-pattern`    | is in a workspace pattern that was not read                                                                                              |

@@ -323,7 +323,7 @@ export const askedFor = (report: ReplayReport): string | undefined => {
     `asked for ${asked.jobs.join(", ")}${asked.variant === undefined ? "" : ` ${JSON.stringify(asked.variant)}`}`,
     ...(came.length === 0 ? [] : [`with ${came.join("; ")}`]),
     ...(asked.variant === undefined ? [] : [
-      "one row selected, prerequisites keep their matrices, setup versions checked on the initial PATH only"
+      "one variant selected, prerequisites keep their matrices, setup versions checked on the initial PATH only"
     ]),
     `${count(asked.notAsked, "other job")} of the CI not asked for`
   ].join(" · ")

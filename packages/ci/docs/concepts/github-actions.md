@@ -381,6 +381,119 @@ package. A self-hosted runner that runs jobs in a Docker container needs
 there, the run says which recorder it used and why, and a step that names no
 inputs runs on every change.
 
+## Cooperative builds and runner archive cache
+
+These options require code added after `1.0.0-rc.23`. Use matching builds of
+`smithers-ci` and `smthrs`. Check that the generated workflow contains
+`SMITHERS_COBUILD_CONTEXT` before enabling cooperation. For separate runners,
+the shared cache service also needs the [lease migration](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/infra/README.md).
+An older server can still serve ordinary cache hits.
+
+Both repository variables are optional. Leave them unset to keep existing behavior.
+
+| Variable                      | Value  | Effect when set                                                                                                      |
+| ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| `SMITHERS_COBUILD`            | `true` | Passes `SMITHERS_COBUILD_CONTEXT` across parallel matrix legs on trusted default-branch pushes with a shared cache.  |
+| `SMITHERS_SKIP_ACTIONS_CACHE` | `true` | Skips `actions/cache` archive transfers on self-hosted runners with a shared cache on trusted default-branch pushes. |
+
+### Cooperative builds
+
+When parallel matrix legs start against a cold [shared cache](cache.md#point-ci-at-the-cache),
+each leg can start the same check before another finishes. To share the work,
+mark a deterministic check in your original workflow that needs no network,
+credentials or side effects. In this example, package `b` runs offline tests.
+
+```yaml
+- run: npm run test --workspace=b --if-present
+  env:
+    SMITHERS_COBUILD_OFFLINE: "true"
+```
+
+Run `smithers-ci apply` again. Look for `sandbox: { network: false }` on each
+marked check in `.smithers/WORKSPACE.smithers`. That setting closes the network
+on every run of those generated checks, even with cooperation off. Use the
+marker only on the intended step. If Smithers splits it, the marker applies
+to every part. Remove it and regenerate to restore network access.
+
+Run the generated checks before relying on them. Some package managers read
+sibling manifests even when you select one package. If a check tries to read
+outside its declared files, the sandbox fails the check.
+
+Only checks with declared inputs and no private job machine can opt in.
+Observed steps, setup, cache transfers and unmarked checks keep their existing
+network settings and take no lease. If the declaration is missing, keep
+running the check normally. To coordinate eligible checks with identical
+cache keys, set the repository variable with this command.
+
+```sh
+gh variable set SMITHERS_COBUILD --body true
+```
+
+The workflow sets `SMITHERS_COBUILD_CONTEXT` to
+`github:<repository>:<run_id>:<run_attempt>` (for example,
+`github:owner/repo:123456789:1`) when all four conditions hold.
+
+- `vars.SMITHERS_COBUILD` is `true` (GitHub compares workflow expressions without case).
+- A shared cache is configured (`vars.SMITHERS_CACHE_URL` or `apply --cache`), and `secrets.SMITHERS_CACHE_TOKEN` is set.
+- The run is a `push` event on a branch (`github.ref_type == 'branch'`) whose name matches a non-empty `github.event.repository.default_branch`.
+
+Every parallel matrix leg in the same workflow run attempt receives the same
+`SMITHERS_COBUILD_CONTEXT`. A workflow rerun gets a new `github.run_attempt`
+and a fresh context. Pull requests, tags, non-default branches, manual
+dispatches, schedules and runs without a configured shared cache receive an
+empty `SMITHERS_COBUILD_CONTEXT`. Pull requests stay read-only and never
+receive the write token, and no secret value is placed in
+`SMITHERS_COBUILD_CONTEXT` or printed by the workflow.
+
+If the context is malformed, the runner warns you and runs without cooperation.
+
+Where a target does cooperate, a leg that waited for it fails when the leg that
+ran it failed, without running it. `Re-run failed jobs` starts a new attempt
+with a new context, so the target runs again.
+
+### Skipping GitHub Actions archive transfers
+
+By default, every job runs `actions/cache` to restore and save Smithers build's
+local state (`cache`, `cas`, `kept` and `node-compile-cache`) under
+`${{ runner.temp }}/smithers-ci`. On self-hosted runners with a remote shared
+cache, downloading and re-uploading that GitHub Actions archive on every run
+can add transfer overhead without helping confined targets that already read
+from the remote cache.
+
+Set `SMITHERS_SKIP_ACTIONS_CACHE=true` to opt out of `actions/cache` on those
+runners.
+
+```sh
+gh variable set SMITHERS_SKIP_ACTIONS_CACHE --body true
+```
+
+The `actions/cache` step is skipped when all four conditions hold.
+
+- `vars.SMITHERS_SKIP_ACTIONS_CACHE` is `true`.
+- The runner is not GitHub-hosted (`runner.environment != 'github-hosted'`).
+- A shared cache URL is configured (`vars.SMITHERS_CACHE_URL` or `apply --cache`).
+- The run is a `push` event on a branch (`github.ref_type == 'branch'`) whose name matches a non-empty `github.event.repository.default_branch`.
+
+GitHub-hosted runners (`runner.environment == 'github-hosted'`), pull
+requests, non-default branches, tags and repositories without a shared cache
+URL continue running `actions/cache` as before.
+
+Both `actions/cache` and the remote
+shared cache remain optional, `--cache-dir` stays isolated per job under
+`${{ runner.temp }}/smithers-ci`, and pull requests never receive write access
+to the shared cache.
+
+Skipping the archive has three costs, so compare them with the transfer time first.
+
+- A skipped run starts with no local state. GitHub empties `runner.temp` for
+  each job, on a self-hosted runner too, so only targets the shared cache holds
+  are reused. Unconfined targets (steps without declared inputs) never reach
+  it, and run on every push to the default branch.
+- A skipped run saves no archive either. Pull requests restore the archive the
+  default branch saved, so they start from their own branch's archive alone.
+- A step condition cannot read a secret, so the step is skipped where the URL
+  is set and `SMITHERS_CACHE_TOKEN` is not. Set both.
+
 ## What leaves a job out
 
 `smithers-ci inventory` shows each of these under its job, and the report lists

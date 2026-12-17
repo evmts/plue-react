@@ -210,8 +210,8 @@ export const reasons: Readonly<Record<string, Reason>> = {
   },
   variable: { sentence: "reads a Make variable that has no value here" },
   "variant-not-asked": {
-    sentence: "has matrix rows outside the requested scope ({})",
-    slot: "ROWS",
+    sentence: "has matrix variants outside the requested scope ({})",
+    slot: "VARIANTS",
     none: "other variants",
     subject: whole
   },
