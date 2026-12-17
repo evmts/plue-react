@@ -97,6 +97,11 @@ export const chargeMicroUsd = (
   multiplier = DEFAULT_PRICE_MULTIPLIER,
 ): number => {
   if (!Number.isFinite(seconds) || seconds <= 0) return 0
+  // The published rate card is exact in hundredths of a micro-dollar. Avoid
+  // rounding an exact $0.148032 hour up again due to binary floating point.
+  if (multiplier === DEFAULT_PRICE_MULTIPLIER) {
+    return Math.ceil(Math.round(paidMicroUsdPerSecond(instance, multiplier) * 100) * seconds / 100)
+  }
   return Math.ceil(paidMicroUsdPerSecond(instance, multiplier) * seconds)
 }
 

@@ -99,6 +99,7 @@ const SETTINGS: Readonly<Record<string, string>> = {
   REPO_BUDGET_USD: "10",
   REPO_TREE_MAX_PATHS: "10000",
   REPO_CLONE_DEADLINE: "5 minutes",
+  CLOUD_LEASE_KEY: "x".repeat(32),
   STRIPE_SECRET_KEY: "sk_test_bindings",
   STRIPE_WEBHOOK_SECRET: "whsec_test_bindings",
   STRIPE_API_URL: "https://stripe.test",

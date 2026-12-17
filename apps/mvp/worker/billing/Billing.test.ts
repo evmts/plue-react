@@ -156,7 +156,7 @@ describe("StripeProvider", () => {
         ),
       ),
     )
-    expect(cfgProv.configured).toBe(true)
+    expect(cfgProv.configured).toBe(false)
   })
 
   test("creates a Checkout session, verifies signed webhooks, and rejects invalid/replayed/malformed inputs", async () => {
@@ -250,7 +250,7 @@ describe("StripeProvider", () => {
             object: {
               id: "cs_test_123",
               payment_status: "paid",
-              customer: "cus_abc",
+              mode: "payment", currency: "usd", amount_total: 1000, customer: "cus_abc",
               metadata: { person_id: "11111111-1111-1111-1111-111111111111", pack_id: "pack_10" },
             },
           },
@@ -265,6 +265,9 @@ describe("StripeProvider", () => {
           customerId: "cus_abc",
         })
 
+        for (const invalid of [payload.replace("1000,", "1,"), payload.replace('"usd"', '"eur"')]) {
+          expect((yield* Effect.result(provider.verifyWebhook(invalid, yield* sign(invalid))))._tag).toBe("Failure")
+        }
         // Bad signature format, expired timestamp, wrong HMAC
         expect((yield* Effect.result(provider.verifyWebhook(payload, "garbage")))._tag).toBe("Failure")
         expect((yield* Effect.result(provider.verifyWebhook(payload, yield* sign(payload, nowSec - 600))))._tag).toBe(
@@ -480,6 +483,17 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           )
           expect(topUp2.exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD }))
 
+          const lease = crypto.randomUUID()
+          const hold = BillingStore.cloudLease(personId, lease, 3600, null)
+          expect(yield* hold).toBe(200)
+          expect(yield* hold).toBe(200)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000 - 148032)
+          expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
+          expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
+          expect(yield* hold).toBe(409)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000)
+          expect(yield* BillingStore.cloudLease(memberId, crypto.randomUUID(), 900, null)).toBe(402)
+
           // AdminGrant durable flow (with note and with empty note)
           const grant1 = yield* Effect.promise(() =>
             runFlow(
@@ -534,7 +548,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           })
           expect(paidAcct.computeAccess).toBe("paid")
           expect(paidAcct.balanceMicroUsd).toBe(16 * MICRO_USD_PER_USD)
-          expect(paidAcct.ledger.length).toBe(3)
+          expect(paidAcct.ledger.length).toBe(5)
 
           const memberAcct = yield* BillingStore.accountState({
             personId: memberId,
@@ -907,7 +921,7 @@ describe("BillingApi routes", () => {
               object: {
                 id: "cs_api_1",
                 payment_status: "paid",
-                customer: "cus_sam",
+                mode: "payment", currency: "usd", amount_total: 2500, customer: "cus_sam",
                 metadata: { person_id: personId, pack_id: "pack_25" },
               },
             },

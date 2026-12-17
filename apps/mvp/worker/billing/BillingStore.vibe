@@ -96,6 +96,12 @@ export const credit = effect (input: CreditInput): CreditOutcome!unknown!SqlClie
     if (existing !== undefined) {
       return { applied: false, balanceMicroUsd: acct.balance } satisfies CreditOutcome
     }
+    if (input.checkoutSessionId !== undefined) {
+      const [pending] = try sql`SELECT status FROM compute_checkout_sessions
+        WHERE id = ${input.checkoutSessionId} AND person_id = ${input.personId}::uuid
+        AND amount_micro_usd = ${input.amountMicroUsd}::bigint FOR UPDATE`
+      if (pending?.status !== "pending") return { applied: false, balanceMicroUsd: acct.balance }
+    }
     const nextBalance = acct.balance + input.amountMicroUsd
     const nextPurchased = input.kind === "topup" ? acct.purchased + input.amountMicroUsd : acct.purchased
     try sql`
@@ -336,4 +342,36 @@ export const accountState = effect (input: {
     packs: COMPUTE_PACKS,
     ledger,
   } satisfies BillingAccountState
+}
+
+// Reserve the provider-enforced upper bound before allocating a machine. The account
+// lock also serializes this with purchases, other workspaces and generation charges.
+// A settlement is a terminal fence, even when cancellation beat the original hold.
+export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null) => {
+  const sql = try SqlClient.SqlClient
+  return try sql.withTransaction(effect {
+    const account = try lockAccount(sql, personId)
+    const key = "cloud:" + personId + ":" + lease
+    const closed = key + ":closed"
+    const rows = try sql<{ readonly k: string; readonly amount: string }>`
+      SELECT idempotency_key AS k, amount_micro_usd::text AS amount FROM compute_ledger
+      WHERE person_id = ${personId}::uuid AND idempotency_key IN (${key}, ${closed})`
+    if (rows.some(row => row.k === closed)) return used === null ? 409 : 200
+    const reserved = chargeMicroUsd("standard-1", seconds)
+    const held = rows.find(row => row.k === key)
+    if (held && Number(held.amount) !== -reserved) return 409
+    if (used === null && held) return 200
+    if (used === null && account.balance < Math.max(reserved, MIN_ADMIT_MICRO_USD)) return 402
+    const delta = used === null ? -reserved : held ? reserved - chargeMicroUsd("standard-1", used) : 0
+    const balance = account.balance + delta
+    try sql`UPDATE compute_accounts SET balance_micro_usd = ${balance}::bigint,
+      lifetime_spent_micro_usd = lifetime_spent_micro_usd - ${delta}::bigint, updated_at = now()
+      WHERE person_id = ${personId}::uuid`
+    try sql`INSERT INTO compute_ledger
+      (person_id, kind, amount_micro_usd, balance_after_micro_usd, idempotency_key, description)
+      VALUES (${personId}::uuid, ${used === null ? "sandbox_usage" : "refund"}, ${delta}::bigint,
+        ${balance}::bigint, ${used === null ? key : closed},
+        ${used === null ? "Smithers Cloud reservation (" + seconds + "s)" : "Unused reservation returned (" + used + "s used)"})`
+    return 200
+  })
 }

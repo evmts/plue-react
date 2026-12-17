@@ -1,4 +1,4 @@
-import { Clock, Config, Effect, type Layer, Metric, Option, Schema } from "effect"
+import { Clock, Config, Effect, type Layer, Metric, Option, Redacted, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { SqlClient } from "effect/sql"
 import {
@@ -21,7 +21,7 @@ import * as Flows from "../Flows.vibe"
 import * as BillingFlows from "./BillingFlows.vibe"
 import { BillingProvider } from "./BillingProvider.ts"
 import * as BillingStore from "./BillingStore.vibe"
-import { randomUuid } from "./StripeCrypto.ts"
+import { timingSafeEqualHex, randomUuid } from "./StripeCrypto.ts"
 
 // Cloud compute billing HTTP routes (decision 0175, docs/features/compute-billing.md):
 // - GET  /api/billing/account      : signed-in person's balance, rates, packs, ledger
@@ -37,6 +37,14 @@ export const requests = Metric.counter("smithers_compute_billing_requests", {
 const noStore = { "cache-control": "no-store" }
 const json = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status, headers: noStore })
 
+const leaseRoute = BILLING_ROUTE + "/cloud-lease"
+const decodeLease = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({
+  personId: Schema.String.check(Schema.isUUID()),
+  lease: Schema.String.check(Schema.isUUID()),
+  seconds: Schema.Literals([900, 3600]),
+  used: Schema.NullOr(Schema.Int),
+})))
+
 const CheckoutBody = Schema.Struct({
   packId: Schema.Literals(COMPUTE_PACK_IDS),
 })
@@ -51,6 +59,7 @@ const decodeGrant = Schema.decodeUnknownOption(Schema.fromJsonString(GrantBody))
 
 /** Whether `path` belongs to the compute billing API. */
 export const handles = (path: string): boolean =>
+  path === leaseRoute ||
   path === BILLING_ACCOUNT_ROUTE ||
   path === BILLING_CHECKOUT_ROUTE ||
   path === BILLING_WEBHOOK_ROUTE ||
@@ -71,6 +80,7 @@ const originOf = (request: HttpServerRequest.HttpServerRequest): string => {
 }
 
 export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
+  const leaseKey = try Config.option(Config.Redacted("CLOUD_LEASE_KEY"))
   const multiplier = try BillingStore.configuredMultiplier
   const defaultInstance = try Config.withDefault(Config.String("SANDBOX_INSTANCE"), "standard-1")
   const configuredAdmins = try DeploymentPolicy.configuredAdmins()
@@ -86,6 +96,23 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     const request = try HttpServerRequest.HttpServerRequest
     const path = (try Effect.sync(() => request.url.split("?")[0]!))
     const startedAt = try Clock.currentTimeMillis
+
+    if (path === leaseRoute) {
+      if (request.method !== "POST" || Option.isNone(leaseKey) || Redacted.value(leaseKey.value).length < 32 ||
+          !timingSafeEqualHex(request.headers["x-smithers-lease"] ?? "", Redacted.value(leaseKey.value))) {
+        return json(403, { code: "forbidden" })
+      }
+      const raw = try readBounded(request, 1024).pipe(Effect.result)
+      if (raw._tag === "Failure") return json(400, { code: "invalid" })
+      const decoded = decodeLease(raw.success)
+      if (Option.isNone(decoded)) return json(400, { code: "invalid" })
+      const { personId, lease, seconds, used } = decoded.value
+      if (used !== null && (used < 0 || used > seconds)) return json(400, { code: "invalid" })
+      const status = try BillingStore.cloudLease(personId, lease, seconds, used).pipe(
+        Effect.provide(database), Effect.catchCause(() => Effect.succeed(503)),
+      )
+      return json(status, { ok: status === 200 })
+    }
 
     if (path === BILLING_WEBHOOK_ROUTE) {
       if (request.method !== "POST") {
@@ -211,6 +238,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(400, { code: "invalid" })
       }
       const origin = try Effect.sync(() => originOf(request))
+      const returnPath = request.headers["x-smithers-cloud"] === "1" ? "/cloud" : "/app/settings"
       const sessionRes = try provider.createCheckoutSession({
         personId: actor.subject.id,
         login: actor.login ?? "",
@@ -218,20 +246,21 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         packLabel: pack.label,
         amountCents: pack.amountCents,
         amountMicroUsd: pack.amountMicroUsd,
-        successUrl: `${origin}/app/settings?billing=success`,
-        cancelUrl: `${origin}/app/settings?billing=canceled`,
+        successUrl: `${origin}${returnPath}?billing=success`,
+        cancelUrl: `${origin}${returnPath}?billing=canceled`,
       }).pipe(Effect.result)
       if (sessionRes._tag === "Failure") {
         const code = sessionRes.failure.code
         try record("checkout", code, startedAt)
         return json(code === "not_configured" ? 503 : 502, { code })
       }
-      try BillingStore.recordCheckoutPending({
+      const recorded = try BillingStore.recordCheckoutPending({
         sessionId: sessionRes.success.sessionId,
         personId: actor.subject.id,
         packId: pack.id,
         amountMicroUsd: pack.amountMicroUsd,
-      }).pipe(Effect.provide(database), Effect.catchCause(() => Effect.void))
+      }).pipe(Effect.provide(database), Effect.result)
+      if (recorded._tag === "Failure") return json(503, { code: "unavailable" })
       try record("checkout", "created", startedAt)
       return json(200, { sessionId: sessionRes.success.sessionId, url: sessionRes.success.url })
     }

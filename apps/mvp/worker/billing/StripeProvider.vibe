@@ -61,7 +61,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
         ["line_items[0][price_data][currency]", "usd"],
         ["line_items[0][price_data][unit_amount]", String(req.amountCents)],
         ["line_items[0][price_data][product_data][name]", `Smithers Cloud Compute Credits (${req.packLabel})`],
-        ["line_items[0][price_data][product_data][description]", "Prepaid Cloudflare sandbox & remote job compute credits"],
+        ["line_items[0][price_data][product_data][description]", "Prepaid Smithers Cloud compute credits"],
         ["line_items[0][quantity]", "1"],
         ["metadata[person_id]", req.personId],
         ["metadata[login]", req.login],
@@ -121,7 +121,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
       if (eventId === "" || eventType === "") {
         throw new BillingWebhookError({ code: "invalid_payload" })
       }
-      if (eventType !== "checkout.session.completed") {
+      if (eventType !== "checkout.session.completed" && eventType !== "checkout.session.async_payment_succeeded") {
         return { kind: "ignored", eventId, type: eventType } satisfies VerifiedWebhookEvent
       }
       const dataObj = (payload.data as { readonly object?: Record<string, unknown> } | undefined)?.object
@@ -137,7 +137,8 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
       const personId = typeof metadata.person_id === "string" ? metadata.person_id : ""
       const packIdRaw = typeof metadata.pack_id === "string" ? metadata.pack_id : ""
       const pack = packById(packIdRaw)
-      if (sessionId === "" || personId === "" || pack === undefined) {
+      if (sessionId === "" || personId === "" || pack === undefined ||
+          dataObj.currency !== "usd" || dataObj.amount_total !== pack.amountCents || dataObj.mode !== "payment") {
         throw new BillingWebhookError({ code: "invalid_payload" })
       }
       const customerId = typeof dataObj.customer === "string" ? dataObj.customer : null
@@ -155,7 +156,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
   return Layer.succeed(
     BillingProvider,
     BillingProvider.of({
-      configured: true,
+      configured: Option.isSome(cfg.webhookSecret),
       createCheckoutSession,
       verifyWebhook,
     }),
