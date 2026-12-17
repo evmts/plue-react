@@ -260,6 +260,80 @@ jobs:
       })
     })
 
+  it.effect("reads self-repository workflows and nested actions at the same revision without a checkout step", () =>
+    effect {
+      const root = try repository({
+        ".github/workflows/ci.yml": `
+on: push
+jobs:
+  group:
+    uses: $/.github/workflows/build.yml
+  denied:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/.github/actions/tool
+        env:
+          BAD: prefix-\${{ secrets.TEST_KEY }}
+`,
+        ".github/workflows/build.yml": `
+on: workflow_call
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/.github/actions/setup
+        with: { value: hello }
+`,
+        ".github/actions/setup/action.yml": `
+inputs:
+  value: { required: true }
+runs:
+  using: composite
+  steps:
+    - uses: $/.github/actions/tool
+    - run: echo \${{ inputs.value }}
+      shell: bash
+`,
+        ".github/actions/tool/action.yaml": "runs: { using: composite, steps: [{ run: echo tool, shell: bash }] }"
+      })
+      const inventory = try read(root)
+      try Effect.try(() => {
+        const child = inventory.jobs.find((job) => job.id === "ci.yml:group/compile")
+        expect(child?.unsupported).toEqual([])
+        expect(child?.steps.map((step) => step.command)).toEqual(["echo tool", "echo hello"])
+        const denied = inventory.jobs.find((job) => job.id === "ci.yml:denied")
+        expect(denied?.unsupported.some((problem) => problem.feature === "secret-env")).toBe(true)
+      })
+    })
+
+  it.effect("keeps self-repository files pinned when a working-tree action has changed", () =>
+    effect {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const action = (word: string) => `runs: { using: composite, steps: [{ run: echo ${word}, shell: bash }] }`
+      const root = try repository({
+        ".github/workflows/ci.yml": `
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./setup
+      - uses: $/setup
+      - uses: $/missing
+`,
+        "setup/action.yml": action("committed")
+      })
+      try fs.writeFileString(path.join(root, "setup/action.yml"), action("edited"))
+      const inventory = try read(root)
+      try Effect.try(() => {
+        const job = inventory.jobs[0]
+        expect(job?.steps.map((step) => step.command)).toEqual(["echo edited", "echo committed"])
+        expect(job?.unsupported.some((problem) => problem.feature === "uses" && problem.detail.includes("$/missing"))).toBe(true)
+      })
+    })
+
   it.effect("takes the branch checked out as the default when no remote names one, and none when HEAD is detached", () =>
     effect {
       const workflow = `

@@ -99,3 +99,19 @@ export const normalizeDirectory = (text: string): string | undefined => {
   }
   return parts.join("/")
 }
+
+/**
+ * The repository-relative path of a local action or reusable workflow. A self reference
+ * names a file in this commit and cannot specify a ref or traverse directories.
+ *
+ * @category readers
+ * @since 0.1.0
+ */
+export const localUses = (uses: string, workflow: boolean): string | undefined => {
+  if (uses.startsWith("./")) return workflow && !/\.ya?ml$/.test(uses) ? undefined : normalizeDirectory(uses)
+  if (!uses.startsWith("$/")) return undefined
+  const path = uses.slice(2)
+  if (!/^[\w./-]+$/.test(path) || normalizeDirectory(path) !== path) return undefined
+  if (workflow && !/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return undefined
+  return path
+}

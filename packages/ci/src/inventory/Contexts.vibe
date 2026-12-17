@@ -34,7 +34,8 @@ export interface Facts {
   /** The directory's name, for a repository no remote names. */
   readonly directory?: string | undefined
   readonly defaultBranch?: string | undefined
-  readonly read?: ((path: string) => string | undefined) | undefined
+  /** A pinned lookup reads the workflow commit even if the working tree differs. */
+  readonly read?: ((path: string, pinned?: boolean) => string | undefined) | undefined
 }
 
 /**

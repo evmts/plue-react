@@ -10,6 +10,10 @@ links: [../work/ci-local-views.md]
 
 The terminal and HTML reports show target counts for each mode. A cache hit means Smithers reused a previous result. The `ran` count includes targets that executed and passed. Failures have a separate count. A skipped target never ran. A dependency may have failed, or fast mode may have predicted that the target was safe to skip. The counts include failed commits and exclude warmup, the apply check and failure retries. Each mode lists how many commits it covered. A single workflow step can produce several targets.
 
+## Inspect same-repository workflow references
+
+Smithers reads `uses: $/.github/actions/setup` and `uses: $/.github/workflows/build.yml` from the commit being inspected. These references work without a checkout step. A local `./` action still uses the working tree. Smithers leaves references with a separate `@ref`, unsupported paths and actions that depend on the downloaded action directory out of replay. Check the inventory for the affected jobs.
+
 ## Run two agents against one commit
 
 Use a trusted local repository. Copy this request into an agent.

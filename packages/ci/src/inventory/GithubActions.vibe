@@ -87,7 +87,7 @@ import { hasSecretValue, isLiteralSecret, isSecretName } from "./Secrets.vibe"
 import { readSetup, type Setup } from "./Setup.vibe"
 import { before as beforeSetupCache, lockVariable, setupCache } from "./SetupCache.vibe"
 import { readLimit, secondsOf, within as withinLimit } from "./TimeLimit.vibe"
-import { actionInputs, asScalar, asStrings, isRecord, normalizeDirectory } from "./Values.vibe"
+import { actionInputs, asScalar, asStrings, isRecord, localUses, normalizeDirectory } from "./Values.vibe"
 
 const source = "github-actions"
 
@@ -738,7 +738,7 @@ const readRun = (context: StepContext, raw: Record<string, unknown>, run: string
   const { job, windowsOnly } = state
   // "Creating a composite action": a step of an action names its own shell, and runs in the repository root
   // unless it names a directory. The job's `defaults.run` do not reach it.
-  const defaults = context.scope.actionPath === undefined ? state.defaults : noDefaults
+  const defaults = context.scope.depth === 0 ? state.defaults : noDefaults
   const rawShell = raw["shell"] ?? defaults.shell
   if (rawShell !== undefined && typeof rawShell !== "string") {
     return note(job, "shell", `${where} names its shell with a value that is not text`)
@@ -787,12 +787,13 @@ const inputOf = (name: string, text: string, scope: Expressions): Context => {
 const readComposite = (context: StepContext, raw: Record<string, unknown>, uses: string): Context | undefined => {
   const { reads, scope, state, where } = context
   const { job } = state
-  const directory = normalizeDirectory(uses)
+  const pinned = uses.startsWith("$/")
+  const directory = localUses(uses, false)
   state.actions += 1
   const prefix = directory === "" ? "" : `${directory}/`
   const text = directory === undefined || scope.depth >= 8 || state.actions > maxActions
     ? undefined
-    : state.facts.read?.(`${prefix}action.yml`) ?? state.facts.read?.(`${prefix}action.yaml`)
+    : state.facts.read?.(`${prefix}action.yml`, pinned) ?? state.facts.read?.(`${prefix}action.yaml`, pinned)
   if (text === undefined) return void note(job, "uses", `${uses} has no command to run`)
   const action = readAction(text)
   if ("problem" in action) return void note(job, "uses", `${uses}: ${action.problem}`)
@@ -821,7 +822,8 @@ const readComposite = (context: StepContext, raw: Record<string, unknown>, uses:
     steps: new Map(),
     prefix: `${context.key}.`,
     condition: context.ran.kind === "when" ? context.ran.residual : undefined,
-    actionPath: directory,
+    // GitHub downloads a $/ action separately. Its directory is not a workspace path.
+    actionPath: pinned ? undefined : directory,
     depth: scope.depth + 1,
     where: `${where} >`,
     limit: context.limit
@@ -903,7 +905,7 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
   const action = (uses.split("@")[0] as string).toLowerCase()
   const noOutput = unknown(`an output of ${uses}, which a replay does not run`)
   const notRun = fields(() => noOutput)
-  if (uses.startsWith("./")) {
+  if (uses.startsWith("./") || uses.startsWith("$/")) {
     const outputs = readComposite(context, raw, uses)
     return recordOf(outputs === undefined ? { kind: "problem", why: "" } : ran, outputs ?? notRun, undefined)
   }
@@ -1103,7 +1105,7 @@ const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number
   const uses = raw["uses"]
   // A step's own variables are set before its condition is read. Those of a step that uses an action a replay
   // does not run reach nothing but that condition, so one that cannot be read is no reason to leave the job out.
-  const local = typeof uses !== "string" || uses.startsWith("./")
+  const local = typeof uses !== "string" || uses.startsWith("./") || uses.startsWith("$/")
   const unheard = draft({ id: job.id, source, file: job.file, name: job.name })
   const env = withEnv(scope.env, raw["env"], local ? job : unheard, where, outer, true)
   const own = expressions(state, scope.inputs, { state, scope, env })
@@ -1568,18 +1570,19 @@ const readCalled = (
   writes: ReadonlyArray<string> | undefined
 ): ReadonlyArray<Draft> | undefined => {
   // A matrix of calls runs the workflow once per variant, each with its own values: that is not read here.
-  const path = uses.startsWith("./") && raw["strategy"] === undefined ? normalizeDirectory(uses) : undefined
-  if (path === undefined || workflow.depth >= 4 || workflow.path.has(path) || workflow.calls.count >= maxActions) {
-    return undefined
-  }
+  const path = raw["strategy"] === undefined ? localUses(uses, true) : undefined
+  if (path === undefined) return undefined
+  const pinned = uses.startsWith("$/")
+  const key = (pinned ? "$/" : "./") + path
+  if (workflow.depth >= 4 || workflow.path.has(key) || workflow.calls.count >= maxActions) return undefined
   workflow.calls.count += 1
   const files = workflow.calls.files
-  if (!files.has(path)) {
-    const text = workflow.facts.read?.(path)
+  if (!files.has(key)) {
+    const text = workflow.facts.read?.(path, pinned)
     const parsed = text === undefined ? undefined : parseYaml(text)
-    files.set(path, parsed !== undefined && "value" in parsed ? leaveCacheEmpty(parsed.value) : undefined)
+    files.set(key, parsed !== undefined && "value" in parsed ? leaveCacheEmpty(parsed.value) : undefined)
   }
-  const called = files.get(path)
+  const called = files.get(key)
   if (!isRecord(called) || !isRecord(called["jobs"])) return undefined
   const on = called["on"]
   if (!readTriggers(on).triggers.includes("workflow_call")) return undefined
@@ -1599,7 +1602,7 @@ const readCalled = (
     // its own `permissions` keep of that, never more.
     writeLimit: writes,
     writes: called["permissions"] === undefined ? writes : limitedWrites(writeScopes(called["permissions"]), writes),
-    path: new Set([...workflow.path, path]),
+    path: new Set([...workflow.path, key]),
     needs: job.needs,
     // What keeps the calling job out keeps every job it calls out.
     called: job.unsupported.filter((entry) => entry.feature === "condition" || entry.feature === "malformed-job")
@@ -1672,7 +1675,7 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     filters,
     release,
     writes: workflow["permissions"] === undefined ? undefined : writeScopes(workflow["permissions"]),
-    path: new Set([file]),
+    path: new Set(["./" + file]),
     calls: { count: 0, files: new Map() },
     env: withEnv(
       noEnv,

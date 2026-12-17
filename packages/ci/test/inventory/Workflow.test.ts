@@ -374,6 +374,120 @@ runs:
       run: echo placed
 `
 
+  it("runs a self-repository action without a checkout and passes its output to a later step", () => {
+    const repo = withWorkflow(
+      `
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: $/setup
+        id: build
+      - run: echo "\${{ steps.build.outputs.result }}"
+`,
+      {
+        "setup/action.yml": `
+outputs:
+  result:
+    value: \${{ steps.one.outputs.word }}
+runs:
+  using: composite
+  steps:
+    - id: one
+      run: echo word=example >> "$GITHUB_OUTPUT"
+      shell: bash
+`
+      }
+    )
+    const job = jobOf(repo, "ci.yml:test")
+    expect(features(job)).toEqual([])
+    expect(outputs(runJob(repo, job))).toEqual(["", "example"])
+  })
+
+  it("does not guess at invalid self references or an action directory outside the workspace", () => {
+    for (const uses of ["$/", "$//setup", "$/a/../setup", "$/setup@v3", "$/setup@main", "$/private"]) {
+      const job = readWorkflow(
+        file,
+        `
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ${uses}
+`,
+        {
+          read: (path) =>
+            path === "private/action.yml"
+              ? "runs: { using: composite, steps: [{ run: echo $GITHUB_ACTION_PATH, shell: bash }] }"
+              : "runs: { using: composite, steps: [{ run: echo bad, shell: bash }] }"
+        }
+      ).jobs[0]!
+      expect(features(job)).toContain(uses === "$/private" ? "runner-variable" : "uses")
+      expect(job.steps).toEqual([])
+    }
+  })
+
+  it("leaves invalid self workflow calls and external repositories unresolved", () => {
+    for (
+      const uses of [
+        "./",
+        "./dir",
+        "$/build.yml",
+        "$/.github/workflows/dir/a.yml",
+        "$/.github/workflows/a.yml@main",
+        "owner/repo/.github/workflows/a.yml@v1"
+      ]
+    ) {
+      const result = readWorkflow(
+        file,
+        `
+on: push
+jobs:
+  call:
+    uses: ${uses}
+`,
+        {
+          read: () => {
+            throw new Error("unexpected repository read")
+          }
+        }
+      )
+      expect(features(result.jobs[0]!)).toContain("uses")
+    }
+  })
+
+  it("keeps a self-repository workflow distinct from local edits and stops repeated pinned calls", () => {
+    const result = readWorkflow(
+      file,
+      `
+on: push
+jobs:
+  call:
+    uses: $/.github/workflows/ci.yml
+`,
+      {
+        read: (name, pinned) =>
+          name === file && pinned ?
+            `
+on: workflow_call
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo original
+  repeat:
+    uses: $/.github/workflows/ci.yml
+` :
+            undefined
+      }
+    )
+    expect(result.jobs.map((job) => job.id)).toEqual(["ci.yml:call", "ci.yml:call/build", "ci.yml:call/repeat"])
+    expect(result.jobs[1]?.steps[0]?.command).toBe("echo original")
+    expect(features(result.jobs[2]!)).toContain("uses")
+  })
+
   // "Creating a composite action": its steps run in the job, with `inputs` from `with:` and the defaults.
   it("reads a local composite action as its own steps, with its inputs, its condition and its outputs", () => {
     const repo = withWorkflow(

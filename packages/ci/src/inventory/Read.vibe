@@ -33,7 +33,7 @@ import {
 import { repositoryName } from "./Repository.vibe"
 import { readToolFile, toolFiles } from "./Toolchains.vibe"
 import { readTurbo } from "./Turbo.vibe"
-import { isRecord, normalizeDirectory } from "./Values.vibe"
+import { isRecord, localUses } from "./Values.vibe"
 import { gitArguments } from "../replay/Git.vibe"
 
 /** Directories a workspace pattern never walks into. */
@@ -209,37 +209,41 @@ const usesOf = (text: string): ReadonlyArray<string> => {
   if ("problem" in parsed || !isRecord(parsed.value)) return []
   const { jobs, runs } = parsed.value
   const local: Array<string> = []
-  const collect = (item: unknown) => {
-    if (isRecord(item) && typeof item["uses"] === "string" && item["uses"].startsWith("./")) local.push(item["uses"])
+  const collect = (item: unknown, workflow: boolean) => {
+    if (!isRecord(item) || typeof item["uses"] !== "string") return
+    const path = localUses(item["uses"], workflow)
+    if (path === undefined) return
+    const prefix = item["uses"].startsWith("$/") ? "$/" : "./"
+    if (workflow) local.push(prefix + path)
+    else local.push(prefix + under(path, "action.yml"), prefix + under(path, "action.yaml"))
   }
   for (const entry of [...Object.values(isRecord(jobs) ? jobs : {}), runs]) {
-    collect(entry)
-    if (isRecord(entry) && Array.isArray(entry["steps"])) entry["steps"].forEach(collect)
+    collect(entry, true)
+    if (isRecord(entry) && Array.isArray(entry["steps"])) entry["steps"].forEach((step) => collect(step, false))
   }
   return local
 }
 
-/**
- * The files of this repository that workflows name with `uses: ./...`: a local action's `action.yml`, and a
- * workflow another calls. An action can use another, so each file found is searched too.
- */
-effect function readLocal(tree: Tree, texts: ReadonlyArray<string>) {
+/** Read a regular file from the commit without consulting the index or following links. */
+effect function pinnedFile(repo: Git, commit: string, file: string) {
+  const entry = try git(repo, ["ls-tree", "-z", commit, "--", file])
+  const blob = /^100(?:644|755) blob ([a-f0-9]+)\t/.exec(entry ?? "")?.[1]
+  return blob === undefined ? undefined : try git(repo, ["cat-file", "blob", blob])
+}
+
+/** Follow local workflow calls and nested actions, keeping ./ and $/ lookups separate. */
+effect function readLocal(tree: Tree, repo: Git, commit: string, texts: ReadonlyArray<string>) {
   const found = new Map<string, string>()
   const visited = new Set<string>()
   const pending = [...texts]
   for (let at = 0; at < pending.length; at++) {
-    for (const uses of usesOf(pending[at] as string)) {
-      const path = normalizeDirectory(uses)
-      if (path === undefined) continue
-      const files = /\.ya?ml$/.test(path) ? [path] : [under(path, "action.yml"), under(path, "action.yaml")]
-      for (const file of files) {
-        if (visited.has(file)) continue
-        visited.add(file)
-        const text = try optional(tree, file)
-        if (text !== undefined) {
-          found.set(file, text)
-          pending.push(text)
-        }
+    for (const file of usesOf(pending[at] as string)) {
+      if (visited.has(file)) continue
+      visited.add(file)
+      const text = file.startsWith("$/") ? try pinnedFile(repo, commit, file.slice(2)) : try optional(tree, file.slice(2))
+      if (text !== undefined) {
+        found.set(file, text)
+        pending.push(text)
       }
     }
   }
@@ -265,14 +269,14 @@ effect function known(repo: Git, repository: string) {
   } satisfies Facts
 }
 
-effect function readWorkflows(tree: Tree, facts: Facts, pins: ReadonlyMap<string, string>) {
+effect function readWorkflows(tree: Tree, repo: Git, commit: string, facts: Facts, pins: ReadonlyMap<string, string>) {
   const directory = ".github/workflows"
   const loaded: Array<readonly [string, Loaded]> = []
   for (const name of try list(tree, directory)) {
     if (/\.ya?ml$/.test(name)) loaded.push([`${directory}/${name}`, try load(tree, `${directory}/${name}`)])
   }
-  const local = try readLocal(tree, loaded.flatMap(([, file]) => file.kind === "text" ? [file.text] : []))
-  const workflowFacts: Facts = { ...facts, read: (path) => local.get(path) ?? pins.get(path) }
+  const local = try readLocal(tree, repo, commit, loaded.flatMap(([, file]) => file.kind === "text" ? [file.text] : []))
+  const workflowFacts: Facts = { ...facts, read: (path, pinned) => pinned ? local.get("$/" + path) : local.get("./" + path) ?? pins.get(path) }
   return loaded.map(([file, found]) => parsedOf(file, found, (text) =>
     file === ".github/workflows/smithers-comparison.yml" && text.trimEnd() === comparisonWorkflow(false).trimEnd()
       ? nothing
@@ -356,7 +360,7 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
     const text = rootFiles.includes(name) ? try optional(toolTree, name) : undefined
     if (text !== undefined) pins.set(name, text)
   }
-  parts.push(...try readWorkflows(tree, facts, pins))
+  parts.push(...try readWorkflows(tree, repo, commit, facts, pins))
   const justfiles = rootFiles.filter((name) => /^\.?justfile$/i.test(name))
   const [justfile] = justfiles
   if (justfiles.length > 1) {
