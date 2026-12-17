@@ -21,7 +21,7 @@ export interface ComputeDecision {
 
 /** Evaluates whether `actor` may run Cloudflare sandboxes or remote jobs right now. */
 export const check = effect (actor: Actor): ComputeDecision!unknown!SqlClient.SqlClient => {
-  if (canAsk(actor)) {
+  if (canAsk(actor) || (try BillingStore.meteredOwner(actor.subject.id))) {
     return {
       allowed: true,
       mode: "deployment",
@@ -54,7 +54,7 @@ export const canRunMachine = effect (actor: Actor): boolean!unknown!SqlClient.Sq
 
 /** Summary fields included on `GET /api/auth/session` for immediate UI gating. */
 export const sessionSummary = effect (actor: Actor) => {
-  if (canAsk(actor)) {
+  if (canAsk(actor) || (try BillingStore.meteredOwner(actor.subject.id))) {
     const balanceMicroUsd = try BillingStore.balanceOf(actor.subject.id)
     return {
       computeAccess: "deployment" as ComputeAccessMode,

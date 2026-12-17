@@ -85,6 +85,8 @@ const originOf = (request: HttpServerRequest.HttpServerRequest): string => {
 
 export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
   const leaseKey = try Config.option(Config.Redacted("CLOUD_LEASE_KEY"))
+  // Read during the Alchemy plan so the runtime and durable job settlements see the same binding.
+  const ownerGithubId = try BillingStore.configuredOwner
   const multiplier = try BillingStore.configuredMultiplier
   const defaultInstance = try Config.withDefault(Config.String("SANDBOX_INSTANCE"), "standard-1")
   const configuredAdmins = try DeploymentPolicy.configuredAdmins()
@@ -115,7 +117,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       if (used === null && request.headers[CLOUD_FORK_RATE_HEADER] !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
         return json(409, { code: "rate_changed" })
       }
-      const status = try BillingStore.cloudLease(personId, lease, seconds, used).pipe(
+      const status = try BillingStore.cloudLease(personId, lease, seconds, used, ownerGithubId).pipe(
         Effect.provide(database), Effect.catchCause(() => Effect.succeed(503)),
       )
       return json(status, { ok: status === 200 })
@@ -202,6 +204,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const provider = try BillingProvider
       const state = try BillingStore.accountState({
         personId: actor.subject.id,
+        ownerGithubId,
         isDeploymentMember: canAsk(actor),
         stripeConfigured: provider.configured,
         multiplier,
@@ -217,8 +220,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(200, {
           ...state.success,
           defaultInstance: "cloud-fork",
-          minAdmitMicroUsd,
-          computeAccess: state.success.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
+          minAdmitMicroUsd: state.success.sponsored ? 0 : minAdmitMicroUsd,
+          computeAccess: state.success.sponsored ? "deployment" : state.success.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
           rates: [{
             instance: "cloud-fork", vcpu: CLOUD_FORK_INSTANCE.vcpu, memoryGib: CLOUD_FORK_INSTANCE.memoryMib / 1024,
             hourlyUsd: CLOUD_FORK_HOURLY_MICRO_USD / MICRO_USD_PER_USD,

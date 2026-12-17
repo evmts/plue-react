@@ -77,6 +77,9 @@ function BillingSettingsInner({
           <span className="billing-balance-amount">
             {account === null ? "—" : formatUsd(account.balanceMicroUsd)}
           </span>
+          {account?.sponsored ? (
+            <span className="billing-note"> Sponsored usage at list price {formatUsd(account.sponsoredUsageMicroUsd ?? 0)} · Charged $0</span>
+          ) : null}
           {account !== null && account.lifetimeSpentMicroUsd > 0 ? (
             <span className="billing-note" style={{ marginLeft: "0.75rem" }}>
               Spent {formatUsd(account.lifetimeSpentMicroUsd)}

@@ -39,7 +39,7 @@ export async function mountCloud(root: HTMLElement) {
   node(plan, "strong", money(CLOUD_FORK_HOURLY_MICRO_USD) + " / hour")
   const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
   node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
-  node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")
+  const terms = node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")
   const message = node(main, "p", "Checking your account…")
   message.setAttribute("role", "status")
   const button = (target: HTMLElement, name: string, action: () => Promise<void>) => {
@@ -70,8 +70,11 @@ export async function mountCloud(root: HTMLElement) {
       ? "Checkout returned. Your balance updates after payment confirmation." : ""
     const balance = section("Available credit")
     node(balance, "strong", money(account.balanceMicroUsd))
-    node(balance, "p", "One-time purchases · No automatic renewal")
-    for (const pack of account.packs) {
+    if (account.sponsored) {
+      terms.textContent = "Sponsored compute. No credit is reserved or charged. Model usage is separate."
+      node(balance, "p", "Usage at list price " + money(account.sponsoredUsageMicroUsd ?? 0) + " · Charged $0")
+    } else node(balance, "p", "One-time purchases · No automatic renewal")
+    for (const pack of account.sponsored ? [] : account.packs) {
       const buy = button(balance, "Add " + pack.label, async () => {
         const checkout = await fetch("/api/billing/checkout", {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: pack.id }),
@@ -85,7 +88,7 @@ export async function mountCloud(root: HTMLElement) {
       })
       buy.disabled = !account.stripeConfigured
     }
-    if (!account.stripeConfigured) node(balance, "p", "Checkout is currently unavailable.")
+    if (!account.sponsored && !account.stripeConfigured) node(balance, "p", "Checkout is currently unavailable.")
     link(balance, "Refresh balance", location.href)
     const [list, roster] = await Promise.all([fetch("/api/cloud"), fetch("/api/sandboxes")])
     if (!list.ok || !roster.ok) throw new Error()
@@ -111,7 +114,7 @@ export async function mountCloud(root: HTMLElement) {
       const attempt = crypto.randomUUID()
       for (const seconds of [900, 3600]) {
         const maximum = cloudForkChargeMicroUsd(seconds)
-        button(launch, "Start " + seconds / 60 + " min · " + money(maximum) + " max", async () => {
+        button(launch, "Start " + seconds / 60 + " min · " + (account.sponsored ? "$0 (" + money(maximum) + " list)" : money(maximum) + " max"), async () => {
           message.textContent = "Starting your cloud fork…"
           const res = await fetch("/api/cloud", { method: "POST", headers: {
             [CLOUD_FORK_RATE_HEADER]: String(CLOUD_FORK_HOURLY_MICRO_USD),
@@ -127,9 +130,9 @@ export async function mountCloud(root: HTMLElement) {
           const session: Session = await res.json()
           if (session.phase !== "running") { location.reload(); return }
           location.assign(workspace({ ...selected, id: session.id }))
-        }).disabled = account.balanceMicroUsd < Math.max(maximum, account.minAdmitMicroUsd)
+        }).disabled = !account.sponsored && account.balanceMicroUsd < Math.max(maximum, account.minAdmitMicroUsd)
       }
-      if (account.balanceMicroUsd < account.minAdmitMicroUsd) node(launch, "p", "Minimum balance " + money(account.minAdmitMicroUsd))
+      if (!account.sponsored && account.balanceMicroUsd < account.minAdmitMicroUsd) node(launch, "p", "Minimum balance " + money(account.minAdmitMicroUsd))
     } else link(main, "Choose a workspace in the preview", "/app")
     const history = section("Recent activity")
     if (!account.ledger.length) node(history, "p", "No transactions yet.")

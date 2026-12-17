@@ -41,6 +41,8 @@ export const AccountStateSchema = Schema.Struct({
   balanceMicroUsd: Schema.Number,
   lifetimePurchasedMicroUsd: Schema.Number,
   lifetimeSpentMicroUsd: Schema.Number,
+  sponsored: Schema.optionalKey(Schema.Boolean),
+  sponsoredUsageMicroUsd: Schema.optionalKey(Schema.Number),
   computeAccess: Schema.Literals(COMPUTE_ACCESS_MODES),
   isDeploymentMember: Schema.Boolean,
   minAdmitMicroUsd: Schema.Number,

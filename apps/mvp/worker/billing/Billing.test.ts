@@ -393,6 +393,54 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
     ).toBe(2)
   })
 
+  test("only the configured immutable GitHub ID gets zero-dollar holds and metered use", async () => {
+    const dbLayer = TestDatabase.layer("billing-owner")
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const owner = yield* seedPerson(sql, 77005, "renamed-owner")
+      const guest = yield* seedPerson(sql, 12345, "old-owner-login")
+      const lease = crypto.randomUUID()
+      const config = ConfigProvider.fromUnknown({ COMPUTE_OWNER_GITHUB_ID: "77005" })
+      const state = BillingStore.accountState({
+        personId: owner, isDeploymentMember: false, stripeConfigured: false,
+        multiplier: 2, defaultInstance: "standard-1",
+      })
+      const disable = ConfigProvider.fromUnknown({})
+      expect(yield* BillingStore.meteredOwner(owner).pipe(Effect.provideService(ConfigProvider.ConfigProvider, disable))).toBe(false)
+      yield* Effect.gen(function* () {
+        expect(yield* BillingStore.meteredOwner(guest)).toBe(false)
+        expect(yield* BillingStore.cloudLease(guest, lease, 900, null)).toBe(402)
+        const actor: Actor = { subject: { kind: "person", id: owner }, role: null, login: "renamed-owner" }
+        expect((yield* ComputeAccess.check(actor)).mode).toBe("deployment")
+        expect(yield* BillingStore.cloudLease(owner, lease, 900, null)).toBe(200)
+        expect(yield* BillingStore.cloudLease(owner, lease, 900, null)).toBe(200)
+        expect(yield* BillingStore.cloudLease(owner, lease, 3600, null)).toBe(409)
+        expect((yield* state).sponsoredUsageMicroUsd).toBe(0)
+        const close = BillingStore.cloudLease(owner, lease, 900, 60)
+        expect(yield* close.pipe(Effect.provideService(ConfigProvider.ConfigProvider, disable))).toBe(200)
+        expect(yield* close).toBe(200)
+        expect(yield* BillingStore.cloudLease(owner, lease, 900, null)).toBe(409)
+        expect((yield* state).sponsoredUsageMicroUsd).toBe(5000)
+        for (const mode of ["paid", "deployment"]) {
+          yield* sql`INSERT INTO sandbox_generations
+            (branch_id, generation, kind, started_at, seen_at, ended_at, person_id, instance, billing_mode)
+            VALUES (${mode}, 1, 'branch', now() - interval '60 seconds', now(), now(), ${owner}::uuid, 'standard-1', ${mode})`
+          for (let i = 0; i < 2; i++) {
+            expect(yield* BillingStore.settleGeneration(mode, 1, 2)).toMatchObject({
+              paid: false, chargedMicroUsd: 0, exhausted: false,
+            })
+          }
+        }
+        const account = yield* state
+        expect(account.sponsored).toBe(true)
+        expect(account.sponsoredUsageMicroUsd).toBe(5000 + 2 * chargeMicroUsd("standard-1", 60, 2))
+        expect(account.balanceMicroUsd).toBe(0)
+        expect(account.lifetimeSpentMicroUsd).toBe(0)
+        expect(account.ledger.map(item => item.amountMicroUsd)).toEqual([0, 0, 0, 0])
+      }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, config))
+    })).pipe(Effect.provide(dbLayer)))
+  }, 60_000)
+
   test("idempotent top-ups, admin grants, paid sandbox metering, ComputeAccess, and BillingFlows", async () => {
     const dbLayer = TestDatabase.layer("billing-store-full")
     await Effect.runPromise(
@@ -718,7 +766,7 @@ describe("BillingApi routes", () => {
 
           const leaseKey = "a".repeat(64)
           const api = yield* BillingApi.make(sharedDb).pipe(
-            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey })),
+            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey, COMPUTE_OWNER_GITHUB_ID: "78005" })),
           )
           const brokenApi = yield* BillingApi.make(brokenSqlLayer)
 
@@ -755,6 +803,22 @@ describe("BillingApi routes", () => {
           expect((yield* call(undefined, leaseRequest(leaseKey, null))).status).toBe(402)
           expect((yield* call(undefined, leaseRequest(leaseKey, 0))).status).toBe(200)
           expect((yield* call(undefined, leaseRequest(leaseKey, null))).status).toBe(409)
+
+          const ownerId = yield* seedPerson(sql, 78005, "sponsored-owner")
+          const ownerActor: Actor = { subject: { kind: "person", id: ownerId }, role: null, login: "sponsored-owner" }
+          const ownerLease = (used: number | null) => new Request("https://smithers.sh/api/billing/cloud-lease", {
+            method: "POST", headers: { "x-smithers-lease": leaseKey, "x-smithers-hourly-micro-usd": "300000" },
+            body: JSON.stringify({ personId: ownerId, lease, seconds: 900, used }),
+          })
+          expect((yield* call(undefined, ownerLease(null))).status).toBe(200)
+          expect((yield* call(undefined, ownerLease(60))).status).toBe(200)
+          const sponsoredAccount = yield* call(ownerActor, new Request("https://smithers.sh/api/billing/account", {
+            headers: { "x-smithers-cloud": "1" },
+          }))
+          expect(yield* Effect.promise(() => sponsoredAccount.json())).toMatchObject({
+            sponsored: true, computeAccess: "deployment", minAdmitMicroUsd: 0, sponsoredUsageMicroUsd: 5000,
+            balanceMicroUsd: 0, lifetimeSpentMicroUsd: 0,
+          })
 
           // Unknown billing root -> 404
           expect((yield* call(contribActor, new Request(`https://smithers.sh${BILLING_ROUTE}`))).status).toBe(404)

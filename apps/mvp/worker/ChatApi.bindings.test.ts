@@ -106,6 +106,7 @@ const SETTINGS: Readonly<Record<string, string>> = {
   STRIPE_SECRET_KEY: "sk_test_bindings",
   STRIPE_WEBHOOK_SECRET: "whsec_test_bindings",
   STRIPE_API_URL: "https://stripe.test",
+  COMPUTE_OWNER_GITHUB_ID: "77005",
   COMPUTE_PRICE_MULTIPLIER: "2"
 }
 

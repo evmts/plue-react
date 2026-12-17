@@ -38,6 +38,18 @@ export const configuredMultiplier = effect {
 /** Current balance in micro-USD for `personId` (0 if no account row exists yet). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export const configuredOwner = Config.withDefault(Config.String("COMPUTE_OWNER_GITHUB_ID"), "")
+
+// Deployment choice only. Neither the request nor an editable GitHub login can select the owner.
+export const meteredOwner = effect (personId: string, boundId?: string) => {
+  if (!UUID_RE.test(personId)) return false
+  const githubId = boundId ?? (try configuredOwner)
+  if (!/^[1-9][0-9]{0,18}$/.test(githubId)) return false
+  const sql = try SqlClient.SqlClient
+  const [match] = try sql`SELECT 1 FROM people WHERE id = ${personId}::uuid AND github_id::text = ${githubId}`
+  return match !== undefined
+}
+
 export const balanceOf = effect (personId: string) => {
   if (!UUID_RE.test(personId)) return 0
   const sql = try SqlClient.SqlClient
@@ -190,7 +202,14 @@ export const settleGeneration = effect (
       ORDER BY id DESC
       LIMIT 1
       FOR UPDATE`
-    if (gen === undefined || gen.billingMode !== "paid" || gen.personId === null || !UUID_RE.test(gen.personId) || gen.instance === null) {
+    if (gen === undefined || gen.personId === null || !UUID_RE.test(gen.personId) || gen.instance === null) {
+      return {
+        outcome: { paid: false, chargedMicroUsd: 0, balanceMicroUsd: 0, exhausted: false } satisfies ChargeOutcome,
+        instance: "",
+      }
+    }
+    const owner = try meteredOwner(gen.personId)
+    if (!owner && gen.billingMode !== "paid") {
       return {
         outcome: { paid: false, chargedMicroUsd: 0, balanceMicroUsd: 0, exhausted: false } satisfies ChargeOutcome,
         instance: "",
@@ -202,19 +221,25 @@ export const settleGeneration = effect (
     if (deltaSeconds <= 0) {
       return {
         outcome: {
-          paid: true,
+          paid: !owner,
           chargedMicroUsd: 0,
           balanceMicroUsd: acct.balance,
-          exhausted: acct.balance <= 0,
+          exhausted: !owner && acct.balance <= 0,
         } satisfies ChargeOutcome,
         instance: gen.instance,
       }
     }
     const rawCost = chargeMicroUsd(gen.instance, deltaSeconds, multiplier)
-    const deducted = Math.min(acct.balance, rawCost)
+    const deducted = owner ? 0 : Math.min(acct.balance, rawCost)
     const nextBalance = acct.balance - deducted
     const idempotencyKey = `sandbox:${gen.id}:sec:${targetSeconds}`
-    if (deducted > 0) {
+    if (owner) {
+      try sql`INSERT INTO compute_ledger
+        (person_id, kind, amount_micro_usd, balance_after_micro_usd, idempotency_key, description, metadata)
+        VALUES (${gen.personId}::uuid, 'sandbox_usage', 0, ${acct.balance}::bigint, ${idempotencyKey},
+          ${`Sponsored sandbox (${gen.instance}, ${deltaSeconds}s)`},
+          jsonb_build_object('listMicroUsd', ${rawCost}::bigint, 'seconds', ${deltaSeconds}::integer))`
+    } else if (deducted > 0) {
       try sql`
         UPDATE compute_accounts
         SET balance_micro_usd = ${nextBalance}::bigint,
@@ -242,10 +267,10 @@ export const settleGeneration = effect (
       WHERE id = ${gen.id}::bigint`
     return {
       outcome: {
-        paid: true,
+        paid: !owner,
         chargedMicroUsd: deducted,
         balanceMicroUsd: nextBalance,
-        exhausted: nextBalance <= 0,
+        exhausted: !owner && nextBalance <= 0,
       } satisfies ChargeOutcome,
       instance: gen.instance,
     }
@@ -273,6 +298,7 @@ export const findPersonByLogin = effect (login: string) => {
 /** Reads the full BillingAccountState for Settings UI. */
 export const accountState = effect (input: {
   readonly personId: string
+  readonly ownerGithubId?: string
   readonly isDeploymentMember: boolean
   readonly stripeConfigured: boolean
   readonly multiplier: number
@@ -292,7 +318,12 @@ export const accountState = effect (input: {
   const balanceMicroUsd = acct === undefined ? 0 : Number(acct.balance)
   const lifetimePurchasedMicroUsd = acct === undefined ? 0 : Number(acct.purchased)
   const lifetimeSpentMicroUsd = acct === undefined ? 0 : Number(acct.spent)
-  const computeAccess: ComputeAccessMode = input.isDeploymentMember
+  const sponsored = try meteredOwner(input.personId, input.ownerGithubId)
+  const [usage] = try sql<{ readonly total: string }>`
+    SELECT coalesce(sum((metadata->>'listMicroUsd')::bigint), 0)::text AS total
+    FROM compute_ledger WHERE person_id = ${input.personId}::uuid AND amount_micro_usd = 0
+      AND metadata ? 'listMicroUsd'`
+  const computeAccess: ComputeAccessMode = sponsored || input.isDeploymentMember
     ? "deployment"
     : balanceMicroUsd >= MIN_ADMIT_MICRO_USD
     ? "paid"
@@ -333,6 +364,8 @@ export const accountState = effect (input: {
     balanceMicroUsd,
     lifetimePurchasedMicroUsd,
     lifetimeSpentMicroUsd,
+    sponsored,
+    sponsoredUsageMicroUsd: Number(usage?.total ?? 0),
     computeAccess,
     isDeploymentMember: input.isDeploymentMember,
     minAdmitMicroUsd: MIN_ADMIT_MICRO_USD,
@@ -348,18 +381,32 @@ export const accountState = effect (input: {
 // Reserve the provider-enforced upper bound before allocating a machine. The account
 // lock also serializes this with purchases, other workspaces and generation charges.
 // A settlement is a terminal fence, even when cancellation beat the original hold.
-export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null) => {
+export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null, ownerGithubId?: string) => {
   const sql = try SqlClient.SqlClient
   return try sql.withTransaction(effect {
     const account = try lockAccount(sql, personId)
     const key = "cloud:" + personId + ":" + lease
     const closed = key + ":closed"
-    const rows = try sql<{ readonly k: string; readonly amount: string }>`
-      SELECT idempotency_key AS k, amount_micro_usd::text AS amount FROM compute_ledger
+    const rows = try sql<{ readonly k: string; readonly amount: string; readonly quoted: string | null }>`
+      SELECT idempotency_key AS k, amount_micro_usd::text AS amount,
+        metadata->>'sponsoredQuote' AS quoted FROM compute_ledger
       WHERE person_id = ${personId}::uuid AND idempotency_key IN (${key}, ${closed})`
     if (rows.some(row => row.k === closed)) return used === null ? 409 : 200
     const held = rows.find(row => row.k === key)
     const maximum = cloudForkChargeMicroUsd(seconds)
+    // A zero-dollar hold pins sponsorship and price across retries and configuration changes.
+    // Paid reservations already in flight retain their original refund terms.
+    if (held?.quoted != null || (!held && (try meteredOwner(personId, ownerGithubId)))) {
+      if (held && Number(held.quoted) !== maximum) return 409
+      if (used === null && held) return 200
+      const cost = used === null || !held ? 0 : Math.ceil(maximum * used / seconds)
+      try sql`INSERT INTO compute_ledger
+        (person_id, kind, amount_micro_usd, balance_after_micro_usd, idempotency_key, description, metadata)
+        VALUES (${personId}::uuid, 'sandbox_usage', 0, ${account.balance}::bigint, ${used === null ? key : closed},
+          ${used === null ? "Sponsored cloud reservation" : "Sponsored cloud fork (" + used + "s)"},
+          jsonb_build_object('sponsoredQuote', ${maximum}::bigint, 'listMicroUsd', ${cost}::bigint))`
+      return 200
+    }
     // Keep the original quote for outstanding Standard 1 holds across the rollout.
     const reserved = held ? -Number(held.amount) : maximum
     if (reserved !== maximum && reserved !== (seconds === 900 ? 37_008 : 148_032)) return 409

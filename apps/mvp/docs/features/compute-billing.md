@@ -20,6 +20,14 @@ For activation, configure the following in the deployment environments.
 3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
 4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
 
+## Sponsored owner
+
+Set `COMPUTE_OWNER_GITHUB_ID` to one numeric GitHub account ID in the ChatApi deployment environment before planning and deploying. Omit it for no owner. The server checks the immutable GitHub identity in Postgres. A login string, repository role or request header cannot enable this exemption. It grants no repository permissions. Other accounts retain the existing deployment and prepaid rules.
+
+The owner starts without a minimum balance. A zero-value cloud hold records the quoted maximum. Settlement writes the prorated list amount in ledger metadata exactly once. Existing paid holds keep their refund terms. Sandbox ticks record usage at the configured multiplier without debiting prepaid credits. Account settings and Cloud show cumulative sponsored usage separately from actual spending. Provider invoices and model charges are separate.
+
+Before enabling traffic, check the signed-in account response for `sponsored: true`, then verify a short test session increases `sponsoredUsageMicroUsd` and leaves lifetime spending and credit unchanged. Roll out the binding and both services together.
+
 ## Routes
 
 | Route | Auth | Description |

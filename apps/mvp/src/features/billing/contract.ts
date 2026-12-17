@@ -149,6 +149,8 @@ export interface BillingAccountState {
   readonly balanceMicroUsd: number
   readonly lifetimePurchasedMicroUsd: number
   readonly lifetimeSpentMicroUsd: number
+  readonly sponsored?: boolean
+  readonly sponsoredUsageMicroUsd?: number
   readonly computeAccess: ComputeAccessMode
   readonly isDeploymentMember: boolean
   readonly minAdmitMicroUsd: number
