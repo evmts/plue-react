@@ -53,6 +53,7 @@ import {
   computeUnitKey,
   globMatchingEntries,
   indexEntriesByScc,
+  labelForFile,
   reachFrom,
   reverseReachableEntries,
   universeOfEntries
@@ -141,10 +142,8 @@ export class UnitsError extends Data.TaggedError("smithers-build/UnitsError")<{
  * @category labels
  * @since 1.0.0
  */
-export const label = (target: string, packagePath: string, file: string): string => {
-  const prefix = packagePath === "" ? "" : `${packagePath}/`
-  return `${target}#${file.startsWith(prefix) ? file.slice(prefix.length) : `//${file}`}`
-}
+export const label = (target: string, packagePath: string, file: string): string =>
+  labelForFile(target, packagePath, file)
 
 /**
  * Reads a unit label back into its target label and workspace-relative test

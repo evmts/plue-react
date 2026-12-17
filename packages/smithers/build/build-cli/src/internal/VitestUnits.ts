@@ -19,13 +19,12 @@ import * as NodePath from "node:path"
 import type { CacheStore } from "../Cache.ts"
 import * as Planner from "../Planner.ts"
 import * as Resolver from "../Resolver.ts"
-import * as TestUnits from "../TestUnits.ts"
 import type * as Workspace from "../Workspace.ts"
 import * as CoreRuleSelection from "./CoreRuleSelection.ts"
 import type { PackageNode } from "./PackageOptions.ts"
 import type * as RuleContract from "./RuleContract.ts"
 import * as RulePolicy from "./RulePolicy.ts"
-import { compileWalkedGraph, reachFrom, universeOfEntries } from "./TestUnitGraph.ts"
+import { compileWalkedGraph, labelForFile, reachFrom, universeOfEntries } from "./TestUnitGraph.ts"
 import { byCodeUnit, posix } from "./Text.ts"
 import { classifyOpenProbeFiles } from "./VitestOpenProbes.ts"
 import {
@@ -302,7 +301,7 @@ export const expandVitestNode = async (
   for (const { file: unitFile, reached, complete: unitComplete } of closures) {
     if (!unitComplete && coverage && unitFile !== broad[0]) continue
     const additionalFiles = unitComplete ? [] : broad.slice(1)
-    const unitLabel = TestUnits.label(parentNode.label, parentNode.packagePath, unitFile)
+    const unitLabel = labelForFile(parentNode.label, parentNode.packagePath, unitFile)
     unitLabels.push(unitLabel)
     const blobPath = blobBase === undefined ? undefined : unitBlobPath(blobBase, parentNode.label, unitFile)
     if (blobPath !== undefined) blobPaths.push(blobPath)

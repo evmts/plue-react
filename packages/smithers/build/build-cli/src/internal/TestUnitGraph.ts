@@ -20,6 +20,18 @@ import type * as ModuleEvidence from "./ModuleEvidence.ts"
 import { byCodeUnit } from "./Text.ts"
 
 /**
+ * Name a test file relative to its package, or from the workspace root
+ * when it belongs to a different package. Both planners use the same key.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const labelForFile = (target: string, packagePath: string, file: string): string => {
+  const prefix = packagePath === "" ? "" : `${packagePath}/`
+  return `${target}#${file.startsWith(prefix) ? file.slice(prefix.length) : `//${file}`}`
+}
+
+/**
  * One file in a unit closure, shared by reference across units that reach it.
  *
  * @since 1.0.0
