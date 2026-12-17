@@ -3,6 +3,11 @@ title: "Command reference"
 description: "Find commands, flags, exit codes and environment variables for Smithers CI."
 ---
 
+The examples with a bare `smithers-ci` assume you already have that command
+on your PATH. For a one-off run, use the [quickstart](../getting-started/quickstart.md).
+Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
+package has no executable.
+
 Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
 Smithers finds the repository root and works on the whole project.
 

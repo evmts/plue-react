@@ -308,6 +308,21 @@ describe("every docs page", () => {
     }
   })
 
+  it("helps users recover when npm resolves the bootstrap package without a CLI", () => {
+    const guide = "docs/getting-started/quickstart.md"
+    for (const page of [guide, "docs/README.md", "docs/reference/cli.md", "README.md", "scripts/npm-readme.md"]) {
+      const intro = read(page).slice(0, 1800)
+      expect(intro, page).toContain("`0.0.0`")
+      expect(intro, page).toContain("no executable")
+      expect(intro, page).toContain("`latest`")
+    }
+    const quickstart = read(guide)
+    expect(quickstart).toContain("could not determine executable to run")
+    expect(quickstart).toContain("[run the pinned inventory command](#run-it)")
+    expect(quickstart).toMatch(/npx --yes smithers-ci@\S+ inventory/)
+    expect(quickstart).toMatch(/pnpm dlx smithers-ci@\S+ inventory/)
+  })
+
   it("recognizes unpinned registry commands in quoted HTML and JavaScript", () => {
     const examples = "<button data-command=\"bunx smithers-ci\">Copy</button> { cmd: \"npx smithers-ci\", }"
     const matches = [...examples.matchAll(registryCommands)]

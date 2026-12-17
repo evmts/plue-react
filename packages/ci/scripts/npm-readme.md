@@ -7,6 +7,9 @@ On macOS or Windows, use a Linux VM. Check the [quickstart](https://ci.smithers.
 bunx smithers-ci@1.0.0-rc.23 --commits 10
 ```
 
+Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
+package has no executable.
+
 A full run needs at least 11 first-parent commits. Smithers uses the oldest of those 11
 for warmup and measures the next ten.
 

@@ -10,7 +10,12 @@ The local CLI does not start a container for you.
 
 ## Start with your agent
 
-Keep the version pin. This prompt measures caching over ten commits after
+Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
+package has no executable. If npm reports `could not determine executable to run`,
+[run the pinned inventory command](#run-it) with npx or pnpm in your
+trusted checkout.
+
+This prompt measures caching over ten commits after
 one warmup commit. Ignore any speedup printed for a partial run.
 
 On Linux with working bubblewrap, paste the prompt below into your coding

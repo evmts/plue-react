@@ -8,7 +8,10 @@ own repository. You can compare results before changing a workflow.
 
 ## Benchmark ten commits
 
-Keep the version pin. This command measures caching. For a full comparison,
+Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
+package has no executable.
+
+This command measures caching. For a full comparison,
 fetch 11 first-parent commits including one for warmup. Ignore any speedup
 shown for a partial run. Check [coverage](getting-started/quickstart.md#what-it-prints)
 before quoting results.
