@@ -23,6 +23,9 @@ for (const button of document.querySelectorAll(".prompt button")) {
     try {
       await navigator.clipboard.writeText(prompt.textContent)
       status.textContent = "Copied"
+      const stage = prompt.id === "prompt-benchmark" ? "benchmark_copy"
+        : prompt.id === "prompt-setup" ? "setup_copy" : "prompt_copy"
+      window.dispatchEvent(new Event("smithers:" + stage))
       if (hint) {
         button.classList.remove("manual")
         hint.textContent = "✓ Paste into your coding agent"
@@ -38,6 +41,7 @@ for (const button of document.querySelectorAll(".prompt button")) {
       const selection = window.getSelection()
       selection.selectAllChildren(prompt)
       status.textContent = "Selected · copy manually"
+      window.dispatchEvent(new Event("smithers:copy_fallback"))
     }
     reset = setTimeout(() => {
       status.textContent = label

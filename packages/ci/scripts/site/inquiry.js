@@ -22,6 +22,7 @@
         return
       }
     }
+    window.dispatchEvent(new Event("smithers:inquiry_submit"))
     const data = new URLSearchParams(new FormData(form))
     submissionId ??= crypto.randomUUID()
     data.set("submissionId", submissionId)
@@ -45,6 +46,7 @@
         form.hidden = true
         confirmation.hidden = false
         confirmation.focus()
+        window.dispatchEvent(new Event("smithers:inquiry_receipt"))
       } else {
         throw new Error("No confirmation")
       }
