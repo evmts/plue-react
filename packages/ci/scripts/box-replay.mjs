@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Replays a repository we do not trust inside a Cloudflare box, and brings back only text.
 //
-//   node packages/ci/scripts/box-replay.mjs <repository URL> <commit> --packs <dir> [--commits 4] [--cpu 4]
+//   node packages/ci/scripts/box-replay.mjs <repository URL> <commit> --packs <dir> [--commits 10] [--cpu 4]
 //     [--out <dir>] [--job-id <id>] [--job <CI job id>]... [--dry-run] [-- <replay flags>]
 //
 // <dir> holds the release tarballs `node .smithers/flows/release/pack-release.mjs <dir> --built` wrote, and nothing
@@ -74,13 +74,15 @@ const fixed = {
 /** A command line this script will not run, with why. */
 export class Refusal extends Error {}
 
+const defaultCommits = "10"
+
 /** The options of one run, from the command line, or a refusal. */
 export const parse = (argv) => {
   const split = argv.indexOf("--")
   const own = split === -1 ? argv : argv.slice(0, split)
   const replayFlags = split === -1 ? [] : argv.slice(split + 1)
   const positional = []
-  const options = { commits: "4", cpu: "4", dryRun: false, jobs: [] }
+  const options = { commits: defaultCommits, cpu: "4", dryRun: false, jobs: [] }
   for (let index = 0; index < own.length; index++) {
     const word = own[index]
     if (Object.hasOwn(carriers, word)) throw new Refusal(`${word} is refused: ${carriers[word]}`)
@@ -103,7 +105,9 @@ export const parse = (argv) => {
     if (Object.hasOwn(fixed, name)) throw new Refusal(`replay flag ${name} is refused: ${fixed[name]}`)
   }
   if (options.packs === undefined) throw new Refusal("--packs names the directory of release tarballs")
-  if (!/^\d+$/.test(options.commits) || Number(options.commits) < 1) throw new Refusal("--commits is a whole number")
+  if (!/^\d+$/.test(options.commits) || !Number.isSafeInteger(Number(options.commits)) || Number(options.commits) < 1) {
+    throw new Refusal("--commits is a whole number")
+  }
   if (!["1", "2", "4"].includes(options.cpu)) throw new Refusal("--cpu is 1, 2 or 4")
   if (options.jobId !== undefined && !/^[A-Za-z0-9-]{8,64}$/.test(options.jobId)) {
     throw new Refusal("--job-id is letters, digits and dashes (8 to 64 characters)")
@@ -289,12 +293,34 @@ const field = (value) => {
 /** Scope is reported by the box. A job count alone says nothing about matrix coverage. */
 const variantOf = (asked) => asked?.variant === undefined ? "" : ` variant ${field(JSON.stringify(asked.variant))}`
 
+/** Count only reported pairs. History completeness says nothing about job or matrix coverage. */
+const historyOf = (report, request) => {
+  const wanted = request?.commits ?? defaultCommits
+  const cold = request?.replayFlags?.includes("--cold") ?? false
+  const valid = (value) => typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+  const ids = new Set(report.commits.map((pair) => pair.commit.toLowerCase()))
+  const measured = report.commits.length
+  const first = report.firstRun?.commit
+  const separate = valid(first) && !ids.has(first.toLowerCase())
+  const warmup = report.firstRun === undefined
+    ? cold ? "disabled" : "missing"
+    : !valid(first) ? "invalid" : separate ? `${first} (excluded)` : "repeated"
+  const tip = report.commits.at(-1)?.commit
+  const matches = request?.commit === undefined || tip?.toLowerCase().startsWith(request.commit)
+  const complete = measured === Number(wanted) && ids.size === measured && matches &&
+    report.commits.every((pair) => valid(pair.commit)) && report.stopped === undefined &&
+    (cold ? report.firstRun === undefined : separate)
+  const status = !complete ? " incomplete" : cold ? " cold" : ""
+  return { count: `${measured}/${Number(wanted)}${status}`, warmup }
+}
+
 /** Never promote a box's legacy speedup or saved comparison to a verified result. */
-export const summary = (report, cpu) => {
+export const summary = (report, cpu, request) => {
   const seconds = (ms) => `${ms / 1000} s`
   const { asked, jobs } = report
   const totals = `baseline ${seconds(report.baselineWallMs)}, normal ${seconds(report.normalWallMs)}`
-  const lines = [`box: ${cpu} vCPU`]
+  const history = historyOf(report, request)
+  const lines = [`box: ${cpu} vCPU`, `measured commits: ${history.count}, warmup: ${history.warmup}`]
   if (asked !== undefined) {
     lines.push(`requested jobs: ${field(JSON.stringify(asked.jobs))}${variantOf(asked)}`)
   }
@@ -572,14 +598,14 @@ const figuresOf = (report) => {
  * seconds over the commits its replay counted, the steps it reused and its mismatches. Under them the seconds added
  * up, named for what they are: no speedup, since each box fills a cache of its own.
  */
-export const table = (rows, cpu) => {
+export const table = (rows, cpu, request) => {
   const seconds = (ms) => `${Math.round(ms / 1000)} s`
   const total = { baseline: 0, normal: 0 }
-  const cells = [["job", "exit", "baseline", "normal", "reused", "mismatches"]]
+  const cells = [["job", "exit", "baseline", "normal", "reused", "mismatches", "history"]]
   for (const row of rows) {
     const figures = figuresOf(row.report)
     if (figures === undefined) {
-      cells.push([field(row.job), String(row.exit), "-", "-", "-", "-"])
+      cells.push([field(row.job), String(row.exit), "-", "-", "-", "-", "-"])
       continue
     }
     total.baseline += figures.baseline
@@ -590,7 +616,8 @@ export const table = (rows, cpu) => {
       seconds(figures.baseline),
       seconds(figures.normal),
       `${figures.hit} of ${figures.steps}`,
-      String(figures.mismatches)
+      String(figures.mismatches),
+      historyOf(row.report, request).count
     ])
   }
   const widths = cells[0].map((_, column) => Math.max(...cells.map((line) => line[column].length)))
@@ -637,7 +664,7 @@ const refusalIn = (file) => {
  * What a run brought back, in `out`: the named files taken from the artifact, the replay summed up, and the exit
  * status. Transport failures take precedence, and success or mismatch requires a usable report.
  */
-const collected = (out, cpu, code, receiveReport) => {
+const collected = (out, cpu, code, receiveReport, request) => {
   if (!existsSync(join(out, "result.tgz"))) {
     console.error(`box-replay: the box returned no results (cfbox exit ${code})`)
     return code === 0 ? 4 : code
@@ -658,7 +685,7 @@ const collected = (out, cpu, code, receiveReport) => {
   const valid = figuresOf(report) !== undefined
   const replay = join(out, "replay.json")
   if (valid) {
-    for (const line of summary(report, cpu)) console.log(plain(line))
+    for (const line of summary(report, cpu, request)) console.log(plain(line))
     receiveReport?.(report)
   } else if (existsSync(replay) && statSync(replay).size > 0) {
     console.error("box-replay: replay.json is not a report")
@@ -670,9 +697,9 @@ const collected = (out, cpu, code, receiveReport) => {
 }
 
 /** A collection fault preserves a failed transport's exit code. */
-export const collect = (out, cpu, code, receiveReport) => {
+export const collect = (out, cpu, code, receiveReport, request) => {
   try {
-    return collected(out, cpu, code, receiveReport)
+    return collected(out, cpu, code, receiveReport, request)
   } catch (error) {
     console.error(plain(`box-replay: could not collect the artifact: ${error.message}`))
     return code || 4
@@ -734,14 +761,14 @@ const run = async (argv) => {
     rmSync(upload, { recursive: true, force: true })
   }
   if (controller.signal.aborted) return controller.signal.reason === "SIGTERM" ? 143 : 130
-  if (options.jobs.length === 0) return collect(out, options.cpu, runs[0].code)
+  if (options.jobs.length === 0) return collect(out, options.cpu, runs[0].code, undefined, options)
   const rows = boxes.map((box, index) => {
     console.log(plain(`${field(box.job)}:`))
     let report
-    const exit = collect(box.out, options.cpu, runs[index].code, (value) => { report = value })
+    const exit = collect(box.out, options.cpu, runs[index].code, (value) => { report = value }, options)
     return { job: box.job, exit, report }
   })
-  const lines = table(rows, options.cpu).map(plain)
+  const lines = table(rows, options.cpu, options).map(plain)
   writeFileSync(join(out, "jobs.txt"), `${lines.join("\n")}\n`)
   for (const line of lines) console.log(line)
   return Math.max(...rows.map((row) => row.exit))

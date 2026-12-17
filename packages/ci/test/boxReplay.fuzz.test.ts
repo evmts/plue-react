@@ -63,7 +63,11 @@ const box: {
     rows: ReadonlyArray<{ readonly job: string; readonly exit: number; readonly report?: unknown }>,
     cpu: string
   ) => ReadonlyArray<string>
-  readonly summary: (report: unknown, cpu: string) => ReadonlyArray<string>
+  readonly summary: (
+    report: unknown,
+    cpu: string,
+    request?: { readonly commits: string; readonly commit?: string; readonly replayFlags?: ReadonlyArray<string> }
+  ) => ReadonlyArray<string>
 } = await import(script)
 
 const made: Array<string> = []
@@ -553,6 +557,8 @@ const reports: ReadonlyArray<unknown> = [
   { ...sound, mismatches: Number.NaN },
   { ...sound, baselineWallMs: Number.POSITIVE_INFINITY },
   { ...sound, commits: [{ normal: { counts: { ...counts, hit: "1" } } }] },
+  { ...sound, commits: [null] },
+  { ...sound, commits: [{ ...sound.commits[0], commit: 7 }] },
   { ...sound, commits: { map: "not a function" } },
   { ...sound, commits: [], jobs: null, recorder: null },
   { ...sound, commits: [] }
@@ -669,9 +675,34 @@ describe("what a box reports", () => {
     expect(table[1]).toContain("…")
   })
 
+  it("counts distinct measured commits apart from warmup and respects explicit cold runs", () => {
+    const commits = Array.from({ length: 10 }, (_, i) => ({
+      ...sound.commits[0],
+      commit: (i + 10).toString(16).padStart(40, "0")
+    }))
+    const firstRun = { commit: "f".repeat(40) }
+    const report = { ...sound, firstRun, commits }
+    const history = (changes: object) => box.summary({ ...report, ...changes }, "2")[1]
+    expect(history({})).toBe(`measured commits: 10/10, warmup: ${firstRun.commit} (excluded)`)
+    expect(history({ firstRun: undefined })).toContain("10/10 incomplete, warmup: missing")
+    expect(history({ firstRun: { commit: "bad\nvalue" } })).toContain("incomplete, warmup: invalid")
+    expect(history({ firstRun: { commit: commits[0]!.commit } })).toContain("incomplete, warmup: repeated")
+    expect(history({ commits: [...commits.slice(1), { ...commits[1], commit: commits[1]!.commit.toUpperCase() }] }))
+      .toContain("10/10 incomplete")
+    expect(history({ stopped: "disk reserve" })).toContain("10/10 incomplete")
+    const one = { ...report, commits: [{ ...sound.commits[0], commit: "a".repeat(40) }] }
+    expect(box.summary(one, "2", { commits: "1", commit: "aaaaaaa" })[1]).toContain("1/1, warmup:")
+    expect(box.summary(one, "2", { commits: "1", commit: "aaaaaab" })[1]).toContain("1/1 incomplete")
+    const cold = { commits: "2", replayFlags: ["--cold"] }
+    expect(box.summary({ ...sound, commits: commits.slice(0, 2) }, "2", cold)[1])
+      .toBe("measured commits: 2/2 cold, warmup: disabled")
+    expect(box.summary(report, "2", cold)[1]).toContain("10/2 incomplete")
+  })
+
   it("sums a sound report up, and says a report of another shape is none", () => {
     expect(box.summary(sound, "2")).toEqual([
       "box: 2 vCPU",
+      "measured commits: 1/10 incomplete, warmup: missing",
       "jobs replayed: -",
       "mismatches: 0",
       "reported totals for replayed work: baseline 30 s, normal 10 s",

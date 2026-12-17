@@ -130,7 +130,7 @@ describe("box-replay dry run", () => {
     expect(result.status).toBe(0)
     expect(result.stdout.trim()).toBe(
       `cfbox run --cpu 4 --image node --job-id test-box-1 --artifact out --output ${out}/result.tgz ${out}/upload -- ` +
-        `bash box-replay.sh ${url} a5a7dc0 4 --jobs 2`
+        `bash box-replay.sh ${url} a5a7dc0 10 --jobs 2`
     )
     expect(existsSync(out)).toBe(false)
   })
@@ -196,6 +196,7 @@ describe("box-replay refuses", () => {
     await refused([url, "a5a7dc0"], /--packs names the directory/)
     await refused([url, "a5a7dc0", "--packs"], /--packs needs a value/)
     await refused([url, "a5a7dc0", "--packs", packs(), "--cpu", "3"], /--cpu is 1, 2 or 4/)
+    await refused([url, "a5a7dc0", "--packs", packs(), "--commits", "9007199254740992"], /--commits is a whole number/)
     await refused([url, "a5a7dc0", "--packs", packs(), "--commits", "0"], /--commits is a whole number/)
     await refused([url, "a5a7dc0", "--packs", packs(), "--job-id", "a b"], /--job-id is letters/)
     await refused([url, "a5a7dc0", "--packs", packs(), "--frobnicate"], /unknown flag --frobnicate/)
@@ -250,9 +251,9 @@ describe("box-replay with a box for each job", () => {
     expect(result.code).toBe(0)
     expect(result.stdout.split("\n")).toEqual([
       `cfbox run --cpu 4 --image node --job-id test-box-1 --artifact out --output ${out}/1/result.tgz ${out}/upload -- ` +
-      `bash box-replay.sh ${url} a5a7dc0 4 --job tests.yml:test`,
+      `bash box-replay.sh ${url} a5a7dc0 10 --job tests.yml:test`,
       `cfbox run --cpu 4 --image node --job-id test-box-2 --artifact out --output ${out}/2/result.tgz ${out}/upload -- ` +
-      `bash box-replay.sh ${url} a5a7dc0 4 --job 'ci.yml:a b'`
+      `bash box-replay.sh ${url} a5a7dc0 10 --job 'ci.yml:a b'`
     ])
   })
 
@@ -278,9 +279,9 @@ describe("box-replay with a box for each job", () => {
     expect(readdirSync(out).sort()).toEqual(["1", "2", "jobs.txt"])
     expect(readdirSync(join(out, "1"))).toEqual(["box.log"])
     expect(readFileSync(join(out, "jobs.txt"), "utf8")).toBe(
-      "job  exit  baseline  normal  reused  mismatches\n" +
-        "a    125   -         -       -       -\n" +
-        "b    125   -         -       -       -\n" +
+      "job  exit  baseline  normal  reused  mismatches  history\n" +
+        "a    125   -         -       -       -           -\n" +
+        "b    125   -         -       -       -           -\n" +
         "job seconds, each job alone in a 4 vCPU box: baseline 0 s, normal 0 s\n"
     )
   })
@@ -289,8 +290,8 @@ describe("box-replay with a box for each job", () => {
     const report = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "replay-report.example.json"), "utf8"))
     const lines = box.table([{ job: "ci.yml:test", exit: 1, report }, { job: "ci.yml:lint", exit: 3 }], "4")
     expect(lines).toHaveLength(4)
-    expect(lines[1]).toMatch(/^ci\.yml:test  1     \d+ s\s+\d+ s\s+\d+ of \d+\s+1$/)
-    expect(lines[2]).toMatch(/^ci\.yml:lint  3\s+-\s+-\s+-\s+-$/)
+    expect(lines[1]).toMatch(/^ci\.yml:test  1     \d+ s\s+\d+ s\s+\d+ of \d+\s+1\s+2\/10 incomplete$/)
+    expect(lines[2]).toMatch(/^ci\.yml:lint  3\s+-\s+-\s+-\s+-\s+-$/)
     expect(lines[3]).toBe(
       `job seconds, each job alone in a 4 vCPU box: baseline ${Math.round(report.baselineWallMs / 1000)} s, normal ${
         Math.round(report.normalWallMs / 1000)
@@ -539,6 +540,8 @@ describe("box replay collection boundaries", () => {
         fields,
         { ...valid, version: 2 },
         { ...valid, repository: "" },
+        { ...valid, commits: [null] },
+        { ...valid, commits: [{ commit: 7 }] },
         { ...valid, speedup: "0" },
         { ...valid, speedupCommits: -1 },
         { ...valid, jobs: { total: 0 } },
@@ -568,6 +571,17 @@ describe("box replay collection boundaries", () => {
       `set -eu -o pipefail\nout=$1\nlog_limit=7\n${append}\nprintf abc | append_log replay.log\nprintf defghijkl | append_log replay.log\nprintf xyz | append_log replay.log`
     expect(spawnSync("bash", ["-c", fixture, "test", out]).status).toBe(0)
     expect(readFileSync(join(out, "replay.log"), "utf8")).toBe("abcdefg")
+  })
+
+  it("streams progress to inherited stderr even after the saved log reaches its limit", () => {
+    const shell = readFileSync(join(import.meta.dirname, "../scripts/box-replay.sh"), "utf8")
+    const functions = shell.slice(shell.indexOf("append_log()"), shell.indexOf("install_tools()"))
+    const out = temporary()
+    const fixture = `set -eu -o pipefail\nout=$1\nlog_limit=3\n${functions}\nprintf progress | replay_log`
+    const result = spawnSync("bash", ["-c", fixture, "test", out], { encoding: "utf8" })
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe("progress")
+    expect(readFileSync(join(out, "replay.log"), "utf8")).toBe("pro")
   })
 
   it("maps host faults to collection failures at the executable entry", async () => {
@@ -636,6 +650,8 @@ it("relays both transport streams and collects each job's report", async () => {
   vi.unstubAllEnvs()
   expect(outcome.code).toBe(0)
   expect(outcome.stdout).toContain("jobs replayed: 1 of 2")
+  expect(outcome.stdout).toContain("measured commits: 2/10 incomplete")
+  expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("2/10 incomplete")
   expect(readFileSync(join(result, "1", "box.log"), "utf8")).toContain("progress")
   expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("68 of 80")
 })

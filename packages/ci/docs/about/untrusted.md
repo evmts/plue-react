@@ -19,14 +19,18 @@ directory named `replay-packs`.
 node .smithers/flows/release/pack-release.mjs replay-packs --built
 ```
 
-## Replay four commits
+## Replay ten commits
 
-This example fetches the WhatsABI TypeScript project inside the container and saves the reports
-under `replay-results` on your machine.
+The helper measures ten commits by default. A full run needs eleven commits
+on the first-parent chain. The oldest warms the cache and is excluded from
+the ten measured pairs. Use `--commits` to choose a different count.
+
+This example fetches the js-yaml fork inside the container and saves the
+reports under `replay-results` on your machine.
 
 ```sh
-node packages/ci/scripts/box-replay.mjs https://github.com/shazow/whatsabi 2918184 \
-  --packs replay-packs --commits 4 --out replay-results
+node packages/ci/scripts/box-replay.mjs https://github.com/smithersai/js-yaml 4ac6e193e2faa8fdcd180a249aeae84290c185f5 \
+  --packs replay-packs --commits 10 --out replay-results
 ```
 
 ## What runs where
@@ -57,13 +61,13 @@ once per job to run each in a separate container.
 
 ```sh
 node packages/ci/scripts/box-replay.mjs https://github.com/example/monorepo <commit> \
-  --packs <release tarballs> --commits 2 --out <results> --job ci.yml:lint \
+  --packs <release tarballs> --commits 10 --out <results> --job ci.yml:lint \
   --job ci.yml:test
 ```
 
 Up to four containers run at once. Each saves its report in `<results>/<n>`.
 The summary lists each job's exit code, baseline and cached times, reused
-steps and mismatches.
+steps, mismatches and measured commit counts.
 
 The total adds up time spent on individual jobs. Each container fills its
 own cache, so two jobs can't share a result. Jobs can also overlap.
@@ -92,11 +96,19 @@ directories, duplicate names and entries over 1 GiB during the initial listing.
 It removes the archive after collection. It also records the local `cfbox`
 output separately in `box.log`, truncated at 64 MiB.
 
-The summary shows job coverage, raw timings, mismatches and per-commit
-results. The collector cannot verify a speedup from the report. A failed
-transport takes precedence. After a successful transfer, the helper uses the
-replay exit code. Collection errors, invalid exit receipts and missing or
-invalid reports for exit codes `0` or `1` return `4`.
+The summary separates the warmup from the measured commits. For example,
+`8/10 incomplete` means the report contains eight of the ten requested pairs.
+The helper marks history incomplete if the last pair does not match the
+requested commit, IDs repeat or are invalid, warmup is missing, or the run
+stopped early. With `-- --cold`, it expects no warmup and labels a full set
+of pairs `cold`. These checks use the report from the box. They cannot
+independently verify the chain of commits.
+
+Check job and matrix coverage separately. The collector cannot verify a
+speedup from the report. A failed transport takes precedence. After a
+successful transfer, the helper uses the replay exit code. Collection errors,
+invalid exit receipts and missing or invalid reports for exit codes `0` or
+`1` return `4`.
 
 ## The box
 

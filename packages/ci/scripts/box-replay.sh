@@ -19,6 +19,10 @@ append_log() {
   fi
   cat > /dev/null
 }
+# The container can stream stderr over a socket. Inherit it instead of reopening /dev/stderr.
+replay_log() {
+  node -e 'process.stdin.pipe(process.stderr); process.stdin.pipe(process.stdout)' | append_log replay.log
+}
 logged() (
   set -o pipefail
   local file=$1
@@ -53,7 +57,7 @@ logged clone.log run git checkout -q -B "${branch:-main}" "$commit" || { say "no
 say "replay of ${branch:-main} at $(run git rev-parse --short=12 HEAD), --commits $commits $*"
 start=$(date +%s)
 run env SMITHERS_CI_REQUIRE_JAIL=1 /home/runner/inst/node_modules/.bin/smithers-ci replay --commits "$commits" --json --out /home/runner/report.html "$@" \
-  > "$out/replay.json" 2> >(tee /dev/stderr | append_log replay.log)
+  > "$out/replay.json" 2> >(replay_log)
 code=$?
 wait "$!"
 echo "$code" > "$out/exit"; echo "$(($(date +%s) - start))" > "$out/wall-seconds"

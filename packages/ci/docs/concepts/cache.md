@@ -75,8 +75,8 @@ variables and the files a step reads.
 
 For example, a type check that reads a package’s declarations can reuse its
 result after an implementation change if the declarations stay identical.
-A check that reads the changed JavaScript needs a new result. Either check
-can still run when no matching entry is available, an entry was evicted,
+A check that reads the changed implementation needs a new result. Either
+check can still run when no matching entry is available, an entry was evicted,
 or Smithers cannot verify the inputs.
 
 ## Where the cache is on a machine
