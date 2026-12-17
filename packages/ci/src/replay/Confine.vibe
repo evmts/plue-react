@@ -378,18 +378,31 @@ export effect function confine(
   const privatePaths = repository === undefined ? metadata : [repository, ...metadata]
   const outsideCheckout = (entry: string) => privatePaths.every((root) => entry !== root && !within(root, entry) && !within(entry, root))
   const masks: Array<Mask> = []
-  const hidden = [
-    found.home,
+  const exclusions = [
     ...metadata,
     ...credentials.map((name) => path.join(found.home, name)),
     ...found.hidden,
     ...(repository === undefined ? [] : [repository]),
     ...(allowDocker ? [] : daemons)
   ]
-  for (const each of hidden) {
-    // A link is hidden where it leads, so the credential is out of sight by every name it has.
+  // Keep the home mask distinct even when another exclusion resolves to the same directory.
+  const maskPaths: Array<{ readonly root: string; readonly home: boolean }> = []
+  for (const [index, each] of [found.home, ...exclusions].entries()) {
     const real = fs.realPath(each) catch () => undefined
-    if (real === undefined) continue
+    if (real !== undefined) maskPaths.push({ root: real, home: index === 0 })
+  }
+  // The planner hashes the configured workspace exporter before caching a step. The runner can install
+  // it under the masked home. Restore only the executable itself, leaving its siblings and links hidden.
+  const exporter = environment["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"]
+  if (exporter !== undefined && path.isAbsolute(exporter) && path.basename(exporter) === "smithers-jj-export") {
+    const real = fs.realPath(exporter) catch () => undefined
+    if (real !== undefined && real === path.resolve(exporter) && outsideCheckout(real) &&
+      !maskPaths.some(({ root, home }) => !home && (root === real || within(root, real)))) {
+      const info = try fs.stat(real)
+      if (info.type === "File" && (info.mode & 0o111) !== 0) readable.push(real)
+    }
+  }
+  for (const { root: real } of maskPaths) {
     // What is hidden already, by another name or with the directory it lies in, is hidden once.
     if (masks.some((mask) => mask.path === real || (mask.directory && within(mask.path, real)))) continue
     const directory = (try fs.stat(real)).type === "Directory"

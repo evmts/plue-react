@@ -57,7 +57,7 @@ describe("a string", () => {
     ["a trailing colon", "a:", "key: >-\n  a:"],
     ["a leading double quote", "\"x\" y", "key: >-\n  \"x\" y"],
     ["a document marker", "---", "key: >-\n  ---"],
-    ["the empty string", "", "key: ''"],
+    ["the empty string", "", "key: >-"],
     ["a leading space", " x", "key: ' x'"],
     ["a trailing space with a single quote", "it's ", "key: \"it's \""],
     ["a tab", `a${tab}b`, "key: \"a\\tb\""],
@@ -131,6 +131,12 @@ describe("a value", () => {
   it("writes an empty mapping and an empty sequence in flow style", () => {
     expect(written(Yaml.mapping([]))).toBe("key: {}")
     expect(written(Yaml.list([]))).toBe("key: []")
+  })
+
+  it("keeps adjacent empty strings separate from the next entry", () => {
+    const text = one(Yaml.mapping([Yaml.entry("first", ""), Yaml.entry("second", ""), Yaml.entry("last", "value")]))
+    const expected = { key: { first: "", second: "", last: "value" } }
+    expect(readBack(text)).toEqual({ "1.2": expected, "1.1": expected })
   })
 
   it("writes a list of plain values", () => {

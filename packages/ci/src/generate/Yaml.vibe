@@ -10,9 +10,9 @@
  *   folded at spaces to fit the width, and `|` for several lines. A quote
  *   would fail one of two presets: `eslint-plugin-yml` asks for double quotes
  *   by default and `@antfu/eslint-config` for single ones.
- * - Quotes are left for what a block scalar cannot hold: the empty string and
- *   a string that starts or ends with a space take single quotes, or double
- *   quotes when the text holds a single quote; a control character or an
+ *   An empty block after `>-` reads back as the empty string.
+ * - A string that starts or ends with a space takes single quotes, or double
+ *   quotes when the text holds a single quote. A control character or an
  *   irregular space takes double quotes and an escape.
  * - Two spaces of indentation, a list indented under its key, no flow
  *   collection but an empty `{}` or `[]`, no trailing space, comments wrapped
@@ -226,8 +226,9 @@ const scalarLines = (head: string, value: string, indent: number): ReadonlyArray
   const pad = " ".repeat(indent)
   if (isPlain(value) && head.length + 1 + value.length <= width) return [`${head} ${value}`]
   if (!value.includes("\n")) {
+    if (value === "") return [`${head} >-`]
     // A block scalar starts its text on a line of its own, so it cannot keep a space at either end.
-    if (value === "" || value.trim() !== value || needsEscape(value)) return [`${head} ${quoted(value)}`]
+    if (value.trim() !== value || needsEscape(value)) return [`${head} ${quoted(value)}`]
     return [`${head} >-`, ...fold(value, width - indent).map((line) => `${pad}${line}`)]
   }
   const body = value.replace(/\n+$/, "")

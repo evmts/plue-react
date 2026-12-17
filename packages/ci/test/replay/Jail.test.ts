@@ -787,6 +787,68 @@ describe("confine", () => {
     expect(shared.jail?.visible).toEqual([bunxInstall, cache, work])
   })
 
+  it("makes only the configured native exporter visible to the replay cache planner", async () => {
+    const owner = person()
+    const checkout = join(owner.home, "checkout")
+    const bin = join(owner.home, "smithers-native")
+    const name = "smithers-jj-export"
+    const exporter = join(bin, name)
+    const link = join(owner.home, "link", name)
+    const directoryOnly = join(owner.home, "directory", name)
+    const plain = join(owner.home, "plain", name)
+    const privateProgram = join(owner.home, ".ssh", name)
+    const linkedPrivateProgram = join(owner.cloud, name)
+    const local = join(checkout, name)
+    const other = join(bin, "other")
+    for (const folder of [checkout, bin, dirname(link), directoryOnly, dirname(plain)]) {
+      mkdirSync(folder, { recursive: true })
+    }
+    git(checkout, "init", "--quiet")
+    for (const file of [exporter, privateProgram, linkedPrivateProgram, local, other]) {
+      writeFileSync(file, "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    }
+    symlinkSync(exporter, link)
+    writeFileSync(plain, "data\n", { mode: 0o600 })
+    const homeLink = join(directory("linked-home"), "home")
+    symlinkSync(owner.home, homeLink)
+    const visible = async (helper?: string, home = owner.home, hidden: ReadonlyArray<string> = []) => {
+      const asked = () => ({
+        bwrap: "/usr/bin/bwrap",
+        home,
+        hidden,
+        daemons: [],
+        tmp: "/tmp",
+        caches: [],
+        tools: { reads: [], links: [], homes: [] }
+      })
+      const places = await scoped(confine(directory("work"), asked, () => Effect.void, [], false, {
+        SMITHERS_WORKSPACE_JJ_EXPORT_BINARY: helper
+      }, checkout))
+      return places.normal.jail?.masks.flatMap((mask) => mask.readable ?? [])
+    }
+    expect(await visible(exporter)).toEqual([exporter])
+    expect(await visible(exporter, homeLink)).toEqual([exporter])
+    // A separate exclusion can name the home, directly or through a link.
+    expect(await visible(exporter, homeLink, [owner.home])).toEqual([])
+    expect(await visible(exporter, owner.home, [homeLink])).toEqual([])
+    for (
+      const helper of [
+        undefined,
+        name,
+        join(bin, "missing", name),
+        other,
+        directoryOnly,
+        plain,
+        link,
+        local,
+        privateProgram,
+        linkedPrivateProgram
+      ]
+    ) {
+      expect(await visible(helper), helper).toEqual([])
+    }
+  })
+
   // `Inventory.runnerSoftware`: an SDK often lies in the home, and a JDK is often reached through a link there.
   it("puts back the software a person's variables name in the home, and a link to it as a link", async () => {
     const owner = person()

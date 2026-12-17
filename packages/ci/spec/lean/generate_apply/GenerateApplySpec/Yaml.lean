@@ -98,7 +98,8 @@ def pad (indent : Nat) : Str := List.replicate indent 32
 def scalarLines (head value : Str) (readsBack : Bool) (indent : Nat) : List Str :=
   if isPlain value readsBack && decide (head.length + 1 + value.length ≤ width) then [head ++ [32] ++ value]
   else if !value.contains 10 then
-    if value.isEmpty || trim value != value || needsEscape value then [head ++ [32] ++ quoted value]
+    if value.isEmpty then [head ++ [32, 62, 45]]
+    else if trim value != value || needsEscape value then [head ++ [32] ++ quoted value]
     else (head ++ [32, 62, 45]) :: (fold value (width - indent)).map (pad indent ++ ·)
   else
     let body := (value.reverse.dropWhile (· == 10)).reverse

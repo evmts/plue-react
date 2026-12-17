@@ -75,9 +75,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 tools/daemon.py serve "\${RUNNER_TEMP:-/tmp}/rec-d.sock"
+          python3 tools/daemon.py serve "\${RUNNER_TEMP:-/tmp}/${port}.sock"
           sleep 1
-      - run: python3 tools/daemon.py ask "\${RUNNER_TEMP:-/tmp}/rec-d.sock" "$PWD/data/daemon.txt"
+      - run: python3 tools/daemon.py ask "\${RUNNER_TEMP:-/tmp}/${port}.sock" "$PWD/data/daemon.txt"
   mac:
     runs-on: macos-latest
     steps:
@@ -111,9 +111,9 @@ const history = (source: string): void => {
   commit(source, "ok", { "site/x.txt": "ok\n", "data/daemon.txt": "ok\n" })
 }
 
-/** The processes of this user a job's servers would be, still running. */
+/** Only the servers of this fixture. Other replays on the same host can run the same Python script. */
 const servers = (): ReadonlyArray<string> =>
-  [`^${serve.replaceAll(".", "\\.")}$`, "^python3 tools/daemon\\.py serve "].flatMap((pattern) =>
+  [`^${serve.replaceAll(".", "\\.")}$`, `^python3 tools/daemon\\.py serve .*/${port}\\.sock$`].flatMap((pattern) =>
     spawnSync("pgrep", ["-u", String(process.getuid?.()), "-f", pattern], { encoding: "utf8" }).stdout
       .split("\n")
       .filter((pid) => pid !== "")
