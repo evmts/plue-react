@@ -859,6 +859,19 @@ the watch parent itself is killed is outside this contract. Windows uses the
 Node spawner's process-tree termination and does not provide the POSIX group
 absence check.
 
+For a cacheable Vitest target with `units: "file"`, ordinary `smthrs test`
+runs can reuse individual test results. An edit to a private helper reruns
+the tests that import it. Shared setup files affect every test. When a test
+can read an unknown path, Smithers keeps the target's full inputs for that
+test. Coverage runs group files that need those same inputs into one Vitest
+invocation. If the configuration cannot be traced or every test needs the
+full inputs, the suite runs together.
+
+Coverage thresholds apply to the merged reports of the current tests.
+Smithers restores cached reports before merging and leaves deleted tests
+out. Vitest records absolute paths, so coverage results are reusable only
+at the same checkout path.
+
 `units <label>` runs the test files of one `Vitest` target that declares
 `units: "file"`, each as its own unit. It reads the change as `affected` does
 and runs only the units that read a changed file. `--all` runs every unit.

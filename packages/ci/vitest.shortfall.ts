@@ -1,7 +1,7 @@
 // What a part of //packages/ci:test says besides the default reporter: when a source it holds is short of 100%, the
 // file, the part that holds it, and where that part's cases are (a case another part runs does not count for it);
 // and its slowest files, so a slow or cut job on a CI runner names its cause in its log.
-import { relative } from "node:path"
+import { dirname, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Reporter, TestModule } from "vitest/node"
 
@@ -17,7 +17,7 @@ interface CoverageMap {
   readonly fileCoverageFor: (file: string) => { readonly toSummary: () => Summary }
 }
 
-const root = fileURLToPath(new URL(".", import.meta.url))
+const root = dirname(fileURLToPath(new URL("./vitest.shortfall.ts", import.meta.url)))
 
 /** A file of a part that takes longer than this is named as soon as it ends: a job cut later still shows it. */
 const slowSeconds = 300

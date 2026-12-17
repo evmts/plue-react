@@ -27,6 +27,42 @@ import { reachedSources } from "./WorkspaceSources.ts"
 type Host = "linux" | "darwin" | "win32"
 
 /**
+ * Per-part overrides accepted by {@link Options.testParts}.
+ *
+ * Every field besides `config` is optional and defaults to the corresponding
+ * package-level option, so callers may split a suite strictly by config or
+ * narrow each part's tests, helpers, data fixtures, workspace reads,
+ * prerequisite targets, tools, environment, timeout, and unit granularity so
+ * unrelated parts are not invalidated by each other's private tests or data.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface TestPartOptions {
+  readonly config: Input.File
+  /** Narrowed test globs or files collected by this part; defaults to package-level `tests`. */
+  readonly tests?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
+  /** Narrowed test-tree sources/helpers read by this part; defaults to package-level `testSources`. */
+  readonly testSources?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
+  /** Package-relative data globs read by this part; defaults to package-level `testData`. */
+  readonly testData?: ReadonlyArray<string> | undefined
+  /** Additional declared sources for this part beyond package `sources`. */
+  readonly extraSources?: ReadonlyArray<Input.Declared> | undefined
+  /** Workspace file-group reads override for this part; defaults to package-level `reads`. */
+  readonly reads?: ReadonlyArray<Target.AnyTarget> | undefined
+  /** Prerequisite targets override for this part; defaults to package-level `testDeps`. */
+  readonly deps?: ReadonlyArray<Target.AnyTarget> | undefined
+  /** Host tool binaries override for this part; defaults to package-level `testTools`. */
+  readonly tools?: ReadonlyArray<Reference.HostBin> | undefined
+  /** Environment variables override for this part; defaults to package-level `testEnv`. */
+  readonly env?: Readonly<Record<string, string>> | undefined
+  /** Outer timeout override for this part; defaults to package-level `testTimeoutMs`. */
+  readonly timeoutMs?: number | undefined
+  /** Unit granularity override for this part (`"target"` or `"file"`); defaults to `testUnits`. */
+  readonly units?: "target" | "file" | undefined
+}
+
+/**
  * Options accepted by {@link BuildAndCheckTypeScriptPackage}.
  *
  * `cwd` is the workspace-relative package directory every emitted target's
@@ -126,11 +162,18 @@ export interface Options {
   /**
    * The suite in parts, by target name: each part is a `Vitest` target of
    * its own over its `config`, which narrows the cases it collects and the
-   * sources its coverage holds to. `test` then names every part and runs
+   * sources its coverage holds to. Optional per-part input and dependency
+   * fields further scope each part so unrelated parts do not invalidate each
+   * other on private tests or fixtures. `test` then names every part and runs
    * nothing itself, and a wildcard runs each part on its own, so a suite
    * longer than a CI job can spread over several jobs.
    */
-  readonly testParts?: Readonly<Record<string, { readonly config: Input.File }>> | undefined
+  readonly testParts?: Readonly<Record<string, TestPartOptions>> | undefined
+  /**
+   * Unit granularity for Vitest targets emitted by this macro (`"target"` or
+   * `"file"`). Omitted, Vitest keeps its `"target"` default.
+   */
+  readonly testUnits?: "target" | "file" | undefined
   /** The hosts the suite runs on (`Vitest`'s `hosts`); absent, every host. */
   readonly testHosts?: readonly [Host, ...Array<Host>] | undefined
   /** Targets only the suite waits for, such as one that fills a tool's cache before the suite starts. */
@@ -366,8 +409,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
   // What a suite reads beside its sources: its helpers, the test tsconfig its VibeLang plugin compiles under (which
   // extends the package's; both decide what the cases mean), the setup files the package vitest config loads, and
   // the declared test data.
-  const suiteReads = [
-    testSources,
+  const sharedVitestSupport: ReadonlyArray<Input.Declared> = [
     tsconfig,
     testTsconfig,
     Input.file("//packages/repo-targets/test-utils/effect-property.mjs"),
@@ -376,25 +418,49 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
     Input.file("//packages/repo-targets/test-utils/test-schemas.ts"),
     Input.file("//packages/smithers/flows/database/src/TestSchemas.ts"),
     Input.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
-    Input.file("//packages/repo-targets/test-utils/effect-property.d.mts"),
+    Input.file("//packages/repo-targets/test-utils/effect-property.d.mts")
+  ]
+  const suiteReads = [
+    testSources,
+    ...sharedVitestSupport,
     ...(options.testData ?? []).map((pattern) => Input.glob(pattern))
   ]
-  const vitestOf = (config: Input.File | null) =>
-    Vitest({
+  const asInputList = (
+    value: Input.Glob | ReadonlyArray<Input.Declared>
+  ): ReadonlyArray<Input.Declared> => "_tag" in value ? [value] : value
+  const vitestOf = (config: Input.File | null, part?: Omit<TestPartOptions, "config">) => {
+    const partTests = part?.tests === undefined ? [tests] : [...asInputList(part.tests)]
+    const partTestSources = part?.testSources === undefined ? [testSources] : [...asInputList(part.testSources)]
+    const partTestData = part?.testData === undefined ? (options.testData ?? []) : part.testData
+    const partReads = part?.reads ?? reads
+    const partDeps = part?.deps ?? (options.testDeps ?? [])
+    const partTools = part?.tools ?? options.testTools
+    const partEnv = part?.env ?? options.testEnv
+    const partTimeoutMs = part?.timeoutMs ?? options.testTimeoutMs
+    const partUnits = part?.units ?? options.testUnits
+    return Vitest({
       ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
-      ...(options.testTimeoutMs === undefined ? {} : { timeoutMs: options.testTimeoutMs }),
-      ...(options.testTools === undefined ? {} : { tools: options.testTools }),
-      ...(options.testEnv === undefined ? {} : { env: options.testEnv }),
+      ...(partTimeoutMs === undefined ? {} : { timeoutMs: partTimeoutMs }),
+      ...(partTools === undefined ? {} : { tools: partTools }),
+      ...(partEnv === undefined ? {} : { env: partEnv }),
       ...(options.testHosts === undefined ? {} : { hosts: options.testHosts }),
-      tests: [tests],
-      sources: [sources, ...suiteReads],
+      ...(partUnits === undefined ? {} : { units: partUnits }),
+      tests: partTests,
+      sources: [
+        sources,
+        ...partTestSources,
+        ...sharedVitestSupport,
+        ...(part?.extraSources ?? []),
+        ...partTestData.map((pattern) => Input.glob(pattern))
+      ],
       config,
       environment: "node",
       passWithNoTests: false,
       cwd
-    }).provide(lib, ...deps, ...reads, ...(options.testDeps ?? []))
+    }).provide(lib, ...deps, ...partReads, ...partDeps)
+  }
   const testParts: Record<string, ReturnType<typeof Vitest>> = Object.fromEntries(
-    Object.entries(options.testParts ?? {}).map(([name, part]) => [name, vitestOf(part.config)])
+    Object.entries(options.testParts ?? {}).map(([name, part]) => [name, vitestOf(part.config, part)])
   )
   const parts = Object.values(testParts)
   const test = options.testProgram === undefined ?
@@ -516,7 +582,6 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
   // Keep the method out of target maps assembled with a spread.
   const targets = { lib, check, test, testParts, bunTest, bench, lint, fmt, docs, circular, docsFiles }
   return Object.defineProperty(targets, "provide", {
-    value: (...dependencies: ReadonlyArray<Target.AnyTarget>) =>
-      buildPackage(options, [...deps, ...dependencies])
+    value: (...dependencies: ReadonlyArray<Target.AnyTarget>) => buildPackage(options, [...deps, ...dependencies])
   }) as PackageTargets
 }

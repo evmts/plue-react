@@ -49,9 +49,9 @@ export {
   isOwnerNonce,
   newOwnerNonce,
   normalizeContext,
+  type NormalizedContext,
   normalizeDomain,
   normalizePublishNamespace,
-  type NormalizedContext,
   type StoreResult
 } from "./CobuildProtocol.ts"
 export { makeRemoteStore, type RemoteStoreOptions } from "./CobuildRemoteStore.ts"

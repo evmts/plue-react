@@ -74,16 +74,30 @@ const repositoryWorkflows = Smithers.Filegroup({
   cwd
 })
 
+const workspaceSources = Object.values(sources)
+
+// Non-test helpers shared across the four parts (test/cli/repo.ts, test/native/own.ts, test/replay/place.ts, etc.).
+// Excluding *.test.* and *.bench.* keeps each part from being invalidated by another part's test cases.
+const sharedTestHelpers = Smithers.glob("test/{cli,native,replay}/**/*.{ts,vibe}", {
+  exclude: ["test/**/*.test.{ts,vibe}", "test/**/*.bench.{ts,vibe}"]
+})
+
+// Shared runtime entrypoints and Vitest base configuration read by every part.
+const sharedPartData = ["bin/*.mjs", "vitest.config.ts", "vitest.shortfall.ts"] as const
+
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts } = BuildAndCheckTypeScriptPackage({
-  reads: [...Object.values(sources), cacheModule],
-  // test/docs.test.ts reads the docs pages and the splash page; test/cli runs bin/ and test/cli/program.mjs;
-  // test/closure/zig copies and builds the Zig project under test/fixtures/closure-zig.
+  reads: [...workspaceSources, cacheModule],
+  // Full union of package test data kept at the package level for bunTest and default fallback.
+  // Each part below narrows to only the tests, helpers, fixtures, reads, and deps it actually uses.
   testData: [
     "benchmarks/predictive-repos.json",
     "benchmarks/gh-runs/*.jsonl.gz",
     "docs/**/*.md",
     "docs/splash/index.html",
     "bin/*.mjs",
+    "scripts/box-replay.mjs",
+    "scripts/box-replay.sh",
+    "scripts/npm-readme.md",
     "test/**/*.mjs",
     "test/fixtures/*.json",
     "test/fixtures/closure-zig/**",
@@ -104,11 +118,103 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
   ],
   // Together the cases run past a CI job's hour on a GitHub runner (over 48 minutes on ubuntu and macOS, run
   // 44901780543), so the suite runs as four parts, each in a job of its own. `test` names all four.
+  // Each part declares only its own test files, shared helpers, private fixtures, workspace reads, and deps so
+  // editing one part's tests or private fixtures never invalidates the other three parts.
   testParts: {
-    testCli: { config: Smithers.file("vitest.part-cli.config.ts") },
-    testReplay: { config: Smithers.file("vitest.part-replay.config.ts") },
-    testNative: { config: Smithers.file("vitest.part-native.config.ts") },
-    testRest: { config: Smithers.file("vitest.part-rest.config.ts") }
+    testCli: {
+      config: Smithers.file("vitest.part-cli.config.ts"),
+      tests: [Smithers.glob("test/{cli,apply}/**/*.test.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] })],
+      testSources: [
+        Smithers.glob("test/{cli,apply}/**/*.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] }),
+        sharedTestHelpers
+      ],
+      testData: [
+        ...sharedPartData,
+        "vitest.part-cli.config.ts",
+        "test/cli/*.mjs",
+        "test/cli/*.sh",
+        "test/fixtures/*.json"
+      ],
+      reads: workspaceSources,
+      deps: [toolCaches],
+      units: "file"
+    },
+    testReplay: {
+      config: Smithers.file("vitest.part-replay.config.ts"),
+      tests: [Smithers.glob("test/replay/**/*.test.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] })],
+      testSources: [
+        Smithers.glob("test/replay/**/*.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] }),
+        sharedTestHelpers
+      ],
+      testData: [
+        ...sharedPartData,
+        "vitest.part-replay.config.ts",
+        "test/replay/*.py",
+        "test/replay/*.sh",
+        "test/replay/*.mjs",
+        "test/fixtures/failed-steps.json",
+        "test/fixtures/replay-report.example.json",
+        "scripts/box-replay.mjs"
+      ],
+      reads: workspaceSources,
+      deps: [toolCaches],
+      units: "file"
+    },
+    testNative: {
+      config: Smithers.file("vitest.part-native.config.ts"),
+      tests: [Smithers.glob("test/native/**/*.test.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] })],
+      testSources: [
+        Smithers.glob("test/native/**/*.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] }),
+        sharedTestHelpers
+      ],
+      testData: [
+        ...sharedPartData,
+        "vitest.part-native.config.ts"
+      ],
+      reads: workspaceSources,
+      deps: [toolCaches],
+      units: "file"
+    },
+    testRest: {
+      config: Smithers.file("vitest.part-rest.config.ts"),
+      tests: [
+        Smithers.glob("test/**/*.test.{ts,vibe}", {
+          exclude: ["test/cli/**", "test/apply/**", "test/replay/**", "test/native/**", "test/**/*.benchmark.test.ts"]
+        })
+      ],
+      testSources: [
+        Smithers.glob("test/**/*.{ts,vibe}", {
+          exclude: [
+            "test/cli/**/*.test.{ts,vibe}",
+            "test/apply/**/*.test.{ts,vibe}",
+            "test/replay/**/*.test.{ts,vibe}",
+            "test/native/**/*.test.{ts,vibe}",
+            "test/**/*.benchmark.test.ts"
+          ]
+        })
+      ],
+      testData: [
+        ...sharedPartData,
+        "vitest.part-*.config.ts",
+        "benchmarks/predictive-repos.json",
+        "benchmarks/gh-runs/*.jsonl.gz",
+        "docs/**/*.md",
+        "docs/splash/index.html",
+        "scripts/box-replay.mjs",
+        "scripts/box-replay.sh",
+        "scripts/npm-readme.md",
+        "test/cli/restarted.mjs",
+        "test/package/*.mjs",
+        "test/fixtures/*.json",
+        "test/fixtures/closure-zig/**",
+        "dprint.json",
+        "README.md",
+        "PACKAGE.ts"
+      ],
+      reads: [...workspaceSources, cacheModule],
+      deps: [toolCaches, linkedDocs, repositoryWorkflows],
+      units: "file"
+    }
   },
   // The suite starts real builds. On a build server at load 100 to 220 it passed the default 20 minutes every time,
   // and 40 minutes run as the workspace declares it. Run confined, the run whose result is stored, it is shown none of
@@ -179,7 +285,10 @@ export const Package = Smithers.Package({
     lib,
     lint,
     test,
-    ...testParts,
+    testCli: testParts["testCli"]!,
+    testReplay: testParts["testReplay"]!,
+    testNative: testParts["testNative"]!,
+    testRest: testParts["testRest"]!,
     launcherBuild,
     linkedDocs,
     repositoryWorkflows,

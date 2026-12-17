@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import vibelang from "vibelang-vite"
 import { configDefaults, coverageConfigDefaults, defineConfig } from "vitest/config"
 import { shortfall } from "./vitest.shortfall.ts"
+
+const packageRoot = dirname(fileURLToPath(new URL("./vitest.config.ts", import.meta.url)))
 
 /**
  * The sources each part of //packages/ci:test holds to 100% coverage: what its own cases cover in full. A file the
@@ -44,6 +46,7 @@ export const suite = (part: {
   readonly part?: { readonly name: string; readonly cases: string }
 } = {}) =>
   defineConfig({
+    root: packageRoot,
     plugins: [vibelang({ project: "tsconfig.test.json" })],
     // The VibeLang plugin logs each type warning of a .vibe module it compiles (unstableApiUsage and the like): over
     // 32 KB per run, which is all a failed target keeps of its output, so a failed part's coverage report and its
@@ -51,9 +54,11 @@ export const suite = (part: {
     logLevel: "error",
     test: {
       ...(part.part === undefined ? {} : { reporters: ["default", shortfall(part.part.name, part.part.cases)] }),
+      // Resolve from this package even when Vitest starts at the repo root.
+      // sharedVitestSupport declares these scripts for every test file.
       globalSetup: [
-        fileURLToPath(new URL("../repo-targets/test-utils/coverage-teardown.mjs", import.meta.url)),
-        fileURLToPath(new URL("../repo-targets/test-utils/test-process-environment.mjs", import.meta.url))
+        "../repo-targets/test-utils/coverage-teardown.mjs",
+        "../repo-targets/test-utils/test-process-environment.mjs"
       ],
       environment: "node",
       // Each test file starts real builds, and a build starts compilers that use a thread for every core. With a

@@ -100,6 +100,7 @@ import * as ShellWords from "./ShellWords.ts"
 import { posix, sha256Hex } from "./Text.ts"
 import * as TsDeclarationEligibility from "./TsDeclarationEligibility.ts"
 import * as TsDeclarationSurface from "./TsDeclarationSurface.ts"
+import * as VitestUnits from "./VitestUnits.ts"
 
 /**
  * Cache-key salt for PACKAGE.ts execution semantics.
@@ -1676,6 +1677,8 @@ export const installationDependencies = (
 
 interface VisitOptions {
   readonly mode: Mode
+  readonly skipVitestUnits?: boolean | undefined
+  readonly settledVitestUnits?: ReadonlyMap<string, PackageNode> | undefined
 }
 
 const visit = async (
@@ -1789,7 +1792,10 @@ const visit = async (
     const depMetadata = Target.metadata(dependency)
     const depRule = depMetadata.target
     const depMode: Mode = (RulePolicy.of(depRule).check === true) ? "check" : "execute"
-    const planned = await visit(context, dependency, { mode: depMode })
+    const planned = await visit(context, dependency, {
+      mode: depMode,
+      ...(options.skipVitestUnits === true ? { skipVitestUnits: true } : {})
+    })
     plannedByTarget.set(dependency, planned)
     // Regular dependencies ALWAYS inherit full transitive runtime keys so
     // downstream runtime consumers never lose dependency propagation across an
@@ -4044,8 +4050,25 @@ const visit = async (
     ...chosen
   }
   context.visiting.delete(target)
-  context.nodes.set(label, node)
-  return node
+  const finalNode = rule === "Vitest" && options.skipVitestUnits !== true && pendingInstallations.length === 0
+    ? await VitestUnits.expandVitestNode(
+      {
+        root: context.root,
+        cacheDirectory: context.cacheDirectory,
+        packageFormat: PACKAGE_EXECUTION_FORMAT,
+        signal: context.signal,
+        io: context.services.io,
+        digests: context.digests,
+        walks: context.walks,
+        nodes: context.nodes,
+        store: () => planStore(context),
+        settledUnits: options.settledVitestUnits
+      },
+      node
+    )
+    : node
+  context.nodes.set(label, finalNode)
+  return finalNode
 }
 
 /**
@@ -4789,7 +4812,10 @@ const planWithServices = async (
   try {
     for (const row of selected) {
       const rule = Target.metadata(row.target).target
-      const node = await visit(context, row.target, { mode: rootMode(rule, options) })
+      const node = await visit(context, row.target, {
+        mode: rootMode(rule, options),
+        ...(refresh === undefined ? {} : { skipVitestUnits: true })
+      })
       roots.push(node.label)
     }
   } finally {
@@ -4953,6 +4979,13 @@ export const replanner = (
   let base: Promise<PlanContext> | undefined
   /** The measurement calls share, for each tree targets run in. */
   const contexts = new Map<string, PlanContext>()
+  // A unit replan already measures all its siblings. Share those nodes only
+  // within this exact tree measurement and with identical settled inputs.
+  const unitPlans = new WeakMap<PlanContext, {
+    readonly parent: string
+    readonly dependencies: string
+    readonly siblings: ReadonlyMap<string, PackageNode>
+  }>()
   let queue: Promise<unknown> = Promise.resolve()
   const started = async (): Promise<PlanContext> => {
     // The first plan's settled rows: a file whose status is unchanged since is not read again.
@@ -4998,10 +5031,53 @@ export const replanner = (
           }
           contexts.set(place, context)
         }
-        for (const ran of settled) context.nodes.set(ran.label, ran)
+        const completed = [...settled]
+        for (const ran of completed) context.nodes.set(ran.label, ran)
         context.nodes.delete(node.label)
         // A plan that failed part way left the targets it was walking marked.
         context.visiting.clear()
+        const vitestMeta = VitestUnits.syntheticMeta(node.declaration)
+        if (vitestMeta !== undefined) {
+          const dependencies = JSON.stringify(completed.map((ran) => [ran.label, ran.keyPreview]))
+          const previous = unitPlans.get(context)
+          if (
+            vitestMeta.kind === "unit" && previous?.parent === vitestMeta.parentLabel &&
+            previous.dependencies === dependencies
+          ) {
+            const sibling = previous.siblings.get(node.label)
+            if (sibling !== undefined) {
+              context.nodes.set(node.label, sibling)
+              return sibling
+            }
+          }
+          context.nodes.delete(vitestMeta.parentLabel)
+          const settledUnits = vitestMeta.kind === "unit"
+            ? undefined
+            : new Map(
+              completed
+                .filter((ran) => ran.label.startsWith(`${vitestMeta.parentLabel}#`))
+                .map((ran) => [ran.label, ran])
+            )
+          const rootNode = await visit(context, vitestMeta.parentTarget, {
+            mode: node.mode,
+            settledVitestUnits: settledUnits
+          })
+          if (vitestMeta.kind === "unit") {
+            const refreshedUnit = context.nodes.get(vitestMeta.unitLabel)
+            if (refreshedUnit === undefined) {
+              throw new Error(
+                `Vitest unit ${vitestMeta.unitLabel} is no longer discovered under ${vitestMeta.parentLabel}`
+              )
+            }
+            unitPlans.set(context, {
+              parent: vitestMeta.parentLabel,
+              dependencies,
+              siblings: new Map([...context.nodes].filter(([label]) => label.startsWith(`${vitestMeta.parentLabel}#`)))
+            })
+            return refreshedUnit
+          }
+          return rootNode
+        }
         return visit(context, node.declaration, { mode: node.mode })
       })
       queue = planned.catch(() => undefined)

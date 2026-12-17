@@ -1789,6 +1789,8 @@ export const computeClosure = async (options: {
   readonly cache?: CacheStore | undefined
   readonly maximumFiles?: number | undefined
   readonly references?: boolean | undefined
+  /** Return false to mark a URL reference dynamic instead of parsing that file. */
+  readonly followReference?: ((path: string) => boolean) | undefined
   readonly rows?: Map<string, FileRow> | undefined
   readonly compiler?: boolean | undefined
   readonly evidence?: ModuleEvidence.ModuleEvidence | undefined
@@ -1912,7 +1914,11 @@ export const computeClosure = async (options: {
           }
           continue
         }
-        const edge = await resolveSpecifier(config, reader, path, site)
+        const resolved = await resolveSpecifier(config, reader, path, site)
+        const edge: RowEdge = site.mode === "reference" && resolved.status === "resolved-file" &&
+            options.followReference?.(resolved.resolved!) === false
+          ? { specifier: site.specifier, status: "dynamic" }
+          : resolved
         edges.push(edge)
         switch (edge.status) {
           case "resolved-file": {
