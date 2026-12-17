@@ -45,3 +45,9 @@ The installed 1.0.0-rc.23 comparison took 32.8 seconds on the generated
 Linux fixture. Normal mode took 18.1 seconds against 4.1 seconds for baseline
 despite reusing half the checks. Evaluate longer checks before drawing
 conclusions about time savings.
+
+The CLI fixtures use physical temporary paths so that Git, the shell and
+the in-process CLI agree even when the system's temp path is a symlink.
+The workspace replay test selects the host's runner so the inventory
+hands both packages to the splitter on macOS and Linux. Keeping the Linux
+runner for this test on macOS had correctly filtered out its only job.

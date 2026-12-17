@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -66,8 +67,8 @@ export const git = (root: string, ...args: ReadonlyArray<string>): string =>
 /** The commit `HEAD` names in a repository. */
 export const head = (root: string): string => git(root, "rev-parse", "HEAD").trim()
 
-/** A fresh directory under the system temp directory. */
-export const temporary = (prefix: string): string => mkdtempSync(join(tmpdir(), `smithers-ci-${prefix}-`))
+/** Use the path git and child processes see, even when TMPDIR points through a symlink. */
+export const temporary = (prefix: string): string => mkdtempSync(join(realpathSync(tmpdir()), `smithers-ci-${prefix}-`))
 
 /** Removes a directory made by {@link temporary} or {@link repository}. */
 export const remove = (path: string): void => rmSync(path, { recursive: true, force: true })
@@ -104,7 +105,7 @@ export const commit = (root: string, subject: string, files: Readonly<Record<str
  * A git repository holding an npm workspace of two packages, `a` and `b`,
  * and a workflow whose one command runs both packages' tests.
  */
-export const workspace = (): string => {
+export const workspace = (runner = "ubuntu-latest"): string => {
   const root = temporary("workspace")
   const files: Readonly<Record<string, string>> = {
     "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }),
@@ -115,7 +116,7 @@ export const workspace = (): string => {
       "on: [push]",
       "jobs:",
       "  test:",
-      "    runs-on: ubuntu-latest",
+      `    runs-on: ${runner}`,
       "    steps:",
       "      - uses: actions/checkout@v4",
       "      - run: npm run test --workspaces --if-present",

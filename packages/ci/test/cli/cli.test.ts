@@ -608,7 +608,9 @@ describe.concurrent("smithers-ci on a workspace", () => {
           return yield* parts.run(request, given)
         })
     }
-    const outcome = await runIn(["replay", "--commits", "1"], keep(workspace()), chosen)
+    // Replay filters jobs by this machine before it can split the workspace command.
+    const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
+    const outcome = await runIn(["replay", "--commits", "1"], keep(workspace(runner)), chosen)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(seen).toEqual(["ci.yml:test:1:a", "ci.yml:test:1:b"])
   })
