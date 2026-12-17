@@ -170,6 +170,10 @@
   display: grid; grid-template-columns: repeat(14, minmax(0,64px)); justify-content: center;
   padding: 24px 8px; row-gap: 4px
 }
+.hero .ecosystem h2 {
+  grid-column: 1 / -1; margin: 0 0 12px; text-align: center; text-wrap: balance;
+  font-size: clamp(18px, 2vw, 24px); font-weight: 540; line-height: 1.25; letter-spacing: -.03em
+}
 .ecosystem a { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-1); outline-offset: -2px }
 .ecosystem img { width: 28px; height: 28px; object-fit: contain }
 .ecosystem strong { text-align: center; font: 700 14px/1 var(--mono); letter-spacing: -.06em }

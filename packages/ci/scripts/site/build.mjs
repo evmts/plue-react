@@ -117,7 +117,8 @@ function ecosystem(h) {
     ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"], ["Nix", "nix.svg"],
     ["Changesets", "changesets.svg"], ["JSR", "jsr.svg"], ["Claude Code", "claude-code.svg"], ["Codex", "codex.svg"]
   ]
-  return h.section.class("ecosystem").attr("aria-label", "Works across the TypeScript ecosystem").children(
+  return h.section.class("ecosystem").attr("aria-labelledby", "tool-heading").children(
+    h.h2.attr("id", "tool-heading").children("Works across the TypeScript ecosystem"),
     ...tools.map(([name, file]) => h.a.attr("href", toolGuide + "#" + slugify(name))
       .attr("aria-label", name).attr("title", name)
       .children(file ? toolIcon(h, file) : h.strong.children(name)))

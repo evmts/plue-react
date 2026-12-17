@@ -237,8 +237,9 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }
   assert.equal(await result.getByRole("link").getAttribute("href"), "/docs/about/benchmarks#fail-fast")
   assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
-  const ecosystem = page.locator(".ecosystem")
-  assert.ok(await page.getByRole("region", { name: "Works across the TypeScript ecosystem" }).isVisible())
+  const toolHeading = "Works across the TypeScript ecosystem"
+  const ecosystem = page.getByRole("region", { name: toolHeading, exact: true })
+  assert.ok(await ecosystem.getByRole("heading", { level: 2, name: toolHeading, exact: true }).isVisible())
   const tools = await ecosystem.getByRole("link").evaluateAll(links => links.map(link => {
     const icon = link.querySelector("img")
     const name = link.getAttribute("aria-label")
