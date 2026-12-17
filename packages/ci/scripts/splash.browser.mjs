@@ -128,9 +128,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     if (new URL(request.url()).origin !== origin) external.push(request.url())
   })
   await page.goto(origin)
-  assert.equal((await page.locator("h1").innerText()).replace(/\s+/g, " "), "Fail fast Reuse work")
-  assert.equal(await page.locator("h1 em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
-  assert.equal(await page.locator("h1 em svg").count(), 0)
+  assert.equal(await page.locator("h1").innerText(), "Smithers CI")
+  assert.equal(await page.locator(".tagline").innerText(), "Fail fast. Reuse work.")
+  assert.ok(await page.locator(".pipeline svg[aria-hidden=true]").isVisible())
+  await page.getByRole("navigation").getByRole("link", { name: "How it works" }).click()
+  assert.equal(new URL(page.url()).hash, "#demo")
+  assert.equal(await page.locator(":target h2").innerText(), "How Smithers CI works")
   assert.equal(await page.locator("button:visible").count(), 1)
   assert.equal(await page.locator(".instrument legend").evaluate(el => getComputedStyle(el).position), "absolute")
   const preview = page.locator("#prompt-benchmark")
@@ -149,7 +152,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.getByRole("link", { name: "Read docs as a human", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
     "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions.")
-  const example = page.locator(".circuit")
+  const example = page.locator("#demo .circuit")
   const plan = example.locator(".plan:visible")
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
   await example.getByRole("radio", { name: "cart.ts" }).focus()
@@ -233,6 +236,21 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.doesNotMatch(instructions, /smithers-bun init --write/)
   for (const width of [320, 390, 560, 600, 760, 768, 900, 982, 1024, 1071, 1440]) {
     await page.setViewportSize({ width, height: 860 })
+    await page.evaluate(() => document.fonts.ready)
+    assert.ok(await page.locator("header").evaluate(header =>
+      [...header.querySelectorAll("a")].every(link => {
+        const range = document.createRange()
+        range.selectNodeContents(link.lastChild)
+        return range.getClientRects().length <= 1 && link.scrollWidth <= link.clientWidth
+      })
+    ), "Navigation overflows at " + width)
+    assert.ok(await page.locator(".intro").evaluate(intro => {
+      const graphic = intro.querySelector(".pipeline svg").getBoundingClientRect()
+      const heading = intro.querySelector("h1").getBoundingClientRect()
+      const actions = intro.querySelector(".dock").getBoundingClientRect()
+      return graphic.left <= 0 && graphic.right >= innerWidth && graphic.bottom > actions.bottom
+        && Math.abs(heading.left + heading.width / 2 - innerWidth / 2) < 1
+    }), "Hero composition at " + width)
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme })
       for (const name of ["Fail fast", "Will it pass?", "Reuse work"]) {

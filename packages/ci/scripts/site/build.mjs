@@ -125,14 +125,19 @@ function packageExample(h) {
 function landing(h) {
   return h.main.class("hero").attr("id", "main").children(
     h.div.class("intro").children(
+      h.div.class("pipeline").children("{{pipeline}}"),
       h.div.class("pitch").children(
-        h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
+        h.h1.children("Smithers CI"),
+        h.p.class("tagline").children("Fail fast. Reuse work."),
         h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
           copyPrompt(h, "benchmark", benchmark, "Copy prompt", true),
           h.a.class("preview-link").attr("href", "/docs").children("Read docs as a human")
         )
-      ),
+      )
+    ),
+    h.section.class("demo").attr("id", "demo").children(
+      h.h2.children("How ", h.strong.children("Smithers CI"), " works"),
       editExample(h)
     ),
     h.div.class("features").children(
@@ -171,8 +176,11 @@ async function render(title, description, path, content) {
   const html = await renderView("SmithersCI", h => h.div.children(
       path === "/" ? h.a.class("skip").attr("href", "#main").children("Skip to content") : "",
       h.header.children(
-        h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
+        h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children(
+          ...(path === "/" ? ["{{emblem}}", "Smithers CI"] : ["{{mark}}", h.b.children("CI")])
+        ),
         h.nav.attr("aria-label", "Resources").children(
+          path === "/" ? h.a.attr("href", "#demo").children("How it works") : "",
           h.a.attr("href", "/blog/launch").children("Launch"),
           h.a.attr("href", "/docs/about/benchmarks").children("Benchmarks"),
           h.a.attr("href", "/docs").children("Docs"),
@@ -186,7 +194,7 @@ async function render(title, description, path, content) {
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     ))
-  const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
+  const body = html.replace(/{{(mark|emblem|pipeline|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   return `<!doctype html>
 ${generated}
@@ -194,7 +202,7 @@ ${generated}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="${path === "/" ? "dark" : "light dark"}">
 <meta name="description" content="${escape(description)}">
 <meta property="og:title" content="Smithers CI · ${escape(title)}">
 <meta property="og:description" content="${escape(description)}">

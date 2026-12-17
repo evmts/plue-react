@@ -9,14 +9,14 @@
       <stop offset=".54" stop-color="#101113"/><stop offset=".95" stop-color="#050607"/><stop offset="1" stop-color="#26272b"/>
     </linearGradient>
     <linearGradient id="light">
-      <stop stop-color="#008e70"/><stop offset=".15" stop-color="#38ffd1"/><stop offset=".48" stop-color="#2cffac"/>
-      <stop offset=".5" stop-color="#b1ffe0"/><stop offset=".7" stop-color="#00de89"/><stop offset="1" stop-color="#00ac6c"/>
+      <stop stop-color="#1858b1"/><stop offset=".15" stop-color="#58b6ff"/><stop offset=".48" stop-color="#2288ff"/>
+      <stop offset=".5" stop-color="#b1deff"/><stop offset=".7" stop-color="#0074de"/><stop offset="1" stop-color="#0062d2"/>
     </linearGradient>
     <linearGradient id="wire">
       <stop stop-color="var(--rule)" stop-opacity=".2"/><stop offset=".62" stop-color="var(--rule)"/><stop offset="1" stop-color="var(--rule)"/>
     </linearGradient>
     <linearGradient id="pulse">
-      <stop stop-color="#00c78c" stop-opacity="0"/><stop offset=".65" stop-color="#00c78c"/><stop offset="1" stop-color="#00dd91"/>
+      <stop stop-color="#299dff" stop-opacity="0"/><stop offset=".65" stop-color="#299dff"/><stop offset="1" stop-color="#15a1ff"/>
     </linearGradient>
     <filter id="bloom" x="-60%" y="-80%" width="220%" height="260%"><feGaussianBlur stdDeviation="12"/></filter>
     <filter id="depth" x="-60%" y="-70%" width="220%" height="260%">
@@ -48,13 +48,13 @@
     <path class="config-wire" d="M278 222H376Q389 222 403 214L422 203Q434 196 451 196H541"/>
     <path d="M712 143H747Q760 143 775 134L791 125Q801 119 817 119H956" stroke="var(--fill)"/>
   </g>
-  <g class="inbound"><path d="M320 160H422v2H320Z" fill="url(#pulse)"/><circle cx="422" cy="161" r="3" fill="#00bc83"/></g>
-  <g class="outbound"><path d="M724 177H826v2H724Z" fill="url(#pulse)"/><circle cx="826" cy="178" r="3" fill="#00bc83"/></g>
+  <g class="inbound"><path d="M320 160H422v2H320Z" fill="url(#pulse)"/><circle cx="422" cy="161" r="3" fill="#259fff"/></g>
+  <g class="outbound"><path d="M724 177H826v2H724Z" fill="url(#pulse)"/><circle cx="826" cy="178" r="3" fill="#259fff"/></g>
   <g filter="url(#depth)">
     <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
     <use href="#slab" y="24" fill="url(#light)"/>
-    <use href="#tile" y="24" fill="#00ffa3"/>
-    <use href="#tile" y="29" fill="#19ffbc" opacity=".6" filter="url(#bloom)"/>
+    <use href="#tile" y="24" fill="#007cff"/>
+    <use href="#tile" y="29" fill="#1a9bff" opacity=".6" filter="url(#bloom)"/>
     <use href="#slab" y="15" fill="url(#edge)"/><use href="#tile" y="15" fill="#121316" stroke="#61676b"/>
     <use href="#slab" fill="url(#edge)"/><use href="#tile" fill="url(#lid)" stroke="#68696e" stroke-width="1.2"/>
     <use href="#tile" transform="translate(600 130) scale(.93) translate(-600 -130)" stroke="#ffffff" opacity=".13"/>

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="blue-fade" x2="0" y2="1">
+      <stop stop-color="#1469ff" stop-opacity=".19"/>
+      <stop offset=".44" stop-color="#1469ff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#1469ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="amber-fade" x2="0" y2="1">
+      <stop stop-color="#ff642d" stop-opacity=".23"/>
+      <stop offset=".44" stop-color="#ff642d" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#ff642d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cover" x2="0" y2="1">
+      <stop stop-color="#030811" stop-opacity="0"/><stop offset=".96" stop-color="#030811"/>
+    </linearGradient>
+    <linearGradient id="relay">
+      <stop stop-color="#3184ff"/><stop offset=".48" stop-color="#5bcaff"/>
+      <stop offset=".52" stop-color="#ffbc80"/><stop offset="1" stop-color="#ff6024"/>
+    </linearGradient>
+    <path id="tower" d="M0 0 260 150V520L0 670-260 520V150Z"/>
+    <g id="skyline">
+      <use href="#tower" x="130" y="10" opacity=".62"/>
+      <use href="#tower" x="390" y="160" opacity=".72"/>
+      <use href="#tower" x="240" y="342" opacity=".88"/>
+      <path d="M-30 338 312 141 506 253V510L246 660M-10 100 260 256V535L0 685M-20 528 350 314" fill="none" stroke="currentColor" opacity=".28"/>
+      <path d="M355 518 560 399V260L350 139M0 416 190 306V165L400 44" fill="none" stroke="currentColor" opacity=".25" stroke-dasharray="3 6"/>
+      <g fill="currentColor" opacity=".7">
+        <circle cx="260" cy="256" r="3"/><circle cx="312" cy="141" r="3"/>
+        <circle cx="506" cy="253" r="3"/><circle cx="190" cy="306" r="3"/>
+      </g>
+    </g>
+    <path id="plane" d="M0-74 128 0 0 74-128 0Z"/>
+    <g id="server">
+      <path d="M-128 0 0-74 128 0V124L0 198-128 124Z" fill="#030811"/>
+      <path d="M0 74 128 0V124L0 198Z" fill="currentColor" opacity=".08"/>
+      <use href="#plane" fill="currentColor" opacity=".28"/>
+      <use href="#plane" stroke="currentColor" stroke-opacity=".6"/>
+      <path d="M-128 30 0 104 128 30M-128 39 0 113 128 39M-128 103 0 177 128 103" stroke="currentColor" stroke-opacity=".35"/>
+      <path d="M-128 30 0 104 128 30V36L0 110-128 36Z" fill="currentColor" opacity=".16"/>
+      <path d="M-105 84l6 3.5m6 3.5 6 3.5m6 3.5 6 3.5" stroke="currentColor" stroke-width="5"/>
+      <use href="#plane" transform="scale(.57)" stroke="currentColor" stroke-dasharray="4 4"/>
+      <use href="#plane" transform="translate(0 -14) scale(.43)" stroke="currentColor" stroke-width="3"/>
+      <use href="#plane" transform="translate(0 -28) scale(.43)" fill="currentColor"/>
+      <path d="M-55-28 0 4 55-28V-21L0 11-55-21Z" fill="currentColor" opacity=".66"/>
+    </g>
+  </defs>
+  <use href="#skyline" transform="translate(0 128)" color="#7cadff" fill="url(#blue-fade)"/>
+  <use href="#skyline" transform="translate(1600 34) scale(-1 1)" color="#ffa383" fill="url(#amber-fade)"/>
+  <path d="M0 504 227 373 430 490 560 415 800 554 1029 422 1140 486 1600 220" stroke="url(#relay)" stroke-width="1.5"/>
+  <path d="M0 527 227 396 430 513 560 438 800 577 1029 445 1140 509 1600 243" stroke="url(#relay)" stroke-opacity=".38"/>
+  <g fill="#030811" stroke-width="2">
+    <path d="M220 373l7-4 7 4-7 4ZM553 415l7-4 7 4-7 4ZM665 480l7-4 7 4-7 4Z" stroke="#398fff"/>
+    <path d="M1022 422l7-4 7 4-7 4ZM916 483l7-4 7 4-7 4ZM1391 337l7-4 7 4-7 4Z" stroke="#ff884b"/>
+  </g>
+  <g transform="translate(430 490)">
+    <use href="#server" color="#1976ff"/>
+    <path d="M-14-34-28-26-14-19M14-34 28-26 14-19M-5-16 5-38" stroke="white" stroke-width="4"/>
+  </g>
+  <g transform="translate(1170 405)">
+    <use href="#server" transform="scale(-1 1)" color="#ff6a30"/>
+    <path d="M-20-27-6-19 20-34" stroke="white" stroke-width="6"/>
+  </g>
+  <g transform="translate(800 554)">
+    <use href="#plane" transform="scale(.37)" stroke="#8299b9" stroke-width="2"/>
+    <path d="M0-32 27-16V16L0 32-27 16V-16Z" fill="#030811"/>
+    <path d="M0-32 27-16 0 0-27-16Z" fill="white"/>
+    <path d="M-27-16 0 0V32L-27 16Z" fill="#469dff"/>
+    <path d="M27-16 0 0V32L27 16Z" fill="#ff8d52"/>
+  </g>
+  <path fill="url(#cover)" d="M0 538H1600V720H0Z"/>
+</svg>

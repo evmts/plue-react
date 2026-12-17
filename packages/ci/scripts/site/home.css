@@ -1,17 +1,10 @@
 .home {
-  --paper: #fff; --surface: #fff; --ink: #111113; --muted: #626268; --lead: #535359;
-  --green: #00835a; --fill: #059669; --soft: #ecfdf5; --rule: #c5c7ca; --line: #e7e7ea; --wash: #fafafa;
-  --bad: #bc3036; --focus: #1570ef; --mono: GeistMono, Menlo, monospace;
-  color-scheme: light dark; background: var(--paper); color: var(--ink);
-  width: min(1200px, calc(100% - 88px)); font: 16px/1.5 Geist, Arial, sans-serif;
-  letter-spacing: -.018em; font-variant-numeric: tabular-nums
-}
-@media (prefers-color-scheme: dark) {
-  .home {
-    --paper: #080808; --surface: #101011; --ink: #fafafa; --muted: #aaaab1; --lead: #b4b4bb;
-    --green: #4cdeb0; --fill: #11aa7d; --soft: #072f24; --rule: #47474b; --line: #29292c; --wash: #0c0c0d;
-    --bad: #ff8585; --focus: #75baff
-  }
+  --paper: #030811; --surface: #0a1422; --ink: #fff; --muted: #9daec2; --lead: #b4bfcc;
+  --green: #67baff; --fill: #298cff; --soft: #0b2543; --rule: #41546a; --line: #223043; --wash: #0e1b2b;
+  --bad: #ff8959; --focus: #ffc090; --mono: GeistMono, Menlo, monospace;
+  color-scheme: dark; background: var(--paper); color: var(--ink);
+  width: 100%; font: 16px/1.5 Geist, Arial, sans-serif;
+  font-variant-numeric: tabular-nums
 }
 .home :is(a, button, summary, input) { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
 .home :is(a, summary) { color: inherit; text-decoration: none }
@@ -19,69 +12,59 @@
 .home :is(section, main, .dock) { scroll-margin-top: 32px }
 .home .skip { position: absolute; left: 12px; top: -100px; padding: 12px; z-index: 4; background: var(--paper) }
 .home .skip:focus-visible { top: 12px }
-.home header, .home footer { padding: 12px 32px; border-color: var(--line); min-height: 72px }
+.home header, .home footer, .demo, .features, .results { width: min(1120px, 90%); margin-inline: auto }
+.home header { padding: 24px 0; border: 0; position: relative; z-index: 1 }
 .home footer .mobile { display: none }
-.home .logo { gap: 13px; min-height: 44px }
-.home .logo svg { width: 122px }
-.home .logo b { font: 550 16px/1.15 Geist, sans-serif; letter-spacing: -.055em; padding-left: 13px; border-color: var(--rule) }
-.home nav { gap: 30px; color: var(--lead); font-size: 14px; font-weight: 480 }
+.home .logo { gap: 12px; min-height: 44px; font: 640 24px/1 Geist, sans-serif; letter-spacing: -.04em }
+.home .logo svg { width: 34px }
+.home nav { gap: 32px; color: #c2cad6; font-size: 15px }
 .home nav a, .home footer a { display: inline-flex; align-items: center; min-height: 44px }
 .home nav a:hover, .home footer a:hover { color: var(--ink) }
-.home nav a:last-child { color: var(--ink); font-weight: 550 }
+.home nav a:last-child { color: var(--ink); border: 1px solid #667080; padding: 0 17px; min-height: 36px }
+.home nav a:last-child:hover { border-color: currentColor }
 .home footer { font-size: 14px; color: var(--muted); padding-block: 24px }
 .home footer a:first-child { font-weight: 650; color: var(--ink) }
-.hero { border-inline: 1px solid var(--line) }
-.intro, .features, .results { position: relative }
-.hero > div::before, .hero > div::after, .results::before, .results::after {
-  position: absolute; content: ""; z-index: 1; width: 13px; height: 13px; top: -7px; left: -7px; pointer-events: none;
-  background: linear-gradient(var(--rule) 0 0) center/1px 100% no-repeat, linear-gradient(var(--rule) 0 0) center/100% 1px no-repeat
-}
-.hero > div::after, .results::after { left: auto; right: -7px }
-.pitch { padding: clamp(64px, 8.8vh, 108px) 28px 0; text-align: center }
-.home h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.056em; word-spacing: .035em }
-.home h1 em, .home h1 span { display: inline-block; white-space: nowrap }
-.home h1 em { font-style: italic; padding-right: .16em }
-.home h1 span { color: var(--green) }
-@supports (background-clip: text) {
-  .home h1 span {
-    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 55%,#00cfab) 56%,var(--green) 100%);
-    background-clip: text; color: transparent; padding-right: .06em
-  }
-}
-.home .lead { font-size: clamp(16px, 1.36vw, 18px); line-height: 1.52; letter-spacing: -.022em; color: var(--lead); text-wrap: pretty }
-.pitch .lead { margin: auto; max-width: 29em; text-wrap: balance }
-.dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 30px auto 0; position: relative }
+.intro { position: relative; isolation: isolate; text-align: center }
+.pipeline { position: absolute; inset: 0; overflow: hidden; z-index: -1; pointer-events: none }
+.pipeline svg { display: block; position: absolute; width: clamp(1100px,100%,1800px); left: 50%; transform: translateX(-50%); bottom: -1px }
+.pitch { padding: clamp(36px,4vw,72px) 16px clamp(268px,21vw,378px) }
+.home h1 { margin: 0; font-size: clamp(48px,4.5vw,72px); line-height: 1.12; font-weight: 650; letter-spacing: -.045em }
+.tagline { margin: 6px auto 16px; font-size: clamp(34px,3.2vw,48px); line-height: 1.2; font-weight: 280; letter-spacing: -.036em }
+.home .lead { font-size: 18px; line-height: 1.6; color: var(--lead); text-wrap: pretty }
+.pitch .lead { margin: auto; max-width: 27em; text-wrap: balance }
+.dock { display: flex; justify-content: center; gap: 14px; align-items: start; margin: 30px auto 0; position: relative }
 .home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
 .home .prompt details { margin: 0 }
-.home .prompt summary { padding: 0 14px; border-radius: 24px; background: var(--wash); color: var(--ink); list-style: none; line-height: 46px; font-size: 14px; font-weight: 500 }
+.home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
+  font: 550 14px/1 Geist, sans-serif; border: 1px solid #fff; border-radius: 0; padding: 0 20px;
+  height: 46px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center
+}
+.home .prompt summary, .home .prompt button { background: white; color: var(--paper) }
 .home .prompt summary::-webkit-details-marker { display: none }
-.home .prompt:has(button:not([hidden])) summary { width: 40px; height: 46px; padding: 0; color: var(--paper); background: var(--ink);
-  border-radius: 0 24px 24px 0; border-left: 1px solid color-mix(in srgb,var(--paper) 25%, var(--ink)); font-size: 0; position: relative }
-.home .prompt:has(button:not([hidden])) summary::after { content: ""; position: absolute; top: 20px; left: 17px; width: 7px; height: 7px; border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0; transform: translate(-2px,-2px) rotate(45deg) }
-.home .prompt:has(button:not([hidden])) details[open] summary::after { transform: translate(-2px,2px) rotate(225deg) }
+.home .prompt:has(button:not([hidden])) summary { width: 40px; padding: 0; border-left-color: #c2cad6; font-size: 0 }
+.home .prompt:has(button:not([hidden])) summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg) }
+.home .prompt:has(button:not([hidden])) details[open] summary::after { transform: translateY(2px) rotate(225deg) }
 .home .prompt :is(summary, button):focus-visible { position: relative; z-index: 3 }
 .home .prompt p { position: absolute; z-index: 2; top: 56px; left: 0; width: min(440px, 76vw); max-height: 220px; overflow: auto;
-  background: var(--surface); color: var(--lead); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
-  box-shadow: 0 6px 26px #0001; text-align: left; font: 13px/1.6 var(--mono); letter-spacing: -.02em; user-select: text; overscroll-behavior: contain }
-.home .prompt button, .home .preview-link { font: 520 14px/1 Geist, sans-serif; letter-spacing: -.015em;
-  border: 1px solid var(--line); border-radius: 24px; padding: 0 22px; height: 46px; white-space: nowrap }
-.home .preview-link { display: inline-flex; align-items: center; background: var(--paper); box-shadow: 0 1px 2px #00000008 }
-.home .preview-link:hover { background: var(--wash); border-color: var(--rule) }
-.home .prompt button { background: var(--ink); color: var(--paper); border-color: transparent; border-radius: 24px 0 0 24px; padding-right: 16px }
-.home .prompt button:hover, .home .prompt:has(button:not([hidden])) summary:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }
+  background: var(--surface); color: var(--lead); border: 1px solid var(--rule); padding: 18px;
+  box-shadow: 0 6px 26px #0006; text-align: left; font: 13px/1.6 var(--mono); user-select: text; overscroll-behavior: contain }
+.home .preview-link { background: var(--paper) }
+.home .preview-link:hover { background: white; color: var(--paper) }
+.home .prompt button:hover, .home .prompt summary:hover { background: #dbeaff }
+.demo { text-align: center; padding-top: 36px }
+.demo h2 strong { font-weight: 620 }
 .circuit { margin: 20px 0 64px; padding: 0; position: relative; isolation: isolate; min-width: 0;
   display: grid; grid-template-columns: 43% 43%; justify-content: space-between; align-items: center; min-height: clamp(250px,26vw,310px) }
 .wires { position: absolute; inset: 0; z-index: -1 }
 .wires svg { display: block; width: 100%; height: 100% }
 .edits, .decisions { display: grid; gap: 6px; justify-self: center; font: 14px/1.2 var(--mono);
-  padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-  box-shadow: 0 8px 24px #10182809, 0 2px 4px #10182806 }
+  padding: 12px; background: var(--surface); border: 1px solid var(--line); text-align: left }
 .circuit p { font: 580 14px/1.25 Geist,sans-serif; margin: 3px 6px 8px; letter-spacing: -.02em }
 .edits { width: min(204px,75%) }
 .edits label { position: relative; display: grid }
 .edits input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
-.edits span, .plan div { min-height: 42px; padding: 0 11px; display: flex; gap: 10px; align-items: center; border-radius: 8px }
+.edits span, .plan div { min-height: 42px; padding: 0 11px; display: flex; gap: 10px; align-items: center; border-radius: 2px }
 .edits span::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--rule); border-radius: 50% }
 .edits label:hover span { background: var(--wash) }
 .edits :checked + span { background: var(--soft); color: var(--green) }
@@ -96,7 +79,7 @@
 .plan div { justify-content: space-between; background: var(--wash) }
 .plan code { font: inherit; color: inherit; padding: 0; background: none }
 .plan span { font: 550 12px/1.2 Geist,sans-serif; letter-spacing: -.01em; white-space: nowrap }
-.plan .run:first-child span { background: var(--ink); color: var(--paper); padding: 4px 8px; border-radius: 6px; margin-right: -5px }
+.plan .run:first-child span { background: var(--ink); color: var(--paper); padding: 4px 8px; border-radius: 2px; margin-right: -5px }
 .plan .reuse { background: var(--soft); color: var(--green) }
 .plan .reuse span::before { content: "✓"; margin-right: 4px }
 .circuit:has([value="cart.ts"]:checked) .cart-wire,
@@ -116,7 +99,7 @@
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
 #early, #ci-as-code, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
-.package-example { margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 12px }
+.package-example { margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 0 }
 .package-example figcaption { padding: 12px 20px; border-bottom: 1px solid var(--line); font: 500 13px var(--mono); color: var(--muted) }
 .package-example pre { margin: 0; padding: 20px }
 .package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
@@ -132,17 +115,17 @@
 .integrations a:hover span { transform: translate(2px,-2px); color: var(--green) }
 .integrations p { font-size: 15px; line-height: 1.5; color: var(--lead); margin: 0; text-wrap: pretty }
 .integrations code { font: 13px/1.4 var(--mono); color: var(--green); margin-top: 8px; background: none; padding: 0 }
-.kicker { color: var(--muted); font-size: 14px; font-weight: 480; display: inline-flex; align-items: center; gap: 8px }
-.kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
-.hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
+.kicker { color: var(--green); font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase }
+#classifier .kicker, #early .kicker { color: var(--bad) }
+.hero h2 { font-weight: 330; font-size: clamp(27px,2.8vw,40px); letter-spacing: -.03em; line-height: 1.15; margin: 12px 0 }
 .mechanism .lead, .results .lead { font-size: 16px; max-width: 46ch }
 .mechanism .lead code { font-family: var(--mono); white-space: nowrap }
-.mechanism .lead + a, .results .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 540 }
-.mechanism .lead + a:hover, .results .more:hover { color: var(--green) }
+.mechanism .lead + a, .results .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 540; color: var(--green) }
+.mechanism .lead + a:hover, .results .more:hover { text-decoration: underline }
 .diagram { display: block; width: 100%; max-width: 520px; margin-inline: auto; font-weight: 540 }
 .diagram svg { display: block; width: 100%; overflow: visible }
 .diagram text { font-weight: 510; letter-spacing: -.035em }
-.diagram svg rect { rx: 8px }
+.diagram svg rect { rx: 2px }
 .diagram:hover { filter: contrast(1.12) }
 .results { border-bottom: 1px solid var(--line); display: grid; align-items: center; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 7% }
 .results h2 { margin-top: 0 }
@@ -198,7 +181,7 @@
 .display.reuse .timing { color: var(--ink) }
 .display.reuse .timing figcaption { font-size: 16px; color: var(--green) }
 .display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
-.instrument { border-radius: 12px; overflow: clip }
+.instrument { border-radius: 0; overflow: clip }
 .modes { border-color: var(--line) }
 .modes label span { font-size: 14px; font-weight: 520 }
 .home .chart-link, .home .chart-title { color: var(--green) }
@@ -207,7 +190,7 @@
   #ci-as-code { grid-template-columns: minmax(0,1fr); gap: 12px }
 }
 @media(max-width:960px) {
-  .home { width: calc(100% - 48px) }
+  .home nav { gap: 20px }
   .results { grid-template-columns: 1fr; gap: 25px }
   .inspection { flex-direction: column; align-items: start }
 }
@@ -218,12 +201,14 @@
   .wires { inset: 28px 0; transform: translateX(-2%); overflow: hidden }
 }
 @media(max-width:760px) {
-  .home { width: calc(100% - 32px) }
-  .home header, .home footer { padding-inline: 10px }
+  .home header { padding: 16px 0 }
   .home nav { gap: 16px; font-size: 13px }
-  .home .logo svg { width: 100px }
-  .home .logo { gap: 8px }
-  .home .logo b { padding-left: 8px; font-size: 13px }
+  .home nav a:first-child { display: none }
+  .home .logo { font-size: 20px; gap: 8px }
+  .home .logo svg { width: 27px }
+  .pipeline svg { width: 130% }
+  .pitch { padding-bottom: 246px }
+  .demo { padding-top: 14px }
   .features { grid-template-columns: 1fr; gap: 0 }
   .mechanism:nth-child(2) { border-left: 0 }
   #early, #nix { grid-template-columns: 1fr; gap: 12px }
@@ -231,8 +216,7 @@
   .integrations a:nth-child(n) { border-left: none }
   .integrations a:nth-child(2n) { border-left: 1px solid var(--line) }
   .integrations a:last-child { grid-column: 1 / -1 }
-  .pitch { padding: 42px 16px 0 }
-  .home h1 { font-size: clamp(46px,8.5vw,62px) }
+
   .circuit { grid-template-columns: 100%; gap: 132px; margin: 26px 0 88px }
   .plan small { bottom: auto; top: calc(100% + 14px); padding-inline: 16px; font-size: 13px }
   .wires { top: 74px; bottom: auto; height: 136px; overflow: hidden }
@@ -244,18 +228,20 @@
   .home .prompt p { width: min(380px,76vw) }
 }
 @media(max-width:560px) {
-  .home { width: calc(100% - 24px) }
-  .home header { flex-direction: row; gap: 8px; padding: 8px 4px; min-height: 62px }
-  .home nav { width: auto; gap: 13px; font-size: 12px }
-  .home nav a:first-child { display: none }
+  .home header { flex-direction: row; gap: 8px; padding: 12px 0 }
+  .home nav { width: auto; gap: 13px; font-size: 13px }
+  .home nav a:nth-child(2) { display: none }
+  .home nav a:last-child { padding-inline: 8px }
   .home footer .mobile { display: inline-flex }
-  .home .logo svg { width: 88px }
-  .home h1 { font-size: min(14.8vw,70px); margin-bottom: 18px }
-  .home h1 em, .home h1 span { display: block; padding-right: 0 }
-  .pitch .lead { font-size: 15px; max-width: 34ch }
-  .dock { flex-direction: column; align-items: center; gap: 6px; margin-top: 24px }
-  .home .prompt button { min-width: 148px }
-  .home .preview-link { height: 44px; min-width: 188px; justify-content: center }
+  .home .logo { font-size: 18px; gap: 6px }
+  .home .logo svg { width: 24px }
+  .pitch { padding: 40px 12px 39vw }
+  .home h1 { font-size: min(12vw,52px) }
+  .tagline { font-size: min(8vw,34px) }
+  .pitch .lead { font-size: 16px; max-width: 34ch }
+  .dock { flex-direction: column; align-items: center; gap: 10px; margin-top: 24px }
+  .home .prompt button { min-width: 156px }
+  .home .preview-link { width: 196px }
   .dock .prompt p { left: 50%; transform: translateX(-50%) }
   .circuit { margin-block: 18px 94px }
   .mechanism, .results { padding: 32px 20px }
@@ -279,12 +265,13 @@
   .results > div { padding-inline: 8px }
 }
 @media(max-width:375px) {
-  .home .logo svg { width: 70px }
-  .home nav { gap: 9px; font-size: 11px }
+  .home .logo { font-size: 15px; gap: 4px }
+  .home .logo svg { width: 19px }
+  .home nav a:last-child { padding-inline: 5px }
+  .home nav { gap: 8px; font-size: 11px }
   .home .prompt button { font-size: 13px; padding-left: 15px; padding-right: 11px }
   .modes label span { font-size: 11px }
 }
 @media(forced-colors: active) {
-  .home h1 span { color: CanvasText }
   .edits :checked + span { outline: 2px solid Highlight; outline-offset: -3px }
 }
