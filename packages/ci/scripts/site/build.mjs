@@ -88,7 +88,32 @@ function editExample(h) {
   )
 }
 
-const targets = repo + "/blob/main/packages/smithers/build/targets/docs/"
+const toolGuide = "/docs/reference/typescript-tools"
+const slugify = label => label.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-")
+
+function ecosystem(h) {
+  const tools = [
+    ["TypeScript", "typescript-icon.svg"], ["Vitest", "vitest.svg"], ["Vite", "vite-icon.svg"],
+    ["VibeLang", "vibelang.svg"], ["Rspack", "rspack.png"], ["tsup"], ["TypeDoc", "typedoc.ico"],
+    ["ESLint", "eslint.svg"], ["Biome", "biomejs-icon.svg"], ["Knip", "knip.svg"],
+    ["depcheck", "depcheck.jpg"], ["dprint"], ["publint", "publint.png"], ["Are the types wrong?", "attw.png"],
+    ["Node.js", "nodejs-icon.svg"], ["Bun", "bun.svg"], ["pnpm", "pnpm.svg"], ["npm", "npm-icon.svg"], ["Yarn", "yarn.svg"],
+    ["sort-package-json"], ["mise", "mise.png"],
+    ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"], ["Nix", "nix.svg"],
+    ["Changesets", "changesets.svg"], ["JSR", "jsr.svg"], ["Claude Code", "claude-code.svg"], ["Codex", "codex.svg"]
+  ]
+  const types = { svg: "svg+xml", png: "png", ico: "x-icon", jpg: "jpeg" }
+  return h.section.class("ecosystem").attr("aria-labelledby", "tool-heading").children(
+    h.h2.attr("id", "tool-heading").children("Works across the TypeScript ecosystem"),
+    h.div.children(...tools.map(([name, file]) => {
+      const link = h.a.attr("href", toolGuide + "#" + slugify(name))
+      if (!file) return link.children(h.strong.children(name))
+      const data = readFileSync(join(import.meta.dirname, "tools", file)).toString("base64")
+      const type = types[file.split(".").pop()]
+      return link.children(h.img.attr("alt", "").attr("src", "data:image/" + type + ";base64," + data), name)
+    }))
+  )
+}
 
 function packageExample(h) {
   const examples = [
@@ -163,18 +188,15 @@ function landing(h) {
       feature(h, "early", "Start drafting while CI runs",
         "A likely pass lets your agent start a draft while CI is still running. Wait for every required check to pass before merging.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
-      h.a.class("ecosystem").attr("href", targets + "reference/cheat-sheet.md#typescript-testing-linting-and-documentation").children(
-        h.span.attr("aria-hidden", "true").children("TS"),
-        "Works across the TypeScript ecosystem ↗"
-      ),
+      ecosystem(h),
       feature(h, "ci-as-code", "Configure your CI as code",
         "Define your checks in TypeScript. Run the same tests, type checks, lint rules, and builds locally and in CI.",
-        repo + "/blob/main/packages/smithers/build/docs/reference/targets/README.md", "Browse all targets", packageExample(h)),
+        "https://smithers.sh/docs/reference/api/targets/", "Browse all targets", packageExample(h)),
       h.details.class("nix").children(
         h.summary.children("Do you use Nix?"),
         feature(h, "nix", "First-class Nix support",
           ["Bring your own flake. Pin tools with your dev shell or export checks to ", h.code.children("nix flake check"), "."],
-          targets + "guides/nix.md", "Set up Nix")
+          toolGuide + "#nix", "Set up Nix")
       )
     )
   )
@@ -210,7 +232,7 @@ async function render(title, description, path, content) {
   const body = html.replace(/{{(mark|copy|preview|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   const scripts = []
-  if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"))
+  if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"), asset("circuit.js"))
   if (body.includes('class="prompt"')) scripts.push(asset("copy.js"))
   if (benchmarks) scripts.push(asset("inspect.js"))
   if (path === "/contact") scripts.push(asset("inquiry.js"))
@@ -253,7 +275,7 @@ function article(file, md) {
   const used = new Set()
   const headings = document.blocks.filter(block => block._tag === "Heading").map(({ content, level }) => {
     const label = plain(content)
-    const slug = label.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-")
+    const slug = slugify(label)
     let id = slug
     for (let i = 1; used.has(id); i++) id = slug + "-" + i
     used.add(id)

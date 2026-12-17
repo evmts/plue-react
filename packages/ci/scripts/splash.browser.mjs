@@ -179,6 +179,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
   await example.getByRole("radio", { name: "cart.ts" }).focus()
   await page.keyboard.press("ArrowRight")
+  assert.equal(await example.locator(".routes .profile-wire + .pulse").count(), 1)
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["profile.test.ts"])
   assert.deepEqual(await plan.locator(".reuse code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
   assert.deepEqual(await plan.locator(".reuse small").allTextContents(), Array(2).fill("Inputs match a previous pass"))
@@ -190,6 +191,31 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.deepEqual(await plan.locator(".run small").allTextContents(), Array(3).fill("Uses tsconfig.json"))
   assert.match(await plan.locator(".reason").innerText(), /all three suites/i)
   assert.equal(await plan.locator(".reuse").count(), 0)
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+    const feedback = await example.evaluate(el => {
+      const choices = el.querySelectorAll("input")
+      choices[0].click()
+      choices[1].click()
+      const pulse = el.querySelector(".profile-wire + .pulse")
+      choices[1].click()
+      const current = el.querySelector(".profile-wire + .pulse")
+      return {
+        restarted: !pulse.isConnected && current.getBoundingClientRect().height + current.getBoundingClientRect().width > 0,
+        signals: el.querySelectorAll(".pulse").length,
+        processor: el.querySelector(".processor").getAnimations().length,
+        results: [...el.querySelectorAll(".plan div")].filter(item => item.getAnimations().length).length
+      }
+    })
+    assert.deepEqual(feedback, { restarted: true, signals: width === 390 ? 2 : 4, processor: 1, results: 3 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await example.locator(".pulse").first().waitFor({ state: "detached" })
+    await example.getByRole("radio", { name: "tsconfig.json" }).click()
+    assert.equal(await example.evaluate(el => el.getAnimations({ subtree: true }).length), 0)
+    assert.equal(await plan.locator(".run").count(), 3)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+  }
   const result = page.getByRole("region", { name: "Time to first failure" })
   const summary = await result.innerText()
   const report = JSON.parse(await readFile(new URL("../benchmarks/results/2026-12-15/report.json", import.meta.url)))
@@ -202,7 +228,14 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
   const ecosystem = page.locator(".ecosystem")
   assert.match(await ecosystem.innerText(), /across the TypeScript ecosystem/)
-  assert.match(await ecosystem.getAttribute("href"), /cheat-sheet.md#typescript/)
+  const tools = await ecosystem.getByRole("link").evaluateAll(links => links.map(link => {
+    const icon = link.querySelector("img")
+    return [link.getAttribute("href"), link.textContent, icon ? icon.naturalWidth > 0 : !!link.querySelector("strong")]
+  }))
+  const guide = "/docs/reference/typescript-tools"
+  const headings = [...pages.get(guide.slice(1) + ".html").matchAll(/<h3 id="([^"]+)">([^<]+)<\/h3>/g)]
+  assert.equal(tools.length, 28)
+  assert.deepEqual(tools.sort(), headings.map(([, id, name]) => [guide + "#" + id, name, true]).sort())
   const nix = page.locator(".nix summary")
   assert.equal(await nix.innerText(), "Do you use Nix?")
   assert.equal(await page.locator("#nix").isVisible(), false)
@@ -218,7 +251,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(await sample.textContent(), /import .* from "@smthrs\/targets"/)
   assert.ok((await sample.textContent()).includes("const install = S.Pnpm.Install()\nconst test = S.Vitest({"))
   assert.match(await sample.textContent(), /targets: \{ install, test \}/)
-  assert.match(await config.locator(".lead + a").getAttribute("href"), /reference\/targets\/README.md$/)
+  assert.equal(await config.locator(".lead + a").getAttribute("href"), "https://smithers.sh/docs/reference/api/targets/")
   for (const section of await page.locator(".mechanism:not(#ci-as-code)").all()) {
     const diagram = section.getByRole("img")
     assert.ok(await diagram.isVisible())
@@ -232,7 +265,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(await page.locator("#early .lead").innerText(), /still running.*every required check/i)
   assert.match(await page.locator("#early svg").textContent(), /still running/i)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
-  assert.match(await page.locator("#nix .diagram").getAttribute("href"), /guides\/nix.md$/)
+  assert.equal(await page.locator("#nix .diagram").getAttribute("href"), guide + "#nix")
   const benchmarkPage = await browser.newPage()
   benchmarkPage.on("pageerror", error => errors.push(error.message))
   await benchmarkPage.goto(origin + "/docs/about/benchmarks")
@@ -312,7 +345,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       const heading = await config.locator("h2").boundingBox()
       const code = await sample.boundingBox()
       assert.ok(width >= 1024 ? heading.x + heading.width <= code.x : heading.y + heading.height < code.y)
-      assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth))
+      assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth), "Circuit overflows at " + width)
       const resultsTop = () => page.locator("#results").evaluate(section => section.offsetTop)
       const beforeEdit = await resultsTop()
       for (const file of ["cart.ts", "profile.ts", "tsconfig.json"]) {
@@ -336,7 +369,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         const chip = el.querySelector("use[href='#tile']").getBoundingClientRect()
         return left.bottom < chip.top && chip.bottom < right.top || left.right < chip.left && chip.right < right.left
       }), "Example overlaps at " + width)
-      assert.ok(await ecosystem.evaluate(link => link.scrollWidth <= link.clientWidth && link.clientHeight < 120))
+      assert.ok(await ecosystem.locator("a").evaluateAll(links => links.every(link =>
+        link.scrollWidth <= link.clientWidth && link.clientHeight >= 44)), "Tool links at " + width)
       assert.ok(await page.locator(".diagram svg").evaluateAll(images => images.every(image =>
         [...image.querySelectorAll("text")].every(label => {
           const bounds = label.getBoundingClientRect()

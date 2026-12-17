@@ -37,6 +37,7 @@ If you use a coding agent, give it this prompt instead.
 - [Check which workflows Smithers can replay](about/repositories.md).
 - [Replay a repository you don’t trust](about/untrusted.md) in a Cloudflare Container.
 - [Benchmark an existing Smithers workspace](concepts/own-targets.md).
+- [Find your TypeScript tools](reference/typescript-tools.md).
 - [Look up a command, flag or exit code](reference/cli.md).
 
 ## Find failures sooner

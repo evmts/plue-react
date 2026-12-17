@@ -42,25 +42,33 @@
     <use href="#channels"/><use href="#channels" transform="translate(1200) scale(-1 1)"/>
   </g>
   <g class="routes" stroke="var(--line)" stroke-width="1.6">
-    <path class="cart-wire" d="M265 125H390Q405 125 417 132L462 158Q474 165 490 165H540"/>
-    <path class="profile-wire" d="M265 171H540"/>
-    <path class="config-wire" d="M265 217H390Q405 217 417 210L462 184Q474 177 490 177H540"/>
-    <path d="M660 165H710Q726 165 738 158L783 132Q795 125 810 125H935"/>
-    <path class="second-wire" d="M660 171H935"/>
-    <path class="third-wire" d="M660 177H710Q726 177 738 184L783 210Q795 217 810 217H935"/>
+    <path class="input-wire cart-wire" d="M265 125H390Q405 125 417 132L462 158Q474 165 490 165H540"/>
+    <path class="input-wire profile-wire" d="M265 171H540"/>
+    <path class="input-wire config-wire" d="M265 217H390Q405 217 417 210L462 184Q474 177 490 177H540"/>
+    <path class="output-wire" d="M660 165H710Q726 165 738 158L783 132Q795 125 810 125H935"/>
+    <path class="output-wire second-wire" d="M660 171H935"/>
+    <path class="output-wire third-wire" d="M660 177H710Q726 177 738 184L783 210Q795 217 810 217H935"/>
   </g>
-  <path class="vertical" d="M600 0V310" stroke="var(--fill)" stroke-width="3"/>
+  <g class="vertical" stroke="var(--line)" stroke-width="3">
+    <path class="input-wire cart-wire" d="M360 0V22Q360 38 378 42L600 101"/>
+    <path class="input-wire profile-wire" d="M600 0V101"/>
+    <path class="input-wire config-wire" d="M840 0V22Q840 38 822 42L600 101"/>
+    <path class="output-wire" d="M600 210V310" stroke="var(--fill)"/>
+  </g>
+  <use class="wave" href="#tile" stroke="var(--fill)" stroke-width="2" opacity="0"/>
   <g filter="url(#depth)">
     <use href="#slab" y="36" fill="url(#edge)"/><use href="#tile" y="36" fill="#273238" stroke="#4b5358"/>
     <use href="#slab" y="24" fill="url(#light)"/>
     <use href="#tile" y="24" fill="#00ffa3"/>
     <use href="#tile" y="29" fill="#19ffbc" opacity=".6" filter="url(#bloom)"/>
+  </g>
+  <g class="processor">
     <use href="#slab" y="15" fill="url(#edge)"/><use href="#tile" y="15" fill="#121316" stroke="#61676b"/>
     <use href="#slab" fill="url(#edge)"/><use href="#tile" fill="url(#lid)" stroke="#68696e" stroke-width="1.2"/>
     <use href="#tile" transform="translate(600 130) scale(.93) translate(-600 -130)" stroke="#ffffff" opacity=".13"/>
-  </g>
-  <g transform="matrix(.87 .502 -.87 .502 600 130)" fill="white">
-    <path d="M-32-42H43V-23H-25V-10H32V0H43V32H32V42H-43V23H25V10H-32V0H-43V-32H-32Z"/>
-    <path d="M48-19H-20M48-14H-18M-48 14H20M-48 19H18" stroke="white" stroke-width="1.5" opacity=".65"/>
+    <g transform="matrix(.87 .502 -.87 .502 600 130)" fill="white">
+      <path d="M-32-42H43V-23H-25V-10H32V0H43V32H32V42H-43V23H25V10H-32V0H-43V-32H-32Z"/>
+      <path d="M48-19H-20M48-14H-18M-48 14H20M-48 19H18" stroke="white" stroke-width="1.5" opacity=".65"/>
+    </g>
   </g>
 </svg>

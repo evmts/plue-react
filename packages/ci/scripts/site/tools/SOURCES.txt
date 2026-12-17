@@ -1,0 +1,22 @@
+The landing page embeds these brand marks locally. Marks belong to their
+respective projects. The SVGs are optimized for display at 32 CSS pixels.
+
+From https://github.com/gilbarbara/logos/tree/main/logos (same file names)
+  biomejs-icon.svg, bun.svg, claude-code.svg, codex.svg, docker-icon.svg,
+  eslint.svg, github-actions.svg, nodejs-icon.svg, npm-icon.svg, pnpm.svg,
+  typescript-icon.svg, vite-icon.svg, vitest.svg, yarn.svg
+
+Project assets
+  attw.png       https://arethetypeswrong.github.io/icons/apple-touch-icon.png
+  changesets.svg https://changesets-docs.vercel.app/ (butterfly emoji favicon)
+  depcheck.jpg   https://github.com/depcheck.png?size=80
+  jsr.svg        https://jsr.io/logo-square.svg
+  knip.svg       https://knip.dev/favicon.svg
+  mise.png       https://mise.jdx.dev/favicon-32x32.png
+  nix.svg        https://github.com/NixOS/nixos-artwork/blob/master/logo/nix-snowflake-colours.svg
+  publint.png    https://publint.dev/favicon.png
+  rspack.png     https://assets.rspack.rs/rspack/favicon-128x128.png
+  typedoc.ico    https://typedoc.org/assets/favicon.ico
+  vibelang.svg   https://vibelang.sh/icon.svg
+
+The tsup, dprint and sort-package-json wordmarks use live text.
