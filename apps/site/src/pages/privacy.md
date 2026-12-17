@@ -2,7 +2,7 @@
 layout: ../layouts/Legal.astro
 title: Privacy Policy
 description: What Smithers collects, why, and who processes it.
-updated: November 11, 2026
+updated: December 16, 2026
 ---
 
 <!-- COUNSEL REVIEW PENDING: draft by Tevm Inc., 2026-09-25. Not reviewed by a lawyer. -->
@@ -21,6 +21,8 @@ updated: November 11, 2026
 | Technical logs: IP address, browser, errors | Your browser and our servers | Security and debugging |
 
 ## How your code is handled
+
+Cloud forks use a workspace that loads repository files on demand and keeps fork edits separately. We store build results and output files to reuse them across your paid forks of the same source workspace. We record session times, credit reservations, payments and adjustments to calculate your balance.
 
 When you connect a repository, Smithers keeps a copy of it with Code Storage, our Git host. When you run work on a branch, Smithers clones it into an isolated sandbox: a Cloudflare Container for that branch. Agents read and change the code there. The parts of your code and prompts that a task needs are sent to a model provider to produce the result. Changes reach your repository only when you or the workflow you started pushes them.
 

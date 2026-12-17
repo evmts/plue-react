@@ -1003,6 +1003,13 @@ export const App = Html.component({
         ),
 
         sourcePanel,
+        model.sidebarOpen && active
+          ? h.div.class("sh-section").children(
+              h.a.class("sh-btn").attr("target", "_self")
+                .attr("href", "/cloud?source=" + encodeURIComponent(active.id))
+                .children(active.id.startsWith("cloud-") ? "Cloud usage & credits" : "Start a cloud fork"),
+            )
+          : null,
         model.sidebarOpen
           ? h.div.class("sh-section").children(
               h.div.class("sh-section-title").children(

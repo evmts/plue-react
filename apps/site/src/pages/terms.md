@@ -2,7 +2,7 @@
 layout: ../layouts/Legal.astro
 title: Terms of Service
 description: The terms for using Smithers, operated by Tevm Inc.
-updated: September 30, 2026
+updated: December 16, 2026
 ---
 
 <!-- COUNSEL REVIEW PENDING: draft by Tevm Inc., 2026-09-25. Not reviewed by a lawyer. -->
@@ -14,6 +14,20 @@ These terms are an agreement between you and **Tevm Inc.**, a Delaware corporati
 You must be at least 18. Keep your sign-in secure; you are responsible for what happens under your account. Tell us at [support@smithers.sh](mailto:support@smithers.sh) if you think someone else has access.
 
 ## Plans and payment
+
+Local workflows are free. The hosted sandbox preview has usage limits. Opening a repository does not spend prepaid compute credit.
+
+### Smithers Cloud compute
+
+Where available, you can buy $10, $25 or $50 in compute credit through Stripe. Each purchase is one-time. Model usage is separate.
+
+Starting a Standard 1 cloud fork reserves the maximum cost of the time limit you choose. The rate is $0.148032 per hour, including build caching. A 15-minute session costs at most $0.037008 and a 60-minute session costs at most $0.148032. You need at least $0.05 in available credit and enough to cover the reservation.
+
+Time runs from terminal readiness until confirmed stop or the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
+
+### Model credit plans
+
+The following terms apply to accounts enrolled in these plans.
 
 | Plan | Price | Model credit |
 | --- | --- | --- |

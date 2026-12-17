@@ -16,6 +16,14 @@ Terminal-first sandbox client built with `@effect/ui`, a Cloudflare Worker, and 
 - **Bring Your Own Agent + Smithers Code Mode MCP** — run any agent inside the sandbox with preinstalled `smithers-mcp`, or attach an external agent to `/api/mcp` (`smithers_search` + `smithers_execute`).
 - **Pairing without showing the credential** — **MCP / CLI** shows the MCP URL and the attach command; **Copy token** and **Copy command** put the bearer token on the clipboard. The token is never rendered and never held in the app model.
 
+## Prepaid cloud forks
+
+Open **Start a cloud fork** in a ready preview workspace. The Cloud page shows the credit balance and maximum price before starting a separate Standard 1 container. The regular preview stays on Basic. Existing fork quotas and repository admission still apply. Closing the browser leaves the timer running. Use **Stop session** at `/cloud` to finish early. Commit changes with `sfs commit` before the time limit.
+
+The Hub forks the CitC workspace and starts the same on-demand SFS mount used in preview. Smithers builds use a loopback adapter for action results and content-addressed artifacts. A Cloudflare outbound HTTP intercept attaches the sandbox identity. Only a live paid sandbox can use the service. Results are shared across paid forks by the same person from the same source. A cache hit shortens work but the clock keeps running until stop.
+
+See [billing setup and verification](../mvp/docs/features/compute-billing.md#smitherssh-cloud-forks) before enabling checkout.
+
 ## How repository files reach a shell
 
 ```mermaid

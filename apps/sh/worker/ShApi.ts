@@ -1,8 +1,10 @@
+import { cloudSessions, paidBox } from "./cloud/Cloud.ts"
+import { digest, workspaceCache } from "./cloud/Cache.ts"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ContainerSession, ContainerTerminal, SandboxObject as SandboxHost } from "@smthrs/platform-cloudflare"
 import type { RuntimeContext } from "alchemy"
 import * as Output from "alchemy/Output"
-import { Cause, Context, Effect, Layer, Option, type Redacted, Scope, Semaphore, Stream } from "effect"
+import { Cause, Config, Context, Effect, Layer, Option, type Redacted, Scope, Semaphore, Stream } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { ShBlobs, shWorkerBuild } from "../infra/HubStorage.ts"
 import { ShSandboxContainer } from "../infra/SandboxContainer.ts"
@@ -226,6 +228,10 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
         activityMarked = true
       }
       let freshBoundary = false
+      const cacheEnv = (): Record<string, string> => paidBox(sandboxId) ? {
+        SMITHERS_CACHE_URL: "http://127.0.0.1:7782",
+        SMITHERS_CACHE_TOKEN: "workspace-local-proxy",
+      } : {}
       const terminal = new HostedTerminalSession(box, {
         name: terminalName, user: "1000:1000", onActivity: markActivity,
         env: { HOME: "/home/smithers", TERM: "xterm-256color" },
@@ -299,7 +305,8 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
                   box.interceptOutboundHttps(host, fetcher),
               },
               {
-                instance: "basic",
+                instance: paidBox(sandboxId) ? "standard-1" : "basic",
+                ...(paidBox(sandboxId) ? { inactivityTimeoutMs: 61 * 60_000 } : {}),
                 intercepts: [
                   { host: HUB_INTERCEPT_ADDR, fetcher: ownFor(binding) },
                 ],
@@ -324,7 +331,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
           env: {
             HOME: "/home/smithers", TERM: "xterm-256color", SMITHERS_SANDBOX_ID: sandboxId,
             SMITHERS_ACTOR: "sandbox", SFS_HUB_URL: `http://${HUB_INTERCEPT_ADDR}`,
-            SFS_HUB_TOKEN: "", SFS_CTL_URL: "http://127.0.0.1:7781",
+            ...cacheEnv(), SFS_HUB_TOKEN: "", SFS_CTL_URL: "http://127.0.0.1:7781",
           },
         })
         const runCheck = (command: string, env?: Record<string, string>) => Effect.scoped(Effect.gen(function* () {
@@ -338,7 +345,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
           const repo = binding.repoIds.length > 0
           const boot = yield* runCheck("/usr/local/bin/sfs-boot", { SFS_REQUIRE_MOUNT: repo ? "1" : "0" })
           sfsBooted = boot === 0
-          if (!sfsBooted && repo) {
+          if (!sfsBooted && (repo || paidBox(sandboxId))) {
             const stage = boot === 70 ? "readiness_timeout" : boot === 71 || boot === 73 ? "kernel_mount"
               : boot === 72 ? "source_hydration" : "daemon_startup"
             logStructured("error", "sh_box.runtime_check_failed", { stage, outcome: "failed", exitCode: boot })
@@ -390,7 +397,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
         yield* ContainerTerminal.ensureSession(box, {
           backend: "zmux", name: terminalName, user: "1000:1000", shell: "/usr/local/bin/smithers-terminal-shell",
           cwd: binding.repoIds.length === 0 ? "/workspace" : "/s/" + binding.repoIds[0],
-          env: { HOME: "/home/smithers", TERM: "xterm-256color" },
+          env: { ...cacheEnv(), HOME: "/home/smithers", TERM: "xterm-256color" },
         }).pipe(Effect.mapError(() => unavailable("terminal_unavailable", "Terminal could not start. Reconnect to try again.")))
         }))
       }).pipe(Effect.timeout("60 seconds"),Effect.mapError(error=>error instanceof HubTransportError?error:unavailable("terminal_bootstrap_timeout","Terminal startup timed out. Reconnect to try again.")))
@@ -412,6 +419,14 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
           const requestId = requestIdOf(request)
 
           return yield* Effect.gen(function* () {
+            if (url.pathname === "/internal/prepare" && request.method === "POST") {
+              const body = yield* Effect.promise(() => request.json() as Promise<{ sandbox: Sandbox; execution: SandboxExecutionDescriptor }>)
+              if (!paidBox(body.sandbox.id) || !ensureInit(body.sandbox, body.execution, "")) {
+                return HttpServerResponse.raw(new Response(null, { status: 403 }))
+              }
+              const ready = yield* Effect.result(prepareInteractive())
+              return ready._tag === "Success" ? HttpServerResponse.raw(new Response(null, { status: 204 })) : runtimeFailure(ready.failure)
+            }
             if (url.pathname === "/internal/stop" && request.method === "POST") {
               const body = yield* Effect.promise(() => request.json() as Promise<{ sandboxId: string; operationId: string }>)
               if (typeof body.sandboxId !== "string" || typeof body.operationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.operationId)) return HttpServerResponse.raw(Response.json({ error: "invalid_stop_request" }, { status: 400 }))
@@ -598,6 +613,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
 ) { }
 
 interface ShHubObjectShape {
+  readonly alarm: () => Effect.Effect<void, never, RuntimeContext>
   readonly fetch: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
     never,
@@ -659,7 +675,43 @@ export const shHubObjectLive = ShHubObject.make(
         { ...storageCallbacks, finalize: (input, receipt) => hub.finalizeChangesetMerge(input, receipt) },
       ))
 
+      const stopBox = (sandboxId: string, operationId: string, requestId: string) => Effect.gen(function* () {
+        const response = yield* sandboxes.getByName(sandboxId).fetch(HttpServerRequest.fromWeb(
+          new Request("http://sandbox/internal/stop", { method: "POST", headers: { "x-smithers-request-id": requestId,"content-type":"application/json" },body:JSON.stringify({sandboxId,operationId}) }),
+        )).pipe(Effect.timeout(stopBudget.requestMs),Effect.mapError(() => new HubTransportError({ status: 503, code: "terminal_stop_failed", message: "Stop is not confirmed. Retry Stop." })))
+        const web=HttpServerResponse.toWeb(response)
+        if (!web.ok) {
+          const payload = yield* Effect.tryPromise({ try: () => web.json() as Promise<unknown>, catch: () => undefined }).pipe(Effect.orElseSucceed(() => undefined))
+          const raw = payload && typeof payload === "object" ? payload as { error?: unknown; code?: unknown } : undefined
+          const candidate = typeof raw?.code === "string" ? raw.code : raw?.error
+          const code = typeof candidate === "string" && /^stop_[a-z_]{1,56}$/.test(candidate) ? candidate : "terminal_stop_failed"
+          return yield* Effect.fail(new HubTransportError({ status: 503, code, message: "Stop is not confirmed. Retry Stop; compute state and checkpoint recovery will be checked." }))
+        }
+        const receipt:unknown=yield* Effect.promise(()=>web.json())
+        if(!validStopOutcome(receipt,sandboxId,operationId))return yield* Effect.fail(new HubTransportError({status:503,code:"stop_receipt_invalid",message:"Stop is not confirmed. Retry Stop."}))
+        return receipt
+      })
+      const cache = workspaceCache(rawSql, r2Raw)
+      const alarms = rawStorage as unknown as { getAlarm(): Promise<number | null>; setAlarm(time: number): Promise<void> }
+      const cloud = cloudSessions({
+        sql: rawSql, hub, auth: workerAuthConfig(env), now: Date.now,
+        secret: typeof env["CLOUD_LEASE_KEY"] === "string" ? env["CLOUD_LEASE_KEY"] : "",
+        schedule: async time => {
+          const due = await alarms.getAlarm()
+          if (!due || due <= Date.now() || due > time) await alarms.setAlarm(time)
+        },
+        stop: (id, operation) => stopBox(id, operation, crypto.randomUUID()),
+        prepare: (sandbox, user) => Effect.gen(function* () {
+          yield* ensureCitcSandbox(user.login, sandbox, admission).pipe(Effect.provide(citcLayer))
+          const execution = yield* resolveSandboxExecution(sandbox, admission).pipe(Effect.provide(citcLayer))
+          const res = yield* sandboxes.getByName(sandbox.id).fetch(HttpServerRequest.fromWeb(
+            new Request("http://sandbox/internal/prepare", { method: "POST", body: JSON.stringify({ sandbox, execution }) }),
+          ))
+          if (res.status !== 204) return yield* Effect.fail(new Error("Workspace unavailable"))
+        }),
+      })
       return {
+        alarm: cloud.sweep,
         fetch: Effect.gen(function* () {
           const httpReq = yield* HttpServerRequest.HttpServerRequest
           const request = httpReq.source as Request
@@ -670,9 +722,27 @@ export const shHubObjectLive = ShHubObject.make(
           return yield* Effect.gen(function* () {
             const env = workerEnv as unknown as Readonly<Record<string, unknown>>
             const auth = workerAuthConfig(env)
+            if (url.pathname.startsWith("/api/billing/") || url.pathname === "/api/cloud") {
+              return HttpServerResponse.raw(yield* cloud.route(request))
+            }
+            if (url.pathname.startsWith("/internal/cache/")) {
+              const id = request.headers.get("x-sh-box") ?? ""
+              const reservation = cloud.active(id)
+              if (!reservation) return HttpServerResponse.raw(new Response(null, { status: 403 }))
+              const target = new URL(request.url)
+              target.pathname = target.pathname.slice("/internal/cache".length)
+              const tenant = JSON.stringify([reservation.owner.id, reservation.source])
+              const headers = new Headers(request.headers)
+              headers.set("authorization", "Bearer " + reservation.lease)
+              const input = new Request(target, new Request(request, { headers }))
+              return HttpServerResponse.raw(yield* Effect.promise(() =>
+                cache(digest(tenant), tenant, digest(reservation.lease), input)))
+            }
             const requireTerminalAccess = (sandboxId: string) => Effect.gen(function* () {
               const user = yield* authenticateRequest(request, auth)
               if (!user) return yield* Effect.fail(new UnauthorizedError({ message: "Sign in to use sandboxes." }))
+              if (paidBox(sandboxId) && cloud.active(sandboxId)?.owner.id !== user.id) return yield* Effect.fail(
+                new HubTransportError({ status: 409, message: "Cloud session is not running." }))
               const sandbox = yield* hub.getSandboxForUser(user, sandboxId, false)
               yield* requireRunningSandbox(sandbox)
               yield* ensureCitcSandbox(user.login, sandbox, admission).pipe(Effect.provide(citcLayer))
@@ -699,20 +769,9 @@ export const shHubObjectLive = ShHubObject.make(
             }
 
             const terminal: SandboxTerminalBridge = {
-              stop: (sandboxId,operationId) => Effect.gen(function* () {
-                const response = yield* sandboxes.getByName(sandboxId).fetch(HttpServerRequest.fromWeb(
-                  new Request("http://sandbox/internal/stop", { method: "POST", headers: { "x-smithers-request-id": requestId,"content-type":"application/json" },body:JSON.stringify({sandboxId,operationId}) }),
-                )).pipe(Effect.timeout(stopBudget.requestMs),Effect.mapError(() => new HubTransportError({ status: 503, code: "terminal_stop_failed", message: "Stop is not confirmed. Retry Stop." })))
-                const web=HttpServerResponse.toWeb(response)
-                if (!web.ok) {
-                  const payload = yield* Effect.tryPromise({ try: () => web.json() as Promise<unknown>, catch: () => undefined }).pipe(Effect.orElseSucceed(() => undefined))
-                  const raw = payload && typeof payload === "object" ? payload as { error?: unknown; code?: unknown } : undefined
-                  const candidate = typeof raw?.code === "string" ? raw.code : raw?.error
-                  const code = typeof candidate === "string" && /^stop_[a-z_]{1,56}$/.test(candidate) ? candidate : "terminal_stop_failed"
-                  return yield* Effect.fail(new HubTransportError({ status: 503, code, message: "Stop is not confirmed. Retry Stop; compute state and checkpoint recovery will be checked." }))
-                }
-                const receipt:unknown=yield* Effect.promise(()=>web.json())
-                if(!validStopOutcome(receipt,sandboxId,operationId))return yield* Effect.fail(new HubTransportError({status:503,code:"stop_receipt_invalid",message:"Stop is not confirmed. Retry Stop."}))
+              stop: (id, operation) => Effect.gen(function* () {
+                const receipt = yield* stopBox(id, operation, requestId)
+                if (paidBox(id)) yield* cloud.stopped(id)
                 return receipt
               }),
               exec: (sandboxId, command) =>
@@ -822,6 +881,7 @@ export const shHubObjectLive = ShHubObject.make(
               ws: {
                 upgrade: (req, sandboxId, user) =>
                   Effect.gen(function* () {
+                    if (paidBox(sandboxId) && cloud.active(sandboxId)?.owner.id !== user.id) return new Response(null, { status: 409 })
                     const sb = yield* hub.getSandboxForUser(user, sandboxId, false).pipe(Effect.orDie)
                     const execution = yield* resolveSandboxExecution(sb, admission).pipe(Effect.provide(citcLayer), Effect.orDie)
                     const stub = sandboxes.getByName(sandboxId)
@@ -897,6 +957,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     const hosting = yield* Effect.serviceOption(PublicRepositoryHosting)
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.slugs : ""), "SH_PUBLIC_APPROVED_REPOSITORIES")
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.provisioners : ""), "SH_REPOSITORY_PROVISIONERS")
+    yield* Config.option(Config.Redacted("CLOUD_LEASE_KEY")).pipe(Effect.orDie)
     const secret = yield* Effect.serviceOption(SessionSecret)
     if (Option.isSome(secret)) {
       yield* Output.named(secret.value.value, "SESSION_SECRET")
@@ -935,10 +996,22 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
 
           if (fromSandbox) {
             const binding = executionFromProps(props ?? {})
+            if (binding && paidBox(binding.sandboxId) && url.pathname.startsWith("/cache/")) {
+              const target = new URL("https://hub/internal" + url.pathname + url.search)
+              const headers = new Headers({ "x-sh-box": binding.sandboxId })
+              for (const name of ["content-type", "content-length", "content-range"]) {
+                const value = request.headers.get(name)
+                if (value !== null) headers.set(name, value)
+              }
+              const input = new Request(target, new Request(request, { headers }))
+              return yield* hubNamespace.getByName("hub").fetch(HttpServerRequest.fromWeb(input))
+            }
             const delegated = binding ? delegateStorageRequest(request, binding, workerAuthConfig(env).sessionSecret) : undefined
             if (!delegated) return HttpServerResponse.raw(Response.json({ error: "sandbox_scope_required" }, { status: 403 }))
             return yield* hubNamespace.getByName("hub").fetch(HttpServerRequest.fromWeb(delegated))
           }
+
+          if (url.pathname.startsWith("/internal/")) return HttpServerResponse.raw(new Response(null, { status: 404 }))
 
           // Proxy /api/auth/* directly to CHAT_API without a Durable Object hop so all Set-Cookie headers stay intact.
           if (url.pathname.startsWith("/api/auth/") && isAuthFetcher(env["CHAT_API"])) {

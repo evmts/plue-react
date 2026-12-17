@@ -32,4 +32,8 @@ const Main = BrowserHost.mount(App, Router.props(AppRoute), root).pipe(
   Layer.provide(Layer.merge(HubClientLive(), ClipboardBrowser)),
 )
 
-Layer.launch(Main).pipe(Effect.runFork)
+if (location.pathname === "/cloud" || location.pathname === "/cloud/") {
+  void import("./CloudPage.ts").then(({ mountCloud }) => mountCloud(root))
+} else {
+  Layer.launch(Main).pipe(Effect.runFork)
+}

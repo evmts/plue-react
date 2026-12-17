@@ -593,6 +593,13 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           expect(charged.chargedMicroUsd).toBeGreaterThanOrEqual(chargeMicroUsd("standard-1", 60, 2))
           expect(charged.exhausted).toBe(false)
 
+          const partial = crypto.randomUUID()
+          const before = yield* BillingStore.balanceOf(personId)
+          expect(yield* BillingStore.cloudLease(personId, partial, 900, null)).toBe(200)
+          expect(yield* BillingStore.cloudLease(personId, partial, 900, 60)).toBe(200)
+          expect(yield* BillingStore.cloudLease(personId, partial, 900, 60)).toBe(200)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(before - 2468)
+
           // 5. Exhaustion clamps balance at 0 and flags exhausted: true
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 100 WHERE person_id = ${personId}::uuid`
           yield* sql`
@@ -698,7 +705,10 @@ describe("BillingApi routes", () => {
             }),
           )
 
-          const api = yield* BillingApi.make(sharedDb)
+          const leaseKey = "a".repeat(64)
+          const api = yield* BillingApi.make(sharedDb).pipe(
+            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey })),
+          )
           const brokenApi = yield* BillingApi.make(brokenSqlLayer)
 
           const call = (
@@ -722,6 +732,17 @@ describe("BillingApi routes", () => {
           expect(BillingApi.handles(BILLING_WEBHOOK_ROUTE)).toBe(true)
           expect(BillingApi.handles(BILLING_ADMIN_GRANT_ROUTE)).toBe(true)
           expect(BillingApi.handles("/api/other")).toBe(false)
+
+          const lease = crypto.randomUUID()
+          const leaseRequest = (key: string, used: number | null) => new Request("https://smithers.sh/api/billing/cloud-lease", {
+            method: "POST", headers: { "x-smithers-lease": key, "content-type": "application/json" },
+            body: JSON.stringify({ personId, lease, seconds: 900, used }),
+          })
+          expect((yield* call(adminActor, leaseRequest("wrong", null))).status).toBe(403)
+          expect((yield* call(undefined, leaseRequest(leaseKey, 901))).status).toBe(400)
+          expect((yield* call(undefined, leaseRequest(leaseKey, null))).status).toBe(402)
+          expect((yield* call(undefined, leaseRequest(leaseKey, 0))).status).toBe(200)
+          expect((yield* call(undefined, leaseRequest(leaseKey, null))).status).toBe(409)
 
           // Unknown billing root -> 404
           expect((yield* call(contribActor, new Request(`https://smithers.sh${BILLING_ROUTE}`))).status).toBe(404)

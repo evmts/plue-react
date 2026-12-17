@@ -9,6 +9,17 @@ Third-party contributors can either bring their own agent for free over MCP ([01
 - **Top-up packs:** `pack_10` (`\$10`), `pack_25` (`\$25`), `pack_50` (`\$50`) via Stripe Checkout.
 - **Hard cap:** Minimum balance to wake a paid sandbox is `\$0.05` (`50_000` micro-USD). `sandbox/Keep` bills incremental elapsed seconds on every 60-second `Budget.seen` tick; when balance hits `0`, the container checkpoints and sleeps immediately.
 
+## smithers.sh cloud forks
+
+The public Cloud page uses the same Postgres balance as ChatApi. Preview access is independent. An explicit same-origin `POST /api/cloud` reserves 900 or 3600 seconds with a per-person idempotency key. The fixed Standard 1 price uses the default 2× rate in the shared contract, independent of the deployment multiplier for other products. The Hub starts the clock after the fork is ready and maintains an alarm for timeout, shutdown and settlement retries. A confirmed early stop returns the unused part of the hold. Startup failure costs zero. The ledger has one hold and one settlement for each funded lease.
+
+For activation, configure the following in the deployment environments.
+
+1. Bind the same high-entropy `CLOUD_LEASE_KEY` (at least 32 characters) to ShApi and ChatApi. Only the service binding calls `POST /api/billing/cloud-lease`. Keep this key available until all outstanding sessions have settled.
+2. Configure Stripe Checkout and the signing secret on ChatApi. Register `https://smithers.sh/api/billing/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Verify the signed event matches the paid USD amount and the pending checkout. Use Stripe test mode before enabling real payments.
+3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
+4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
+
 ## Routes
 
 | Route | Auth | Description |

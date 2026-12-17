@@ -7,6 +7,7 @@ ARG TARGETARCH
 ARG NODE_VERSION=26.5.0
 ARG NODE_SHA256_AMD64=22b5f47ad6ae78837e4c2b846019965ce1a06ba143de176102294a1bf44fc677
 ARG NODE_SHA256_ARM64=308e5fe89a82461ba5a6cf15ff5221b2cdbd7ae87600aa72bb3c3fbdc66412d1
+ARG SMITHERS_VERSION=1.0.0-rc.16
 ARG PNPM_VERSION=11.25.0
 ARG JJ_VERSION=0.39.0
 ARG JJ_SHA256_AMD64=8da8d96e9c8696c21ad47847a63d533e249acb0449d9af0f0562b5ea7b024f04
@@ -42,7 +43,7 @@ RUN apt-get update \
   && install -m 0755 "/tmp/bun-dist/bun-linux-$bunarch/bun" /usr/local/bin/bun \
   && ln -s bun /usr/local/bin/bunx \
   && rm -rf /tmp/bun.zip /tmp/bun-dist \
-  && npm install -g "pnpm@$PNPM_VERSION" \
+  && npm install -g "pnpm@$PNPM_VERSION" "smthrs@$SMITHERS_VERSION" \
   && npm cache clean --force \
   && curl -fsSLo /tmp/zmux.tar.gz "https://github.com/smithersai/zmux/releases/download/$ZMUX_VERSION/zmux-$zmux_arch.tar.gz" \
   && echo "$zmux_sum  /tmp/zmux.tar.gz" | sha256sum -c - \
@@ -57,6 +58,7 @@ RUN apt-get update \
   && install -d -o smithers -g smithers -m 0775 /workspace /s /usr/local/share/smithers-hooks
 
 COPY bin/sfs-${TARGETARCH} /usr/local/bin/sfs
+COPY smithers-cache.mjs /usr/local/bin/smithers-cache.mjs
 COPY sfs-boot /usr/local/bin/sfs-boot
 COPY smithers-hub-hook /usr/local/share/smithers-hooks/post-commit
 COPY smithers-mcp.mjs /usr/local/bin/smithers-mcp

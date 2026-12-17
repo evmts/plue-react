@@ -1,13 +1,19 @@
 ---
 layout: ../layouts/Legal.astro
 title: Refund Policy
-description: When Smithers refunds a Pro charge.
-updated: September 30, 2026
+description: How Smithers handles unused compute reservations and Pro refunds.
+updated: December 16, 2026
 ---
 
 <!-- COUNSEL REVIEW PENDING: draft by Tevm Inc., 2026-09-25. Not reviewed by a lawyer. -->
 
-**Rule:** if you ask within 7 days of your first Pro charge, we refund that charge in full.
+## Prepaid compute
+
+Stopping a cloud fork early returns unused reserved credit to your Smithers balance once the session settles. A failed start returns the full reservation. For a missing payment or incorrect charge, contact [support@smithers.sh](mailto:support@smithers.sh) with your account name and payment date. Please omit card details.
+
+## Pro subscriptions
+
+If you ask within 7 days of your first Pro charge, we refund that charge in full.
 
 - Email [support@smithers.sh](mailto:support@smithers.sh) from your account's email address, or with your Smithers account name, within 7 days of the first charge.
 - We refund to the original card through Stripe. Your bank may take 5–10 business days to show it.

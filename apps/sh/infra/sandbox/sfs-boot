@@ -34,6 +34,12 @@ await_ready() {
 }
 
 mkdir -p "$cache_dir" "$overlay_dir" "$mount_dir"
+if [[ ${SMITHERS_SANDBOX_ID:-} == cloud-* ]]; then
+  if ! curl -fsS --max-time 1 http://127.0.0.1:7782/ready 2>/dev/null; then
+    nohup node /usr/local/bin/smithers-cache.mjs </dev/null >/tmp/smithers-cache.log 2>&1 &
+    curl -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 http://127.0.0.1:7782/ready
+  fi
+fi
 mode=any
 [[ $require_mount != 1 ]] || mode=fuse
 if [[ -r $pid_file ]]; then

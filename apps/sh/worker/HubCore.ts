@@ -294,7 +294,7 @@ export class HubCore {
       const all = yield* self.#store.listSandboxes()
       const visible = all
         .filter((s) => {
-          if (s.status === "stopped") return false
+          if (s.status === "stopped" || (s.id.startsWith("cloud-") && s.ownerId !== user.id)) return false
           if (s.repo && !self.admission.isApproved(s.repo.org, s.repo.repo)) return false
           if (filter?.kind && s.kind !== filter.kind) return false
           if (filter?.org && filter?.repo) {
@@ -342,7 +342,7 @@ export class HubCore {
       if (req.kind === "empty") {
         // Reuse the user's most recent active empty sandbox if one already exists
         const existing = all.find(
-          (s) => s.kind === "empty" && s.ownerId === user.id && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
+          (s) => s.kind === "empty" && !s.id.startsWith("cloud-") && s.ownerId === user.id && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
         )
         if (existing) return existing
 
@@ -389,7 +389,7 @@ export class HubCore {
 
       const existing = all.find(
         (s) =>
-          s.kind === "repo" &&
+          s.kind === "repo" && !s.id.startsWith("cloud-") &&
           s.repo !== null &&
           repoSlug(s.repo.org, s.repo.repo) === slug &&
           (isMain ? s.isMain : s.branch === targetBranch) &&
@@ -436,6 +436,7 @@ export class HubCore {
   forkSandbox(
     user: User,
     req: ForkSandboxRequest,
+    reservedId?: string,
   ): Effect.Effect<Sandbox, SandboxNotFoundError | QuotaExceededError | ForbiddenError | HubTransportError> {
     const self = this
     return Effect.gen(function* () {
@@ -452,7 +453,7 @@ export class HubCore {
       )
 
       const forked: Sandbox = {
-        id: randomId("sb"),
+        id: reservedId ?? randomId("sb"),
         kind: source.kind,
         repo: source.repo,
         branch: branchName,
@@ -477,11 +478,27 @@ export class HubCore {
     })
   }
 
+  // A scheduled shutdown must survive repository removal. Only the persisted
+  // lease owner and exact paid fork can take this path. No files are projected.
+  #forStop(user: User, sandboxId: string, lease?: string) {
+    if (!lease) return this.getSandbox(sandboxId, false)
+    const store = this.#store
+    return Effect.gen(function* () {
+      const sandbox = yield* store.getSandbox(sandboxId)
+      if (!sandbox) return yield* Effect.fail(new SandboxNotFoundError({ sandboxId }))
+      if (sandboxId !== "cloud-" + lease || sandbox.ownerId !== user.id || sandbox.isMain) {
+        return yield* Effect.fail(new ForbiddenError({ code: "sandbox_read_only", message: "Invalid session owner." }))
+      }
+      return sandbox
+    })
+  }
+
   /** Reserve one immutable stop intent without releasing its charged quota. */
-  requestStopSandbox(user: User, sandboxId: string) {
+  requestStopSandbox(user: User, sandboxId: string, lease?: string) {
     const self = this
     return Effect.gen(function* () {
-      const observed = yield* self.getSandbox(sandboxId, false)
+      const observed = yield* self.#forStop(user, sandboxId, lease)
+      if (lease && (observed.status === "stopped" || observed.status === "recovery-required")) return observed
       yield* self.#authorizeRecovery(user, observed)
       if (observed.isMain) return yield* Effect.fail(new ForbiddenError({ code: "cannot_stop_main", message: "The main branch sandbox cannot be stopped." }))
       yield* requireDriveSandbox(user, observed)
@@ -494,10 +511,10 @@ export class HubCore {
   }
 
   /** Called only after a host verifies checkpoint+stop or confirmed absence without a checkpoint. */
-  finalizeStopSandbox(user: User, sandboxId: string, receipt: SandboxStopOutcome) {
+  finalizeStopSandbox(user: User, sandboxId: string, receipt: SandboxStopOutcome, lease?: string) {
     const self = this
     return Effect.gen(function* () {
-      const observed = yield* self.getSandbox(sandboxId, false)
+      const observed = yield* self.#forStop(user, sandboxId, lease)
       yield* requireDriveSandbox(user, observed)
       if (!observed.stopOperationId || !validStopOutcome(receipt, sandboxId, observed.stopOperationId)) return yield* Effect.fail(new HubTransportError({ code: "stop_receipt_invalid", status: 503, message: "Stop is not confirmed. Retry Stop." }))
       const key = "sandbox-stop/receipt/" + observed.stopOperationId

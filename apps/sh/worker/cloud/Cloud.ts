@@ -1,0 +1,168 @@
+import { Effect } from "effect"
+import { authenticatePersonMergeRequest, authenticateRequest, type AuthConfig } from "../Auth.ts"
+import type { HubCore } from "../HubCore.ts"
+import type { Sandbox, User } from "../../src/protocol/Schemas.ts"
+import type { Sql } from "./Cache.ts"
+import type { SandboxStopOutcome } from "../SandboxStop.ts"
+
+export const paidBox = (id: string) => id.startsWith("cloud-")
+const response = (status: number, body: object = {}) => Response.json(body, { status, headers: { "cache-control": "no-store" } })
+type Duration = 900 | 3600
+interface Reservation {
+  lease: string
+  owner: User
+  source: string
+  seconds: Duration
+  created: number
+  started?: number
+  ended?: number
+  phase: "pending" | "running" | "closing" | "closed"
+}
+const expires = (r: Reservation) => (r.started ?? r.created) + r.seconds * 1000
+const boxId = (r: Reservation) => "cloud-" + r.lease
+interface Ports<R> {
+  sql: Sql
+  auth: AuthConfig
+  secret: string
+  hub: HubCore
+  now: () => number
+  schedule: (time: number) => Promise<void>
+  prepare: (sandbox: Sandbox, user: User) => Effect.Effect<void, unknown, R>
+  stop: (id: string, operation: string) => Effect.Effect<SandboxStopOutcome, unknown, R>
+}
+
+/** The Hub serializes admission, the shared Postgres wallet owns the money,
+ * and the existing per-box stop flow owns checkpointing and confirmed shutdown. */
+export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepare, stop }: Ports<R>) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS sh_cloud (
+    id TEXT PRIMARY KEY, owner TEXT, attempt TEXT, record TEXT, due INTEGER,
+    UNIQUE(owner,attempt))`)
+  sql.exec("CREATE INDEX IF NOT EXISTS sh_cloud_due ON sh_cloud(due)")
+  const enabled = !!auth.chatApi && secret.length >= 32 && !auth.allowDevLogin
+  const decode = (row?: Record<string, unknown>) => row ? JSON.parse(String(row.record)) as Reservation : undefined
+  const get = (id: string) => decode(sql.exec("SELECT record FROM sh_cloud WHERE id=?", id).toArray()[0])
+  const active = (id: string) => {
+    const r = get(id)
+    return r?.phase === "running" && now() < expires(r) ? r : undefined
+  }
+  const save = (r: Reservation) => {
+    const due = r.phase === "closed" ? null : r.phase === "closing" ? now() + 15000 : expires(r)
+    sql.exec("UPDATE sh_cloud SET record=?,due=? WHERE id=?", JSON.stringify(r), due, boxId(r))
+  }
+  const bill = (r: Reservation, used: number | null) => Effect.tryPromise({
+    try: async () => {
+      if (!enabled) return 503
+      const result = await auth.chatApi!.fetch(new Request("https://smithers.sh/api/billing/cloud-lease", {
+        method: "POST", headers: { "x-smithers-lease": secret, "content-type": "application/json" },
+        body: JSON.stringify({ personId: r.owner.personId, lease: r.lease, seconds: r.seconds, used }),
+      }))
+      if (result.status === 402 || result.status === 403) return result.status
+      return result.status === 200 && (await result.json() as { ok?: boolean }).ok ? 200 : 503
+    }, catch: () => new Error("Wallet unavailable"),
+  }).pipe(Effect.orElseSucceed(() => 503))
+  const arm = () => Effect.promise(async () => {
+    const next = sql.exec("SELECT min(due) AS due FROM sh_cloud").toArray()[0]?.due
+    if (typeof next === "number") await schedule(Math.max(now() + 1000, next))
+  })
+  const closing = (r: Reservation) => {
+    r.ended ??= now()
+    r.phase = "closing"
+    save(r)
+  }
+  const reconcile = (id: string) => Effect.gen(function* () {
+    const r = get(id)
+    if (!r || r.phase === "closed") return
+    if (r.phase !== "closing") closing(r)
+    // Startup never became billable. Release the hold even if the host
+    // needs additional attempts to finish cleanup.
+    const voided = r.started === undefined ? yield* bill(r, 0) : undefined
+    const workspace = yield* Effect.result(hub.requestStopSandbox(r.owner, id, r.lease))
+    if (workspace._tag === "Success") {
+      const pending = workspace.success
+      if (pending.status !== "stopped" && pending.status !== "recovery-required") {
+        if (!pending.stopOperationId) return
+        const receipt = yield* stop(id, pending.stopOperationId)
+        yield* hub.finalizeStopSandbox(r.owner, id, receipt, r.lease)
+      }
+    } else if (workspace.failure._tag !== "SandboxNotFoundError") return
+    const used = r.started === undefined ? 0 : Math.max(0, Math.min(r.seconds, Math.ceil((r.ended! - r.started) / 1000)))
+    if ((voided ?? (yield* bill(r, used))) === 200) {
+      r.phase = "closed"
+      save(r)
+    }
+  })
+  const sweep = () => Effect.gen(function* () {
+    const due = sql.exec("SELECT id FROM sh_cloud WHERE due<=? ORDER BY due LIMIT 8", now()).toArray()
+    if (due.length) yield* Effect.promise(() => schedule(now() + 15000))
+    yield* Effect.forEach(due, row => Effect.result(reconcile(String(row.id))), { concurrency: 4 })
+    yield* arm()
+  })
+  const stopped = (id: string) => Effect.gen(function* () {
+    const r = get(id)
+    if (r && r.phase !== "closed") {
+      closing(r)
+      yield* arm()
+    }
+  })
+  const status = (r: Reservation) => ({ id: boxId(r), phase: r.phase, source: r.source,
+    until: r.phase === "running" ? expires(r) : null })
+  const route = (request: Request) => Effect.gen(function* () {
+    const url = new URL(request.url)
+    const path = url.pathname
+    if (!enabled || !auth.chatApi) return response(503, { code: "not_configured" })
+    const api = auth.chatApi
+    if (path === "/api/billing/webhook" && request.method === "POST") {
+      return yield* Effect.promise(() => api.fetch(request))
+    }
+    const read = request.method === "GET"
+    if (request.headers.has("authorization") || url.searchParams.has("token")) return response(403)
+    const person = yield* (read ? authenticateRequest(request, auth) : authenticatePersonMergeRequest(request, auth))
+    if (!person?.personId) return response(401)
+    if ((path === "/api/billing/account" && read) || (path === "/api/billing/checkout" && request.method === "POST")) {
+      const headers = new Headers(request.headers)
+      headers.delete("x-smithers-lease")
+      headers.set("x-smithers-cloud", "1")
+      return yield* Effect.promise(() => api.fetch(new Request(request, { headers })))
+    }
+    if (path !== "/api/cloud") return response(404)
+    if (read) {
+      const rows = sql.exec("SELECT record FROM sh_cloud WHERE owner=? AND due IS NOT NULL", person.id).toArray()
+      return response(200, { sessions: rows.map(row => status(decode(row)!)) })
+    }
+    const seconds = Number(request.headers.get("x-smithers-seconds"))
+    const attempt = request.headers.get("idempotency-key") ?? ""
+    const source = request.headers.get("x-smithers-source") ?? ""
+    if (request.method !== "POST" || paidBox(source) || !/^[0-9a-f-]{36}$/.test(attempt) ||
+        !/^[A-Za-z0-9._-]{1,128}$/.test(source) || (seconds !== 900 && seconds !== 3600)) return response(400)
+    const existing = decode(sql.exec("SELECT record FROM sh_cloud WHERE owner=? AND attempt=?", person.id, attempt).toArray()[0])
+    if (existing) return response(existing.source === source && existing.seconds === seconds ? 200 : 409, status(existing))
+    const r: Reservation = { owner: person, source, seconds, created: now(), lease: crypto.randomUUID(), phase: "pending" }
+    const id = boxId(r)
+    if (sql.exec("SELECT id FROM sh_cloud WHERE owner=? AND due IS NOT NULL", person.id).toArray().length >= 2) return response(429)
+    sql.exec("INSERT INTO sh_cloud VALUES(?,?,?,?,?)", id, person.id, attempt, JSON.stringify(r), now() + 180000)
+    yield* arm()
+    const held = yield* bill(r, null)
+    if (held !== 200) {
+      if (held === 402 || held === 403) sql.exec("DELETE FROM sh_cloud WHERE id=?", id)
+      else closing(r)
+      yield* arm()
+      return response(held === 403 ? 503 : held)
+    }
+    if (get(id)?.phase !== "pending") return response(409)
+    const boot = yield* Effect.result(Effect.gen(function* () {
+      const fork = yield* hub.forkSandbox(person, { sourceSandboxId: source }, id)
+      yield* prepare(fork, person)
+    }).pipe(Effect.timeout("120 seconds")))
+    if (boot._tag === "Failure" || get(id)?.phase !== "pending") {
+      yield* Effect.result(reconcile(id))
+      yield* arm()
+      return response(boot._tag === "Failure" && (boot.failure as { _tag?: string })?._tag === "QuotaExceededError" ? 429 : 503)
+    }
+    r.started = now()
+    r.phase = "running"
+    save(r)
+    yield* arm()
+    return response(201, status(r))
+  })
+  return { route, active, sweep, stopped, get }
+}

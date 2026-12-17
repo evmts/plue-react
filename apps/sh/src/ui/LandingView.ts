@@ -134,7 +134,8 @@ export const renderLanding = <Msg>(
           h.h2.attr("id", "hosted-title").children("Hosted Sandbox Preview"),
           options.authenticated ? null : h.span.class("landing-badge").children("Sign in with GitHub"),
         ),
-        h.p.children(`Terminal sandboxes on Cloudflare. ${HOSTED_ENVELOPE}`),
+        h.p.children(`Free preview. Optional cloud forks cost about $0.15/hour with build caching. ${HOSTED_ENVELOPE}`),
+        h.a.class("landing-btn landing-btn-outline").attr("target", "_self").attr("href", "/cloud").children("Cloud pricing"),
         h.a
           .class("landing-btn landing-btn-outline")
           .attr("href", "/app")

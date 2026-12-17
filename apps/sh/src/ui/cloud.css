@@ -1,0 +1,19 @@
+.cloud {
+  min-height: 100dvh;
+  background: var(--landing-bg);
+  color: var(--landing-fg);
+  padding: 3rem max(1.25rem, (100% - 42rem) / 2);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.cloud h1 { font-size: clamp(2rem, 7vw, 3rem); margin-top: 1.8rem; letter-spacing: -.045em; }
+.cloud h2 { font-size: 1.1rem; letter-spacing: -.02em; }
+.cloud section { background: var(--landing-surface); border: 1px solid var(--landing-border); border-radius: 1rem; padding: 1.25rem; margin: 1.2rem 0; }
+.cloud p { color: var(--landing-muted); margin: .35rem 0; }
+.cloud strong { font-variant-numeric: tabular-nums; font-size: 1.65rem; letter-spacing: -.025em; }
+.cloud a { display: inline-block; color: var(--landing-brand); margin-right: 1rem; }
+.cloud button { font: inherit; font-weight: 600; background: var(--landing-brand); color: var(--landing-brand-fg); border: 0; border-radius: .5rem; padding: .7rem 1rem; margin: .5rem .5rem .5rem 0; cursor: pointer; }
+.cloud button:hover { background: var(--landing-brand-hover); }
+.cloud button:disabled { opacity: .5; cursor: default; }
+.cloud section div { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-top: 1px solid var(--landing-border); margin-top: .75rem; }
+.cloud b { font-variant-numeric: tabular-nums; white-space: nowrap; }

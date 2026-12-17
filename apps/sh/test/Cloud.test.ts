@@ -1,0 +1,142 @@
+import { DatabaseSync, type SQLInputValue } from "node:sqlite"
+import { Effect } from "effect"
+import { expect, it } from "vitest"
+import { HubCore, makeMemoryHubStore } from "../worker/HubCore.ts"
+import { cloudSessions } from "../worker/cloud/Cloud.ts"
+import { digest, workspaceCache } from "../worker/cloud/Cache.ts"
+
+function database() {
+  const db = new DatabaseSync(":memory:")
+  return { exec(query: string, ...args: unknown[]) {
+    const rows = db.prepare(query).all(...args as SQLInputValue[])
+    return { toArray: () => rows }
+  } }
+}
+async function setup({ failBoot = false, hold = 200, failSettlement = false } = {}) {
+  let time = 1000000
+  const hub = new HubCore({ store: makeMemoryHubStore(), now: () => time })
+  const personId = crypto.randomUUID()
+  const user = { id: "gh:" + personId, personId, role: "user" as const, login: "alice", avatarUrl: "" }
+  const source = await Effect.runPromise(hub.openSandbox(user, { kind: "empty" }))
+  const calls: Array<number | null> = []
+  const stops: string[] = []
+  const alarms: number[] = []
+  const secret = "a".repeat(64)
+  const sql = database()
+  const restart = () => cloudSessions({
+    hub, sql, secret, now: () => time, schedule: async at => { alarms.push(at) },
+    auth: { allowDevLogin: false, sessionSecret: secret, maintainerLogins: new Set(),
+      chatApi: { async fetch(input) {
+        const req = input as Request
+        if (req.url.endsWith("/api/auth/session")) return Response.json({ ...user, signedIn: true })
+        expect(req.url).toBe("https://smithers.sh/api/billing/cloud-lease")
+        expect(req.headers.get("x-smithers-lease")).toBe(secret)
+        const body = await req.json() as { used: number | null; personId: string }
+        expect(body.personId).toBe(personId)
+        calls.push(body.used)
+        const status = body.used === null ? hold : failSettlement ? 503 : 200
+        if (body.used !== null) failSettlement = false
+        return Response.json({ ok: status === 200 }, { status })
+      } },
+    },
+    prepare: () => failBoot ? Effect.fail("boot") : Effect.sync(() => { time += 7000 }),
+    stop: (sandboxId, operationId) => Effect.sync(() => {
+      stops.push(sandboxId)
+      return { sandboxId, operationId, computeStopped: true as const, checkpointKind: "pristine" as const, checkpointId: operationId }
+    }),
+  })
+  const cloud = restart()
+  const key = crypto.randomUUID()
+  const start = (headers: Record<string, string> = {}) => Effect.runPromise(cloud.route(new Request("https://smithers.sh/api/cloud", {
+    method: "POST", headers: { cookie: "chat=yes", origin: "https://smithers.sh", "idempotency-key": key,
+      "x-smithers-source": source.id, "x-smithers-seconds": "900", ...headers },
+  })))
+  return { start, cloud, restart, calls, stops, alarms, advance: (ms: number) => { time += ms } }
+}
+
+it("denies cross-origin and delegated starts, rejects invalid limits and never starts on insufficient credit", async () => {
+  const t = await setup({ hold: 402 })
+  expect((await t.start({ origin: "https://other.test" })).status).toBe(401)
+  expect((await t.start({ authorization: "Bearer delegated" })).status).toBe(403)
+  expect((await t.start({ "x-smithers-seconds": "999" })).status).toBe(400)
+  expect((await t.start()).status).toBe(402)
+  expect(t.calls).toEqual([null])
+  expect(t.stops).toEqual([])
+})
+it("reserves once, excludes bootstrap, enforces the cap after restart and settles once", async () => {
+  const t = await setup()
+  const response = await t.start()
+  expect(response.status).toBe(201)
+  const { id, until } = await response.json() as { id: string; until: number }
+  expect(until).toBe(1907000)
+  expect((await t.start()).status).toBe(200)
+  expect((await t.start({ "x-smithers-seconds": "3600" })).status).toBe(409)
+  t.advance(899999)
+  const cloud = t.restart()
+  expect(cloud.active(id)).toBeDefined()
+  t.advance(1)
+  expect(cloud.active(id)).toBeUndefined()
+  await Effect.runPromise(cloud.sweep())
+  await Effect.runPromise(cloud.sweep())
+  expect(t.calls).toEqual([null, 900])
+  expect(t.stops).toEqual([id])
+  expect(cloud.get(id)?.phase).toBe("closed")
+})
+it("returns the full hold on bootstrap failure", async () => {
+  const t = await setup({ failBoot: true })
+  expect((await t.start()).status).toBe(503)
+  expect(t.calls).toEqual([null, 0])
+  expect(t.stops).toHaveLength(1)
+})
+it("preserves the early stop timestamp through a wallet outage", async () => {
+  const t = await setup({ failSettlement: true })
+  const { id } = await (await t.start()).json() as { id: string }
+  t.advance(60001)
+  await Effect.runPromise(t.cloud.stopped(id))
+  t.advance(15000)
+  await Effect.runPromise(t.cloud.sweep())
+  t.advance(15000)
+  await Effect.runPromise(t.restart().sweep())
+  expect(t.calls).toEqual([null, 61, 61])
+  expect(t.stops).toEqual([id])
+})
+it("reuses verified artifacts and first-writer action results only within a workspace", async () => {
+  const data = new Map<string, Uint8Array>()
+  const cache = workspaceCache(database(), {
+    head: async key => data.get(key) ?? null,
+    get: async key => data.has(key) ? { arrayBuffer: async () => data.get(key)!.slice().buffer } : null,
+    put: async (key, value) => data.set(key, value),
+  })
+  const request = (tenant: string, path: string, body?: string) => cache(digest(tenant), tenant, digest("test-token"),
+    new Request("https://hub" + path, { method: body ? "PUT" : "GET", body: body ?? null, headers: {
+      authorization: "Bearer test-token", "content-type": path.startsWith("/ac/") ? "application/json" : "application/octet-stream",
+    } }))
+  const path = "/cas/" + digest("verified")
+  expect((await request("one", path, "wrong")).status).toBe(400)
+  expect((await request("one", path, "verified")).status).toBe(201)
+  expect(await (await request("one", path)).text()).toBe("verified")
+  expect((await request("two", path)).status).toBe(404)
+  const entry = (output: number) => JSON.stringify({ key: "build", rule: "test", label: "Test", exitOk: true, output, storedAt: "2026-08-14T00:00:00.000Z" })
+  expect((await request("one", "/ac/build", entry(1))).status).toBe(201)
+  expect((await request("one", "/ac/build", entry(2))).status).toBe(409)
+  expect((await request("one", "/ac/build")).status).toBe(200)
+  expect((await request("two", "/ac/build")).status).toBe(404)
+})
+
+it("can shut down an expired paid fork after hosting approval is withdrawn without granting repository access", async () => {
+  const store = makeMemoryHubStore()
+  const approved = new HubCore({ store, admission: { isApproved: () => true, canProvision: () => true } })
+  const person = { id: "alice", login: "alice", role: "user" as const, avatarUrl: "" }
+  const source = await Effect.runPromise(approved.openSandbox(person, { kind: "repo", org: "example", repo: "project" }))
+  const lease = crypto.randomUUID()
+  const fork = await Effect.runPromise(approved.forkSandbox(person, { sourceSandboxId: source.id }, "cloud-" + lease))
+  const closed = new HubCore({ store })
+  expect((await Effect.runPromise(Effect.result(closed.getSandbox(fork.id))))._tag).toBe("Failure")
+  expect((await Effect.runPromise(Effect.result(closed.requestStopSandbox(person, fork.id, "wrong"))))._tag).toBe("Failure")
+  const pending = await Effect.runPromise(closed.requestStopSandbox(person, fork.id, lease))
+  const stopped = await Effect.runPromise(closed.finalizeStopSandbox(person, fork.id, {
+    operationId: pending.stopOperationId!, sandboxId: fork.id, computeStopped: true, checkpointKind: "pristine", checkpointId: lease,
+  }, lease))
+  expect(stopped.status).toBe("stopped")
+  expect((await Effect.runPromise(Effect.result(closed.getSandbox(fork.id))))._tag).toBe("Failure")
+})
