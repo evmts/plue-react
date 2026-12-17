@@ -170,11 +170,13 @@ export function summarize(report, ids, exit = 0) {
       const run = row[mode]
       const { ran, hit, failed, skipped } = run?.counts ?? {}
       requireThat(
-        elapsed(run?.wallMs) && [ran, hit, failed].every(count) && skipped === 0 &&
-          run.ok === (failed === 0) && ran + hit + failed === 2 && (mode !== "baseline" || hit === 0),
+        // If install fails the CLI counts the dependent check as skipped.
+        elapsed(run?.wallMs) && [ran, hit, failed, skipped].every(count) &&
+          ran + hit + failed + skipped === 2 && failed <= 1 && skipped <= failed &&
+          run.ok === (failed === 0) && (mode !== "baseline" || hit === 0),
         "Incomplete check"
       )
-      pair[mode] = { ok: run.ok, ms: run.wallMs, ran, hit, failed }
+      pair[mode] = { ok: run.ok, ms: run.wallMs, ran, hit, failed, skipped }
     }
     return pair
   })
@@ -190,6 +192,42 @@ export function summarize(report, ids, exit = 0) {
     warmupMs: { baseline: report.firstRun.baselineMs, normal: report.firstRun.normalMs },
     toolDifferences: report.toolVersions?.length ?? 0,
     unread: report.notRead?.length ?? 0
+  }
+}
+
+export function checkTools(name, root, env, execute = run) {
+  const version = (exe) => execute(root, env, exe, ["--version"])
+  const node = version("node")
+  const pnpm = version("pnpm")
+  requireThat(node === "v24.22.1", "Put Node 24.22.1 first on PATH")
+  requireThat(pnpm === "12.16.1", "Use pnpm 12.16.1")
+  if (name === "incur") {
+    // Incur's completion tests launch login shells inside a fresh replay home.
+    const message = "Set an image-wide Bash login PATH with Node 24.22.1 and pnpm 12.16.1"
+    let login
+    try {
+      login = execute(root, env, "/bin/bash", ["-lc", "node --version && pnpm --version"])
+    } catch {
+      throw new Error(message)
+    }
+    requireThat(login === node + "\n" + pnpm, message)
+  } else {
+    requireThat(/^forge Version: 1\.8\.7\b/m.test(version("forge")), "Use Foundry v1.8.7")
+  }
+}
+
+// When no baseline step passes Smithers can refuse the replay without a report.
+// Never include untrusted child output in the failure document.
+export function outcomeOf({ status, stdout }, ids) {
+  const failure = { passed: false, phase: "replay", exit: status }
+  if (!stdout || ![0, 1].includes(status)) {
+    const reason = { 2: "usage", 3: "unsupported", 4: "failed" }[status] ?? "incomplete"
+    return { ...failure, reason }
+  }
+  try {
+    return summarize(JSON.parse(stdout), ids, status)
+  } catch {
+    return { ...failure, reason: "invalid-report" }
   }
 }
 
@@ -213,11 +251,7 @@ function main([name, cli, size = "1", ...extra]) {
       GIT_TERMINAL_PROMPT: "0",
       SMITHERS_CI_REQUIRE_JAIL: "1"
     }
-    requireThat(run(root, env, "node", ["--version"]) === "v24.22.1", "Put Node 24.22.1 first on PATH")
-    requireThat(run(root, env, "pnpm", ["--version"]) === "12.16.1", "Use pnpm 12.16.1")
-    if (name === "viem") {
-      requireThat(/^forge Version: 1\.8\.7\b/m.test(run(root, env, "forge", ["--version"])), "Use Foundry v1.8.7")
-    }
+    checkTools(name, root, env)
     const repo = join(root, "repo")
     mkdirSync(repo)
     const ctx = { root: repo, env: { ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "https" } }
@@ -241,21 +275,9 @@ function main([name, cli, size = "1", ...extra]) {
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024
     })
-    if (!result.stdout || ![0, 1].includes(result.status)) {
-      const reason = { 2: "usage", 3: "unsupported", 4: "failed" }[result.status] ?? "incomplete"
-      console.log(JSON.stringify({ ...metadata, passed: false, phase: "replay", exit: result.status, reason }))
-      process.exitCode = result.status || 1
-      return
-    }
-    let report
-    try {
-      report = JSON.parse(result.stdout)
-    } catch {
-      throw new Error("Invalid replay report")
-    }
-    const outcome = summarize(report, ids, result.status)
+    const outcome = outcomeOf(result, ids)
     console.log(JSON.stringify({ ...metadata, ...outcome }))
-    if (!outcome.passed) process.exitCode = 1
+    if (!outcome.passed) process.exitCode = result.status || 1
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

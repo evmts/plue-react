@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { cases, history, moduleURL, summarize } from "./replay.mjs"
+import { cases, checkTools, history, moduleURL, outcomeOf, summarize } from "./replay.mjs"
 
 const diagnostic = ".github/workflows/smithers-wevm.yml"
 const reviewed = [
@@ -140,7 +140,41 @@ test("materializes pinned gitlinks recursively in scratch trees with no network"
   assert.equal(repo.git("status", "--porcelain"), "")
 })
 
-test("reports only verified scoped pairs, rejects omissions, and preserves failures", () => {
+test("Incur requires both pinned tools in the isolated login shell", () => {
+  const env = { HOME: "/empty", PATH: "/tools:/bin" }
+  const correct = "v24.22.1\n12.16.1"
+  const calls = []
+  const execute = (login) => (cwd, child, exe, args) => {
+    calls.push([cwd, child, exe, args])
+    if (exe === "node") return "v24.22.1"
+    if (exe === "pnpm") return "12.16.1"
+    if (exe === "forge") return "forge Version: 1.8.7"
+    if (!login) throw new Error("untrusted child output")
+    return login
+  }
+  checkTools("incur", "/tmp", env, execute(correct))
+  assert.deepEqual(calls.at(-1), ["/tmp", env, "/bin/bash", ["-lc", "node --version && pnpm --version"]])
+  for (const login of ["v26.4.0\n12.16.1", "v24.22.1\n12.15.0", undefined]) {
+    assert.throws(() => checkTools("incur", "/tmp", env, execute(login)), /image-wide Bash login PATH/)
+  }
+  checkTools("viem", "/tmp", env, execute(undefined))
+  assert.equal(calls.at(-1)[2], "forge")
+})
+
+test("keeps incomplete CLI output out of failure JSON", () => {
+  for (
+    const [status, stdout, reason] of [
+      [3, "", "unsupported"],
+      [4, "raw failure", "failed"],
+      [0, "untrusted text", "invalid-report"],
+      [1, "{\"version\":1}", "invalid-report"]
+    ]
+  ) {
+    assert.deepEqual(outcomeOf({ status, stdout }, []), { passed: false, phase: "replay", exit: status, reason })
+  }
+})
+
+function replayFixture() {
   const ids = [{ source: "s0", scratch: "d0" }, { source: "s1", scratch: "d1" }]
   const run = { ok: true, wallMs: 100, counts: { ran: 2, hit: 0, failed: 0, skipped: 0 } }
   const jobs = { replayed: 1, total: 1 }
@@ -160,6 +194,35 @@ test("reports only verified scoped pairs, rejects omissions, and preserves failu
     mismatches: 0,
     speedup: 2
   }
+  return { ids, run, row, report }
+}
+
+test("retains failed installs and their blocked checks as failed JSON outcomes", () => {
+  const { ids, row, report } = replayFixture()
+  const blocked = { ok: false, wallMs: 30, counts: { ran: 0, hit: 0, failed: 1, skipped: 1 } }
+  for (const mode of ["baseline", "normal"]) {
+    const commits = [{ ...row, [mode]: blocked, mismatches: [{ mode: "normal" }] }]
+    const stdout = JSON.stringify({ ...report, commits, mismatches: 1 })
+    const result = outcomeOf({ status: 1, stdout }, ids)
+    assert.equal(result.passed, false)
+    assert.deepEqual(result.rows[0][mode], { ok: false, ms: 30, ...blocked.counts })
+  }
+  const both = { ...row, baseline: blocked, normal: blocked }
+  const failed = summarize({ ...report, commits: [both] }, ids)
+  assert.equal(failed.passed, false)
+  assert.equal(failed.rows[0].normal.skipped, 1)
+  for (
+    const changed of [{ ok: true }, { counts: { ...blocked.counts, skipped: 0 } }, {
+      counts: { ...blocked.counts, failed: 0, skipped: 2 }
+    }]
+  ) {
+    const commits = [{ ...row, baseline: { ...blocked, ...changed } }]
+    assert.throws(() => summarize({ ...report, commits }, ids), /Incomplete check/)
+  }
+})
+
+test("reports only verified scoped pairs, rejects omissions, and preserves failures", () => {
+  const { ids, run, row, report } = replayFixture()
   const result = summarize(report, ids)
   assert.equal(result.passed, true)
   assert.equal(summarize({ ...report, commits: [{ ...row, jobs: undefined }] }, ids).passed, true)

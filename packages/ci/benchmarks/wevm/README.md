@@ -20,7 +20,10 @@ These tests run third-party packages and may access the network.
 Use an unprivileged user with Git, bubblewrap, strace and user namespaces.
 Run the launcher and the installed Smithers CI entry point with Node 26.
 Put Node 24.22.1 and pnpm 12.16.1 first on the check user's PATH. For Incur,
-keep that PATH available in Bash login shells, including completion tests.
+configure the Bash login PATH across the image. Before fetching Incur,
+the launcher checks that `bash -lc 'node --version && pnpm --version'`
+also prints `v24.22.1` and `12.16.1`. Each replay gets a fresh home, so a PATH set
+only in `~/.profile` will be missing during completion tests.
 For Viem, include Foundry v1.8.7. Use the actual absolute paths for your image.
 
 ```sh
@@ -46,6 +49,10 @@ The launcher invokes `smithers-ci replay --job smithers-wevm.yml:diagnostic`
 with JSON output. It emits the upstream and scratch commit IDs, the selected
 command and the paired baseline and normal wall times in milliseconds.
 A nonzero exit means the diagnostic failed or could not be verified.
+When an install failure blocks a check, the reported run has one failed
+step and one skipped step. If no baseline step passes, the CLI can refuse
+the replay with exit 3 and no timing data. The launcher then reports
+`passed: false` with reason `unsupported`.
 Treat an incomplete result as missing evidence. Never extrapolate the
 numbers to omitted jobs.
 
