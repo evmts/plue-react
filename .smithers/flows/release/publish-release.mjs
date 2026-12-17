@@ -22,22 +22,8 @@ const retryDelays = [10, 30, 60]
  * for up to 30 minutes after the last upload. Different bytes fail at once. */
 const settleDelays = Array(60).fill(30)
 
-/**
- * Packages people run by bare name. `bunx smithers-ci` installs what `latest`
- * names, so `latest` follows every release of these, prereleases included.
- *
- * Every version is published under `staging` and then given its consumer tags
- * with `npm dist-tag add`. npm's documentation says "Publishing a package sets
- * the `latest` tag to the published version unless the `--tag` option is used"
- * (https://docs.npmjs.com/cli/v11/commands/npm-dist-tag), and says nothing of
- * a first version published under another tag, so the release sets `latest`
- * itself rather than rely on what the registry does then.
- */
-export const runByName = new Set(["smithers-ci"])
-
-/** The consumer tags a published version takes. */
-export const consumerTags = ({ name, version }) =>
-  !version.includes("-") ? ["latest"] : runByName.has(name) ? ["next", "latest"] : ["next"]
+/** Only stable versions have passed the blocking release gates required for a default install. */
+export const consumerTags = ({ version }) => version.includes("-") ? ["next"] : ["latest"]
 
 /** The CLI alias moves only after its dependencies have their consumer tags. */
 const promotionOrder = (packages) => [

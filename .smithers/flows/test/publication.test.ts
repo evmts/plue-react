@@ -11,8 +11,7 @@ import { candidateIntegrity, consumerTags, integrity } from "../release/publish-
 import { releaseGateCommand, releaseGates } from "../release/release-gates.mjs"
 import { releaseInput, repository } from "./fixtures.ts"
 
-// Each package takes its consumer tags: `smithers-ci` takes `latest` with `next` on a
-// prerelease. `release/publish-release.test.mjs` pins `consumerTags`.
+// The publication tests pin the tag policy for both prereleases and stable versions.
 const consumerTagCount = (packages: ReadonlyArray<{ name: string; version: string }>) =>
   packages.flatMap(consumerTags).length
 
@@ -148,9 +147,7 @@ for (const version of ["1.0.0", "1.0.0-rc.2"]) {
     const [first, ...rest] = state.packages
     state.tags.set(`${first!.name}:${tag}`, version.includes("-") ? "1.0.0-rc.10" : "2.0.0")
     const verified = await state.ops.verifyCandidate({ input: state.input, candidate: state.candidate })
-    assert.ok(
-      verified.approvalPrompt.includes(version.includes("-") ? "(next, plus latest for smithers-ci)" : "(latest)")
-    )
+    assert.ok(verified.approvalPrompt.includes(`(${tag})`))
     const result = await state.ops.publish({ input: state.input, candidate: verified })
     assert.deepEqual(result.published, [state.packages.at(-1)!.name])
     assert.deepEqual(

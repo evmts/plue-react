@@ -1,10 +1,8 @@
 # Point an npm dist-tag of one package this repository publishes at a version
 # already on npm.
 #
-# A release publishes a prerelease under `next`, and moves `latest` only for
-# the packages people run by bare name (`smithers-ci`; see runByName in
-# .smithers/flows/release/publish-release.mjs). When `latest` of another
-# package must follow a published prerelease, a maintainer runs:
+# Prerelease publication moves only `next`. To promote a published version
+# separately after verifying its release gates, a maintainer runs:
 #
 #   gh workflow run npm-dist-tag.yml -f package=@smthrs/flows -f version=1.0.0-rc.8 -f tag=latest
 #

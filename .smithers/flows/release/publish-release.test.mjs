@@ -355,7 +355,7 @@ test("a resume treats a new name published by hand from the candidate tarball as
   assert.deepEqual(nameReads(npm.calls), ["smthrs"])
   assert.deepEqual(uploads(npm.calls), [join(directory, cli.filename)])
   assert.deepEqual(npm.calls.filter(([, verb]) => verb === "dist-tag").map(([, , , spec, tag]) => `${spec} ${tag}`),
-    [`a@${version} next`, `smithers-ci@${version} next`, `smithers-ci@${version} latest`, `smthrs@${version} next`])
+    [`a@${version} next`, `smithers-ci@${version} next`, `smthrs@${version} next`])
   // Bytes other than the candidate's under the hand-published version are refused.
   const repacked = state()
   repacked.published.set(`smithers-ci@${version}`, integrity(Buffer.from("repacked smithers-ci")))
@@ -407,7 +407,7 @@ test("a dry run reads every name and names each one the credentials cannot creat
     assert.equal(await readFile(order, "utf8"), [
       "@smthrs/core@1.0.0-rc.0 smthrs-core.tgz -> next",
       "@smthrs/fuzz@1.0.0-rc.0 smthrs-fuzz.tgz -> next",
-      "smithers-ci@1.0.0-rc.0 smithers-ci.tgz -> next, latest",
+      "smithers-ci@1.0.0-rc.0 smithers-ci.tgz -> next",
       "c@1.0.0-rc.0 c.tgz -> next"
     ].join("\n") + "\n")
     const reads = candidate.packages.map((entry) => `view ${entry.name} name --json`)
@@ -618,14 +618,14 @@ test("the plan lists stable promotions with smthrs last and refuses mixed versio
   assert.throws(() => publishPlan(candidate, "v1.0.0"), /Invalid release entry: smthrs/)
 })
 
-test("a package people run by name takes latest with every prerelease", () => {
-  assert.deepEqual(consumerTags({ name: "smithers-ci", version: "1.0.0-rc.2" }), ["next", "latest"])
+test("only stable packages take latest, including the standalone CLI", () => {
+  assert.deepEqual(consumerTags({ name: "smithers-ci", version: "1.0.0-rc.2" }), ["next"])
   assert.deepEqual(consumerTags({ name: "smithers-ci", version: "1.0.0" }), ["latest"])
   assert.deepEqual(consumerTags({ name: "@smthrs/cli", version: "1.0.0-rc.2" }), ["next"])
   assert.deepEqual(consumerTags({ name: "@smthrs/cli", version: "1.0.0" }), ["latest"])
 })
 
-test("a prerelease moves latest of smithers-ci and of nothing else", () => fixture(async (directory, candidate, options) => {
+test("a prerelease leaves the existing default CLI version alone", () => fixture(async (directory, candidate, options) => {
   const version = "1.0.0-rc.2"
   candidate.packages = candidate.packages.map((entry, index) => ({ ...entry, version, name: index === 0 ? "a" : "smithers-ci" }))
   candidate.source.tag = `v${version}`
@@ -641,7 +641,7 @@ test("a prerelease moves latest of smithers-ci and of nothing else", () => fixtu
     readTag: async (entry, tag) => entry.name === "smithers-ci" && tag === "latest" ? "1.0.0-rc.1" : undefined,
     promote: async (entry, tag) => promotions.push(`${entry.name}:${tag}`)
   })
-  assert.deepEqual(promotions, ["a:next", "smithers-ci:next", "smithers-ci:latest"])
+  assert.deepEqual(promotions, ["a:next", "smithers-ci:next"])
   assert.deepEqual(JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8")).promoted, ["a", "smithers-ci"])
 }))
 
