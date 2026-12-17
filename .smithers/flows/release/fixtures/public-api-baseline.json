@@ -1381,7 +1381,7 @@
         "internal/CacheCredentials.d.ts": "36f071979c1ba12c9a3d77f89d46c2e886c09329c1feb263d01c9f08e76d9f40",
         "internal/CacheEvidence.d.ts": "22898a75c4b50793d759656c073b611ad8c9c40d0694e017454541978564c1ee",
         "internal/CacheLocation.d.ts": "6918d1fa85079831f2d696ef8c574c7db1d95987339798a213f4ea792fc78d7d",
-        "internal/Cobuild.d.ts": "51441f251824ab0b078cd076fa3bd8bce4a9a9c89f338f3aa311824e567bb5aa",
+        "internal/Cobuild.d.ts": "3399ee9c1648bdec2f899749885c88d47c14e8ac2bf5a68d5a85c11fabd55391",
         "internal/CobuildLease.d.ts": "eebe385801a75877a3d1ad971e3a5e91a5342f202254072ff035d9a5cb38fc7d",
         "internal/CobuildLocalStore.d.ts": "263da11419034416757b08b6778d4d2bd9d1ff6b9283fa395ea646bd4cb7a4cd",
         "internal/CobuildPolicy.d.ts": "4df6c9c582ffd91a95a6ee2098fb7bb2c2be054033eac5c055cbdbadeb71f711",
