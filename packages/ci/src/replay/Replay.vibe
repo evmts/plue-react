@@ -390,6 +390,15 @@ interface Prepared {
   readonly asked?: Asked | undefined
 }
 
+/** This revision selects exactly one job, without dependencies or matrix rows. */
+const soleJob = (prepared: Prepared, id: string): boolean => {
+  const { jobs } = prepared.inventory
+  const [job] = jobs
+  const [unit] = prepared.units
+  return jobs.length === 1 && job?.id === id && job.matrix.length === 0 && job.needs.length === 0 &&
+    prepared.units.length === 1 && unit?.job === id && unit.variant === undefined && unit.needs.length === 0
+}
+
 /** The temporary commit with the files generated for replay and the reasons for any failures. */
 interface Applied {
   readonly seen: string
@@ -1803,6 +1812,13 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     // What each way keeps from one commit to the next: a commit that runs again starts from what it held before.
     const keeping = [kept, normal.cache, ...(fast === undefined ? [] : [fast.cache])]
 
+    // A rights exclusion is the only reason to roll back. In a standalone job with no matrix it removes
+    // the whole job. A dependency at either revision can leave other work to retry.
+    const single = request.only?.length === 1 && request.modes.length === 1 && request.modes[0] === "normal" &&
+      request.variant === undefined && request.targets === undefined && request.cache === undefined && !request.applied
+      ? request.only[0]
+      : undefined
+
     // Where each way stood before the commit that runs, and what its steps last failed with.
     const backups = path.join(work, "before-commit")
     let stood: Array<readonly [string, string]> = []
@@ -1838,8 +1854,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         // Where each way stands before the commit runs, for a commit that runs again.
         stood = []
         try orFail(fs.remove(backups, { recursive: true, force: true }), "could not remove prior cache snapshots")
-        try orFail(fs.makeDirectory(backups), "could not make a snapshot directory")
-        for (const [index, directory] of keeping.entries()) {
+        const canRetry = single === undefined || needingRights.length > 0 || !soleJob(own, single) || !soleJob(newest, single)
+        if (canRetry) try orFail(fs.makeDirectory(backups), "could not make a snapshot directory")
+        for (const [index, directory] of (canRetry ? keeping : []).entries()) {
           const backup = path.join(backups, String(index))
           // Snapshot copies share the same disk budget as jobs. Never mark a partial backup restorable.
           try disk.admit(Effect.void)
@@ -1945,6 +1962,10 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         // without it, from where each way stood before, and no number of this run is kept.
         const without = try leftForRightsNow()
         if (without.length > 0) {
+          // A reader can return different dependencies when the same tip is read again.
+          if (stood.length !== keeping.length) {
+            throw failure("unsupported", "cannot retry a changed job selection without its pre-commit cache snapshot")
+          }
           try progress.say(`${at} again without ${[...new Set(without.map((entry) => entry.job))].join(", ")}`)
           try putBack
           continue

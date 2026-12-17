@@ -426,6 +426,13 @@ When available, `diskHeldBytes` in the JSON report gives the largest sampled
 size of the replay folder in bytes. Smithers removes each job's machine after
 its last step. Use `--jobs` to limit how many run at once.
 
+Before each measured commit, Smithers can copy its caches to retry the
+commit if the jail denies a program the rights it needs. Normal mode
+can skip this copy when you select a single `--job` with `--no-apply-check`
+and no shared cache. The job must have no dependencies or matrix at
+both that commit and the tip. If the job requires those rights, there
+is nothing left to run. The free-space checks still apply.
+
 When `smthrs-observe`, which records what a step reads, stops before the step
 ends, as an out-of-memory kill stops it, the step's run says nothing about the
 step, and the replay stops the same way. The report holds the commits replayed

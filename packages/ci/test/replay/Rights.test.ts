@@ -11,7 +11,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { execFileSync } from "node:child_process"
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -19,7 +19,7 @@ import { failsHere } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayCommit, ReplayReport, RunTotals } from "../../src/contract/ReplayReport.vibe"
 import type { TargetResult } from "../../src/contract/RunRecord.vibe"
-import { Options, Progress, run } from "../../src/replay/index.vibe"
+import { Options, Progress, run, WorkDirectory } from "../../src/replay/index.vibe"
 import { probe } from "../../src/replay/Jail.ts"
 import { leftForRights, rightsOf, rightsTaken, type Unit, type UnitStep } from "../../src/replay/Summary.vibe"
 import { inventoryWith, job, linkTargets, smthrs } from "./fixture.ts"
@@ -115,9 +115,12 @@ const replay = async (
   root: string,
   request: Omit<ReplayRequest, "root">,
   rights: Readonly<Record<string, ReadonlyArray<string>>>,
-  confined = false
+  confined = false,
+  reader: ReplayParts<never> = running,
+  snapshots: Array<boolean> = []
 ) => {
   const said: Array<string> = []
+  let work = ""
   const host = Layer.mergeAll(
     Layer.succeed(Options, {
       smthrs: [naming(rights), smthrs] as const,
@@ -125,14 +128,28 @@ const replay = async (
       prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
       ...(confined ? {} : { confine: unconfined })
     }),
-    Layer.succeed(Progress, { say: (line: string) => Effect.sync(() => void said.push(line)) })
+    Layer.succeed(WorkDirectory, { at: (directory) => Effect.sync(() => void (work = directory)) }),
+    Layer.succeed(Progress, {
+      say: (line: string) =>
+        Effect.sync(() => {
+          said.push(line)
+          if (/^[0-9]+[/][0-9]+ [a-f0-9]+ baseline$/.test(line)) {
+            expect(work).not.toBe("")
+            const directory = join(work, "before-commit")
+            const saved = existsSync(directory)
+            expect(existsSync(join(directory, "0"))).toBe(saved)
+            expect(existsSync(join(directory, "1"))).toBe(saved)
+            snapshots.push(saved)
+          }
+        })
+    })
   )
   const report = await Effect.runPromise(
-    run({ root, ...request }, running).pipe(
+    run({ root, ...request }, reader).pipe(
       Effect.provide(Layer.provideMerge(host, NodeServices.layer))
     ) as Effect.Effect<ReplayReport, Failure>
   )
-  return { report, said }
+  return { report, said, snapshots }
 }
 
 const total = (totals: RunTotals | undefined): number =>
@@ -145,6 +162,91 @@ const failedSteps = (totals: RunTotals | undefined): ReadonlyArray<string> =>
 const ways = (
   commit: ReplayCommit
 ): ReadonlyArray<RunTotals> => [commit.baseline, commit.normal, ...(commit.fast === undefined ? [] : [commit.fast])]
+
+describe("rollback copies for a single requested job", () => {
+  it("keeps the cache across commits without copying it when removing the only job would end replay", async () => {
+    const id = "knip.yml:knip"
+    const jobs = [{ ...job("knip", "sh plain.sh"), id }, job("other", "exit 1")]
+    const { root, commits } = repository([
+      { jobs, files: { "plain.sh": "exit 0\n" } },
+      { jobs, files: { "README.md": "docs\n" } },
+      { jobs, files: { "README.md": "more docs\n" } }
+    ])
+    const { report, snapshots } = await replay(root, {
+      commits: 2,
+      modes: ["normal"],
+      only: [id],
+      warm: true,
+      trial: true
+    }, {})
+    expect(report.firstRun?.commit).toBe(commits[0])
+    expect(report.commits.map((entry) => entry.commit)).toEqual(commits.slice(1))
+    expect(report.mismatches).toBe(0)
+    expect(report.commits.map((entry) => entry.normal.counts.hit)).toEqual([1, 1])
+    expect(snapshots).toEqual([false, false])
+  }, 300_000)
+
+  it("retains a rollback copy until the last dependency disappears", async () => {
+    const before = [job("base", "true"), job("plain", "true", { needs: ["base"] })]
+    const after = [job("plain", "true")]
+    const { root } = repository([{ jobs: before, files: {} }, { jobs: after, files: {} }])
+    const { report, snapshots } = await replay(root, { commits: 2, modes: ["normal"], only: ["plain"] }, {})
+    expect(report.commits).toHaveLength(2)
+    expect(report.mismatches).toBe(0)
+    expect(snapshots).toEqual([true, false])
+  }, 300_000)
+
+  it("keeps the rollback copy if the newest job has gained a dependency", async () => {
+    const before = [job("plain", "true")]
+    const after = [job("base", "true"), job("plain", "true", { needs: ["base"] })]
+    const { root } = repository([{ jobs: before, files: {} }, { jobs: after, files: {} }])
+    const { snapshots } = await replay(root, { commits: 2, modes: ["normal"], only: ["plain"] }, {})
+    expect(snapshots).toEqual([true, true])
+  }, 300_000)
+
+  it("retains a rollback copy for a matrix even when only one row runs", async () => {
+    const jobs = [{ ...job("m", "true"), matrix: [{ size: "1" }] }]
+    const { root } = repository([{ jobs, files: {} }])
+    const { snapshots } = await replay(root, { commits: 1, modes: ["normal"], only: ["m"] }, {})
+    expect(snapshots).toEqual([true])
+  }, 300_000)
+
+  it("refuses a request that loses its only job to a rights exclusion", async () => {
+    const { root } = repository([{ jobs: [job("p", "true")], files: {} }])
+    await expect(replay(root, { commits: 1, modes: ["normal"], only: ["p"] }, {
+      "//:p0_0": ["/usr/bin/ping"]
+    })).rejects.toMatchObject({ code: "unsupported", message: expect.stringContaining("ping") })
+  }, 300_000)
+
+  it("refuses to retry if a reader adds a prerequisite when it reads the tip again", async () => {
+    const { root } = repository([{ jobs: [job("p", "true"), job("other", "true")], files: {} }])
+    const snapshots: Array<boolean> = []
+    let reads = 0
+    const reader: ReplayParts<never> = {
+      ...running,
+      read: (directory) =>
+        Effect.map(running.read(directory), (inventory) =>
+          ++reads === 1 ? inventory : {
+            ...inventory,
+            jobs: inventory.jobs.map((entry) => entry.id === "p" ? { ...entry, needs: ["other"] } : entry)
+          })
+    }
+    await expect(replay(
+      root,
+      { commits: 1, modes: ["normal"], only: ["p"] },
+      {
+        "//:p0_0": ["/usr/bin/ping"]
+      },
+      false,
+      reader,
+      snapshots
+    )).rejects.toMatchObject({
+      code: "unsupported",
+      message: expect.stringContaining("snapshot")
+    })
+    expect(snapshots).toEqual([false])
+  }, 300_000)
+})
 
 describe("a job whose step starts a program that asks for rights", () => {
   it.skipIf("refusal" in probe())(
