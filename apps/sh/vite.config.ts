@@ -17,7 +17,6 @@ export default defineConfig({
         const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
         const values: Record<string, string | number> = {
           mark: readFileSync(resolve(import.meta.dirname, "../../packages/ci/scripts/site/mark.svg"), "utf8"),
-          hour: money(cloudForkChargeMicroUsd(3600)),
           minute: money(cloudForkChargeMicroUsd(60)),
           machine: `${vcpu} vCPUs · ${memoryMib / 1024} GiB RAM · ${diskMb / 1000} GB disk`,
           packs: new Intl.ListFormat("en", { type: "disjunction" }).format(COMPUTE_PACKS.map(pack => pack.label)),

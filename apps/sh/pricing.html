@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Smithers Cloud pricing · {{hour}} per hour</title>
-    <meta name="description" content="Estimate a Smithers Cloud session at {{hour}} per hour. See how much credit is reserved, how much you pay and what goes back to your balance." />
+    <title>Smithers Cloud pricing · {{minute}} per minute</title>
+    <meta name="description" content="Estimate a Smithers Cloud session at {{minute}} per minute, billed by the second. See how much credit is reserved, how much you pay and what goes back to your balance." />
     <link rel="canonical" href="https://smithers.sh/pricing" />
     <meta property="og:title" content="Smithers Cloud pricing" />
-    <meta property="og:description" content="{{hour}} an hour, billed by the second. Estimate the cost of a Cloud workspace." />
+    <meta property="og:description" content="{{minute}} per minute, billed by the second. Estimate the cost of a Cloud workspace." />
     <meta property="og:url" content="https://smithers.sh/pricing" />
     <meta property="og:image" content="https://smithers.sh/social-card.png" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -26,7 +26,7 @@
         </nav>
       </div>
       <h1>Smithers Cloud pricing</h1>
-      <p>A Cloud fork is a separate copy of your workspace. It costs {{hour}} per hour, including idle time. Local checks are free.</p>
+      <p>A Cloud fork is a separate copy of your workspace. It costs {{minute}} per minute, including idle time. Local checks are free.</p>
     </header>
     <main>
       <section>
@@ -34,8 +34,8 @@
         <div class="rates">
           <section class="rate">
             <h3>Smithers Cloud</h3>
-            <p class="price"><strong>{{hour}}</strong> / hour</p>
-            <p>{{minute}} per minute · Billed by the second</p>
+            <p class="price"><strong>{{minute}}</strong> / min</p>
+            <p>Billed by the second</p>
             <ul>
               <li>Session limits of {{short}} or {{long}} minutes</li>
               <li>{{machine}}</li>
@@ -46,7 +46,7 @@
           </section>
           <section class="rate">
             <h3>Local</h3>
-            <p class="price"><strong>$0</strong> / hour</p>
+            <p class="price"><strong>$0</strong> / min</p>
             <p>Run checks on your machine</p>
             <ul>
               <li>Check edits before you push</li>

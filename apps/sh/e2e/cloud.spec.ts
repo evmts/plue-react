@@ -23,7 +23,7 @@ test("shows the cap before spending, retains the start key on retry and rejects 
     }
   })
   await page.goto("/cloud?source=sb-1")
-  await expect(page.getByText("$0.36 / hour")).toBeVisible()
+  await expect(page.getByText("$0.006 / min", { exact: true })).toBeVisible()
   await expect(page.getByText("$10.00")).toBeVisible()
   const start = page.getByRole("button", { name: "Start 15 min · $0.09 max" })
   await expect(page.getByText(/2.25 vCPUs · 8 GiB memory · 16 GB disk/)).toBeVisible()

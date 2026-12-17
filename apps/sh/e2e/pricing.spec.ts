@@ -7,9 +7,11 @@ test("pricing is public, quoted in the HTML and adjustable without an account or
   })
   const response = await page.goto("/pricing")
   const html = await response!.text()
-  expect(html).toContain("Smithers Cloud pricing · $0.36 per hour")
+  expect(html).toContain("<title>Smithers Cloud pricing · $0.006 per minute</title>")
+  const rate = /\$0\.006 per minute, billed by the second/
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", rate)
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", rate)
   expect(html).toContain("$10, $25, or $50")
-  expect(html).toContain("$0.006 per minute")
   expect(html).not.toContain("{{")
   expect(html).toContain('id="used">$0.06')
   await expect(page.getByText(/Paid forks require an enabled account/)).toBeVisible()
@@ -65,6 +67,11 @@ test.describe("pricing without JavaScript", () => {
     const cloud = page.getByRole("heading", { name: "Smithers Cloud", exact: true })
     await expect(local).toBeVisible()
     await expect(cloud).toBeVisible()
+    const cloudCard = page.locator(".rate").filter({ has: cloud })
+    const localCard = page.locator(".rate").filter({ has: local })
+    await expect(cloudCard.getByText("$0.006 / min", { exact: true })).toBeVisible()
+    await expect(cloudCard.getByText("Billed by the second", { exact: true })).toBeVisible()
+    await expect(localCard.getByText("$0 / min", { exact: true })).toBeVisible()
     await expect(page.getByRole("link", { name: "Run locally" })).toHaveAttribute(
       "href", "https://ci.smithers.sh/docs/getting-started/affected",
     )

@@ -36,7 +36,7 @@ export async function mountCloud(root: HTMLElement) {
   node(main, "h1", "Smithers Cloud")
   node(main, "p", "Fork a workspace, run your build, and reuse matching results. Local workflows stay free.")
   const plan = section("Cloud fork")
-  node(plan, "strong", money(CLOUD_FORK_HOURLY_MICRO_USD) + " / hour")
+  node(plan, "strong", money(cloudForkChargeMicroUsd(60)) + " / min")
   const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
   node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
   const terms = node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")

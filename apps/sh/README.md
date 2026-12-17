@@ -20,7 +20,7 @@ Terminal-first sandbox client built with `@effect/ui`, a Cloudflare Worker, and 
 
 [Cloud pricing and session calculator](https://smithers.sh/pricing) is public and works without an account.
 
-Open **Start a cloud fork** in a ready preview workspace. The Cloud page shows the credit balance and maximum price before starting a separate container with 2.25 vCPUs, 8 GiB of memory and 16 GB of disk. At $0.36 per hour, the 15-minute limit reserves $0.09 and the 60-minute limit reserves $0.36. The regular preview stays on Basic. Existing fork quotas and repository admission still apply. Closing the browser leaves the timer running. Use **Stop session** at `/cloud` to finish early. Commit changes with `sfs commit` before the time limit.
+Open **Start a cloud fork** in a ready preview workspace. The Cloud page shows the credit balance and maximum price before starting a separate container with 2.25 vCPUs, 8 GiB of memory and 16 GB of disk. Cloud forks cost $0.006 per minute, billed by the second. The 15-minute limit reserves $0.09 and the 60-minute limit reserves $0.36. The regular preview stays on Basic. Existing fork quotas and repository admission still apply. Closing the browser leaves the timer running. Use **Stop session** at `/cloud` to finish early. Commit changes with `sfs commit` before the time limit.
 
 The Hub forks the CitC workspace and starts the same on-demand SFS mount used in preview. Smithers builds use a loopback adapter for action results and content-addressed artifacts. A Cloudflare outbound HTTP intercept attaches the sandbox identity. Only a live paid sandbox can use the service. Results are shared across paid forks by the same person from the same source. A cache hit shortens work but the clock keeps running until stop.
 
