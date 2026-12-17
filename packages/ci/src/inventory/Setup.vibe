@@ -37,7 +37,7 @@
  */
 
 import { setupCache } from "./SetupCache.vibe"
-import { actionInputs, asScalar } from "./Values.vibe"
+import { actionInputs, asScalar, isRecord } from "./Values.vibe"
 
 /**
  * One tool a setup action puts on the machine. `version` is the text of the
@@ -62,6 +62,8 @@ export interface SetupTool {
 export interface Setup {
   readonly tools: ReadonlyArray<SetupTool>
   readonly command?: string
+  /** A reviewed composite runs an explicit Bash step and cannot be replaced by generated setup actions. */
+  readonly composite?: boolean
   readonly problem?: string
 }
 
@@ -281,6 +283,35 @@ const fileVersion = (
   return found
 }
 
+// This revision runs pnpm/action-setup v6.1.0, setup-node v7.1.0 and an explicit Bash install.
+// Matching a path without the full revision would silently accept a different action.
+const pnpmComposite = "wevm/actions/.github/actions/pnpm@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+
+const readPnpmComposite = (inputs: unknown, read?: (file: string) => string | undefined): Setup => {
+  const given = actionInputs(inputs)
+  const keys = Object.keys(given)
+  const node = given["node-version"] ?? "22.18.0"
+  if (!isRecord(inputs) || keys.length !== Object.keys(inputs).length ||
+    keys.some((key) => key !== "skip-cache" && key !== "node-version") ||
+    !isOn(given["skip-cache"]) || given["node-version"] === null ||
+    typeof node !== "string" || !/^\d+\.\d+\.\d+$/.test(node)) {
+    return { tools: [], problem: "requires skip-cache: true and an exact Node version" }
+  }
+  const missing = { tools: [], problem: "requires a fresh checkout with an exact pnpm packageManager pin" }
+  const text = read?.("package.json")
+  if (text === undefined) return missing
+  let manifest: unknown
+  try {
+    manifest = JSON.parse(text)
+  } catch {
+    return missing
+  }
+  const manager = isRecord(manifest) ? manifest["packageManager"] : undefined
+  const version = typeof manager === "string" ? /^pnpm@(\d+\.\d+\.\d+)$/.exec(manager)?.[1] : undefined
+  if (version === undefined) return missing
+  return { tools: [tool("pnpm", version), tool("node", node)], command: "pnpm install", composite: true }
+}
+
 /**
  * Reads a `uses:` value and its `with:` inputs. The answer is `undefined`
  * for an action that is not a setup action, and for a local or container
@@ -294,6 +325,7 @@ export const readSetup = (
   inputs: unknown,
   read?: (file: string) => string | undefined
 ): Setup | undefined => {
+  if (uses === pnpmComposite) return readPnpmComposite(inputs, read)
   const [path, ref] = uses.split("@") as [string, string | undefined]
   const action = path.toLowerCase()
   if (action.startsWith(".") || action.includes(":") || !action.includes("/")) return undefined

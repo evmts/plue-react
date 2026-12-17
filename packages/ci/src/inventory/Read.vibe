@@ -361,7 +361,11 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
     const text = rootFiles.includes(name) ? try optional(toolTree, name) : undefined
     if (text !== undefined) pins.set(name, text)
   }
-  parts.push(...try readWorkflows(tree, repo, commit, facts, pins))
+  const rootPackage = try load(tree, "package.json")
+  const manifest = rootPackage.kind === "text" ? rootPackage.text : undefined
+  const setupFiles = new Map(pins)
+  if (manifest !== undefined) setupFiles.set("package.json", manifest)
+  parts.push(...try readWorkflows(tree, repo, commit, facts, setupFiles))
   const justfiles = rootFiles.filter((name) => /^\.?justfile$/i.test(name))
   const [justfile] = justfiles
   if (justfiles.length > 1) {
@@ -379,8 +383,6 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
     else parts.push(try readWith(tree, makefile, (text) => readMakefile(makefile, text, tracked.split("\0"))))
   }
 
-  const rootPackage = try load(tree, "package.json")
-  const manifest = rootPackage.kind === "text" ? rootPackage.text : undefined
   const runner = chooseRunner(manifest, rootFiles)
   parts.push(...try readPackages(tree, rootPackage, runner))
   for (const name of ["turbo.json", "turbo.jsonc"]) {

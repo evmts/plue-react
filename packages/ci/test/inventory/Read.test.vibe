@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest"
 import * as PlatformError from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
-import { commitMark, Inventory, parentMark, smithersBuild, uncommittedChanges } from "../../src/contract/Inventory.vibe"
+import { ci, commitMark, Inventory, parentMark, smithersBuild, uncommittedChanges } from "../../src/contract/Inventory.vibe"
 import { comparisonWorkflow } from "../../src/live/Compare.vibe"
 import { read } from "../../src/inventory/index.vibe"
 
@@ -151,6 +151,59 @@ it.layer(NodeServices.layer)("read", (it) => {
           repository: { full_name: "acme/widgets" }
         })
         expect(JSON.stringify(decoded)).not.toContain("hunter2")
+      })
+    })
+
+  it.effect("reads a pinned installer through a reusable workflow without enabling its preview publisher", () =>
+    effect {
+      const root = try repository({
+        "package.json": '{"packageManager":"pnpm@12.16.1"}',
+        ".github/workflows/pr.yml": `
+on: pull_request
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
+      - run: |
+          pnpm run build
+          pnpx pkg-pr-new publish --pnpm
+`,
+        ".github/workflows/verify.yml": `
+on: workflow_call
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
+      - run: pnpm run test --bail=1 --coverage
+      - uses: wevm/actions/vendor/codecov/codecov-action/v4.6.0@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac
+`,
+        ".github/actions/install/action.yml": `
+runs:
+  using: composite
+  steps:
+    - uses: wevm/actions/.github/actions/pnpm@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac
+      with: { node-version: '24.22.1', skip-cache: 'true' }
+`
+      })
+      const inventory = try read(root)
+      try Effect.try(() => {
+        const selected = ci(inventory).jobs
+        const child = selected.find((job) => job.id === "pr.yml:verify/test")
+        expect(child?.steps.map((step) => step.command)).toEqual(["pnpm install", "pnpm run test --bail=1 --coverage"])
+        expect(child?.kept?.[0]?.after).toEqual(child?.steps[1]?.id)
+        expect(inventory.toolchains.filter((tool) => tool.job === child?.id)).toMatchObject([
+          { name: "node", version: "24.22.1" },
+          { name: "pnpm", version: "12.16.1" }
+        ])
+        expect(selected.some((job) => job.id === "pr.yml:preview")).toBe(false)
+        const preview = inventory.jobs.find((job) => job.id === "pr.yml:preview")
+        expect(preview?.unsupported.map((entry) => entry.feature)).toContain("publish")
       })
     })
 

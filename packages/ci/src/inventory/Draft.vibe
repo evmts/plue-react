@@ -8,7 +8,7 @@ import type { Inventory, Job, Step, Toolchain, Unsupported } from "../contract/I
 import { markWithheld } from "./CacheCredentials.vibe"
 import { markContainers } from "./Containers.vibe"
 import { markLeftRunning } from "./LeftRunning.vibe"
-import { markChanges } from "./MachineChanges.vibe"
+import { acrossVariants, markChanges, startedIn } from "./MachineChanges.vibe"
 import { hasSecretValue, isLiteralSecret, scrub } from "./Secrets.vibe"
 
 /**
@@ -128,6 +128,23 @@ export const fileProblem = (file: string, feature: string, reason: string): Pars
   unsupported: [{ feature, detail: `${file}: ${reason}` }]
 })
 
+// pkg-pr-new writes a public package even in jobs without a release trigger or write permissions.
+const markPublication = (job: Job): Job => {
+  const publishes = acrossVariants(job, (steps) =>
+    steps.some(({ command, env }) =>
+      startedIn(command, env).some(({ name, args }) => {
+        if (name === "pkg-pr-new") return args.includes("publish")
+        if (!["pnpx", "npx", "bunx", "pnpm", "npm", "bun", "yarn", "corepack"].includes(name)) return false
+        const tool = args.findIndex((word) => /^pkg-pr-new(?:@.+)?$/.test(word))
+        return tool >= 0 && args.slice(tool + 1).includes("publish")
+      })
+    )
+  )
+  return publishes.includes(true)
+    ? { ...job, unsupported: [...job.unsupported, { feature: "publish", detail: "publishes a package with pkg-pr-new" }] }
+    : job
+}
+
 /**
  * Joins what each file contributed: jobs in reading order, each with what its
  * steps do to the machine and the container programs they start marked, each tool and file pair once in a stable
@@ -147,7 +164,7 @@ export const assemble = (repository: string, commit: string, parts: ReadonlyArra
     repository,
     commit,
     toolchains: [...toolchains.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, tool]) => tool),
-    jobs: parts.flatMap((part) => part.jobs).map(markWithheld).map(markChanges).map(markContainers).map(
+    jobs: parts.flatMap((part) => part.jobs).map(markWithheld).map(markPublication).map(markChanges).map(markContainers).map(
       markLeftRunning
     ),
     ...(unsupported.length === 0 ? {} : { unsupported })

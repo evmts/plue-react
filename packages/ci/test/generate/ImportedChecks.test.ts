@@ -62,6 +62,33 @@ const generate = (jobs: Record<string, unknown>, inheritEnv: string[] = []) => {
 describe("imported GitHub jobs and portable reuse", () => {
   const jobs = { unit: checks("src/**, package.json"), browser }
 
+  it("generates only the independent job when a pinned composite is available for replay alone", () => {
+    const install = {
+      uses: "wevm/actions/.github/actions/pnpm@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac",
+      with: { "skip-cache": true, "node-version": "24.22.1" }
+    }
+    const pinned = {
+      "runs-on": "ubuntu-latest",
+      steps: [{ uses: "actions/checkout@v7" }, install, { run: "pnpm test" }]
+    }
+    const workflow = JSON.stringify({ on: ["push"], jobs: { pinned, browser } })
+    const read = (applied: boolean) =>
+      ci(assemble("org/project", "a".repeat(40), [readWorkflow(".github/workflows/ci.yml", workflow, {
+        applied,
+        read: (name) => name === "package.json" ? "{\"packageManager\":\"pnpm@12.16.1\"}" : undefined
+      })]))
+    expect(read(false).jobs.map((job) => job.name).sort()).toEqual(["browser", "pinned"])
+    const applied = read(true)
+    expect(applied.jobs.map((job) => job.name)).toEqual(["browser"])
+    const plan = planSteps(applied)
+    assert(plan._tag === "Success")
+    const output = renderFiles(applied, plan.success, {}, () => planSteps(applied, false))
+    assert(output._tag === "Success")
+    const rendered = output.success.find((file) => file.path === workflowPath)?.content
+    expect(rendered).toContain("actions/setup-node")
+    expect(rendered).not.toMatch(/wevm\/actions|pnpm\/action-setup|24\.22\.1|12\.16\.1/)
+  })
+
   it("keeps the same runner and tool matrix while limiting receipts to the declared offline jobs", () => {
     const original = generate(jobs, ["RELEASE_CHANNEL"])
     expect(original.plan).toBeUndefined()

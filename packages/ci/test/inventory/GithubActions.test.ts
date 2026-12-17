@@ -1108,3 +1108,100 @@ jobs:
     expect(jobs.map((job) => details(job))).toEqual([[problem], [problem]])
   })
 })
+
+describe("preview package publication", () => {
+  const inventory = (command: string) =>
+    assemble("r", "c", [read(withSteps(`      - run: |
+          pnpm run build
+          ${command}`))])
+
+  it("leaves out jobs that publish previews, including through package runners", () => {
+    for (
+      const command of [
+        "pnpx pkg-pr-new publish --pnpm",
+        "pnpm dlx pkg-pr-new@latest publish",
+        "./node_modules/.bin/pkg-pr-new publish",
+        "corepack pnpx pkg-pr-new publish",
+        "corepack pnpm dlx pkg-pr-new publish",
+        "npx --yes pkg-pr-new publish",
+        "env CI=true bash -c 'pkg-pr-new publish'",
+        "bunx pkg-pr-new publish --compact",
+        "yarn dlx pkg-pr-new publish"
+      ]
+    ) {
+      const result = inventory(command)
+      expect(ci(result).jobs, command).toEqual([])
+      expect(notReplayed(result)[0]?.reasons.map((reason) => reason.feature)).toContain("publish")
+    }
+    for (const command of ["echo pkg-pr-new publish", "pnpm run build", "pnpx pkg-pr-new --help"]) {
+      expect(ci(inventory(command)).jobs, command).toHaveLength(1)
+    }
+  })
+})
+
+describe("pinned pnpm composite setup", () => {
+  const setup = "wevm/actions/.github/actions/pnpm@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+  const coverage = "wevm/actions/vendor/codecov/codecov-action/v4.6.0@6b4fb98f9c9354b9cad7356d3b096dd3065093a2"
+  const manifest = "{\"packageManager\":\"pnpm@12.16.1\"}"
+  const steps = `      - uses: actions/checkout@v7
+      - uses: ${setup}
+        with: { node-version: '24.22.1', skip-cache: 'true' }
+      - run: pnpm test
+      - uses: ${coverage}`
+  const inventory = (body: string, root = manifest, applied = false) =>
+    assemble("r", "c", [readWorkflow(file, withSteps(body), {
+      read: (path) => path === "package.json" ? root : undefined,
+      applied
+    })])
+
+  it("models the pinned tools and Bash install while keeping the exact coverage upload on the runner", () => {
+    const result = inventory(steps)
+    const jobs = ci(result).jobs
+    expect(jobs).toHaveLength(1)
+    expect(result.toolchains).toMatchObject([
+      { name: "node", version: "24.22.1", action: setup },
+      { name: "pnpm", version: "12.16.1", action: setup }
+    ])
+    expect(jobs[0]?.steps.map((s) => s.command)).toEqual(["pnpm install", "pnpm test"])
+    expect(jobs[0]?.steps[0]?.runner).toContain("pipefail")
+    expect(jobs[0]?.kept).toEqual([{ uses: coverage, after: "ci.yml:test:2" }])
+  })
+
+  it("checks defaults and accepts only literal skip-cache and an exact pnpm version", () => {
+    const defaults = inventory(steps.replace("node-version: '24.22.1', ", ""))
+    expect(defaults.toolchains.find((tool) => tool.name === "node")?.version).toBe("22.18.0")
+    expect(ci(defaults).jobs).toHaveLength(1)
+    for (const value of ["1", "yes", "on", "false", "null", "'true '", "[]"]) {
+      expect(ci(inventory(steps.replace("'true'", value))).jobs, value).toEqual([])
+    }
+    const versionFile = `      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json }
+      - run: npm test`
+    expect(ci(inventory(versionFile, "24.22.1")).jobs).toEqual([])
+  })
+
+  it("declines an unknown pin, changed input, unverified checkout or result-dependent upload", () => {
+    for (
+      const text of [
+        steps.replace(setup, setup + "0"),
+        steps.replace(setup, setup.split("@")[0] + "@main"),
+        steps.replace(coverage, coverage + "0"),
+        steps.replace("/codecov/", "/Codecov/"),
+        steps.replace("skip-cache: 'true'", "skip-cache: '${{ github.ref }}'"),
+        steps.replace("24.22.1", "lts/*"),
+        steps.replace("24.22.1", "${{ secrets.NODE }}"),
+        steps.replace("with: {", "with: { token: test,"),
+        steps.replace("actions/checkout@v7", "actions/checkout@v7\n      - run: echo changed"),
+        steps.replace("      - uses: actions/checkout@v7", ""),
+        steps + "\n        with: { fail_ci_if_error: true }"
+      ]
+    ) expect(ci(inventory(text)).jobs, text).toEqual([])
+    for (
+      const root of ["", "{}", "null", "{\"packageManager\":\"pnpm@latest\"}", "{\"packageManager\":\"npm@11.0.0\"}"]
+    ) {
+      expect(ci(inventory(steps, root)).jobs, root).toEqual([])
+    }
+    expect(ci(inventory(steps, manifest, true)).jobs).toEqual([])
+  })
+})

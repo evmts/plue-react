@@ -954,6 +954,10 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     note(job, "condition", `${where} conditionally runs ${uses}, but the generated runner sets it up unconditionally`)
     return recordOf({ kind: "problem", why: "" }, notRun, undefined)
   }
+  if (setup?.composite && state.facts.applied) {
+    note(job, "uses", `${uses} requires its original pinned setup on the runner`)
+    return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+  }
   if (setup !== undefined) {
     // The inventory lists the version as the workflow's own files give it. A replay looks for the tool on the
     // machine before it runs the job (`Tools.ts`): nothing is installed here.
@@ -998,7 +1002,8 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
       for (const [name, why] of context.env.unread) note(job, "expression", `${where} sets ${name} from ${why}`)
       return recordOf({ kind: "problem", why: "" }, notRun, undefined)
     }
-    addRun({ ...context, name: context.name ?? uses }, [setup.command], ["bash", "-e"], "")
+    const shell = setup.composite ? ["bash", "--noprofile", "--norc", "-eo", "pipefail"] : ["bash", "-e"]
+    addRun({ ...context, name: context.name ?? uses }, [setup.command], shell, "")
     return recordOf(ran, notRun, () => variable(`outcome:${context.key}`, `how ${where} ended`))
   }
   if (!hostActions.includes(action) ||

@@ -997,6 +997,13 @@ export const resultActions: ReadonlyArray<ResultAction> = [
   { action: "mikepenz/action-junit-report", why: "it publishes test results as a check", fails: "fail_on_failure" }
 ]
 
+// These vendored releases match codecov/codecov-action v4.6.0's action.yml and executable files.
+// Keep the original reference when generating a workflow. Other paths and revisions stay unknown.
+const vendoredCoverage = new Set([
+  "wevm/actions/vendor/codecov/codecov-action/v4.6.0@6b4fb98f9c9354b9cad7356d3b096dd3065093a2",
+  "wevm/actions/vendor/codecov/codecov-action/v4.6.0@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+])
+
 /**
  * The entry of `resultActions` for an action as a step names it, with or
  * without its version; GitHub reads an action's name without case.
@@ -1005,7 +1012,7 @@ export const resultActions: ReadonlyArray<ResultAction> = [
  * @since 0.1.0
  */
 export const resultAction = (uses: string): ResultAction | undefined => {
-  const action = (uses.split("@")[0] as string).toLowerCase()
+  const action = vendoredCoverage.has(uses) ? "codecov/codecov-action" : (uses.split("@")[0] as string).toLowerCase()
   return resultActions.find((entry) => entry.action.toLowerCase() === action)
 }
 

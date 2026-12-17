@@ -273,6 +273,21 @@ the software and set its variable, then run again.
 | A local workflow, `./.github/workflows/x.yml`, called by a job               | Its jobs, with its `inputs`. The calling job waits for all of them. A matrix of calls is not read, and its job is left out.                                            |
 | Any other action, `actions/download-artifact` included                       | Nothing: the job is left out.                                                                                                                                          |
 
+Smithers CI recognizes the [wevm pnpm installer](https://github.com/wevm/actions/blob/e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac/.github/actions/pnpm/action.yml)
+at that exact revision for replay. It requires a fresh checkout, an exact
+`pnpm@x.y.z` pin in the root `package.json` and `skip-cache: true`.
+It checks for pnpm and Node on the machine and runs `pnpm install` in Bash.
+Omitting `node-version` selects the action's default of `22.18.0`. An explicit
+version must give all three numbers. The generated workflow leaves this
+setup out of scope. The two reviewed copies of Codecov v4.6.0 in wevm/actions
+at `6b4fb98` and `e0e99cf` follow the same result upload rules as Codecov.
+Matching requires the full commit and action path.
+
+A job that calls `pkg-pr-new publish` can upload a preview package even on
+a pull request. Smithers CI leaves the job out with the reason `publish`.
+This check reads commands in the inventory. It cannot inspect every program
+a script might call. Only replay code and history you trust.
+
 Some setup actions define additional variables for later steps. If a step
 depends on a value Smithers cannot reproduce, it leaves the job out.
 

@@ -455,8 +455,13 @@ const classify = (
   }
   const first = words[at]
   const name = first === undefined ? undefined : programOf(first)
-  if (name === undefined || depth > maxDepth) return []
+  if (depth > maxDepth) return []
   const args = words.slice(at + 1)
+  if (name === undefined) {
+    // A project-local preview publisher still writes outside the checkout.
+    if (first?.endsWith("/pkg-pr-new")) seen({ name: "pkg-pr-new", args })
+    return []
+  }
   seen({ name, args })
   const inner = (next: ReadonlyArray<string>) => classify(next, scope, depth + 1, seen, input)
   const options = privilege.get(name)
