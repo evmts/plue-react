@@ -189,6 +189,38 @@ describe("Tsconfig loading and declaration boundary checks", () => {
     ).toMatchObject({ ok: false, error: { code: "tsc-invalid-tsconfig" } })
   })
 
+  it("resolves inherited configDir paths from the consuming package and respects blocked subpaths", () => {
+    const upstream = [pkg("@acme/lib", "packages/lib")]
+    const read = readerOf({
+      "config/base.json": JSON.stringify({
+        compilerOptions: {
+          baseUrl: "${configDir}/../lib",
+          paths: { "@acme/lib/*": ["./src/*"] }
+        }
+      }),
+      "packages/app/tsconfig.json": JSON.stringify({ extends: "../../config/base.json" }),
+      "packages/lib/package.json": JSON.stringify({ exports: { ".": "./dist/index.d.ts", "./internal/*": null } })
+    })
+    // A null export blocks a subpath without exposing any producer source.
+    expect(checkDeclarationBoundary([], upstream, read)).toEqual({ eligible: true, producerPackages: ["@acme/lib"] })
+    const config = loadTsconfigChain("packages/app/tsconfig.json", read)
+    expect(config.ok).toBe(true)
+    if (!config.ok) return
+    expect(checkDeclarationBoundary(config.layers, upstream, read)).toEqual({
+      eligible: false,
+      reasons: [
+        {
+          code: "tsc-boundary-source-escape",
+          message: "baseUrl in \"config/base.json\" reaches upstream (${configDir}/../lib -> packages/lib)"
+        },
+        {
+          code: "tsc-boundary-source-escape",
+          message: "paths in \"config/base.json\" reaches upstream (./src/* -> packages/lib)"
+        }
+      ]
+    })
+  })
+
   it("verifies closed declaration boundaries and rejects source-first manifests or tsconfig escapes", () => {
     const upstream = [pkg("@acme/lib", "packages/lib")]
     const cleanFiles = readerOf({

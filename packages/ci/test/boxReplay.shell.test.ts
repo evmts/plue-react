@@ -34,7 +34,7 @@ runuser() {
     bwrap) echo "jail output"; [[ "$stage" != jail ]] ;;
     node)
       shift
-      /home/fixture-node "$@" || return 1
+      node "$@" || return 1
       if [[ "$stage" == "missing install directory" ]]; then mv /home/runner/inst /home/runner/moved; fi ;;
     npm) echo "npm output"; [[ "$stage" != npm ]] ;;
     git)
@@ -124,9 +124,15 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
         "/home",
         "--dir",
         "/home/runner",
+        // Both the install and the replay log copier need Node after the host home is hidden.
+        "--dir",
+        "/home/bin",
         "--ro-bind",
         process.execPath,
-        "/home/fixture-node",
+        "/home/bin/node",
+        "--setenv",
+        "PATH",
+        "/home/bin:/usr/bin:/bin",
         "--bind",
         root,
         root,
@@ -156,6 +162,7 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
       const out = join(root, "out")
       expect(readFileSync(join(out, "exit"), "utf8").trim(), stage).toBe(String(status))
       expect(readFileSync(join(out, "replay.json"), "utf8").trim()).toBe("{\"commits\":[]}")
+      expect(seen.stderr, stage).toContain("replay-output\n")
       expect(readFileSync(join(out, "replay.log"), "utf8")).toBe(small ? "replay-" : "replay-output\napply-output\n")
       if (small) {
         expect(readFileSync(join(out, "setup.log"), "utf8")).toBe("apt out")

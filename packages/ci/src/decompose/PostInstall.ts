@@ -289,8 +289,9 @@ export const priorStepsOf = (jobs: ReadonlyArray<Job>): ReadonlyMap<Step, Readon
     const seen: Array<Job> = []
     for (const id of order) {
       earlierJobs.set(id, [...seen])
-      const job = byId.get(id)
-      if (job !== undefined) seen.push(job)
+      // treeOrder emits only IDs from these jobs. It skips unresolved needs.
+      const job = byId.get(id)!
+      seen.push(job)
     }
   }
   const result = new Map<Step, ReadonlyArray<Step>>()

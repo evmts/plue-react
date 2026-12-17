@@ -159,6 +159,19 @@ describe("priorStepsOf and checkPostInstall", () => {
     expect(shared.get(j3)).toEqual([m1])
   })
 
+  it("counts a shared installer once when a recipe also names a missing dependency", () => {
+    const install = step("setup:1", "npm ci")
+    const test = step("test:1", "npm run test --workspaces")
+    const shared = { source: "justfile", file: "Justfile" } as const
+    const prior = priorStepsOf([
+      job("test", [test], { ...shared, needs: ["missing", "prepare", "setup"] }),
+      job("prepare", [], { ...shared, needs: ["setup"] }),
+      job("setup", [install], shared)
+    ])
+    expect(prior.get(test)).toEqual([install])
+    expect(checkPostInstall(test, prior.get(test)!, false)).toEqual({ eligible: true, installers: [install.id] })
+  })
+
   it("reports actionable diagnostics for every post-install eligibility gate", () => {
     const install = step("ci:1", "pnpm install --frozen-lockfile")
     const build = step("ci:2", "node scripts/check.mjs")

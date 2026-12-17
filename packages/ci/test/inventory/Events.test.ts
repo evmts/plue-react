@@ -165,6 +165,11 @@ jobs:
     steps:
       - if: github.event_name == 'push'
         uses: actions/setup-node@v4
+  conditional_checkout:
+    steps:
+      - if: github.event_name == 'push'
+        uses: actions/checkout@v4
+      - run: git status
   conditional:
     if: github.event_name == 'push'
     steps:
@@ -181,6 +186,7 @@ jobs:
     "runner-variable",
     "runner-variable",
     "expression",
+    "condition",
     "condition",
     "condition"
   ])
@@ -283,6 +289,7 @@ jobs:
       ["{pull_request: {types: [ready_for_review]}}", "ready_for_review"],
       ["{push: null, pull_request: {types: [opened, labeled]}}", "labeled"],
       ["{pull_request: {types: closed}}", "closed"],
+      ["{pull_request: {types: [opened, 42]}}", "a value that is not text"],
       ["[push, pull_request_target]", "pull_request_target"],
       ["{push: null, schedule: [{cron: '0 0 * * *'}]}", "schedule"],
       ["{push: null, workflow_dispatch: {inputs: {target: {required: true}}}}", "workflow_dispatch"]

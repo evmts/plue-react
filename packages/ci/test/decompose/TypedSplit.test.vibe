@@ -260,6 +260,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
         step("s:root-dot", "tsc -p . --noEmit"),
         step("s:tsc-web", "pnpm run typecheck", { cwd: "packages/web" }),
         step("s:tsc-bad", "tsc -p . --noEmit", { cwd: "packages/unreadable" }),
+        step("s:outside", "tsc --project=../../../tsconfig.json --noEmit", { cwd: "packages/web" }),
         step("s:tsc-flags", "tsc -p /abs -p ~/cfg -p ../../out --noEmit", { cwd: "packages/web" }),
         step("s:bad-cwd", "vitest run", { cwd: "${{ matrix.dir }}" }),
         step("s:abs-cwd", "vitest run", { cwd: "/abs" }),
@@ -298,6 +299,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
         // Unreadable tsconfig fails closed with actionable diagnostic.
         expect(byStep.get("s:tsc-bad")?.recognized).toBeUndefined()
         expect(byStep.get("s:tsc-bad")?.diagnostics.some((d) => d.code === "tsc-unreadable-tsconfig")).toBe(true)
+        expect(byStep.get("s:outside")?.recognized).toBeUndefined()
+        expect(byStep.get("s:outside")?.diagnostics.map((d) => d.code)).toContain("tsc-project-outside-repo")
         // Web Vitest has full transitive runtime deps (core, ui), shared configFiles, and is eligible for file split.
         expect(byStep.get("s:vitest-web")?.recognized).toMatchObject({
           kind: "vitest",

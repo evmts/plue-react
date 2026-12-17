@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -27,7 +27,7 @@ import {
   parseNumstatZ,
   parseWorkspacePackageManifest
 } from "../../src/predictive/Snapshot.ts"
-import { commit, git, temporary } from "../native/repo.ts"
+import { commit, git, repository, temporary } from "../native/repo.ts"
 
 describe("Predictive CI compiler-syntax, import-closure, target-graph and test-unit impact engine", () => {
   it("parses unit labels and declaration globs with brace expansion", () => {
@@ -605,6 +605,31 @@ describe("Predictive CI compiler-syntax, import-closure, target-graph and test-u
       const historical = extractSnapshotFromGit({ ...options, commit: at, caches })
       expect(historical.result.candidates).toEqual(live.candidates)
       expect(JSON.stringify(historical)).not.toContain("private-fixture")
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  it("retries a missing historical manifest without reading the working copy or caching the failed lookup", () => {
+    const repo = repository({
+      "core/package.json": JSON.stringify({ name: "@demo/core" }),
+      "core/src/index.ts": "export const value = 1",
+      "tests/direct.test.ts": "import '../core/src/index.ts'",
+      "tests/package.test.ts": "import '@demo/core'"
+    })
+    try {
+      const at = commit(repo, "edit", { "core/src/index.ts": "export const value = 2" })
+      const caches = createSnapshotCaches()
+      const options = { repoRoot: repo, commit: at, candidateLabels: ["//:test"], caches }
+      const affected = () => extractSnapshotFromGit(options).result.candidates[0]?.affectedTestPaths
+      // Leave the manifest in the checkout and tree, but withhold its Git blob until the next extraction.
+      const sha = git(repo, "rev-parse", at + ":core/package.json").trim()
+      const blob = join(repo, ".git/objects", sha.slice(0, 2), sha.slice(2))
+      renameSync(blob, blob + ".missing")
+      expect(affected()).toEqual(["tests/direct.test.ts"])
+      expect(caches.manifestByBlob.size).toBe(0)
+      renameSync(blob + ".missing", blob)
+      expect(affected()).toEqual(["tests/direct.test.ts", "tests/package.test.ts"])
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }

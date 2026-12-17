@@ -235,6 +235,29 @@ describe("opt-in cooperative builds in the generated workflow", () => {
     return run?.env ?? {}
   }
 
+  it("omits an oversized optional publisher and still verifies the full selection", () => {
+    // Exceed the 20,000-character selection budget while keeping each job label valid.
+    const jobs = Array.from({ length: 240 }, (_, index) => {
+      const name = `check-${index}-${"a".repeat(92)}`
+      return job(name, [step(`${name}:1`, `echo ${index}`, { inputs: ["src/**"] })])
+    })
+    const small = workflowOf(inventory(jobs.slice(0, 2)))
+    expect(publisherOf(small).steps.some((entry) => entry.run?.includes("check-1-"))).toBe(true)
+    const workflow = workflowOf(inventory(jobs))
+    expect(publisherOf(workflow)).toBeUndefined()
+    expect(stepsOf(workflow).some((entry) => entry.run?.includes("smthrs ci '//...'"))).toBe(true)
+  })
+
+  it("keeps lazy archive handling on the CLI interpreter when a project selects Node 18", () => {
+    const doc = inventory(
+      [job("test", [step("test:1", "node check.js", { env: { SMITHERS_CI_LAZY_ARCHIVES: "true" } })])],
+      { toolchains: [{ name: "node", source: ".nvmrc", version: "18" }] }
+    )
+    const helpers = stepsOf(workflowOf(doc)).filter((entry) => entry.run?.includes("SMITHERS_ARCHIVES"))
+    expect(helpers).toHaveLength(3)
+    for (const helper of helpers) expect(helper.run).toContain("\"$RUNNER_TEMP/smithers-cli/node\" --input-type=module")
+  })
+
   it("keeps the writer in a protected, explicitly enabled Linux job after verification", () => {
     const document = inventory([
       ...basic.jobs.map((job) => ({ ...job, runsOn: "ubuntu-latest" })),

@@ -243,7 +243,8 @@ const staticConfig = (text: string): Node | undefined => {
   const valid = (node: Node, scope: string): boolean => {
     if (node.type !== "object") return false
     const seen = new Set<string>()
-    for (const field of node.children ?? []) {
+    // parseTree gives every object and array a children list, including empty literals.
+    for (const field of node.children!) {
       const key: unknown = field.children?.[0]?.value
       const value = field.children?.[1]
       if (!value || typeof key !== "string" || !allowed[scope]?.includes(key) || seen.has(key)) return false
@@ -475,7 +476,8 @@ export const inspectVitestConfig = (
   const testGlobs = (key: string) => {
     if (tree === undefined) return extractStringArray(stripped, key)
     const field = findNodeAtLocation(tree, ["test", key])
-    return field === undefined ? undefined : (field.children ?? []).map((child) => String(child.value))
+    // staticConfig accepts only arrays of strings for these two fields.
+    return field?.children!.map((child) => String(child.value))
   }
   const include = testGlobs("include")
   const exclude = testGlobs("exclude")

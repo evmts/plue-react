@@ -146,6 +146,19 @@ describe("inspectVitestConfig and discoverTestFiles", () => {
     expect(deep.configFiles).toHaveLength(9)
   })
 
+  it("distinguishes empty selectors from omitted test settings", () => {
+    const files = new Set(["vitest.config.ts", "unit.test.ts"])
+    const selected = (test: string) => {
+      const read = readerOf({ "vitest.config.ts": `export default { test: { ${test} } }` })
+      const config = inspectVitestConfig("", undefined, files, read)
+      expect(config.diagnostics).toEqual([])
+      return discoverTestFiles("", files, config.include, config.exclude)
+    }
+    expect(selected("")).toEqual(["unit.test.ts"])
+    expect(selected("include: []")).toEqual([])
+    expect(selected("exclude: []")).toEqual(["unit.test.ts"])
+  })
+
   it("never uses coverage filters as test selection filters", () => {
     const source = "export default { test: { coverage: { enabled: false, exclude: ['test/integration/**'] } } }"
     const files = new Set(["vitest.config.ts", "a.test.ts", "b.test.ts", "test/integration/failing.test.ts"])
@@ -174,6 +187,12 @@ describe("inspectVitestConfig and discoverTestFiles", () => {
     ).toBe("vitest-config-unreadable")
 
     const badConfigs: ReadonlyArray<readonly [source: string, code: string]> = [
+      ["export default { test: false }", "vitest-config-dynamic"],
+      ["export default { test: { include: [], include: ['**/*.ts'] } }", "vitest-config-dynamic"],
+      ["export default { test: { include: '**/*.ts' } }", "vitest-config-dynamic"],
+      ["export default { test: { setupFiles: ['./setup.ts', false] } }", "vitest-config-dynamic"],
+      ["export default { test: { isolate: 'true' } }", "vitest-config-dynamic"],
+      ["export default { test: { coverage: { thresholds: { lines: '90' } } } }", "vitest-config-dynamic"],
       ["const cov = { enabled: true }; export default { test: { coverage: cov } }", "vitest-config-dynamic"],
       ["export default { test: { coverage: cov } }", "vitest-config-dynamic"],
       ["export default { test: { 'coverage': { enabled: true } } }", "vitest-config-dynamic"],
@@ -406,6 +425,7 @@ describe("inspectVitestWords, inspectVitestStep, and splitVitestStep", () => {
       [["vitest", "run", "--typecheck"], "vitest-typecheck-mode"],
       [["vitest", "run", "--typecheck.enabled"], "vitest-typecheck-mode"],
       [["vitest", "related"], "vitest-unsupported-subcommand"],
+      [["vitest", "test/a.test.ts", "--run"], "vitest-positional-filter"],
       [["vitest", "run", "auth"], "vitest-positional-filter"],
       [["vitest", "run", "--shard", "1/2"], "vitest-sharded"],
       [["vitest", "run", "--shard=1/2"], "vitest-sharded"],
