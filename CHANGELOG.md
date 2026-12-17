@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-399 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+405 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -212,6 +212,12 @@ the release notes at
 
 ### 📦 Other changes
 
+- Replay pinned wevm pnpm setup and exclude preview package publication ([4717b1ac96](https://github.com/smithersai/smithers/commit/4717b1ac96844714d3bcad08796843c1493bb881))
+- Wait for canceled CI cache writes to clean up and stabilize worker accounting tests ([d62c02c81d](https://github.com/smithersai/smithers/commit/d62c02c81d08f81c2216733118d1b818b8f6a27d))
+- Model explicitly configured pull request updates during Smithers CI replay ([da75ca0810](https://github.com/smithersai/smithers/commit/da75ca0810414a2a82c30fc1e4f8990331be211c))
+- Show the Cloud fork compute rate per minute on pricing and launch screens ([d69a852b77](https://github.com/smithersai/smithers/commit/d69a852b7793612eff90e0f79bcde9fbb2e6407b))
+- Show the pnpm lifecycle error behind a failed install and explain protected Git hooks in onboarding ([50c5c9bb51](https://github.com/smithersai/smithers/commit/50c5c9bb51d0e106aecb71f72810dd26fa5a1872))
+- Qualify optional disk sampling in the Smithers CI command reference ([7b9ab145d0](https://github.com/smithersai/smithers/commit/7b9ab145d09e4079f1fc742a4fe2814a0b8e6092))
 - Test saved comparisons with real warmup history and enforce two launches for replay plan reuse ([0c28dff670](https://github.com/smithersai/smithers/commit/0c28dff670bc31a530f0efeceb167410d9dc3c91))
 - Read checked-out Node pins with modeled package caches and run Yarn cache steps on Bash 3.2 ([35bd99cdd4](https://github.com/smithersai/smithers/commit/35bd99cdd4f89ce220ad00a206f3c26b1f0eae94))
 - Run generated Smithers launchers in pnpm-only checkouts ([67abf94c74](https://github.com/smithersai/smithers/commit/67abf94c74d0d204d7b2d7a4bab0d053f5c26174))
