@@ -309,6 +309,10 @@ const spawnEnvironment = (
   delete env["NODE_PATH"]
   delete env["SMITHERS_CACHE_URL"]
   delete env["SMITHERS_CACHE_TOKEN"]
+  delete env["SMITHERS_CACHE_READ_TOKEN"]
+  delete env["SMITHERS_CACHE_WRITE_TOKEN"]
+  delete env["SMITHERS_CACHE_LOGIN"]
+  delete env["SMITHERS_CACHE_PEER"]
   for (const name of sensitiveEnv) delete env[name]
   env["CLICOLOR"] = "0"
   env["FORCE_COLOR"] = "0"

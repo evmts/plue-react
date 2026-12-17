@@ -27,6 +27,12 @@ export const calls = Metric.counter("smithers_ci_job_calls", {
   incremental: true,
 })
 
+/** Elapsed time across the machine boundary, including attempts that never receive an answer. */
+export const machineMs = Metric.histogram("smithers_ci_machine_ms", {
+  description: "CI machine request duration in milliseconds by operation and transport outcome",
+  boundaries: Metric.exponentialBoundaries({ start: 10, factor: 2, count: 17 }),
+})
+
 /**
  * Stops every process the job's user still has, but this command's own shell and its ancestors: a step's server or
  * watcher left in the background would keep the machine awake (worker/branch/Machine.ts `PROBE`). POSIX sh over /proc:
@@ -66,7 +72,21 @@ export const layer = Layer.effect(
       const callId = try (Uuid.v5(CI_JOB_NAMESPACE, `${target.run}:${job.name}:${name}`)
         .pipe(Effect.provide(WebCrypto.layer), Effect.orDie))
       const machine = try Effect.sync(() => machineOf(target, job))
-      return try machines.tool(machine, CI_OWNER, callId, call)
+      const operation = name.startsWith("step:") ? "step" : name
+      const start = try Clock.currentTimeMillis
+      return try machines.tool(machine, CI_OWNER, callId, call).pipe(
+        onExit(effect (result) => {
+          const outcome = Exit.isSuccess(result) ? "answered" : "unavailable"
+          const elapsed = Math.max(0, (try Clock.currentTimeMillis) - start)
+          try Metric.update(Metric.withAttributes(machineMs, { operation, outcome }), elapsed)
+          try annotateCurrentSpan({ "ci.machine.outcome": outcome, "ci.machine.ms": elapsed })
+        }),
+        withSpan("ci.machine.request", { attributes: {
+          "ci.machine.operation": operation,
+          "ci.machine.id": machine.branchId,
+          "ci.machine.call": callId,
+        } }),
+      )
     }
     return CiJob.Machine.of({
       // The machine's wake fetched exactly the commit; this reads it back, so a job never runs on another.

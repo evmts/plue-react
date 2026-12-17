@@ -97,7 +97,7 @@ export * as Worktree from "./worktree/Workspace.ts"
  * @category commands
  * @since 1.0.0
  */
-export { check } from "./live/Check.vibe"
+export { check, reproduce } from "./live/Check.vibe"
 export { comparisonWorkflow } from "./live/Compare.vibe"
 
 /**
@@ -108,3 +108,5 @@ export { comparisonWorkflow } from "./live/Compare.vibe"
  * @since 1.0.0
  */
 export * as Predictive from "./predictive/index.ts"
+
+export { hostedFiles, hostedJobs, hostedWorkflow } from "./live/Hosted.ts"

@@ -10,6 +10,7 @@ import { withToken } from "../github/Calls.ts"
 import { repositoryOf } from "../github/Config.vibe"
 import type { GitHubTokens } from "../github/Tokens.vibe"
 import * as RepoRuns from "../RepoRuns.vibe"
+import * as Hosted from "./HostedPolicy.vibe"
 import * as PostMerge from "./PostMerge.vibe"
 import * as RepoFlow from "./RepoFlow.vibe"
 import * as Triggers from "./Triggers.vibe"
@@ -42,12 +43,13 @@ export const DispatchRequest = Schema.Struct({
   sha: CiJob.Target.fields.sha,
   /** Whether the runs may have the repository's secrets: not a fork's pull request, nor one from below Member. */
   trusted: Schema.Boolean,
+  installationId: Schema.optionalKey(Hosted.installationId),
 })
 export type DispatchRequest = typeof DispatchRequest.Type
 
 /**
  * `REPO_FLOWS`: whether GitHub's pushes and pull requests start repositories' flows. Off unless set to `true`: each run
- * starts machines only for repositories in `REPO_FLOWS_REPOSITORIES`.
+ * needs a repository allowlist entry or a separately admitted generated hosted CI flow.
  */
 export const enabled = Config.Boolean("REPO_FLOWS").pipe(Config.withDefault(false))
 
@@ -57,6 +59,7 @@ const repositorySet = (key: string) => Config.String(key).pipe(
   Config.map((value) => new Set(value.split(",").map((name) => name.trim().toLowerCase()).filter((name) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)))),
 )
 
+export const hostedPerHour = Hosted.perHour
 export const repositories = repositorySet("REPO_FLOWS_REPOSITORIES")
 
 /** Additional repositories whose default branch may declare flows for a Member to start by hand. */
@@ -78,6 +81,7 @@ const PullRequestEvent = Schema.Struct({
   }),
   repository: Repository,
 })
+const installation = Schema.decodeUnknownOption(Schema.Struct({ installation: Schema.Struct({ id: Hosted.installationId }) }))
 const decodePush = Schema.decodeUnknownOption(PushEvent)
 const decodePullRequest = Schema.decodeUnknownOption(PullRequestEvent)
 const decodeRequest = Schema.decodeUnknownOption(DispatchRequest)
@@ -88,6 +92,8 @@ const decodeRequest = Schema.decodeUnknownOption(DispatchRequest)
  * names the event; the commit's files are read from GitHub.
  */
 export const requestOf = (event: string, delivery: string, payload: unknown): Option.Option<DispatchRequest> => {
+  const receipt = installation(payload)
+  const binding = Option.isSome(receipt) ? { installationId: receipt.value.installation.id } : {}
   if (event === "push") {
     // The one push admission every host shares: a deleted ref, or a push that doesn't name its ref and commits, starts
     // nothing.
@@ -97,6 +103,7 @@ export const requestOf = (event: string, delivery: string, payload: unknown): Op
     return Option.flatMap(decodePush(payload), (push) =>
       decodeRequest({
         delivery,
+        ...binding,
         repo: push.repository.full_name,
         defaultBranch: push.repository.default_branch,
         event: "push",
@@ -113,6 +120,7 @@ export const requestOf = (event: string, delivery: string, payload: unknown): Op
     return Option.flatMap(decodePullRequest(payload), (pull) =>
       decodeRequest({
         delivery,
+        ...binding,
         repo: pull.repository.full_name,
         defaultBranch: pull.repository.default_branch,
         event: "pull_request",
@@ -149,6 +157,7 @@ export const RETRY = RetryPolicy.make({ initialMs: 1_000, factor: 2, maxMs: 60_0
 /** What `triggers/Match` found: the flows to start, and why there are none when there are none. */
 export const Matched = Schema.Struct({
   flows: Schema.Array(Schema.String),
+  hosted: Schema.optionalKey(Hosted.Admission),
   outcome: Schema.Literals(["matched", "none", "no_manifest", "unreadable", "not_allowed"]),
 })
 export type Matched = typeof Matched.Type
@@ -161,10 +170,21 @@ export const Match = Action.make("triggers/Match", {
 })
 
 export const Start = Action.make("triggers/Start", {
-  payload: { request: DispatchRequest, flows: Schema.Array(Schema.String) },
+  payload: { request: DispatchRequest, flows: Schema.Array(Schema.String), hosted: Schema.optional(Hosted.Admission) },
   success: Schema.Array(Schema.String),
   error: DispatchUnavailable,
   retryPolicy: RETRY,
+})
+
+// Once the run and its private intent commit, the receiver alone knows
+// whether a missing acknowledgement means it accepted the request. Keep
+// durable delivery ownership through an outage of any duration. Each retry
+// rechecks authority, claims the same execution, and cannot charge it twice.
+export const StartHosted = Action.make("triggers/StartHosted", {
+  payload: Start.payloadSchema.fields,
+  success: Start.successSchema,
+  error: DispatchUnavailable,
+  retryPolicy: RetryPolicy.make({ initialMs: 1_000, factor: 2, maxMs: 5 * 60_000 }),
 })
 
 /** `triggers/Dispatch`: one delivery's matching flows, started. */
@@ -175,14 +195,15 @@ export const Dispatch = Flow.make("triggers/Dispatch", {
   payload: DispatchRequest,
   success: Schema.Array(Schema.String),
   error: DispatchUnavailable,
-  body: Node.capture({ match: Match.name, start: Start.name }, (request: DispatchRequest) =>
+  body: Node.capture({ match: Match.name, start: Start.name, hosted: StartHosted.name }, (request: DispatchRequest) =>
     Match.call({ request }).pipe(
-      Node.bindPlanned(Node.capture(
-        { start: Start.name, request },
-        function(this: { readonly request: DispatchRequest }, matched) {
-          return Start.call({ request: this.request, flows: matched.flows })
-        },
-      )),
+      Node.branch({
+        if: Node.capture({}, (matched: Matched) => matched.hosted !== undefined),
+        then: Node.capture({ hosted: StartHosted.name, request }, (matched) =>
+          StartHosted.call({ request, flows: matched.flows, hosted: matched.hosted })),
+        else: Node.capture({ start: Start.name, request }, (matched) =>
+          Start.call({ request, flows: matched.flows })),
+      }),
     )),
 })
 
@@ -192,7 +213,7 @@ export const dispatches = Metric.counter("smithers_ci_dispatches", {
   incremental: true,
 })
 
-/** Repository flow runs started by triggers, by `outcome` (`started`, `not_started`). */
+/** Repository flow runs started by triggers, by `outcome` (`started`, `not_started`, `existing`, `limited`, `not_allowed`). */
 export const starts = Metric.counter("smithers_ci_starts", {
   description: "Repository flow runs triggers started, by outcome",
   incremental: true,
@@ -201,6 +222,9 @@ export const starts = Metric.counter("smithers_ci_starts", {
 /** What dispatching needs: Postgres (the App's installations), GitHub as the App, and where a run starts. */
 export interface Services<E, R> {
   readonly repositories: ReadonlySet<string>
+  readonly hosted?: Hosted.Policy
+  /** Permanently fence a revoked launch before consulting the engine for settlement. */
+  readonly cancelHosted?: (executionId: string) => void!unknown!SqlClient.SqlClient
   readonly database: Layer.Layer<SqlClient.SqlClient, E, R>
   readonly tokens: GitHubTokens
   readonly http: HttpClient.HttpClient
@@ -246,9 +270,13 @@ export const asApp = (services: Pick<Services<unknown, unknown>, "tokens" | "htt
 export const steps = <E, R>(services: Services<E, R>) => {
   const match = ({ request }: typeof Match.payloadSchema.Type) =>
     effect {
-      if (!services.repositories.has(request.repo.toLowerCase())) {
-        return { flows: [], outcome: "not_allowed" } satisfies Matched
-      }
+      const custom = services.repositories.has(request.repo.toLowerCase())
+      const repoId = `github/${request.repo.toLowerCase()}`
+      if (!custom && (
+        !request.trusted || request.tag !== null || request.installationId === undefined ||
+        !Hosted.allows(services.hosted, repoId, request.installationId) ||
+        !(try Hosted.installed(repoId, request.installationId))
+      )) return { flows: [], outcome: "not_allowed" } satisfies Matched
       const app = try asApp(services, request.repo)
       if (Option.isNone(app)) return { flows: [], outcome: "unreadable" } satisfies Matched
       // Read as the App at the default branch: what a person merged, never the event's commit. A file no retry will
@@ -258,6 +286,17 @@ export const steps = <E, R>(services: Services<E, R>) => {
       const manifest = try read(Triggers.MANIFEST_PATH)
       if (Option.isNone(manifest)) return { flows: [], outcome: "no_manifest" } satisfies Matched
       const baseWanted = try sync(() => Triggers.flowsFor(Triggers.triggersOf(manifest.value), request))
+      if (!custom) {
+        if (!Hosted.enabledBy(manifest.value) || !baseWanted.includes("ci")) {
+          return { flows: [], outcome: "none" } satisfies Matched
+        }
+        const source = try read(".smithers/workflows/ci.ts")
+        if (Option.isNone(source)) return { flows: [], outcome: "unreadable" } satisfies Matched
+        return {
+          flows: ["ci"], outcome: "matched",
+          hosted: { installationId: request.installationId!, digest: try Hosted.digest(source.value) },
+        } satisfies Matched
+      }
       const postMergeWanted = request.event === "push" && request.branch === request.defaultBranch
         ? try sync(() => {
             try {
@@ -292,16 +331,21 @@ export const steps = <E, R>(services: Services<E, R>) => {
       Effect.withSpan("ci.dispatch.match", { attributes: { "smithers.ci.delivery": request.delivery } }),
     )
 
-  const start = ({ flows, request }: typeof Start.payloadSchema.Type) =>
+  const start = ({ flows, request, hosted }: typeof Start.payloadSchema.Type) =>
     effect {
-      if (!services.repositories.has(request.repo.toLowerCase())) {
+      const repoId = `github/${request.repo.toLowerCase()}`
+      const allowed = hosted === undefined ? services.repositories.has(request.repo.toLowerCase())
+        : request.trusted && request.tag === null &&
+          hosted.installationId === request.installationId && flows.length === 1 && flows[0] === "ci"
+      if (!allowed) {
         try Metric.update(Metric.withAttributes(starts, { outcome: "not_allowed" }), 1)
         try Effect.logInfo("ci.start").pipe(Effect.annotateLogs({ repo: request.repo, outcome: "not_allowed" }))
         return []
       }
-      return try forEach(flows, (flow) => {
+      const hostedId = hosted ? try Hosted.runId(request.repo, request.sha) : undefined
+      const started = try forEach(flows, (flow) => {
         const isDefaultPush = request.event === "push" && request.branch === request.defaultBranch
-        const executionId = isDefaultPush ? PostMerge.postMergeRunId(flow, request.sha) : runExecutionId(flow, request.delivery)
+        const executionId = hostedId ?? (isDefaultPush ? PostMerge.postMergeRunId(flow, request.sha) : runExecutionId(flow, request.delivery))
         const payload: RepoFlow.RunRequest = {
           run: executionId,
           repo: request.repo,
@@ -309,12 +353,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
           sha: request.sha,
           ref: request.ref,
           event: request.event,
-          secrets: request.trusted,
+          secrets: hosted === undefined && request.trusted,
+          ...(hosted ? { hosted } : {}),
         }
-        const record = (outcome: "started" | "not_started", errorCode?: string) =>
+        const record = (outcome: "started" | "not_started" | "limited" | "existing" | "not_allowed", errorCode?: string) =>
           Effect.andThen(
             Metric.update(Metric.withAttributes(starts, { outcome }), 1),
-            Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("ci.start").pipe(Effect.annotateLogs({
+            Effect.logWithLevel(outcome === "started" || outcome === "existing" ? "Info" : "Warn")("ci.start").pipe(Effect.annotateLogs({
               delivery: request.delivery,
               repo: request.repo,
               flow,
@@ -325,23 +370,82 @@ export const steps = <E, R>(services: Services<E, R>) => {
           )
         return effect {
           const sql = try SqlClient.SqlClient
-          try sql.withTransaction(RepoRuns.record({
-            execution: executionId, repoId: `github/${request.repo.toLowerCase()}`, flow,
+          const run = {
+            execution: executionId, repoId, flow,
             sha: request.sha, ref: request.ref, event: request.event, launchedBy: "github",
-          }).pipe(
-            Effect.andThen(services.start(RepoFlow.Run, { executionId, payload })),
-          ))
+          }
+          if (!hosted) {
+            try sql.withTransaction(effect {
+              try RepoRuns.record(run)
+              try services.start(RepoFlow.Run, { executionId, payload })
+            })
+            try record("started")
+            return executionId
+          }
+          // The object commits independently of Postgres. The run, quota
+          // reservation and original launch intent must commit before any RPC.
+          const admission = try sql.withTransaction(effect {
+            if (!Hosted.allows(services.hosted, repoId, request.installationId)) return "not_allowed" as const
+            const decision = try Hosted.reserve(repoId, hosted.installationId, executionId, services.hosted!.perHour)
+            if (decision === "started") {
+              if (!(try RepoRuns.record(run))) throw new DispatchUnavailable()
+              try sql`INSERT INTO hosted_ci_pending (execution, repository, installation_id, digest)
+                VALUES (${executionId}, ${request.repo}, ${hosted.installationId}, ${hosted.digest})`
+            }
+            return decision
+          })
+          if (admission === "not_allowed") {
+            // An unavailable receiver may already have accepted this exact
+            // intent. Retain ownership until the receiver has fenced delayed
+            // starts. Only the engine can release an accepted run's slot.
+            const [pending] = try sql`SELECT 1 FROM hosted_ci_pending p JOIN runs r USING (execution)
+              WHERE p.execution = ${executionId} AND p.installation_id = ${hosted.installationId}
+                AND r.repo_id = ${repoId} AND r.status = 'working' AND NOT p.delivered`
+            if (pending) {
+              if (!services.cancelHosted) throw new DispatchUnavailable()
+              try services.cancelHosted(executionId)
+            }
+            try record("not_allowed")
+            return undefined
+          }
+          // Claim only this execution, in a single committed statement. No
+          // lock spans the RPC. The durable owner can retry immediately and
+          // another delivery can recover an abandoned claim after one minute.
+          const outcome = admission === "limited" ? admission : try effect {
+            const [pending] = try sql<{
+              readonly repository: string; readonly digest: string; readonly ref: string
+              readonly event: "push" | "pull_request"; readonly sha: string
+            }>`UPDATE hosted_ci_pending p SET claimed_by = ${request.delivery}, claimed_until = now() + interval '1 minute'
+              FROM runs r WHERE p.execution = ${executionId} AND r.execution = p.execution AND r.repo_id = ${repoId}
+                AND r.status = 'working' AND p.installation_id = ${hosted.installationId} AND NOT p.delivered
+                AND (p.claimed_until IS NULL OR p.claimed_until <= now() OR p.claimed_by = ${request.delivery})
+              RETURNING p.repository, p.digest, r.ref, r.event, r.sha`
+            if (!pending) return "existing" as const
+            const original: RepoFlow.RunRequest = {
+              run: executionId, repo: pending.repository, flow, sha: pending.sha, ref: pending.ref,
+              event: pending.event, secrets: false,
+              hosted: { installationId: hosted.installationId, digest: pending.digest },
+            }
+            try services.start(RepoFlow.Run, { executionId, payload: original }).pipe(
+              onError(() => sql`UPDATE hosted_ci_pending SET claimed_by = NULL, claimed_until = NULL
+                WHERE execution = ${executionId} AND claimed_by = ${request.delivery}`.pipe(Effect.ignore)),
+            )
+            try sql`UPDATE hosted_ci_pending SET delivered = true, claimed_by = NULL, claimed_until = NULL
+              WHERE execution = ${executionId}`
+            return "started" as const
+          }
+          try record(outcome)
+          return outcome === "started" || outcome === "existing" ? executionId : undefined
         }.pipe(
           Effect.provide(services.database),
-          Effect.tap(() => record("started")),
           Effect.catchCause(effect (cause) => {
             const errorCode = try sync(() => codeOf(Cause.squash(cause)))
             try record("not_started", errorCode)
             throw new DispatchUnavailable()
           }),
-          Effect.as(executionId),
         )
       })
+      return started.filter((id) => id !== undefined)
     }.pipe(Effect.mapError(() => new DispatchUnavailable()), Effect.withSpan("ci.dispatch.start", { attributes: { "smithers.ci.delivery": request.delivery } }))
 
   return { match, start }
@@ -352,6 +456,10 @@ export const registration = <E, R>(services: Services<E, R>) => {
   const implementation = steps(services)
   return Interpreter.layerWithImplementations(
     Dispatch,
-    Layer.mergeAll(Match.toLayer(implementation.match), Start.toLayer(implementation.start)),
+    Layer.mergeAll(
+      Match.toLayer(implementation.match),
+      Start.toLayer(implementation.start),
+      StartHosted.toLayer(implementation.start),
+    ),
   ).pipe(Layer.provideMerge(Action.layerImplementations))
 }

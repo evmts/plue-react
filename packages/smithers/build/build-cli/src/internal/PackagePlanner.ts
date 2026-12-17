@@ -420,7 +420,10 @@ const planStore = async (context: PlanContext): Promise<CacheStore | undefined> 
     context.store = await openCache({
       workspaceRoot: context.root,
       cacheDirectory: context.cacheDirectory,
-      endpoint: context.remoteCache?.enabled === false ? undefined : context.remoteCache?.endpoint,
+      // Planning can cache graph data locally. Only executed, confined targets warm peers.
+      endpoint: context.remoteCache?.enabled === false || context.remoteCache?.peerScope !== undefined
+        ? undefined :
+        context.remoteCache?.endpoint,
       readToken: context.remoteCache?.readToken,
       writeToken: context.remoteCache?.writeToken,
       publishNamespace: context.remoteCache?.publishNamespace,

@@ -12,6 +12,7 @@ import { makeCli } from "../Cli.ts"
 import * as Failure from "../internal/Failure.ts"
 import { normalizeArguments } from "./Arguments.ts"
 import * as Argv from "./Argv.ts"
+import { cacheFromLogin } from "./McpRemote.ts"
 
 /**
  * Process hosts keep MCP alive until stdin closes or the operator interrupts.
@@ -34,10 +35,10 @@ const runMain = async (
   signal: AbortSignal
 ): Promise<void> => {
   Environment.anchorSearchPath(host.env, host.cwd ?? process.cwd())
-  const cacheUrl = host.env["SMITHERS_CACHE_URL"]
-  const cacheToken = host.env["SMITHERS_CACHE_TOKEN"]
-  delete host.env["SMITHERS_CACHE_URL"]
-  delete host.env["SMITHERS_CACHE_TOKEN"]
+  const explicitCache = Environment.takeCache(host.env)
+  const cache = explicitCache.cacheLogin
+    ? cacheFromLogin(host.env, explicitCache.cacheLogin) ?? explicitCache
+    : explicitCache
   const controller = new AbortController()
   let interrupted: number | undefined
   let status = 0
@@ -87,8 +88,7 @@ const runMain = async (
     })
     const cli = makeCli({
       effectContext,
-      cacheUrl,
-      cacheToken,
+      ...cache,
       signal: controller.signal,
       environment: host.env,
       stdout: host.stdout,

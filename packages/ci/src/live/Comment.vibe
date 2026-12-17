@@ -1,26 +1,39 @@
 /**
- * Reconcile the GitHub Actions bot's PR report against the current head.
- *
+ * Reconcile the GitHub Actions bot's report against the current pull request.
  * @since 1.0.0
  */
 
 import { GitHub } from "@smthrs/integrations"
-
+import type { feedback } from "./Feedback.vibe"
 
 const marker = "<!-- smithers-ci:check:v1 -->"
+const checkName = "Smithers CI"
+const identifier = /^[1-9][0-9]{0,19}$/
+const positive = Schema.Int.check(Schema.isGreaterThan(0))
 schema Repo { readonly full_name: string }
 const pullSchema = Schema.Struct({
-  number: Schema.Int,
+  number: positive,
   state: Schema.String,
   head: Schema.Struct({ sha: Schema.String, repo: Schema.NullOr(Repo) }),
   base: Schema.Struct({ repo: Repo }),
   merge_commit_sha: Schema.NullOr(Schema.String)
 })
 const comments = Schema.Array(Schema.Struct({
-  id: Schema.Int,
+  id: positive,
   body: Schema.NullOr(Schema.String),
   user: Schema.NullOr(Schema.Struct({ login: Schema.String, type: Schema.String }))
 }))
+const checks = Schema.Struct({
+  total_count: Schema.Int,
+  check_runs: Schema.Array(Schema.Struct({
+    id: positive,
+    head_sha: Schema.String,
+    name: Schema.String,
+    status: Schema.String,
+    external_id: Schema.NullOr(Schema.String),
+    app: Schema.NullOr(Schema.Struct({ slug: Schema.String }))
+  }))
+})
 
 type Report = {
   readonly repository: string
@@ -29,42 +42,132 @@ type Report = {
   readonly revision: string
   readonly markdown: string
   readonly runId?: string | undefined
+  readonly attempt?: string | undefined
   readonly token: string
+  readonly output?: ReturnType<typeof feedback>
+  readonly headOnly?: boolean
+  readonly checks?: boolean
 }
 
-/** Update only the current pull request.
+// Compare decimal identifiers without losing precision on a large Actions run id.
+const order = (a: string, b: string) => a.length - b.length || (a === b ? 0 : a < b ? -1 : 1)
+const stamp = /^<!-- smithers-ci:run:(\d+):(\d+):(running|finished) -->$/m
+const newer = (prior: RegExpExecArray, id: string, attempt: string) => {
+  const diff = order(prior[1]!, id) || order(prior[2]!, attempt)
+  return diff > 0 || (diff === 0 && prior[3] === "finished")
+}
+
+/** A bounded metric and a redacted debug log. The SDK also traces each HTTP call.
+ * @category reporting
+ * @since 1.0.0
+ */
+export effect function record(channel: "comment" | "checks" | "report", outcome: string) {
+  try Metric.update(Metric.withAttributes(Metric.counter("smithers_ci_github_reports", { incremental: true }), { channel, outcome }), 1)
+  try logDebug("Smithers CI · GitHub " + channel + " · " + outcome)
+}
+
+/** Update only the current pull request. The Actions workflow serializes competing
+ * runs. A replay of an attempt cannot append more annotations or reopen its check.
  * @category reporting
  * @since 1.0.0
  */
 export effect function updateComment(report: Report, apiBaseUrl = "https://api.github.com") {
-  const client = try GitHub.GitHubClient.make({ token: report.token, apiBaseUrl, requestTimeout: "5 seconds" }, {})
+  const client = try GitHub.GitHubClient.make({ token: report.token, apiBaseUrl, requestTimeout: "3 seconds" }, {})
   const name = try GitHub.Repository.requireFullNamePath(report.repository)
-  const path = `/repos/${name}`
-  const thread = `${path}/issues/${report.number}/comments`
-  const page = try client.paginate(thread)
-  // A partial list could hide our earlier write. Leave the job summary as the fallback.
-  if (page.truncated) return
-  const rows = try Schema.decodeUnknownEffect(comments)(page.items)
-  const own = rows.find((row) =>
-    row.user?.login === "github-actions[bot]" && row.user.type === "Bot" &&
-    row.body?.startsWith(marker + "\n")
-  )
-  const details = report.runId && /^[1-9][0-9]{0,19}$/.test(report.runId)
-    ? `\n\n[View checks](https://github.com/${name}/actions/runs/${report.runId})`
-    : ""
-  const body = marker + "\n" + report.markdown + details
-  if (own?.body === body) return
-  // Fetch *after* pagination so a new push during the scan cannot receive a stale report.
-  const pull = try client.request("GET", `${path}/pulls/${report.number}`, undefined, { schema: pullSchema })
-  if (
-    pull.state !== "open" || String(pull.number) !== report.number ||
-    pull.head.repo?.full_name !== name || pull.base.repo.full_name !== name
-  ) return
-  const current = (sha: string) => sha === pull.head.sha || sha === pull.merge_commit_sha
-  if (!current(report.eventSha) || !current(report.revision)) return
-  if (own) {
-    try client.request("PATCH", `${path}/issues/comments/${own.id}`, { body })
-  } else {
-    try client.request("POST", thread, { body })
+  const path = "/repos/" + name
+  const thread = path + "/issues/" + report.number + "/comments"
+  const id = report.runId && identifier.test(report.runId) ? report.runId : undefined
+  const attempt = report.attempt && identifier.test(report.attempt) ? report.attempt : undefined
+  const url = id ? "https://github.com/" + name + "/actions/runs/" + id : undefined
+  const run = id && attempt ? "smithers-ci:run:" + id + ":" + attempt : undefined
+  const output = report.output
+
+  effect function current() {
+    const pull = try client.request("GET", path + "/pulls/" + report.number, undefined, { schema: pullSchema })
+    if (String(pull.number) !== report.number || pull.head.repo?.full_name !== name || pull.base.repo.full_name !== name) return "foreign"
+    const matches = (sha: string) => sha === pull.head.sha || (!report.headOnly && sha === pull.merge_commit_sha)
+    return pull.state === "open" && matches(report.eventSha) && matches(report.revision) ? "current" : "stale"
   }
+
+  // The SDK's durable CheckRun action does not model diagnostic annotations.
+  // Reconcile on app, run and attempt using its same bounded SDK request protocol.
+  effect function readChecks() {
+    if (!report.checks || !run || !output || !url) return
+    return try client.request("GET", path + "/commits/" + report.revision + "/check-runs", undefined, {
+      query: { check_name: checkName, filter: "all", per_page: 100 },
+      schema: checks
+    })
+  }
+
+  // Finish both scans before validating the head. Share that validation
+  // only within this update and keep either channel usable if the other fails.
+  const [threadRead, checksRead] = try Effect.all([
+    exit(client.paginate(thread)), exit(readChecks())
+  ], { concurrency: 2 })
+  const head = try Effect.cached(current())
+  effect function check() {
+    if (Exit.isFailure(checksRead)) return try failCause(checksRead.cause)
+    const page = checksRead.value
+    if (!page || !output || !url || !run) return
+    const matches = page.check_runs.filter((row) => row.app?.slug === "github-actions" &&
+      row.name === checkName && row.external_id === run && row.head_sha === report.revision)
+    const own = matches[0]
+    if (matches.length > 1 || (!own && page.total_count !== page.check_runs.length)) return try record("checks", "ambiguous")
+    if (own?.status === "completed") return try record("checks", "duplicate")
+    const state = try head
+    if (state !== "current") {
+      if (state === "stale" && own) {
+        try client.request("PATCH", path + "/check-runs/" + own.id, { status: "completed", conclusion: "cancelled" })
+      }
+      return try record("checks", state)
+    }
+    const fields = {
+      name: checkName,
+      external_id: run,
+      details_url: url,
+      ...(output.conclusion ? { status: "completed", conclusion: output.conclusion } : { status: "in_progress" }),
+      output: {
+        title: output.title,
+        summary: output.markdown + "\n\n[View run](" + url + ")",
+        ...(output.annotations?.length ? { annotations: output.annotations } : {})
+      }
+    }
+    if (own) try client.request("PATCH", path + "/check-runs/" + own.id, fields)
+    else try client.request("POST", path + "/check-runs", { ...fields, head_sha: report.revision })
+    try record("checks", own ? "updated" : "created")
+  }
+
+  effect function comment() {
+    if (Exit.isFailure(threadRead)) return try failCause(threadRead.cause)
+    const page = threadRead.value
+    // A partial list could hide our earlier write.
+    if (page.truncated) return try record("comment", "truncated")
+    const rows = try Schema.decodeUnknownEffect(comments)(page.items)
+    const matches = rows.filter((row) =>
+      row.user?.login === "github-actions[bot]" && row.user.type === "Bot" && row.body?.startsWith(marker + "\n")
+    )
+    if (matches.length > 1) return try record("comment", "ambiguous")
+    const own = matches[0]
+    const prior = own?.body && stamp.exec(own.body)
+    if (prior && (!id || !attempt || newer(prior, id, attempt))) {
+      return try record("comment", "superseded")
+    }
+    const version = run && output ? "<!-- " + run + ":" + (output.conclusion ? "finished" : "running") + " -->\n" : ""
+    const details = url ? "\n\n[View checks](" + url + ")" : ""
+    const body = marker + "\n" + version + report.markdown + details
+    if (own?.body === body) return try record("comment", "duplicate")
+    // Fetch after pagination so a push during the scan cannot receive a stale report.
+    const state = try head
+    if (state !== "current") return try record("comment", state)
+    if (own) try client.request("PATCH", path + "/issues/comments/" + own.id, { body })
+    else try client.request("POST", thread, { body })
+    try record("comment", own ? "updated" : "created")
+  }
+
+  const [message, result] = try Effect.all([exit(comment()), exit(check())], { concurrency: 2 })
+  if (Exit.isFailure(result)) {
+    try record("checks", "unavailable")
+    try Console.error("Smithers CI could not update Checks. Verify checks write access.")
+  }
+  if (Exit.isFailure(message)) try failCause(message.cause)
 }

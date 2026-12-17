@@ -18,7 +18,11 @@ if (!program || program.startsWith("-")) {
   console.error("usage: smthrs-with-token <program> [args...]")
   process.exit(2)
 }
-const name = "SMITHERS_CACHE_TOKEN"
+// Local checks hand over the complete, host-bound connection. Keep it opaque
+// until the build entry point consumes it, before workspace evaluation.
+const peer = process.argv[2] === "--peer-cache"
+if (peer) process.argv.splice(2, 1)
+const name = peer ? "SMITHERS_CACHE_PEER" : "SMITHERS_CACHE_TOKEN"
 delete process.env[name]
 let token = readFileSync(0, "utf8")
 process.env = new Proxy(process.env, {

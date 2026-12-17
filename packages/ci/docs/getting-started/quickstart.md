@@ -503,25 +503,56 @@ smithers-ci check --remote boxes --workers 8 --jobs 2
 The first failure appears on stderr with a retry command while other
 checks finish. With `--json`, stdout stays a single final report.
 A changed revision or working tree at completion returns exit 2 and
-`stale: true`. Rerun before relying on the result. Stale runs leave the
-PR comment and scheduling history untouched. Ignore generated build files
-in Git to keep them out of the comparison.
+`stale: true`. Rerun before relying on the result. Stale runs leave
+scheduling history untouched. Ignore generated build files in Git to
+keep them out of the comparison.
 
-Live checks append a Markdown table to the GitHub Actions job summary. It
-shows the tested revision, elapsed time and counts for passed, reused, failed
-and incomplete checks. A replay only measures earlier changes. It cannot
-approve a pull request.
+### One report per pull request
 
-A maintainer can enable a single updatable pull request comment on a trusted
-same-repository workflow. Grant the Actions bot pull request write access
-and bind its job token to `SMITHERS_PR_TOKEN` only for the trusted reporting
-step. Never give a write token to untrusted scripts or fork workflows. Use
-one reporter per pull request and serialize competing runs.
+On a trusted repository, preview `smithers-ci setup --check`, then run
+`smithers-ci setup` and review the workflow before committing. The workflow
+requires a published `smithers-ci` build with `github start` and `github finish`.
+The source currently pins `1.0.0-rc.24`. Check availability before enabling it.
+Keep your original checks required. To roll back, remove the generated workflow.
 
-The reporter checks that both revisions, the one that triggered the job and
-the one tested, still match the open pull request's head or merge commit. A
-fork, a stale revision, a missing token or insufficient permission leaves
-the job summary available. No report includes raw logs or command output.
+The workflow runs **Verify** with read-only access. Two separate jobs with
+`pull-requests: write` and `checks: write` publish a running report and replace
+it with the result. Neither writer checks out code. Forks run verification
+without writers. The writers take the job result and a bounded receipt
+for the tested PR head commit. Verify checks out the exact event head SHA
+and compares it with the event base via `--base`. Both writers use the
+same head SHA for Checks, annotations and reproduction. A missing receipt,
+a merge-commit receipt or an inconsistent result cannot pass for that head.
+Default-branch pushes and manual runs use the default checkout. Pushes to
+other branches and tags skip verification. An existing workflow that
+checks a merge commit continues reporting the merge revision it tested.
+Reporting outages leave the verification result and local job summary intact.
+
+The generated installer detects the active Yarn version. With a lockfile,
+Yarn Classic uses `--frozen-lockfile` and Yarn 2 or newer uses `--immutable`.
+Commit a lockfile to keep dependency installation reproducible.
+
+The pull request comment links to the run. The Checks tab shows the verified
+counts, first failure time and up to ten file annotations when a failed check
+emits a relative source location such as `src/app.ts:12:3`. Logs, labels and
+diagnostic messages stay out of the report. On a clean checkout of the tested
+revision, run the displayed `smithers-ci reproduce <sha>` command. Without a
+matching local failure receipt, this checks the full graph without cache.
+
+For an existing **trusted** single-job setup, `smithers-ci check` can also
+post intermediate progress and the first failure. Bind the Actions job token
+to `SMITHERS_PR_TOKEN` only for that step, grant pull request write access, and
+set `SMITHERS_CI_CHECKS=true` with Checks write access for a native check run.
+Use this only when all code in that job is trusted. For untrusted code and
+forks use the separate jobs above. Serialize reporters per PR and use one
+reporter per run. An initially dirty checkout gets only the job summary.
+
+Smithers checks that the PR is open in the same repository and both the
+trigger and tested revision still match its head or merge commit. A new
+push leaves the PR comment for the next run and cancels the old attempt's
+open check. If the local checkout changes while a live report is open,
+the reporter marks it stale. A hard-killed runner can leave a pending
+report. The next attempt replaces its comment and gets a new check.
 
 ## Next
 

@@ -1,0 +1,167 @@
+/**
+ * The entire data boundary between a read-only checkout and a reporter.
+ * No logs, target labels, commands or pre-rendered Markdown cross it.
+ * @since 1.0.0
+ */
+
+const nonnegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const count = nonnegative.check(Schema.isLessThanOrEqualTo(1000000))
+const lineNumber = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10000000 }))
+const location = Schema.Struct({ path: Schema.String, line: lineNumber })
+
+/** A closed set of counts and source locations. Decode again in the writer job.
+ * @category reporting
+ * @since 1.0.0
+ */
+export const Receipt = Schema.Struct({
+  ok: Schema.Boolean,
+  revision: Schema.String,
+  elapsedMs: nonnegative,
+  firstFailureMs: Schema.optionalKey(nonnegative),
+  ran: count,
+  reused: count,
+  failed: count,
+  incomplete: count,
+  locations: Schema.Array(location).check(Schema.isMaxLength(10))
+})
+
+/** The reporter never observes captured output, aside from extracting diagnostic coordinates.
+ * @category reporting
+ * @since 1.0.0
+ */
+export type Summary = {
+  readonly ok: boolean
+  readonly stale?: boolean
+  readonly revision: string
+  readonly elapsedMs: number
+  readonly firstFailureMs?: number
+  readonly results: ReadonlyArray<{ readonly status: string; readonly label?: string }>
+}
+
+type Diagnostic = { readonly label?: string, readonly status: string, readonly error?: string }
+type Observed = { readonly label: string, readonly path: string, readonly line: number }
+
+// Accept only explicit file:line:column or file(line,column) diagnostics, relative to the checkout.
+// Exclude hidden, parent, absolute, URL and Markdown paths. Messages always come from this module.
+const sourcePath = /^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:[cm]?[jt]sx?|vibe[x]?|go|rs|py|java|kt|cs|rb|c|cpp|h|swift|zig|sol|vue|svelte|css)$/
+const safe = (path: string) => path.length <= 240 && sourcePath.test(path)
+
+const coordinate = /^(?:\.\/)?([\w./-]{1,240})(?::([1-9]\d{0,6}):\d+|\(([1-9]\d{0,6}),\d+\))(?=[:\s]|$)/
+
+/** Extract only the source location from a bounded plain output line.
+ * @category reporting
+ * @since 1.0.0
+ */
+export function diagnostic(prefix: string): Observed | undefined {
+  const target = /^(\/\/[\w./-]*:[\w.+/-]+): /.exec(prefix)
+  if (!target) return undefined
+  const m = coordinate.exec(prefix.slice(target[0].length))
+  if (!m || !safe(m[1]!)) return undefined
+  return { label: target[1]!, path: m[1]!, line: Number(m[2] ?? m[3]) }
+}
+
+const locationsOf = (rows: ReadonlyArray<Diagnostic>, observations: ReadonlyArray<Observed>) => {
+  const found = new Map<string, typeof location.Type>()
+  const failed = new Set<string>()
+  for (const row of rows) {
+    if (row.status !== "failed") continue
+    if (row.label && observations.length) failed.add(row.label)
+    if (!row.error) continue
+    for (const part of row.error.slice(0, 16384).split("\n")) {
+      const m = coordinate.exec(part)
+      if (!m || !safe(m[1]!)) continue
+      const path = m[1]!
+      const line = Number(m[2] ?? m[3])
+      found.set(path + ":" + line, { path, line })
+      if (found.size === 10) return [...found.values()]
+    }
+  }
+  for (const { label, path, line } of observations) {
+    if (failed.has(label)) found.set(path + ":" + line, { path, line })
+    if (found.size === 10) break
+  }
+  return [...found.values()]
+}
+
+/** Reduce a verified receipt in one pass. Unknown statuses never contribute to a pass.
+ * @category reporting
+ * @since 1.0.0
+ */
+export function reduceSummary(
+  summary: Summary, rows: ReadonlyArray<Diagnostic> = [], observations: ReadonlyArray<Observed> = []
+): typeof Receipt.Type {
+  const { revision, elapsedMs, firstFailureMs } = summary
+  let ran = 0, reused = 0, failed = 0, incomplete = 0
+  for (const { status } of summary.results) {
+    if (status === "ran") ran++
+    else if (status === "hit") reused++
+    else if (status === "failed") failed++
+    else incomplete++
+  }
+  return {
+    ok: summary.ok && !summary.stale,
+    revision, elapsedMs, ran, reused, failed, incomplete,
+    ...(failed && firstFailureMs !== undefined && firstFailureMs >= 0 && firstFailureMs <= elapsedMs ? { firstFailureMs } : {}),
+    locations: failed ? locationsOf(rows, observations) : []
+  }
+}
+
+/** SHA-1 identities in GitHub's PR events.
+ * @category reporting
+ * @since 1.0.0
+ */
+export const sha = /^[0-9a-f]{40}$/
+
+/** Non-terminal observations are hints only, never a verification receipt.
+ * @category reporting
+ * @since 1.0.0
+ */
+export type Update =
+  | { phase: "running", elapsedMs: number, completed: number, firstFailureMs?: number }
+  | { phase: "stale" | "stopped" | "cancelled" }
+  | { phase: "finished", receipt: typeof Receipt.Type }
+
+const seconds = (ms: number) => (ms / 1000).toFixed(1) + "s"
+const tick = "\x60"
+
+/** Identical Markdown and verdict on the pull request, in Checks and on the job.
+ * @category reporting
+ * @since 1.0.0
+ */
+export function feedback(revision: string, update: Update) {
+  const commit = sha.test(revision) ? " · " + tick + revision.slice(0, 12) + tick : ""
+  const elapsed = update.phase === "finished" ? update.receipt.elapsedMs : update.phase === "running" ? update.elapsedMs : -1
+  const time = Number.isFinite(elapsed) && elapsed >= 0 ? " · " + seconds(elapsed) : ""
+  const heading = (state: string) => "### Smithers CI · " + state + commit + time
+  if (update.phase === "running") {
+    const { firstFailureMs, completed } = update
+    const title = firstFailureMs !== undefined ? "First failure · finishing checks" : "Running"
+    const progress = firstFailureMs !== undefined ? "First failure after " + seconds(firstFailureMs) + "."
+      : completed ? completed + (completed === 1 ? " check completed" : " checks completed") : ""
+    return { title, markdown: [heading(title), progress].filter(Boolean).join("\n\n"), conclusion: undefined }
+  }
+  if (update.phase !== "finished") {
+    const title = update.phase === "stale" ? "Checkout changed · rerun required" :
+      update.phase === "cancelled" ? "Cancelled" : "Verification stopped"
+    return { title, markdown: heading(title), conclusion: update.phase === "cancelled" ? "cancelled" : "failure" }
+  }
+  const { ok, ran, reused, failed, incomplete, locations, firstFailureMs } = update.receipt
+  const count = ran + reused + failed + incomplete
+  const state = !ok || failed ? "Failed" : incomplete ? "Incomplete" : count ? "Passed" : "No checks selected"
+  const conclusion = !ok || failed || incomplete ? "failure" : count ? "success" : "neutral"
+  const title = count ? state + " · " + (ran + reused) + "/" + count + " passed · " + reused + " reused" : state
+  const markdown = [
+    heading(state), "",
+    "| Ran and passed | Reused | Failed | Incomplete |",
+    "| ---: | ---: | ---: | ---: |",
+    "| " + ran + " | " + reused + " | " + failed + " | " + incomplete + " |",
+    ...(failed && firstFailureMs !== undefined && firstFailureMs <= elapsed
+      ? ["", "First failure after " + seconds(firstFailureMs) + "."] : []),
+    ...(failed && sha.test(revision) ? ["", "Reproduce on the tested revision · " + tick + "smithers-ci reproduce " + revision + tick] : [])
+  ].join("\n")
+  const annotations = failed ? locations.filter(({ path }) => safe(path)).map(({ path, line }) => ({
+    path, start_line: line, end_line: line, annotation_level: "failure",
+    title: "Smithers CI", message: "A failing check reported a diagnostic here. Open the run for details."
+  })) : []
+  return { title, markdown, conclusion, annotations }
+}

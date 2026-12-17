@@ -58,7 +58,7 @@ export interface Checked {
 }
 
 /** What is at a path `apply` would write: nothing, a file, or something that stops the write. */
-data Place {
+export data Place {
   Absent
   Present
   Refused { why: string }
@@ -82,7 +82,7 @@ const prefixesOf = (path: string): ReadonlyArray<string> => {
  * `realRoot`. Each directory above the path is looked at too: a link in the
  * path is followed by a write.
  */
-effect function placeOf(root: string, realRoot: string, path: string) {
+export effect function placeOf(root: string, realRoot: string, path: string) {
   const fs = try FileSystem.FileSystem
   const paths = try Path.Path
   // GeneratedFile paths are portable, repository-relative names. Validate the entire name before

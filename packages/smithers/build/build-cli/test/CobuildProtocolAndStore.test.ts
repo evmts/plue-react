@@ -832,6 +832,7 @@ describe("Cobuild eligibility and trust boundaries", () => {
       enabled: true
     }
     expect(Cobuild.canUseRemoteCobuild(trusted)).toBe(true)
+    expect(Cobuild.canUseRemoteCobuild({ ...trusted, peerScope: "peer-private" })).toBe(false)
     expect(Cobuild.canUseRemoteCobuild(undefined)).toBe(false)
     expect(Cobuild.canUseRemoteCobuild({ ...trusted, enabled: false })).toBe(false)
     expect(Cobuild.canUseRemoteCobuild({ ...trusted, publishNamespace: "pr-42" })).toBe(false)

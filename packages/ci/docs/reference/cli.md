@@ -17,6 +17,27 @@ clone, Smithers fetches missing files from the remote.
 
 The package tests check the reference tables against `src/contract/Command.vibe`.
 
+## Set up live verification
+
+Check that your build supports `smithers-ci setup --help` and `smithers-ci reproduce --help`.
+
+- Run `smithers-ci setup --check` to preview files. Exit 1 means files
+  would be created. Run `smithers-ci setup` to write a GitHub Actions
+  workflow. Review the changes before committing.
+- Add `--hosted` to either command to use Smithers machines instead.
+  Install the Smithers GitHub App for this repository on a deployment
+  with hosted CI enabled. Merge the reviewed flow and trigger on the
+  default branch. Setup refuses to replace conflicting files.
+- Without a Smithers workspace, setup detects supported root package
+  scripts. Each runs independently. Arbitrary scripts always run fresh.
+  Only targets with declared, verifiable inputs are eligible for reuse.
+- Run `smithers-ci reproduce [COMMIT_SHA] [--json]` in a trusted checkout
+  with the original dependencies installed. Without a SHA, the revision,
+  working tree and runtime must match the last recorded failure. With a
+  full SHA, check out that clean revision first. If there is no matching
+  receipt, Smithers reruns the entire graph. Neither mode fetches code,
+  changes branches, uses cached passes or updates GitHub.
+
 ## Commands
 
 | Command                 | What it does                                                                                      |

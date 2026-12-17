@@ -142,6 +142,7 @@ const mapRoleRefusalToToolError = (refused: RepoRoles.RoleRefused): McpToolError
 }
 
 interface TokenLookupRow {
+  readonly oauth: boolean
   readonly id: string
   readonly tokenSha256: string
   readonly personId: string
@@ -227,6 +228,7 @@ export const makeMcpAuthService = <E, R, R2>(
               SELECT
                 t.id::text AS id,
                 t.token_sha256 AS "tokenSha256",
+                t.client_id ~ '^smc_[a-f0-9]{32}$' AS oauth,
                 t.person_id::text AS "personId",
                 p.github_login AS login,
                 t.client_name AS "clientName",
@@ -289,6 +291,7 @@ export const makeMcpAuthService = <E, R, R2>(
 
         const principal: McpPrincipal = {
           tokenId: row.id,
+          ...(row.oauth ? { oauth: true } : {}),
           personId: row.personId,
           login: row.login,
           clientName: row.clientName,

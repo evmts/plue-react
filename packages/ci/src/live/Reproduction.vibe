@@ -1,0 +1,87 @@
+/**
+ * Local failure receipts contain target names and checkout identity only.
+ * The receipt is never a command, a cache hit, or evidence for a PR check.
+ * @since 1.0.0
+ */
+import { canPassLabels } from "./Platform.ts"
+import { selectedLabels } from "./Selection.vibe"
+
+const Receipt = Schema.Struct({
+  version: Schema.Literal(1),
+  revision: Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)),
+  fingerprint: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  runtime: Schema.String,
+  failed: Schema.Array(Schema.NonEmptyString)
+})
+const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Receipt))
+const limit = 256 * 1024
+
+/** @category errors
+ * @since 1.0.0
+ */
+export error ReproductionError { message: string }
+
+/** Save one bounded private receipt per checkout, replacing it atomically.
+ * @category verification
+ * @since 1.0.0
+ */
+export effect function rememberFailure(
+  state: string,
+  revision: string,
+  fingerprint: string,
+  runtime: string,
+  results: ReadonlyArray<{ readonly status: string; readonly label: string }>
+) {
+  const failed = results.filter(row => row.status === "failed").map(row => row.label)
+  if (!failed.length) return
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const labels = selectedLabels(failed) catch effect () => {
+    throw new ReproductionError({ message: "Invalid target in the failure receipt." })
+  }
+  const data = try Effect.try(() => JSON.stringify({ version: 1, revision, fingerprint, runtime, failed: labels }))
+  if (new TextEncoder().encode(data).length > limit) throw new ReproductionError({ message: "Failure receipt is too large." })
+  try fs.makeDirectory(state, { recursive: true, mode: 0o700 })
+  const tmp = try fs.makeTempFileScoped({ directory: state, prefix: "failure-" })
+  try fs.writeFileString(tmp, data, { mode: 0o600 })
+  try fs.rename(tmp, path.join(state, "last-failure.json"))
+}
+
+/** A revision from another machine has no local selection. Rerun the full graph on an exact clean match.
+ * @category verification
+ * @since 1.0.0
+ */
+export effect function reproduceTargets(
+  state: string,
+  revision: string,
+  fingerprint: string,
+  runtime: string,
+  requested: string | undefined,
+  dirty: boolean
+) {
+  if (requested !== undefined && (revision !== requested || dirty)) {
+    throw new ReproductionError({ message: "Check out the requested revision in a clean, trusted checkout first." })
+  }
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const file = path.join(state, "last-failure.json")
+  if (try fs.exists(file)) {
+    const info = try fs.stat(file)
+    if (info.type !== "File" || Number(info.size) > limit) throw new ReproductionError({ message: "Invalid failure receipt." })
+    const receipt = decode(try fs.readFileString(file)) catch effect () => {
+      throw new ReproductionError({ message: "Invalid failure receipt. Run smithers-ci check again." })
+    }
+    if (receipt.revision === revision && receipt.fingerprint === fingerprint) {
+      if (receipt.runtime !== runtime) throw new ReproductionError({ message: "The Node version or machine changed. Restore the original runtime first." })
+      const labels = selectedLabels(receipt.failed) catch effect () => {
+        throw new ReproductionError({ message: "Invalid target in the failure receipt." })
+      }
+      if (!canPassLabels(labels)) {
+        throw new ReproductionError({ message: "Run smithers-ci check --no-cache to verify the full graph." })
+      }
+      return labels
+    }
+  }
+  if (requested !== undefined) return undefined
+  throw new ReproductionError({ message: "No failure matches this checkout. Restore the failed revision and edits, or specify a clean commit SHA." })
+}

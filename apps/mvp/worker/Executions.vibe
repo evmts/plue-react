@@ -1,3 +1,4 @@
+import * as CiPerformance from "./flows/CiPerformance.vibe"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Logger } from "@smthrs/observability"
 import { EdgeCache, type ExecutionObject } from "@smthrs/platform-cloudflare"
@@ -158,6 +159,8 @@ interface ProgramOptions {
   readonly homeRepository: { readonly owner: string; readonly name: string }
   /** `REPO_FLOWS`: whether repositories' flows run, their schedules' ticks included (docs/features/ci.md#schedules). */
   readonly repoFlows?: boolean
+  readonly hostedPerHour?: number
+  readonly manualRepositories?: ReadonlySet<string>
 }
 
 export const live = <E, R>(
@@ -339,6 +342,9 @@ const object = <E, R>(
             settled: (executionId) =>
               Effect.all([
                 Effect.exit(RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database)).pipe(
+                  Effect.tap((settled) => Option.isSome(settled) && settled.value !== "stopped"
+                    ? Effect.flatMap(flowStarter, (started) => CiPerformance.inspect(executionId, started, database))
+                    : Effect.void),
                   Effect.provide(appDatabase),
                   Effect.asVoid,
                   Effect.tapCause((cause) =>
@@ -402,7 +408,7 @@ const object = <E, R>(
         const raiser = Effect.map(flowStarter, FleetAlert.startWith)
         // An agent's question to one person waits on its own object for their answer
         // (docs/features/agent-status.md#addressed-waits).
-        const base = ExecutionHost.withBilling(ExecutionHost.withAsks(ExecutionHost.withFeedRedaction(
+        const core = ExecutionHost.withBilling(ExecutionHost.withAsks(ExecutionHost.withFeedRedaction(
           ExecutionHost.withFleet(
             ExecutionHost.withRunners(
               ExecutionHost.withCiJobs(
@@ -442,6 +448,11 @@ const object = <E, R>(
           ),
           appDatabase
         ), appDatabase), appDatabase)
+        // Use the deployment's metered seat only. This never looks up a
+        // customer's model or sends a checkout or run log to the judge.
+        const base = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>
+          CiPerformance.registration(seats("judge", started))
+        ))
         // A person's write whose GitHub token is about to expire starts the session's `auth/RecheckRole` on its own
         // object, the one redeemer of the refresh token, with the execution's own runtime context. Triage and a head's
         // review run on the `judge` and `review` roles, admitted and metered as the endpoint's calls are: triage's on
@@ -583,6 +594,15 @@ const object = <E, R>(
               overflow: (due: Overflow.Due) => Effect.asVoid(sandboxes.wake(Overflow.boxBranch(due.repoId))),
               cancel: (executionId: string) =>
                 executions.getByName(executionId).cancel().pipe(Effect.provideService(RuntimeContext, runtime)),
+              // cancel persists the receiver's permanent tombstone before
+              // returning. With the admission gate closed, an absent engine
+              // row can safely settle as stopped. Active runs settle on alarm.
+              cancelHosted: (executionId: string) =>
+                executions.getByName(executionId).cancel().pipe(
+                  Effect.andThen(RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database))),
+                  Effect.asVoid,
+                  Effect.provideService(RuntimeContext, runtime)
+                ),
               runEnded: (executionId: string) =>
                 TodoDrop.runEnded(Layer.unwrap(Effect.map(
                   hyperdrive.connectionString,
@@ -597,8 +617,15 @@ const object = <E, R>(
               )
             }
           }
+        const hostedPolicy = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
+          options.repoFlows === true && options.hostedPerHour !== undefined && options.hostedPerHour > 0
+            ? { hosted: {
+              perHour: options.hostedPerHour,
+              mayAct: (id: string) => ready.mayAct(id) && !options.manualRepositories?.has(id.slice("github/".length)),
+            } }
+            : {}
         const dispatchServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
-          todoServices(ready).pipe(Effect.map((services) => ({ ...services, repositories })))
+          todoServices(ready).pipe(Effect.map((services) => ({ ...services, repositories, ...hostedPolicy(ready) })))
         const scheduleServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
           dispatchServices(ready).pipe(Effect.map((services) => ({ ...services, store: triggerStore })))
         const withGitHub = <ROut, FE, FR>(flows: ExecutionHost.Flows<ROut, FE, FR>) =>
@@ -654,7 +681,7 @@ const object = <E, R>(
                     commandSeconds,
                     stepWaitSeconds
                   ),
-                  Effect.map(githubServices(github.value), (services) => ({ ...services, machines: declaredMachines })),
+                  Effect.map(githubServices(github.value), (services) => ({ ...services, machines: declaredMachines, ...hostedPolicy(github.value) })),
                   AgentSandbox.variant
                 ),
                 dispatchServices(github.value)

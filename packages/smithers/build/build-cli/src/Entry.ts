@@ -77,10 +77,7 @@ export const main = async (host: Host): Promise<void> => {
     host.setExitCode(1)
     return
   }
-  const cacheUrl = host.env["SMITHERS_CACHE_URL"]
-  const cacheToken = host.env["SMITHERS_CACHE_TOKEN"]
-  delete host.env["SMITHERS_CACHE_URL"]
-  delete host.env["SMITHERS_CACHE_TOKEN"]
+  const cache = Environment.takeCache(host.env)
   // A parent CLI (watch, a repository target) serves its approval store here.
   const approvals = ApprovalBridge.client(host.env[ApprovalBridge.environmentName])
   delete host.env[ApprovalBridge.environmentName]
@@ -108,8 +105,7 @@ export const main = async (host: Host): Promise<void> => {
   host.on("SIGTERM", onSigterm)
   try {
     await makeCli({
-      cacheUrl,
-      cacheToken,
+      ...cache,
       signal: controller.signal,
       environment: host.env,
       stdout: host.stdout,

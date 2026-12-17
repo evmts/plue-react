@@ -137,6 +137,10 @@ export const withheldEnvironment = (
     [
       "SMITHERS_CACHE_URL",
       "SMITHERS_CACHE_TOKEN",
+      "SMITHERS_CACHE_READ_TOKEN",
+      "SMITHERS_CACHE_WRITE_TOKEN",
+      "SMITHERS_CACHE_LOGIN",
+      "SMITHERS_CACHE_PEER",
       ...(credentials === undefined ? [] : credentialEnvNames(credentials))
     ].map(key)
   )
@@ -160,6 +164,10 @@ export const withheldEnvironment = (
  * @slop
  */
 export interface RemoteCacheAccess extends ResolvedRemoteCache {
+  /** A host-selected local peer domain. It is isolated on disk and on the wire. */
+  readonly peerScope?: string | undefined
+  /** Credential-specific partition for on-disk peer metadata. Never sent over the wire. */
+  readonly peerLocalPartition?: string | undefined
   /** False when no credential was available: no tier sends a request, and the declared names stay withheld. */
   readonly enabled?: boolean | undefined
   readonly readToken: () => string | undefined

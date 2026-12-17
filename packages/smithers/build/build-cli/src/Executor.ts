@@ -173,6 +173,18 @@ export interface StatusCounts {
  * @slop
  */
 export interface Summary {
+  /** Execution cache operations, measured before target-level evidence checks. */
+  readonly peerCache?: {
+    readonly unavailable: boolean
+    readonly retries: number
+    readonly localHits: number
+    readonly remoteHits: number
+    readonly published: number
+    readonly misses: number
+    readonly downloaded: number
+    readonly uploaded: number
+    readonly remoteMs: number
+  } | undefined
   readonly verb: string
   readonly pattern: string
   readonly jobs: number

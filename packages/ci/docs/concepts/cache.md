@@ -7,6 +7,37 @@ Suppose your job installs dependencies and then runs tests. You edit a test.
 If the install inputs still match, Smithers can restore the installed files
 and run the tests immediately. Change the lockfile and the install runs again.
 
+## Share local checks between computers
+
+In a GitHub checkout with a Smithers workspace, run `smithers-ci check`
+as usual. When both computers have an existing `smthrs mcp login` for
+the same Smithers account, the first can publish successful confined
+results and declared outputs. The other computer can restore matching
+results even after the first computer goes offline. The login needs
+repository membership and read access. Publishing also needs write access.
+The Git origin and workspace repository must agree. Login discovery needs
+POSIX file ownership and permission checks. Windows hosts can use explicit
+cache credentials. A declared workspace remote takes precedence over the
+login.
+
+The CLI announces the connection and reports remote hits and publications.
+Use `smithers-ci check --json` to see `peerCache` with byte counts, local
+and remote hits, misses, publications, retries, availability and remote
+time. Keep secrets out of build products. Set `SMITHERS_CACHE_DISCOVERY=0`
+to disable sharing. Use `--no-cache` to run once without reuse.
+
+An explicit host cache URL and credentials take precedence. The installed
+CLI accepts `SMITHERS_CACHE_URL` and `SMITHERS_CACHE_READ_TOKEN` with an
+optional `SMITHERS_CACHE_WRITE_TOKEN`. A host that already sets
+`SMITHERS_CACHE_TOKEN` can continue using it for both operations. Use
+a deployment whose writers you trust. Its operators control who can
+read those results.
+
+Local peer entries use separate action keys on disk and over the wire.
+Protected stages, agents, remote pools and reproduction runs skip sharing.
+Without a connection, checks continue locally. The workflow and replay
+cache described below has its own configuration.
+
 ## What is cached
 
 Smithers saves results for individual steps. A step can be a command or one

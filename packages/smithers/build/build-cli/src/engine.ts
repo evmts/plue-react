@@ -146,7 +146,15 @@ export const packageManagerEnvironment = (
   if (typeof windows !== "boolean") throw new TypeError("windows must be a boolean")
   const sensitiveNames = normalizeSensitiveEnvironment(sensitiveEnvironment)
   const blocked = new Set(
-    ["SMITHERS_CACHE_TOKEN", "SMITHERS_CACHE_URL", ...sensitiveNames]
+    [
+      "SMITHERS_CACHE_TOKEN",
+      "SMITHERS_CACHE_URL",
+      "SMITHERS_CACHE_READ_TOKEN",
+      "SMITHERS_CACHE_WRITE_TOKEN",
+      "SMITHERS_CACHE_LOGIN",
+      "SMITHERS_CACHE_PEER",
+      ...sensitiveNames
+    ]
       .map((name) => windows ? name.toUpperCase() : name)
   )
   if (typeof source !== "object" || source === null || Array.isArray(source)) {

@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { GitHub } from "@smthrs/integrations"
 import { Effect, Redacted } from "effect"
@@ -18,6 +18,7 @@ import { requires, target } from "./target"
 // JWT or access token enters a Playwright trace, error attachment or browser. Each step follows the run's records.
 
 const REPOSITORY = process.env.E2E_REPO_FLOWS_REPOSITORY ?? ""
+const hosted = process.env.E2E_HOSTED_CI === "1"
 
 /** GitHub REST as the target's pusher, with the SDK's credential scrubbing (including error causes). */
 const github = (token: Redacted.Redacted<string>, method: GitHub.GitHubClient.RequestMethod, path: string, body?: unknown) =>
@@ -30,6 +31,12 @@ const github = (token: Redacted.Redacted<string>, method: GitHub.GitHubClient.Re
 const push = async (token: Redacted.Redacted<string>, branch: string, word: string) => {
   const repo = await github(token, "GET", `/repos/${REPOSITORY}`) as { default_branch: string }
   const head = await github(token, "GET", `/repos/${REPOSITORY}/git/ref/heads/${repo.default_branch}`) as { object: { sha: string } }
+  if (hosted) {
+    // A scratch owner must explicitly opt in on the exact revision under test.
+    const marker = await github(token, "GET",
+      `/repos/${REPOSITORY}/contents/.smithers/hosted-ci-e2e.txt?ref=${head.object.sha}`) as { content: string }
+    expect(Buffer.from(marker.content, "base64").toString("utf8").trim()).toBe("smithers-hosted-ci-e2e")
+  }
   const base = await github(token, "GET", `/repos/${REPOSITORY}/git/commits/${head.object.sha}`) as { tree: { sha: string } }
   const tree = await github(token, "POST", `/repos/${REPOSITORY}/git/trees`, {
     base_tree: base.tree.sha,
@@ -54,6 +61,10 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
   requires("localLogs", "repoFlows")
   if (target === "deployment") requires("githubAppKey")
   else requires("githubPushToken", "webhookSecret")
+  if (hosted) {
+    expect(target).toBe("deployment")
+    expect(REPOSITORY).toMatch(/^(?!smithersai\/)[a-z0-9-]+\/smithers-hosted-ci-e2e$/i)
+  }
   test.setTimeout(20 * 60_000)
   const token = target === "deployment"
     ? (await Effect.runPromise(installationToken(REPOSITORY, {
@@ -64,8 +75,10 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
   const logs = await LogTail.start()
   const [a] = await devices.open("A")
   const branch = `smithers-ci-e2e-${devices.word}`
+  let created = false
   try {
     const pushed = await test.step("Push a commit to a branch", () => push(token, branch, devices.word))
+    created = true
     const delivery = await test.step("GitHub delivers the push", async () => {
       if (target === "deployment") {
         await expect.poll(async () => pushDelivery((await logs.records()).own, REPOSITORY, pushed.sha), {
@@ -96,7 +109,9 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
       expect(delivered.status()).toBe(200)
       return delivery
     })
-    const run = `ci:${delivery}`
+    const run = hosted
+      ? `hosted:ci:${createHash("sha256").update(JSON.stringify([REPOSITORY.toLowerCase(), pushed.sha])).digest("hex")}`
+      : `ci:${delivery}`
     await test.step("The default branch's trigger starts the ci flow", async () => {
       await expect.poll(async () => (await recordsOf(logs, "ci.dispatch", "delivery", delivery)).map((record) => field(record, "outcome")), {
         timeout: 2 * 60_000,
@@ -127,7 +142,7 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
       ).toBe(4)
       const checkouts = await recordsOf(logs, "ci.job.call", "run", run)
       expect(checkouts.filter((record) => field(record, "call") === "checkout").map((record) => [field(record, "job"), field(record, "outcome")]).sort())
-        .toEqual([["checkout", "exact"], ["toolchain", "exact"]])
+        .toEqual(hosted ? [["lint", "exact"], ["test", "exact"]] : [["checkout", "exact"], ["toolchain", "exact"]])
     })
     await test.step("smithers/ci is reported passed on the commit", async () => {
       await expect.poll(
@@ -145,7 +160,7 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
       await expect(a.page.getByText("smithers/ci").first()).toBeVisible({ timeout: 30_000 })
     })
   } finally {
-    await github(token, "DELETE", `/repos/${REPOSITORY}/git/refs/heads/${branch}`).catch(() => undefined)
+    if (created) await github(token, "DELETE", `/repos/${REPOSITORY}/git/refs/heads/${branch}`).catch(() => undefined)
     await logs.dispose()
   }
 })

@@ -31,6 +31,7 @@ export const canUseRemoteCobuild = (
   environment?: Readonly<Record<string, string | undefined>> | undefined
 ): boolean => {
   if (remoteCache === undefined || remoteCache.enabled === false) return false
+  if (remoteCache.peerScope !== undefined) return false
   if (normalizePublishNamespace(remoteCache.publishNamespace) !== undefined) return false
   if (environment !== undefined && normalizePublishNamespace(environment[cacheNamespaceEnvName]) !== undefined) {
     return false

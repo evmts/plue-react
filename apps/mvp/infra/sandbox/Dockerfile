@@ -46,7 +46,7 @@ ARG UPHILL_VERSION=0.0.11
 ARG UPHILL_SHA256_AMD64=63a1fe1220dc773274eb12d0ebff766f12de40d018c6de0c43fddf8da81e8c98
 ARG UPHILL_SHA256_ARM64=d96def9046f75bfc3679ed571a02239e825582a54c917b69d61f7770767440ef
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bash build-essential ca-certificates curl git less libatomic1 \
+  && apt-get install -y --no-install-recommends bash bubblewrap build-essential ca-certificates curl git less libatomic1 \
        python3 python3-pip python3-venv tini tmux \
   && rm -rf /var/lib/apt/lists/* \
   && case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
@@ -88,6 +88,10 @@ RUN cd /opt/smthrs \
   && npm install --omit=dev --ignore-scripts --no-audit --no-fund \
   && npm cache clean --force \
   && ln -s /opt/smthrs/node_modules/@smthrs/cli/bin/smithers.mjs /usr/local/bin/smthrs \
+  && git --version \
+  && npm --version \
+  && pnpm --version \
+  && bwrap --version \
   && smthrs --version
 # Keep the branch and CI hosts on the build sandbox's Bun release. Verify the archive for the native architecture.
 ARG BUN_VERSION=1.4.4
@@ -104,6 +108,7 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
   && install -m 0755 "/tmp/bun-dist/bun-linux-$bunarch/bun" /usr/local/bin/bun \
   && ln -s bun /usr/local/bin/bunx \
   && rm -rf /tmp/bun.zip /tmp/bun-dist \
+  && bun --version \
   && test "$(bun --version)" = "$BUN_VERSION"
 ENV LANG=C.UTF-8 TERM=xterm-256color
 USER smithers

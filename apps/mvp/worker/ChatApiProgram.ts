@@ -9,6 +9,7 @@ import { withRequestRay } from "./RequestRay.vibe"
 // count against the first request's CPU instead of the Worker's startup limit (docs/infrastructure.md#limits).
 import * as ArtifactRoutes from "./ops/ArtifactRoutes.vibe"
 import * as ArtifactVisibility from "./ops/ArtifactVisibility.ts"
+import * as PeerCache from "./object-store/PeerCache.vibe"
 import * as CloudObjectStore from "./object-store/CloudObjectStore.vibe"
 import * as RepoStateStore from "./object-store/RepoStateStore.vibe"
 import * as PublicFactoryRoutes from "./object-store/PublicFactoryRoutes.vibe"
@@ -220,12 +221,13 @@ export interface Door {
 export const program = (options: ProgramOptions = {}) =>
   Effect.gen(function*() {
     const repoFlows = yield* Dispatch.enabled
+    const hostedPerHour = yield* Dispatch.hostedPerHour
     const repositories = yield* Dispatch.repositories
     const manualRepositories = yield* Dispatch.manualRepositories
     const homeRepository = yield* Conversations.configuredHomeRepositoryNames
     // The job machines the deployment declared beside the default one (docs/features/ci.md#machines).
     const machines = yield* JobMachines.declared.pipe(Effect.orDie)
-    return yield* configuredProgram(options, { repoFlows, repositories, manualRepositories, homeRepository, machines })
+    return yield* configuredProgram(options, { repoFlows, hostedPerHour, repositories, manualRepositories, homeRepository, machines })
   })
 
 /** All deployment choices below are already captured before Alchemy builds the handlers. */
@@ -235,8 +237,9 @@ const socketChecks = (options: ProgramOptions): SocketChecks.Options => ({
   ...(options.localRoles === undefined ? {} : { localRoles: options.localRoles })
 })
 
-const configuredProgram = (options: ProgramOptions, { repoFlows, repositories, manualRepositories, homeRepository, machines }: {
+const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, repositories, manualRepositories, homeRepository, machines }: {
   readonly repoFlows: boolean
+  readonly hostedPerHour: number
   readonly repositories: ReadonlySet<string>
   readonly manualRepositories: ReadonlySet<string>
   readonly homeRepository: { readonly owner: string; readonly name: string }
@@ -540,6 +543,10 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, repositories, m
       namespaceId: 71005,
       simple: { limit: 1200, period: 60 }
     })
+    const peerCacheLimit = yield* Cloudflare.RateLimit("PEER_CACHE_LIMIT", {
+      namespaceId: 71007,
+      simple: { limit: 600, period: 60 }
+    })
     const waitlistLimit = yield* Cloudflare.RateLimit("WAITLIST_LIMIT", {
       namespaceId: 71006,
       simple: { limit: 60, period: 60 }
@@ -727,6 +734,15 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, repositories, m
               if (OneTimeAuth.handles(path)) {
                 const oneTimeRoutes = OneTimeAuth.makeRoutes({ database, roles, isPublicRepo: isPublicNonOpsRepo, admins: deploymentAdmins })
                 return yield* oneTimeRoutes.fetch.pipe(Effect.provideService(RuntimeContext, runtime), Effect.provide(signedIn))
+              }
+              if (PeerCache.handles(path)) {
+                return yield* PeerCache.serve(artifactStorage === undefined ? undefined : yield* artifactStorage, {
+                  limit: (key) => peerCacheLimit.limit(key).pipe(Effect.provideService(RuntimeContext, runtime))
+                }).pipe(
+                  Effect.provide(McpAuth.McpAuthServiceLive({ database, roles })),
+                  Effect.provideService(RuntimeContext, runtime),
+                  Effect.provide(signedIn),
+                )
               }
               if (CloudObjectStore.handles(path)) {
                 const r2Backing = artifactStorage === undefined ? undefined : CloudObjectStore.r2BackingOf(yield* artifactStorage)
@@ -1032,6 +1048,8 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, repositories, m
     Effect.provide(Executions.live(DatabaseRoutes.route(pools, "FlowExecution"), {
       repositories,
       repoFlows,
+      hostedPerHour,
+      manualRepositories,
       homeRepository,
       ...(options.dev === true ? { dev: true } : {}),
       ...(options.spendAlerts === undefined ? {} : { spendAlerts: options.spendAlerts }),

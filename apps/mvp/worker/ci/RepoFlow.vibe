@@ -14,6 +14,7 @@ import { classify, withToken } from "../github/Calls.ts"
 import { type Repository, repositoryOf } from "../github/Config.vibe"
 import type { GitHubTokens } from "../github/Tokens.vibe"
 import * as Realm from "./Realm.vibe"
+import * as Hosted from "./HostedPolicy.vibe"
 
 // A repository's own flow on Smithers (docs/features/ci.md#repository-flows): a workflow entry point at the
 // run's commit, planned in the QuickJS realm (worker/ci/Realm.vibe), its jobs each a `ci/job` on its own machine
@@ -76,6 +77,7 @@ export const RunRequest = Schema.Struct({
   event: Schema.Literals(RUN_EVENTS),
   /** Whether the run's jobs may have the repository's secrets: never for a fork's pull request. */
   secrets: Schema.Boolean,
+  hosted: Schema.optionalKey(Hosted.Admission),
   /** The authenticated MCP agent admitted this manual request. Recorded with the durable intent. */
   startedVia: Schema.optionalKey(Schema.Literal("mcp_agent")),
   /** A run by hand's inputs, which the flow's body receives beside the run's own fields. */
@@ -236,6 +238,7 @@ export interface Services<E, R> {
   readonly apiBaseUrl: string
   /** The job machines the deployment declared beside its default one (worker/branch/JobMachines.ts `declared`). */
   readonly machines: ReadonlyArray<string>
+  readonly hosted?: Hosted.Policy
 }
 
 /** The steps over `services`; the realm's QuickJS build comes from the host. */
@@ -285,6 +288,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
   const plan = ({ request }: typeof Plan.payloadSchema.Type) =>
     effect {
       const repository = repositoryOfRequest(request)
+      const admission = request.hosted
+      if (admission !== undefined && (
+        request.flow !== "ci" || request.secrets || request.input !== undefined || request.only !== undefined ||
+        (request.event !== "push" && request.event !== "pull_request") ||
+        request.run !== (try Hosted.runId(request.repo, request.sha)) ||
+        !Hosted.allows(services.hosted, repository.id, admission.installationId) ||
+        !(try Hosted.installed(repository.id, admission.installationId))
+      )) return { _tag: "refused", reason: "invalid_plan" } as const
       const token = try tokenFor(request, "contents")
       if (token._tag === "Failure") return { _tag: "refused", reason: "unreadable" } as const
       const source = try (readWorkflow(repository, request.flow, request.sha).pipe(
@@ -297,6 +308,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
         throw new RepoFlowUnavailable()
       }
       if (Option.isNone(source.success)) return { _tag: "refused", reason: "not_found" } as const
+      if (admission !== undefined && (try Hosted.digest(source.success.value.text)) !== admission.digest) {
+        return { _tag: "refused", reason: "invalid_plan" } as const
+      }
       const planned = try Realm.plan(request.flow, source.success.value.text, {
         ...request.input,
         run: request.run,
@@ -305,6 +319,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
         ref: request.ref,
         event: request.event,
       })
+      if (admission !== undefined && planned._tag === "planned" && !Hosted.permitted(planned.jobs)) {
+        return { _tag: "refused", reason: "invalid_plan" } as const
+      }
       // A job may name only a machine this deployment declared: anything else runs nothing (decision 0145).
       if (
         planned._tag === "planned" &&

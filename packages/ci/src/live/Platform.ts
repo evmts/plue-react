@@ -108,3 +108,9 @@ export const canPassLabels = (
   }
   return true
 }
+
+/** Runtime identity for reproducing a local failure.
+ * @category verification
+ * @since 1.0.0
+ */
+export const runtimeIdentity = () => [process.platform, process.arch, process.version].join("/")

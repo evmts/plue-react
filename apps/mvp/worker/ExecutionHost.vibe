@@ -1,3 +1,4 @@
+import * as CiPerformance from "./flows/CiPerformance.vibe"
 import * as Pg from "@effect/sql-pg"
 import { PostgresDatabase } from "@smthrs/database"
 import { DurableDeferred, type Flow, FlowRuntime, HumanTask, WaitFor } from "@smthrs/flow"
@@ -321,6 +322,15 @@ export const withRunners = <ROut, E, R, DE, DR>(
 ) => ({
   flows: [...flows.flows, ...RunnerAdmin.flows],
   registration: Layer.merge(flows.registration, RunnerAdmin.registration(database)),
+})
+
+/** Only an internal settlement can start a performance review. */
+export const withCiPerformance = <ROut, E, R, SR>(
+  flows: Flows<ROut, E, R>,
+  registration: ReturnType<typeof CiPerformance.registration>!never!SR,
+) => ({
+  flows: [...flows.flows, CiPerformance.Review],
+  registration: Layer.merge(flows.registration, Layer.unwrap(registration)),
 })
 
 /**

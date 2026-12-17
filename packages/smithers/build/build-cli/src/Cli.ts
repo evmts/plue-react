@@ -31,6 +31,7 @@ import { publishNamespaceFromEnvironment } from "./Cache.ts"
 import * as CacheAdmin from "./CacheAdmin.ts"
 import * as Diagnostic from "./Diagnostic.ts"
 import { layerNonInteractiveNodeServices } from "./engine.ts"
+import type { CacheHost } from "./Environment.ts"
 import * as Executor from "./Executor.ts"
 import * as GitHooks from "./GitHooks.ts"
 import * as GraphOutput from "./GraphOutput.ts"
@@ -42,6 +43,7 @@ import * as GoCache from "./internal/GoCache.ts"
 import type { TreeInputReads } from "./internal/PackageOptions.ts"
 import * as PackagePlanner from "./internal/PackagePlanner.ts"
 import * as Parts from "./internal/Parts.ts"
+import * as PeerCache from "./internal/PeerCache.ts"
 import * as RemoteCi from "./internal/RemoteCi.ts"
 import * as Shards from "./internal/Shards.ts"
 import { requireRecorded } from "./internal/UnrecordedGates.ts"
@@ -63,7 +65,7 @@ import * as TargetIndex from "./TargetIndex.ts"
 import * as TestUnits from "./TestUnits.ts"
 import * as TrustedReview from "./TrustedReview.ts"
 import * as Watch from "./Watch.ts"
-import { type RemoteCacheAccess, remoteCacheOf, type ResolvedRemoteCache } from "./Workspace.ts"
+import { type RemoteCacheAccess, remoteCacheOf } from "./Workspace.ts"
 
 /** A request this CLI refuses before it acts; the message says what to change. */
 class CommandRefused extends Data.TaggedError("smithers-build/CommandRefused")<{ readonly message: string }> {}
@@ -258,6 +260,7 @@ export interface RuntimeConfig {
   readonly cliDescription?: string | undefined
   /** Packaged authoring skills included by the public skills installer. */
   readonly sync?: { cwd?: string | undefined; include?: Array<string> | undefined } | undefined
+  readonly cacheHost?: CacheHost | undefined
   readonly cacheUrl?: string | undefined
   readonly cacheToken?: string | undefined
   /** Optional durable step-cache commands supplied by the unified CLI. */
@@ -453,9 +456,26 @@ const present = <A>(
  * which is a choice only a process owner may make.
  */
 const remoteCacheAccess = async (
-  remoteCache: ResolvedRemoteCache | undefined,
-  runtime: RuntimeConfig
+  index: PackageIndex.PackageIndex,
+  runtime: RuntimeConfig,
+  allowPeers = true
 ): Promise<RemoteCacheAccess | undefined> => {
+  const declaration = index.workspace.cache.remote
+  const { host, url } = PeerCache.hostBinding(declaration !== undefined, runtime.cacheHost, runtime.cacheUrl)
+  // An stdin handoff is only valid for peers. A repository cannot repurpose
+  // a withheld writer as a reader or opt the invocation into trunk writes.
+  if (host?.peer || declaration === undefined) {
+    const peer = allowPeers
+      ? PeerCache.connection(host, url, index.workspace.repository, environmentOf(runtime))
+      : undefined
+    if (peer !== undefined) {
+      const channel = host?.loginRepo ? "smithers.sh private" : "configured"
+      const mode = peer.writeToken()?.trim() ? "read and publish" : "read only"
+      terminalsOf(runtime).stderr.write(`smthrs: peer cache active (${channel}, ${mode})\n`)
+    }
+    if (peer !== undefined || host?.peer) return peer
+  }
+  const remoteCache = remoteCacheOf(declaration, url)
   if (remoteCache === undefined) return undefined
   // The process entry point captures and clears the default name, so its
   // value arrives as `cacheToken`; every other declared name is read from
@@ -463,13 +483,16 @@ const remoteCacheAccess = async (
   const service = await Effect.runPromise(CacheCredentials.pipe(
     Effect.provide(runtime.services ?? Layer.empty)
   ))
-  const tokenAt = (name: string) => (): string | undefined =>
-    service.read(
-      name === "SMITHERS_CACHE_TOKEN" && runtime.cacheToken !== undefined
-        ? { ...environmentOf(runtime), [name]: runtime.cacheToken }
-        : environmentOf(runtime),
-      name
-    )
+  const tokenAt = (name: string) => (): string | undefined => {
+    const captured = name === "SMITHERS_CACHE_TOKEN" ?
+      runtime.cacheToken :
+      name === "SMITHERS_CACHE_READ_TOKEN" ?
+      host?.read() :
+      name === "SMITHERS_CACHE_WRITE_TOKEN"
+      ? host?.write()
+      : undefined
+    return service.read(captured === undefined ? environmentOf(runtime) : { [name]: captured }, name)
+  }
   const available = (readToken: () => string | undefined, writeToken: () => string | undefined): boolean => {
     const enabled = [readToken(), writeToken()].some((token) => token !== undefined && token.trim() !== "")
     if (!enabled) terminalsOf(runtime).stderr.write("smthrs: remote cache off: no credentials\n")
@@ -900,10 +923,7 @@ export const runPackageVerb = async (
   const cacheDirectory = cacheDirectoryOf(index, flags, config)
   // The WORKSPACE.ts declaration and SMITHERS_CACHE_URL both reach execution
   // here, under the workspace declaration's precedence.
-  const remoteCache = await remoteCacheAccess(
-    remoteCacheOf(index.workspace.cache.remote, config.cacheUrl),
-    config
-  )
+  const remoteCache = await remoteCacheAccess(index, config, flags.cache)
   const knownRed = await knownRedOf(index, flags)
   return rememberExecution(
     index,
@@ -1102,10 +1122,7 @@ const runCi = async (
   const knownRed = await knownRedOf(index, flags)
   {
     const cacheDirectory = cacheDirectoryOf(index, flags, config)
-    const remoteCache = await remoteCacheAccess(
-      remoteCacheOf(index.workspace.cache.remote, config.cacheUrl),
-      config
-    )
+    const remoteCache = await remoteCacheAccess(index, config, flags.cache)
     const packagePlans: Array<{ readonly kind: (typeof ciKinds)[number]; readonly plan: PackageExec.PackagePlan }> = []
     const refusals: Array<Planner.UnsupportedVerbError> = []
     const accepted = new Set<string>()
@@ -1490,6 +1507,7 @@ const writeResults = async (
           notStored: summary.notStored,
           parts: summary.parts,
           recorder: summary.recorder,
+          peerCache: summary.peerCache,
           selected: environmentOf(config)["SMITHERS_CI_RECEIPT"] === "selection" ? selected : undefined,
           plan: plan === undefined ? undefined : {
             verb: "ci",
@@ -1735,7 +1753,7 @@ const runSelected = async (
   const options = {
     index,
     cacheDirectory: cacheDirectoryOf(index, flags, config),
-    remoteCache: await remoteCacheAccess(remoteCacheOf(index.workspace.cache.remote, config.cacheUrl), config),
+    remoteCache: await remoteCacheAccess(index, config, flags.cache),
     jobs: flags.jobs,
     readCache: flags.cache,
     signal: config.signal,
@@ -2344,10 +2362,7 @@ const makeCommands = (config: RuntimeConfig) =>
           const index = await openPackageIndex(context.options, config)
           const install = selectInstallTarget(index.targets())
           const cacheDirectory = cacheDirectoryOf(index, context.options, config)
-          const remoteCache = await remoteCacheAccess(
-            remoteCacheOf(index.workspace.cache.remote, config.cacheUrl),
-            config
-          )
+          const remoteCache = await remoteCacheAccess(index, config, false)
           const summary = await PackageExec.run({
             index,
             cacheDirectory,

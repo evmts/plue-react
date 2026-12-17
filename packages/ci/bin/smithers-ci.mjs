@@ -412,7 +412,10 @@ const localHelp = new Map([
   ["report", "report ID [--json]\nsmithers-ci report list [--json]"],
   ["stop", "stop ID [--json]"],
   ["resume", "resume ID [--json]"],
+  ["setup", "setup [--hosted] [--check]"],
+  ["reproduce", "reproduce [COMMIT_SHA] [--json]"],
   ["compare", "compare [--whatsabi]"],
+  ["github", "github start|finish"],
   ["mcp", "mcp [--allow-run]"]
 ])
 
@@ -421,6 +424,9 @@ const localToolsFooter = `\nLocal tools
   status, report      Inspect a saved benchmark by ID
   stop, resume        Control a saved benchmark by ID
   compare             Print a comparison workflow (optional --whatsabi)
+  github              Publish a trusted GitHub workflow report
+  setup               Configure GitHub Actions or Smithers-hosted CI
+  reproduce           Rerun failed checks locally without cache
   check               Run the workspace graph locally or on configured workers
   predict             Train, evaluate and inspect local Predictive CI models
   worktree, sandbox   Manage isolated local workspaces
@@ -434,9 +440,21 @@ const runUnbundled = async (args, environment) => {
     return await runWorkspaceCommand(args, process.cwd(), environment)
   }
   if (checkout) await import("vibelang/register")
+  if (args[0] === "github") {
+    const { github } = await import(at(checkout ? "../live/GitHub.vibe" : "../live/GitHub.js"))
+    return await github(args.slice(1), environment)
+  }
   if (args[0] === "compare") {
     const { compare } = await import(at(checkout ? "../live/Compare.vibe" : "../live/Compare.js"))
     return await compare(args.slice(1))
+  }
+  if (args[0] === "reproduce") {
+    const { reproduce } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
+    return await reproduce(args.slice(1), process.cwd(), environment)
+  }
+  if (args[0] === "setup") {
+    const { setup } = await import(at(checkout ? "../live/Setup.vibe" : "../live/Setup.js"))
+    return await setup(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "check") {
     const { check } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))

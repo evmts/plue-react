@@ -52,15 +52,30 @@ Watch stderr for the first failed target and its retry command while the
 rest finish. Only the final receipt verifies a run. JSON stdout stays a
 single document. If HEAD or visible working files change between planning
 and completion, the command returns 2 with `stale: true`. Run it again.
-Stale results neither train the scheduler nor update PR comments. Keep
-generated local files in ignored directories. This check compares endpoints
-and cannot detect temporary edits reverted before completion.
+Stale results do not train the scheduler. An active report marks checkout
+changes as a failure. Keep generated local files in ignored directories.
+This check compares endpoints and cannot detect edits reverted before completion.
 
-Check the job summary first. The optional PR comment requires an explicit
-bot token and a current same-repository pull request. Never grant that token
-to untrusted jobs. Comment failure cannot turn a failed check green. Remove
-the step to roll back. The pool option requires an existing configured
-worker pool. There is no background cloud enrollment.
+## GitHub feedback
+
+The [CLI workflow](../../../../packages/ci/docs/getting-started/quickstart.md#one-report-per-pull-request)
+from `smithers-ci setup` leaves checkout and verification read-only. Separate
+jobs start and finish a single PR comment and a native check run, only on
+same-repository PRs. They require the pinned CLI release. Keep Verify required.
+A missing receipt cannot pass and reporting failures leave Verify unchanged.
+
+The job summary and report include elapsed time and counts. A failed run
+links to the job and shows `smithers-ci reproduce <sha>`. Checks can point
+to ten source locations from failing targets. They omit logs and diagnostic
+text. An explicitly trusted single-job reporter can also update progress
+every 15 seconds and on first failure. Never give its write token to
+untrusted jobs. Remove the generated workflow to roll back.
+
+The SDK traces GitHub calls. The reporter span `smithers.ci.github`
+records the phase. The counter `smithers_ci_github_reports` and debug logs
+record channel and outcome, including unavailable, ambiguous and stale updates
+without repository contents or credentials. The pool option requires an
+existing configured worker pool. There is no background cloud enrollment.
 
 See [local views and MCP](ci-local-views.md) and
 [replay feedback](../work/ci-replay-terminal.md).

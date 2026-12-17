@@ -1,0 +1,55 @@
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { isRepository, repoId } from "../../src/features/repo/contract.ts"
+import type { Limiter } from "../Throttle.vibe"
+import { memberOrAbove } from "../Actor.vibe"
+import type { Bucket } from "../branch/Artifacts.vibe"
+import { McpAuthService } from "../mcp/Contract.vibe"
+import { parsePath, transfer } from "./PeerBytes.ts"
+
+/** Route before the generic object store. No query or nested object path.
+ */
+export const handles = (path: string): boolean => /^\/api\/repos\/[^/]+\/[^/]+\/peer-cache\//.test(path)
+
+const requests = Metric.counter("smithers_peer_cache_requests", { incremental: true })
+const refused = (status: number) => HttpServerResponse.empty({ status, headers: { "cache-control": "private, no-store" } })
+
+/** A local login never grants access to another person's warm results or to the trusted CI cache. */
+export const serve = (bucket: Bucket | undefined, limiter: Limiter) => effect {
+  const request = try HttpServerRequest.HttpServerRequest
+  const path = parsePath(request.url)
+  const start = try Clock.currentTimeMillis
+  const response = try (effect {
+    if (!path || !isRepository(path.owner, path.name)) return refused(404)
+    if (bucket === undefined) return refused(503)
+    const auth = try McpAuthService
+    const id = repoId(path.owner, path.name)
+    const user = try auth.authenticate(request, id)
+    if (user._tag === "Rejected") return refused(user.status)
+    if (user._tag !== "Authenticated") return refused(401)
+    const principal = user.principal
+    if (principal.oauth !== true || !principal.scopes.includes("mcp:read")) return refused(403)
+    const allowance = try orDie(limiter.limit({ key: principal.personId }))
+    if (!allowance.success) return refused(429)
+    const actor = Option.some(principal)
+    if (request.method === "GET") {
+      const access = try auth.resolveRepoAccess(actor, path.owner, path.name)
+      if (!memberOrAbove(access.role)) return refused(403)
+    } else {
+      try auth.requireWriteAccess(actor, path.owner, path.name, "member")
+    }
+    const web = try orDie(HttpServerRequest.toWeb(request))
+    const reply = try promise(() => transfer(bucket, web, `${principal.personId}/${id}`, path))
+    return HttpServerResponse.fromWeb(reply)
+  }.pipe(
+    Effect.catch((error) => succeed(refused(error.code === "unavailable" ? 503 : 403))),
+    catchCause(() => succeed(refused(503))),
+    withSpan("peer_cache.transfer"),
+  ))
+  const status = response.status
+  const operation = path?.key === "findMissing" ? "probe" : request.method === "GET" ? "read" : "write"
+  const tier = path?.tier ?? "unknown"
+  try Metric.update(Metric.withAttributes(requests, { operation, tier, status: String(status) }), 1)
+  try annotateCurrentSpan({ operation, tier, "http.response.status_code": status })
+  try annotateLogs(logInfo("peer_cache.request"), { operation, tier, status, durationMs: (try Clock.currentTimeMillis) - start })
+  return response
+}

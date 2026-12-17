@@ -1,0 +1,116 @@
+import { digestSync } from "@smthrs/crypto"
+import type { CiJob } from "@smthrs/sandbox"
+import { SqlClient } from "effect/sql"
+import * as Store from "../github/Store.vibe"
+
+// Webhook admission for the generated ci workflow. Deployment policy, installation,
+// capacity, and the reviewed default-branch source are independent requirements.
+// It grants no authority for manual, scheduled, post-merge or named-machine jobs.
+export const perHour = Config.schema(
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60 })),
+  "REPO_FLOWS_HOSTED_CI_PER_HOUR",
+).pipe(Config.withDefault(0))
+
+export interface Policy {
+  readonly perHour: number
+  readonly mayAct: (id: string) => boolean
+}
+
+export const installationId = Schema.Int.check(Schema.isGreaterThan(0))
+export const Admission = Schema.Struct({
+  installationId,
+  digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+})
+export type Admission = typeof Admission.Type
+
+const optedIn = Schema.is(Schema.Struct({ apiVersion: Schema.Literal(1), hostedCi: Schema.Literal(1) }))
+export const enabledBy = (manifest: string) => {
+  try {
+    return optedIn(JSON.parse(manifest))
+  } catch {
+    return false
+  }
+}
+
+export const allows = (policy: Policy | undefined, repoId: string, installation: number | undefined) =>
+  policy !== undefined && policy.perHour > 0 && installation !== undefined && policy.mayAct(repoId)
+
+export effect function installed(repoId: string, installation: number) {
+  const found = try Store.installationOf(repoId)
+  return Option.isSome(found) && found.value === installation
+}
+
+export const digest = (source: string) => Effect.try(() => digestSync(source))
+
+export const runId = (repo: string, sha: string) =>
+  Effect.try(() => `hosted:ci:${digestSync(JSON.stringify([repo.toLowerCase(), sha]))}`)
+
+/** Called in the same transaction as RepoRuns.record and the pending launch insert.
+ * Serialize the quota decision per installation. A redelivery or push/PR pair
+ * for one commit consumes one slot even if the delivery headers differ. */
+export effect function reserve(repoId: string, installation: number, execution: string, limit: number) {
+  const sql = try SqlClient.SqlClient
+  try sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hosted-ci:${installation}`}, 0))`
+  const rows = try sql`SELECT 1 FROM github_repositories
+    WHERE repo_id = ${repoId} AND installation_id = ${installation} FOR UPDATE`
+  if (rows.length !== 1) return "not_allowed" as const
+  // Keep installation attribution even after a repository is removed.
+  // Settled launches age out on the next admission after the quota window.
+  // Pruned rows are disjoint from both counts. One snapshot gives all
+  // three limits without three more round trips under the installation lock.
+  const [used] = try sql<{
+    readonly existing: boolean; readonly repo: number; readonly hourly: number; readonly active: number
+  }>`
+    WITH pruned AS (
+      DELETE FROM hosted_ci_pending p USING runs r WHERE p.execution = r.execution
+        AND p.installation_id = ${installation} AND r.status <> 'working'
+        AND r.created_at < now() - interval '1 hour'
+    )
+    SELECT EXISTS(SELECT 1 FROM runs WHERE execution = ${execution} AND repo_id = ${repoId}) AS existing,
+      (SELECT count(*)::int FROM (
+        SELECT 1 FROM runs WHERE repo_id = ${repoId} AND execution LIKE 'hosted:ci:%'
+          AND created_at >= now() - interval '1 hour' LIMIT ${limit}
+      ) recent) AS repo,
+      count(*) FILTER (WHERE r.created_at >= now() - interval '1 hour')::int AS hourly,
+      count(*) FILTER (WHERE r.status = 'working')::int AS active
+    FROM hosted_ci_pending p JOIN runs r USING (execution)
+    WHERE p.installation_id = ${installation}`
+  if (used!.existing) return "existing" as const
+  // Each run can use up to eight machines. The global sandbox budget is
+  // enforced separately at machine wake, across installations and job kinds.
+  return used!.repo < limit && used!.hourly < limit && used!.active < 4 ? "started" as const : "limited" as const
+}
+
+// Constrain the decoded plan at execution, even when a repository supplies
+// its own source. Only stock installation and check commands may cross this
+// boundary. As with all CI, package scripts themselves are untrusted guest code.
+const runners = new Map([
+  ["CI=true npm ci --no-audit --no-fund", "npm"],
+  ["CI=true npm install --no-audit --no-fund --package-lock=false", "npm"],
+  ["CI=true pnpm install --frozen-lockfile", "pnpm"],
+  ["CI=true pnpm install --no-frozen-lockfile", "pnpm"],
+  ["CI=true bun install", "bun"],
+  ["CI=true bun install --frozen-lockfile", "bun"],
+])
+const yarn = /^CI=true (?:YARN_ENABLE_IMMUTABLE_INSTALLS=false )?(npm exec --yes --package=(?:yarn|@yarnpkg\/cli-dist)@\d{1,3}\.\d{1,3}\.\d{1,3} -- yarn) install(?: --(?:immutable|frozen-lockfile))?$/
+const scripts = new Set(["test", "lint", "typecheck", "build"])
+
+export const permitted = (jobs: ReadonlyArray<CiJob.Job>): boolean => {
+  if (jobs.length === 0 || jobs.length > 8) return false
+  const workspace = jobs[0]!.name === `checks-1-of-${jobs.length}`
+  if ((!workspace && jobs.length > scripts.size) || new Set(jobs.map(job => job.name)).size !== jobs.length) return false
+  const install = jobs[0]!.steps[0]?.name === "install" ? jobs[0]!.steps[0].run : undefined
+  const manager = install === undefined ? undefined : runners.get(install) ?? yarn.exec(install)?.[1]
+  if (manager === undefined && (install !== undefined || !workspace)) return false
+  return jobs.every((job, index) => {
+    if (job.machine !== undefined || job.needs !== undefined || job.steps.some(step => step.timeoutSeconds !== undefined)) return false
+    if (job.steps.length !== (install === undefined ? 1 : 2)) return false
+    if (install !== undefined && (job.steps[0]!.name !== "install" || job.steps[0]!.run !== install)) return false
+    const check = job.steps.at(-1)!
+    if (check.name !== "check") return false
+    return workspace
+      ? jobs.length >= 2 && job.name === `checks-${index + 1}-of-${jobs.length}` &&
+        check.run === `CI=true smthrs ci //... --shard ${index}/${jobs.length} --ui plain`
+      : scripts.has(job.name) && check.run === `CI=true ${manager} run ${job.name}`
+  })
+}

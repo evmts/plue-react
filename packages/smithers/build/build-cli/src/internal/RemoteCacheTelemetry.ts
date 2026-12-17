@@ -105,6 +105,7 @@ export interface CacheTelemetrySnapshot {
     readonly localHits: number
     readonly remoteHits: number
     readonly misses: number
+    readonly published: number
     readonly metadataRequests: number
     readonly blobDownloads: number
     readonly blobUploads: number
@@ -251,6 +252,7 @@ export const createTelemetryCollector = (
     localHits: 0,
     remoteHits: 0,
     misses: 0,
+    published: 0,
     metadataRequests: 0,
     blobDownloads: 0,
     blobUploads: 0,

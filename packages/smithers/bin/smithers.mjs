@@ -33,7 +33,8 @@ import { danglingWorkspaceLinkHint } from "./dangling-workspace-links.mjs"
 
 // A start that holds the shared cache's token and runs targets starts again where they see no other process.
 // A start with no token loads nothing for this.
-if (process.env.SMITHERS_CACHE_TOKEN || process.env.SMITHERS_START_PIPE) {
+if (process.env.SMITHERS_CACHE_TOKEN || process.env.SMITHERS_CACHE_READ_TOKEN ||
+    process.env.SMITHERS_CACHE_WRITE_TOKEN || process.env.SMITHERS_CACHE_PEER || process.env.SMITHERS_START_PIPE) {
   const { receive, startApart } = await import("./apart.mjs")
   const ended = await startApart()
   if (ended !== undefined) process.exit(ended)
@@ -170,10 +171,11 @@ const runBuildOnly = async (args, fromSource) => {
   Reporter.installEpipeHandler(process.stdout, exitOnPipeClose)
   Reporter.installEpipeHandler(process.stderr, exitOnPipeClose)
   Environment.anchorSearchPath(process.env, process.cwd())
-  const cacheUrl = process.env["SMITHERS_CACHE_URL"]
-  const cacheToken = process.env["SMITHERS_CACHE_TOKEN"]
-  delete process.env["SMITHERS_CACHE_URL"]
-  delete process.env["SMITHERS_CACHE_TOKEN"]
+  const explicitCache = Environment.takeCache(process.env)
+  const login = explicitCache.cacheLogin
+    ? (await load(new URL(`${base}cli/McpRemote${ext}`, import.meta.url).href)).cacheFromLogin(process.env, explicitCache.cacheLogin)
+    : undefined
+  const cache = login ?? explicitCache
   const controller = new AbortController()
   let interrupted
   let status = 0
@@ -208,8 +210,7 @@ const runBuildOnly = async (args, fromSource) => {
       cliName: "smthrs",
       cliVersion: packageVersion,
       cliDescription: "Build workspace targets and operate durable agent flows",
-      cacheUrl,
-      cacheToken,
+      ...cache,
       signal: controller.signal,
       environment: process.env,
       stdout: stdoutTerminal,

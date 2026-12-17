@@ -7,6 +7,8 @@ import type { McpScope, McpTokenSummary } from "../../src/features/mcp/contract.
 
 /** A verified MCP agent principal derived from a non-revoked, non-expired `sma_` bearer token. */
 export interface McpPrincipal {
+  /** OAuth authorization code grant, excluding delegated one-time sandbox grants. */
+  readonly oauth?: boolean
   readonly tokenId: string
   readonly personId: string
   readonly login: string

@@ -1,83 +1,168 @@
 /**
- * Optional GitHub Actions reporting for a completed local check.
- *
+ * GitHub feedback for a trusted live check. Never let optional reporting
+ * change the verification result or hold up the process output drains.
  * @since 1.0.0
  */
 
-import { updateComment } from "./Comment.vibe"
+import { FetchHttpClient, HttpClient } from "effect/http"
+import type { Environment } from "../cli/Restart.ts"
+import { record, updateComment } from "./Comment.vibe"
+import { feedback, Receipt, reduceSummary, sha, type Summary, type Update } from "./Feedback.vibe"
 
-type Summary = {
-  readonly ok: boolean
-  readonly revision: string
-  readonly elapsedMs: number
-  readonly firstFailureMs?: number
-  readonly results: ReadonlyArray<{ readonly label: string; readonly status: string }>
-}
-type Environment = Readonly<Record<string, string | undefined>>
-const sha = /^[0-9a-f]{40}$/
-
-// Never echo a command, log, repo-controlled label or an unrecognized status to a public thread.
-const render = ({ ok, revision, elapsedMs, results, firstFailureMs }: Summary): string => {
-  const count = (status: string) => results.filter((row) => row.status === status).length
-  const ran = count("ran")
-  const reused = count("hit")
-  const failed = count("failed")
-  const incomplete = results.length - ran - reused - failed
-  const verdict = !ok || failed
-    ? "Failed"
-    : incomplete
-    ? "Incomplete"
-    : results.length
-    ? "Passed"
-    : "No checks selected"
-  const elapsed = Number.isFinite(elapsedMs) && elapsedMs >= 0 ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ""
-  const commit = sha.test(revision) ? ` · \`${revision.slice(0, 12)}\`` : ""
-  return [
-    `### Smithers CI · ${verdict}${commit}${elapsed}`,
-    "",
-    "| Ran and passed | Reused | Failed | Incomplete |",
-    "| ---: | ---: | ---: | ---: |",
-    `| ${ran} | ${reused} | ${failed} | ${incomplete} |`,
-    ...(failed && firstFailureMs !== undefined && firstFailureMs >= 0 && firstFailureMs <= elapsedMs
-      ? ["", `First failure after ${(firstFailureMs / 1000).toFixed(1)}s. Open the job log for the retry command.`]
-      : [])
-  ].join("\n")
-}
-
-/**
- * Write the job summary even without comment permissions. Only an explicit
- * GitHub Actions bot token permits a comment on a current same-repo PR.
- * Reporting failures must never replace the actual check's exit status.
- *
- * @category reporting
- * @since 1.0.0
- */
-export effect function publish(summary: Summary, env: Environment) {
-  const markdown = render(summary)
-  if (env.GITHUB_STEP_SUMMARY) {
-    const fs = try FileSystem.FileSystem
-    fs.writeFileString(env.GITHUB_STEP_SUMMARY, `\n${markdown}\n`, { flag: "a" }) catch effect () => {
-      try Console.error("Smithers CI could not append the job summary. See the terminal report.")
-    }
-  }
-
+function destination(revision: string, env: Environment) {
   const token = env.SMITHERS_PR_TOKEN?.trim()
   const repository = env.GITHUB_REPOSITORY
   const number = /^refs\/pull\/([1-9][0-9]{0,9})\/merge$/.exec(env.GITHUB_REF ?? "")?.[1]
-  const eventSha = env.GITHUB_SHA
+  const head = env.SMITHERS_CI_HEAD_SHA
+  const eventSha = head ?? env.GITHUB_SHA
   if (
     !token || env.GITHUB_EVENT_NAME !== "pull_request" || !repository || !number || !eventSha ||
-    !sha.test(eventSha) || !sha.test(summary.revision)
-  ) return
-  updateComment({
-    repository,
-    number,
-    eventSha,
-    revision: summary.revision,
-    markdown,
-    token,
-    runId: env.GITHUB_RUN_ID
-  }) catch effect () => {
-    try Console.error("Smithers CI could not update the pull request comment. See the job summary.")
+    (head !== undefined && head !== revision) || !sha.test(eventSha) || !sha.test(revision) || (env.GITHUB_SERVER_URL && env.GITHUB_SERVER_URL !== "https://github.com")
+  ) return undefined
+  return {
+    repository, number, eventSha, revision, token, runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT,
+    headOnly: head !== undefined, checks: env.SMITHERS_CI_CHECKS === "true"
   }
+}
+
+effect function send(revision: string, env: Environment, update: Update, origin?: string) {
+  const target = destination(revision, env)
+  if (!target) return
+  const output = feedback(revision, update)
+  const write = updateComment({ ...target, output, markdown: output.markdown }, origin)
+  withSpan(timeout(write, "6 seconds"), "smithers.ci.github", { attributes: { phase: update.phase } }) catch effect () => {
+    try record("report", "unavailable")
+    try Console.error("Smithers CI could not publish all GitHub feedback. See the job summary.")
+  }
+}
+
+effect function append(path: string, text: string) {
+  const fs = try FileSystem.FileSystem
+  fs.writeFileString(path, text, { flag: "a" }) catch effect () => {
+    try record("report", "append-failed")
+    try Console.error("Smithers CI could not append the job report. See the terminal report.")
+  }
+}
+
+/** Emit the summary even without write access. A dirty tree cannot attest to a commit.
+ * @category reporting
+ * @since 1.0.0
+ */
+export effect function publish(
+  summary: Summary, env: Environment, clean = true, rows?: Parameters<typeof reduceSummary>[1],
+  origin?: string, observations?: Parameters<typeof reduceSummary>[2]
+) {
+  const { revision } = summary
+  if (summary.stale) {
+    if (clean) try send(revision, env, { phase: "stale" }, origin)
+    return
+  }
+  const receipt = reduceSummary(summary, rows, observations)
+  const update = { phase: "finished", receipt } as const
+  if (env.GITHUB_STEP_SUMMARY) {
+    try append(env.GITHUB_STEP_SUMMARY, "\n" + feedback(revision, update).markdown + "\n")
+  }
+  if (!clean) return
+  if (env.SMITHERS_CI_EXPORT === "true" && env.GITHUB_OUTPUT) {
+    const text = Schema.encodeEffect(Schema.fromJsonString(Receipt))(receipt) catch () => ""
+    if (text) try append(env.GITHUB_OUTPUT, "smithers_receipt=" + text + "\n")
+  }
+  try send(revision, env, update, origin)
+}
+
+/** One serialized writer scoped to verification. Bound traffic to one progress
+ * snapshot per 15 seconds, plus start, first failure and terminal state.
+ * @category reporting
+ * @since 1.0.0
+ */
+export effect function startReporting(revision: string, env: Environment, start: number, clean: boolean, origin?: string) {
+  const live = clean && Boolean(destination(revision, env))
+  const observeLocations = clean && ((live && env.SMITHERS_CI_CHECKS === "true") || (env.SMITHERS_CI_EXPORT === "true" && env.GITHUB_OUTPUT))
+  const observations: Array<NonNullable<Parameters<typeof reduceSummary>[2]>[number]> | undefined = observeLocations ? [] : undefined
+  const lifetime = try scope
+  const http = try HttpClient.HttpClient
+  let closed = false
+  let sequence = 0
+  let last = start
+  let completed = 0
+  let pending: Fiber.Fiber<void> | undefined
+  effect function observe(update: Update) {
+    const ticket = ++sequence
+    const previous = pending
+    pending = fork.in(lifetime) effect {
+      if (previous) try Fiber.await(previous)
+      // A queued count is obsolete once a newer count or final result exists.
+      // Keep start and first failure visible even during a fast local check.
+      if (update.phase === "running" && update.elapsedMs > 0 && update.firstFailureMs === undefined &&
+        (closed || ticket !== sequence)) return
+      provide HttpClient.HttpClient = http {
+        try send(revision, env, update, origin)
+      }
+    }
+  }
+  if (live) {
+    try observe({ phase: "running", completed: 0, elapsedMs: 0 })
+    try addFinalizer(() => effect {
+      if (!closed) {
+        // The first observe above sets pending before registration. Later updates only replace it.
+        try Fiber.await(pending!)
+        try send(revision, env, { phase: "stopped" }, origin)
+      }
+    })
+  }
+  return {
+    live, observations,
+    effect progress(count: number) {
+      completed = count
+      const now = try Clock.currentTimeMillis
+      if (!live || closed || now - last < 15000) return
+      last = now
+      try observe({ phase: "running", completed, elapsedMs: now - start })
+    },
+    effect firstFailure(firstFailureMs: number) {
+      if (live && !closed) try observe({ phase: "running", completed, firstFailureMs, elapsedMs: firstFailureMs })
+    },
+    effect finish(summary: Summary, rows: Parameters<typeof reduceSummary>[1]) {
+      if (closed) return
+      closed = true
+      if (pending) try Fiber.await(pending)
+      try publish(summary, env, clean, rows, origin, observations)
+    }
+  }
+}
+
+// Never promote user-supplied data to a pass on its own. GitHub's independent
+// job result and the receipt from this exact checkout must agree.
+effect function terminal(revision: string, env: Environment): Update!! {
+  if (env.SMITHERS_CI_RESULT === "cancelled") return { phase: "cancelled" }
+  const raw = env.SMITHERS_CI_RECEIPT
+  if (!raw || raw.length > 8192) return { phase: "stopped" }
+  const receipt = Schema.decodeUnknownEffect(Schema.fromJsonString(Receipt))(raw) catch () => undefined
+  if (!receipt || receipt.revision !== revision ||
+    env.SMITHERS_CI_RESULT !== (receipt.ok ? "success" : "failure") ||
+    (receipt.ok && (receipt.failed || receipt.incomplete))) return { phase: "stopped" }
+  return { phase: "finished", receipt }
+}
+
+/** CLI boundary for isolated no-checkout workflow jobs. No endpoint is read from the checkout.
+ * @category commands
+ * @since 1.0.0
+ */
+export async function github(args: ReadonlyArray<string>, env: Environment, origin?: string) {
+  return await runPromise(effect {
+    if (args.length !== 1 || (args[0] !== "start" && args[0] !== "finish")) {
+      try Console.error("Usage: smithers-ci github start|finish")
+      return 2
+    }
+    const revision = env.SMITHERS_CI_HEAD_SHA ?? env.GITHUB_SHA
+    if (!revision || !destination(revision, env) || !env.GITHUB_RUN_ID || !env.GITHUB_RUN_ATTEMPT) {
+      try Console.error("Smithers CI requires a trusted GitHub pull request and explicit reporting access.")
+      return 2
+    }
+    provide FetchHttpClient.layer {
+      const update: Update = args[0] === "start" ? { phase: "running", completed: 0, elapsedMs: 0 } : try terminal(revision, env)
+      try send(revision, env, update, origin)
+    }
+    return 0
+  })
 }

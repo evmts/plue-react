@@ -8,10 +8,10 @@
 import * as Environment from "@smthrs/integrations/Environment"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, isAbsolute, join } from "node:path"
 import type { Readable, Writable } from "node:stream"
 import * as CliError from "../CliError.ts"
 import { forwardFrames, writeLine } from "./McpRemoteStdio.ts"
@@ -588,4 +588,46 @@ export const serveMcpStdioBridge = async (options: McpServeOptions = {}): Promis
   }
 
   await forwardFrames(input, output, handleFrame, options.signal)
+}
+
+/** A dedicated local check can reuse a live Smithers login, only at its issuing origin.
+ * Neither a declaration nor an arbitrary environment bearer can select that origin.
+ * @category mcp
+ * @since 1.0.0
+ */
+export const cacheFromLogin = (
+  environment: Record<string, string | undefined>,
+  repo = environment["SMITHERS_CACHE_LOGIN"]
+) => {
+  delete environment["SMITHERS_CACHE_LOGIN"]
+  if (
+    !repo || !REPO_PATTERN.test(repo) || environment["CI"] || environment["GITHUB_ACTIONS"] ||
+    environment["SMITHERS_CACHE_DISCOVERY"] === "0"
+  ) return undefined
+  const file = tokenStorePath(environment)
+  try {
+    if (typeof process.getuid !== "function" || !isAbsolute(file)) return undefined
+    const info = lstatSync(file)
+    if (!info.isFile() || info.size > 262144 || (info.mode & 0o077) !== 0 || info.uid !== process.getuid()) {
+      return undefined
+    }
+    const login = readStoredToken(file, DEFAULT_ORIGIN, repo)
+    if (
+      !login || login.origin !== DEFAULT_ORIGIN || (login.repo !== null && login.repo.toLowerCase() !== repo) ||
+      (login.expiresAt !== null && !Number.isFinite(Date.parse(login.expiresAt)))
+    ) return undefined
+    const scopes = login.scope.split(/\s+/)
+    if (!scopes.includes("mcp:read")) return undefined
+    return {
+      cacheUrl: `${DEFAULT_ORIGIN}/api/repos/${repo}/peer-cache`,
+      cacheHost: {
+        peer: true,
+        loginRepo: repo,
+        read: () => login.token,
+        write: () => scopes.includes("mcp:write") ? login.token : undefined
+      }
+    }
+  } catch {
+    return undefined
+  }
 }

@@ -20,8 +20,10 @@ import { projectOfLabel } from "../predictive/Signals.ts"
 import { extractLiveSnapshot } from "../predictive/Snapshot.ts"
 import { layerFile, PredictiveStore } from "../predictive/Store.vibe"
 import { gitArguments } from "../replay/Git.vibe"
-import { publish } from "./GitHub.vibe"
-import { attemptOutcomes, canPassLabels, fingerprint, packPriorityEnv, parse, platform } from "./Platform.ts"
+import { startReporting } from "./GitHub.vibe"
+import { attemptOutcomes, canPassLabels, fingerprint, packPriorityEnv, parse, platform, runtimeIdentity } from "./Platform.ts"
+import { cachePipe, eligible, githubRepository } from "./Cache.ts"
+import { rememberFailure, reproduceTargets } from "./Reproduction.vibe"
 import * as Processes from "./Progress.vibe"
 import { type Observations, priority, readHistory, selected, selectedLabels, verified } from "./Selection.vibe"
 
@@ -48,7 +50,14 @@ effect function save(directory: string, file: string, items: Observations[number
   try fs.rename(staging, file)
 }
 
+const metric = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const PeerCache = Schema.Struct({
+  unavailable: Schema.Boolean, retries: metric,
+  localHits: metric, remoteHits: metric, published: metric, misses: metric,
+  uploaded: metric, downloaded: metric, remoteMs: metric
+})
 const ReceiptSelection = Schema.Struct({
+  peerCache: Schema.optionalKey(PeerCache),
   selected: Schema.optionalKey(Schema.Unknown)
 })
 
@@ -64,7 +73,7 @@ effect function receiptAt(file: string) {
   }
   const selection = try Schema.decodeUnknownEffect(ReceiptSelection)(raw)
   const required = selection.selected === undefined ? undefined : try selectedLabels(selection.selected)
-  return { ...receipt, ...(required === undefined ? {} : { selected: required }) }
+  return { ...receipt, peerCache: selection.peerCache, ...(required === undefined ? {} : { selected: required }) }
 }
 
 const changedFilesFrom = (statusRaw: string, diffRaw: string): ReadonlyArray<string> => {
@@ -148,7 +157,7 @@ effect function recordPredictive(
 
 type Runner = Pick<typeof Processes, "capture" | "monitor">
 
-effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment, runner: Runner) {
+effect function verify(args: ReadonlyArray<string>, directory: string, environment: Environment, runner: Runner, replay?: { revision: string | undefined }) {
   const { capture, monitor } = runner
   const opts = try Effect.try({ try: () => parse(args), catch: () => new CheckUsage() })
   if (opts.help) {
@@ -178,10 +187,16 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   ], { concurrency: "unbounded" })
   const before = try tryPromise(() => fingerprint(cwd, changes))
   const state = path.join(gitDir, "smithers-ci")
+  const runtime = try sync(runtimeIdentity)
+  const replayLabels = replay ? try reproduceTargets(state, revision, before, runtime, replay.revision, !!changes) : undefined
+  if (replay) try log(replayLabels
+    ? "Reproducing " + replayLabels.length + " failed targets at " + revision + " without cache."
+    : "No matching local receipt. Rechecking the full graph at " + revision + " without cache.")
   const file = path.join(state, "history.json")
   const predictiveDir = path.join(state, "predictive")
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
   const start = try Clock.currentTimeMillis
+  const reporting = try startReporting(revision, environment, start, !replay && changes === "")
   const temp = try fs.makeTempDirectoryScoped({ prefix: "smithers-live-" })
   const result = path.join(temp, "result.json")
   let base: string | undefined
@@ -205,7 +220,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   // Safer shadow mode takes precedence whenever both --shadow and --predict are set.
   const requestedMode: PredictiveMode = opts.shadow === true ? "shadow" : "prioritize"
 
-  const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
+  const affected = base && !replay ? ["affected", "ci", "//...", "--base", base] : undefined
   effect function readDiff() {
     if (!usePredictive) return undefined
     return base !== undefined
@@ -215,10 +230,10 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   effect function readFullPlan() {
     return capture(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env) catch () => undefined
   }
-  let labels: Array<string> | undefined
+  let labels: Array<string> | undefined = replayLabels
   let parsedPlanDoc: unknown
   let diffRaw: string | undefined
-  let execution = affected ?? ["ci", "//..."]
+  let execution = affected ?? ["ci", ...(replayLabels ?? ["//..."])]
   if (affected && (usePredictive || opts.remote !== undefined)) {
     // Only pre-list affected targets when remote dispatch or predictive scoring needs them before execution;
     // then reuse those validated exact labels directly in `ci` to avoid re-running affected discovery.
@@ -313,19 +328,33 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   if (opts["no-cache"]) execution.push("--no-cache")
   // The CLI suppresses successful target lines when piped. Request the
   // plain progress stream for the monitor only. Never forward raw logs.
-  if (predictivePlan && predictivePlan.effectiveMode !== "off") execution.push("--verbose")
+  if (reporting.live || reporting.observations || (predictivePlan && predictivePlan.effectiveMode !== "off")) execution.push("--verbose")
   let firstFailureMs: number | undefined
   let code = 0
-  let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string> } = { ok: true, results: [] }
+  let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string>, readonly peerCache?: typeof PeerCache.Type | undefined } = { ok: true, results: [] }
   if (labels?.length !== 0) {
-    const runEnv = affected !== undefined && labels === undefined ? { ...env, SMITHERS_CI_RECEIPT: "selection" } : env
-    code = try monitor(exe, [...prefix, ...execution, "--ui", "plain", "--results-file", result], cwd, runEnv, effect (label) => {
+    const runEnv: Record<string, string> = affected !== undefined && labels === undefined ? { ...env, SMITHERS_CI_RECEIPT: "selection" } : { ...env }
+    const disablePeers = replay !== undefined || opts["no-cache"] === true || opts.remote !== undefined || opts.stage === "agent"
+    const cache = cachePipe(environment, stage, disablePeers, exe)
+    const explicit = environment.SMITHERS_CACHE_URL !== undefined || environment.SMITHERS_CACHE_TOKEN !== undefined ||
+      environment.SMITHERS_CACHE_READ_TOKEN !== undefined || environment.SMITHERS_CACHE_WRITE_TOKEN !== undefined
+    if (!cache && !explicit && eligible(environment, stage, disablePeers, exe)) {
+      const origin = git("config", "--local", "--get", "remote.origin.url") catch () => ""
+      const repo = githubRepository(origin)
+      if (repo !== undefined) {
+        runEnv.SMITHERS_CACHE_LOGIN = repo
+        if (environment.XDG_CONFIG_HOME) runEnv.XDG_CONFIG_HOME = environment.XDG_CONFIG_HOME
+      }
+    }
+    const [program, ...startArgs] = cache === undefined ? [exe, ...prefix] as const : cache.command
+    code = try monitor(program, [...startArgs, ...(cache ? ["--peer-cache"] : []), ...execution, "--ui", "plain", "--results-file", result], cwd, runEnv, effect (label) => {
       firstFailureMs = (try Clock.currentTimeMillis) - start
       try log(`Failed ${label} after ${firstFailureMs}ms · finishing verification. Retry with smthrs ci ${label}`)
+      try reporting.firstFailure(firstFailureMs)
     }, predictivePlan && predictivePlan.effectiveMode !== "off" ? {
       scores: predictivePlan.decisions,
       report: (percent: number) => log(`At least ${percent}% of predicted risk checked · awaiting full verification.`)
-    } : undefined)
+    } : undefined, reporting.live ? reporting.progress : undefined, cache?.payload, reporting.observations)
     record = receiptAt(result) catch effect () => {
       throw new CheckFailed({ message: "No valid check receipt. Verify your workspace, target definitions and worker pool." })
     }
@@ -360,7 +389,8 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     : [...new Set(predictivePlan.decisions.flatMap((decision) => decision.affectedTestPaths ?? []))].slice(0, 64)
   const summary = {
     schema: 1,
-    kind: "check",
+    kind: replay ? "reproduce" : "check",
+    ...(record.peerCache === undefined ? {} : { peerCache: record.peerCache }),
     revision,
     elapsedMs: (try Clock.currentTimeMillis) - start,
     ok,
@@ -387,7 +417,12 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
       }),
     results: record.results.map(({ label, status, durationMs }) => ({ label, status, durationMs }))
   }
-  if (!stale) {
+  if (!stale && !replay) {
+    if (!ok) {
+      rememberFailure(state, revision, before, runtime, record.results) catch effect () => {
+        try log("Could not save the local failure receipt.")
+      }
+    }
     save(state, file, record.results) catch effect () => {
       try log("Could not save local failure history.")
     }
@@ -405,14 +440,15 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
       )
     }
   }
+  if (record.peerCache) try log(`Peer cache${record.peerCache.unavailable ? " unavailable, continued locally" : ""} · ${record.peerCache.remoteHits} remote hits · ${record.peerCache.published} published · ${record.peerCache.remoteMs}ms`)
   if (opts.json) try Console.log(try Effect.try(() => JSON.stringify(summary)))
   else {
     for (const item of summary.results) try Console.log("  " + item.status.padEnd(8) + " " + item.label.replace(/\p{Cc}/gu, "?"))
     try log((ok ? summary.results.length ? "Passed" : "No affected checks" : "Failed or stale") +
       " · " + summary.results.length + " checks · " + summary.elapsedMs + "ms")
   }
+  if (!replay) try reporting.finish(summary, record.results)
   if (stale) return 2
-  try publish(summary, environment)
   return ok ? 0 : 1
 }
 
@@ -429,14 +465,34 @@ export async function check(args: ReadonlyArray<string>, directory: string, envi
  * @since 1.0.0
  */
 export async function checkWith(runner: Runner, args: ReadonlyArray<string>, directory: string, environment: Environment): Promise<number> {
+  return runCheck(runner, args, directory, environment)
+}
+
+/** Rerun failed targets from this checkout without contributing to CI, reporting, or cache reuse.
+ * @category commands
+ * @since 1.0.0
+ */
+export async function reproduce(args: ReadonlyArray<string>, directory: string, environment: Environment): Promise<number> {
+  const json = args.includes("--json")
+  const rest = args.filter(arg => arg !== "--json")
+  if (rest.length > 1 || (rest.length && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(rest[0] ?? "")) ||
+    args.length !== rest.length + Number(json)) {
+    await runPromise(log("Usage: smithers-ci reproduce [COMMIT_SHA] [--json]"))
+    return 2
+  }
+  return runCheck(Processes, ["--no-cache", ...(json ? ["--json"] : [])], directory,
+    split(environment, platform()).short, { revision: rest[0] })
+}
+
+async function runCheck(runner: Runner, args: ReadonlyArray<string>, directory: string, environment: Environment, replay?: { revision: string | undefined }) {
   return await runPromise(effect {
     provide NodeServices.layer, FetchHttpClient.layer {
-      return scoped(verify(args, directory, environment, runner)) catch effect (cause) => {
+      return scoped(verify(args, directory, environment, runner, replay)) catch effect (cause) => {
         if (cause._tag === "CheckUsage") {
           try log(usage)
           return 2
         }
-        try log(cause._tag === "CheckFailed" || cause._tag === "CheckStopped" ? cause.message : "Unable to verify this checkout. Check the revision, workspace and local tools.")
+        try log(cause._tag === "CheckFailed" || cause._tag === "CheckStopped" || cause._tag === "ReproductionError" ? cause.message : "Unable to verify this checkout. Check the revision, workspace and local tools.")
         return 4
       }
     }

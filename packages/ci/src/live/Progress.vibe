@@ -5,6 +5,7 @@
 
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { diagnostic } from "./Feedback.vibe"
 
 error CheckStopped { message: string }
 
@@ -21,11 +22,17 @@ export effect function monitor(
   risk?: {
     readonly scores: ReadonlyArray<{ readonly target: string, readonly probability: number }>
     readonly report: (percent: number) => void!!
-  }
+  },
+  progress?: (completed: number) => void!!,
+  cachePayload?: () => string,
+  observations?: Array<NonNullable<ReturnType<typeof diagnostic>>>
 ) {
   const spawner = try ChildProcessSpawner
   return try scoped(effect {
-    const child = try spawner.spawn(ChildProcess.make(exe, [...args], { cwd, env, extendEnv: false, stdin: "ignore" }))
+    const child = try spawner.spawn(ChildProcess.make(exe, [...args], {
+      cwd, env, extendEnv: false,
+      stdin: cachePayload === undefined ? "ignore" : Stream.make(new TextEncoder().encode(try Effect.try(cachePayload)))
+    }))
     // Both drains share the same event loop. Set this before yielding so
     // concurrent output cannot report a second failure or later progress.
     let sent = false
@@ -35,21 +42,38 @@ export effect function monitor(
     const total = [...remaining.values()].reduce((sum, value) => sum + value, 0)
     let checked = 0
     let reported = 0
+    const observed = new Set<string>()
     effect function drain(pipe: typeof child.stdout) {
       let prefix = ""
       for try (const chunk of Stream.decodeText(pipe)) {
         for (const part of chunk.split(/(?<=\n)/)) {
-          if (sent) break
+          if (sent && (!observations || observations.length >= 256)) break
           prefix += part.slice(0, 512 - prefix.length)
+          if (/^smthrs: peer cache active \((smithers\.sh private|configured), (read only|read and publish)\)\n$/.test(prefix)) {
+            try Console.error("Smithers CI · " + prefix.slice(8).trim() + " · SMITHERS_CACHE_DISCOVERY=0 disables sharing")
+          }
+          if (observations && observations.length < 256 && part.endsWith("\n")) {
+            const point = diagnostic(prefix)
+            if (point) observations.push(point)
+          }
+          if (sent) {
+            if (part.endsWith("\n")) prefix = ""
+            continue
+          }
           const found = /^(\/\/[\w./-]*:[\w.+/-]+) {2}failed {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
           if (found) {
             sent = true
+            prefix = ""
             try notify(found[1]!)
             continue
           }
           if (part.endsWith("\n")) {
             const pass = /^(\/\/[\w./-]*:[\w.+/-]+) {2}(?:ran|hit) {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
             prefix = ""
+            if (progress && pass && observed.size < 100000 && !observed.has(pass[1]!)) {
+              observed.add(pass[1]!)
+              try progress(observed.size)
+            }
             if (risk && pass && total > 0) {
               const label = pass[1]!
               const value = remaining.get(label)

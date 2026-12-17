@@ -31,6 +31,7 @@ import { delimiter, join } from "node:path"
 
 /** The variable that carries the shared cache's token. */
 export const tokenName = "SMITHERS_CACHE_TOKEN"
+const secrets = new Set([tokenName, "SMITHERS_CACHE_READ_TOKEN", "SMITHERS_CACHE_WRITE_TOKEN", "SMITHERS_CACHE_PEER"])
 
 /** Tells the second start which descriptor its variables wait at. */
 export const pipeName = "SMITHERS_START_PIPE"
@@ -120,7 +121,7 @@ export const plan = (
   if (env[pipeName] !== undefined) return { apart: false, why: "this is the second start" }
   // The token as the system shows it: among the variables this start was started with. A token that is only
   // answered by name, as a start that was handed it through a pipe holds it, is in no process to read.
-  const startedWith = Object.entries(env).find(([name]) => name === tokenName)?.[1]
+  const startedWith = Object.entries(env).some(([name, value]) => secrets.has(name) && value)
   if (!startedWith) return { apart: false, why: "no token" }
   if (!targetCommands.has(commandOf(args))) return { apart: false, why: "the command runs no target" }
   if (platform !== "linux") return { apart: false, why: "only Linux gives a process table of its own" }
@@ -190,16 +191,20 @@ export const receive = (proc = process, read = (descriptor) => readFileSync(desc
   const at = proc.env[pipeName]
   if (at === undefined) return
   delete proc.env[pipeName]
-  const { [tokenName]: held, ...rest } = JSON.parse(read(Number(at)))
+  const rest = JSON.parse(read(Number(at)))
+  const held = new Map()
+  for (const name of secrets) {
+    if (rest[name]) held.set(name, rest[name])
+    delete rest[name]
+  }
   Object.assign(proc.env, rest)
-  let token = held ?? ""
   proc.env = new Proxy(proc.env, {
-    get: (variables, key) => (key === tokenName && token !== "" ? token : Reflect.get(variables, key)),
-    has: (variables, key) => (key === tokenName && token !== "") || Reflect.has(variables, key),
+    get: (variables, key) => (held.has(key) ? held.get(key) : Reflect.get(variables, key)),
+    has: (variables, key) => held.has(key) || Reflect.has(variables, key),
     // A variable is set on the real environment, which takes a whole value and nothing less.
     set: (variables, key, value) => Reflect.set(variables, key, value),
     deleteProperty: (variables, key) => {
-      if (key === tokenName) token = ""
+      held.delete(key)
       return Reflect.deleteProperty(variables, key)
     }
   })

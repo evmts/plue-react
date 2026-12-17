@@ -99,6 +99,7 @@ import {
 import * as Parts from "./Parts.ts"
 import * as Path from "./Path.ts"
 import * as PathTools from "./PathTools.ts"
+import * as PeerCache from "./PeerCache.ts"
 import * as RecordStore from "./RecordStore.ts"
 import * as RulePolicy from "./RulePolicy.ts"
 import * as NativeRules from "./rules/NativeRules.ts"
@@ -961,7 +962,9 @@ const executeWith = (
       settings: cobuildSettings,
       signal: options.signal
     })
-    const store = yield* Effect.acquireRelease(
+    const peerScope = options.remoteCache?.peerScope
+    let peerUnavailable = false
+    const rawStore = yield* Effect.acquireRelease(
       services.cache({
         workspaceRoot: root,
         cacheDirectory,
@@ -969,10 +972,20 @@ const executeWith = (
         readToken: options.remoteCache?.readToken,
         writeToken: options.remoteCache?.writeToken,
         publishNamespace: options.remoteCache?.publishNamespace,
+        ...(peerScope === undefined ? {} : {
+          localMetadataPartition: options.remoteCache?.peerLocalPartition,
+          telemetry: {
+            enabled: true,
+            onEvent: (event) => {
+              if (event.kind === "degraded") peerUnavailable = true
+            }
+          }
+        }),
         warn: reporter.warn
       }),
       (store) => Effect.promise(() => store.close().catch(() => undefined))
     )
+    const store = PeerCache.scoped(rawStore, peerScope)
     // The environment names that carry this workspace's remote-cache tokens.
     // Target execution withholds them from every target subprocess;
     // PACKAGE.ts execution resolved the same credentials and then handed children a
@@ -7370,7 +7383,21 @@ const executeWith = (
     }
     const durationMs = performance.now() - startedAt
     const notStored = Executor.notStoredCounts(notStoredReasons)
+    const stats = peerScope === undefined ? undefined : store.telemetry?.()
+    const peerCache = stats === undefined ? undefined : {
+      unavailable: peerUnavailable,
+      retries: stats.counts.retries429 + stats.counts.retriesTimeout,
+      localHits: stats.counts.localHits,
+      remoteHits: stats.counts.remoteHits,
+      published: stats.counts.published,
+      misses: stats.counts.misses,
+      downloaded: stats.bytes.downloaded,
+      uploaded: stats.bytes.uploaded,
+      remoteMs: Math.round(stats.activeRemoteWallTimeMs)
+    }
+    if (peerCache) log(`smthrs: peer cache ${peerCache.remoteHits} remote hits, ${peerCache.published} published`)
     const summary: Executor.Summary = {
+      ...(peerCache === undefined ? {} : { peerCache }),
       verb: options.verb,
       pattern: options.patterns.join(" "),
       jobs,

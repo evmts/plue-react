@@ -617,6 +617,7 @@ const putCobuildKeys = new Set(["id", "owner", "isCurrent", "onPublish"])
 const putOptionKeys = new Set(["shared", "executionDurationMs", "cobuild"])
 const executionObservationKeys = new Set(["key", "target", "label", "durationMs"])
 const openCacheOptionKeys = new Set([
+  "localMetadataPartition",
   "workspaceRoot",
   "cacheDirectory",
   "endpoint",
@@ -1257,6 +1258,8 @@ const validateTimeouts = (
  * @slop
  */
 export interface OpenCacheOptions {
+  /** Host-only partition for local action metadata. Does not affect the remote key or content digests. */
+  readonly localMetadataPartition?: string | undefined
   readonly workspaceRoot: string
   readonly cacheDirectory?: string | undefined
   readonly endpoint?: string | undefined
@@ -1287,6 +1290,7 @@ export interface OpenCacheOptions {
 }
 
 interface NormalizedOpenCacheOptions {
+  readonly localMetadataPartition: string | undefined
   readonly workspaceRoot: string
   readonly cacheDirectory: string
   readonly endpoint: string | undefined
@@ -1704,6 +1708,13 @@ const normalizeExecutionObservation = (value: unknown): CacheExecutionObservatio
 const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCacheOptions => {
   const record = plainDataRecord(value, "cache options")
   exactDataKeys(record, openCacheOptionKeys, "cache options")
+  const localMetadataPartition = dataMember(record, "localMetadataPartition", "cache options")
+  if (
+    localMetadataPartition !== undefined &&
+    (typeof localMetadataPartition !== "string" || !/^[a-f0-9]{64}$/.test(localMetadataPartition))
+  ) {
+    throw new TypeError("cache local metadata partition must be a SHA-256 digest")
+  }
   const timeoutOverride = dataMember(record, "timeouts", "cache options")
   const timeouts = validateTimeouts(timeoutOverride)
   const workspaceRoot = dataMember(record, "workspaceRoot", "cache options")
@@ -1740,6 +1751,7 @@ const normalizeOpenCacheOptions = (value: OpenCacheOptions): NormalizedOpenCache
   const warnFn = warn as (line: string) => void
   return Object.freeze({
     workspaceRoot,
+    localMetadataPartition,
     cacheDirectory: Config.normalizeCacheDirectory(cacheDirectory ?? Config.defaultCacheDirectory),
     endpoint: normalizeEndpoint(dataMember(record, "endpoint", "cache options")),
     readToken: readToken as () => string | undefined,
@@ -2882,6 +2894,22 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
     contentRootCreated = true
     return contentRoot
   }
+  // Use the local key for both the file name and the key checked inside the file.
+  const partition = options.localMetadataPartition
+  const localKey = (key: string) =>
+    partition === undefined
+      ? key
+      : "peer-local-" + createHash("sha256").update(partition).update(key).digest("hex")
+  const persist = (key: string, result: CachedResult) => {
+    const diskKey = localKey(key)
+    return writeLocal(
+      cacheRoot,
+      diskKey,
+      partition === undefined ? result : { ...result, key: diskKey },
+      options.io,
+      options.platform
+    )
+  }
   // Coalesced remote reads share one frozen CachedResult reference; track which
   // references have been persisted or are being written locally so concurrent
   // callers never perform redundant temp-file writes and fsyncs.
@@ -2895,7 +2923,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
       return
     }
     const writeStart = telemetry.enabled ? performance.now() : 0
-    const write = writeLocal(cacheRoot, key, entry, options.io, options.platform)
+    const write = persist(key, entry)
       .then(() => {
         persistedResults.add(entry)
       })
@@ -3012,7 +3040,8 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
         return recordCancelled(key, lookupStart, getOptions.target, getOptions.label)
       }
       const localReadStart = telemetry.enabled ? performance.now() : 0
-      const local = await readLocal(cacheRoot, key, options.io)
+      const disk = await readLocal(cacheRoot, localKey(key), options.io)
+      const local = disk === null || partition === undefined ? disk : Object.freeze({ ...disk, key })
       if (telemetry.enabled) telemetry.addPhaseMs("localReadMs", performance.now() - localReadStart)
       if (getOptions.signal?.aborted) {
         return recordCancelled(key, lookupStart, local?.target ?? getOptions.target, local?.label ?? getOptions.label)
@@ -3292,7 +3321,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
         const result = normalizeCachedResult(key, r)
         if (!result.exitOk) throw new TypeError("only successful results may be cached")
         const writeStart = telemetry.enabled ? performance.now() : 0
-        await writeLocal(cacheRoot, key, result, options.io, options.platform)
+        await persist(key, result)
         if (telemetry.enabled) telemetry.addPhaseMs("localWriteMs", performance.now() - writeStart)
         const implicitExecMs = economics?.consumePendingMiss(key)
         const observedExecMs = putOptions.executionDurationMs ??
@@ -3326,6 +3355,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
             .catch((): RemotePublication => "unpublished")
         }
         if (telemetry.enabled) {
+          if (publication === "published") telemetry.inc("published")
           const publishMs = performance.now() - putStart
           telemetry.addPublishMs(publishMs)
           telemetry.emit({

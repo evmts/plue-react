@@ -1,3 +1,4 @@
+import * as CiPerformance from "./flows/CiPerformance.vibe"
 import type { Flow } from "@smthrs/flow"
 import { EngineStore } from "@smthrs/flows"
 import { Cause, Clock, Effect, Layer, Metric, Option, Schema } from "effect"
@@ -46,6 +47,7 @@ export const SYSTEM_FLOWS: ReadonlyArray<Flow.Any> = [
   Checks.ChecksRun,
   Checks.ReviewRun,
   Dispatch.Dispatch,
+  CiPerformance.Review,
 ]
 
 /** Their tags. */

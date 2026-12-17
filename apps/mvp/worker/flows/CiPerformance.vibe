@@ -1,0 +1,148 @@
+import { ModelStep } from "@smthrs/agent"
+import { digestSync } from "@smthrs/crypto"
+import { Action, Flow, Interpreter } from "@smthrs/flow"
+import { Classifier, Evaluator } from "@smthrs/model"
+import { Node } from "@smthrs/plan"
+import { SqlClient } from "effect/sql"
+import { JUDGE_ROLE } from "../../src/features/jev/contract.ts"
+import type { Seat } from "../ModelSeats.vibe"
+import type * as Flows from "../Flows.vibe"
+import { comparable, experiments, sampleSize, trend, type Trend } from "./CiTrend.ts"
+
+const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Measures = Schema.Struct({
+  signal: Schema.Literals(["slowdown", "failures"]),
+  baseline: count,
+  current: count,
+  failures: count,
+})
+const Report = Schema.Struct({
+  measurements: Measures,
+  decision: Schema.Literals(["model", "rules"]),
+  experiment: Schema.Literals(["split", "setup", "reproduce", "measure"]),
+  change: Schema.String,
+  commands: Schema.Array(Schema.String),
+})
+const payload = { runId: Schema.String, measurements: Measures }
+
+const Recommend = Action.make("ops/RecommendCiChange", { payload, success: Report })
+export const Review = Flow.make("ops/CiPerformance", {
+  description: "Review a sustained CI slowdown or failure cluster and prepare a controlled experiment.",
+  modelInvocable: false,
+  payload,
+  success: Report,
+  body: Node.capture({}, (input: typeof Recommend.payloadSchema.Type) => Recommend.call(input)),
+})
+
+const reviewer = Classifier.make("ops/CiPerformance/review", {
+  description: "Select a reviewable experiment from aggregate CI timings. Never claim to know the root cause.",
+  state: Measures,
+  questions: {
+    experiment: Classifier.choice({
+      instructions: "Compare recent and baseline median seconds. Prefer measurement when evidence is insufficient. Never remove a check.",
+      criteria: {
+        split: "A long-running successful suite may benefit from distributing work across two machines.",
+        setup: "An increase in setup time is plausible. Measure a separate dependency fetch.",
+        measure: "Collect per-target evidence before recommending a change.",
+        reproduce: "Investigate consecutive check failures first.",
+      },
+    }),
+  },
+})
+
+export const events = Metric.counter("smithers_ci_performance_reviews", {
+  description: "CI performance monitor outcomes without identifying dimensions",
+  incremental: true,
+})
+const observe = (outcome: string) => Metric.update(Metric.withAttributes(events, { outcome }), 1)
+
+export const recommend = (seat?: Seat) => effect ({ measurements }: typeof Recommend.payloadSchema.Type) => {
+  let experiment: keyof typeof experiments = measurements.signal === "failures" ? "reproduce" : "measure"
+  let decision: "model" | "rules" = "rules"
+  if (seat && measurements.signal === "slowdown") {
+    const model = try ModelStep.model({ name: "ops/RecommendCiChange/model", ...seat })
+    // Only numbers and a closed signal enum. No repository name, source, logs,
+    // branch names, user identifiers, revision or runner environment.
+    const result = try reviewer.read(measurements).pipe(
+      Effect.provide(Evaluator.layerFromSeat({ modelId: JUDGE_ROLE, model })),
+      Effect.result,
+    )
+    if (result._tag === "Success") {
+      const choice = try sync(() => Classifier.confident(result.success.answers.experiment, 0.8))
+      if (Option.isSome(choice) && choice.value !== "reproduce") {
+        experiment = choice.value
+        decision = "model"
+      }
+    } else try observe("unavailable")
+  }
+  try observe(decision)
+  try annotateLogs(logInfo("ci.performance.report"), { decision, experiment, ...measurements })
+  return { measurements, decision, experiment, ...experiments[experiment] }
+}
+
+export const registration = (seat?: Seat) =>
+  Interpreter.layerWithImplementations(Review, Recommend.toLayer(recommend(seat))).pipe(
+    Layer.provideMerge(Action.layerImplementations),
+  )
+
+// One durable review per repository, flow and day. A repeat delivery or
+// concurrent settlement can neither spend twice nor fan out more executions.
+export const reviewId = (repo: string, flow: string, day: number) =>
+  Effect.try(() => "ci-review:" + digestSync(JSON.stringify([repo, flow, day])))
+
+export const launch = (starter: Flows.FlowStarter["Service"], executionId: string, runId: string, measurements: Trend) =>
+  starter.start(Review, { executionId, payload: { runId, measurements } }).pipe(
+    Effect.andThen(observe("started")),
+    Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => observe("duplicate")),
+  )
+
+// Projected rows may settle hours after the work finished. Only the durable
+// engine clock measures execution. Missing or expired history stays quiet.
+const elapsed = (executions: ReadonlyArray<string>) => effect {
+  const sql = try SqlClient.SqlClient
+  const times = try sql<{ readonly execution: string; readonly seconds: number; readonly day: number }>`
+    SELECT run_id AS execution, round((finished_at_ms - started_at_ms) / 1000.0)::int AS seconds,
+           floor(finished_at_ms / 86400000.0)::int AS day
+    FROM flows_runs WHERE run_id IN ${sql.in(executions)}
+      AND started_at_ms IS NOT NULL AND finished_at_ms >= started_at_ms`
+  return new Map(times.map(row => [row.execution, row] as const))
+}
+
+// Triggered by settlement. Bound candidate rows using runs_repo_executions
+// before filtering, then read at most ten exact primary keys from the engine.
+export const inspect = <E, R>(
+  execution: string, starter: Flows.FlowStarter["Service"], engine: Layer.Layer<SqlClient.SqlClient, E, R>,
+) =>
+  effect {
+    const sql = try SqlClient.SqlClient
+    const rows = try sql<{
+      readonly id: string; readonly repo: string; readonly flow: string; readonly execution: string; readonly failed: boolean
+    }>`
+      WITH current_run AS (
+        SELECT id, repo_id, flow, event, created_at FROM runs
+        WHERE execution = ${execution} AND status IN ('done','failed') AND event IN ('push','pull_request')
+      )
+      SELECT c.id::text, c.repo_id AS repo, c.flow, r.execution, r.status = 'failed' AS failed
+      FROM current_run c CROSS JOIN LATERAL (
+        SELECT id, execution, flow, event, status, created_at FROM runs
+        WHERE repo_id = c.repo_id AND execution IS NOT NULL AND created_at <= c.created_at
+          AND created_at > c.created_at - interval '30 days'
+        ORDER BY created_at DESC LIMIT 100
+      ) r
+      WHERE r.flow = c.flow AND r.event = c.event AND r.status IN ('done','failed')
+      ORDER BY (r.id = c.id) DESC, r.created_at DESC, r.id LIMIT ${sampleSize}`
+    const key = rows[0]
+    if (!comparable(rows) || key?.execution !== execution) return try observe("quiet")
+    const times = try elapsed(rows.map(row => row.execution)).pipe(Effect.provide(engine))
+    const current = times.get(execution)
+    if (!current || times.size !== sampleSize) return try observe("missing")
+    const signal = trend(rows.map(row => ({ failed: row.failed, seconds: times.get(row.execution)?.seconds ?? -1 })))
+    if (signal) {
+      try observe(signal.signal)
+      try launch(starter, try reviewId(key.repo, key.flow, current.day), key.id, signal)
+    } else try observe("quiet")
+  }.pipe(
+    Effect.timeout("2 seconds"),
+    Effect.withSpan("ci.performance.inspect"),
+    Effect.catchCause(() => Effect.andThen(observe("failed"), Effect.logWarning("ci.performance.unavailable"))),
+  )
