@@ -20,6 +20,15 @@ For activation, configure the following in the deployment environments.
 3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
 4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
 
+## Sponsored team CI
+
+A [team gift](../../../sh/AGENT-CI.md#sponsored-team-gifts) funds 15-minute
+Cloud forks and automated checks for one approved repository for 30 days.
+The Hub keeps separate capped sponsor reservations and records the person who
+redeemed the gift, team, repository, expiry and usage. Gift starts never request
+a wallet hold, settlement, Stripe checkout or subscription. A gift creates no
+repository rights and supplies no settled revenue. It is disabled by default.
+
 ## Sponsored owner
 
 Set `COMPUTE_OWNER_GITHUB_ID` to one numeric GitHub account ID in the ChatApi deployment environment before planning and deploying. Omit it for no owner. The server checks the immutable GitHub identity in Postgres. A login string, repository role or request header cannot enable this exemption. It grants no repository permissions. Other accounts retain the existing deployment and prepaid rules.

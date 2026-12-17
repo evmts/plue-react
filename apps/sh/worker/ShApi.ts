@@ -1,3 +1,5 @@
+import { cloudGifts } from "./cloud/Gifts.ts"
+import { giftForkPath, redeemGiftPath } from "../src/protocol/CloudGift.ts"
 import { CLOUD_FORK_INSTANCE } from "../../mvp/src/features/billing/contract.ts"
 import { agentCi } from "./cloud/AgentCi.ts"
 import { cloudSessions, paidBox } from "./cloud/Cloud.ts"
@@ -696,7 +698,9 @@ export const shHubObjectLive = ShHubObject.make(
       })
       const cache = workspaceCache(rawSql, r2Raw)
       const alarms = rawStorage as unknown as { getAlarm(): Promise<number | null>; setAlarm(time: number): Promise<void> }
+      const gifts = cloudGifts(rawSql, env["CLOUD_CI_GIFT"], admission, body => rawStorage.transactionSync(body))
       const cloud = cloudSessions({
+        gifts,
         sql: rawSql, hub, auth: workerAuthConfig(env), now: Date.now,
         secret: typeof env["CLOUD_LEASE_KEY"] === "string" ? env["CLOUD_LEASE_KEY"] : "",
         schedule: async time => {
@@ -714,6 +718,7 @@ export const shHubObjectLive = ShHubObject.make(
         }),
       })
       const check = agentCi({
+        ...(gifts ? { giftFunding: gifts.funding } : {}),
         sql: rawSql, plans: env["CLOUD_CI_TEAMS"], now: Date.now, active: cloud.active,
         transaction: body => rawStorage.transactionSync(body),
         background: work => (state.raw as unknown as { waitUntil(promise: Promise<void>): void }).waitUntil(work),
@@ -730,7 +735,8 @@ export const shHubObjectLive = ShHubObject.make(
           return yield* Effect.gen(function* () {
             const env = workerEnv as unknown as Readonly<Record<string, unknown>>
             const auth = workerAuthConfig(env)
-            if (url.pathname.startsWith("/api/billing/") || url.pathname === "/api/cloud") {
+            if (url.pathname.startsWith("/api/billing/") || url.pathname === "/api/cloud" ||
+                url.pathname === redeemGiftPath || url.pathname === giftForkPath) {
               return HttpServerResponse.raw(yield* cloud.route(request))
             }
             if (url.pathname === "/api/ci/run" && request.method === "GET") {
@@ -994,6 +1000,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.slugs : ""), "SH_PUBLIC_APPROVED_REPOSITORIES")
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.provisioners : ""), "SH_REPOSITORY_PROVISIONERS")
     yield* Config.option(Config.Redacted("CLOUD_LEASE_KEY")).pipe(Effect.orDie)
+    yield* Config.option(Config.Redacted("CLOUD_CI_GIFT")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_CI_TEAMS")).pipe(Effect.orDie)
     const secret = yield* Effect.serviceOption(SessionSecret)
     if (Option.isSome(secret)) {

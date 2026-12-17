@@ -1,5 +1,7 @@
+import { ceiling, spendable } from "./Cost.ts"
+import type { GiftFunding } from "./Gifts.ts"
 import { ciViews, relay } from "./CiView.ts"
-import { CLOUD_FORK_INSTANCE, CLOUDFLARE_USD_PER_SECOND, MICRO_USD_PER_USD } from "../../../mvp/src/features/billing/contract.ts"
+import { CLOUD_FORK_INSTANCE } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
 import type { SandboxExecResponse } from "../../src/protocol/Schemas.ts"
 import { canonicalSlug } from "../../src/protocol/Repository.ts"
@@ -36,17 +38,6 @@ function grants(value: unknown): Grant[] {
   } catch { return [] }
 }
 
-// Use the same CPU, memory and disk limits as the container. Reserve a full extra
-// three minutes for setup and teardown. The fork is already funded, so this
-// deliberately overstates the incremental container cost. Hold back 20% of
-// net revenue. Unpriced overhead, including egress, disables admission.
-const rates = CLOUDFLARE_USD_PER_SECOND
-const providerMax = Math.ceil(MICRO_USD_PER_USD * (
-  CLOUD_FORK_INSTANCE.vcpu * rates.vcpuSecond +
-  CLOUD_FORK_INSTANCE.memoryMib / 1024 * rates.memoryGibSecond +
-  CLOUD_FORK_INSTANCE.diskMb / 1000 * rates.diskGbSecond
-))
-const ceiling = (seconds: number, overhead: number) => (seconds + 180) * providerMax + overhead
 const result = (exitCode: number, output: string, durationMs = 0): SandboxExecResponse => ({ exitCode, output, durationMs })
 const pending = result(-1, "CI running. Poll with the same request ID.")
 const interrupted = result(2, "CI interrupted. No successful check was recorded.")
@@ -158,17 +149,18 @@ function receipt(run: SandboxExecResponse) {
   } catch { return }
 }
 
-interface Fork { owner: { id: string; personId?: string }; started?: number; seconds: number }
+interface Fork { giftId?: string; owner: { id: string; personId?: string }; started?: number; seconds: number }
 interface Ports {
   sql: Sql
   transaction: <A>(body: () => A) => A
+  giftFunding?: GiftFunding
   plans: unknown
   now: () => number
   active: (sandboxId: string) => Fork | undefined
   background: (task: Promise<void>) => void
 }
 
-export function agentCi({ sql, transaction, plans, now, active, background }: Ports) {
+export function agentCi({ sql, transaction, plans, now, active, background, giftFunding }: Ports) {
   const roster = grants(plans)
   const classifier = teamClassifier(sql)
   sql.exec(`CREATE TABLE IF NOT EXISTS sh_ci_runs (
@@ -194,8 +186,11 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
       return yield* Effect.fail(new Error("A running prepaid fork and UUID request ID are required."))
     }
     const eligible = roster.filter(p => p.repo === repo && p.expiresAt > start && p.members.includes(fork.owner.personId!))
-    const grant = eligible[0]
-    if (!grant || eligible.length !== 1) return yield* Effect.fail(new Error("No active paid team CI allocation for this repository."))
+    // A sponsored box can only draw on its original gift, never a paid plan.
+    const gift = fork.giftId !== undefined
+      ? giftFunding?.(fork.giftId, fork.owner.personId, repo, start) : undefined
+    const grant = fork.giftId !== undefined ? gift : eligible.length === 1 ? eligible[0] : undefined
+    if (!grant) return yield* Effect.fail(new Error("No active paid team CI allocation for this repository."))
     const scope = digest(JSON.stringify([grant.team, repo]))
     const run = digest(JSON.stringify([box, requestId.toLowerCase()]))
     const prior = sql.exec("SELECT receipt,deadline,generation,funding FROM sh_ci_runs WHERE run=?", run).toArray()[0]
@@ -207,8 +202,8 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
     const stop = Math.min(fork.started + fork.seconds * 1000, grant.expiresAt)
     const seconds = Math.min(900, Math.floor((stop - start) / 1000) - 15)
     if (seconds < 10) return yield* Effect.fail(new Error("Insufficient paid time left for CI."))
-    const cost = ceiling(seconds, grant.overheadMicroUsd)
-    const budget = Math.floor(grant.netMicroUsd / 5) * 4
+    const cost = ceiling(gift ? 900 : seconds, grant.overheadMicroUsd)
+    const budget = "netMicroUsd" in grant ? spendable(grant.netMicroUsd) : grant.sponsorBudget
     const deadline = start + (seconds + 15) * 1000
     // No asynchronous gap between admission and reservation. Never reclaim
     // an uncertain execution or a failed check as unused plan capacity.

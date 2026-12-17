@@ -10,7 +10,8 @@ and has no authority to approve a merge.
 
 1. Use an approved public repository with Smithers workspace targets. Ask
    the deployment operator to confirm a funded team allocation for that
-   repository. Open a prepaid fork and check the maximum price and duration.
+   repository. Open a prepaid fork and check the maximum price and duration,
+   or use a [sponsored team gift](#sponsored-team-gifts).
 2. Install the project's dependencies in the fork. Verify that the project
    provides a priority-aware `smthrs` in `node_modules/.bin`. Use a build
    containing the [priority scheduler](../../packages/smithers/build/build-cli/src/internal/PackageRunner.ts).
@@ -104,6 +105,69 @@ overhead before enabling a customer. Reconcile `sh_ci_budget.reserved`
 and `sh_ci_runs` against provider invoices and actual collected revenue
 each period. Pause allocations if the assumptions no longer hold. The
 ledger cannot cap unmetered third-party costs or guarantee a profit.
+
+## Sponsored team gifts
+
+Open `/cloud?gift=1` and sign in with an invited GitHub account.
+The `smithers-sh gift` command prints this link. Enter the code only in the browser. Check the
+team, repository and shared limits. One teammate enters the private code once.
+Refresh this page to see the whole team's usage, end time and $0 due. The
+clock starts on redemption and runs for 30 × 24 hours. Open the approved
+workspace, then choose **Start 15 min · $0** on the gift page. Only its owner
+can run the agent checks in that fork. Follow the setup above. A normal
+prepaid fork uses the normal payment and plan rules.
+
+There is no card, automatic charge, subscription or automatic renewal. A new
+gift requires a new funded offer and code. Paid service requires a separate
+explicit purchase. The gift covers Cloud forks and the existing agent CI
+command on their single mount. It grants no repository access. Keep GitHub
+checks in place. GitHub-hosted runners, Actions minutes, private source
+import, models and deployment sandboxes are outside the gift.
+
+### Operator checklist
+
+Keep production disabled pending company infrastructure, two-factor
+authentication, 1Password, independent security review and a fork rehearsal.
+Confirm approved public source, existing person sessions, Cloud service and
+lease bindings, provider caps, measured overhead and a dedicated sponsor
+budget first. Do not allocate promotional funds to `CLOUD_CI_TEAMS`.
+
+Use one private `CLOUD_CI_GIFT` JSON object on the single owning Hub. Omit
+it to disable. Obtain person IDs after sign-in and verify membership separately.
+Never put the code in a link, command, log, analytics, source or ticket.
+Generate 32 random bytes in an approved secret manager and use the 43-character
+unpadded base64url representation as the code. Store only its SHA-256 digest
+in the binding. Share the code separately through approved secure delivery.
+
+| Field | Meaning |
+| --- | --- |
+| `team`, `repo`, `members` | Same team ID, exact approved lowercase slug and authorized billing person IDs as above. The roster is live. |
+| `fundingId` | New immutable sponsor allocation ID for this period. Only one Hub may use it. |
+| `codeHash` | 64 lowercase hexadecimal characters, SHA-256 of the exact code text. |
+| `redeemBy` | Exclusive redemption deadline in Unix milliseconds. |
+| `forkMicroUsd`, `ciMicroUsd` | Separate, already funded sponsor budgets in micro-USD. Each must cover at least one reservation. |
+| `overheadMicroUsd` | Reviewed positive upper bound per fork or check, including storage, requests, orchestration and egress. |
+
+The optional boolean `isolatedSfsView` uses the same private SFS workspace
+mode as paid agent CI. Leave it off until the image supports it.
+
+Each budget retains 20% headroom. Every start permanently reserves 900 seconds
+plus 180 seconds of provider headroom and the full overhead, even on failure,
+early stop or an uncertain outcome. A session needs the full 18 minutes left
+in the gift. Existing per-user quotas, stop alarms, per-fork run limits and
+check deadlines still apply. Remove a member or the binding to block further
+admission. Stop open sessions and verify provider shutdown. Keep the Hub
+database and lease bindings intact. Changing pinned terms disables the offer.
+Never restore an old database snapshot to reissue spent capacity.
+
+Reconcile `sh_ci_gifts` with `sh_cloud` lease records and the `gift/` funding
+namespace in `sh_ci_budget` and `sh_ci_runs`. These are internal reservations,
+not sales. Check actual provider invoices separately. The browser uses
+same-origin person-only POSTs to `/api/cloud/gift` and `/api/cloud/gift/fork`.
+The second route has no paid fallback. `GET /api/cloud` reports counters
+only to current members. Rehearse locally with the CloudGift tests in
+`apps/sh/test`. Setting `SH_GIFT_SCREENSHOTS` to a local directory during
+the browser test captures synthetic sign-in, redemption, usage and expiry.
 
 ## Measuring performance
 

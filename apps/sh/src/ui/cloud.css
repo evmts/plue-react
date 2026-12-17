@@ -17,3 +17,7 @@
 .cloud button:disabled { opacity: .5; cursor: default; }
 .cloud section div { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-top: 1px solid var(--landing-border); margin-top: .75rem; }
 .cloud b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cloud-gift label { display: block; margin: 1.25rem 0 .5rem; font-weight: 600; }
+.cloud-gift input { display: block; margin-top: .4rem; width: 100%; box-sizing: border-box; font: inherit; padding: .6rem .8rem; color: inherit; background: var(--landing-bg); border: 1px solid var(--landing-border); border-radius: .5rem; }
+.cloud-gift input:focus-visible { outline: 2px solid var(--landing-brand); }
+.cloud-gift div + p { margin-bottom: 1rem; font-size: .93rem; }

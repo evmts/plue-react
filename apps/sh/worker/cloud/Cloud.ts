@@ -1,3 +1,6 @@
+import { giftForkPath, redeemGiftPath } from "../../src/protocol/CloudGift.ts"
+import { canonicalSlug } from "../../src/protocol/Repository.ts"
+import type { cloudGifts } from "./Gifts.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
 import { authenticatePersonMergeRequest, authenticateRequest, type AuthConfig } from "../Auth.ts"
@@ -10,6 +13,9 @@ export const paidBox = (id: string) => id.startsWith("cloud-")
 const response = (status: number, body: object = {}) => Response.json(body, { status, headers: { "cache-control": "no-store" } })
 type Duration = 900 | 3600
 interface Reservation {
+  giftRepo?: string
+  giftId?: string
+  giftExpires?: number
   lease: string
   owner: User
   source: string
@@ -19,9 +25,10 @@ interface Reservation {
   ended?: number
   phase: "pending" | "running" | "closing" | "closed"
 }
-const expires = (r: Reservation) => (r.started ?? r.created) + r.seconds * 1000
+const expires = (r: Reservation) => Math.min(r.giftExpires ?? Infinity, (r.started ?? r.created) + r.seconds * 1000)
 const boxId = (r: Reservation) => "cloud-" + r.lease
 interface Ports<R> {
+  gifts?: ReturnType<typeof cloudGifts>
   sql: Sql
   auth: AuthConfig
   secret: string
@@ -34,7 +41,7 @@ interface Ports<R> {
 
 /** The Hub serializes admission, the shared Postgres wallet owns the money,
  * and the existing per-box stop flow owns checkpointing and confirmed shutdown. */
-export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepare, stop }: Ports<R>) {
+export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule, prepare, stop }: Ports<R>) {
   sql.exec(`CREATE TABLE IF NOT EXISTS sh_cloud (
     id TEXT PRIMARY KEY, owner TEXT, attempt TEXT, record TEXT, due INTEGER,
     UNIQUE(owner,attempt))`)
@@ -44,13 +51,17 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
   const get = (id: string) => decode(sql.exec("SELECT record FROM sh_cloud WHERE id=?", id).toArray()[0])
   const active = (id: string) => {
     const r = get(id)
-    return r?.phase === "running" && now() < expires(r) ? r : undefined
+    if (r?.phase !== "running" || now() >= expires(r)) return
+    if (r.giftId !== undefined && !gifts?.funding(r.giftId, r.owner.personId!, r.giftRepo!, now())) return
+    return r
   }
   const save = (r: Reservation) => {
     const due = r.phase === "closed" ? null : r.phase === "closing" ? now() + 15000 : expires(r)
     sql.exec("UPDATE sh_cloud SET record=?,due=? WHERE id=?", JSON.stringify(r), due, boxId(r))
   }
-  const bill = (r: Reservation, used: number | null) => Effect.tryPromise({
+  // A gift has an atomic, nonrefundable sponsor hold in the Hub. Settlement
+  // must never touch the owner's wallet, even after the binding is removed.
+  const bill = (r: Reservation, used: number | null) => r.giftId !== undefined ? Effect.succeed(200) : Effect.tryPromise({
     try: async () => {
       if (!enabled) return 503
       const result = await auth.chatApi!.fetch(new Request("https://smithers.sh/api/billing/cloud-lease", {
@@ -106,6 +117,7 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
     }
   })
   const status = (r: Reservation) => ({ id: boxId(r), phase: r.phase, source: r.source,
+    ...(r.giftId !== undefined ? { sponsored: true } : {}),
     until: r.phase === "running" ? expires(r) : null })
   const route = (request: Request) => Effect.gen(function* () {
     const url = new URL(request.url)
@@ -125,27 +137,60 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
       headers.set("x-smithers-cloud", "1")
       return yield* Effect.promise(() => api.fetch(new Request(request, { headers })))
     }
-    if (path !== "/api/cloud") return response(404)
+    if (path === redeemGiftPath) {
+      if (!gifts || request.method !== "POST") return response(404)
+      if (url.search || request.headers.get("content-type") !== "text/plain") return response(400)
+      const code = yield* Effect.tryPromise(async () => {
+        const stream = request.body?.getReader()
+        if (!stream) return ""
+        let text = ""
+        for (;;) {
+          const chunk = await stream.read()
+          if (chunk.done) return text
+          if (chunk.value.length > 43 - text.length) { await stream.cancel(); return "" }
+          text += String.fromCharCode(...chunk.value)
+        }
+      }).pipe(Effect.orElseSucceed(() => ""))
+      return gifts.redeem(person.personId, code, now()) ? response(201) : response(403)
+    }
+    const sponsored = path === giftForkPath
+    if (sponsored ? !gifts || request.method !== "POST" : path !== "/api/cloud") return response(404)
     if (read) {
       const rows = sql.exec("SELECT record FROM sh_cloud WHERE owner=? AND due IS NOT NULL", person.id).toArray()
-      return response(200, { sessions: rows.map(row => status(decode(row)!)) })
+      return response(200, { sessions: rows.map(row => status(decode(row)!)), gift: gifts?.status(person.personId, now()) })
     }
     const seconds = Number(request.headers.get("x-smithers-seconds"))
     const attempt = request.headers.get("idempotency-key") ?? ""
     const source = request.headers.get("x-smithers-source") ?? ""
     if (request.method !== "POST" || paidBox(source) || !/^[0-9a-f-]{36}$/.test(attempt) ||
         !/^[A-Za-z0-9._-]{1,128}$/.test(source) || (seconds !== 900 && seconds !== 3600)) return response(400)
+    let repo: string | undefined
+    if (sponsored) {
+      if (seconds !== 900 || request.headers.has(CLOUD_FORK_RATE_HEADER)) return response(400)
+      const origin = yield* Effect.result(hub.getSandboxForUser(person, source, false))
+      if (origin._tag !== "Success" || origin.success.status !== "ready" || !origin.success.repo) return response(403)
+      repo = canonicalSlug(origin.success.repo.org, origin.success.repo.repo)
+      if (!repo) return response(403)
+    }
     const existing = decode(sql.exec("SELECT record FROM sh_cloud WHERE owner=? AND attempt=?", person.id, attempt).toArray()[0])
-    if (existing) return response(existing.source === source && existing.seconds === seconds ? 200 : 409, status(existing))
+    if (existing) return response(existing.source === source && existing.seconds === seconds && (existing.giftId !== undefined) === sponsored ? 200 : 409, status(existing))
     // Require a matching displayed quote before reserving credit. A stale tab
     // can still retrieve an existing attempt and stop its running sessions.
-    if (request.headers.get(CLOUD_FORK_RATE_HEADER) !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
+    if (!sponsored && request.headers.get(CLOUD_FORK_RATE_HEADER) !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
       return response(409, { code: "rate_changed" })
     }
     const r: Reservation = { owner: person, source, seconds, created: now(), lease: crypto.randomUUID(), phase: "pending" }
     const id = boxId(r)
     if (sql.exec("SELECT id FROM sh_cloud WHERE owner=? AND due IS NOT NULL", person.id).toArray().length >= 2) return response(429)
-    sql.exec("INSERT INTO sh_cloud VALUES(?,?,?,?,?)", id, person.id, attempt, JSON.stringify(r), now() + 180000)
+    const insert = () => sql.exec("INSERT INTO sh_cloud VALUES(?,?,?,?,?)", id, person.id, attempt, JSON.stringify(r), now() + 180000)
+    if (sponsored) {
+      if (!gifts?.reserve(person.personId, repo!, now(), (funding, end) => {
+        r.giftId = funding
+        r.giftExpires = end
+        r.giftRepo = repo!
+        insert()
+      })) return response(403)
+    } else insert()
     yield* arm()
     const held = yield* bill(r, null)
     if (held !== 200) {
@@ -157,6 +202,10 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
     if (get(id)?.phase !== "pending") return response(409)
     const boot = yield* Effect.result(Effect.gen(function* () {
       const fork = yield* hub.forkSandbox(person, { sourceSandboxId: source }, id)
+      if (r.giftId !== undefined && (!fork.repo || canonicalSlug(fork.repo.org, fork.repo.repo) !== r.giftRepo ||
+        !gifts?.funding(r.giftId, person.personId!, r.giftRepo!, now()))) {
+        return yield* Effect.fail(new Error("Gift unavailable"))
+      }
       yield* prepare(fork, person)
     }).pipe(Effect.timeout("120 seconds")))
     if (boot._tag === "Failure" || get(id)?.phase !== "pending") {

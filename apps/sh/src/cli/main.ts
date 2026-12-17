@@ -8,6 +8,7 @@
  *
  * Usage:
  *   smithers-sh attach [--url https://smithers.sh] [--token <jwt>] [--repo org/repo] [--sandbox <id>]
+ *   smithers-sh gift
  *   smithers-sh ls [--url ...] [--token ...]
  *   smithers-sh fork <sandboxId> [--branch name]
  *   smithers-sh changeset create <sandboxId> <title>
@@ -54,6 +55,13 @@ const parseRepo = (value: string) => {
 const main = async () => {
   const { values, positionals: positional } = parseCommand(process.argv.slice(2))
   const cmd = positional[0] ?? "attach"
+  // Redemption is person-only. Never collect a code, session cookie or
+  // delegated token on the command line.
+  if (cmd === "gift") {
+    if (positional.length !== 1 || Object.keys(values).length) throw new Error("Usage: smithers-sh gift")
+    console.log("Sign in to redeem or check your team gift at https://smithers.sh/cloud?gift=1")
+    return
+  }
   const baseUrl = values.url ?? process.env.SMITHERS_HUB_URL ?? "http://127.0.0.1:8787"
   const token = values.token ?? process.env.SMITHERS_TOKEN
   const client = makeFetchHubClient({ baseUrl, ...(token ? { token } : {}) })
@@ -116,7 +124,7 @@ const main = async () => {
   if (cmd !== "attach") {
     throw new Error(cmd === "add"
       ? "Request or add the repository on smithers.sh."
-      : "Expected attach, ls, fork, changeset create, or changeset merge.")
+      : "Expected attach, ls, gift, fork, changeset create, or changeset merge.")
   }
 
   if (values.branch !== undefined || values.parent !== undefined || positional.length > 2) {
