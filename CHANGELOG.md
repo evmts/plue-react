@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-405 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+416 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -212,6 +212,17 @@ the release notes at
 
 ### 📦 Other changes
 
+- Keep confined macOS inventory reads independent of host Git system configuration ([7b68c3276c](https://github.com/smithersai/smithers/commit/7b68c3276c7d63f2baea9a790f095a02f107022a))
+- Run Smithers CI monitoring, receipt reconciliation and daily reporting as a durable flow ([b5bfc320c8](https://github.com/smithersai/smithers/commit/b5bfc320c8224900795386083a6ecdebde42d099))
+- Exercise workspace replay on the host runner and resolve fixture paths ([e24da0e7ea](https://github.com/smithersai/smithers/commit/e24da0e7ea305e2debecd1f5a2363a3ad723c33b))
+- Show scoped Smithers CI availability and expire stale probe results ([e81c506dd3](https://github.com/smithersai/smithers/commit/e81c506dd328278476dfcdaba85b96badbea689c))
+- Cover signed CI report deltas deterministically and format the docs scripts ([f4527dcd63](https://github.com/smithersai/smithers/commit/f4527dcd63f8995081540e4071c67b886a7ddf51))
+- Explain excluded checks before CI replay and eval the first run ([723b9f476b](https://github.com/smithersai/smithers/commit/723b9f476b1d935a56d12d3f4faaa913cf9a3f97))
+- Let readers and approved agents report Smithers CI issues from the docs ([bfe03efe70](https://github.com/smithersai/smithers/commit/bfe03efe701a38a24e736c4e6dc2578ce6483210))
+- Verify CI onboarding under stalled measurement and keep matrix guidance TypeScript-specific ([d994b87f0a](https://github.com/smithersai/smithers/commit/d994b87f0adf02c7ae74f46b5286e9eceb0a5d27))
+- Respect guarded Deno versions when selecting CI matrix rows ([3f873e0c11](https://github.com/smithersai/smithers/commit/3f873e0c11c586322e7b9fda6390d5687cef2a48))
+- Connect Smithers CI site measurement to private SQLite and verify inbox separation ([3e9d743f88](https://github.com/smithersai/smithers/commit/3e9d743f883f4ed84381cf3d74c34cabfdf6d1e9))
+- Measure daily Smithers CI site activity and accept voluntary replay outcomes ([1b8780fb20](https://github.com/smithersai/smithers/commit/1b8780fb2076464d03a8603a7159b3298875e624))
 - Replay pinned wevm pnpm setup and exclude preview package publication ([4717b1ac96](https://github.com/smithersai/smithers/commit/4717b1ac96844714d3bcad08796843c1493bb881))
 - Wait for canceled CI cache writes to clean up and stabilize worker accounting tests ([d62c02c81d](https://github.com/smithersai/smithers/commit/d62c02c81d08f81c2216733118d1b818b8f6a27d))
 - Model explicitly configured pull request updates during Smithers CI replay ([da75ca0810](https://github.com/smithersai/smithers/commit/da75ca0810414a2a82c30fc1e4f8990331be211c))
