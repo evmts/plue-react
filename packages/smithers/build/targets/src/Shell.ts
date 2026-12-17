@@ -244,9 +244,9 @@ export const TestAttrs = Schema.Struct({
    * one of them among its arguments, and every program that one starts,
    * reads nothing the record holds; what it writes is the run's.
    *
-   * The run needs `sandbox: "none"` and a host that can trace it: Linux with
-   * `strace`. On any other host the target is keyed by its `data` and by the
-   * value of every variable `env` names.
+   * Use `sandbox: "none"`. Reuse requires a matching read record from
+   * `smthrs-observe` or `strace` on Linux. Without a working recorder the
+   * target runs every time and its result is never cached.
    */
   observe: Schema.optional(
     Schema.Union([

@@ -534,8 +534,8 @@ The archives of a declaration's four records are the only ones kept; an older
 one is removed with its record. A CI machine that carries the cache directory
 from one run to the next carries `kept` with it.
 
-On a host that cannot record reads, an observed step another target waits for
-runs every time, and only the last step of a chain is reused, from its `data`.
+Without a working recorder, every observed step runs without caching,
+including the last step in a chain.
 
 **A locked install may use the network.** A run that opens a network
 connection stores nothing, with one exception: a package manager told to
@@ -675,8 +675,8 @@ S.Shell.Test({
 })
 ```
 
-On a host that cannot record reads, every variable `env` names is part of the
-key, as with `inheritEnv`.
+Without a working recorder, the step still receives every variable in
+`observe.env` that the host sets. It runs again even if all values match.
 
 **The same variables for a test held to its files.** A test in the read sandbox
 is not observed: `data` names every file of the workspace it can read. `given`
@@ -739,8 +739,9 @@ all be known, and says why on its own line:
 | `<path> leads through a link of a process ...`, `... goes back up ...`     | A link of the workspace, or a `..`, leads into `/proc/self`, which only the run could follow     |
 | `it read 412,345 paths, more than the 400,000 one record holds`            | A record holds 400,000 paths at most: files read, directories listed, files steps before it gave |
 | `it passed, but failed while its reads were recorded`                      | See below                                                                                        |
-| `its recorded run failed and its plain run passed; it runs unrecorded ...` | See below: the run after such a one, of a target another waits for                               |
-| `a step after it may read what it leaves, and its reads are not recorded`  | The host cannot record reads, and another target waits for this one                              |
+| `its recorded run failed and its plain run passed; it runs unrecorded ...` | The target ran on a cache miss during the recording cooldown                                     |
+| `a step after it may read what it leaves, and its reads are not recorded`  | No recorder is available and another target waits for this step                                  |
+| `this host cannot record what it reads: ...`                               | No recorder is available and no target waits for this step                                       |
 
 Both recorders follow one table of the calls that name a file, kept in
 `@smthrs/build-cli` as `src/internal/RecordedCalls.ts`: for each call, where
@@ -767,31 +768,28 @@ only. Where no run of the build can have the rights, the target fails and says
 so: the build itself has no new privileges, or another machine of the build
 has the host's `/tmp`.
 
-A tracer also changes what a program that traces another can do. A traced run that fails is
-therefore followed by an untraced run, and the untraced run is the verdict. When
-it passes, nothing is stored and the declaration is not traced again for a day
-by the same build of Smithers build with the same recorder; until then it is
-keyed by its `data`. Another build, or another recorder, records it once more
-at its first run: the failure may have been the recorder's or the build's, and
-an upgrade may have fixed it. A target that another target waits for
-cannot be keyed so, because nothing says what it leaves: it runs every time
-until then, and its line says when the recording is tried again:
+A tracer can interfere with a program that traces another. When a traced run
+fails, the build retries without tracing and uses that result. If the retry
+passes, the build stores no result and pauses tracing for this declaration
+for a day. The pause applies only to the same build and recorder.
+
+During the pause a matching, sealed read record can still answer the check.
+On a miss the target runs without tracing or caching, even when it declares
+`data`. The log says when tracing can resume.
 
 ```text
 //:install  not cached: its recorded run failed and its plain run passed; it runs unrecorded until 2026-11-21 02:21 UTC
 ```
 
-A run that opened a network connection, or reached a program outside the run,
-stores nothing whether its reads are recorded or not. Recording it again would
-cost time and store nothing, so for a day after such a run the declaration runs
-without the tracer. It still runs every time, and its line says why:
+When a network connection or access to another program prevents recording,
+the build stores no result and pauses tracing for a day. On a cache miss the
+target runs without tracing or caching. The log explains why.
 
 ```text
 //:install  not cached: it opened a network connection (npm to 104.16.4.34 port 443), when its reads were last recorded; they are recorded again a day after that run
 ```
 
-The first run after that day is recorded again, and is stored when it no
-longer reaches outside.
+After a day the build tries recording again on the next cache miss.
 
 **Hosts.** Observation needs Linux. On x86_64 and aarch64 with Linux 5.19 or
 newer, a run is recorded by `smthrs-observe`, a program this package holds: a system-call
@@ -831,19 +829,18 @@ named a path from it) nothing is stored, and the row says why:
 
 A recorded run ends when its command
 ends: a process the command left running is stopped a second later, as a
-sandbox stops it. On macOS and Windows, where neither recorder can run, or
-where the host forbids it, the target is keyed by its `data` as any other
-`Shell.Test`, and one line says why:
+sandbox stops it. On macOS and Windows, or where the host forbids both
+recorders, observed targets run without caching. The log explains why.
 
 ```text
-smthrs: reads are not observed on this host: strace is not installed; a target that asks for it is keyed by its declared inputs
+smthrs: reads are not observed on this host: strace is not installed; targets that ask for it run without caching
 ```
 
 In a Docker container started without `CAP_SYS_PTRACE` and with no `strace`,
 the line names what the container refused and what lets it record:
 
 ```text
-smthrs: reads are not observed on this host: smthrs-observe cannot run here: this machine refuses pidfd_getfd, which reads a socket a step binds: Operation not permitted; a container allows it with CAP_SYS_PTRACE, and strace is not installed; a target that asks for it is keyed by its declared inputs
+smthrs: reads are not observed on this host: smthrs-observe cannot run here: this machine refuses pidfd_getfd, which reads a socket a step binds: Operation not permitted; a container allows it with CAP_SYS_PTRACE, and strace is not installed; targets that ask for it run without caching
 ```
 
 A run with a target that asks to be observed names its recorder: `recorder`

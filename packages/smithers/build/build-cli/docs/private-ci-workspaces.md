@@ -1,6 +1,8 @@
 # Private CI workspaces
 
-For a target that requests observed reads, the build can reuse an earlier pass only when a supported recorder is available and its stored read record checks out. A missing recorder or a cooldown after a recording failed forces a fresh run. A missing or incompatible seal invalidates old records. The seal records the recorder identity and successful recording. It is not a signature. Use trusted cache stores. Losing a recorder partway through execution can fail a run.
+Without a supported recorder, every target that requests observed reads runs without caching. With a recorder, the build first checks for a valid record from the same recorder. If recording failed recently and no record matches, the target runs without tracing or storing a result during the cooldown.
+
+The build rejects records with a missing or incompatible seal. The seal identifies the recorder and marks a completed recording. It provides no cryptographic signature, so use trusted cache stores. Losing a recorder partway through execution can fail a run.
 
 ## How do I try the filesystem backend?
 

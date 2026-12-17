@@ -4660,9 +4660,8 @@ const executeWith = (
      * what a few programs can do: the test runs again untraced, that run is
      * the verdict, and the declaration is not traced again for a day.
      *
-     * Where a run cannot be observed (the host has no recorder, or tracing
-     * this declaration failed within the last day), the target runs unstored
-     * and never falls back to `node.keyPreview`.
+     * Without a recorder the target always runs unstored. During a cooldown
+     * it runs unstored on a cache miss. Neither path uses `node.keyPreview`.
      */
     const runObserved = (
       node: PackageNode,

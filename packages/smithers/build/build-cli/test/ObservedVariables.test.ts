@@ -235,7 +235,7 @@ describe("a plan", () => {
       expect(first.env[commit]).toBe(id("a"))
       expect(second.env[commit]).toBe(id("b"))
       expect(second.observed?.key).toBe(first.observed?.key)
-      // The key a host that cannot observe falls back on holds every value.
+      // The preview includes every value even though only the observed key can authorize reuse.
       expect(second.keyPreview).not.toBe(first.keyPreview)
       // A variable given with `inheritEnv` is part of the declaration's key, as before.
       const kept = await given({ [commit]: id("a") }, () => node("inherited"))

@@ -9,6 +9,7 @@
  * execution services.
  */
 import { Smithers as S } from "@smthrs/targets"
+import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
 import * as SafeFs from "@smthrs/targets/SafeFs"
 import * as Effect from "effect/Effect"
 import * as ChildProcess from "node:child_process"
@@ -17,6 +18,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
+import * as ObservedReads from "../src/internal/ObservedReads.ts"
 import type { Replanner } from "../src/internal/PackagePlanner.ts"
 import { executeEffect, ExecutionServices, executionServicesLive, movedInput } from "../src/internal/PackageRunner.ts"
 import { plan } from "../src/PackageExec.ts"
@@ -182,20 +184,22 @@ describe("a test after a build that rewrites one of its declared inputs", () => 
 })
 
 describe("a target that asks to be observed, on a host that cannot observe", () => {
-  posixIt("is keyed by its declared files, so it is measured again like any other", async () => {
+  posixIt("runs after each rewrite even when the declared files are unchanged", async () => {
     const test = S.Shell.Test({
       shell: "/usr/bin/grep -q one src/a.txt",
       sandbox: "none",
       observe: true,
       data: [S.glob("//src/**"), rewrite] as never
     })
-    const { statuses, write } = await fixture({ rewrite, test }, { "config.txt": "one\n", "src/a.txt": "one\n" })
-    const services: ExecutionServices = {
-      ...executionServicesLive,
-      observer: () => ({ reason: "no tracer on this host" })
-    }
+    const { logs, statuses, write } = await fixture({ rewrite, test }, { "config.txt": "one\n", "src/a.txt": "one\n" })
+    // The live service adds supervisorPath() separately. Omit that native
+    // recorder here and give the host an empty path for its strace lookup.
+    const unavailable = ObservedReads.observer(ExecSandbox.host({ PATH: "" }))
+    if (process.platform === "linux") expect(unavailable).toEqual({ reason: "strace is not installed" })
+    const services: ExecutionServices = { ...executionServicesLive, observer: () => unavailable }
     expect(await statuses(["test"], { services })).toEqual({ rewrite: "ran", test: "ran" })
-    expect(await statuses(["test"], { services })).toEqual({ rewrite: "ran", test: "hit" })
+    expect(await statuses(["test"], { services })).toEqual({ rewrite: "ran", test: "ran" })
+    expect(logs.some((line) => line.includes("targets that ask for it run without caching"))).toBe(true)
     await write("config.txt", "two\n")
     expect(await statuses(["test"], { services })).toEqual({ rewrite: "ran", test: "failed" })
   })

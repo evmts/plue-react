@@ -2442,11 +2442,10 @@ const visit = async (
     const shellAttrs = attrs as Shell.ExecAttrs
     const payload = Shell.execPayload(shellAttrs)
     // Inherited host values join the declared environment, so the key below
-    // carries each value, and an unset name keys apart from every value. The
-    // variables an observed test is given the same way are in that key too:
-    // it is the key a host that cannot observe a run falls back on. The
-    // variables a test held to its declared files is given are in the key
-    // only when the test could read one.
+    // carries each value, and an unset name keys apart from every value.
+    // The preview includes all observed variables. Reuse requires a verified
+    // read record under the separate observed key. A confined test keys only
+    // the given variables it could read.
     env = {
       ...(payload.env as Record<string, string>),
       ...Exec.inheritedValues([

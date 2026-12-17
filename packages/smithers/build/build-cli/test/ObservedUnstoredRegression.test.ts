@@ -5,8 +5,8 @@
  *    terminal observed targets run unstored every time, never read/write
  *    `node.keyPreview`, and catch mutations to undeclared inputs.
  * 2. Cooldown after a failed recorded attempt (24h window):
- *    both terminal and awaited observed targets run unstored every time,
- *    never falling back to declared-input caching.
+ *    a matching sealed record still answers. Misses run unstored until
+ *    tracing resumes, without falling back to declared-input caching.
  * 3. Pre-existing legacy / unsealed / mismatched-recorder / untagged cache entries:
  *    refused at `cacheLookup` and `RecordStore` boundaries (local, peer, remote)
  *    even when already present on disk under `node.keyPreview` or `observed.key`.
@@ -237,6 +237,43 @@ describe("closing unevidenced cached greens on observed targets", () => {
       expect(fourth.statuses).toEqual({ terminal: "failed" })
     }
   )
+
+  const host = executionServicesLive.observer(executionServicesLive.sandboxHost())
+  it.skipIf("reason" in host)("reuses matching records during cooldown and retries tracing on expiry", async () => {
+    const fx = await makeFixture()
+    const node = await fx.nodeOf("terminal")
+    const run = () => fx.run(["terminal"], executionServicesLive)
+    const writer = {
+      build: await Planner.implementationFingerprint(),
+      recorder: "supervisor" in host && host.supervisor ? ObservedReads.recorder() : "strace"
+    }
+    const remember = (at: number) =>
+      CacheEvidence.rememberFailedAttempt(
+        fx.root,
+        ".flows",
+        node.observed!.key,
+        writer,
+        { label: node.label, denied: [], output: ["failed"] },
+        at
+      )
+
+    // A previous traced pass can still answer after a later recording failed.
+    expect((await run()).statuses).toEqual({ terminal: "ran" })
+    await remember(Date.now())
+    expect((await run()).statuses).toEqual({ terminal: "hit" })
+
+    await fx.write("undeclared.txt", "changed but still pass\n")
+    const miss = await run()
+    expect(miss.statuses).toEqual({ terminal: "ran" })
+    expect(miss.summary.results[0]?.notStored).toContain("runs unrecorded until")
+    expect((await run()).statuses).toEqual({ terminal: "ran" })
+
+    await remember(Date.now() - CacheEvidence.attemptMemoryMs)
+    const retried = await run()
+    expect(retried.statuses).toEqual({ terminal: "ran" })
+    expect(retried.summary.results[0]?.notStored).toBeUndefined()
+    expect((await run()).statuses).toEqual({ terminal: "hit" })
+  })
 
   posixIt(
     "refuses pre-existing legacy keyPreview cache entries (no recorder, cooldown, and active recorder)",
