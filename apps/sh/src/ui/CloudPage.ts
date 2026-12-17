@@ -1,4 +1,4 @@
-import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
+import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "@smthrs/mvp/contracts/billing"
 import { isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
 import "./cloud.css"

@@ -16,7 +16,7 @@ Install discovery for `smthrs` 1.0.0-rc.24, plus additional local commands, as t
 Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).
 
 ```bash
-npm install -g @smthrs/cli
+npm install -g @smthrs/cli@next
 ```
 
 ## Commands

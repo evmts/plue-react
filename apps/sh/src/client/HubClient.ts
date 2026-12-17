@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect"
-import { DEVICE_PERSON_HEADER } from "../../../mvp/src/features/auth/contract.ts"
-import { WAITLIST_JOIN_ROUTE } from "../../../mvp/src/features/waitlist/contract.ts"
-import type { WaitlistJoinResponse } from "../../../mvp/src/features/waitlist/contract.ts"
+import { DEVICE_PERSON_HEADER } from "@smthrs/mvp/contracts/auth"
+import { WAITLIST_JOIN_ROUTE } from "@smthrs/mvp/contracts/waitlist"
+import type { WaitlistJoinResponse } from "@smthrs/mvp/contracts/waitlist"
 import { RepositorySourceStatus } from "../protocol/RepositorySource.ts"
 import { HubTransportError } from "../protocol/Errors.ts"
 import type {

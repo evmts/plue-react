@@ -1654,6 +1654,38 @@ Home and End. `PageFocus` supplies the page focus surface.
 `highlightCode` produces `CodeToken` values with `CodeTokenKind`
 classifications for lightweight code rendering.
 
+## Workbench
+
+Import these components and their types from `@smthrs/ui`. The host supplies
+the data and handles actions such as changing the audience or replaying a node.
+
+| Component | Inputs and behavior |
+| --- | --- |
+| `PaneFrame` | `PaneFrameProps` identifies the pane and its title. Choose inline, side or full with `PaneSize`. Use `PaneOrigin` to label the source. |
+| `CauseChip`, `CauseTrail` | Both take a `CauseReceiptData` record with a `CauseOrigin`. Use `CauseChipProps` for a compact reveal action or `CauseTrailProps` for links to the plan and run. |
+| `PlanTree` | `PlanTreeProps` describes a tree of `PlanTreeNodeItem` records. Each node can show its `PlanTreeNodeStatus` and assumptions of type `PlanAssumption`. |
+| `AttachAgentCard` | `AttachAgentCardProps` supplies the prompt, `AttachConnectionState` and `AttachTransportMode` for local stdio or remote HTTP. |
+| `WaitlistCard` | Use `WaitlistCardProps` to control the repository URL, workflow note and `WaitlistStatus`. Supply the position or error message when available. |
+| `ForkBadge` | `ForkBadgeProps` names the fork organization and upstream repository, with an optional upstream link. |
+| `AudienceSwitch` | `AudienceSwitchProps` takes the active and maximum `AudienceRole` and an `onChange` callback. |
+| `FrameScrubber` | `FrameScrubberProps` provides callbacks to step backward, step forward and seek to a frame. |
+| `StateMachineView` | `StateMachineViewProps` describes the machine and its `StateTransitionItem` records. A `ProofVerdict` distinguishes proved, stale, unproved and failed results. |
+| `WorkflowExecutionView` | `WorkflowExecutionViewProps` supplies a workflow tag, source path and `WorkflowNodeItem` list. Use the selection and replay callbacks to act on a node ID. |
+
+## Uphill scores
+
+`UphillScorecard` takes `UphillScorecardProps`. Pass the decoded
+`UphillReportData` as `report` and optionally identify the commit and branch.
+The report groups `UphillMetricData` and `UphillItemData` by
+`UphillCategoryData`. Use `UphillOpportunityData` for suggested improvements,
+`UphillHistoryPointData` for history, and `UphillComparisonScoreData` and
+`UphillChangeData` for comparisons.
+
+For a single score, render `UphillGauge` with `UphillGaugeProps`. The
+`UphillGaugeSize` options are `sm`, `md` and `lg`. Use `uphillScoreBand` to
+map a score to an `UphillScoreBand`. The `useUphillCss` hook installs
+`uphillCss` and marks its style element with `UPHILL_CSS_ATTR`.
+
 ## Related
 
 - [Failure codes and limits](./reference/contracts.md): the codes and bounds

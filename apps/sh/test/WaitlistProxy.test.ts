@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { WAITLIST_JOIN_ROUTE } from "../../mvp/src/features/waitlist/contract.ts"
+import { WAITLIST_JOIN_ROUTE } from "@smthrs/mvp/contracts/waitlist"
 import { type AuthConfig, type AuthUpstreamFetcher, signUserToken } from "../worker/Auth.ts"
 import { HubCore, makeMemoryHubStore } from "../worker/HubCore.ts"
 import { handleRequest, type RouterDeps } from "../worker/Router.ts"

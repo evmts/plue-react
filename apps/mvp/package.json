@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./contracts/auth": "./src/features/auth/contract.ts",
+    "./contracts/billing": "./src/features/billing/contract.ts",
+    "./contracts/waitlist": "./src/features/waitlist/contract.ts"
+  },
   "scripts": {
     "dev": "node infra/sandbox/pack-cli.mjs --if-missing && NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" NODE_EXTRA_CA_CERTS=\"${NODE_EXTRA_CA_CERTS:-$PWD/node_modules/.dev-https/cert.pem}\" alchemy dev",
     "db:up": "docker compose up -d --wait",

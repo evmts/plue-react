@@ -4,9 +4,10 @@
 import { build } from "esbuild"
 import { Miniflare } from "miniflare"
 import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-const entry = new URL("./workerd/worker.ts", import.meta.url).pathname
+const entry = fileURLToPath(new URL("./workerd/worker.ts", import.meta.url))
 
 let worker: Miniflare | undefined
 let wasmFiles: Array<string> = []

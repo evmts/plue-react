@@ -24,7 +24,7 @@ Run the plan in the 0.x project directory. It needs no provider key:
 npx @smthrs/migrate
 ```
 
-You can also run it through `@smthrs/cli` (`npx @smthrs/cli migrate`, or add
+You can also run it through `@smthrs/cli` (`npx @smthrs/cli@next migrate`, or add
 `@next` before `1.0.0` reaches `latest`). The plan writes
 `.smithers-migrate/report.md` and `.smithers-migrate/report.json` and changes
 nothing else. Add `--scan` to print the same inventory and write nothing.

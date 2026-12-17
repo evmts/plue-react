@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Option } from "effect"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
+import { normalize } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import * as Cell from "../src/Cell.ts"
@@ -81,7 +82,7 @@ it("resolves the types of `#quickjs.wasm` through the package's imports", () => 
   })
   const importer = fileURLToPath(new URL("../src/QuickJSWorkerd.ts", import.meta.url))
   const { resolvedModule } = ts.resolveModuleName("#quickjs.wasm", importer, config!.options, ts.sys)
-  expect(resolvedModule?.resolvedFileName).toBe(
+  expect(resolvedModule && normalize(resolvedModule.resolvedFileName)).toBe(
     fileURLToPath(new URL("../src/internal/quickjsWasm.d.ts", import.meta.url))
   )
 })

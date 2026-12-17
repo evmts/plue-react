@@ -311,6 +311,7 @@
         "@smthrs/engine-store": "workspace:*",
         "@smthrs/flow": "workspace:*",
         "@smthrs/integrations": "workspace:*",
+        "@smthrs/mvp": "workspace:*",
         "@smthrs/observability": "workspace:*",
         "@smthrs/plan": "workspace:*",
         "@smthrs/platform-cloudflare": "workspace:*",

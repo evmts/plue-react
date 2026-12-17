@@ -22,7 +22,7 @@ brew install jj jq
 Install `@smthrs/cli` globally and check the `smthrs` binary version:
 
 ```bash
-npm install -g @smthrs/cli
+npm install -g @smthrs/cli@next
 smthrs --version
 ```
 
@@ -42,7 +42,7 @@ To check for newer releases or upgrade:
 
 ```bash
 smthrs update                  # read-only check against npm next/latest tags (prefers next)
-npm install -g @smthrs/cli     # install the newest release (use @smthrs/cli@next for release candidates)
+npm install -g @smthrs/cli@next     # update to the newest release candidate
 ```
 
 ### Runtime dependencies
@@ -95,7 +95,7 @@ Target commands (`smthrs targets`, `build`, `test`, `lint`, `ci`) evaluate `WORK
 Install locally in the workspace:
 
 ```bash
-npm install --save-dev @smthrs/cli @smthrs/targets
+npm install --save-dev @smthrs/cli@next @smthrs/targets@next
 npx smthrs init hello
 npx smthrs targets
 ```

@@ -28,7 +28,7 @@ import { platform } from "./helpers/containedPlatform.ts"
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "smthrs-command-sandbox-")))
 const key = (name: string, runRoot = root) => `${basename(runRoot)}-${name}`
-const pidDirectory = userPidDirectory(String(process.getuid!()))
+const pidDirectory = () => userPidDirectory(String(process.getuid!()))
 afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
@@ -82,7 +82,7 @@ const switchable = (spawner: ChildProcessSpawner["Service"], name: string) => {
  */
 const untilStarted = (session: string, index: number) =>
   Effect.promise(async () => {
-    const pidfile = join(pidDirectory, sessionSlug(session), `${index}.pid`)
+    const pidfile = join(pidDirectory(), sessionSlug(session), `${index}.pid`)
     while (!existsSync(pidfile) || readFileSync(pidfile, "utf8").trim() === "") {
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
@@ -92,6 +92,32 @@ const untilStarted = (session: string, index: number) =>
 const wait = (ms: number) => Effect.promise(() => new Promise((resolve) => setTimeout(resolve, ms)))
 
 describe("CommandSandbox", () => {
+  it.effect(
+    "fails typed and names no argv when the prefix cannot start or cannot be built",
+    () =>
+      Effect.gen(function*() {
+        const spawner = yield* ChildProcessSpawner
+        const missing = CommandSandbox.make({
+          spawner,
+          prefix: [join(root, "no-such", "ssh"), "vm+developer:grant-secret@host"],
+          workdir: "/w"
+        })
+        const unstarted = yield* Effect.flip(Effect.scoped(missing.acquire(key("missing"))))
+        expect(unstarted).toBeInstanceOf(ProviderError)
+        expect(unstarted.code).toBe("unavailable")
+        expect(unstarted.cause).toBeUndefined()
+        expect(unstarted.message).not.toContain("grant-secret")
+        const refused = new ProviderError({ code: "unavailable", message: "the workspace grant expired" })
+        const unbuilt = CommandSandbox.make({ spawner, prefix: Effect.fail(refused), workdir: "/w" })
+        expect(yield* Effect.flip(Effect.scoped(unbuilt.acquire(key("unbuilt"))))).toBe(refused)
+      }).pipe(Effect.provide(platform)),
+    30_000
+  )
+})
+
+// With an empty prefix the local host is the guest. These cases require a
+// POSIX uid, /bin/sh, and Unix ownership and permission semantics.
+describe.skipIf(process.platform === "win32")("CommandSandbox with a local POSIX guest", () => {
   it.effect("passes SandboxConformance over an empty prefix", () =>
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner
@@ -237,7 +263,7 @@ describe("CommandSandbox", () => {
       const session = yield* machine.provider.acquire(key("wiped"))
       const lost = yield* session.spawn("sleep 30", {})
       yield* untilStarted(key("wiped"), 0)
-      rmSync(join(pidDirectory, sessionSlug(key("wiped")), "0.pid.boot"))
+      rmSync(join(pidDirectory(), sessionSlug(key("wiped")), "0.pid.boot"))
       expect(yield* Effect.flip(lost.exitCode)).toMatchObject({
         code: "unavailable",
         message: "machine restarted; the command it was running is gone"
@@ -270,7 +296,7 @@ describe("CommandSandbox", () => {
       const lost = yield* session.spawn("sleep 30", {})
       // Beats on the unchanged boot keep the unstarted command waiting.
       yield* wait(1_200)
-      expect(existsSync(join(pidDirectory, sessionSlug(key("starting-restart")), "0.pid"))).toBe(false)
+      expect(existsSync(join(pidDirectory(), sessionSlug(key("starting-restart")), "0.pid"))).toBe(false)
       machine.restart()
       expect(yield* Effect.flip(lost.exitCode)).toMatchObject({
         code: "unavailable",
@@ -289,7 +315,7 @@ describe("CommandSandbox", () => {
         yield* untilStarted(key("records-wiped"), 0)
         // A beat sees the command started before its records vanish.
         yield* wait(1_200)
-        const pidfile = join(pidDirectory, sessionSlug(key("records-wiped")), "0.pid")
+        const pidfile = join(pidDirectory(), sessionSlug(key("records-wiped")), "0.pid")
         renameSync(pidfile, `${pidfile}.kept`)
         renameSync(`${pidfile}.boot`, `${pidfile}.boot.kept`)
         // Put the pid back as the scope closes, so teardown signals the command.
@@ -360,7 +386,7 @@ describe("CommandSandbox", () => {
       const first = yield* Scope.provide(acquire(root), firstScope)
       const firstChild = yield* Scope.provide(first.spawn("printf ready; exec sleep 30", {}), firstScope)
       expect(yield* Stream.mkString(Stream.decodeText(Stream.take(firstChild.stdout, 1)))).toBe("ready")
-      const firstPids = join(pidDirectory, sessionSlug(key(name)))
+      const firstPids = join(pidDirectory(), sessionSlug(key(name)))
       const firstPid = readFileSync(join(firstPids, "0.pid"), "utf8")
       const firstBoot = readFileSync(join(firstPids, "0.pid.boot"), "utf8")
 
@@ -369,7 +395,7 @@ describe("CommandSandbox", () => {
       expect(readFileSync(join(firstPids, "0.pid.boot"), "utf8")).toBe(firstBoot)
       const secondChild = yield* Scope.provide(second.spawn("printf ready; exec sleep 30", {}), secondScope)
       expect(yield* Stream.mkString(Stream.decodeText(Stream.take(secondChild.stdout, 1)))).toBe("ready")
-      const secondPids = join(pidDirectory, sessionSlug(key(name, otherRoot)))
+      const secondPids = join(pidDirectory(), sessionSlug(key(name, otherRoot)))
       const secondPid = readFileSync(join(secondPids, "0.pid"), "utf8")
       const secondBoot = readFileSync(join(secondPids, "0.pid.boot"), "utf8")
 
@@ -386,7 +412,7 @@ describe("CommandSandbox", () => {
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner
       const provider = CommandSandbox.make({ spawner, prefix: [], workdir: join(root, "pids") })
-      const pids = `${pidDirectory}/${sessionSlug(key("pids"))}`
+      const pids = `${pidDirectory()}/${sessionSlug(key("pids"))}`
       const scope = yield* Scope.make()
       yield* Scope.provide(provider.acquire(key("pids")), scope)
       expect(existsSync(pids)).toBe(true)
@@ -398,51 +424,29 @@ describe("CommandSandbox", () => {
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner
       const sessionKey = key("legacy-pids")
-      const pids = `${pidDirectory}/${legacySessionSlug(sessionKey)}`
+      const pids = `${pidDirectory()}/${legacySessionSlug(sessionKey)}`
       mkdirSync(pids, { recursive: true })
       const provider = CommandSandbox.make({ spawner, prefix: [], workdir: join(root, "legacy-pids-ws") })
       yield* Effect.scoped(Effect.gen(function*() {
         yield* provider.acquire(sessionKey)
         expect(existsSync(pids)).toBe(true)
-        expect(existsSync(`${pidDirectory}/${sessionSlug(sessionKey)}`)).toBe(false)
+        expect(existsSync(`${pidDirectory()}/${sessionSlug(sessionKey)}`)).toBe(false)
       }))
       expect(existsSync(pids)).toBe(false)
     }).pipe(Effect.provide(platform)), 30_000)
 
-  it.effect(
-    "fails typed and names no argv when the prefix cannot start or cannot be built",
-    () =>
-      Effect.gen(function*() {
-        const spawner = yield* ChildProcessSpawner
-        const missing = CommandSandbox.make({
-          spawner,
-          prefix: [join(root, "no-such", "ssh"), "vm+developer:grant-secret@host"],
-          workdir: "/w"
-        })
-        const unstarted = yield* Effect.flip(Effect.scoped(missing.acquire(key("missing"))))
-        expect(unstarted).toBeInstanceOf(ProviderError)
-        expect(unstarted.code).toBe("unavailable")
-        expect(unstarted.cause).toBeUndefined()
-        expect(unstarted.message).not.toContain("grant-secret")
-        const refused = new ProviderError({ code: "unavailable", message: "the workspace grant expired" })
-        const unbuilt = CommandSandbox.make({ spawner, prefix: Effect.fail(refused), workdir: "/w" })
-        expect(yield* Effect.flip(Effect.scoped(unbuilt.acquire(key("unbuilt"))))).toBe(refused)
-      }).pipe(Effect.provide(platform)),
-    30_000
-  )
-
   it.effect("keeps pidfiles in a directory private to the user", () =>
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner
-      mkdirSync(pidDirectory, { recursive: true })
-      chmodSync(pidDirectory, 0o777)
+      mkdirSync(pidDirectory(), { recursive: true })
+      chmodSync(pidDirectory(), 0o777)
       const session = yield* CommandSandbox.make({ spawner, prefix: [], workdir: join(root, "private") }).acquire(
         key("private")
       )
-      expect(statSync(pidDirectory).mode & 0o777).toBe(0o700)
-      chmodSync(pidDirectory, 0o777)
+      expect(statSync(pidDirectory()).mode & 0o777).toBe(0o700)
+      chmodSync(pidDirectory(), 0o777)
       expect(yield* (yield* session.spawn("true", {})).exitCode).toBe(0)
-      expect(statSync(pidDirectory).mode & 0o777).toBe(0o700)
+      expect(statSync(pidDirectory()).mode & 0o777).toBe(0o700)
     }).pipe(Effect.scoped, Effect.provide(platform)), 30_000)
 
   it.effect("refuses a pidfile directory another user owns, and one with no user id", () =>

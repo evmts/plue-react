@@ -40,7 +40,6 @@ const errorLine = (text: string) => process.stderr.write(text + "\n")
 const here = fileURLToPath(import.meta.url)
 const source = here.endsWith(".ts")
 const api = async (): Promise<typeof SavedFlow> => {
-  if (source) await import("vibelang/register")
   return import(new URL(source ? "SavedFlow.vibe" : "SavedFlow.js", import.meta.url).href)
 }
 const digest = (text: string) => createHash("sha256").update(text).digest("hex")
@@ -179,7 +178,10 @@ const nodeHost = {
   output: (path: string) => openSync(path, "wx", 0o600),
   close: closeSync,
   detach: async (cwd: string, env: Environment, args: ReadonlyArray<string>, out: number, err: number) => {
-    const child = spawn(process.execPath, [here, ...args], {
+    // The launcher already registered the source loader in this process. Resolve it here
+    // for the detached worker, whose working directory belongs to the benchmarked repo.
+    const preload = source ? ["--import", import.meta.resolve("vibelang/register")] : []
+    const child = spawn(process.execPath, [...preload, here, ...args], {
       cwd,
       env,
       detached: true,
@@ -209,7 +211,6 @@ const nodeHost = {
 export type SavedHost = typeof nodeHost
 
 const load = async (): Promise<typeof SavedProgram> => {
-  if (source) await import("vibelang/register")
   return import(new URL(source ? "SavedProgram.vibe" : "SavedProgram.js", import.meta.url).href)
 }
 

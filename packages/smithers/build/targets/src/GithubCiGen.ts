@@ -560,6 +560,11 @@ const scalar = (value: string): string => {
   return JSON.stringify(value)
 }
 
+/** Shard durations require a sharded CI job and a workspace-relative timings file. */
+class InvalidShardTimings extends Schema.TaggedError<InvalidShardTimings>()("smithers-build/InvalidShardTimings", {
+  message: Schema.String
+}) {}
+
 /** A workflow label or its declared naming mode is invalid. */
 class InvalidLiteral extends Schema.TaggedError<InvalidLiteral>()("smithers-build/InvalidCiLiteral", {
   message: Schema.String
@@ -1619,21 +1624,23 @@ const validateJobs = (attrs: Attrs): void => {
     }
     if (job.shardTimings !== undefined) {
       if (job.shards === undefined) {
-        throw new Error(`GithubCiGen: job ${JSON.stringify(job.id)} declares shardTimings without shards`)
+        throw new InvalidShardTimings({
+          message: `GithubCiGen: job ${JSON.stringify(job.id)} declares shardTimings without shards`
+        })
       }
       if (!relativeFilePath(job.shardTimings)) {
-        throw new Error(
-          `GithubCiGen: shardTimings ${
+        throw new InvalidShardTimings({
+          message: `GithubCiGen: shardTimings ${
             JSON.stringify(job.shardTimings)
           } is not a workspace-relative file path; use letters, digits, ".", "_", "-", and "/" with no ".." segment`
-        )
+        })
       }
       if (job.steps.some((step) => step.verb.name !== "ci")) {
-        throw new Error(
-          `GithubCiGen: job ${
+        throw new InvalidShardTimings({
+          message: `GithubCiGen: job ${
             JSON.stringify(job.id)
           } declares shardTimings for a non-ci step; only ci accepts --timings`
-        )
+        })
       }
     }
     for (const step of job.steps) {

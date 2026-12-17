@@ -506,6 +506,7 @@ const run = async () => {
     ["status", "report", "resume", "stop"].includes(args[0]) ||
     (args[0] === "bench" && args.includes("--background"))
   ) {
+    if (checkout) await import("vibelang/register")
     const { runSaved } = await import(at(checkout ? "Saved.ts" : "Saved.js"))
     return await runSaved(args, process.cwd(), environment)
   }
