@@ -6,24 +6,45 @@ export const PATTERNS_URL = "https://patterns.smithers.sh"
 export const FLOWS_GUIDE_URL =
   "https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md"
 
-export const LANDING_TITLE = "Smithers 1.0: Durable flows with a build system's cache"
-export const LANDING_EYEBROW = "Durable flows with a build system's cache · 1.0"
-export const LANDING_THESIS =
-  "Edit a durable TypeScript flow and reuse eligible completed steps whose inputs and files did not change. " +
-  "Plan before paying, resume after a crash, and prove CI speedups at the Linux kernel boundary."
+export const LANDING_TAGLINE = "Optimizing agentic workflows"
+export const LANDING_TITLE = `Smithers · ${LANDING_TAGLINE}`
+export const CI_DESCRIPTION = "Run the same TypeScript checks locally, in your sandboxes, or on GitHub Actions without slowing down agents."
+
 /** The hosted sandbox preview's import envelope (README: 100 files, 4 MiB in total). */
 export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4 MiB."
 
-const FLOWS_INSTALL = "npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1"
-const FLOWS_OUTPUT = [
-  "ran       fix/MakePlan",
-  "ran       fix/RunTests",
-  "result    math.test.mjs passed (spec): plan for #42",
-  "2 of 2 steps ran",
-]
-const FLOWS_NOTE =
-  "Copy fix.ts and workspace/math.test.mjs from the guide below. Append WriteReport to see 1 of 3 steps run, or break math.test.mjs to see RunTests fail red."
-const CI_COMMAND = "bunx smithers-ci --commits 5"
+export const PROJECTS = [
+  {
+    id: "flows", name: "@smthrs/flows", href: `${SOURCE_URL}/tree/main/packages/smithers/flows`,
+    description: "Resume workflows from the last completed step.",
+    icon: "M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3",
+  },
+  {
+    id: "vibe", name: "VibeLang", href: "https://vibelang.sh",
+    description: "Customize the syntax of your TypeScript project.",
+    icon: "M2 12h3l3-8 4 16 4-16 3 8h3",
+  },
+  {
+    id: "agent", name: "@smthrs/agent", href: `${SOURCE_URL}/tree/main/packages/smithers/agent`,
+    description: "Build agents with tools and human approvals.",
+    icon: "M8 4V2h8v2M5 7h14v13H5zM2 11v5m20-5v5M9 12v2m6-2v2",
+  },
+  {
+    id: "zmux", name: "zmux", href: "https://github.com/smithersai/zmux",
+    description: "Share persistent terminal sessions with agents.",
+    icon: "M4 6l6 6-6 6m9 0h7",
+  },
+  {
+    id: "factory", name: "Smithers Factory", href: "https://factory.smithers.sh",
+    description: "Build software from editable prompts.",
+    icon: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+  },
+  {
+    id: "patterns", name: "Patterns", href: PATTERNS_URL,
+    description: "Explore visual recipes for coordinating agents.",
+    icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  },
+] as const
 
 /** The Smithers box-drawing wordmark, matching @smthrs/ui Wordmark.tsx geometry. */
 const WORDMARK: ReadonlyArray<string> = [
@@ -70,78 +91,31 @@ const renderWordmark = <Msg>(h: Html.H<Msg>) =>
       ),
     )
 
-const external = <Msg>(h: Html.H<Msg>, cls: string | undefined, href: string, label: string) =>
-  h.a.attr("class", cls).attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer").children(label)
-
-/** A command line that one click selects whole, so it copies with no script. */
-const command = <Msg>(h: Html.H<Msg>, key: string, text: string) =>
-  h.code.key(key).class("landing-cmd").children(text)
-
-export const renderLanding = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly authenticated: boolean; readonly authMode: "github" | "dev" },
-) => {
-  const signInHref =
-    options.authMode === "github"
-      ? "/api/auth/sign-in?return=%2Fapp"
-      : "/auth/github?returnTo=%2Fapp"
-
-  return h.div.class("landing").children(
-    h.nav.class("landing-top").attr("aria-label", "Site").children(
-      h.a.attr("href", "/docs").attr("target", "_self").children("Docs"),
-      external(h, undefined, CI_URL, "CI"),
-      external(h, undefined, PATTERNS_URL, "Patterns"),
-      h.a.attr("href", "/host").children("Host a repo"),
-      external(h, undefined, SOURCE_URL, "Source"),
-      options.authenticated
-        ? null
-        : h.a
-            .class("landing-signin")
-            .attr("href", signInHref)
-            .attr("target", "_self")
-            .children("Sign in with GitHub"),
-    ),
-    h.main.class("landing-hero").children(
-      h.p.class("landing-eyebrow").children(LANDING_EYEBROW),
+export const renderLanding = <Msg>(h: Html.H<Msg>) =>
+  h.div.class("landing").children(
+    h.header.class("landing-header").children(
       h.h1.class("landing-title").attr("aria-label", "Smithers").children(renderWordmark(h)),
-      h.p.class("landing-tagline").children(LANDING_THESIS),
-      h.section.class("landing-quickstart").attr("aria-label", "Quickstart").children(
-        h.article.class("landing-code").attr("aria-labelledby", "qs-flows").children(
-          h.h2.attr("id", "qs-flows").children("Durable flows"),
-          h.pre.children(
-            command(h, "install", FLOWS_INSTALL),
-            command(h, "plan", "node fix.ts --plan"),
-            command(h, "run", "node fix.ts"),
-            h.samp.class("landing-out").children(FLOWS_OUTPUT.join("\n")),
-          ),
-          h.p.children(FLOWS_NOTE),
-          external(h, "landing-code-link", FLOWS_GUIDE_URL, "Change a flow and keep the work →"),
-        ),
-        h.article.class("landing-code").attr("aria-labelledby", "qs-ci").children(
-          h.h2.attr("id", "qs-ci").children("smithers-ci"),
-          h.pre.children(command(h, "ci", CI_COMMAND)),
-          h.p.children("Replays your last 5 commits on Linux 5.19+ (smthrs-observe), leaving your repo untouched and reporting slowdowns plainly."),
-          external(h, "landing-code-link", CI_URL, "ci.smithers.sh →"),
-        ),
-      ),
-      h.nav.class("landing-actions").attr("aria-label", "Start").children(
-        h.a.class("landing-btn landing-btn-solid").attr("href", "/docs").attr("target", "_self").children("Read the docs"),
-        external(h, "landing-btn landing-btn-outline", CI_URL, "Smithers CI"),
-        external(h, "landing-btn landing-btn-outline", PATTERNS_URL, "Patterns"),
-      ),
-      h.section.class("landing-hosted").attr("aria-labelledby", "hosted-title").children(
-        h.div.class("landing-path-head").children(
-          h.h2.attr("id", "hosted-title").children("Hosted Sandbox Preview"),
-          options.authenticated ? null : h.span.class("landing-badge").children("Sign in with GitHub"),
-        ),
-        h.p.children(`Free preview. Optional cloud forks cost $0.30/hour with build caching. ${HOSTED_ENVELOPE}`),
-        h.a.class("landing-btn landing-btn-outline").attr("target", "_self").attr("href", "/cloud").children("Cloud pricing"),
-        h.a
-          .class("landing-btn landing-btn-outline")
-          .attr("href", "/app")
-          .children("Open a sandbox"),
+      h.p.class("landing-tagline").children(LANDING_TAGLINE),
+      h.nav.class("landing-top").attr("aria-label", "Site").children(
+        h.a.attr("href", "/docs").attr("target", "_self").children("Docs"),
+        h.a.attr("href", SOURCE_URL).children("GitHub"),
       ),
     ),
-    h.footer.class("landing-footer").children(external(h, undefined, SOURCE_URL, "GitHub")),
+    h.main.class("landing-grid").children(
+      h.a.class("landing-ci").attr("href", CI_URL).attr("aria-label", "Smithers CI").children(
+        h.span.class("landing-label").children("Featured"),
+        h.h2.children("Smithers CI"),
+        h.p.children(CI_DESCRIPTION),
+        h.span.class("landing-open").children("ci.smithers.sh"),
+      ),
+      h.h2.class("landing-section").children("Smithers ecosystem"),
+      PROJECTS.map(({ id, name, href, description, icon }) =>
+        h.a.key(id).class("landing-project").attr("href", href).attr("aria-label", name).children(
+          h.svg.class(`project-icon icon-${id}`).attr("aria-hidden", "true").attr("viewBox", "0 0 24 24")
+            .children(h.path.attr("d", icon)),
+          h.h3.children(name),
+          h.p.children(description),
+        ),
+      ),
+    ),
   )
-}

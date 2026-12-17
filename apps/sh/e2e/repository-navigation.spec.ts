@@ -62,8 +62,7 @@ test("Host a repo lets a visitor choose a GitHub repository before requesting it
   const unexpected = await guardNavigation(page, [
     "/api/session", `/api/repos/${repo}/admission`, `/api/repos/docs/${reservedName}/admission`,
   ])
-  await page.goto("/")
-  await page.getByRole("link", { name: "Host a repo", exact: true }).click()
+  await page.goto("/host")
   const field = page.getByRole("textbox", { name: "GitHub repository" })
   await expect(field).toBeVisible()
   await page.reload()
@@ -280,8 +279,7 @@ test("a real repository request receipt preserves admission and duplicate positi
   const org = `gh14-${randomUUID().replaceAll("-", "")}`
   const repo = ".github"
   const url = `/${org}/.GitHub.git`
-  await page.goto("/")
-  await page.getByRole("link", { name: "Host a repo", exact: true }).click()
+  await page.goto("/host")
   await page.getByRole("textbox", { name: "GitHub repository" }).fill(`https://github.com${url}`)
   await page.getByRole("button", { name: "Continue" }).click()
   await expect(page).toHaveURL(location => location.pathname === `/${org}/${repo}`)
@@ -340,8 +338,7 @@ test("approved but unprovisioned repository requires an explicit Add even after 
   expect(await admission.json()).toEqual({ approved: true })
   const writes: string[] = []
   page.on("request", request => { if (request.method() === "POST") writes.push(new URL(request.url()).pathname) })
-  await page.goto("/")
-  await page.getByRole("link", { name: "Host a repo", exact: true }).click()
+  await page.goto("/host")
   await page.getByRole("textbox", { name: "GitHub repository" }).fill("e2e/awaiting-setup")
   await page.getByRole("button", { name: "Continue" }).click()
   const add = page.getByRole("button", { name: "Add repo", exact: true })

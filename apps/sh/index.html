@@ -6,69 +6,67 @@
     <meta name="theme-color" content="#3a756b" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <title>Smithers 1.0: Durable flows with a build system's cache</title>
-    <meta name="description" content="Edit a durable TypeScript flow and reuse eligible completed steps whose inputs and files did not change. Plan before paying, resume after a crash, and prove CI speedups at the Linux kernel boundary." />
+    <title>Smithers · Optimizing agentic workflows</title>
+    <meta name="description" content="Optimizing agentic workflows" />
     <link rel="canonical" href="https://smithers.sh/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Smithers" />
     <meta property="og:url" content="https://smithers.sh/" />
-    <meta property="og:title" content="Smithers 1.0: Durable flows with a build system's cache" />
-    <meta property="og:description" content="Edit a durable TypeScript flow and reuse eligible completed steps whose inputs and files did not change. Plan before paying, resume after a crash, and prove CI speedups at the Linux kernel boundary." />
+    <meta property="og:title" content="Smithers · Optimizing agentic workflows" />
+    <meta property="og:description" content="Optimizing agentic workflows" />
     <meta property="og:image" content="https://smithers.sh/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Smithers logo and wordmark" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Smithers 1.0: Durable flows with a build system's cache" />
-    <meta name="twitter:description" content="Edit a durable TypeScript flow and reuse eligible completed steps whose inputs and files did not change. Plan before paying, resume after a crash, and prove CI speedups at the Linux kernel boundary." />
+    <meta name="twitter:title" content="Smithers · Optimizing agentic workflows" />
+    <meta name="twitter:description" content="Optimizing agentic workflows" />
     <meta name="twitter:image" content="https://smithers.sh/social-card.png" />
   </head>
   <body>
     <!-- Static landing page for crawlers and link previews. src/ui/main.ts replaces it when the app mounts. -->
     <div id="root">
       <div class="landing">
-        <nav class="landing-top" aria-label="Site">
-          <a href="/docs">Docs</a>
-          <a href="https://ci.smithers.sh">CI</a>
-          <a href="https://patterns.smithers.sh">Patterns</a>
-          <a href="/host">Host a repo</a>
-          <a href="https://github.com/smithersai/smithers">Source</a>
-        </nav>
-        <main class="landing-hero">
-          <p class="landing-eyebrow">Durable flows with a build system's cache · 1.0</p>
+        <header class="landing-header">
           <h1 class="landing-title landing-title-text">Smithers</h1>
-          <p class="landing-tagline">Edit a durable TypeScript flow and reuse eligible completed steps whose inputs and files did not change. Plan before paying, resume after a crash, and prove CI speedups at the Linux kernel boundary.</p>
-          <section class="landing-quickstart" aria-label="Quickstart">
-            <article class="landing-code">
-              <h2>Durable flows</h2>
-              <pre><code class="landing-cmd">npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1</code><code class="landing-cmd">node fix.ts --plan</code><code class="landing-cmd">node fix.ts</code><samp class="landing-out">ran       fix/MakePlan
-ran       fix/RunTests
-result    math.test.mjs passed (spec): plan for #42
-2 of 2 steps ran</samp></pre>
-              <p>Copy fix.ts and workspace/math.test.mjs from the guide below. Append WriteReport to see 1 of 3 steps run, or break math.test.mjs to see RunTests fail red.</p>
-              <a class="landing-code-link" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md">Change a flow and keep the work →</a>
-            </article>
-            <article class="landing-code">
-              <h2>smithers-ci</h2>
-              <pre><code class="landing-cmd">bunx smithers-ci --commits 5</code></pre>
-              <p>Replays your last 5 commits on Linux 5.19+ (smthrs-observe), leaving your repo untouched and reporting slowdowns plainly.</p>
-              <a class="landing-code-link" href="https://ci.smithers.sh">ci.smithers.sh →</a>
-            </article>
-          </section>
-          <nav class="landing-actions" aria-label="Start">
-            <a class="landing-btn landing-btn-solid" href="/docs">Read the docs</a>
-            <a class="landing-btn landing-btn-outline" href="https://ci.smithers.sh">Smithers CI</a>
-            <a class="landing-btn landing-btn-outline" href="https://patterns.smithers.sh">Patterns</a>
+          <p class="landing-tagline">Optimizing agentic workflows</p>
+          <nav class="landing-top" aria-label="Site">
+            <a href="/docs">Docs</a>
+            <a href="https://github.com/smithersai/smithers">GitHub</a>
           </nav>
-          <section class="landing-hosted" aria-label="Hosted Sandbox Preview">
-            <div class="landing-path-head">
-              <h2>Hosted Sandbox Preview</h2>
-              <span class="landing-badge">Sign in with GitHub</span>
-            </div>
-            <p>Free preview. Optional cloud forks cost $0.30/hour with build caching. Public GitHub repositories under 100 files and 4 MiB.</p>
-            <a class="landing-btn landing-btn-outline" href="/cloud">Cloud pricing</a>
-            <a class="landing-btn landing-btn-outline" href="/app">Open a sandbox</a>
-          </section>
+        </header>
+        <main class="landing-grid">
+          <a class="landing-ci" href="https://ci.smithers.sh" aria-label="Smithers CI">
+            <span class="landing-label">Featured</span>
+            <h2>Smithers CI</h2>
+            <p>Run the same TypeScript checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.</p>
+            <span class="landing-open">ci.smithers.sh</span>
+          </a>
+          <h2 class="landing-section">Smithers ecosystem</h2>
+          <a class="landing-project" href="https://github.com/smithersai/smithers/tree/main/packages/smithers/flows" aria-label="@smthrs/flows">
+            <h3>@smthrs/flows</h3>
+            <p>Resume workflows from the last completed step.</p>
+          </a>
+          <a class="landing-project" href="https://vibelang.sh" aria-label="VibeLang">
+            <h3>VibeLang</h3>
+            <p>Customize the syntax of your TypeScript project.</p>
+          </a>
+          <a class="landing-project" href="https://github.com/smithersai/smithers/tree/main/packages/smithers/agent" aria-label="@smthrs/agent">
+            <h3>@smthrs/agent</h3>
+            <p>Build agents with tools and human approvals.</p>
+          </a>
+          <a class="landing-project" href="https://github.com/smithersai/zmux" aria-label="zmux">
+            <h3>zmux</h3>
+            <p>Share persistent terminal sessions with agents.</p>
+          </a>
+          <a class="landing-project" href="https://factory.smithers.sh" aria-label="Smithers Factory">
+            <h3>Smithers Factory</h3>
+            <p>Build software from editable prompts.</p>
+          </a>
+          <a class="landing-project" href="https://patterns.smithers.sh" aria-label="Patterns">
+            <h3>Patterns</h3>
+            <p>Explore visual recipes for coordinating agents.</p>
+          </a>
         </main>
       </div>
     </div>

@@ -859,12 +859,7 @@ export const App = Html.component({
   },
 
   view: (h, model) => {
-    if (model.route._tag === "Landing") {
-      return renderLanding(h, {
-        authenticated: model.authenticated,
-        authMode: model.authMode,
-      })
-    }
+    if (model.route._tag === "Landing") return renderLanding(h)
 
     if (model.route._tag === "Host") {
       return h.main.class("sh-auth-gate").children(

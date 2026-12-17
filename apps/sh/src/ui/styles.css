@@ -57,16 +57,12 @@ body,
   font-size: 15px;
 }
 
-/* --- Landing page (/) matching smithers.sh --- */
+/* --- Smithers project directory (/) --- */
 .landing {
   min-height: 100dvh;
-  padding: 0 1.25rem 2rem;
-  display: flex;
-  flex-direction: column;
-  text-align: center;
+  padding: clamp(24px, 5vw, 56px) max(20px, (100% - 1080px) / 2) 48px;
   background: var(--landing-bg);
   color: var(--landing-fg);
-  overflow-y: auto;
 }
 
 .landing a {
@@ -74,220 +70,205 @@ body,
   text-decoration: none;
 }
 
-.landing-top {
-  display: flex;
+.landing-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: flex-end;
-  gap: 1.25rem;
-  padding-top: 1rem;
-  font-size: 0.925rem;
+  gap: 12px;
+  margin-bottom: 32px;
 }
 
-.landing-top a:hover {
-  text-decoration: underline;
-}
-
-.landing-signin {
-  padding: 0.4rem 0.85rem;
-  border: 1px solid var(--landing-border);
-  border-radius: 0.5rem;
-  font-weight: 600;
-}
-
-.landing-hero {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1.25rem;
-  width: min(100%, 60rem);
-  margin: 0 auto;
-  padding: 3rem 0 2rem;
-}
-
-.landing-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--landing-brand);
-}
-
-.landing-title {
-  margin: 0;
-  min-width: 0;
-  max-width: 100%;
-}
-
+.landing-title { min-width: 0; }
 .landing-wordmark {
   display: block;
-  width: min(100%, 34rem);
+  width: min(100%, 288px);
   height: auto;
   fill: var(--landing-brand);
 }
 
 .landing-tagline {
-  max-width: 44rem;
-  font-size: clamp(1.05rem, 2.1vw, 1.3rem);
-  line-height: 1.55;
-  color: var(--landing-fg);
+  grid-row: 2;
+  grid-column: 1 / -1;
+  color: var(--landing-muted);
+  font-size: clamp(17px, 2vw, 21px);
+  letter-spacing: -.02em;
 }
 
-.landing-quickstart {
+.landing-top {
+  display: flex;
+  gap: 20px;
+  font-weight: 500;
+}
+
+.landing-top a:hover { text-decoration: underline; }
+
+.landing-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1rem;
-  width: 100%;
-  margin-top: 0.75rem;
-  text-align: left;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(126px, auto);
+  grid-template-rows: repeat(2, minmax(140px, auto)) auto;
+  gap: 16px;
 }
 
-.landing-code,
-.landing-hosted {
+.landing a.landing-ci {
+  grid-column: 1 / -1;
+  grid-row: span 2;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--landing-border);
-  border-radius: 0.75rem;
-  background: var(--landing-surface);
-  min-width: 0;
+  align-items: flex-start;
+  justify-content: center;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 36px clamp(24px, 4vw, 52px);
+  background: #0d2926;
+  color: #f4fffc;
 }
 
-.landing-code h2,
-.landing-hosted h2 {
-  font-size: 1rem;
-  font-weight: 600;
+.landing-ci::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 42%;
+  z-index: -1;
+  background:
+    url("../../../../packages/ci/scripts/site/circuit.svg") center / cover,
+    radial-gradient(circle, #bcf7de36 1px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse at center, #277964, transparent 72%);
+  mask-image: linear-gradient(to right, transparent, black 28%);
 }
 
-.landing-code pre {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.85rem 0.95rem;
-  border-radius: 0.5rem;
-  background: #10201d;
-  color: #e3ebe8;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  line-height: 1.5;
-  overflow-x: auto;
+.landing-label {
+  font: 600 12px/1.4 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: #88ebc6;
 }
 
-/* One click selects the whole command, so it copies without a script. */
-.landing-cmd {
-  user-select: all;
-  -webkit-user-select: all;
-  cursor: text;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.landing-ci h2 {
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  margin: 8px 0 12px;
 }
 
-.landing-cmd::before {
-  content: "$ ";
-  color: #7fd4c5;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.landing-out {
-  margin-top: 0.25rem;
-  white-space: pre;
-  color: #98aba6;
-  font-family: var(--font-mono);
-}
-
-.landing-code p,
-.landing-hosted p {
-  font-size: 0.92rem;
+.landing-ci p {
+  font-size: 17px;
   line-height: 1.45;
+  max-width: min(42%, 360px);
+  color: #c7e0d8;
+  text-wrap: balance;
+}
+
+.landing-open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+  border-radius: 9px;
+  padding: 12px 18px;
+  font-weight: 600;
+  background: #a6f6d3;
+  color: #0d2926;
+}
+
+.landing-open::after,
+.landing-project::after {
+  content: "↗";
+  font-size: 18px;
+  line-height: 1;
+}
+
+.landing-ci:hover .landing-open { background: white; }
+
+.landing-section {
+  grid-column: 1 / -1;
+  margin: 20px 0 2px;
+  font-size: 24px;
+  letter-spacing: -.03em;
+}
+
+.landing-project {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  gap: 5px 16px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--landing-border);
+  background: var(--landing-surface);
+}
+
+.landing-project:not(:has(.project-icon)) { grid-template-columns: 1fr; }
+.landing-project:hover { border-color: var(--landing-brand); }
+.landing-project::after {
+  position: absolute;
+  top: 18px;
+  right: 18px;
   color: var(--landing-muted);
 }
 
-.landing-code-link {
-  margin-top: auto;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--landing-brand) !important;
+.project-icon {
+  grid-row: span 2;
+  width: 52px;
+  height: 52px;
+  padding: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  border-radius: 12px;
 }
 
-.landing-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.9rem;
-  margin-top: 0.5rem;
+.icon-agent { color: #186755; background: #d6f4e8; }
+.icon-vibe { color: #5535ae; background: #e9e1ff; }
+.icon-zmux { color: #eaf8ff; background: #253444; }
+.icon-flows { color: #2158a1; background: #dcecff; }
+.icon-factory { color: #934117; background: #ffe7cd; }
+.icon-patterns { color: #963752; background: #ffdfeb; }
+
+.landing-project h3 {
+  padding-right: 20px;
+  font-size: 18px;
+  letter-spacing: -.02em;
 }
 
-.landing-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.72rem 1.35rem;
-  border-radius: 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  border: 1px solid var(--landing-border);
-  transition: background 120ms ease, border-color 120ms ease;
+.landing-project:has(.project-icon) p { grid-column: 2; }
+
+.landing-project p {
+  line-height: 1.4;
+  color: var(--landing-muted);
+  text-wrap: pretty;
 }
 
-.landing-btn-solid {
-  background: var(--landing-brand);
-  border-color: var(--landing-brand);
-  color: var(--landing-brand-fg) !important;
+@media (max-width: 960px) {
+  .landing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.landing-btn-solid:hover {
-  background: var(--landing-brand-hover);
-  border-color: var(--landing-brand-hover);
-}
-
-.landing-btn-outline:hover {
-  background: rgba(127, 127, 127, 0.08);
+@media (max-width: 680px) {
+  .landing-header { margin-bottom: 22px; }
+  .landing-top { font-size: 14px; gap: 12px; }
+  .landing-wordmark { max-width: 200px; }
+  .landing-grid { grid-template-columns: 1fr; gap: 12px; grid-auto-rows: auto; }
+  .landing a.landing-ci { padding: 24px 24px 186px; }
+  .landing-ci::before {
+    inset: auto 0 0;
+    height: 180px;
+    mask-image: linear-gradient(transparent, black 25%);
+  }
+  .landing-ci p { max-width: 340px; font-size: 16px; }
+  .landing-section { margin-top: 12px; font-size: 22px; }
+  .landing-project { padding: 16px; gap: 4px 12px; }
+  .landing-project h3 { font-size: 17px; }
 }
 
 .landing a:focus-visible,
 .sh-gate a:focus-visible,
 .sh-gate button:focus-visible {
   outline: 2px solid var(--landing-brand);
-  outline-offset: 2px;
-}
-
-.landing-hosted {
-  width: 100%;
-  margin-top: 1.5rem;
-  text-align: left;
-  align-items: flex-start;
-}
-
-.landing-path-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.landing-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  background: var(--landing-success-bg);
-  color: var(--landing-success-fg);
-}
-
-.landing-footer {
-  padding-top: 2rem;
-  font-size: 0.9rem;
-  color: var(--landing-muted);
-}
-
-.landing-footer a:hover {
-  text-decoration: underline;
+  outline-offset: 3px;
 }
 
 /* --- Terminal workspace (/app and /:org/:repo) --- */

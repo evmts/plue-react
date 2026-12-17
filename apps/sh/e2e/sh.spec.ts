@@ -21,7 +21,7 @@ const resolveProdSessionFile = (): string | null => {
 }
 
 test.describe("smithers.sh E2E (runs locally pre-deploy AND against production post-deploy)", () => {
-  test("landing page / shows the 1.0 front door and opens the labelled sandbox preview and admission screens", async ({
+  test("landing page features Smithers CI and links directly to ecosystem projects", async ({
     page,
   }) => {
     const errors: Array<string> = []
@@ -32,25 +32,42 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
 
     // Crawlers read the static page before any script runs.
     const raw = await (await page.request.get("/")).text()
-    expect(raw).toContain("Smithers 1.0")
-    expect(raw).toContain("bunx smithers-ci --commits 5")
+    expect(raw).toContain("Optimizing agentic workflows")
+    expect(raw).toContain('href="https://ci.smithers.sh"')
+    expect(raw).not.toContain('href="/app"')
+    const projects = ["@smthrs/flows", "VibeLang", "@smthrs/agent", "zmux", "Smithers Factory", "Patterns"]
+    expect(Array.from(raw.matchAll(/<h3>([^<]+)<\/h3>/g), match => match[1])).toEqual(projects)
 
     await page.goto("/", { waitUntil: "networkidle" })
-    await expect(page).toHaveTitle("Smithers 1.0: Durable flows with a build system's cache")
-    await expect(page.locator(".landing-eyebrow")).toHaveText("Durable flows with a build system's cache · 1.0")
+    await expect(page).toHaveTitle("Smithers · Optimizing agentic workflows")
+    await expect(page.locator(".landing-tagline")).toHaveText("Optimizing agentic workflows")
     expect(await page.locator(".landing-wordmark path").count()).toBeGreaterThan(300)
-    await expect(page.getByRole("region", { name: "Quickstart" })).toContainText("2 of 2 steps ran")
-    await expect(page.locator("a", { hasText: "Explore live repo" })).toHaveCount(0)
+    const main = page.getByRole("main")
+    await expect(main.getByRole("heading", { level: 3 })).toHaveText(projects)
+    const ci = main.getByRole("link").first()
+    await expect(ci).toHaveAccessibleName("Smithers CI")
+    await expect(ci).toHaveAttribute("href", "https://ci.smithers.sh")
+    await expect(main.getByRole("link", { name: "@smthrs/agent" })).toHaveAttribute("href",
+      "https://github.com/smithersai/smithers/tree/main/packages/smithers/agent")
+    await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh")
+    await expect(main.getByRole("link", { name: "zmux" })).toHaveAttribute("href", "https://github.com/smithersai/zmux")
+    await expect(page.locator('a[href^="/"]:not([href="/docs"])')).toHaveCount(0)
+    const feature = await ci.boundingBox()
+    const project = await main.getByRole("link").nth(1).boundingBox()
+    expect(feature!.height).toBeGreaterThan(2 * project!.height)
+    expect(feature!.width).toBeGreaterThan(2 * project!.width)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.emulateMedia({ colorScheme: "dark" })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    await expect(ci).toBeFocused()
+    expect(errors).toEqual([])
+  })
 
-    const preview = page.getByRole("region", { name: "Hosted Sandbox Preview" })
-    await expect(preview).toContainText("Free preview. Optional cloud forks cost $0.30/hour")
-    await expect(preview.getByRole("link", { name: "Cloud pricing" })).toHaveAttribute("href", "/cloud")
-    expect(raw).toContain('href="/cloud"')
-
-    // The hosted preview is labelled as needing GitHub sign-in before its button opens /app.
-    await expect(page.getByRole("region", { name: "Hosted Sandbox Preview" })).toContainText("Sign in with GitHub")
-    await page.getByRole("link", { name: "Open a sandbox", exact: true }).click()
-    await expect(page).toHaveURL(/\/app$/)
+  test("direct sandbox and repository routes keep their admission screens", async ({ page }) => {
+    await page.goto("/app", { waitUntil: "networkidle" })
     await expect(page.locator(".sh-gate h1")).toHaveText("Terminal sandbox")
     await expect(page.getByRole("navigation", { name: "Run locally" })).toBeVisible()
 
@@ -63,8 +80,6 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
       await expect(page.locator(".sh-gate-reason")).toContainText("100 files")
       await expect(page.getByRole("button", { name: "Request to add repo", exact: true })).toBeVisible()
     }
-
-    expect(errors).toEqual([])
   })
 
   test("public waitlist is reachable without submitting a hosting request", async ({ request, baseURL }) => {
@@ -196,13 +211,12 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     }
   })
 
-  test("clicking Sign in with GitHub on / and /app hits the server (never swallowed by BrowserRouter)", async ({
+  test("clicking Sign in with GitHub on /app hits the server (never swallowed by BrowserRouter)", async ({
     page,
     baseURL,
   }) => {
     const prod = isProduction(baseURL)
 
-    // 1. From /app sign-in gate
     await page.goto("/app", { waitUntil: "networkidle" })
     await page.waitForSelector(".sh-auth-gate a.primary")
 
@@ -230,32 +244,6 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
       await expect(page.locator(".sh-shell")).toBeVisible()
     }
     expect(appAuthRequests.length).toBeGreaterThan(0)
-
-    // 2. From landing page / top nav Sign in link (use fresh unauthenticated context)
-    const fresh = await page.context().browser()!.newContext(baseURL ? { baseURL } : {})
-    const freshPage = await fresh.newPage()
-    const landingAuthRequests: Array<string> = []
-    freshPage.on("request", (req) => {
-      const u = req.url()
-      if (u.includes("/api/auth/sign-in") || u.includes("/auth/github")) landingAuthRequests.push(u)
-    })
-
-    await freshPage.goto("/", { waitUntil: "networkidle" })
-    await freshPage.waitForSelector(".landing-signin")
-    if (prod) {
-      await Promise.all([
-        freshPage.waitForURL((u) => u.hostname === "github.com", { timeout: 15_000 }),
-        freshPage.locator(".landing-signin").click(),
-      ])
-    } else {
-      await Promise.all([
-        freshPage.waitForResponse((res) => res.url().includes("/auth/github")),
-        freshPage.locator(".landing-signin").click(),
-      ])
-      await expect(freshPage.locator(".sh-shell")).toBeVisible()
-    }
-    expect(landingAuthRequests.length).toBeGreaterThan(0)
-    await fresh.close()
   })
 
   test("production OAuth contract, /api/health, and /docs navigation", async ({
