@@ -31,6 +31,8 @@ describe("@smthrs/sandbox barrel", () => {
       "SandboxMerge",
       "SandboxSupervision",
       "SandboxTools",
+      "SfsWorkspace",
+      "SfsWorkspaceSandbox",
       "TerminalProtocol",
       "VercelSandbox"
     ])

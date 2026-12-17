@@ -108,7 +108,10 @@ it("detects a changed pin and removes partial clones after capture errors", asyn
   })))
 })
 
-it("terminates an unready daemon and removes its private state", async () => {
+// Only the two daemon fixtures need a POSIX executable. Clone tests above run on every host.
+const daemonIt = it.skipIf(process.platform === "win32")
+
+daemonIt("terminates an unready daemon and removes its private state", async () => {
   const executable = join(directory, "fixture-sfs")
   await Fs.writeFile(
     executable,
@@ -161,7 +164,7 @@ fi
   }
 }
 
-it("falls back explicitly to a verified clone on 413 CacheFull in auto mode and fails in required mode", async () => {
+daemonIt("uses a verified clone on CacheFull in auto mode and fails in required mode", async () => {
   const seen: Array<string> = []
   let reason = "CacheFull"
   const fixture = await startFixtureControlPlane((req, res) => {

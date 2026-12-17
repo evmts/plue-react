@@ -9,6 +9,7 @@ import * as NodeGarbageCollector from "../src/NodeGarbageCollector.ts"
 import * as NodeHost from "../src/NodeHost.ts"
 import * as NodeLanguageServer from "../src/NodeLanguageServer.ts"
 import * as NodeRuntime from "../src/NodeRuntime.ts"
+import * as NodeSfsWorkspace from "../src/NodeSfsWorkspace.ts"
 import * as ProcessConfinement from "../src/ProcessConfinement.ts"
 import * as ProcessSandbox from "../src/ProcessSandbox.ts"
 import * as SandboxedFlow from "../src/SandboxedFlow.ts"
@@ -27,6 +28,7 @@ describe("@smthrs/platform-node barrel", () => {
       "NodeHost",
       "NodeLanguageServer",
       "NodeRuntime",
+      "NodeSfsWorkspace",
       "ProcessConfinement",
       "ProcessReaper",
       "ProcessSandbox",
@@ -35,6 +37,7 @@ describe("@smthrs/platform-node barrel", () => {
       "TestNodeRuntime"
     ])
     expect(Index.NodeGarbageCollector.layer).toBe(NodeGarbageCollector.layer)
+    expect(Index.NodeSfsWorkspace.make).toBe(NodeSfsWorkspace.make)
     expect(Index.NodeHost.layer).toBe(NodeHost.layer)
     expect(Index.NodeHost.layerAt).toBe(NodeHost.layerAt)
     expect(Index.NodeHost.layerContained).toBe(NodeHost.layerContained)
