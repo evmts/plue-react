@@ -393,20 +393,22 @@ and it says fast mode was not measured and why. With `--json` the reason is the
 report's `fastNotMeasured` field. The same line goes to standard error, and the
 program exits `4`, also when the report lists a mismatch.
 
-When the disk that holds the replay's folder would fill, the replay stops. The
-report holds the commits replayed before the one it stopped in, and its first
-line says how much the replay held and where:
+Smithers samples free space on the disk holding the replay folder. The disk
+can fill between checks. If Smithers cannot read free space at startup,
+it runs without this safeguard. When a low-space check stops the replay,
+the report includes the commits already completed. The first line shows
+where Smithers ran and how much space it used. For example, you might see
 `the replay stopped before the disk filled: the disk that holds /tmp/smithers-ci-replay-x has 2.4 GB free, under the 5.0 GB a replay leaves free (5 GB, or 2% of the disk when that is more); the replay held 47 GB there, 41 GB of it in its jobs' machines. Run it with fewer jobs at once (--jobs) or with more free space`.
 What is free is rounded down and the floor up, so the first number is always
 under the second. Fewer jobs at once is advised only when the jobs' machines
 held space it would give back; otherwise the line says how much to free, as in
 `Free 1.0 GB more on that disk, or set TMPDIR to a folder on a disk with more room`.
 With `--json` that line is the report's `stopped` field. The same line goes to
-standard error, and the program exits `4`. Every report gives the most disk
-the replay held at once, `diskHeldBytes` with `--json`. A job's machine is
-removed as soon as its last step has ended, in the baseline and in each mode,
-so the replay holds the machines of the jobs that run at once: `--jobs` bounds
-it.
+standard error, and the program exits `4`.
+
+When available, `diskHeldBytes` in the JSON report gives the largest sampled
+size of the replay folder in bytes. Smithers removes each job's machine after
+its last step. Use `--jobs` to limit how many run at once.
 
 When `smthrs-observe`, which records what a step reads, stops before the step
 ends, as an out-of-memory kill stops it, the step's run says nothing about the
