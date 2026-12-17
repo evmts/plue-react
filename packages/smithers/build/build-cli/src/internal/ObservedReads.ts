@@ -5457,11 +5457,31 @@ export const changed = (
     const virtualCount = dirLinks(directory, excluded, view.io)
     if (view.unverified()) return `${path} cannot be verified`
     if (virtualCount !== count) return `${path} gained or lost a subdirectory`
-    if (
-      givenPaths.has(path) && !view.isDeleted(path) && measured(directory) === "d" &&
-      dirLinks(directory, excluded, io) !== count
-    ) {
-      return `${path} gained or lost a subdirectory`
+    if (givenPaths.has(path) && !view.isDeleted(path) && measured(directory) === "d") {
+      const diskCount = dirLinks(directory, excluded, io)
+      if (diskCount !== count) {
+        // A producer may have touched an existing directory (e.g. chmod .) and added children.
+        // Before restore, only absent directories from the very same run can explain the deficit.
+        const mismatch = `${path} gained or lost a subdirectory`
+        if (diskCount === undefined || diskCount > count || overlay === undefined) return mismatch
+        let missing = count - diskCount
+        const ignored = new Set(excluded)
+        for (const name of overlay.childrenByDir.get(path) ?? []) {
+          if (ignored.has(name)) continue
+          const child = path === "." ? name : path === "/" ? `/${name}` : `${path}/${name}`
+          if (overlay.entries.get(child) !== "d") continue
+          const state = measured(absolute(child))
+          if (state === "d") continue
+          const owner = overlay.owners.get(child)
+          const expected = owner === undefined ? undefined : fromExpected.get(owner[0])
+          if (
+            state !== absent || view.isDeleted(child) || owner === undefined || expected === undefined ||
+            !owner[1].has(expected) || answered(owner[0])?.has(expected) !== true
+          ) return mismatch
+          missing -= 1
+        }
+        if (missing !== 0) return mismatch
+      }
     }
     for (const [name, place] of added) {
       const child = directory === "/" ? `/${name}` : `${directory}/${name}`

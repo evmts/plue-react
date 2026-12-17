@@ -531,6 +531,33 @@ describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => 
     expect(changedWith(madeMissing, root, collidingOverlay, { answered })).toBe("out.txt now exists")
   })
 
+  it("counts missing subdirectories of a touched checkout root only for the same verified producer", async () => {
+    const root = await tempDir()
+    const record: ObservedReads.Record = {
+      reads: [],
+      lists: [],
+      links: [[".", 3, []]],
+      given: [[".", "d", 0]],
+      from: [["//:install", "install-1"]]
+    }
+    const check = (id: string) => {
+      const ids = new Set([id])
+      const overlay = ObservedOverlay.composeOverlay([{
+        label: "//:install",
+        ids,
+        manifest: buildManifest(archiveA, [["deps", "d"]])
+      }])!
+      return changedWith(record, root, overlay, { io: posixIo, answered: () => ids })
+    }
+    expect(check("install-1")).toBeUndefined()
+    expect(check("install-2")).toBe(". gained or lost a subdirectory")
+    await writeFileAt(root, "deps", "conflict")
+    expect(check("install-1")).toBeDefined()
+    await Fs.rm(Path.join(root, "deps"))
+    await Fs.mkdir(Path.join(root, "unrelated"))
+    expect(check("install-1")).toBe(". gained or lost a subdirectory")
+  })
+
   it("verifies directory listings, entry types, link counts, and conservative links.added proofs", async () => {
     const root = await tempDir()
     await writeFileAt(root, "src/a.ts", "a\n")
