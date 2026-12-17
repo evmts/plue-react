@@ -3,6 +3,7 @@ import { ci, type Job, notReplayed } from "../../src/contract/Inventory.vibe"
 import { assemble } from "../../src/inventory/Draft.vibe"
 import { readWorkflow } from "../../src/inventory/GithubActions.vibe"
 import { neededTools, onMachine } from "../../src/inventory/Tools.ts"
+import { oneVariant } from "../../src/replay/Asked.vibe"
 
 const file = ".github/workflows/ci.yml"
 const read = (text: string) => readWorkflow(file, text)
@@ -1203,5 +1204,126 @@ describe("pinned pnpm composite setup", () => {
       expect(ci(inventory(steps, root)).jobs, root).toEqual([])
     }
     expect(ci(inventory(steps, manifest, true)).jobs).toEqual([])
+  })
+})
+
+describe("a matrix version passed through a guarded Deno setup", () => {
+  const workflow = `
+on: push
+jobs:
+  types:
+    runs-on: namespace-profile-linux-small
+    strategy:
+      matrix:
+        include:
+          - { name: Check, deno: "", command: "pnpm check-tsc" }
+          - { name: Deno, deno: v2.9.6, command: "deno check ." }
+          - { name: Tests, deno: "", command: "pnpm test-types" }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+        with:
+          deno-version: \${{ matrix.deno }}
+      - run: \${{ matrix.command }}
+`
+  const setup = `
+inputs:
+  deno-version:
+    required: false
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "26.12.1"
+    - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+      if: \${{ inputs.deno-version != '' }}
+      with:
+        deno-version: \${{ inputs.deno-version }}
+    - run: pnpm install
+      shell: bash
+`
+  const inventory = (text = workflow, action = setup, applied = false) =>
+    assemble("r", "c", [readWorkflow(file, text, {
+      read: (path) => path === ".github/actions/setup/action.yaml" ? action : undefined,
+      applied
+    })])
+  const node = { program: "node", version: "26.12.1" }
+  const onlyNode = new Map([["node", node]])
+
+  it("checks Deno only on the variants that run its setup", () => {
+    const result = inventory()
+    expect(result.jobs[0]?.unsupported.filter((x) => x.feature === "uses")).toEqual([])
+    const job = ci(result).jobs[0]!
+    expect(job.matrix).toHaveLength(3)
+    expect(result.toolchains.find((tool) => tool.name === "deno")?.whenNonEmpty).toBe("deno")
+    expect(job.steps.map((s) => s.command)).toEqual(["pnpm install", "${{ matrix.command }}"])
+    expect(result.toolchains.find((tool) => tool.name === "deno")?.version).toBe("${{ matrix.deno }}")
+    expect([...neededTools(result, "linux")].sort()).toEqual(["deno", "node"])
+    expect(onMachine(result, "linux", onlyNode).jobs[0]?.unsupported).toContainEqual({
+      feature: "missing-tool",
+      detail: "deno v2.9.6"
+    })
+    for (const row of job.matrix) {
+      const selected = oneVariant(job.id, row)(result)
+      const eligible = (version?: string) => {
+        const tools = new Map(onlyNode)
+        if (version) tools.set("deno", { program: "deno", version })
+        return ci(onMachine(selected, "linux", tools, true)).jobs.length
+      }
+      if (row["name"] === "Deno") {
+        expect(eligible()).toBe(0)
+        expect(eligible("2.9.5")).toBe(0)
+        expect(eligible("2.9.6")).toBe(1)
+      } else {
+        expect(neededTools(selected, "linux")).toEqual(["node"])
+        expect(eligible()).toBe(1)
+        expect(eligible("2.9.5")).toBe(1)
+      }
+    }
+  })
+
+  it("keeps other Deno requirements even when this step is skipped", () => {
+    const result = inventory(
+      workflow,
+      setup + `
+    - uses: denoland/setup-deno@v2
+      with: { deno-version: v2.9.5 }
+`
+    )
+    const job = ci(result).jobs[0]!
+    const first = oneVariant(job.id, job.matrix[0]!)(result)
+    expect(neededTools(first, "linux")).toContain("deno")
+    expect(ci(onMachine(first, "linux", onlyNode, true)).jobs).toHaveLength(0)
+    expect(
+      onMachine(first, "linux", new Map([...onlyNode, ["deno", { program: "deno", version: "2.9.4" }]])).toolVersions
+    )
+      .toEqual([{ job: job.id, tool: "deno", asked: "v2.9.5", found: "2.9.4" }])
+  })
+
+  it("refuses ambiguous versions, mismatched guards, extra setup options and generated workflows", () => {
+    for (
+      const text of [
+        workflow.replace("v2.9.6", "canary"),
+        workflow.replace("v2.9.6", "2.9"),
+        workflow.replace("deno: v2.9.6, ", ""),
+        workflow.replace("matrix.deno", "steps.resolve.outputs.version")
+          .replace(
+            "      - uses: ./",
+            "      - id: resolve\n        run: echo version=2.9.6 >> $GITHUB_OUTPUT\n      - uses: ./"
+          )
+      ]
+    ) expect(ci(inventory(text)).jobs).toEqual([])
+    for (
+      const action of [
+        setup.replace("inputs.deno-version != ''", "matrix.name != ''"),
+        setup.replace("!= ''", "== ''"),
+        setup.replace("!= ''", "!= '' || always()"),
+        setup.replace("inputs.deno-version != ''", "true"),
+        setup.replace("deno-version: ${{", "cache: true\n        deno-version: ${{"),
+        setup.replace("deno-version: ${{", "deno-version-file: deno.txt\n        deno-version: ${{")
+      ]
+    ) expect(ci(inventory(workflow, action)).jobs).toEqual([])
+    expect(features(inventory(workflow, setup, true).jobs[0]!)).toContain("condition")
   })
 })

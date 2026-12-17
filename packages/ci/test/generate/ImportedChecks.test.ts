@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer"
 import { assert, describe, expect, it } from "vitest"
 import { parse } from "yaml"
 import { ci } from "../../src/contract/Inventory.vibe"
+import { path as targetMapPath, type TargetMap } from "../../src/contract/TargetMap.vibe"
 import { renderFiles, workflowPath } from "../../src/generate/Render.ts"
 import { planSteps } from "../../src/generate/Steps.vibe"
 import { chooseToolchains } from "../../src/generate/Toolchains.vibe"
@@ -61,6 +62,39 @@ const generate = (jobs: Record<string, unknown>, inheritEnv: string[] = []) => {
 
 describe("imported GitHub jobs and portable reuse", () => {
   const jobs = { unit: checks("src/**, package.json"), browser }
+
+  it("maps each guarded Deno row for replay but omits the conditional setup from applied jobs", () => {
+    const rows = [{ deno: "", command: "pnpm test" }, { deno: "v2.9.6", command: "deno check ." }]
+    const types = {
+      "runs-on": "ubuntu-latest",
+      strategy: { matrix: { include: rows } },
+      steps: [
+        { uses: "actions/checkout@v6" },
+        {
+          uses: "denoland/setup-deno@v2",
+          if: "matrix.deno != ''",
+          with: { "deno-version": "${{ matrix.deno }}" }
+        },
+        { run: "${{ matrix.command }}" }
+      ]
+    }
+    const workflow = JSON.stringify({ on: ["push"], jobs: { types, browser } })
+    for (const applied of [false, true]) {
+      const parsed = readWorkflow(".github/workflows/ci.yml", workflow, { applied })
+      const inventory = ci(assemble("org/project", "a".repeat(40), [parsed]))
+      const plan = planSteps(inventory)
+      assert(plan._tag === "Success")
+      const output = renderFiles(inventory, plan.success, {}, () => planSteps(inventory, false))
+      assert(output._tag === "Success")
+      const map = output.success.find((file) => file.path === targetMapPath)
+      assert(map)
+      const { targets } = JSON.parse(map.content) as TargetMap
+      expect(targets.some((target) => target.job === "ci.yml:browser")).toBe(true)
+      const typeRows = targets.filter((target) => target.job === "ci.yml:types").map((target) => target.variant)
+      expect(typeRows).toHaveLength(applied ? 0 : rows.length)
+      if (!applied) expect(typeRows).toEqual(expect.arrayContaining(rows))
+    }
+  })
 
   it("generates only the independent job when a pinned composite is available for replay alone", () => {
     const install = {

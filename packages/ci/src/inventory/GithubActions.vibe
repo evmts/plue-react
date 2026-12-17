@@ -934,6 +934,28 @@ const keepCache = (
   return recordOf(context.ran, outputs, () => variable(`outcome:${context.key}`, `how ${where} ended`))
 }
 
+/** A single string axis can select Deno and skip its setup on the rows where that axis is empty. */
+const matrixDeno = (context: StepContext, uses: string, inputs: unknown): string | undefined => {
+  const { ran, reads, state } = context
+  if (ran.kind !== "when" || state.facts.applied || !isRecord(inputs) || Object.keys(inputs).length !== 1) return undefined
+  const guard = ran.residual
+  if (guard.kind !== "binary" || guard.operator !== "!=" || guard.left.kind !== "variable" ||
+    guard.right.kind !== "literal" || guard.right.value !== "") return undefined
+  const given = actionInputs(inputs)
+  const version = fill(asScalar(given["deno-version"]) ?? "", reads)
+  if (version.kind !== "ok" || version.parts.length !== 1) return undefined
+  const key = matrixKey(version.parts[0]!)
+  if (key === undefined || !state.textKeys.has(key) || guard.left.variable.id !== `matrix:${key}`) return undefined
+  // Keep the regular setup restrictions, including cache and version-file inputs, on every active row.
+  const versions = new Set(state.matrix.variants.map((row) => row[key]).filter((v) => v !== ""))
+  if (versions.size === 0) return undefined
+  for (const value of versions) {
+    const setup = readSetup(uses, { ...given, "deno-version": value })
+    if (setup === undefined || setup.problem !== undefined) return undefined
+  }
+  return key
+}
+
 const readUses = (context: StepContext, raw: Record<string, unknown>, uses: string): StepRecord => {
   const { ran, reads, state, where } = context
   const { job } = state
@@ -949,7 +971,10 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
   if (action === "actions/cache" || action === "actions/cache/restore" || action === "actions/download-artifact") {
     state.checkedOut = false
   }
-  const setup = readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
+  const guarded = action === "denoland/setup-deno" ? matrixDeno(context, uses, raw["with"]) : undefined
+  const setup: Setup | undefined = guarded === undefined
+    ? readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
+    : { tools: [{ name: "deno", version: `\${{ matrix.${guarded} }}` }] }
   if (state.facts.applied && ran.kind === "when" && (setup !== undefined || action === "actions/checkout")) {
     note(job, "condition", `${where} conditionally runs ${uses}, but the generated runner sets it up unconditionally`)
     return recordOf({ kind: "problem", why: "" }, notRun, undefined)
@@ -975,7 +1000,7 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
         }
       }
     }
-    state.toolchains.push(...tools)
+    state.toolchains.push(...(guarded === undefined ? tools : tools.map((tool) => ({ ...tool, whenNonEmpty: guarded }))))
     note(job, hostAction, `${uses} has no command to run`)
     // With a secret the action does what a tool on the machine cannot stand for, such as signing a tool in.
     const received = secretsIn(raw["with"], reads)

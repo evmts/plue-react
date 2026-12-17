@@ -181,19 +181,21 @@ const placesOf = (job: Job, host: string) => {
  */
 export const runsOn = (job: Job, host: string): boolean => placesOf(job, host).here.length > 0
 
-/** The versions of one tool a job asks for in the variants that run here, each once. */
-const askedOf = (
-  tools: ReadonlyArray<Toolchain>,
+/** Resolve the same local rows for tool discovery, version reporting and strict variant checks. */
+const requestsHere = (
+  tool: Toolchain,
   here: ReadonlyArray<Readonly<Record<string, string>>>
-): ReadonlyArray<string> => [
-  ...new Set(tools.flatMap((tool) => {
-    const version = tool.version
-    // A matrix value no variant here gives stays as written, and is no version.
-    return version === undefined
-      ? []
-      : here.map((variant) => expand(version, variant)).filter((filled) => !filled.includes("${{"))
-  }))
-]
+): ReadonlyArray<Toolchain> => {
+  const written = tool.version
+  if (written === undefined || !written.includes("${{")) return [tool]
+  const axis = tool.whenNonEmpty
+  const guarded = axis !== undefined && written === `\${{ matrix.${axis} }}` &&
+    tool.name === "deno" && tool.action?.split("@")[0]?.toLowerCase() === "denoland/setup-deno"
+  return here.flatMap((row) => {
+    const version = expand(written, row)
+    return guarded && version === "" ? [] : [{ ...tool, version }]
+  })
+}
 
 /** The CI jobs that run unless the machine says otherwise, by id: `Inventory.ci` before the machine is asked. */
 const runnable = (inventory: Inventory): ReadonlySet<string> => new Set(ci(inventory).jobs.map((job) => job.id))
@@ -210,12 +212,15 @@ const runnable = (inventory: Inventory): ReadonlySet<string> => new Set(ci(inven
  */
 export const neededTools = (inventory: Inventory, host: string): ReadonlyArray<string> => {
   const runs = runnable(inventory)
-  const here = new Set(
-    inventory.jobs.filter((job) => runs.has(job.id) && runsOn(job, host)).map((job) => job.id)
+  const local = new Map(
+    inventory.jobs.filter((job) => runs.has(job.id)).map((job) => [job.id, placesOf(job, host).here] as const)
   )
-  return [
-    ...new Set(inventory.toolchains.flatMap((tool) => tool.job !== undefined && here.has(tool.job) ? [tool.name] : []))
-  ]
+  const names = new Set<string>()
+  for (const tool of inventory.toolchains) {
+    const rows = tool.job === undefined ? undefined : local.get(tool.job)
+    if (rows?.length && requestsHere(tool, rows).length > 0) names.add(tool.name)
+  }
+  return [...names]
 }
 
 /**
@@ -259,10 +264,13 @@ export const onMachine = (
       return { ...job, unsupported: [...job.unsupported, ...elsewhere, ...own] }
     }
     if (!runs.has(job.id)) return job
-    const tools = inventory.toolchains.filter((tool) => tool.job === job.id)
+    const tools = inventory.toolchains.flatMap((tool) => tool.job === job.id ? requestsHere(tool, here) : [])
     const missing: Array<Unsupported> = []
     for (const name of new Set(tools.map((tool) => tool.name))) {
-      const asked = askedOf(tools.filter((tool) => tool.name === name), here)
+      const requests = tools.filter((tool) => tool.name === name)
+      const asked = [
+        ...new Set(requests.flatMap(({ version }) => version === undefined || version.includes("${{") ? [] : [version]))
+      ]
       const have = found.get(name)
       if (have === undefined) {
         missing.push({ feature: missingTool, detail: asked.length === 1 ? `${name} ${asked[0]}` : name })
@@ -272,11 +280,10 @@ export const onMachine = (
       // A selected variant uses only the runtime already on PATH. An unknown
       // range cannot establish a match, even though differs tolerates it.
       if (strictRuntime) {
-        const requests = tools.filter((tool) =>
-          tool.name === name && (tool.version !== undefined || name === "node" || name === "bun")
+        const versionsHere = requests.flatMap(({ version }) =>
+          version !== undefined || name === "node" || name === "bun" ? [version ?? ""] : []
         )
-          .flatMap((tool) => here.map((row) => expand(tool.version ?? "", row)))
-        const bad = requests.find((wanted) =>
+        const bad = versionsHere.find((wanted) =>
           version === undefined ||
           !/^v?\d+(?:\.\d+)?(?:\.(?:\d+|[xX*]))?$/.test(wanted.trim()) || differs(wanted, version)
         )

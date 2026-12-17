@@ -254,7 +254,9 @@ export const Toolchain = Schema.Struct({
   source: Schema.NonEmptyString,
   version: Schema.optionalKey(Schema.String),
   job: Schema.optionalKey(Schema.NonEmptyString),
-  action: Schema.optionalKey(Schema.NonEmptyString)
+  action: Schema.optionalKey(Schema.NonEmptyString),
+  /** A verified matrix setup guard. Skip this request only when the named version axis is empty. */
+  whenNonEmpty: Schema.optionalKey(Schema.NonEmptyString)
 })
 
 /**

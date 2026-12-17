@@ -143,6 +143,15 @@ describe("differs", () => {
 })
 
 describe("neededTools", () => {
+  it("does not infer a setup guard from an empty Deno version in an inventory", () => {
+    const request = { ...tool("deno", "types", "${{ matrix.deno }}"), action: "denoland/setup-deno@v2" }
+    const read = inventory([job("types", { matrix: [{ deno: "" }] })], [request])
+    expect(neededTools(read, "linux")).toEqual(["deno"])
+    for (const found of [have({}), have({ deno: "2.9.6" })]) {
+      expect(onMachine(read, "linux", found, true).jobs[0]?.unsupported[0]?.feature).toBe(missingTool)
+    }
+  })
+
   it("lists each tool a CI job with a variant on this system sets up, once", () => {
     const read = inventory(
       [
