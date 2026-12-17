@@ -14,6 +14,22 @@ describe("readsListener", () => {
     expect(hear(line)).toBeUndefined()
   })
 
+  it("drops the current runner's note even when it arrives in pieces", () => {
+    const hear = readsListener()
+    const partial = "smthrs: reads are not observed on this host: strace is not installed; targets that ask"
+    expect(hear(partial)).toBeUndefined()
+    expect(hear(" for it run without caching\r\n")).toBe(sentence)
+    expect(hear(line)).toBeUndefined()
+  })
+
+  it("keeps punctuation and similar wording inside a reason", () => {
+    const reason = "tracing denied; a target that asks for it needs permission (EPERM)"
+    const note = "smthrs: reads are not observed on this host: " + reason
+    expect(readsListener()(note + "\n")).toBe(cannotRecord(reason))
+    expect(readsListener()(note + "; a target that asks for it fails\n")).toBe(cannotRecord(reason))
+    expect(readsListener()(note + "; targets that ask for it run without caching\n")).toBe(cannotRecord(reason))
+  })
+
   it("finds a line that arrives in two chunks", () => {
     const hear = readsListener()
     expect(hear(line.slice(0, 30))).toBeUndefined()

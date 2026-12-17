@@ -16,11 +16,13 @@
 export const printsNotes = { SMITHERS_AUDIENCE: "human" } as const
 
 /**
- * The line `smthrs` prints once a run, with what follows the reason cut off.
- * It may stand behind the frame of its display; a step's own output stands
- * behind its target's label.
+ * The line `smthrs` prints once a run. It may stand behind the frame of its
+ * display; a step's own output stands behind its target's label.
  */
-const unobserved = /^\W*smthrs: reads are not observed on this host: (.+?)(?:; a target that asks for it .*)?$/
+const unobserved = /^\W*smthrs: reads are not observed on this host: (.+)$/
+
+/** The reason itself can contain semicolons. Remove only a closing note from this or an older runner. */
+const fallback = /; (?:targets that ask for it run without caching|a target that asks for it (?:is keyed by its declared inputs|fails))$/
 
 /** What a program calls each system, and what a person calls it. */
 const systems: ReadonlyArray<readonly [RegExp, string]> = [[/\bdarwin\b/g, "macOS"], [/\bwin32\b/g, "Windows"]]
@@ -66,7 +68,7 @@ export const readsListener = (): (chunk: string) => string | undefined => {
       const reason = unobserved.exec(line.trimEnd())?.[1]
       if (reason !== undefined) {
         told = true
-        return cannotRecord(reason)
+        return cannotRecord(reason.replace(fallback, ""))
       }
     }
     return undefined

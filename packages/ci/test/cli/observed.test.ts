@@ -162,11 +162,23 @@ describe("a repository whose CI is npm ci, then npm run lint and npm test", () =
         PATH: pathWithout("strace", tools),
         SMTHRS_OBSERVE_WITH: "strace"
       })
-      const sentence = "smithers-ci: this machine cannot record what a step reads (SMTHRS_OBSERVE_WITH=strace asks "
-        + "for strace, and strace is not installed). A step that names no inputs runs on every commit. On Linux, "
-        + "install strace."
+      const why = "SMTHRS_OBSERVE_WITH=strace asks for strace, and strace is not installed"
+      const sentence = "smithers-ci: this machine cannot record what a step reads (" + why
+        + "). A step that names no inputs runs on every commit. On Linux, install strace."
       expect(outcome.stderr.split("\n").filter((line) => line.includes("cannot record"))).toEqual([sentence])
-      expect(outcome.stdout).not.toContain("cannot record")
+      // The warning goes to stderr. The JSON still says why each step ran without caching.
+      expect(outcome.stdout).not.toContain("this machine cannot record")
+      const report = JSON.parse(outcome.stdout) as ReplayReport
+      expect(report.recorder).toEqual({ name: "none", why })
+      expect(report.commits).toHaveLength(2)
+      for (const entry of report.commits) {
+        expect(entry.normal?.counts).toEqual({ hit: 0, ran: 4, failed: 0, skipped: 0 })
+        for (const command of ["npm run lint", "npm test"]) {
+          expect(entry.normal?.notReused).toContainEqual(
+            expect.objectContaining({ command, kept: false, reason: "this host cannot record what it reads: " + why })
+          )
+        }
+      }
       expect(outcome.code).toBe(0)
     },
     540_000
