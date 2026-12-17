@@ -8,6 +8,7 @@ const feedbackStages = [
 export const outcomes: ReadonlySet<string> = new Set(feedbackStages)
 export const stages = [
   "home", "docs", "quickstart", "benchmarks", "predictive", "launch", "contact",
+  "invite", "invite_start", "invite_submit", "invite_receipt",
   "demo", "prompt_preview", "prompt_copy", "benchmark_copy", "setup_copy", "copy_fallback", "github",
   "inquiry_start", "inquiry_submit", "inquiry_receipt", "report_open", "report_receipt",
   "return_opt_in", "return_7d", ...feedbackStages

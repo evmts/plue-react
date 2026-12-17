@@ -30,3 +30,31 @@ export function inquiry(h) {
     h.p.class("confirmation").attr("hidden", "").attr("tabindex", "-1").children("Thanks for reaching out. We’ll follow up by email.")
   )
 }
+
+export function invitation(h) {
+  return h.main.class("inquiry invite").attr("id", "main").attr("aria-labelledby", "invite-heading").children(
+    h.h1.attr("id", "invite-heading").children("Request a Smithers Cloud invite"),
+    h.form.attr("method", "post").attr("action", "/api/invitations").attr("data-kind", "invite").children(
+      h.div.class("about").children(
+        h.p.children(h.strong.children("Invite-only private alpha. "),
+          "We’re testing ways to reduce repeated work across coding agents and GitHub. Savings aren’t guaranteed."),
+        h.p.children("We review each request. Access isn’t automatic."),
+        h.p.children(h.a.attr("href", "/docs/getting-started/quickstart").children("Try the local benchmark without signup →"),
+          " Run the pinned CLI on a trusted TypeScript repo on Linux with working bubblewrap. It measures 10 commits after one warmup commit.")
+      ),
+      h.div.class("project").children(
+        h.label.children("Email", h.input.attr("name", "email").attr("type", "email").attr("autocomplete", "email")
+          .attr("maxlength", "254").attr("required", "")),
+        h.label.children("Which checks run twice? (optional)",
+          h.textarea.attr("name", "message").attr("rows", "3").attr("maxlength", "500")
+            .attr("aria-describedby", "privacy").attr("placeholder", "Our agents and GitHub both run the full test suite.")),
+        h.small.attr("id", "privacy").children("Requests stay private and expire after 90 days. No repo access needed. Leave out code, links and secrets."),
+        h.div.class("send").children(h.button.attr("type", "submit").children("Request an invite →")),
+        h.p.attr("role", "alert").children("")
+      )
+    ),
+    h.p.class("confirmation").attr("hidden", "").attr("tabindex", "-1").children(
+      "Request received. We’ll email you if we can offer a Smithers Cloud invitation. Access is not automatic. ",
+      h.a.attr("href", "/docs/getting-started/quickstart").children("Try the local benchmark →"))
+  )
+}

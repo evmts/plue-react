@@ -1,47 +1,65 @@
 ---
-title: "Smithers CI for TypeScript projects"
-description: "Compare the last ten commits of your project with and without caching, before changing any workflow."
+title: "How much of your CI did your agent just run?"
+description: "Replay ten commits with Smithers CI to see which checks you can reuse. Try it locally without signup or request a Smithers Cloud private alpha invite."
 ---
 
-Smithers CI supports TypeScript projects only. When you edit one test, how
-much time does your CI spend rebuilding packages that haven’t changed?
+Your agent fixes a rounding bug in the cart. It runs the tests, pushes the
+change, then waits while GitHub runs them again. On the next push, you fix a
+typo in the test name. How much of that work needs to happen a third time?
 
-You can measure the difference on your own commits before changing a workflow.
-If you mostly wait for the first failure, you can also
-[change which checks run first](#get-the-first-failure-sooner).
+Smithers CI starts with the inputs to each check. A change to the cart can
+affect checkout tests even if you never touched the checkout code. A profile
+test that reads none of those files may be able to reuse its last pass.
+Change a shared compiler setting and all three might need to run again.
+
+You can [try the local benchmark](/docs/getting-started/quickstart) right now
+without signup or a workflow change. Smithers CI supports TypeScript projects only.
+[Smithers Cloud](#when-the-next-run-is-on-another-machine) is a separate, invite-only private alpha.
 
 ## Try it on ten commits
 
-Keep the version pin. Ignore any speedup printed for a partial run.
+Start in a trusted TypeScript repository on Linux with working bubblewrap,
+Git, Node.js 26.4 or newer and your project’s tools. On macOS or Windows, use
+a Linux VM. You need 11 first-parent commits. The first warms the cache and
+the next 10 are measured.
 
-Use a trusted repository on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project's tools. On macOS or Windows, run the comparison in a Linux VM. Check the [setup instructions](https://ci.smithers.sh/docs/getting-started/quickstart) first. If a job needs secrets or hosted services, compare it in its original CI environment.
+Keep the CLI pinned. First check which jobs it can run.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.23 inventory
+```
+
+If a check needs secrets or hosted services, leave it in its original CI
+environment. For supported jobs, follow the [setup guide](/docs/getting-started/quickstart#run-it)
+and run the comparison.
 
 ```sh
 npx --yes smithers-ci@1.0.0-rc.23 --commits 10
 ```
 
-A full comparison needs 11 first-parent commits. Smithers uses the oldest of these for warmup and measures the next ten.
+Smithers replays your commands in temporary copies, with and without reuse.
+Start with coverage. Did the slow job actually run? Do the results agree?
+Two failures still count as a match. Ignore any speedup from a partial run,
+a missing warmup, unverified or differing tool versions, or disagreeing results.
 
-This published version replays your existing commands in temporary copies, once as usual and once with caching. Your checkout stays unchanged. Check which jobs ran, which were left out and whether the results agree. A matching pair of failures is still a failure. If normal mode disagrees with the baseline, Smithers withholds the speedup and exits with an error.
+## Look for the checks worth reusing
 
-## Where the time goes
+In a [separate WhatsABI experiment](/docs/about/benchmarks), we compared a
+clean TypeScript build and offline Vitest run with a worker warmed on each
+change’s parent. Across 15 pairs on five pull requests, the clean runs took
+12.56× as long in total. That excludes startup, warmup and online tests.
+Recording a short check can cost more than running it again.
 
-Across five WhatsABI pull requests, a clean TypeScript build and offline Vitest
-run averaged 2,883 ms. A worker warmed on each change’s parent averaged 230 ms.
-That 12.56× result excludes startup, warmup and online tests. Short checks can
-take longer when recording costs more than reuse saves.
-See the [measurements and limits](https://ci.smithers.sh/docs/about/benchmarks).
+Find one slow check that repeats across your commits. Look at when it reran
+and why. Keep the original check required while you compare.
 
-## A team that tuned its own CI
+## When the next run is on another machine
 
-The [TinyCloud SDK experiment](https://ci.smithers.sh/docs/about/benchmarks#tinycloud-sdk)
-compared 100 merges. With warm caches, the mean check time fell from 196.1
-seconds to 37.4 seconds. The SDK team changed the runner architecture,
-compiler settings and test parallelism along with caching. The ten-commit
-command above measures caching on your machine.
+The local benchmark measures reuse on your machine. With Smithers Cloud,
+we’re testing whether we can reduce repeated work across coding agents and
+GitHub. If two agents touch different features, could they share the result
+of the same unchanged build?
 
-## Get the first failure sooner
-
-[Predictive CI](https://ci.smithers.sh/docs/predictive-ci) uses changed files, dependencies and recent failures to decide which ready checks should run first. The agent gets the failing check and a retry command while the remaining checks finish. Every required check still needs a result.
-
-The pinned replay command above measures caching. To try prioritization, use a Smithers workspace and a build that lists `predict` in its help. Keep the original checks running while you compare.
+Smithers Cloud is an invite-only private alpha. Savings aren’t guaranteed.
+[Request an invite](/invite) with just your email. We review requests
+individually. A request doesn’t grant access.

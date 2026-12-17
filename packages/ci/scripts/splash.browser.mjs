@@ -88,7 +88,17 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
-  assert.doesNotMatch(index["llms.txt"] + index["sitemap.xml"], /\/contact|opt-in preview/i)
+  assert.doesNotMatch(index["llms.txt"] + index["sitemap.xml"], /\/contact|\/invite|opt-in preview/i)
+  const invite = pages.get("invite.html")
+  assert.match(invite, /name="robots" content="noindex"/)
+  for (const html of [page, launch, invite]) {
+    assert.match(html, /without signup/i)
+    assert.match(html, /invite-only private alpha/i)
+    assert.match(html, /across coding agents and\s+GitHub/i)
+    assert.match(html, /savings.*guaranteed/i)
+    assert.match(html, /warm(up|s the cache)/i)
+  }
+  for (const html of [page, launch]) assert.match(html, /href="\/invite">Request an invite/)
   assert.match(pages.get("contact.html"), /name="robots" content="noindex"/)
   assert.doesNotMatch(page, /T3 Code|t3code|Inside the benchmarks|Have your agent compare CI|With optional predictive ordering/i)
   const timings = (await readFile(new URL("../../../nix/whatsabi/results.jsonl", import.meta.url), "utf8")).trim().split("\n").map(line => JSON.parse(line))
@@ -128,7 +138,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     const absolute = "https://ci.smithers.sh" + (name === "index.html" ? "/" : "/" + name.slice(0, -5))
     assert.ok(html.includes('<link rel="canonical" href="' + absolute + '">'))
     assert.doesNotMatch(html, /opt-in preview|source preview|predictive preview/i)
-    if (name !== "contact.html") {
+    if (name !== "contact.html" && name !== "invite.html") {
       assert.ok(index["sitemap.xml"].includes("<loc>" + absolute + "</loc>"))
       if (name !== "index.html") assert.ok(index["llms.txt"].includes("(" + absolute + ")"))
     }
@@ -189,7 +199,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await cta.locator(".agents img").count(), 4)
   assert.deepEqual(await page.locator("#benchmark button [aria-live], #benchmark a").allTextContents(), [
     "Copy Prompt",
-    "Read docs as human"
+    "Read docs as human",
+    "Request an invite →"
   ])
   const toggle = page.locator("#benchmark summary")
   await cta.hover()
@@ -451,7 +462,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     if (path === "index.html" || !path.endsWith(".html")) continue
     await page.goto(origin + "/" + path.slice(0, -5))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, path)
-    if (path === "contact.html") continue
+    if (path === "contact.html" || path === "invite.html") continue
     const mobile = page.locator(".jump")
     await mobile.locator("summary").click()
     assert.ok(await mobile.locator("a").first().isVisible(), path)

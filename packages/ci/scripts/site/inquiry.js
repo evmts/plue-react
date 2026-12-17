@@ -1,5 +1,6 @@
 {
   const form = document.querySelector(".inquiry form")
+  const kind = form.dataset.kind ?? "inquiry"
   const button = form.querySelector("button")
   const error = form.querySelector("[role=alert]")
   const confirmation = document.querySelector(".inquiry .confirmation")
@@ -16,13 +17,13 @@
     event.preventDefault()
     if (button.disabled || form.hidden) return
     for (const field of fields) {
-      if (field.value.trim() === "") {
+      if (field.required && field.value.trim() === "") {
         field.setCustomValidity("Please fill out this field.")
         field.reportValidity()
         return
       }
     }
-    window.dispatchEvent(new Event("smithers:inquiry_submit"))
+    window.dispatchEvent(new Event("smithers:" + kind + "_submit"))
     const data = new URLSearchParams(new FormData(form))
     submissionId ??= crypto.randomUUID()
     data.set("submissionId", submissionId)
@@ -40,13 +41,15 @@
       if (response.status === 429) {
         error.textContent = "Too many requests. Please try again in a minute."
       } else if (response.status === 400) {
-        error.textContent = "Check your email address and project details, then try again."
+        error.textContent = kind === "invite"
+          ? "Check your email and keep your optional note to 500 characters or fewer."
+          : "Check your email address and project details, then try again."
       } else if (response.status === 201 && (await response.json()).received === true) {
         form.reset()
         form.hidden = true
         confirmation.hidden = false
         confirmation.focus()
-        window.dispatchEvent(new Event("smithers:inquiry_receipt"))
+        window.dispatchEvent(new Event("smithers:" + kind + "_receipt"))
       } else {
         throw new Error("No confirmation")
       }

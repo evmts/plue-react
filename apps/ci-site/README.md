@@ -20,7 +20,7 @@ The report eval intercepts all browser requests and uses the production
 bug handler with in-memory storage. It never sends a live report.
 Release from a clean checkout to avoid stale assets.
 
-The landing and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
+The landing, invitation and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
 
 ## CI availability
 
@@ -42,6 +42,19 @@ data. An absent snapshot, stale sample or unreadable store means unknown.
 These checks cover site availability and preflight requests. They cannot
 verify report delivery, replay correctness or Smithers Cloud availability.
 The page shares the site Worker and can be unavailable during a site outage.
+
+## Cloud invitations
+
+The private alpha form at `/invite` posts to `/api/invitations` with or without
+scripts. It requires only an email. The optional note accepts 500 characters.
+An invitation request never starts a workload or grants access.
+
+Look for `service: "cloud-alpha"` in the private inquiry records described
+below. The Worker sets that value from the route. These records use the
+same retention, limit and opaque receipt format as consulting. The separate
+`invite`, `invite_start`, `invite_submit` and `invite_receipt` site counts
+contain no fields from the request. To smoke-test without creating a record,
+POST an empty URL-encoded form to `/api/invitations` and expect HTTP 400.
 
 ## Consulting inquiries
 

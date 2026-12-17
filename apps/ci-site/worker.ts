@@ -12,21 +12,26 @@ type Bindings = Parameters<typeof funnel>[1] & {
 const maxBytes = 24 * 1024 // Includes percent encoding for a 2,000-character message.
 const retention = 90 * 24 * 60 * 60
 
-function parse(body: string) {
+function parse(body: string, invite: boolean) {
   const fields = new URLSearchParams(body)
   const name = fields.get("name")?.trim()
   const email = fields.get("email")?.trim()
   const service = fields.get("service")
   const message = fields.get("message")?.trim()
   const submissionId = fields.get("submissionId") ?? crypto.randomUUID()
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
+      !/^[a-f0-9-]{36}$/.test(submissionId)) return
+  if (invite) {
+    if (message && message.length > 500) return
+    return { submissionId, entry: { service: "cloud-alpha", email, message: message ?? "" } }
+  }
   if (!name || name.length > 100 || /[\r\n]/.test(name) ||
-      !email || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
       (service !== "consulting" && service !== "embedded") ||
-      !message || message.length > 2000 || !/^[a-f0-9-]{36}$/.test(submissionId)) return
+      !message || message.length > 2000) return
   return { submissionId, entry: { name, email, service, message } }
 }
 
-async function receive(request: Request, env: Bindings) {
+async function receive(request: Request, env: Bindings, invite: boolean) {
   if (request.method !== "POST") return 405
   const origin = request.headers.get("Origin")
   if (origin && origin !== new URL(request.url).origin) return 403
@@ -34,7 +39,7 @@ async function receive(request: Request, env: Bindings) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) return 413
   const body = await readBodyBounded(request, maxBytes)
   if (body === null) return 413
-  const inquiry = parse(body)
+  const inquiry = parse(body, invite)
   if (!inquiry) return 400
 
   const key = request.headers.get("CF-Connecting-IP") ?? "unknown"
@@ -60,6 +65,12 @@ const feedback = {
   503: "We couldn’t confirm delivery. Please try again."
 }
 
+const inviteFeedback = {
+  ...feedback,
+  201: "Request received. We’ll email you if we can offer a Smithers Cloud invitation. Access is not automatic.",
+  400: "Check your email and keep your optional note to 500 characters or fewer, then try again."
+}
+
 type Background = { waitUntil(work: Promise<unknown>): void }
 async function recordFailure(env: Bindings, route: "inquiry" | "measurement") {
   try {
@@ -78,22 +89,23 @@ export default {
       if (response.status === 503) context.waitUntil(recordFailure(env, "measurement"))
       return response
     }
-    if (pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
-    const status = await receive(request, env).catch(() => 503 as const)
+    const invite = pathname === "/api/invitations"
+    if (!invite && pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
+    const status = await receive(request, env, invite).catch(() => 503 as const)
     if (status === 503) context.waitUntil(recordFailure(env, "inquiry"))
     const headers = new Headers({ "Cache-Control": "no-store" })
     if (status === 405) headers.set("Allow", "POST")
     if (status === 429) headers.set("Retry-After", "60")
-    console.info("ci.inquiry", { status })
+    console.info(invite ? "ci.invitation" : "ci.inquiry", { status })
     if (request.headers.get("Accept") === "application/json") {
       return Response.json({ received: status === 201 }, { status, headers })
     }
     headers.set("Content-Type", "text/html; charset=utf-8")
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Smithers CI · Work with us</title>
+<title>Smithers CI · ${invite ? "Request an invite" : "Work with us"}</title>
 <style>body{background:#030811;color:white;max-width:32em;margin:15vh auto;padding:24px;font:18px/1.5 system-ui}a{color:#67baff}</style>
-<main><h1>Smithers CI</h1><p>${feedback[status]}</p><a href="/contact">Back to the form</a></main></html>`,
+<main><h1>Smithers CI</h1><p>${(invite ? inviteFeedback : feedback)[status]}</p><a href="${invite ? "/invite" : "/contact"}">Back to the form</a></main></html>`,
       { status, headers })
   }
 }

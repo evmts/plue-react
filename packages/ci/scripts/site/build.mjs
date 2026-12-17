@@ -2,7 +2,7 @@ import { Markdown, MarkdownParser } from "@effect/ui/html"
 import { asset, renderView, typography } from "./shell.mjs"
 import { globSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
-import { inquiry } from "./inquiry.mjs"
+import { inquiry, invitation } from "./inquiry.mjs"
 import { benchmarkSummary, comparisons, earlyPercent, explorer } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
@@ -176,10 +176,17 @@ function landing(h) {
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
-        h.p.class("requirements").children("Use a trusted TypeScript repo on Linux with working bubblewrap."),
+        h.p.class("requirements").children("Try the local benchmark without signup. Run the pinned CLI in a trusted TypeScript repo on Linux with working bubblewrap."),
         h.div.class("dock").attr("id", "benchmark").children(
-          copyPrompt(h, "benchmark", benchmark, true),
-          h.a.class("preview-link").attr("href", "/docs").children("Read docs as human")
+          h.div.class("local-actions").children(
+            copyPrompt(h, "benchmark", benchmark, true),
+            h.a.class("preview-link").attr("href", "/docs").children("Read docs as human")
+          ),
+          h.p.class("cloud").children(
+            h.strong.children("Smithers Cloud"), " is an invite-only private alpha. ",
+            h.a.attr("href", "/invite").children("Request an invite →"),
+            h.span.children("We’re testing ways to reduce repeated work across coding agents and GitHub. Savings and access aren’t guaranteed.")
+          )
         )
       )
     ),
@@ -238,7 +245,7 @@ function outcomeForm(h) {
 
 function measurement(h, path) {
   const page = ({
-    "/": "home", "/contact": "contact", "/blog/launch": "launch",
+    "/": "home", "/contact": "contact", "/invite": "invite", "/blog/launch": "launch",
     "/docs/getting-started/quickstart": "quickstart", "/docs/about/benchmarks": "benchmarks",
     "/docs/predictive-ci": "predictive"
   })[path] ?? "docs"
@@ -253,7 +260,8 @@ function measurement(h, path) {
 }
 
 async function render(title, description, path, content) {
-  const branded = path === "/" || path === "/contact"
+  const form = path === "/contact" || path === "/invite"
+  const branded = path === "/" || form
   const benchmarks = path === "/docs/about/benchmarks"
   const html = await renderView("SmithersCI", h => h.div.children(
       branded ? h.a.class("skip").attr("href", "#main").children("Skip to content") : "",
@@ -289,14 +297,14 @@ async function render(title, description, path, content) {
   if (body.includes('class="prompt"')) scripts.push(asset("copy.js"))
   if (!branded) scripts.push(asset("report.js"))
   if (benchmarks) scripts.push(asset("inspect.js"))
-  if (path === "/contact") scripts.push(asset("inquiry.js"))
+  if (form) scripts.push(asset("inquiry.js"))
   return `<!doctype html>
 ${generated}
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">${path === "/contact" ? '\n<meta name="robots" content="noindex">' : ""}
+<meta name="color-scheme" content="light dark">${form ? '\n<meta name="robots" content="noindex">' : ""}
 <meta name="description" content="${escape(description)}">
 <meta property="og:title" content="Smithers CI · ${escape(title)}">
 <meta property="og:description" content="${escape(description)}">
@@ -401,6 +409,7 @@ function article(file, md) {
 export async function build() {
   const pages = new Map()
   pages.set("index.html", await render("Fail fast. Reuse work.", lead, "/", landing))
+  pages.set("invite.html", await render("Request a Smithers Cloud invite", "Request an invitation to the private alpha or try the local benchmark without signup.", "/invite", invitation))
   pages.set("contact.html", await render("Work with us", "Ask about consulting or forward-deployed engineering.", "/contact", inquiry))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
@@ -416,7 +425,7 @@ export function indexes(pages) {
   const links = []
   const urls = []
   for (const [name, html] of [...pages].sort(([a], [b]) => a.localeCompare(b, "en"))) {
-    if (name === "contact.html") continue
+    if (name === "contact.html" || name === "invite.html") continue
     const url = origin + (name === "index.html" ? "/" : "/" + name.slice(0, -5))
     urls.push(url)
     if (name === "index.html") continue

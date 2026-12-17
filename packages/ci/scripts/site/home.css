@@ -48,7 +48,12 @@
 .home .lead { font-size: 18px; line-height: 1.6; color: var(--lead); text-wrap: pretty }
 .pitch .lead { margin: auto; max-width: 31em; text-wrap: balance }
 .pitch .requirements { margin: 12px auto 0; max-width: 33em; font-size: 14px; line-height: 1.5; color: var(--lead); text-wrap: balance }
-.dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 28px auto 0; position: relative }
+.dock { margin: 28px auto 0 }
+.local-actions { display: flex; justify-content: center; gap: 12px; align-items: start; position: relative }
+.cloud { margin: 36px auto 0; color: var(--lead); font-size: 15px; text-wrap: balance }
+.cloud strong { color: var(--ink); font-weight: 550 }
+.cloud span { display: block; margin: 5px auto 0; max-width: 56ch; color: var(--muted); font-size: 13px }
+.home :is(.cloud, .invite) a { color: var(--green); text-decoration: underline; font-weight: 550 }
 .home .prompt { display: flex; gap: 0; padding: 0; margin: 0; color: var(--ink); background: none }
 .home .prompt details { margin: 0 }
 .home .prompt summary::-webkit-details-marker { display: none }
@@ -276,7 +281,8 @@
   .hero h1 { font-size: min(14.8vw,70px); margin-bottom: 18px }
   .hero h1 em, .hero h1 span { display: block; padding-right: 0 }
   .pitch .lead { font-size: 16px; max-width: 34ch }
-  .dock { flex-wrap: wrap; gap: 8px; margin-top: 24px }
+  .dock { margin-top: 24px }
+  .local-actions { flex-wrap: wrap; gap: 8px }
   .home .prompt button:not([hidden]), .home .preview-link { padding-inline: 12px; font-size: 13px }
   .home .prompt button:not([hidden]) { min-width: 204px; gap: 10px }
   .mechanism, .summary { padding-block: 32px }
@@ -293,7 +299,7 @@
 @media(max-width:388px) {
   .home .logo svg { width: 70px }
   .home nav { gap: 9px; font-size: 11px }
-  .dock { display: grid; grid-template-columns: max-content }
+  .local-actions { display: grid; grid-template-columns: max-content }
   .home .prompt { justify-content: center }
 }
 @media(forced-colors: active) {
@@ -303,6 +309,12 @@
 .inquiry { width: min(1100px, 100%); margin-inline: auto; padding: clamp(30px,4.2vw,62px); border-bottom: 1px solid var(--line) }
 .home .inquiry h1 { font-size: clamp(36px,4vw,54px); margin: 0 0 32px }
 .inquiry form:not([hidden]) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 7% }
+.invite .project { grid-template-columns: minmax(0,1fr) }
+.invite .about { display: grid; align-content: start; gap: 18px; color: var(--lead); text-wrap: pretty }
+.invite .about a { display: block; margin-bottom: 6px }
+.invite .about strong { color: var(--ink) }
+.invite small { color: var(--muted); font-size: 14px }
+.invite .project textarea { min-height: 84px }
 .inquiry fieldset { min-width: 0; padding: 0; margin: 0; border: 0 }
 .inquiry legend, .project label { font-size: 14px; font-weight: 540; padding: 0 }
 .service { display: flex; gap: 12px; align-items: baseline; margin-top: 10px; padding: 16px; border-radius: 10px;
@@ -331,5 +343,7 @@
 @media(max-width:650px) {
   .inquiry { padding: 32px 20px }
   .home .inquiry h1 { margin-bottom: 22px }
+  .home .invite h1 { font-size: clamp(26px, 8.5vw, 36px) }
+  .invite .about { gap: 12px; font-size: 15px }
   .project { grid-template-columns: minmax(0,1fr) }
 }
