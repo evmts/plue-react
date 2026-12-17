@@ -163,3 +163,52 @@ it("keeps a failing verdict and its history when the reproduction receipt cannot
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("never sends an empty affected selection to a worker pool", async () => {
+  const root = makeOwnWith("true")
+  let launches = 0
+  try {
+    const code = await checkWith(
+      {
+        capture: (exe, command, cwd, env) =>
+          exe === "git" ? Processes.capture(exe, command, cwd, env) : Effect.succeed("{\"targets\":[]}"),
+        monitor: () => Effect.sync(() => ++launches)
+      },
+      ["--base", "HEAD", "--remote", "pool"],
+      root,
+      { PATH: process.env.PATH }
+    )
+    expect(code).toBe(0)
+    expect(launches).toBe(0)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it("keeps verification authoritative when live PR publishing is unavailable", async () => {
+  const root = makeOwnWith("true")
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"))
+  try {
+    const run = await observe(
+      root,
+      {
+        GITHUB_REF: "refs/pull/1/merge",
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_REPOSITORY: "invalid-repo",
+        GITHUB_SHA: git(root, "rev-parse", "HEAD").trim(),
+        SMITHERS_PR_TOKEN: "fixture"
+      },
+      ["--json"],
+      success
+    )
+    expect(run.code).toBe(0)
+    expect(run.args).toContain("--verbose")
+    expect(network).not.toHaveBeenCalled()
+    expect(errors.mock.calls.flat().join(" ")).toContain("could not publish")
+  } finally {
+    network.mockRestore()
+    errors.mockRestore()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
