@@ -6,10 +6,11 @@
 
 import { CacheFailure } from "./cache-failure.ts"
 import { makeActionCache } from "./D1ActionCache.ts"
-import { createHandler, describeFailure, makeAdmissionState } from "./protocol.ts"
+import { makeCobuildStore } from "./D1CobuildStore.ts"
+import { cobuildCleanupGraceMilliseconds, createHandler, describeFailure, makeAdmissionState } from "./protocol.ts"
 import { makeContentStore } from "./R2ContentStore.ts"
 import { makeCredentialBudget } from "./RateLimitCredentialBudget.ts"
-import { pruneStaleEntries, retentionDays } from "./RetentionSweep.ts"
+import { pruneExpiredCobuildLeases, pruneStaleEntries, retentionBudgetMs, retentionDays } from "./RetentionSweep.ts"
 
 interface CacheWorkerEnv {
   readonly CACHE_DATABASE: D1Database
@@ -64,6 +65,7 @@ const routeOf = (request: Request): string => {
   if (path === "/cas/findMissing") return "findMissing"
   if (path.startsWith("/ac/")) return "ac"
   if (path.startsWith("/cas/")) return "cas"
+  if (path.startsWith("/cobuild/")) return "cobuild"
   return "other"
 }
 
@@ -109,6 +111,7 @@ const handlerFor = (env: CacheWorkerEnv): CacheHandler => {
   }
   isolateHandler = createHandler({
     actionCache: makeActionCache(env.CACHE_DATABASE),
+    cobuildStore: makeCobuildStore(env.CACHE_DATABASE),
     contentStore: makeContentStore(env.CACHE_BUCKET),
     readTokenHash: env.CACHE_READ_TOKEN,
     readNamespacePrefix: env.CACHE_READ_NAMESPACE_PREFIX ?? "",
@@ -154,13 +157,29 @@ const worker = {
   async scheduled(_controller: ScheduledController, env: CacheWorkerEnv): Promise<void> {
     const started = Date.now()
     const cutoff = new Date(started - retentionDays * millisecondsPerDay).toISOString()
+    const cobuildCutoffMs = started - cobuildCleanupGraceMilliseconds
     try {
-      const { backlog, removed } = await pruneStaleEntries(env.CACHE_DATABASE, cutoff)
-      console.log(JSON.stringify({ event: "smithers.build.retention", removed, backlog, cutoff }))
+      const entries = await pruneStaleEntries(env.CACHE_DATABASE, cutoff)
+      const cobuild = entries.backlog
+        ? { removed: 0, backlog: true }
+        : await pruneExpiredCobuildLeases(env.CACHE_DATABASE, cobuildCutoffMs, {
+          budgetMs: Math.max(0, started + retentionBudgetMs - Date.now())
+        })
+      const backlog = entries.backlog || cobuild.backlog
+      console.log(
+        JSON.stringify({
+          event: "smithers.build.retention",
+          removed: entries.removed,
+          cobuildRemoved: cobuild.removed,
+          backlog,
+          cutoff
+        })
+      )
       record(env.CACHE_REQUEST_METRICS, "retention", "SCHEDULED", "ok", [
         Date.now() - started,
-        removed,
-        backlog ? 1 : 0
+        entries.removed,
+        backlog ? 1 : 0,
+        cobuild.removed
       ])
     } catch (cause) {
       record(env.CACHE_REQUEST_METRICS, "retention", "SCHEDULED", "failed", [Date.now() - started, 0])

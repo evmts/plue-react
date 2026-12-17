@@ -1,5 +1,5 @@
 /**
- * Scheduled retention for the D1 action cache.
+ * Scheduled retention for the D1 action cache and expired cobuild leases.
  *
  * @since 0.1.0
  */
@@ -93,6 +93,46 @@ export const pruneStaleEntries = async (
       )
       .bind(cutoff, retentionBatchRows)
       .all<KeyRow>()
+    const count = deleted.results.length
+    removed += count
+    if (count < retentionBatchRows) return { removed, backlog: false }
+    if (now() >= deadline) return { removed, backlog: true }
+  }
+}
+
+/**
+ * Deletes cobuild leases and terminal markers expired at or before `cutoffMs`,
+ * in bounded batches.
+ *
+ * Only rows whose `expires_at_ms` is at or before `cutoffMs` are eligible, so
+ * active leases and unexpired terminal records are never deleted. Batches
+ * continue until one comes back short or the time budget is spent.
+ *
+ * @category storage
+ * @since 0.1.0
+ */
+export const pruneExpiredCobuildLeases = async (
+  database: D1Database,
+  cutoffMs: number,
+  options: RetentionOptions = {}
+): Promise<RetentionResult> => {
+  const now = options.now ?? Date.now
+  const deadline = now() + (options.budgetMs ?? retentionBudgetMs)
+  let removed = 0
+  for (;;) {
+    const deleted = await database
+      .prepare(
+        `DELETE FROM smithers_build_cobuild_lease
+        WHERE rowid IN (
+          SELECT rowid FROM smithers_build_cobuild_lease
+          WHERE expires_at_ms <= min(?, CAST(round(unixepoch('now', 'subsec') * 1000) AS INTEGER))
+          ORDER BY expires_at_ms
+          LIMIT ?
+        )
+        RETURNING 1`
+      )
+      .bind(cutoffMs, retentionBatchRows)
+      .all()
     const count = deleted.results.length
     removed += count
     if (count < retentionBatchRows) return { removed, backlog: false }

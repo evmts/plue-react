@@ -29,6 +29,7 @@ describe("hosted cache migrations", () => {
     database = new DatabaseSync(":memory:")
     database.exec(await migration("0001_initial.sql"))
     database.exec(await migration("0002_bound_cache_rows.sql"))
+    database.exec(await migration("0003_cobuild_leases.sql"))
   })
 
   afterEach(() => {
@@ -150,6 +151,43 @@ describe("hosted cache migrations", () => {
         "pins %i",
         (value) => assertRow({ [column]: value }, value >= 0 && value <= Number.MAX_SAFE_INTEGER)
       )
+    })
+  })
+
+  describe("cobuild lease schema (0003_cobuild_leases.sql)", () => {
+    const insertLease = `INSERT INTO smithers_build_cobuild_lease (
+      cobuild_id, status, owner, expires_at_ms, updated_at_ms
+    ) VALUES (?, ?, ?, ?, ?)`
+    const validId = "0123456789abcdef".repeat(4)
+    const validOwner = "fedcba9876543210".repeat(2)
+
+    it("accepts valid leased, finished, and failed rows and indexes expires_at_ms", () => {
+      for (const [index, status] of (["leased", "finished", "failed"] as const).entries()) {
+        const id = `${index}${"a".repeat(63)}`
+        expect(() => database.prepare(insertLease).run(id, status, validOwner, 30_000, 0)).not.toThrow()
+      }
+      const indexes = database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'smithers_build_cobuild_lease'")
+        .all() as unknown as ReadonlyArray<{ readonly name: string }>
+      expect(indexes.map((row) => row.name)).toContain("smithers_build_cobuild_lease_expires_idx")
+    })
+
+    it.each([
+      { name: "uppercase cobuild_id", row: ["A".repeat(64), "leased", validOwner, 100, 50] },
+      { name: "short cobuild_id", row: ["a".repeat(63), "leased", validOwner, 100, 50] },
+      { name: "non-hex cobuild_id", row: [`g${"a".repeat(63)}`, "leased", validOwner, 100, 50] },
+      { name: "NUL suffix on id", row: [validId + "\0x", "leased", validOwner, 100, 50] },
+      { name: "NUL suffix on owner", row: [validId, "leased", validOwner + "\0x", 100, 50] },
+      { name: "invalid status", row: [validId, "busy", validOwner, 100, 50] },
+      { name: "uppercase owner", row: [validId, "leased", "A".repeat(32), 100, 50] },
+      { name: "short owner", row: [validId, "leased", "a".repeat(31), 100, 50] },
+      { name: "negative expires_at_ms", row: [validId, "leased", validOwner, -1, 50] },
+      { name: "float expires_at_ms", row: [validId, "leased", validOwner, 10.5, 50] },
+      { name: "overflow expires_at_ms", row: [validId, "leased", validOwner, Number.MAX_SAFE_INTEGER + 1, 50] },
+      { name: "negative updated_at_ms", row: [validId, "leased", validOwner, 100, -1] },
+      { name: "non-numeric updated_at_ms", row: [validId, "leased", validOwner, 100, "not-a-number"] }
+    ])("rejects invalid cobuild row: $name", ({ row }) => {
+      expect(() => database.prepare(insertLease).run(...(row as ReadonlyArray<string | number>))).toThrow()
     })
   })
 })

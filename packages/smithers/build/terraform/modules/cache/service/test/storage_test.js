@@ -95,6 +95,10 @@ const lockTable = () => {
   }
 
   return {
+    isHeld: (id, transaction) => {
+      const current = holder.get(id)
+      return current !== undefined && current !== transaction
+    },
     acquire: (id, transaction) => {
       const current = holder.get(id)
       if (current === undefined) {
@@ -141,10 +145,11 @@ const latch = () => {
  * `pause` is called after each statement produces its rows and before they are
  * returned, which is where a test interleaves another transaction.
  */
-const fakePostgres = ({ pause = null } = {}) => {
+const fakePostgres = ({ pause = null, now = () => 1_700_000_000_000 } = {}) => {
   const entries = new Map()
   const artifacts = new Set()
   const references = new Set()
+  const cobuildLeases = new Map()
   const advisory = lockTable()
   const rows = lockTable()
   const statements = []
@@ -205,11 +210,96 @@ const fakePostgres = ({ pause = null } = {}) => {
       }
       return []
     }
+    if (text.startsWith("WITH doomed AS ( SELECT cobuild_id FROM smithers_build_cobuild_lease")) {
+      const [graceSeconds, excludedId, limit] = values
+      const cutoffMs = now() - graceSeconds * 1000
+      const candidates = [...cobuildLeases.entries()]
+        .filter(([id, row]) =>
+          id !== excludedId && row.expiresAtMs <= cutoffMs && !rows.isHeld(`cobuild:${id}`, transaction)
+        )
+        .sort(([, left], [, right]) => left.expiresAtMs - right.expiresAtMs)
+        .slice(0, limit)
+      for (const [id, row] of candidates) {
+        await rows.acquire(`cobuild:${id}`, transaction)
+        cobuildLeases.delete(id)
+        transaction.undo.push(() => cobuildLeases.set(id, row))
+      }
+      return []
+    }
+    if (text.startsWith("INSERT INTO smithers_build_cobuild_lease")) {
+      const [cobuildId, owner, leaseSeconds] = values
+      await rows.acquire(`cobuild:${cobuildId}`, transaction)
+      const currentMs = now()
+      const locked = cobuildLeases.get(cobuildId)
+      if (locked === undefined) {
+        const next = { status: "leased", owner, expiresAtMs: currentMs + leaseSeconds * 1000, updatedAtMs: currentMs }
+        cobuildLeases.set(cobuildId, next)
+        transaction.undo.push(() => cobuildLeases.delete(cobuildId))
+        return [{ status: "leased" }]
+      }
+      const sameOwnerActive = locked.status === "leased" && locked.owner === owner && locked.expiresAtMs > currentMs
+      const expiredTakeover = locked.expiresAtMs <= currentMs && locked.owner !== owner
+      if (!sameOwnerActive && !expiredTakeover) return []
+      const previous = { ...locked }
+      const next = { status: "leased", owner, expiresAtMs: currentMs + leaseSeconds * 1000, updatedAtMs: currentMs }
+      cobuildLeases.set(cobuildId, next)
+      transaction.undo.push(() => cobuildLeases.set(cobuildId, previous))
+      return [{ status: "leased" }]
+    }
+    if (text.startsWith("SELECT status, owner, (expires_at <= statement_timestamp()) AS expired")) {
+      const [cobuildId] = values
+      const currentMs = now()
+      const row = cobuildLeases.get(cobuildId)
+      if (row === undefined) return []
+      return [{
+        status: row.status,
+        owner: row.owner,
+        expired: row.expiresAtMs <= currentMs,
+        remaining_ms: Math.max(0, Math.ceil(row.expiresAtMs - currentMs))
+      }]
+    }
+    if (text.startsWith("WITH locked AS MATERIALIZED ( SELECT cobuild_id, expires_at")) {
+      const [cobuildId, owner, terminalStatus, ttlSeconds] = values
+      await rows.acquire(`cobuild:${cobuildId}`, transaction)
+      const currentMs = now()
+      const row = cobuildLeases.get(cobuildId)
+      if (row === undefined || row.status !== "leased" || row.owner !== owner || row.expiresAtMs <= currentMs) return []
+      const previous = { ...row }
+      cobuildLeases.set(cobuildId, {
+        status: terminalStatus,
+        owner,
+        expiresAtMs: currentMs + ttlSeconds * 1000,
+        updatedAtMs: currentMs
+      })
+      transaction.undo.push(() => cobuildLeases.set(cobuildId, previous))
+      return [{ status: terminalStatus }]
+    }
+    if (text.startsWith("SELECT status FROM smithers_build_cobuild_lease")) {
+      const [cobuildId, terminalStatus, owner] = values
+      const currentMs = now()
+      const row = cobuildLeases.get(cobuildId)
+      if (row === undefined || row.status !== terminalStatus || row.owner !== owner || row.expiresAtMs <= currentMs) {
+        return []
+      }
+      return [{ status: row.status }]
+    }
+    if (text.startsWith("WITH held AS MATERIALIZED ( SELECT expires_at FROM smithers_build_cobuild_lease")) {
+      const [cobuildId, owner] = values
+      if (!cobuildLeases.has(cobuildId)) return []
+      // The materialized lock must precede the expiry predicate.
+      if (text.includes("FOR SHARE ) SELECT 1 AS held")) await rows.acquire(`cobuild:${cobuildId}`, transaction)
+      // `now()` is the transaction's start; only `clock_timestamp()` moves
+      // while the transaction waits.
+      const currentMs = text.includes("expires_at > clock_timestamp()") ? now() : transaction.startedAtMs
+      const row = cobuildLeases.get(cobuildId)
+      if (row === undefined || row.status !== "leased" || row.owner !== owner || row.expiresAtMs <= currentMs) return []
+      return [{ held: 1 }]
+    }
     throw new Error(`unsupported statement: ${text}`)
   }
 
   const run = async (name, body) => {
-    const transaction = { name, undo: [] }
+    const transaction = { name, undo: [], startedAtMs: now() }
     const scoped = async (strings, ...values) => {
       const text = collapse(strings)
       const produced = await execute(transaction, text, values)
@@ -232,7 +322,7 @@ const fakePostgres = ({ pause = null } = {}) => {
   const sql = (strings, ...values) => run(`auto-${counter++}`, (tx) => tx(strings, ...values))
   sql.begin = (body) => run(`tx-${counter++}`, body)
 
-  return { sql, entries, artifacts, references, statements }
+  return { sql, entries, artifacts, references, cobuildLeases, statements }
 }
 
 const publication = {
@@ -669,12 +759,324 @@ describe("content store", () => {
 
 describe("schema health", () => {
   test("accepts only the schema version this binary understands", async () => {
-    const current = fakeSql([[{ schema_version: 1 }]])
-    const old = fakeSql([[{ schema_version: 0 }]])
+    const current = fakeSql([[{ schema_version: 2 }]])
+    const old = fakeSql([[{ schema_version: 1 }]])
     const missing = fakeSql([[]])
     expect(await createStorage(current.sql).health()).toBe(true)
     await expect(createStorage(old.sql).health()).rejects.toThrow("schema version")
     await expect(createStorage(missing.sql).health()).rejects.toThrow("schema version")
+  })
+})
+
+describe("cobuild leases", () => {
+  const id = "c".repeat(64)
+  const ownerA = "1".repeat(32)
+  const ownerB = "2".repeat(32)
+  const ownerC = "3".repeat(32)
+
+  test("takes the cobuild advisory lock, runs bounded cleanup after acquiring, and binds every parameter", async () => {
+    const fake = fakeSql([[], [], [{ status: "leased" }], []])
+    expect(await createStorage(fake.sql).cobuildStore.transition(id, "acquire", ownerA)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+    const order = texts(fake)
+    expect(order[0]).toContain("SELECT status, owner")
+    expect(order[1]).toBe("BEGIN")
+    expect(order[2]).toContain("pg_advisory_xact_lock")
+    expect(order[3]).toContain("INSERT INTO smithers_build_cobuild_lease")
+    expect(order[4]).toContain("FOR UPDATE SKIP LOCKED")
+    expect(order[4]).toContain("LIMIT ?")
+    expect(order.at(-1)).toBe("COMMIT")
+    expect(fake.calls[3].values).toEqual([id, ownerA, 30])
+    expect(fake.calls[3].text).not.toContain(ownerA)
+    expect(fake.calls[4].values).toEqual([60, id, 16])
+  })
+
+  test("serves waiter polls and expired same-owner retries in one lock-free SELECT", async () => {
+    const busy = fakeSql([[{ status: "leased", owner: ownerA, expired: false, remaining_ms: 15_000 }]])
+    expect(await createStorage(busy.sql).cobuildStore.transition(id, "acquire", ownerB)).toEqual({
+      state: "busy",
+      retryAfterMs: 2_000
+    })
+    expect(texts(busy)).toHaveLength(1)
+    expect(texts(busy)[0]).not.toContain("BEGIN")
+
+    const finished = fakeSql([[{ status: "finished", owner: ownerA, expired: false, remaining_ms: 60_000 }]])
+    expect(await createStorage(finished.sql).cobuildStore.transition(id, "acquire", ownerB)).toEqual({
+      state: "finished",
+      retryAfterMs: 0
+    })
+    expect(texts(finished)).toHaveLength(1)
+
+    const lost = fakeSql([[{ status: "leased", owner: ownerA, expired: true, remaining_ms: 0 }]])
+    expect(await createStorage(lost.sql).cobuildStore.transition(id, "acquire", ownerA)).toEqual({
+      state: "lost",
+      retryAfterMs: 0
+    })
+    expect(texts(lost)).toHaveLength(1)
+  })
+
+  test("coordinates concurrent acquire, renewal, stale-generation rejection, and bounded cleanup", async () => {
+    let currentMs = 1_700_000_000_000
+    const db = fakePostgres({ now: () => currentMs })
+    const storage = createStorage(db.sql)
+
+    // Pre-populate 20 old expired rows + 1 active row to verify bounded inline cleanup (limit 16)
+    for (let index = 0; index < 20; index += 1) {
+      db.cobuildLeases.set(index.toString(16).padStart(64, "0"), {
+        status: "finished",
+        owner: ownerC,
+        expiresAtMs: currentMs - 120_000 - index,
+        updatedAtMs: currentMs - 4_000_000
+      })
+    }
+    const otherActiveId = "f".repeat(64)
+    db.cobuildLeases.set(otherActiveId, {
+      status: "leased",
+      owner: ownerC,
+      expiresAtMs: currentMs + 25_000,
+      updatedAtMs: currentMs - 5_000
+    })
+
+    // Rival acquires race: exactly one wins, others observe busy
+    const [first, second] = await Promise.all([
+      storage.cobuildStore.transition(id, "acquire", ownerA),
+      storage.cobuildStore.transition(id, "acquire", ownerB)
+    ])
+    expect(first).toEqual({ state: "owned", retryAfterMs: 10_000 })
+    expect(second.state).toBe("busy")
+    expect(second.retryAfterMs).toBe(2_000)
+    // Inline cleanup ran only on the winning acquire (16 removed), leaving 4
+    // old expired rows + otherActiveId + id.
+    expect(db.cobuildLeases.has(otherActiveId)).toBe(true)
+    expect(db.cobuildLeases.size).toBe(6)
+
+    // Subsequent waiter poll runs a single lock-free read with no writes.
+    const statementsBeforeWaiter = db.statements.length
+    expect((await storage.cobuildStore.transition(id, "acquire", ownerB)).state).toBe("busy")
+    expect(db.statements.slice(statementsBeforeWaiter).map((statement) => statement.text)).toHaveLength(1)
+    expect(db.statements.at(-1).text).toStartWith("SELECT status, owner")
+
+    // Active owner renews cleanly
+    currentMs += 10_000
+    expect(await storage.cobuildStore.transition(id, "renew", ownerA)).toEqual({ state: "owned", retryAfterMs: 10_000 })
+    expect(db.cobuildLeases.get(id).expiresAtMs).toBe(currentMs + 30_000)
+
+    // Advance past 30s expiry: stale ownerA cannot renew, finish, fail, or re-acquire
+    currentMs += 31_000
+    expect(await storage.cobuildStore.transition(id, "renew", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "finish", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "fail", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+
+    // Fresh ownerB takes over (and prunes the remaining 4 old expired rows) and finishes; stale ownerA still gets lost
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+    expect(db.cobuildLeases.has(otherActiveId)).toBe(true)
+    expect(db.cobuildLeases.size).toBe(2)
+    expect(await storage.cobuildStore.transition(id, "finish", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "finish", ownerB)).toEqual({ state: "finished", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "finish", ownerB)).toEqual({ state: "finished", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerC)).toEqual({ state: "finished", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "fail", ownerA)).toEqual({ state: "lost", retryAfterMs: 0 })
+
+    // Terminal state expires after 1 hour and a fresh owner can reclaim
+    currentMs += 3_600_001
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerC)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+    expect(await storage.cobuildStore.transition(id, "fail", ownerC)).toEqual({ state: "failed", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "fail", ownerC)).toEqual({ state: "failed", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerA)).toEqual({ state: "failed", retryAfterMs: 0 })
+  })
+
+  const fenced = (owner, base = publication) => ({ ...base, digests: [], cobuildFence: { cobuildId: id, owner } })
+  const entryInserts = (db) =>
+    db.statements.filter((statement) => statement.text.startsWith("INSERT INTO smithers_build_cache_entry (")).length
+
+  test("locks the lease row on the server's current clock before a fenced publication writes", async () => {
+    const fake = fakeSql([[], [{ held: 1 }], [{ key_digest: "key" }]])
+    expect(await createStorage(fake.sql).actionCache.put("key", fenced(ownerA))).toBe("inserted")
+    const order = texts(fake)
+    expect(order[0]).toBe("BEGIN")
+    expect(order[1]).toContain("pg_advisory_xact_lock")
+    expect(order[2]).toStartWith("WITH held AS MATERIALIZED ( SELECT expires_at FROM smithers_build_cobuild_lease")
+    expect(order[2]).toContain("status = 'leased'")
+    // The transaction's start time predates any wait on the publication lock.
+    expect(order[2]).toContain("expires_at > clock_timestamp()")
+    expect(order[2]).not.toContain("now()")
+    expect(order[2]).toContain("FOR SHARE ) SELECT 1 AS held FROM held WHERE expires_at > clock_timestamp()")
+    expect(order[3]).toContain("INSERT INTO smithers_build_cache_entry (")
+    expect(order.at(-1)).toBe("COMMIT")
+    expect(fake.calls[2].values).toEqual([id, ownerA])
+    expect(fake.calls[2].text).not.toContain(ownerA)
+
+    // A lost lease ends the transaction before any entry statement runs.
+    const lost = fakeSql([[], []])
+    expect(await createStorage(lost.sql).actionCache.put("key", fenced(ownerA))).toBe("fenced")
+    expect(texts(lost)).toHaveLength(4)
+    expect(texts(lost).at(-1)).toBe("COMMIT")
+
+    // An unfenced publication never reads the lease table.
+    const plain = fakeSql([[], [{ key_digest: "key" }], []])
+    expect(await createStorage(plain.sql).actionCache.put("key", publication)).toBe("inserted")
+    expect(texts(plain).some((text) => text.includes("smithers_build_cobuild_lease"))).toBe(false)
+  })
+
+  test("fences an owner that never acquired, expired, was taken over, or went terminal", async () => {
+    let currentMs = 1_700_000_000_000
+    const db = fakePostgres({ now: () => currentMs })
+    const storage = createStorage(db.sql)
+
+    expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+    await storage.cobuildStore.transition(id, "acquire", ownerA)
+    expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("fenced")
+    currentMs += 30_000
+    expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+    expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+    expect(entryInserts(db)).toBe(0)
+    expect(db.entries.size).toBe(0)
+
+    // The current generation publishes; the stale one is fenced even against
+    // the stored row, so a late divergent result is never a conflict.
+    expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("inserted")
+    expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("identical")
+    expect(await storage.actionCache.put("key", fenced(ownerB, otherPublication))).toBe("conflict")
+    expect(await storage.actionCache.put("key", fenced(ownerA, otherPublication))).toBe("fenced")
+    expect(db.entries.get("key").resultJson).toBe(publication.resultJson)
+
+    expect(await storage.cobuildStore.transition(id, "finish", ownerB)).toEqual({ state: "finished", retryAfterMs: 0 })
+    expect(await storage.actionCache.put("other", fenced(ownerB))).toBe("fenced")
+    expect(db.entries.has("other")).toBe(false)
+  })
+
+  test("holds the lease against takeover until the fenced publication commits", async () => {
+    let currentMs = 1_700_000_000_000
+    const reachedFence = latch()
+    const db = fakePostgres({
+      now: () => currentMs,
+      pause: async (event) => {
+        if (!event.text.startsWith("WITH held AS MATERIALIZED")) return
+        reachedFence.arrive()
+        await reachedFence.opened
+      }
+    })
+    const storage = createStorage(db.sql)
+    await storage.cobuildStore.transition(id, "acquire", ownerA)
+
+    const publishing = storage.actionCache.put("key", fenced(ownerA))
+    await reachedFence.arrived
+    // The lease expires on the wall clock and a rival asks for it while the
+    // publication is between its check and its insert.
+    currentMs += 30_000
+    let takeover = null
+    const rival = storage.cobuildStore.transition(id, "acquire", ownerB).then((outcome) => {
+      takeover = outcome
+    })
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+    // Blocked on the share lock: no other generation owns the lease yet.
+    expect(takeover).toBeNull()
+    expect(db.cobuildLeases.get(id).owner).toBe(ownerA)
+
+    reachedFence.release()
+    expect(await publishing).toBe("inserted")
+    await rival
+    expect(takeover).toEqual({ state: "owned", retryAfterMs: 10_000 })
+    const texts = db.statements.map((statement) => statement.text)
+    expect(texts.findIndex((text) => text.startsWith("INSERT INTO smithers_build_cache_entry ("))).toBeLessThan(
+      texts.findLastIndex((text) => text.startsWith("INSERT INTO smithers_build_cobuild_lease"))
+    )
+  })
+
+  test("fences a publication whose lease expired while it queued on the publication lock", async () => {
+    let currentMs = 1_700_000_000_000
+    const reachedInsert = latch()
+    const db = fakePostgres({
+      now: () => currentMs,
+      pause: async (event) => {
+        if (!event.text.startsWith("INSERT INTO smithers_build_cache_entry (")) return
+        if (event.values[1] !== otherPublication.body) return
+        reachedInsert.arrive()
+        await reachedInsert.opened
+      }
+    })
+    const storage = createStorage(db.sql)
+    await storage.cobuildStore.transition(id, "acquire", ownerA)
+
+    // An unfenced publisher holds the key's advisory lock.
+    const holder = storage.actionCache.put("key", { ...otherPublication, digests: [] })
+    await reachedInsert.arrived
+    // The owner's publication begins while its lease is live, then waits.
+    const queued = storage.actionCache.put("key", fenced(ownerA))
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+    currentMs += 30_000
+    reachedInsert.release()
+
+    expect(await holder).toBe("inserted")
+    // `now()` would still read the transaction's start and accept the lease.
+    expect(await queued).toBe("fenced")
+    expect(db.entries.get("key").resultJson).toBe(otherPublication.resultJson)
+  })
+
+  test("acquires own row before inline cleanup so concurrent expired-key acquires skip locked rows instead of deadlocking", async () => {
+    const idA = "a".repeat(64)
+    const idB = "b".repeat(64)
+    const currentMs = 1_700_000_000_000
+    const bothUpserted = [latch(), latch()]
+    let upsertedCount = 0
+    const db = fakePostgres({
+      now: () => currentMs,
+      pause: async (event) => {
+        if (!event.text.startsWith("INSERT INTO smithers_build_cobuild_lease")) return
+        const slot = upsertedCount
+        upsertedCount += 1
+        bothUpserted[slot]?.arrive()
+        if (upsertedCount === 2) {
+          bothUpserted[0].release()
+          bothUpserted[1].release()
+        } else {
+          await bothUpserted[slot]?.opened
+        }
+      }
+    })
+    db.cobuildLeases.set(idA, { status: "finished", owner: ownerC, expiresAtMs: currentMs - 120_000, updatedAtMs: 0 })
+    db.cobuildLeases.set(idB, { status: "finished", owner: ownerC, expiresAtMs: currentMs - 120_000, updatedAtMs: 0 })
+    const storage = createStorage(db.sql)
+
+    const [outcomeA, outcomeB] = await Promise.all([
+      storage.cobuildStore.transition(idA, "acquire", ownerA),
+      storage.cobuildStore.transition(idB, "acquire", ownerB)
+    ])
+    expect(outcomeA).toEqual({ state: "owned", retryAfterMs: 10_000 })
+    expect(outcomeB).toEqual({ state: "owned", retryAfterMs: 10_000 })
+    expect(db.cobuildLeases.get(idA).owner).toBe(ownerA)
+    expect(db.cobuildLeases.get(idB).owner).toBe(ownerB)
+  })
+
+  test("rejects corrupt stored rows and stops retrying on repeated release", async () => {
+    const corrupt = fakeSql([[], [], [], [{ status: "bogus", owner: ownerA, expired: false, remaining_ms: 1000 }]])
+    await expect(createStorage(corrupt.sql).cobuildStore.transition(id, "acquire", ownerB)).rejects.toThrow("integrity")
+    expect(texts(corrupt).at(-1)).toBe("ROLLBACK")
+
+    const fastCorrupt = fakeSql([[{ status: "bogus", owner: ownerA, expired: false, remaining_ms: 1000 }]])
+    await expect(createStorage(fastCorrupt.sql).cobuildStore.transition(id, "acquire", ownerB)).rejects.toThrow(
+      "integrity"
+    )
+
+    const vanishing = fakeSql([[], [], [], [], [], [], [], []])
+    await expect(createStorage(vanishing.sql).cobuildStore.transition(id, "acquire", ownerA)).rejects.toThrow(
+      "repeated release"
+    )
+    expect(texts(vanishing).at(-1)).toBe("ROLLBACK")
   })
 })
 
@@ -686,6 +1088,8 @@ describe("SQL cancellation", () => {
       (storage, signal) => storage.contentStore.get("digest", signal),
       (storage, signal) => storage.contentStore.has("digest", signal),
       (storage, signal) => storage.contentStore.presentDigests(["digest"], signal),
+      (storage, signal) => storage.cobuildStore.transition("c".repeat(64), "acquire", "1".repeat(32), signal),
+      (storage, signal) => storage.cobuildStore.transition("c".repeat(64), "renew", "1".repeat(32), signal),
       (storage, signal) => storage.health(signal)
     ]
     for (const route of routes) {
@@ -715,9 +1119,23 @@ describe("SQL cancellation", () => {
 
   test("cancels publication and drains rollback without starting another statement", async () => {
     for (
-      const publish of [
-        (storage, signal) => storage.actionCache.put("key", publication, signal),
-        (storage, signal) => storage.contentStore.put("digest", new Uint8Array([1]), signal)
+      const { name, publish, skipInitial } of [
+        {
+          name: "actionCache.put",
+          publish: (storage, signal) => storage.actionCache.put("key", publication, signal),
+          skipInitial: 0
+        },
+        {
+          name: "cobuild.acquire",
+          publish: (storage, signal) =>
+            storage.cobuildStore.transition("c".repeat(64), "acquire", "1".repeat(32), signal),
+          skipInitial: 1
+        },
+        {
+          name: "contentStore.put",
+          publish: (storage, signal) => storage.contentStore.put("digest", new Uint8Array([1]), signal),
+          skipInitial: 0
+        }
       ]
     ) {
       const controller = new globalThis.AbortController()
@@ -725,6 +1143,8 @@ describe("SQL cancellation", () => {
       let cancelled = 0
       let finishQuery
       let finishRollback
+      let inTx = false
+      const enteredTx = latch()
       const query = new Promise((_resolve, reject) => {
         finishQuery = reject
       })
@@ -737,9 +1157,12 @@ describe("SQL cancellation", () => {
       })
       const sql = () => {
         statements += 1
+        if (!inTx && statements <= skipInitial) return Promise.resolve([])
+        enteredTx.arrive()
         return query
       }
       sql.begin = async (run) => {
+        inTx = true
         try {
           return await run(sql)
         } catch (cause) {
@@ -752,14 +1175,15 @@ describe("SQL cancellation", () => {
       const checked = work.catch(() => {
         settled = true
       })
+      await enteredTx.arrived
       controller.abort()
       for (let turn = 0; turn < 30; turn += 1) await Promise.resolve()
-      expect(cancelled).toBe(1)
-      expect(statements).toBe(1)
-      expect(settled).toBe(false)
+      expect(cancelled, name).toBe(1)
+      expect(statements, name).toBe(skipInitial + 1)
+      expect(settled, name).toBe(false)
       finishRollback()
       await checked
-      expect(settled).toBe(true)
+      expect(settled, name).toBe(true)
     }
   })
 

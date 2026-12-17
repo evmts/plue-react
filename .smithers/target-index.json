@@ -104597,6 +104597,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/terraform/modules/cache/migrations/0002_cobuild_leases.sql"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/infra/worker/protocol.ts"
       }
     ],
@@ -104619,6 +104623,10 @@
       {
         "kind": "file",
         "path": "packages/smithers/build/terraform/modules/cache/migrations/0001_initial.sql"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/terraform/modules/cache/migrations/0002_cobuild_leases.sql"
       },
       {
         "kind": "file",

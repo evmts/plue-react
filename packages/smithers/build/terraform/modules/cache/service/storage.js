@@ -46,7 +46,15 @@
  * (`lruTouchGraceSeconds`); they answer from the read, never from the update.
  */
 
-import { waitForAbort } from "./protocol.js"
+import {
+  cobuildBusyRetryMaxMilliseconds,
+  cobuildCleanupBatchRows,
+  cobuildCleanupGraceMilliseconds,
+  cobuildLeaseMilliseconds,
+  cobuildRenewIntervalMilliseconds,
+  cobuildTerminalTtlMilliseconds,
+  waitForAbort
+} from "./protocol.js"
 
 /**
  * Advisory-lock class for action-cache publication.
@@ -61,8 +69,11 @@ const publicationLockClass = 0x74666c77
 /** Separate advisory-lock class for content-addressed publication. */
 const artifactLockClass = 0x74666361
 
+/** Separate advisory-lock class for distributed cobuild lease acquisition. */
+const cobuildLockClass = 0x74666362
+
 /** The only schema version this service binary understands. */
-export const cacheSchemaVersion = 1
+export const cacheSchemaVersion = 2
 
 /**
  * How stale an access record may be before a read refreshes it.
@@ -117,6 +128,28 @@ const publicationLockKey = (keyDigest) => {
  */
 const maxPublicationAttempts = 3
 const maxArtifactPublicationAttempts = 3
+const maxCobuildTransitionAttempts = 3
+const cobuildOwnerHex = /^[0-9a-f]{32}$/
+const cobuildLeaseSeconds = cobuildLeaseMilliseconds / 1000
+const cobuildTerminalTtlSeconds = cobuildTerminalTtlMilliseconds / 1000
+const cobuildCleanupGraceSeconds = cobuildCleanupGraceMilliseconds / 1000
+
+const clampBusyRetry = (remainingMs) => Math.max(1, Math.min(remainingMs, cobuildBusyRetryMaxMilliseconds))
+
+const validateCobuildRow = (row) => {
+  const remainingMs = Number(row.remaining_ms)
+  if (
+    (row.status !== "leased" && row.status !== "finished" && row.status !== "failed") ||
+    typeof row.owner !== "string" ||
+    !cobuildOwnerHex.test(row.owner) ||
+    typeof row.expired !== "boolean" ||
+    !Number.isSafeInteger(remainingMs) ||
+    remainingMs < 0
+  ) {
+    throw new Error("stored cobuild lease row failed its integrity check")
+  }
+  return { status: row.status, owner: row.owner, expired: row.expired, remainingMs }
+}
 
 /**
  * Renders a list of digests as the array literal a bound parameter carries.
@@ -215,6 +248,31 @@ const storageQueries = (sql) => {
       FOR NO KEY UPDATE
     `
 
+  /**
+   * Locks the lease row a participating publication depends on, if its owner
+   * still holds it.
+   *
+   * `FOR SHARE` conflicts with the row lock every lease transition takes
+   * (takeover, renewal, finish, fail, and cleanup's delete), so once this
+   * returns a row no other generation can own the lease before the
+   * publication commits. The materialized query acquires that lock before
+   * checking the clock. A row lock can block even when the other transaction
+   * never changes the row. In that case Postgres need not recheck a predicate
+   * that ran before the wait.
+   */
+  const lockHeldCobuildLease = (tx, fence) =>
+    tx`
+      WITH held AS MATERIALIZED (
+        SELECT expires_at
+        FROM smithers_build_cobuild_lease
+        WHERE cobuild_id = ${fence.cobuildId}
+          AND status = 'leased'
+          AND owner = ${fence.owner}
+        FOR SHARE
+      )
+      SELECT 1 AS held FROM held WHERE expires_at > clock_timestamp()
+    `
+
   const actionCache = {
     /**
      * Returns the published document verbatim.
@@ -276,10 +334,19 @@ const storageQueries = (sql) => {
      * to commit. A release that gets in before the row lock leaves no row to
      * classify, which is a retry rather than a conflict: an eviction racing a
      * publication is not a hermeticity violation.
+     *
+     * A participating cobuild publication carries `cobuildFence`. Its owner
+     * must hold the lease, checked under a row lock held to commit, before
+     * anything is written or classified; a stale owner gets `fenced` and the
+     * transaction writes nothing.
      */
     put: (keyDigest, publication) =>
       sql.begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(${publicationLockClass}::int4, ${publicationLockKey(keyDigest)}::int4)`
+        if (publication.cobuildFence !== undefined) {
+          const held = await lockHeldCobuildLease(tx, publication.cobuildFence)
+          if (held.length === 0) return "fenced"
+        }
         for (let attempt = 0; attempt < maxPublicationAttempts; attempt += 1) {
           const inserted = await insertEntry(tx, keyDigest, publication)
           if (inserted.length > 0) {
@@ -496,6 +563,155 @@ const storageQueries = (sql) => {
     }
   }
 
+  const pruneExpiredCobuildBatch = (tx, cobuildId) =>
+    tx`
+      WITH doomed AS (
+        SELECT cobuild_id
+        FROM smithers_build_cobuild_lease
+        WHERE expires_at <= statement_timestamp() - ${cobuildCleanupGraceSeconds}::double precision * interval '1 second'
+          AND cobuild_id <> ${cobuildId}
+        ORDER BY expires_at
+        LIMIT ${cobuildCleanupBatchRows}
+        FOR UPDATE SKIP LOCKED
+      )
+      DELETE FROM smithers_build_cobuild_lease
+      WHERE cobuild_id IN (SELECT cobuild_id FROM doomed)
+    `
+
+  // ON CONFLICT takes the conflicting row lock before evaluating its WHERE
+  // clause. Use the current clock there, including for a same-owner retry.
+  // EXCLUDED carries the duration computed from a single statement timestamp.
+  const upsertCobuildLease = (tx, cobuildId, owner) =>
+    tx`
+      INSERT INTO smithers_build_cobuild_lease (
+        cobuild_id, status, owner, expires_at, updated_at
+      ) VALUES (
+        ${cobuildId},
+        'leased',
+        ${owner},
+        statement_timestamp() + ${cobuildLeaseSeconds}::double precision * interval '1 second',
+        statement_timestamp()
+      )
+      ON CONFLICT (cobuild_id) DO UPDATE SET
+        status = 'leased',
+        owner = EXCLUDED.owner,
+        expires_at = clock_timestamp() + (EXCLUDED.expires_at - EXCLUDED.updated_at),
+        updated_at = clock_timestamp()
+      WHERE (
+        smithers_build_cobuild_lease.status = 'leased'
+        AND smithers_build_cobuild_lease.owner = EXCLUDED.owner
+        AND smithers_build_cobuild_lease.expires_at > clock_timestamp()
+      ) OR (
+        smithers_build_cobuild_lease.expires_at <= clock_timestamp()
+        AND smithers_build_cobuild_lease.owner <> EXCLUDED.owner
+      )
+      RETURNING status
+    `
+
+  const readCobuildLease = (tx, cobuildId) =>
+    tx`
+      SELECT
+        status,
+        owner,
+        (expires_at <= statement_timestamp()) AS expired,
+        GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - statement_timestamp())) * 1000))::bigint AS remaining_ms
+      FROM smithers_build_cobuild_lease
+      WHERE cobuild_id = ${cobuildId}
+    `
+
+  const classifyCobuildRow = (row, owner) => {
+    if (row.expired) return row.owner === owner ? { state: "lost", retryAfterMs: 0 } : null
+    if (row.status === "finished") return { state: "finished", retryAfterMs: 0 }
+    if (row.status === "failed") return { state: "failed", retryAfterMs: 0 }
+    if (row.owner === owner) return null
+    return { state: "busy", retryAfterMs: clampBusyRetry(row.remainingMs) }
+  }
+
+  // Fast lock-free read handles waiter polls (`busy`, `finished`, `failed`)
+  // and expired same-owner retries in one SELECT without opening a transaction,
+  // taking advisory/row locks, or blocking concurrent publications/renewals.
+  // Inline cleanup runs only after a new lease or takeover already holds its
+  // own row lock, eliminating the cross-key DELETE/UPSERT deadlock (`40P01`).
+  const acquireCobuildLease = async (cobuildId, owner) => {
+    const fast = await readCobuildLease(sql, cobuildId)
+    let sameOwnerRetry = false
+    if (fast.length > 0) {
+      const row = validateCobuildRow(fast[0])
+      const observed = classifyCobuildRow(row, owner)
+      if (observed !== null) return observed
+      sameOwnerRetry = !row.expired
+    }
+    return sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(${cobuildLockClass}::int4, ${publicationLockKey(cobuildId)}::int4)`
+      for (let attempt = 0; attempt < maxCobuildTransitionAttempts; attempt += 1) {
+        const acquired = await upsertCobuildLease(tx, cobuildId, owner)
+        if (acquired.length > 0) {
+          if (!sameOwnerRetry) await pruneExpiredCobuildBatch(tx, cobuildId)
+          return { state: "owned", retryAfterMs: cobuildRenewIntervalMilliseconds }
+        }
+        const rows = await readCobuildLease(tx, cobuildId)
+        if (rows.length === 0) continue
+        const observed = classifyCobuildRow(validateCobuildRow(rows[0]), owner)
+        if (observed !== null) return observed
+      }
+      throw new Error("cobuild lease transition lost its row to repeated release")
+    })
+  }
+
+  // Materialize the row lock before evaluating expiry, as for publication.
+  // The transaction or statement might have started while the lease was
+  // still valid, then waited past the deadline behind another publisher.
+  const updateHeldCobuildLease = (cobuildId, owner, status, seconds) =>
+    sql`
+      WITH locked AS MATERIALIZED (
+        SELECT cobuild_id, expires_at
+        FROM smithers_build_cobuild_lease
+        WHERE cobuild_id = ${cobuildId}
+          AND status = 'leased'
+          AND owner = ${owner}
+        FOR UPDATE
+      )
+      UPDATE smithers_build_cobuild_lease AS lease
+      SET status = ${status},
+          expires_at = clock_timestamp() + ${seconds}::double precision * interval '1 second',
+          updated_at = clock_timestamp()
+      FROM locked
+      WHERE lease.cobuild_id = locked.cobuild_id
+        AND locked.expires_at > clock_timestamp()
+      RETURNING lease.status
+    `
+
+  const renewCobuildLease = async (cobuildId, owner) => {
+    const rows = await updateHeldCobuildLease(cobuildId, owner, "leased", cobuildLeaseSeconds)
+    return rows.length > 0
+      ? { state: "owned", retryAfterMs: cobuildRenewIntervalMilliseconds }
+      : { state: "lost", retryAfterMs: 0 }
+  }
+
+  const finalizeCobuildLease = async (cobuildId, owner, terminalStatus) => {
+    const updated = await updateHeldCobuildLease(cobuildId, owner, terminalStatus, cobuildTerminalTtlSeconds)
+    if (updated.length > 0) return { state: terminalStatus, retryAfterMs: 0 }
+    const sameOwnerTerminal = await sql`
+      SELECT status
+      FROM smithers_build_cobuild_lease
+      WHERE cobuild_id = ${cobuildId}
+        AND status = ${terminalStatus}
+        AND owner = ${owner}
+        AND expires_at > clock_timestamp()
+    `
+    return sameOwnerTerminal.length > 0
+      ? { state: terminalStatus, retryAfterMs: 0 }
+      : { state: "lost", retryAfterMs: 0 }
+  }
+
+  const cobuildStore = {
+    transition: (cobuildId, op, owner) => {
+      if (op === "acquire") return acquireCobuildLease(cobuildId, owner)
+      if (op === "renew") return renewCobuildLease(cobuildId, owner)
+      return finalizeCobuildLease(cobuildId, owner, op === "finish" ? "finished" : "failed")
+    }
+  }
+
   const health = async () => {
     const rows = await sql`
       SELECT schema_version
@@ -508,7 +724,7 @@ const storageQueries = (sql) => {
     return true
   }
 
-  return { actionCache, contentStore, health }
+  return { actionCache, cobuildStore, contentStore, health }
 }
 
 /** Binds cancellation to each statement and waits for transaction rollback. */
@@ -543,6 +759,7 @@ export const createStorage = (sql) => {
   }
   return {
     actionCache: Object.fromEntries(["get", "put", "delete"].map((name) => [name, bind("actionCache", name)])),
+    cobuildStore: Object.fromEntries(["transition"].map((name) => [name, bind("cobuildStore", name)])),
     contentStore: Object.fromEntries(
       ["get", "has", "put", "presentDigests"].map((name) => [name, bind("contentStore", name)])
     ),

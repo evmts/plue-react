@@ -15,6 +15,7 @@ import { discardBody } from "./discardBody.ts"
 import { jsonTextFault } from "./jsonTextFault.ts"
 
 const hexDigest = /^[0-9a-f]{64}$/
+const cobuildOwnerHex = /^[0-9a-f]{32}$/
 const jsonContentType = /^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json$/
 const decimalDigits = /^[0-9]+$/
 const controlCharacters = /[\u0000-\u001f\u007f]/
@@ -212,6 +213,71 @@ export const maxConcurrentArtifactTransfers = 2
 export const maxConcurrentArtifactReads = 16
 
 /**
+ * The largest cobuild transition request the service accepts.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const maxCobuildBodyBytes = 1024
+
+/**
+ * The maximum number of cobuild lease transitions admitted by one isolate.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const maxConcurrentCobuildRequests = 16
+
+/**
+ * Fixed duration of one active cobuild lease on the server clock.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildLeaseMilliseconds = 30_000
+
+/**
+ * Recommended renewal cadence returned to the active lease owner.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildRenewIntervalMilliseconds = 10_000
+
+/**
+ * Upper bound on the retry hint returned to a waiting cobuild caller.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildBusyRetryMaxMilliseconds = 2_000
+
+/**
+ * Bounded lifetime of an attempt-specific terminal (`finished` or `failed`)
+ * cobuild record on the server clock.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildTerminalTtlMilliseconds = 3_600_000
+
+/**
+ * Grace window after expiration before bounded cleanup removes a cobuild row.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildCleanupGraceMilliseconds = 60_000
+
+/**
+ * Maximum number of expired cobuild rows removed by one inline cleanup pass.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const cobuildCleanupBatchRows = 16
+
+/**
  * Successful readiness checks are coalesced for this monotonic interval.
  *
  * @category constants
@@ -228,7 +294,23 @@ const dependencyMilliseconds = 30_000
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false })
 
-type Publication = "inserted" | "identical" | "conflict"
+type Publication = "inserted" | "identical" | "conflict" | "fenced"
+
+/**
+ * The cobuild lease generation a participating publication must still hold.
+ *
+ * Carried by the `Smithers-Cobuild-Id` and `Smithers-Cobuild-Owner` request
+ * headers of `PUT /ac/{keyDigest}`. The action cache inserts the entry only
+ * while `owner` holds an unexpired `leased` row for `cobuildId` on the
+ * storage server's clock, in the same atomic step as the insert.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface CobuildFence {
+  readonly cobuildId: string
+  readonly owner: string
+}
 
 /**
  * Optional journal provenance used to fence action-cache deletion.
@@ -261,6 +343,12 @@ export interface ActionCachePublication {
   readonly createdAtMs: number | null
   readonly recordedRunId: string | null
   readonly recordedEventSeq: number | null
+  /**
+   * Present only on a participating cobuild publication. The store answers
+   * `fenced`, and stores nothing, unless this owner holds the lease when the
+   * entry is written. Absent on every other publication.
+   */
+  readonly cobuildFence?: CobuildFence
 }
 
 /**
@@ -304,6 +392,48 @@ export interface ContentStore {
     signal?: AbortSignal
   ) => Promise<"inserted" | "present">
   readonly presentDigests: (digests: ReadonlyArray<string>, signal?: AbortSignal) => Promise<ReadonlySet<string>>
+}
+
+/**
+ * Supported operations on a distributed cobuild lease.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type CobuildOperation = "acquire" | "renew" | "finish" | "fail"
+
+/**
+ * Coordinated state returned by `POST /cobuild/{cobuildId}`.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type CobuildState = "owned" | "busy" | "finished" | "failed" | "lost"
+
+/**
+ * Validated result of one atomic cobuild lease transition.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface CobuildOutcome {
+  readonly state: CobuildState
+  readonly retryAfterMs: number
+}
+
+/**
+ * Storage operations required by the `/cobuild` protocol.
+ *
+ * @category services
+ * @since 0.1.0
+ */
+export interface CobuildStore {
+  readonly transition: (
+    cobuildId: string,
+    op: CobuildOperation,
+    owner: string,
+    signal?: AbortSignal
+  ) => Promise<CobuildOutcome>
 }
 
 /**
@@ -355,6 +485,8 @@ export interface CredentialBudget {
 export interface ProtocolDependencies {
   readonly actionCache: ActionCache
   readonly contentStore: ContentStore
+  /** Optional distributed cobuild lease coordinator; when omitted `/cobuild/*` returns `404`. */
+  readonly cobuildStore?: CobuildStore
   /**
    * SHA-256 of the credential that may read the cache. A reader is an
    * untrusted context: every job that pulls, including one building an
@@ -430,6 +562,43 @@ const throttled = (message: string): Response =>
     status: 429,
     headers: { "content-type": "application/json", "retry-after": "10" }
   })
+
+/**
+ * Refuses a participating publication whose cobuild owner no longer holds the
+ * lease: it expired, another generation took over, or it is already terminal.
+ */
+const cobuildLeaseLost = (): Response =>
+  json(412, {
+    code: "COBUILD_LEASE_LOST",
+    error: "this cobuild owner does not hold the lease, so its result was not published"
+  })
+
+type CobuildFenceRead =
+  | { readonly ok: true; readonly fence: CobuildFence | null }
+  | { readonly ok: false; readonly error: string }
+
+/**
+ * Reads the optional stale-owner fence of a publication.
+ *
+ * Both headers or neither: one without the other must not silently become an
+ * unfenced publication. `Headers.get` joins repeats with a comma, which the
+ * patterns refuse.
+ */
+const readCobuildFence = (request: Request): CobuildFenceRead => {
+  const cobuildId = request.headers.get("smithers-cobuild-id")
+  const owner = request.headers.get("smithers-cobuild-owner")
+  if (cobuildId === null && owner === null) return { ok: true, fence: null }
+  if (cobuildId === null || owner === null) {
+    return { ok: false, error: "Smithers-Cobuild-Id and Smithers-Cobuild-Owner must be supplied together" }
+  }
+  if (!hexDigest.test(cobuildId)) {
+    return { ok: false, error: "Smithers-Cobuild-Id must be 64 lowercase hex characters" }
+  }
+  if (!cobuildOwnerHex.test(owner)) {
+    return { ok: false, error: "Smithers-Cobuild-Owner must be 32 lowercase hex characters" }
+  }
+  return { ok: true, fence: { cobuildId, owner } }
+}
 
 const methodNotAllowed = (allowed: string): Response => new Response(null, { status: 405, headers: { allow: allowed } })
 
@@ -972,7 +1141,8 @@ const handleActionCache = async (
   request: Request,
   keyDigest: string,
   url: URL,
-  actionCache: ActionCache
+  actionCache: ActionCache,
+  cobuildEnabled: boolean
 ): Promise<Response> => {
   const problem = invalidKeyDigest(keyDigest)
   if (problem !== null) {
@@ -993,12 +1163,29 @@ const handleActionCache = async (
       })
   }
   if (request.method === "PUT") {
+    const fenced = readCobuildFence(request)
+    if (!fenced.ok) {
+      await discardBody(request.body)
+      return json(400, { error: fenced.error })
+    }
+    // Without a coordinator nobody can hold a lease, so the precondition is
+    // false before the body is read or a store is touched.
+    if (fenced.fence !== null && !cobuildEnabled) {
+      await discardBody(request.body)
+      return cobuildLeaseLost()
+    }
     const publication = await readPublication(request, keyDigest)
     if (!publication.ok) return publication.response
-    const result = await actionCache.put(keyDigest, publication.publication, request.signal)
+    const result = await actionCache.put(
+      keyDigest,
+      fenced.fence === null ? publication.publication : { ...publication.publication, cobuildFence: fenced.fence },
+      request.signal
+    )
     if (result === "inserted") return json(201, { keyDigest })
     if (result === "identical") return empty(200)
     if (result === "conflict") return empty(409)
+    // Only a fenced publication may be refused for its lease.
+    if (result === "fenced" && fenced.fence !== null) return cobuildLeaseLost()
     throw new CacheFailure(
       "AC_PUBLICATION_INVALID",
       "actionCache.put",
@@ -1220,10 +1407,85 @@ const handleFindMissing = async (
   })
 }
 
+const validateCobuildOutcome = (outcome: unknown): CobuildOutcome => {
+  if (!isRecord(outcome)) {
+    throw new CacheFailure(
+      "COBUILD_OUTCOME_INVALID",
+      "cobuildStore.transition",
+      "cobuild store returned an invalid transition outcome"
+    )
+  }
+  const stateDescriptor = Object.getOwnPropertyDescriptor(outcome, "state")
+  const retryDescriptor = Object.getOwnPropertyDescriptor(outcome, "retryAfterMs")
+  if (
+    stateDescriptor === undefined ||
+    !("value" in stateDescriptor) ||
+    retryDescriptor === undefined ||
+    !("value" in retryDescriptor)
+  ) {
+    throw new CacheFailure(
+      "COBUILD_OUTCOME_INVALID",
+      "cobuildStore.transition",
+      "cobuild store returned an invalid transition outcome"
+    )
+  }
+  const state = stateDescriptor.value
+  const retryAfterMs = retryDescriptor.value
+  if (
+    (state !== "owned" && state !== "busy" && state !== "finished" && state !== "failed" && state !== "lost") ||
+    typeof retryAfterMs !== "number" ||
+    !Number.isSafeInteger(retryAfterMs) ||
+    retryAfterMs < 0 ||
+    retryAfterMs > cobuildLeaseMilliseconds
+  ) {
+    throw new CacheFailure(
+      "COBUILD_OUTCOME_INVALID",
+      "cobuildStore.transition",
+      "cobuild store returned an invalid transition outcome"
+    )
+  }
+  return { state, retryAfterMs }
+}
+
+const handleCobuild = async (
+  request: Request,
+  cobuildId: string,
+  cobuildStore: CobuildStore
+): Promise<Response> => {
+  if (!hexDigest.test(cobuildId)) {
+    await discardBody(request.body)
+    return json(400, { error: "cobuild id must be 64 lowercase hex characters" })
+  }
+  if (request.method !== "POST") {
+    await discardBody(request.body)
+    return methodNotAllowed("POST")
+  }
+  const parsed = await readJson(request, maxCobuildBodyBytes)
+  if (!parsed.ok) return parsed.response
+  if (
+    !isRecord(parsed.value) ||
+    Reflect.ownKeys(parsed.value).length !== 2 ||
+    !Object.hasOwn(parsed.value, "op") ||
+    !Object.hasOwn(parsed.value, "owner")
+  ) {
+    return json(400, { error: "body must be exactly {\"op\":...,\"owner\":...}" })
+  }
+  const op = parsed.value["op"]
+  if (op !== "acquire" && op !== "renew" && op !== "finish" && op !== "fail") {
+    return json(400, { error: "op must be acquire, renew, finish, or fail" })
+  }
+  const owner = parsed.value["owner"]
+  if (typeof owner !== "string" || !cobuildOwnerHex.test(owner)) {
+    return json(400, { error: "owner must be 32 lowercase hex characters" })
+  }
+  const outcome = validateCobuildOutcome(await cobuildStore.transition(cobuildId, op, owner, request.signal))
+  return json(200, outcome)
+}
+
 const diagnosticName = /^[A-Za-z][A-Za-z0-9_$]{0,39}$/
 const diagnosticCode = /^[A-Za-z0-9_.-]{1,32}$/
 const diagnosticOperation =
-  /^(?:actionCache\.(?:get|put|delete)|contentStore\.(?:get|has|put|presentDigests)|credentialBudget\.charge|health|wait|r2\.validate|retention)$/
+  /^(?:actionCache\.(?:get|put|delete)|cobuildStore\.transition|contentStore\.(?:get|has|put|presentDigests)|credentialBudget\.charge|health|wait|r2\.validate|retention)$/
 
 const diagnosticValue = (cause: object, field: string): unknown => {
   let current: object | null = cause
@@ -1287,6 +1549,7 @@ export const describeFailure = (cause: unknown, service: string = "smithers buil
 
 interface NormalizedProtocolDependencies {
   readonly actionCache: ActionCache
+  readonly cobuildStore: CobuildStore | null
   readonly contentStore: ContentStore
   readonly credentialBudget: CredentialBudget
   readonly health: (signal?: AbortSignal) => Promise<void>
@@ -1345,6 +1608,7 @@ const normalizeDependencies = (value: ProtocolDependencies): NormalizedProtocolD
   }
   const allowed = new Set([
     "actionCache",
+    "cobuildStore",
     "contentStore",
     "credentialBudget",
     "health",
@@ -1372,6 +1636,7 @@ const normalizeDependencies = (value: ProtocolDependencies): NormalizedProtocolD
     return descriptor.value
   }
   const action = read("actionCache")
+  const configuredCobuild = read("cobuildStore")
   const content = read("contentStore")
   const configuredHealth = read("health")
   const health = configuredHealth ?? (async (): Promise<void> => undefined)
@@ -1426,6 +1691,14 @@ const normalizeDependencies = (value: ProtocolDependencies): NormalizedProtocolD
         Promise<boolean>
       >(action, "delete", "actionCache")
     }),
+    cobuildStore: configuredCobuild === undefined
+      ? null
+      : Object.freeze({
+        transition: serviceMethod<
+          [cobuildId: string, op: CobuildOperation, owner: string, signal?: AbortSignal],
+          Promise<CobuildOutcome>
+        >(configuredCobuild, "transition", "cobuildStore")
+      }),
     contentStore: Object.freeze({
       get: serviceMethod<[digest: string, signal?: AbortSignal], Promise<ContentObject | null>>(
         content,
@@ -1462,6 +1735,7 @@ export const makeAdmissionState = () => ({
   activeActionCachePublications: 0,
   activeArtifactTransfers: 0,
   activeArtifactReads: 0,
+  activeCobuildRequests: 0,
   activeFindMissingRequests: 0,
   dependencies: new Map<string, number>()
 })
@@ -1535,6 +1809,14 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
     maxConcurrentFindMissingRequests,
     admission.dependencies
   )
+  const cobuildTransition = normalized.cobuildStore === null
+    ? null
+    : boundedOperation<[string, CobuildOperation, string], CobuildOutcome>(
+      "cobuildStore.transition",
+      normalized.cobuildStore.transition,
+      maxConcurrentCobuildRequests,
+      admission.dependencies
+    )
   const budgetCharge = boundedOperation<[string, CredentialBudgetRoute], boolean>(
     "credentialBudget.charge",
     normalized.credentialBudget.charge,
@@ -1564,6 +1846,11 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
     put: (digest, bytes, signal) => contentPut(signal, digest, bytes),
     presentDigests: (digests, signal) => contentPresent(signal, digests)
   }
+  const cobuildStore: CobuildStore | null = cobuildTransition === null
+    ? null
+    : {
+      transition: (cobuildId, op, owner, signal) => cobuildTransition(signal, cobuildId, op, owner)
+    }
   const expectedReadTokenHash = digestBytes(readTokenHash)
   const expectedWriteTokenHash = digestBytes(writeTokenHash)
 
@@ -1642,6 +1929,16 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
           await discardBody(request.body)
           return forbidden()
         }
+        const [root, route, encoded, ...rest] = url.pathname.split("/")
+        // Every cache route is `/<route>/<one segment>`: nothing before the
+        // first slash and exactly one segment after the route.
+        const routed = root === "" && encoded !== undefined && rest.length === 0
+        // Cobuild coordination mutates lease state and is write-credential only,
+        // refused before any body is read or budget is charged.
+        if (routed && route === "cobuild" && credential.kind !== "write") {
+          await discardBody(request.body)
+          return forbidden()
+        }
         // The budget is charged once the credential is known and the method
         // authorized, and before any route touches a store: a refused request
         // costs nothing metered, and a caller without a credential has no key
@@ -1650,13 +1947,35 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
           await discardBody(request.body)
           return throttled("this credential's request budget is spent")
         }
-        const [root, route, encoded, ...rest] = url.pathname.split("/")
-        // Every cache route is `/<route>/<one segment>`: nothing before the
-        // first slash and exactly one segment after the route.
-        const routed = root === "" && encoded !== undefined && rest.length === 0
         if (credential.kind === "read" && readNamespacePrefix !== "" && routed && route === "cas") {
           await discardBody(request.body)
           return forbidden()
+        }
+        if (routed && route === "cobuild") {
+          if (cobuildStore === null) {
+            await discardBody(request.body)
+            return empty(404)
+          }
+          let cobuildId: string
+          try {
+            cobuildId = decodeURIComponent(encoded)
+          } catch {
+            await discardBody(request.body)
+            return json(400, { error: "cobuild id must be valid URL encoding" })
+          }
+          if (request.method !== "POST") {
+            return await handleCobuild(request, cobuildId, cobuildStore)
+          }
+          if (admission.activeCobuildRequests >= maxConcurrentCobuildRequests) {
+            await discardBody(request.body)
+            return busy("too many simultaneous cobuild requests")
+          }
+          admission.activeCobuildRequests += 1
+          try {
+            return await handleCobuild(request, cobuildId, cobuildStore)
+          } finally {
+            admission.activeCobuildRequests -= 1
+          }
         }
         if (routed && route === "cas" && encoded === "findMissing") {
           if (admission.activeFindMissingRequests >= maxConcurrentFindMissingRequests) {
@@ -1695,12 +2014,12 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
             }
             admission.activeActionCachePublications += 1
             try {
-              return await handleActionCache(request, keyDigest, url, actionCache)
+              return await handleActionCache(request, keyDigest, url, actionCache, cobuildStore !== null)
             } finally {
               admission.activeActionCachePublications -= 1
             }
           }
-          const response = await handleActionCache(request, keyDigest, url, actionCache)
+          const response = await handleActionCache(request, keyDigest, url, actionCache, cobuildStore !== null)
           const body = response.body
           // A hit streams its stored body after the handler returns, so the
           // request slot has to outlive the return and end with the stream.

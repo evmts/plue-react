@@ -29,9 +29,15 @@ of having read access.
 Two mechanisms enforce it, and only the first is a control:
 
 1. **The server refuses.** `worker/protocol.ts` classifies the presented bearer
-   token as `write`, `read`, or `none`, and refuses `PUT` and `DELETE` on
-   anything but `write` with `403`, before the request body is read. This is
-   not configuration; a job holding the read credential cannot publish.
+   token as `write`, `read`, or `none`, and refuses `PUT`, `DELETE`, and
+   `/cobuild/{cobuildId}` on anything but `write` with `403`, before the
+   request body is read. This is not configuration; a job holding the read
+   credential cannot publish or participate in cobuild lease mutations.
+   The `Smithers-Cobuild-Id` and `Smithers-Cobuild-Owner` headers on
+   `PUT /ac/{keyDigest}` grant nothing: they only narrow a write-credentialed
+   publication to the moment its owner still holds the lease, and a stale one
+   gets `412`. They keep honest writers from racing each other. They are not a
+   control against a writer, which can publish without them.
 2. **The client namespaces its publications.** A job that sets
    `SMITHERS_CACHE_NAMESPACE` publishes under `<namespace>/<key>` and still
    reads at the bare key, so its results are invisible to trunk while it keeps

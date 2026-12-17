@@ -1,3 +1,4 @@
+import type { D1Database } from "@cloudflare/workers-types"
 import { readFile } from "node:fs/promises"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
@@ -59,12 +60,13 @@ const statementFor = (
 })
 
 /**
- * Opens an in-memory database with both shipped migrations applied.
+ * Opens an in-memory database with all shipped migrations applied.
  */
 export const makeTestDatabase = async (options: TestDatabaseOptions = {}): Promise<TestDatabase> => {
   const sqlite = new DatabaseSync(":memory:")
   sqlite.exec(await migration("0001_initial.sql"))
   sqlite.exec(await migration("0002_bound_cache_rows.sql"))
+  sqlite.exec(await migration("0003_cobuild_leases.sql"))
   const database = {
     prepare: (query: string) => statementFor(sqlite, query, [], options.beforeQuery),
     batch: () => unsupported("batch"),

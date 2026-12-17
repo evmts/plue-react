@@ -5,7 +5,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import type * as CacheStore from "@smthrs/step-cache/CacheStore"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { makeActionCache, readTouchDays } from "../D1ActionCache.ts"
-import { pruneStaleEntries, retentionBudgetMs, retentionDays } from "../RetentionSweep.ts"
+import { pruneExpiredCobuildLeases, pruneStaleEntries, retentionBudgetMs, retentionDays } from "../RetentionSweep.ts"
 import { type ActionCache, type ActionCachePublication, type ContentStore, createHandler } from "../protocol.ts"
 import { makeTestDatabase, type TestDatabase } from "./d1.ts"
 
@@ -452,16 +452,24 @@ describe("action-cache retention", () => {
     try {
       await worker.scheduled({} as ScheduledController, env as never)
       expect(survivors()).toHaveLength(1)
-      expect(JSON.parse(String(logs.mock.calls[0]?.[0]))).toMatchObject({ removed: 500, backlog: true })
+      expect(JSON.parse(String(logs.mock.calls[0]?.[0]))).toMatchObject({
+        removed: 500,
+        cobuildRemoved: 0,
+        backlog: true
+      })
       expect(points[0]).toEqual({
         indexes: ["retention"],
         blobs: ["retention", "SCHEDULED", "ok"],
-        doubles: [retentionBudgetMs, 500, 1]
+        doubles: [retentionBudgetMs, 500, 1, 0]
       })
       await worker.scheduled({} as ScheduledController, env as never)
       expect(survivors()).toEqual([])
-      expect(JSON.parse(String(logs.mock.calls[1]?.[0]))).toMatchObject({ removed: 1, backlog: false })
-      expect(points[1]?.doubles).toEqual([0, 1, 0])
+      expect(JSON.parse(String(logs.mock.calls[1]?.[0]))).toMatchObject({
+        removed: 1,
+        cobuildRemoved: 0,
+        backlog: false
+      })
+      expect(points[1]?.doubles).toEqual([0, 1, 0, 0])
     } finally {
       clock.mockRestore()
       logs.mockRestore()
@@ -476,6 +484,18 @@ describe("action-cache retention", () => {
       vi.setSystemTime(now)
       seed("cold", new Date(now - (retentionDays + 1) * 86_400_000).toISOString())
       seed("warm", new Date(now - 1000).toISOString())
+      d1.sqlite
+        .prepare(
+          `INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at_ms, updated_at_ms)
+          VALUES (?, 'finished', ?, ?, ?)`
+        )
+        .run("1".repeat(64), "a".repeat(32), now - 120_000, now - 3_720_000)
+      d1.sqlite
+        .prepare(
+          `INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at_ms, updated_at_ms)
+          VALUES (?, 'leased', ?, ?, ?)`
+        )
+        .run("2".repeat(64), "b".repeat(32), now + 30_000, now)
 
       const points: Array<AnalyticsEngineDataPoint> = []
       const metrics = { writeDataPoint: (point: AnalyticsEngineDataPoint) => points.push(point) }
@@ -485,15 +505,20 @@ describe("action-cache retention", () => {
       )
 
       expect(survivors()).toEqual(["warm"])
+      const remainingLeases = d1.sqlite
+        .prepare("SELECT cobuild_id FROM smithers_build_cobuild_lease ORDER BY cobuild_id")
+        .all() as unknown as ReadonlyArray<{ readonly cobuild_id: string }>
+      expect(remainingLeases.map((row) => row.cobuild_id)).toEqual(["2".repeat(64)])
       // One structured record a log query can filter and alert on.
       expect(JSON.parse(String(logs.mock.calls[0]?.[0]))).toEqual({
         event: "smithers.build.retention",
         removed: 1,
+        cobuildRemoved: 1,
         backlog: false,
         cutoff: new Date(now - retentionDays * 86_400_000).toISOString()
       })
       expect(points).toEqual([
-        { indexes: ["retention"], blobs: ["retention", "SCHEDULED", "ok"], doubles: [expect.any(Number), 1, 0] }
+        { indexes: ["retention"], blobs: ["retention", "SCHEDULED", "ok"], doubles: [expect.any(Number), 1, 0, 1] }
       ])
     } finally {
       vi.useRealTimers()
@@ -527,6 +552,41 @@ describe("action-cache retention", () => {
     } finally {
       errors.mockRestore()
     }
+  })
+
+  it("prunes expired cobuild leases in bounded batches and reports backlog", async () => {
+    const insertLease = d1.sqlite.prepare(
+      `INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at_ms, updated_at_ms)
+      VALUES (?, 'failed', ?, ?, ?)`
+    )
+    const owner = "a".repeat(32)
+    d1.sqlite.exec("BEGIN")
+    try {
+      for (let index = 0; index < 1_002; index += 1) {
+        insertLease.run(index.toString(16).padStart(64, "0"), owner, 1_000 + index, 0)
+      }
+      insertLease.run("f".repeat(64), owner, Date.now() + 60_000, Date.now())
+      d1.sqlite.exec("COMMIT")
+    } catch (error) {
+      d1.sqlite.exec("ROLLBACK")
+      throw error
+    }
+
+    let tick = 0
+    const now = (): number => tick++
+    await expect(pruneExpiredCobuildLeases(d1.database, 10_000, { now, budgetMs: 1 })).resolves.toEqual({
+      removed: 500,
+      backlog: true
+    })
+    // A cutoff ahead of D1's clock must not remove an unexpired row.
+    await expect(pruneExpiredCobuildLeases(d1.database, Number.MAX_SAFE_INTEGER)).resolves.toEqual({
+      removed: 502,
+      backlog: false
+    })
+    const remaining = d1.sqlite
+      .prepare("SELECT cobuild_id FROM smithers_build_cobuild_lease")
+      .all() as unknown as ReadonlyArray<{ readonly cobuild_id: string }>
+    expect(remaining.map((row) => row.cobuild_id)).toEqual(["f".repeat(64)])
   })
 })
 

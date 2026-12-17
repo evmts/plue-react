@@ -170,6 +170,10 @@ describe("worker entry point", () => {
       env({ CACHE_REQUEST_METRICS: metrics })
     )
     await worker.fetch(new Request(`https://cache.test/cas/${key}`), env({ CACHE_REQUEST_METRICS: metrics }))
+    await worker.fetch(
+      new Request(`https://cache.test/cobuild/${key}`, { method: "POST" }),
+      env({ CACHE_REQUEST_METRICS: metrics })
+    )
     await worker.fetch(new Request("https://cache.test/elsewhere"), env({ CACHE_REQUEST_METRICS: metrics }))
 
     // Route classes only: a key or digest in a blob would make every row unique.
@@ -178,6 +182,7 @@ describe("worker entry point", () => {
       { indexes: ["ac"], blobs: ["ac", "GET", "401"] },
       { indexes: ["findMissing"], blobs: ["findMissing", "POST", "401"] },
       { indexes: ["cas"], blobs: ["cas", "GET", "401"] },
+      { indexes: ["cobuild"], blobs: ["cobuild", "POST", "401"] },
       { indexes: ["other"], blobs: ["other", "GET", "401"] }
     ])
     for (const point of points) {
@@ -200,7 +205,7 @@ describe("worker entry point", () => {
           return { results: Array.from({ length: retentionBatchRows }, () => ({ key_digest: "key" })) }
         } }) }) }
       }))
-      expect(points[0]?.doubles).toEqual([60_000, retentionBatchRows, 1])
+      expect(points[0]?.doubles).toEqual([60_000, retentionBatchRows, 1, 0])
     } finally {
       clock.mockRestore()
       logs.mockRestore()
@@ -364,5 +369,34 @@ describe("worker entry point", () => {
       ["cas", "GET", "200"], ["cas", "GET", `stream_${outcome === "cancelled_during_read" ? "cancelled" : outcome}`]
     ])
     expect(points[1]?.doubles?.[0]).toBeGreaterThanOrEqual(20)
+  })
+
+  it("wires POST /cobuild/{id} to D1 with write-only authorization", async () => {
+    const worker = await load()
+    const cobuildId = "c".repeat(64)
+    const ownerA = "1".repeat(32)
+    const ownerB = "2".repeat(32)
+    const cobuild = (token: string, op: string, owner: string) =>
+      new Request(`https://cache.test/cobuild/${cobuildId}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ op, owner })
+      })
+
+    expect((await worker.fetch(cobuild("entry-point-read-token", "acquire", ownerA), env())).status).toBe(403)
+    const owned = await worker.fetch(cobuild("entry-point-write-token", "acquire", ownerA), env())
+    expect(owned.status).toBe(200)
+    await expect(owned.json()).resolves.toEqual({ state: "owned", retryAfterMs: 10_000 })
+
+    const busy = await worker.fetch(cobuild("entry-point-write-token", "acquire", ownerB), env())
+    expect(busy.status).toBe(200)
+    const busyBody = (await busy.json()) as { readonly state: string; readonly retryAfterMs: number }
+    expect(busyBody.state).toBe("busy")
+    expect(busyBody.retryAfterMs).toBeGreaterThanOrEqual(1)
+    expect(busyBody.retryAfterMs).toBeLessThanOrEqual(2_000)
+
+    const finished = await worker.fetch(cobuild("entry-point-write-token", "finish", ownerA), env())
+    expect(finished.status).toBe(200)
+    await expect(finished.json()).resolves.toEqual({ state: "finished", retryAfterMs: 0 })
   })
 })

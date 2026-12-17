@@ -82,7 +82,7 @@ export const main = async (env = process.env, runtime = {}) => {
     }
   })
   const closeDatabase = () => bounded(() => database.close?.({ timeout: 0 }))
-  const { actionCache, contentStore, health } = createStorage(database)
+  const { actionCache, cobuildStore, contentStore, health } = createStorage(database)
   try {
     await bounded((signal) => health(signal))
   } catch (cause) {
@@ -106,6 +106,7 @@ export const main = async (env = process.env, runtime = {}) => {
       maxRequestBodySize: requestBodyCap(config.maxArtifactBytes),
       fetch: createHandler({
         actionCache,
+        cobuildStore,
         contentStore,
         health,
         readTokenHash: config.readTokenHash,

@@ -26,13 +26,15 @@ import { createStorage } from "../storage.js"
 
 const databaseUrl = process.env.SMITHERS_CACHE_TEST_DATABASE_URL ?? ""
 
-const migration = await Bun.file(new URL("../../migrations/0001_initial.sql", import.meta.url)).text()
+const initialMigration = await Bun.file(new URL("../../migrations/0001_initial.sql", import.meta.url)).text()
+const cobuildMigration = await Bun.file(new URL("../../migrations/0002_cobuild_leases.sql", import.meta.url)).text()
 
 const reset = `
   DROP VIEW IF EXISTS smithers_build_unreferenced_artifact CASCADE;
-  DROP TABLE IF EXISTS smithers_build_cache_entry_artifact, smithers_build_cache_entry, smithers_build_artifact, smithers_build_cache_schema CASCADE;
+  DROP TABLE IF EXISTS smithers_build_cobuild_lease, smithers_build_cache_entry_artifact, smithers_build_cache_entry, smithers_build_artifact, smithers_build_cache_schema CASCADE;
   DROP FUNCTION IF EXISTS smithers_build_release_entries(timestamptz, integer);
   DROP FUNCTION IF EXISTS smithers_build_release_artifacts(timestamptz, integer);
+  DROP FUNCTION IF EXISTS smithers_build_release_cobuild_leases(timestamptz, integer);
 `
 
 const blobBytes = new TextEncoder().encode("artifact bytes")
@@ -53,8 +55,16 @@ describe.skipIf(databaseUrl.length === 0)("storage on a real Postgres", () => {
 
   beforeAll(async () => {
     sql = new SQL(databaseUrl, { max: 8 })
-    await sql.unsafe(reset)
-    await sql.unsafe(migration)
+    // Migrations own BEGIN/COMMIT, so pin them to a single connection.
+    // Keep the full pool for the concurrent arbitration tests below.
+    const connection = await sql.reserve()
+    try {
+      await connection.unsafe(reset)
+      await connection.unsafe(initialMigration)
+      await connection.unsafe(cobuildMigration)
+    } finally {
+      connection.release()
+    }
     storage = createStorage(sql)
   })
 
@@ -63,6 +73,7 @@ describe.skipIf(databaseUrl.length === 0)("storage on a real Postgres", () => {
   })
 
   const clear = async () => {
+    await sql`DELETE FROM smithers_build_cobuild_lease`
     await sql`DELETE FROM smithers_build_cache_entry_artifact`
     await sql`DELETE FROM smithers_build_cache_entry`
     await sql`DELETE FROM smithers_build_artifact`
@@ -76,6 +87,7 @@ describe.skipIf(databaseUrl.length === 0)("storage on a real Postgres", () => {
     `
     expect(rows.map((row) => row.proname)).toEqual([
       "smithers_build_release_artifacts",
+      "smithers_build_release_cobuild_leases",
       "smithers_build_release_entries"
     ])
     expect(await storage.health()).toBe(true)
@@ -393,5 +405,282 @@ describe.skipIf(databaseUrl.length === 0)("storage on a real Postgres", () => {
     expect(await storage.actionCache.delete("key", { runId: "run-2", eventSeq: 7 })).toBe(false)
     expect(await storage.actionCache.delete("key", { runId: "run-1", eventSeq: 7 })).toBe(true)
     expect(await storage.actionCache.delete("key", null)).toBe(false)
+  })
+
+  test("enforces cobuild lease constraints, concurrency, stale rejection, and bounded release", async () => {
+    await clear()
+    const id = "c".repeat(64)
+    const ownerA = "1".repeat(32)
+    const ownerB = "2".repeat(32)
+    const ownerC = "3".repeat(32)
+
+    // Schema CHECK constraints refuse malformed cobuild rows
+    await expect((async () => {
+      await sql`
+        INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+        VALUES (${"A".repeat(64)}, 'leased', ${ownerA}, now() + interval '30 seconds')
+      `
+    })()).rejects.toThrow()
+    await expect((async () => {
+      await sql`
+        INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+        VALUES (${id}, 'busy', ${ownerA}, now() + interval '30 seconds')
+      `
+    })()).rejects.toThrow()
+
+    // Concurrent acquire: exactly one owner wins and the rest observe busy
+    const owners = Array.from({ length: 8 }, (_, index) => index.toString(16).padStart(32, "0"))
+    const outcomes = await Promise.all(owners.map((owner) => storage.cobuildStore.transition(id, "acquire", owner)))
+    const winners = outcomes.filter((outcome) => outcome.state === "owned")
+    const waiters = outcomes.filter((outcome) => outcome.state === "busy")
+    expect(winners).toHaveLength(1)
+    expect(waiters).toHaveLength(7)
+    expect(waiters.every((outcome) => outcome.retryAfterMs >= 1 && outcome.retryAfterMs <= 2_000)).toBe(true)
+
+    const winnerOwner = owners[outcomes.findIndex((outcome) => outcome.state === "owned")]
+    expect(await storage.cobuildStore.transition(id, "renew", winnerOwner)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+
+    // Backdate expiry: stale owner cannot renew, finish, fail, or re-acquire; fresh owner takes over
+    await sql`UPDATE smithers_build_cobuild_lease SET expires_at = now() - interval '1 second' WHERE cobuild_id = ${id}`
+    expect(await storage.cobuildStore.transition(id, "renew", winnerOwner)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "finish", winnerOwner)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "fail", winnerOwner)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", winnerOwner)).toEqual({
+      state: "lost",
+      retryAfterMs: 0
+    })
+
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual({
+      state: "owned",
+      retryAfterMs: 10_000
+    })
+    expect(await storage.cobuildStore.transition(id, "finish", winnerOwner)).toEqual({ state: "lost", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "finish", ownerB)).toEqual({ state: "finished", retryAfterMs: 0 })
+    expect(await storage.cobuildStore.transition(id, "acquire", ownerC)).toEqual({ state: "finished", retryAfterMs: 0 })
+
+    // Bounded release skips locked rows and never deletes unexpired rows
+    const expiredLocked = "d".repeat(64)
+    const expiredFree = "e".repeat(64)
+    await sql`
+      INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+      VALUES
+        (${expiredLocked}, 'failed', ${ownerA}, now() - interval '5 minutes'),
+        (${expiredFree}, 'failed', ${ownerA}, now() - interval '5 minutes')
+    `
+    let released
+    await sql.begin(async (holder) => {
+      await holder`SELECT 1 FROM smithers_build_cobuild_lease WHERE cobuild_id = ${expiredLocked} FOR UPDATE`
+      // Even a future cleanup cutoff cannot remove the live terminal marker.
+      const rows = await sql`SELECT smithers_build_release_cobuild_leases(now() + interval '1 day', 10) AS released`
+      released = Number(rows[0].released)
+    })
+    expect(released).toBe(1)
+    const remaining = await sql`SELECT cobuild_id FROM smithers_build_cobuild_lease ORDER BY cobuild_id`
+    expect(remaining.map((row) => row.cobuild_id)).toEqual([id, expiredLocked])
+  })
+
+  describe("cobuild stale-owner fencing of publication", () => {
+    const id = "f".repeat(64)
+    const ownerA = "1".repeat(32)
+    const ownerB = "2".repeat(32)
+    const owned = { state: "owned", retryAfterMs: 10_000 }
+    const fenced = (owner, resultJson = `{"a":1}`) => ({
+      ...publicationOf(resultJson, []),
+      cobuildFence: { cobuildId: id, owner }
+    })
+    const stored = async () => {
+      const rows = await sql`SELECT key_digest, result_canonical FROM smithers_build_cache_entry ORDER BY key_digest`
+      return rows.map((row) => [row.key_digest, row.result_canonical])
+    }
+
+    /** Waits until another backend is blocked on a lock while running `pattern`. */
+    const blockedOn = async (pattern) => {
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        const rows = await sql`
+          SELECT count(*)::int AS waiting
+          FROM pg_stat_activity
+          WHERE pid <> pg_backend_pid()
+            AND wait_event_type = 'Lock'
+            AND query LIKE ${pattern}
+        `
+        if (rows[0].waiting > 0) return
+        await Bun.sleep(10)
+      }
+      throw new Error(`no backend blocked on ${pattern}`)
+    }
+
+    /** Holds an uncommitted row for `key`, so a publication of it blocks at its insert. */
+    const holdEntry = async (key) => {
+      const holder = await sql.reserve()
+      await holder`BEGIN`
+      await holder`
+        INSERT INTO smithers_build_cache_entry (key_digest, body, result_canonical)
+        VALUES (${key}, ${`{"result":{"held":true}}`}, ${`{"held":true}`})
+      `
+      return async () => {
+        try {
+          await holder`ROLLBACK`
+        } finally {
+          holder.release()
+        }
+      }
+    }
+
+    test("stores nothing for an owner that never acquired, expired, was taken over, or went terminal", async () => {
+      await clear()
+      expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+      expect(await storage.cobuildStore.transition(id, "acquire", ownerA)).toEqual(owned)
+      expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("fenced")
+
+      await sql`
+        UPDATE smithers_build_cobuild_lease
+        SET expires_at = clock_timestamp() - interval '1 second'
+        WHERE cobuild_id = ${id}
+      `
+      expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+      expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual(owned)
+      expect(await storage.actionCache.put("key", fenced(ownerA))).toBe("fenced")
+      expect(await stored()).toEqual([])
+
+      // Only the current generation publishes. The stale one is fenced even
+      // against the stored row, so its late divergent result is not a conflict.
+      expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("inserted")
+      expect(await storage.actionCache.put("key", fenced(ownerB))).toBe("identical")
+      expect(await storage.actionCache.put("key", fenced(ownerB, `{"a":2}`))).toBe("conflict")
+      expect(await storage.actionCache.put("key", fenced(ownerA, `{"a":2}`))).toBe("fenced")
+      expect(await stored()).toEqual([["key", `{"a":1}`]])
+
+      expect(await storage.cobuildStore.transition(id, "finish", ownerB)).toEqual({
+        state: "finished",
+        retryAfterMs: 0
+      })
+      expect(await storage.actionCache.put("other", fenced(ownerB))).toBe("fenced")
+      // A publication without a fence is unaffected by any lease state.
+      expect(await storage.actionCache.put("other", publicationOf(`{"a":1}`, []))).toBe("inserted")
+      expect(await stored()).toEqual([["key", `{"a":1}`], ["other", `{"a":1}`]])
+    })
+
+    test("checks expiry after a lease row lock wait even when the blocking transaction changes no row", async () => {
+      await clear()
+      await sql`
+        INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+        VALUES (${id}, 'leased', ${ownerA}, clock_timestamp() + interval '1 second')
+      `
+      const holder = await sql.reserve()
+      await holder`BEGIN`
+      let queued
+      try {
+        await holder`SELECT 1 FROM smithers_build_cobuild_lease WHERE cobuild_id = ${id} FOR UPDATE`
+        queued = Promise.all([
+          storage.actionCache.put("locked", fenced(ownerA)),
+          storage.cobuildStore.transition(id, "renew", ownerA),
+          storage.cobuildStore.transition(id, "finish", ownerA),
+          storage.cobuildStore.transition(id, "acquire", ownerA)
+        ])
+        // Wait on the database clock, without modifying the held tuple. An
+        // UPDATE here would cause Postgres to reevaluate an early predicate.
+        await blockedOn("%FOR SHARE%")
+        await blockedOn("%UPDATE smithers_build_cobuild_lease%")
+        await blockedOn("%INSERT INTO smithers_build_cobuild_lease%")
+        await holder`
+          SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM (expires_at - clock_timestamp())))::double precision)
+          FROM smithers_build_cobuild_lease WHERE cobuild_id = ${id}
+        `
+      } finally {
+        await holder`ROLLBACK`
+        holder.release()
+      }
+      const lost = { state: "lost", retryAfterMs: 0 }
+      expect(await queued).toEqual(["fenced", lost, lost, lost])
+      expect(await stored()).toEqual([])
+      expect(await storage.cobuildStore.transition(id, "acquire", ownerB)).toEqual(owned)
+    })
+
+    test("holds the lease row against takeover from the ownership check to commit while letting live waiters read", async () => {
+      await clear()
+      await sql`
+        INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+        VALUES (${id}, 'leased', ${ownerA}, clock_timestamp() + interval '500 milliseconds')
+      `
+      const release = await holdEntry("held")
+      let publishing
+      let takeover
+      try {
+        // The publication passes its fence, then waits on the uncommitted row.
+        publishing = storage.actionCache.put("held", fenced(ownerA))
+        await blockedOn("%INSERT INTO smithers_build_cache_entry (%")
+        // A waiter on the still-live lease returns busy without blocking on FOR SHARE.
+        const waiter = await storage.cobuildStore.transition(id, "acquire", "3".repeat(32))
+        expect(waiter.state).toBe("busy")
+        // Once the lease expires on the database clock, a rival's takeover
+        // blocks on the FOR SHARE lock until the publication commits.
+        await sql`
+          SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM (expires_at - clock_timestamp())) + 0.05)::double precision)
+          FROM smithers_build_cobuild_lease WHERE cobuild_id = ${id}
+        `
+        takeover = storage.cobuildStore.transition(id, "acquire", ownerB)
+        await blockedOn("%INSERT INTO smithers_build_cobuild_lease%")
+        const lease = await sql`SELECT owner FROM smithers_build_cobuild_lease WHERE cobuild_id = ${id}`
+        expect(lease[0].owner).toBe(ownerA)
+      } finally {
+        await release()
+      }
+      expect(await publishing).toBe("inserted")
+      const outcome = await takeover
+      // The rival took over only after the publication committed.
+      expect(outcome).toEqual(owned)
+      expect(await stored()).toEqual([["held", `{"a":1}`]])
+    })
+
+    test("concurrent acquires of expired-past-grace leases never deadlock with inline cleanup", async () => {
+      const idA = "a".repeat(64)
+      const idB = "b".repeat(64)
+      for (let round = 0; round < 5; round += 1) {
+        await clear()
+        await sql`
+          INSERT INTO smithers_build_cobuild_lease (cobuild_id, status, owner, expires_at)
+          VALUES
+            (${idA}, 'finished', ${ownerA}, clock_timestamp() - interval '5 minutes'),
+            (${idB}, 'finished', ${ownerA}, clock_timestamp() - interval '5 minutes')
+        `
+        const [outcomeA, outcomeB] = await Promise.all([
+          storage.cobuildStore.transition(idA, "acquire", ownerB),
+          storage.cobuildStore.transition(idB, "acquire", "3".repeat(32))
+        ])
+        expect(outcomeA).toEqual(owned)
+        expect(outcomeB).toEqual(owned)
+      }
+    })
+
+    test("fences a publication whose lease expired while it queued behind another publisher", async () => {
+      await clear()
+      expect(await storage.cobuildStore.transition(id, "acquire", ownerA)).toEqual(owned)
+      const release = await holdEntry("queued")
+      let first
+      let queued
+      try {
+        // An unfenced publisher holds the key's advisory lock, blocked at its insert.
+        first = storage.actionCache.put("queued", publicationOf(`{"a":1}`, []))
+        await blockedOn("%INSERT INTO smithers_build_cache_entry (%")
+        // The owner's transaction begins now, with the lease live, and queues.
+        queued = storage.actionCache.put("queued", fenced(ownerA))
+        await blockedOn("%pg_advisory_xact_lock%")
+        // The lease expires after that transaction's `now()` and before its check.
+        await sql`
+          UPDATE smithers_build_cobuild_lease
+          SET expires_at = clock_timestamp()
+          WHERE cobuild_id = ${id}
+        `
+      } finally {
+        await release()
+      }
+      expect(await first).toBe("inserted")
+      // `now()` would read the transaction's start and accept the expired lease.
+      expect(await queued).toBe("fenced")
+      expect(await stored()).toEqual([["queued", `{"a":1}`]])
+    })
   })
 })

@@ -209,6 +209,7 @@ const cacheService = Smithers.NodeTest({
     Smithers.glob("//packages/smithers/build/terraform/modules/cache/service/*.js"),
     Smithers.glob("//packages/smithers/build/terraform/modules/cache/service/test/*.js"),
     Smithers.file("//packages/smithers/build/terraform/modules/cache/migrations/0001_initial.sql"),
+    Smithers.file("//packages/smithers/build/terraform/modules/cache/migrations/0002_cobuild_leases.sql"),
     Smithers.file("//packages/smithers/build/infra/worker/protocol.ts")
   ],
   deps: [
@@ -281,6 +282,7 @@ const cacheServicePostgres = Smithers.Shell.Test({
   },
   data: [
     Smithers.file("terraform/modules/cache/migrations/0001_initial.sql"),
+    Smithers.file("terraform/modules/cache/migrations/0002_cobuild_leases.sql"),
     Smithers.file("terraform/modules/cache/service/storage.js"),
     Smithers.file("terraform/modules/cache/service/test/postgres_test.js")
   ],

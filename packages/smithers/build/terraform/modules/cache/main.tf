@@ -1,10 +1,12 @@
 /*
  * A self-hosted remote cache for the protocol `@smthrs/step-cache` and
- * `@smthrs/artifacts` already speak: `/ac/{keyDigest}` for entries and
- * `/cas/{digest}` for blobs, plus `POST /cas/findMissing`.
+ * `@smthrs/artifacts` already speak: `/ac/{keyDigest}` for entries,
+ * `/cas/{digest}` for blobs, `POST /cas/findMissing`, and
+ * `POST /cobuild/{cobuildId}` for distributed cobuild leases.
  *
  * Postgres does not speak HTTP, so this module runs two containers: Postgres,
- * which owns the tables in migrations/0001_initial.sql, and a small service in
+ * which owns the tables in migrations/ (0001_initial.sql and
+ * 0002_cobuild_leases.sql), and a small service in
  * service/, which is the protocol. Nothing here invents a second protocol; the
  * service is a translation of the existing one onto SQL.
  *

@@ -14,12 +14,15 @@ const sha256Hex = (value) => new Bun.CryptoHasher("sha256").update(value).digest
 const readTokenHash = sha256Hex(readToken)
 const writeTokenHash = sha256Hex(writeToken)
 
-const memoryActionCache = () => {
+const memoryActionCache = (cobuild = null) => {
   const entries = new Map()
   return {
     entries,
     get: async (key) => entries.get(key)?.body ?? null,
     put: async (key, publication) => {
+      // A participating publication is stored only while its owner holds the lease.
+      const fence = publication.cobuildFence
+      if (fence !== undefined && cobuild?.holds(fence.cobuildId, fence.owner) !== true) return "fenced"
       const stored = entries.get(key)
       if (stored === undefined) {
         entries.set(key, publication)
@@ -56,10 +59,63 @@ const memoryContentStore = () => {
   }
 }
 
-const memoryStorage = () => ({
-  actionCache: memoryActionCache(),
-  contentStore: memoryContentStore()
-})
+const memoryCobuildStore = (clock = () => 1_700_000_000_000) => {
+  const leases = new Map()
+  return {
+    leases,
+    holds: (cobuildId, owner) => {
+      const lease = leases.get(cobuildId)
+      return lease !== undefined && lease.status === "leased" && lease.owner === owner && lease.expiresAtMs > clock()
+    },
+    transition: async (cobuildId, op, owner) => {
+      const now = clock()
+      const existing = leases.get(cobuildId)
+      if (op === "acquire") {
+        if (existing === undefined) {
+          leases.set(cobuildId, { status: "leased", owner, expiresAtMs: now + 30_000 })
+          return { state: "owned", retryAfterMs: 10_000 }
+        }
+        if (existing.expiresAtMs <= now) {
+          if (existing.owner === owner) return { state: "lost", retryAfterMs: 0 }
+          leases.set(cobuildId, { status: "leased", owner, expiresAtMs: now + 30_000 })
+          return { state: "owned", retryAfterMs: 10_000 }
+        }
+        if (existing.status === "finished") return { state: "finished", retryAfterMs: 0 }
+        if (existing.status === "failed") return { state: "failed", retryAfterMs: 0 }
+        if (existing.owner === owner) {
+          leases.set(cobuildId, { status: "leased", owner, expiresAtMs: now + 30_000 })
+          return { state: "owned", retryAfterMs: 10_000 }
+        }
+        return { state: "busy", retryAfterMs: Math.max(1, Math.min(existing.expiresAtMs - now, 2_000)) }
+      }
+      if (op === "renew") {
+        if (existing !== undefined && existing.status === "leased" && existing.owner === owner && existing.expiresAtMs > now) {
+          leases.set(cobuildId, { status: "leased", owner, expiresAtMs: now + 30_000 })
+          return { state: "owned", retryAfterMs: 10_000 }
+        }
+        return { state: "lost", retryAfterMs: 0 }
+      }
+      const terminal = op === "finish" ? "finished" : "failed"
+      if (existing !== undefined && existing.status === "leased" && existing.owner === owner && existing.expiresAtMs > now) {
+        leases.set(cobuildId, { status: terminal, owner, expiresAtMs: now + 3_600_000 })
+        return { state: terminal, retryAfterMs: 0 }
+      }
+      if (existing !== undefined && existing.status === terminal && existing.owner === owner && existing.expiresAtMs > now) {
+        return { state: terminal, retryAfterMs: 0 }
+      }
+      return { state: "lost", retryAfterMs: 0 }
+    }
+  }
+}
+
+const memoryStorage = () => {
+  const cobuildStore = memoryCobuildStore()
+  return {
+    actionCache: memoryActionCache(cobuildStore),
+    cobuildStore,
+    contentStore: memoryContentStore()
+  }
+}
 
 const failingStorage = () => {
   const fail = async () => {
@@ -67,6 +123,7 @@ const failingStorage = () => {
   }
   return {
     actionCache: { get: fail, put: fail, delete: fail },
+    cobuildStore: { transition: fail },
     contentStore: { get: fail, has: fail, put: fail, presentDigests: fail }
   }
 }
@@ -85,6 +142,9 @@ const oversizedBlob = new Uint8Array(1025)
 const oversizedBlobDigest = sha256Hex(oversizedBlob)
 const oversizedActionBody = JSON.stringify({ payload: "x".repeat(1024 * 1024) })
 const tooManyDigests = Array.from({ length: 1001 }, (_, index) => index.toString(16).padStart(64, "0"))
+const cobuildOwnerA = "1".repeat(32)
+const cobuildOwnerB = "2".repeat(32)
+const oversizedCobuildBody = JSON.stringify({ op: "acquire", owner: cobuildOwnerA }) + " ".repeat(1024)
 
 const cacheEntry = (key, result, metadata = {}) => ({
   keyDigest: key,
@@ -94,6 +154,18 @@ const cacheEntry = (key, result, metadata = {}) => ({
 })
 
 const cacheEntryBody = (key, result, metadata) => JSON.stringify(cacheEntry(key, result, metadata))
+
+/** The fence headers of the owner that holds, or held, the lease on `thirdKeyDigest`. */
+const fenceOf = (owner) => ({ "smithers-cobuild-id": thirdKeyDigest, "smithers-cobuild-owner": owner })
+
+/** A `PUT /ac` publication carrying the given cobuild fence headers, if any. */
+const fencedPublication = (headers, result = { fenced: true }, key = fourthKeyDigest) => ({
+  method: "PUT",
+  path: `/ac/${key}`,
+  body: cacheEntryBody(key, result),
+  headers,
+  json: true
+})
 
 const cliCachedResult = (key) => ({
   key,
@@ -447,7 +519,240 @@ const vectors = [
         path: `/cas/${blobDigest}`,
         body: blob,
         headers: { "content-type": "application/octet-stream" }
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
       }
+    ]
+  },
+  {
+    name: "cobuild auth, lifecycle, stale transitions, and refusals",
+    requests: [
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        auth: null,
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        auth: "read",
+        json: true
+      },
+      {
+        method: "GET",
+        path: `/cobuild/${keyDigest}`,
+        auth: "read"
+      },
+      {
+        method: "GET",
+        path: `/cobuild/${keyDigest}`
+      },
+      {
+        method: "POST",
+        path: "/cobuild/%zz",
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${"A".repeat(64)}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}/extra`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        headers: { "content-type": "text/plain" }
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: oversizedCobuildBody,
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA, extra: 1 }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "delete", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: "bad" }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerB }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "renew", owner: cobuildOwnerB }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "renew", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "finish", owner: cobuildOwnerB }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "finish", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "finish", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerB }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${secondKeyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${secondKeyDigest}`,
+        body: JSON.stringify({ op: "fail", owner: cobuildOwnerA }),
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${secondKeyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerB }),
+        json: true
+      }
+    ]
+  },
+  {
+    name: "cobuild stale-owner fencing of PUT /ac",
+    statuses: [400, 400, 400, 400, 400, 412, 200, 412, 201, 200, 409, 200, 412, 200, 403, 201],
+    requests: [
+      // Both headers or neither, each in its exact lowercase hex shape.
+      { ...fencedPublication({ "smithers-cobuild-id": thirdKeyDigest }) },
+      { ...fencedPublication({ "smithers-cobuild-owner": cobuildOwnerA }) },
+      {
+        ...fencedPublication({
+          "smithers-cobuild-id": thirdKeyDigest.toUpperCase(),
+          "smithers-cobuild-owner": cobuildOwnerA
+        })
+      },
+      {
+        ...fencedPublication({ "smithers-cobuild-id": thirdKeyDigest, "smithers-cobuild-owner": thirdKeyDigest })
+      },
+      {
+        ...fencedPublication({
+          "smithers-cobuild-id": thirdKeyDigest,
+          "smithers-cobuild-owner": `${cobuildOwnerA}, ${cobuildOwnerA}`
+        })
+      },
+      // No lease yet.
+      fencedPublication(fenceOf(cobuildOwnerA)),
+      {
+        method: "POST",
+        path: `/cobuild/${thirdKeyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      // Another generation, then the owner: first publication, identical, divergent.
+      fencedPublication(fenceOf(cobuildOwnerB)),
+      fencedPublication(fenceOf(cobuildOwnerA)),
+      fencedPublication(fenceOf(cobuildOwnerA)),
+      fencedPublication(fenceOf(cobuildOwnerA), { fenced: "divergent" }),
+      {
+        method: "POST",
+        path: `/cobuild/${thirdKeyDigest}`,
+        body: JSON.stringify({ op: "finish", owner: cobuildOwnerA }),
+        json: true
+      },
+      // Terminal owners no longer hold a lease; an unfenced publication is unaffected.
+      fencedPublication(fenceOf(cobuildOwnerA)),
+      fencedPublication({}),
+      { ...fencedPublication(fenceOf(cobuildOwnerA)), auth: "read" },
+      fencedPublication({}, { fenced: true }, fifthKeyDigest)
+    ]
+  },
+  {
+    name: "cobuild fenced outcome for an unfenced publication is a storage failure",
+    statuses: [503],
+    quietConsoleError: true,
+    storage: () => ({
+      actionCache: { ...memoryActionCache(), put: async () => "fenced" },
+      cobuildStore: memoryCobuildStore(),
+      contentStore: memoryContentStore()
+    }),
+    requests: [fencedPublication({})]
+  },
+  {
+    name: "cobuild omitted store",
+    statuses: [403, 404, 412, 201],
+    storage: () => ({
+      actionCache: memoryActionCache(),
+      contentStore: memoryContentStore()
+    }),
+    requests: [
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        auth: "read",
+        json: true
+      },
+      {
+        method: "POST",
+        path: `/cobuild/${keyDigest}`,
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      },
+      // Nobody can hold a lease without a coordinator, so a fence never passes.
+      fencedPublication(fenceOf(cobuildOwnerA)),
+      fencedPublication({})
     ]
   },
   {
@@ -501,7 +806,7 @@ const makeRequest = (spec) => {
   })
 }
 
-const snapshotState = (actionCache, contentStore) => {
+const snapshotState = (actionCache, contentStore, cobuildStore) => {
   const actionEntries = actionCache.entries ?? new Map()
   const actionCacheKeys = [...actionEntries.keys()].sort()
   const actionCacheRows = actionCacheKeys.map((key) => {
@@ -518,10 +823,13 @@ const snapshotState = (actionCache, contentStore) => {
   const contentStoreObjects = [...contentObjects.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([digest, bytes]) => ({ digest, byteLength: bytes.byteLength }))
+  const cobuildLeases = [...(cobuildStore?.leases?.entries() ?? [])]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([cobuildId, row]) => ({ cobuildId, ...row }))
 
   // createdAtMs is deliberately absent: a deployment may source it from its
   // own wall clock, so it is not a stable black-box parity observation.
-  return { actionCacheKeys, actionCacheRows, contentStoreObjects }
+  return { actionCacheKeys, actionCacheRows, cobuildLeases, contentStoreObjects }
 }
 
 const withoutExpectedErrors = async (quiet, operation) => {
@@ -551,7 +859,7 @@ const runVector = async (createHandler, vector) => {
     }
     return seen
   })
-  return { responses, ...snapshotState(stores.actionCache, stores.contentStore) }
+  return { responses, ...snapshotState(stores.actionCache, stores.contentStore, stores.cobuildStore) }
 }
 
 for (const vector of vectors) {
@@ -559,6 +867,10 @@ for (const vector of vectors) {
     const service = await runVector(serviceCreateHandler, vector)
     const worker = await runVector(workerCreateHandler, vector)
     expect(service).toEqual(worker)
+    // Parity alone would pass two servers that are wrong the same way.
+    if (vector.statuses !== undefined) {
+      expect(service.responses.map((response) => response.status)).toEqual(vector.statuses)
+    }
   })
 }
 
@@ -577,7 +889,14 @@ test("a namespace-scoped read token gets 403 outside its action-cache keys on bo
       ...names.map((name) => ({ method: "GET", path: `/ac/${encodeURIComponent(name + key)}`, auth: "read" })),
       { method: "GET", path: `/ac/${key}`, auth: "read" },
       { method: "GET", path: `/cas/${key}`, auth: "read" },
-      { method: "POST", path: "/cas/findMissing", auth: "read", body: JSON.stringify({ digests: [] }), json: true }
+      { method: "POST", path: "/cas/findMissing", auth: "read", body: JSON.stringify({ digests: [] }), json: true },
+      {
+        method: "POST",
+        path: `/cobuild/${key}`,
+        auth: "read",
+        body: JSON.stringify({ op: "acquire", owner: cobuildOwnerA }),
+        json: true
+      }
     ]
   }
   for (const create of [serviceCreateHandler, workerCreateHandler]) {
@@ -588,6 +907,7 @@ test("a namespace-scoped read token gets 403 outside its action-cache keys on bo
       201,
       201,
       200,
+      403,
       403,
       403,
       403,

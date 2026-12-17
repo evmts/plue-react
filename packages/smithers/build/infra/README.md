@@ -291,10 +291,10 @@ interactive Alchemy OAuth profile.
 Alchemy creates a stage-specific D1 database and R2 bucket, applies every SQL
 file in `worker/migrations/` in order, applies the bucket's artifact lifecycle
 rules, deploys the Worker with its nine bindings and its retention cron
-trigger, and attaches `build.smithers.sh` as its custom domain. Migration
-`0001_initial.sql` creates the table;
+trigger, and attaches `build.smithers.sh` as its custom domain. Migration `0001_initial.sql` creates the action-cache table;
 `0002_bound_cache_rows.sql` bounds every insert and every update of the
-guarded columns. It does not revalidate rows written before it, and the read
+guarded columns; `0003_cobuild_leases.sql` creates the short-lived cobuild
+lease table and expiry index. Migration `0002_bound_cache_rows.sql` does not revalidate rows written before it, and the read
 path's access-metadata update deliberately does not fire it. The production
 Worker does not expose a `workers.dev` URL.
 
@@ -362,10 +362,11 @@ do not consume cache request slots:
 curl --fail-with-body https://build.smithers.sh/healthz
 ```
 
-Every `/ac` and `/cas` request requires a bearer token. `GET`, `HEAD`, and
-`POST /cas/findMissing` accept either credential. `PUT` and `DELETE` require the
-write credential and answer `403` to the read one, before the request body is
-read.
+Every `/ac`, `/cas`, and `/cobuild` request requires a bearer token. `GET`,
+`HEAD`, and `POST /cas/findMissing` accept either credential. `PUT`, `DELETE`,
+and every `/cobuild/{cobuildId}` request require the write credential and answer
+`403` to the read one, before the request body is read and without spending the
+request budget.
 
 The repository's gates for this package are build targets. Run them from the
 repository root:
@@ -527,7 +528,8 @@ keys are the CLI's sanitized, non-empty path segments.
 | `GET /cas/{digest}`      | `200` bytes            | Streams an R2 object as `application/octet-stream`; missing objects return `404`.                                   |
 | `PUT /cas/{digest}`      | `201` or `200`         | Hashes the complete upload before an atomic R2 publication. A digest mismatch returns `400`.                        |
 | `HEAD /cas/{digest}`     | `200`                  | Checks R2 without returning a body; missing objects return `404`.                                                   |
-| `POST /cas/findMissing`  | `200` JSON             | Accepts `{"digests":[...]}` and returns unique missing digests in request order.                                    |
+| `POST /cas/findMissing`      | `200` JSON             | Accepts `{"digests":[...]}` and returns unique missing digests in request order.                                    |
+| `POST /cobuild/{cobuildId}`  | `200` JSON             | Write-only atomic cobuild lease transition (`acquire`, `renew`, `finish`, `fail`) on the server clock.              |
 
 ### Hosted arbitration contract
 
@@ -564,12 +566,91 @@ metadata declares. Nothing consumed that reference list, so entries are not
 reference counted, a digest written in any shape costs the publisher nothing,
 and retention is time based rather than reference aware.
 
+### Distributed cobuild leases (`POST /cobuild/{cobuildId}`)
+
+When multiple trusted CI runners check an empty action cache concurrently,
+`POST /cobuild/{cobuildId}` coordinates short-lived work ownership so one
+runner computes the target while others take independent work or wait for the
+published result.
+
+- **Key and owner:** `{cobuildId}` is the 64 lowercase hex SHA-256 of the
+  attempt context (trusted repository, workflow attempt, execution environment)
+  and full action key. The JSON body is bounded to 1,024 bytes and must be
+  exactly `{"op":"acquire"|"renew"|"finish"|"fail","owner":"<32 lowercase hex>"}`,
+  where `owner` is a fresh 128-bit lowercase hex generation identifier per
+  acquisition.
+- **Authorization:** Write bearer credential only. Missing or invalid
+  credentials return `401`; read credentials return `403` before the body is
+  read and charge no request budget. No new credentials, bindings, or
+  permissions are added.
+- **Response and timing:** HTTP `200` JSON
+  `{"state":"owned"|"busy"|"finished"|"failed"|"lost","retryAfterMs":number}`.
+  Active leases live for a fixed 30 seconds (`30_000` ms) on the database server
+  clock and return `retryAfterMs: 10000` to renew every 10 seconds. Contended
+  waiters receive `state: "busy"` with `retryAfterMs` bounded to `1..2000` ms
+  (clamped to the remaining lease time). Terminal states (`finished`, `failed`)
+  and `lost` return `retryAfterMs: 0`.
+- **Atomic conditional transitions and stale generations:** Every transition
+  checks row status, owner generation, and database server time (`unixepoch` in
+  D1, `clock_timestamp()` after locking in Postgres) atomically. Expired owners
+  cannot renew, finish, fail or publish. A repeat acquire with the row's
+  expired owner token is refused. After takeover or cleanup the database
+  no longer remembers old owner tokens, so clients must generate a fresh
+  owner on every new acquisition. Rows are never unconditionally deleted.
+- **Attempt-specific terminal state and immutable `/ac` publication:** `finish`
+  and `fail` record attempt-specific terminal markers with a bounded 1-hour
+  (`3_600_000` ms) expiration. Failures stay strictly in `/cobuild` and never
+  enter `/ac`; a deliberate retry uses a fresh attempt context and therefore a
+  distinct `{cobuildId}`. `/ac` publication remains immutable
+  first-valid-result-wins (`201`/`200`/`409`), so a late stale publisher cannot
+  overwrite an already published valid result.
+- **Stale-owner fencing of `PUT /ac/{keyDigest}`:** First-writer-wins alone
+  lets an owner that paused past its lease publish *before* the generation that
+  replaced it. A participating publication therefore sends
+  `Smithers-Cobuild-Id: <64 lowercase hex>` and
+  `Smithers-Cobuild-Owner: <32 lowercase hex>`. Both headers or neither: one
+  without the other, a malformed value, or a repeated header returns `400`
+  before the body is read. With both, the entry is written only while that
+  owner holds an unexpired `leased` row on the database server clock, checked
+  in the same atomic step as the write: the D1 insert carries the ownership
+  predicate in its own `WHERE`, and Postgres locks the lease row `FOR SHARE`
+  against `clock_timestamp()` inside the publication transaction and holds it
+  to commit. An owner that expired, was taken over, already finished or
+  failed, or never acquired gets `412` with JSON code `COBUILD_LEASE_LOST`,
+  stores nothing, and is not told whether an entry exists. A deployment with
+  no coordinator answers `412` to any fenced publication. Publish the entry
+  with the fence first, then `finish`; a `finish` sent first makes the owner
+  terminal and its publication `412`. Publications without the headers are
+  unchanged and never read the lease table. A current owner pays one D1
+  statement for a new entry and two for an existing one; a refused one pays
+  three and writes no rows.
+- **Bounded cleanup and read-only waiter polls:** Waiter `acquire` polls
+  (`busy`, `finished`, `failed`) and expired same-owner retries settle in one
+  read-only primary-key lookup without mutating rows, holding locks, or running
+  cleanup. Each newly acquired lease (cold miss or expired takeover) removes at
+  most 16 rows expired past a 60-second grace window (`cobuild_id <> current`,
+  ordered by `expires_at`, using the covering `(expires_at, cobuild_id)` index)
+  after securing its own row.
+  The daily retention cron (`RetentionSweep.ts`) drains any remaining expired
+  cobuild rows in bounded batches of 500 sharing the 60-second budget.
+- **D1 vs. R2-only design judgment:** Cobuild leases live in D1 alongside
+  action-cache metadata while R2 remains strictly the immutable content-addressed
+  blob backend. This adds zero new Cloudflare services or bindings (D1 is
+  already bound on the Worker and mirrors Postgres in the self-hosted tier),
+  avoids R2's 1 write/second/key ceiling under multi-runner contention, executes
+  expiry and ownership checks atomically on one agreed database server clock
+  rather than ETag read-modify-write loops driven by Worker wall clocks, and
+  supports indexed bounded cleanup (`expires_at_ms <= cutoff LIMIT N`) instead
+  of R2's day-granularity lifecycle rules. An R2-only design would only be
+  justified for a deployment that drops D1 altogether.
+
 Requests use these bounds:
 
 - `/ac` JSON body: 1 MiB.
 - `/cas` upload: 16 MiB and `application/octet-stream`.
 - `/cas/findMissing`: 256 KiB, at most 1,000 digests, and
   `application/json`.
+- `/cobuild/{cobuildId}`: 1 KiB, `application/json`, write credential only.
 
 JSON is also bounded to depth 64, 100,000 aggregate members, a 2 MiB canonical
 conflict discriminator, and 16,384 stream chunks. Action keys and recorded run
@@ -585,7 +666,8 @@ canonicalize to the same discriminator and answer `200` where this table
 promises `409`.
 
 One isolate admits at most 64 cache requests, with independent route ceilings
-of four action-cache publications, eight `findMissing` requests, two artifact
+of four action-cache publications, eight `findMissing` requests, sixteen
+cobuild transitions, two artifact
 uploads, and sixteen artifact downloads. An artifact transfer holds its slot
 until the transfer ends: a `PUT` body is buffered inside the slot, and a `GET`
 slot is held by the response body until the client drains or cancels it.
@@ -654,16 +736,17 @@ it; a `503` fails the CAS existence probe instead of identifying missing content
 
 The Worker writes one Analytics Engine datapoint at response headers to the dataset
 `smithers_build_cache_requests_<stage>`: the route class (`ac`, `cas`,
-`findMissing`, `healthz`, or `other`) as the index, then the route class,
+`cobuild`, `findMissing`, `healthz`, or `other`) as the index, then the route class,
 method, and status as blobs and the duration in milliseconds as the first
 double. Streamed hits also write a terminal `stream_complete`, `stream_failed`,
 or `stream_cancelled` outcome with elapsed time through the transfer's end.
 Stream failures log an allowlisted `STREAM_READ_FAILED` diagnostic for the
 store read. Each retention run writes one more under `retention`, with `ok` or
-`failed` as its outcome, the rows removed as the second double, and `1` as the
-third double when the run stopped with stale rows left. The retention run also
+`failed` as its outcome, the action rows removed as the second double, `1` as
+the third double when the run stopped with stale rows left, and the expired
+cobuild rows removed as the fourth double. The retention run also
 logs one JSON record, `{"event":"smithers.build.retention","removed":...,
-"backlog":...,"cutoff":...}`. Workers Logs keep every invocation log and
+"cobuildRemoved":...,"backlog":...,"cutoff":...}`. Workers Logs keep every invocation log and
 Workers Traces sample one request in ten.
 
 ## Retention and capacity
@@ -761,8 +844,8 @@ console.log(`Redacted ${changed} Worker state file(s).`)
 
 Use [`../terraform/`](../terraform/) when cache data must remain on
 self-managed Docker, Postgres, and local storage. That stack remains supported
-and independent of these Cloudflare resources. It exposes the same `/ac` and
-`/cas` routes, so no cache-data or client-protocol migration is required.
+and independent of these Cloudflare resources. It exposes the same `/ac`,
+`/cas`, and `/cobuild` routes, so no cache-data or client-protocol migration is required.
 
 ### CLI output-cache traffic and retention
 

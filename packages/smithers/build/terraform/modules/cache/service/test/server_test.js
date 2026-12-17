@@ -35,7 +35,7 @@ const environment = {
   SMITHERS_CACHE_WRITE_TOKEN: "a-write-token-with-production-entropy"
 }
 
-const runtime = ({ schemaVersion = 1 } = {}) => {
+const runtime = ({ schemaVersion = 2 } = {}) => {
   const process = new EventEmitter()
   process.exitCode = undefined
   const calls = { close: 0, stop: 0, serve: 0, options: null, logs: [] }
@@ -82,6 +82,33 @@ describe("server lifecycle", () => {
     expect(fake.calls.close).toBe(1)
     expect(fake.runtime.process.listenerCount("SIGINT")).toBe(0)
     expect(fake.runtime.process.listenerCount("SIGTERM")).toBe(0)
+  })
+
+  test("wires cobuildStore with write-only authorization into the listener handler", async () => {
+    const fake = runtime()
+    const started = await main(environment, fake.runtime)
+    const cobuildId = "c".repeat(64)
+    const owner = "1".repeat(32)
+    const readRefused = await fake.calls.options.fetch(
+      new Request(`http://127.0.0.1:8080/cobuild/${cobuildId}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${environment.SMITHERS_CACHE_READ_TOKEN}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ op: "acquire", owner })
+      })
+    )
+    expect(readRefused.status).toBe(403)
+    const writeBadMethod = await fake.calls.options.fetch(
+      new Request(`http://127.0.0.1:8080/cobuild/${cobuildId}`, {
+        method: "GET",
+        headers: { authorization: `Bearer ${environment.SMITHERS_CACHE_WRITE_TOKEN}` }
+      })
+    )
+    expect(writeBadMethod.status).toBe(405)
+    expect(writeBadMethod.headers.get("allow")).toBe("POST")
+    await started.close()
   })
 
   test("binds unauthenticated direct development mode to loopback only", async () => {

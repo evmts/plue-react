@@ -4,11 +4,23 @@
  * @since 0.1.0
  */
 
+import type { D1Database } from "@cloudflare/workers-types"
 import { CacheFailure } from "./cache-failure.ts"
-import { type ActionCache, type ActionCachePublication, canonicalJson, maxCanonicalJsonBytes } from "./protocol.ts"
+import { heldCobuildLeaseSql } from "./D1CobuildStore.ts"
+import {
+  type ActionCache,
+  type ActionCachePublication,
+  canonicalJson,
+  type CobuildFence,
+  maxCanonicalJsonBytes
+} from "./protocol.ts"
 
 interface KeyRow {
   readonly key_digest: string
+}
+
+interface HeldRow {
+  readonly held: number
 }
 
 interface EntryRow {
@@ -22,6 +34,7 @@ interface ResultRow {
 }
 
 const maxPublicationAttempts = 3
+const textEncoder = new TextEncoder()
 
 /**
  * How long a read leaves an entry's access metadata alone.
@@ -44,7 +57,7 @@ const staleReadCutoff = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${readTouchDays
 const validateStoredResult = (value: unknown): string => {
   if (
     typeof value !== "string" ||
-    new TextEncoder().encode(value).byteLength > maxCanonicalJsonBytes
+    textEncoder.encode(value).byteLength > maxCanonicalJsonBytes
   ) throw new CacheFailure("D1_RESULT_INVALID", "actionCache.put", "D1 returned an invalid action-cache discriminator")
   let canonical: string
   try {
@@ -90,12 +103,55 @@ const insertEntry = (
     )
     .first<KeyRow>()
 
+/**
+ * Inserts a participating cobuild publication only while its owner holds the
+ * lease.
+ *
+ * The ownership check is the insert's own `WHERE`, evaluated on SQLite's
+ * clock in the statement that writes the row. D1 runs one statement at a
+ * time, so no takeover, expiry, or terminal transition can land between the
+ * check and the write: a stale owner inserts nothing.
+ */
+const insertFencedEntry = (
+  database: D1Database,
+  keyDigest: string,
+  publication: ActionCachePublication,
+  fence: CobuildFence
+): Promise<KeyRow | null> =>
+  database
+    .prepare(
+      `INSERT INTO smithers_build_cache_entry (
+        key_digest,
+        entry_json,
+        result_json,
+        created_at_ms,
+        recorded_run_id,
+        recorded_event_seq
+      )
+      SELECT ?, ?, ?, ?, ?, ?
+      WHERE ${heldCobuildLeaseSql}
+      ON CONFLICT (key_digest) DO NOTHING
+      RETURNING key_digest`
+    )
+    .bind(
+      keyDigest,
+      publication.body,
+      publication.resultJson,
+      publication.createdAtMs,
+      publication.recordedRunId,
+      publication.recordedEventSeq,
+      fence.cobuildId,
+      fence.owner
+    )
+    .first<KeyRow>()
+
 /** Refreshes a row's access metadata where `condition` holds and returns one column. */
 const touchEntry = <Row>(
   database: D1Database,
   keyDigest: string,
   condition: string,
-  returning: string
+  returning: string,
+  conditionValues: ReadonlyArray<string> = []
 ): Promise<Row | null> =>
   database
     .prepare(
@@ -108,11 +164,61 @@ const touchEntry = <Row>(
       WHERE key_digest = ?${condition}
       RETURNING ${returning}`
     )
-    .bind(keyDigest)
+    .bind(keyDigest, ...conditionValues)
     .first<Row>()
 
 const readAndTouchStoredResult = (database: D1Database, keyDigest: string): Promise<ResultRow | null> =>
   touchEntry<ResultRow>(database, keyDigest, "", "result_json")
+
+/**
+ * Reads the stored result for a fenced publication that did not insert.
+ *
+ * It answers only while the owner still holds the lease, so a stale owner
+ * learns nothing about the stored row and does not refresh it.
+ */
+const readAndTouchFencedResult = (
+  database: D1Database,
+  keyDigest: string,
+  fence: CobuildFence
+): Promise<ResultRow | null> =>
+  touchEntry<ResultRow>(database, keyDigest, ` AND ${heldCobuildLeaseSql}`, "result_json", [
+    fence.cobuildId,
+    fence.owner
+  ])
+
+/** Whether the fenced owner holds the lease now, on SQLite's clock. */
+const holdsCobuildLease = async (database: D1Database, fence: CobuildFence): Promise<boolean> => {
+  const row = await database
+    .prepare(`SELECT ${heldCobuildLeaseSql} AS held`)
+    .bind(fence.cobuildId, fence.owner)
+    .first<HeldRow>()
+  return row !== null && row.held === 1
+}
+
+/**
+ * Publishes for a cobuild owner, refusing a stale one.
+ *
+ * A held lease and a free key insert in one statement. Otherwise the stored
+ * result is classified only while the lease is still held; a row that answers
+ * neither way is either a lost lease (`fenced`) or an entry evicted between
+ * statements, which is retried like an unfenced publication.
+ */
+const putFenced = async (
+  database: D1Database,
+  keyDigest: string,
+  publication: ActionCachePublication,
+  fence: CobuildFence
+): Promise<"inserted" | "identical" | "conflict" | "fenced"> => {
+  for (let attempt = 0; attempt < maxPublicationAttempts; attempt += 1) {
+    if ((await insertFencedEntry(database, keyDigest, publication, fence)) !== null) return "inserted"
+    const stored = await readAndTouchFencedResult(database, keyDigest, fence)
+    if (stored !== null) {
+      return validateStoredResult(stored.result_json) === publication.resultJson ? "identical" : "conflict"
+    }
+    if (!(await holdsCobuildLease(database, fence))) return "fenced"
+  }
+  throw new CacheFailure("D1_PUBLICATION_LOST", "actionCache.put", "action-cache publication lost its row repeatedly")
+}
 
 /**
  * Refreshes the access metadata of a row a read found stale.
@@ -126,6 +232,9 @@ const touchStaleEntry = (database: D1Database, keyDigest: string): Promise<KeyRo
 
 /**
  * Adapts D1 to result-only, first-writer-wins head arbitration.
+ *
+ * A publication carrying a cobuild fence is stored only while its owner holds
+ * the lease in the same database; the lease table ships in migration 0003.
  *
  * The HTTP protocol refuses new journal identities. Existing provenance
  * columns remain available for fenced deletion of legacy rows; this adapter
@@ -150,6 +259,8 @@ export const makeActionCache = (database: D1Database): ActionCache => ({
     return row.entry_json
   },
   async put(keyDigest, publication) {
+    const fence = publication.cobuildFence
+    if (fence !== undefined) return putFenced(database, keyDigest, publication, fence)
     for (let attempt = 0; attempt < maxPublicationAttempts; attempt += 1) {
       if ((await insertEntry(database, keyDigest, publication)) !== null) return "inserted"
       const stored = await readAndTouchStoredResult(database, keyDigest)

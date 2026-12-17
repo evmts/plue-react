@@ -15,9 +15,11 @@ import {
   describeFailure,
   maxBodyChunks,
   maxCanonicalJsonBytes,
+  maxCobuildBodyBytes,
   maxConcurrentActionCachePublications,
   maxConcurrentArtifactTransfers,
   maxConcurrentCacheRequests,
+  maxConcurrentCobuildRequests,
   maxConcurrentFindMissingRequests,
   maxFindMissingDigests,
   maxJsonDepth,
@@ -91,6 +93,7 @@ const failingStorage = () => {
 const makeHandler = (overrides = {}, deadlines = {}) =>
   createHandler({
     actionCache: overrides.actionCache ?? memoryActionCache(),
+    ...(overrides.cobuildStore === undefined ? {} : { cobuildStore: overrides.cobuildStore }),
     contentStore: overrides.contentStore ?? memoryContentStore(),
     health: overrides.health,
     readTokenHash: Object.hasOwn(overrides, "readTokenHash") ? overrides.readTokenHash : readTokenHash,
@@ -2130,4 +2133,78 @@ test("keeps admission occupied until cancelled SQL has actually settled", async 
   for (const finish of finishes) finish(new Error("cancelled SQL settled"))
   expect((await Promise.all(pending)).every((response) => response.status === 503)).toBe(true)
   expect((await handler(request("/healthz"))).status).toBe(200)
+})
+
+describe("cobuild leases", () => {
+  const ownerA = "1".repeat(32)
+
+  test("refuses a read credential before reading a cobuild request body", async () => {
+    const streamed = instrumentedBody({
+      chunks: [new TextEncoder().encode(JSON.stringify({ op: "acquire", owner: ownerA }))]
+    })
+    const handler = makeHandler({
+      cobuildStore: { transition: async () => ({ state: "owned", retryAfterMs: 10_000 }) }
+    })
+    const response = await handler(rawRequest(`/cobuild/${keyDigest}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${readToken}`, "content-type": "application/json" },
+      body: streamed.body
+    }))
+    expect(response.status).toBe(403)
+    expect(streamed.log).toEqual(["body-cancel"])
+  })
+
+  test("bounds cobuild concurrency and body size and refuses invalid store outcomes", async () => {
+    let entered = 0
+    let release
+    const gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const handler = makeHandler({
+      cobuildStore: {
+        transition: async () => {
+          entered += 1
+          await gate
+          return { state: "owned", retryAfterMs: 10_000 }
+        }
+      }
+    })
+    const pending = Array.from({ length: maxConcurrentCobuildRequests }, () =>
+      handler(jsonRequest(`/cobuild/${keyDigest}`, { op: "acquire", owner: ownerA }, { method: "POST" }))
+    )
+    while (entered < maxConcurrentCobuildRequests) await Promise.resolve()
+    const overflow = await handler(
+      jsonRequest(`/cobuild/${keyDigest}`, { op: "acquire", owner: ownerA }, { method: "POST" })
+    )
+    expect(overflow.status).toBe(429)
+    expect(overflow.headers.get("retry-after")).toBe("1")
+    release()
+    expect((await Promise.all(pending)).every((response) => response.status === 200)).toBe(true)
+
+    const oversized = JSON.stringify({ op: "acquire", owner: ownerA }) + " ".repeat(maxCobuildBodyBytes)
+    expect((await handler(jsonRequest(`/cobuild/${keyDigest}`, oversized, { method: "POST" }))).status).toBe(413)
+
+    const { value: invalidOutcome } = await captureErrors(() =>
+      makeHandler({
+        cobuildStore: { transition: async () => ({ state: "invalid", retryAfterMs: 0 }) }
+      })(jsonRequest(`/cobuild/${keyDigest}`, { op: "acquire", owner: ownerA }, { method: "POST" }))
+    )
+    expect(invalidOutcome.status).toBe(503)
+  })
+
+  test("rejects malformed cobuildStore dependencies at construction and supports loopback dev mode", async () => {
+    expect(() => makeHandler({ cobuildStore: { transition: 123 } })).toThrow("cobuildStore.transition")
+    const devHandler = makeHandler({
+      readTokenHash: null,
+      writeTokenHash: null,
+      cobuildStore: { transition: async () => ({ state: "owned", retryAfterMs: 10_000 }) }
+    })
+    const response = await devHandler(new Request(`http://cache.test/cobuild/${keyDigest}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "acquire", owner: ownerA })
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ state: "owned", retryAfterMs: 10_000 })
+  })
 })
