@@ -8,8 +8,9 @@ const workflow = (name) => parseWorkflow(readFileSync(new URL(`../../../.github/
 test("Linux jobs running terminal evidence install ffmpeg before their target commands", () => {
   const selected = Object.entries(workflow("ci").jobs).filter(([, job]) =>
     JSON.stringify([job["runs-on"], job.strategy?.matrix]).includes("ubuntu") &&
-    job.steps.some((step) => /\/\/packages\/(?:testing:|\.\.\.)/.test(step.run ?? "")))
-  assert.ok(selected.length > 0, "the generated workflow must run the testing package")
+    // The CLI journeys consume TerminalRecording even when the testing package runs elsewhere.
+    job.steps.some((step) => /\/\/packages\/(?:testing:|smithers:(?:\*|test\b)|\.\.\.)/.test(step.run ?? "")))
+  assert.ok(selected.length > 0, "the generated workflow must run terminal evidence tests")
   selected.push(["release.publish", workflow("release").jobs.publish])
   for (const [name, job] of selected) {
     const install = job.steps.findIndex((step) => step.name === "Install system packages")

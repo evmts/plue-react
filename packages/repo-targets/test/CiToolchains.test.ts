@@ -683,10 +683,10 @@ describe("real repository CI graph tool derivation", () => {
 
     // System apt packages: exact minimal sets per job.
     expect(stepRun(jobs["test"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace'")
+    // The real CLI journeys in //packages/smithers:test record terminal sessions with ffmpeg.
     expect(stepRun(jobs["packages"]!, "Install system packages")).toContain(
-      "'bubblewrap' 'dbus' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'"
+      "'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'"
     )
-    expect(stepRun(jobs["packages"]!, "Install system packages")).not.toContain("'ffmpeg'")
     expect(stepRun(jobs["packages-3"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace'")
     expect(stepRun(jobs["packages-3"]!, "Install system packages")).not.toContain("'openssh-server'")
     expect(stepRun(jobs["packages-2"]!, "Install system packages")).toContain("'bubblewrap' 'strace'")
