@@ -292,8 +292,29 @@ export const ToolVersion = Schema.Struct({
 export type ToolVersion = typeof ToolVersion.Type
 
 /**
+ * A CI job the program does not run, and why.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export const NotReplayed = Schema.Struct({
+  job: Schema.NonEmptyString,
+  reasons: Schema.Array(Unsupported)
+})
+
+/**
+ * A decoded `NotReplayed`.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type NotReplayed = typeof NotReplayed.Type
+
+/**
  * Everything a repository's CI does at one commit. `unsupported` holds what
  * belongs to a file and to no job, such as a workflow that does not parse.
+ * The CLI lists `staticExclusions` when workflow jobs are blocked before
+ * machine checks. This is a preview, never evidence of execution.
  *
  * An inventory says nothing about the machine that read it, unless it was
  * read for one, as a replay reads it: then a job no variant of which runs on
@@ -315,6 +336,7 @@ export const Inventory = Schema.Struct({
   commit: Schema.NonEmptyString,
   toolchains: Schema.Array(Toolchain),
   jobs: Schema.Array(Job),
+  staticExclusions: Schema.optionalKey(Schema.Array(NotReplayed)),
   unsupported: Schema.optionalKey(Schema.Array(Unsupported)),
   toolVersions: Schema.optionalKey(Schema.Array(ToolVersion)),
   events: Schema.optionalKey(Schema.Record(Schema.String, Schema.String))
@@ -1255,25 +1277,6 @@ const asCi = Brand.nominal<Ci>()
 export const needsLeftOut = "needs"
 
 /**
- * A CI job the program does not run, and why.
- *
- * @category models
- * @since 0.1.0
- */
-export const NotReplayed = Schema.Struct({
-  job: Schema.NonEmptyString,
-  reasons: Schema.Array(Unsupported)
-})
-
-/**
- * A decoded `NotReplayed`.
- *
- * @category models
- * @since 0.1.0
- */
-export type NotReplayed = typeof NotReplayed.Type
-
-/**
  * Sorts the CI jobs into those run and those left out. A job is left out with every job that needs it. A job with
  * no step is run by nobody: it is listed as left out (`noCommand`) when it had host actions, and is in neither list
  * when it only groups other jobs.
@@ -1499,6 +1502,22 @@ export const smithersBuild = "smithers-build"
  */
 export const ownWorkspace = (inventory: Inventory): string | undefined =>
   inventory.unsupported?.find((entry) => entry.feature === smithersBuild)?.detail
+
+/**
+ * Annotates a CLI listing with workflow blockers, including unmet dependencies,
+ * before any runner or tool checks. Use the same background process policy as
+ * the generated workflow. A native workspace runs its own targets instead.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export const withStaticExclusions = (inventory: Inventory): Inventory => {
+  const { staticExclusions: previous, ...source } = inventory
+  const base = previous === undefined ? inventory : source
+  if (ownWorkspace(base) !== undefined) return base
+  const staticExclusions = notReplayed(keepingPrograms(base, keptOnRunner))
+  return staticExclusions.length === 0 ? base : { ...base, staticExclusions }
+}
 
 /**
  * A CI with each job's steps replaced, for a part that splits steps. `ci`

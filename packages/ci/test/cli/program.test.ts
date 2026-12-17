@@ -253,6 +253,32 @@ describe.concurrent("uncommitted changes", () => {
 })
 
 describe.concurrent("smithers-ci inventory", () => {
+  it("distinguishes a job blocked by its prerequisite from a host-only checkout", async () => {
+    const root = repo()
+    const test = { "runs-on": "ubuntu-latest", steps: [{ uses: "actions/checkout@v4" }, { run: "pnpm test" }] }
+    commit(root, "checks", {
+      ".github/workflows/checks.yml": JSON.stringify({
+        on: "push",
+        jobs: {
+          lint: test,
+          packed: { ...test, needs: "build" },
+          build: { ...test, env: { API_KEY: "${{ secrets.BUILD_KEY }}" } }
+        }
+      })
+    })
+    const result = await runIn(["inventory"], root)
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.stdout).toContain("CI jobs left out before checking this machine:")
+    expect(result.stdout).toContain("checks.yml:packed needs checks.yml:build, which is not replayed")
+    expect(result.stdout).toContain("checks.yml:build receives the secret BUILD_KEY")
+    const document = await runIn(["inventory", "--json"], root)
+    expect(document.code, document.stderr).toBe(0)
+    expect(JSON.parse(document.stdout).staticExclusions).toMatchObject([
+      { job: "checks.yml:packed", reasons: [{ feature: "needs" }] },
+      { job: "checks.yml:build", reasons: [{ feature: "secret" }] }
+    ])
+  })
+
   it("prints the files it could not read, which belong to no job", async () => {
     const root = repo()
     const broken = ".github/workflows/tests.yml"

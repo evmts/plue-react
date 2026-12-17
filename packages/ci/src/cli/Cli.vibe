@@ -23,7 +23,8 @@ import {
   type NotReplayed,
   notReplayed,
   ownWorkspace,
-  refusal
+  refusal,
+  withStaticExclusions
 } from "../contract/Inventory.vibe"
 import {
   type AskedQuestions,
@@ -39,7 +40,7 @@ import {
   type ScoreRows,
   writtenFiles
 } from "../contract/Parts.vibe"
-import { wholeScriptSentence } from "../contract/Reasons.vibe"
+import { reasonsSentence, wholeScriptSentence } from "../contract/Reasons.vibe"
 import { comparisonOf, ReplayReport } from "../contract/ReplayReport.vibe"
 import { Progress } from "../replay/index.vibe"
 import { wakeAfter } from "./Signals.ts"
@@ -454,6 +455,12 @@ function inventoryText(inventory: Inventory): string {
   for (const unsupported of inventory.unsupported ?? []) {
     lines.push(`unsupported ${unsupported.feature}: ${unsupported.detail}`)
   }
+  if (inventory.staticExclusions !== undefined) {
+    lines.push("CI jobs left out before checking this machine:")
+    for (const { job, reasons } of inventory.staticExclusions) {
+      lines.push(`  ${job} ${reasonsSentence(reasons)}`)
+    }
+  }
   // Several jobs of one file may set the same tool up: it is listed once.
   const tools = inventory.toolchains.map((tool) =>
     `toolchain ${tool.name}${tool.version === undefined ? "" : ` ${tool.version}`} (${tool.source})`
@@ -783,7 +790,8 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
     // A document that breaks its contract is refused before anything is read from it.
     try documentOf(Inventory, found, "inventory")
     const read = try withWholeScripts(found)
-    try Console.log(input.json ? try documentOf(Inventory, read, "inventory") : inventoryText(read))
+    const listing = withStaticExclusions(read)
+    try Console.log(input.json ? try documentOf(Inventory, listing, "inventory") : inventoryText(listing))
   }).pipe(Command.withDescription(Surface.commands.inventory))
 
   const replay = Command.make("replay", replayFlags, effect (input) => {
