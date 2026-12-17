@@ -554,6 +554,42 @@ jobs:
     ])
   })
 
+  it("uses a single shell across the non-Windows variants of a platform matrix", () => {
+    const platform = (rows: string) =>
+      jobOf(`
+on: push
+jobs:
+  test:
+    runs-on: \${{ matrix.platform.os }}
+    defaults:
+      run:
+        shell: \${{ matrix.platform.shell }}
+    strategy:
+      matrix:
+        platform: [${rows}]
+    steps:
+      - run: npm test
+`)
+    const linux = "{os: ubuntu-latest, shell: bash}"
+    const mac = "{os: macos-latest, shell: bash}"
+    const windows = "{os: windows-latest, shell: powershell}"
+    const job = platform([linux, mac, windows].join(", "))
+    expect(job.unsupported).toEqual([])
+    expect(job.matrix).toHaveLength(3)
+    expect(job.steps[0]?.runner).toContain("pipefail")
+    expect(platform("{os: ubuntu-latest, shell: sh}").steps).toHaveLength(1)
+    for (
+      const rows of [
+        windows,
+        linux + ", {os: macos-latest, shell: sh}",
+        linux + ", {os: macos-latest}",
+        linux + ", {os: ubuntu-latest, shell: pwsh}"
+      ]
+    ) {
+      expect(platform(rows).unsupported.some((entry) => entry.feature === "shell")).toBe(true)
+    }
+  })
+
   it("does not read PowerShell steps as shell commands", () => {
     const only = jobOf(`
 on: push

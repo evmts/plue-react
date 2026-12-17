@@ -712,6 +712,27 @@ const addRun = (
 
 const noDefaults: RunDefaults = { shell: undefined, cwd: undefined }
 
+/**
+ * A job has one command per step. Read a shell named by a matrix key only when every variant
+ * we can run names the same POSIX shell. As for the default shell, Windows stays with Actions.
+ */
+const matrixShell = (shell: string, state: JobState): ReadonlyArray<string> | undefined => {
+  const ref = /^\$\{\{\s*matrix\.([a-zA-Z_][\w-]*(?:\.[a-zA-Z_][\w-]*)*)\s*\}\}$/.exec(shell)
+  if (ref === null) return undefined
+  const { job, matrix } = state
+  const runners = runnersOf(job, matrix)
+  const key = ref[1] as string
+  const names = new Set<string>()
+  for (const [index, variant] of matrix.variants.entries()) {
+    if (hostOf(runners?.[index]) === "win32") continue
+    if (!Object.hasOwn(variant, key)) return undefined
+    const name = variant[key]
+    if (name !== "bash" && name !== "sh") return undefined
+    names.add(name)
+  }
+  return names.size === 1 ? shellStart([...names][0]) : undefined
+}
+
 const readRun = (context: StepContext, raw: Record<string, unknown>, run: string): void => {
   const { reads, state, where } = context
   const { job, windowsOnly } = state
@@ -722,7 +743,7 @@ const readRun = (context: StepContext, raw: Record<string, unknown>, run: string
   if (rawShell !== undefined && typeof rawShell !== "string") {
     return note(job, "shell", `${where} names its shell with a value that is not text`)
   }
-  const start = shellStart(rawShell)
+  const start = shellStart(rawShell) ?? matrixShell(rawShell as string, state)
   if (start === undefined) return note(job, "shell", `${where} runs in ${rawShell}`)
   if (rawShell === undefined && windowsOnly) return note(job, "shell", `${where} runs in PowerShell on Windows`)
 

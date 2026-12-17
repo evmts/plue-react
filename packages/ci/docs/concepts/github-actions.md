@@ -405,6 +405,9 @@ variants did not run.
 
 For a matrix that spans systems, the report lists the variants left out.
 A run on macOS can cover Mac variants. Windows variants stay in GitHub Actions.
+A matrix key such as `${{ matrix.platform.shell }}` can name the shell if
+every non-Windows variant names the same `bash` or `sh` shell. A missing
+key, a different shell or a mix of the two leaves the job out.
 
 A job left out is not run in the baseline either, so the times compare the same
 work on both sides.
