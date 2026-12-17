@@ -47,15 +47,24 @@ const replay = `      - name: Install replay isolation
           SMITHERS_CI_REQUIRE_JAIL: "1"
         run: |
           set -euo pipefail
-          npx --yes smithers-ci@${workflowRelease} --commits 3 --json | jq -e '
+          # Install outside the project so its package manager rules do not change the CLI.
+          launcher=$(command -v node)
+          tools=$(mktemp -d "$RUNNER_TEMP/smithers-cli.XXXXXXXX")
+          (cd "$tools" && npm install --no-audit --no-fund --prefix "$tools" smithers-ci@${workflowRelease})
+          "$launcher" "$tools/node_modules/smithers-ci/bin/smithers-ci.mjs" --commits 3 --json | jq -e '
             def covered:
               (.jobs.total > 0 and .jobs.replayed == .jobs.total and
                ([.notRead, .notReplayed, .stepsLeftOut, .runnerSteps] | all(length == 0)));
             def passing: (.ok == true and .counts.skipped == 0);
             def timing: {ok,wallMs,counts:{skipped:.counts.skipped}};
+            if (.toolVersions | length) > 0 then
+              "Comparison blocked. Tool versions differ. Put the requested project tools on PATH after saving the CLI launcher." | halt_error(4)
+            elif (.withheld | length) > 0 then
+              "Comparison blocked. Remote cache access differs from the original workflow." | halt_error(4)
+            else . end |
             .jobs.total as $total |
             select(covered and .stopped == null and .mismatches == 0 and .asked == null and (.flaky // 0) == 0 and
-              ([.notReplayedCommits, .toolVersions, .withheld] | all(length == 0)) and
+              (.notReplayedCommits | length == 0) and
               .speedupCommits == 3 and (.commits | length == 3) and
               all(.commits[]; covered and .jobs.total <= $total and
                 (.baseline | passing) and (.normal | passing) and .mismatches == [])) |
@@ -180,7 +189,7 @@ const end = (online: boolean) => `            }
             const marker = '<!-- smithers-ci:comparison:v1 -->'
             const body = [marker, '### Smithers CI · ' + context.sha.slice(0,10), '',
               ...(rows ? ['| Sample | Baseline | ${online ? "Two Vitest shards" : "Smithers"} | Change |','|---|---:|---:|---:|', ...rows]
-                : ['Comparison blocked. Check job logs for missing keys, skipped tests or mismatched results. No speed claim.']),
+                : ['Comparison blocked. Check job logs for missing access, tool differences, skipped tests or mismatched results. No speed claim.']),
               '', '[View checks](' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId + ')'].join('\\n')
             await core.summary.addRaw(body).write()
             if (!rows) core.setFailed('No comparable result')

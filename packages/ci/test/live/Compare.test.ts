@@ -135,6 +135,8 @@ it("installs isolation on hosted runners and verifies it before a strict replay"
   expect(steps[check - 1].run).toContain("apt-get install -y -qq --no-install-recommends bubblewrap")
   expect(steps[check + 1].env.SMITHERS_CI_REQUIRE_JAIL).toBe("1")
   expect(steps[check + 1].run).toContain("--commits 3 --json")
+  expect(steps[check + 1].run).toContain('cd "$tools" && npm install')
+  expect(steps[check + 1].run).toContain('"$launcher" "$tools/node_modules/smithers-ci/bin/smithers-ci.mjs"')
   expect(comparisonWorkflow(true)).not.toContain("bwrap")
 })
 
@@ -183,6 +185,12 @@ it.runIf(spawnSync("jq", ["--version"]).status === 0)("filters omissions before 
   const result = run({ ...data, repository: "private" })
   expect(result.status, result.stderr).toBe(0)
   expect(JSON.parse(result.stdout)).toEqual(data)
+  const tools = run({ ...data, toolVersions: ["sensitive value"] })
+  expect(tools.stderr).toContain("Tool versions differ")
+  expect(tools.stderr).not.toContain("sensitive value")
+  const withheld = run({ ...data, withheld: ["sensitive value"] })
+  expect(withheld.stderr).toContain("Remote cache access differs")
+  expect(withheld.stderr).not.toContain("sensitive value")
   for (const rejected of partial) {
     expect(run(rejected)).toMatchObject({ status: 4, stdout: "" })
   }

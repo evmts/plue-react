@@ -929,6 +929,24 @@ describe("write", () => {
       expect(statSync(file).mode).toBe(before)
     })
 
+    it("repairs a partial Python installation even when pip3 was already published", () => {
+      pass({ first: true, job: "build", python: true }, `mv "$RUNNER_TOOL_CACHE/python/bin/python" "$RUNNER_TEMP/old"`)
+      pass({ python: true }, `for p in python python3 pip pip3; do test -x "$RUNNER_TOOL_CACHE/python/bin/$p"; done`)
+    })
+
+    it("does not publish pip3 if installing another Python launcher fails", () => {
+      const bin = pass(
+        { first: true, job: "build" },
+        `
+        bin=$RUNNER_TOOL_CACHE/python/bin
+        mkdir -p "$bin/python3"
+        echo "$bin"
+      `
+      ).trim()
+      expect(run({ python: true }, "true").status).toBe(1)
+      expect(existsSync(join(bin, "pip3"))).toBe(false)
+    })
+
     // `go mod download` leaves directories nothing can be written into.
     it("empties RUNNER_TEMP when a step left a read-only directory in it", () => {
       const cache =

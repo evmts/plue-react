@@ -861,7 +861,15 @@ const compileInShell = (node: Residual, emitter: Emitter): number => {
  */
 const python = (fail: (why: string) => string): ReadonlyArray<string> => [
   `__py=$RUNNER_TOOL_CACHE/python/bin`,
-  `if [ ! -x "$__py/pip3" ]; then`,
+  // An older step could publish pip3 before the other launchers. Check the whole set before reusing it.
+  `__ci_python_ready() {`,
+  `  local tool`,
+  `  for tool in pip3 python python3 pip; do`,
+  `    [ -f "$__py/$tool" ] && [ -x "$__py/$tool" ] || return 1`,
+  `  done`,
+  `}`,
+  `if ! __ci_python_ready; then`,
+  `  rm -f -- "$__py/pip3" || exit 1`,
   `  __p=$(command -v python3 || command -v python) || ${fail("this job sets up Python, and this machine has none")}`,
   // Apple's python3 dispatches by the name it is invoked with. A link named python asks for a different tool.
   // Write fresh launchers so a link already in the tool directory cannot redirect a write.
@@ -871,7 +879,9 @@ const python = (fail: (why: string) => string): ReadonlyArray<string> => [
   // BSD chmod treats -- after the mode as a file in the checkout. Put it before the mode here and in __ci_gone.
   `    chmod -- +x "$__new/python" "$__new/pip" &&`,
   `    cp -- "$__new/python" "$__new/python3" && cp -- "$__new/pip" "$__new/pip3" &&`,
-  `    mv -- "$__new/"* "$__py/" && rmdir -- "$__new" || exit 1`,
+  // Publish pip3 last, only after all the other names are in place.
+  `    mv -- "$__new/python" "$__new/python3" "$__new/pip" "$__py/" &&`,
+  `    mv -- "$__new/pip3" "$__py/" && rmdir -- "$__new" || exit 1`,
   `fi`,
   `export PATH="$__py:$PATH"`
 ]

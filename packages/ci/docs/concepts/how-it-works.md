@@ -93,6 +93,10 @@ the steps after it see (`astral-sh/setup-uv` with `activate-environment`,
 `actions-rust-lang/setup-rust-toolchain` and its `RUSTFLAGS`), does more than a
 tool on your machine stands for. The job of any of these is not run.
 
+The following Deno support is on the main branch. The published CLI at
+`1.0.0-rc.23` can still exclude these jobs. Check the inventory from the
+version you are running.
+
 For `denoland/setup-deno`, Smithers CI looks for `deno` on the machine when the
 action specifies only a numeric `deno-version` or series such as `v1.x` or
 `2.9.5`. The action can also set `cache: false`. Jobs using a default or

@@ -3,6 +3,7 @@ import { errorLine } from "../../src/contract/Command.vibe"
 import { type Ci, ci, type Inventory, type Job, longRunning } from "../../src/contract/Inventory.vibe"
 import type { RunRecord, TargetResult } from "../../src/contract/RunRecord.vibe"
 import type { TargetMap } from "../../src/contract/TargetMap.vibe"
+import { asking } from "../../src/replay/Asked.vibe"
 import {
   addRerun,
   appliedMismatches,
@@ -1160,6 +1161,21 @@ describe("reportOf", () => {
     const clean = reportOf(newest, [pair], { ...nothing, ...fresh.summary([pair]) })
     expect(clean.toolVersions).toBeUndefined()
     expect(clean.withheld).toBeUndefined()
+  })
+
+  it("includes the newest commit's tool differences for a requested job and what it needs only", () => {
+    const version = { job: "test", tool: "node", asked: "22.x", found: "26.5.0" }
+    const needed = { ...version, job: "build" }
+    const jobs = [job("build"), job("test", { needs: ["build"] }), job("docs")]
+    const newest = { ...read, jobs, toolVersions: [version, needed, { ...version, job: "docs" }] }
+    const coverage = replayCoverage()
+    const commits = [{ ...read, jobs }, newest].map((inventory, index) => {
+      const selected = asking(inventory, ["test"]).inventory
+      const units = selected.jobs.map(({ id }) => ({ job: id }))
+      return { ...entry, commit: String(index), ...coverage.record(selected, units, []) }
+    })
+    const report = reportOf(newest, commits, { ...nothing, ...coverage.summary(commits) })
+    expect(report.toolVersions).toEqual([version, needed])
   })
 
   it("names the cache credentials a kept job ran without", () => {

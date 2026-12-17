@@ -1502,7 +1502,10 @@ export const replayCoverage = () => {
         jobs.add(job)
         if (!ran.has(job)) omitted.add(job)
       }
-      for (const version of inventory.toolVersions ?? []) versions.push(version)
+      // The machine checks versions before --job narrows the inventory.
+      for (const version of inventory.toolVersions ?? []) {
+        if (ran.has(version.job)) versions.push(version)
+      }
       for (const name of withheldOf(inventory)) withheld.add(name)
       const unread = notRead(inventory)
       const runnerSteps = runnerStepsOf(inventory, units)

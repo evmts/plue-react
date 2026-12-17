@@ -30,6 +30,19 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     const pnpm = command.replace("npx --yes", "pnpm dlx")
     assert.ok(quickstart.includes(pnpm), pnpm)
   }
+  const install = 'npm install --no-audit --no-fund --prefix "$tool" ' + replay[1]
+  const bin = '"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"'
+  assert.match(prompt, /workspace override.*temporary directory \$tool outside the repo/)
+  assert.ok(prompt.includes(install) && prompt.indexOf(install) < prompt.indexOf(inventory))
+  assert.ok(prompt.includes("absolute path to Node 26.4+ followed by " + bin))
+  assert.match(prompt, /job’s Node first on PATH if one version fits all selected jobs/)
+  assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install + ')'))
+  assert.ok(quickstart.includes("cli=" + bin))
+  for (const args of ["inventory", "--commits 3"]) {
+    assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
+  }
+  assert.ok(quickstart.includes("published " + replay[1].split("@")[1] + " CLI can still print a speedup for a partial run"))
+  assert.match(quickstart, /unreleased source.*comparison.*null/)
   assert.match(prompt, /dependencies, reusable workflows, containers and services/)
   assert.match(prompt, /optional cache or coverage/)
   assert.match(prompt, /If no job can run.*stop/)
