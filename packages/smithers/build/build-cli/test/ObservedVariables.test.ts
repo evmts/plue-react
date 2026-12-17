@@ -228,6 +228,7 @@ describe("a plan", () => {
       const first = await given({ [commit]: id("a"), [attempt]: undefined }, () => node("plain"))
       const second = await given({ [commit]: id("b"), [attempt]: "2" }, () => node("plain"))
       expect(first.refusal).toBeUndefined()
+      expect(first.keyMaterial.body).toMatchObject({ environmentReads: 2 })
       expect(first.observed?.variables).toEqual({ [commit]: id("a"), [attempt]: undefined })
       expect(second.observed?.variables).toEqual({ [commit]: id("b"), [attempt]: "2" })
       // The run is given the value. The declaration's key is the same at every value.
@@ -239,6 +240,7 @@ describe("a plan", () => {
       // A variable given with `inheritEnv` is part of the declaration's key, as before.
       const kept = await given({ [commit]: id("a") }, () => node("inherited"))
       const moved = await given({ [commit]: id("b") }, () => node("inherited"))
+      expect(kept.keyMaterial.body).not.toHaveProperty("environmentReads")
       expect(kept.observed?.variables).toEqual({})
       expect(moved.observed?.key).not.toBe(kept.observed?.key)
     }
@@ -270,6 +272,21 @@ describe("an observed test given a variable that differs from run to run", () =>
 
   tracedIt("invalidates an installed script that branches silently on a short computed variable", async () => {
     const { run } = await fixture()
+    const check = (value: string, other: string) =>
+      given({ [attempt]: value, [commit]: other }, () => run(["computed"]))
+    expect(await check("1", "a")).toEqual({ computed: "ran" })
+    expect(await check("1", "b")).toEqual({ computed: "hit" })
+    expect(await check("2", "b")).toEqual({ computed: "failed" })
+  })
+
+  tracedIt.each([
+    `const { env: { ${attempt}: n } } = process`,
+    `let { env: vars } = process; function unused() { vars = process }; const n = vars.${attempt}`,
+    `var { env: vars } = process; if (false) var { nested: { vars } } = {}; const n = vars.${attempt}`,
+    `let n; try { throw 0 } catch (vars) { var { env: vars } = process; n = vars.${attempt} }`
+  ])("rechecks a silent branch after %s", async (read) => {
+    const { run, write } = await fixture()
+    await write("node_modules/tool/check.cjs", `${read}; if (n === "2") process.exitCode = 1`)
     const check = (value: string, other: string) =>
       given({ [attempt]: value, [commit]: other }, () => run(["computed"]))
     expect(await check("1", "a")).toEqual({ computed: "ran" })

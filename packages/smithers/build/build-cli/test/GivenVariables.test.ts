@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { executeEffect, ExecutionServices, executionServicesLive } from "../src/internal/PackageRunner.ts"
 import { plan } from "../src/PackageExec.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
+import { keyOf } from "../src/Planner.ts"
 
 const temporary: Array<string> = []
 afterEach(async () => {
@@ -182,6 +183,32 @@ describe("a test held to its declared files that is given variables of the run",
       expect(changed[name]?.keyPreview, name).not.toBe(first[name]?.keyPreview)
       expect(unrelated[name]?.keyPreview === first[name]?.keyPreview, name).toBe(name !== "told")
     }
+  })
+
+  posixIt.each([
+    `const { env: { ${commit}: ref } } = process`,
+    `var { env: vars } = process; if (false) var { nested: { vars } } = {}; const ref = vars.${commit}`,
+    `try { throw 0 } catch (vars) { var { env: vars } = process; const ref = vars.${commit} }`
+  ])("tracks a declared file reading the environment via %s", async (source) => {
+    const { nodes, write } = await fixture()
+    await write("test/check.ts", source)
+    const key = async (sha: string, run: string) =>
+      (await given({ [commit]: sha, [number]: run }, () => nodes(["code"]))).code!.keyPreview
+    const first = await key("a", "1")
+    expect(await key("a", "2")).toBe(first)
+    expect(await key("b", "1")).not.toBe(first)
+  })
+
+  posixIt("retires keys that omitted a nested variable even when it is now unset", async () => {
+    const { nodes, write } = await fixture()
+    await write("test/check.ts", `let vars; ({ env: vars } = process); if (!vars.${commit}) throw Error()`)
+    const planned = await given({ [commit]: undefined, [number]: undefined }, () => nodes(["code"]))
+    const { keyMaterial, keyPreview } = planned.code!
+    // The old parser omitted this read, so a passing result from a set value
+    // had exactly the same environment digest as the unset case today.
+    const legacy = { ...keyMaterial.body as Record<string, unknown> }
+    delete legacy["environmentReads"]
+    expect(keyPreview).not.toBe(keyOf({ ...keyMaterial, body: legacy }))
   })
 
   posixIt("has their values in its key where the declared files are not all it can read", async () => {

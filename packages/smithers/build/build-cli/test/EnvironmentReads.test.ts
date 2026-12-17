@@ -90,6 +90,109 @@ describe("environment dependencies in observed source", () => {
     expect(result.variables?.map(([name]) => name)).toEqual(["MISSING", "MORE", "SHA", "SHA_LONG"])
   })
 
+  it.each([
+    "const { env: { SHA } } = process",
+    "const { ['env']: { SHA: ref = '' } } = require('node:process')",
+    "let SHA; ({ SHA } = process.env)",
+    "const out = {}; ({ SHA: out.ref } = process.env)",
+    "({ env: vars } = process); vars.SHA",
+    "let vars; ({ env: vars } = process); vars.SHA",
+    "let env; ({ env } = process); env['SHA']",
+    "let vars; { ({ ['env']: vars = {} } = Bun) }; vars.SHA",
+    "let vars; vars = process.env; vars.SHA",
+    "let vars, other; vars = other = process.env; vars.SHA",
+    "let vars; vars ??= process.env; vars.SHA",
+    "let vars; vars ||= process.env; vars.SHA",
+    "let vars = true; vars &&= process.env; vars.SHA",
+    "let vars; const alias = (vars ??= process.env); alias.SHA",
+    "let vars; const alias = (vars ??= other); alias.MORE; process.env.SHA",
+    "let vars = process; const alias = (vars ||= process.env); alias.env.SHA",
+    "let proc = require('process'); let vars = proc.env; vars.SHA",
+    "let proc; proc = process; proc.env.SHA",
+    "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)",
+    "let ref, others; ({ SHA: ref, ...others } = import.meta.env)"
+  ])("tracks only the destructured variable in %s", (source) => {
+    const { result } = record({ "check.ts": source })
+    expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
+  })
+
+  it.each([
+    "let { env: vars } = process; function unused() { vars = process }; if (vars.SHA === '2') fail()",
+    "let vars = process; function unused() { vars = process.env }; vars.env.SHA",
+    "let vars = process.env; if (false) vars = process; vars['SHA']",
+    "let vars = process; if (false) ({ env: vars } = process); const { env: { SHA } } = vars",
+    "const key = 'SHA'; function unused() { key = process }; process.env[key]"
+  ])("keeps the earlier read when an assignment may not run in %s", (source) => {
+    const { result } = record({ "check.ts": source })
+    expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
+  })
+
+  it.each([
+    "var { env: vars } = process; if (false) var { nested: { vars } } = {}; if (vars.SHA === '2') fail()",
+    "var vars = process.env; if (false) var vars; vars.SHA",
+    "var vars = process; if (false) var vars = process.env; vars.env.SHA",
+    "var vars; { var vars = process.env }; vars.SHA",
+    "function check() { { var { env: vars } = process }; vars.SHA }; typeof vars !== 'undefined' && vars.MORE",
+    "const vars = process.env; function check() { var vars; vars.MORE }; vars.SHA",
+    "const vars = process.env; for (let vars = {}; false;) vars.MORE; vars.SHA",
+    "const vars = process.env; for (const vars in {}) vars.MORE; vars.SHA",
+    "const vars = process.env; for (const { nested: { vars } } of []) vars.MORE; vars.SHA",
+    "const vars = process.env; try {} catch (vars) { vars.MORE }; vars.SHA",
+    "try { throw 0 } catch (vars) { var { env: vars } = process; if (vars.SHA === '2') throw Error() }",
+    "try { throw 0 } catch (vars) { { var vars = process.env }; vars.SHA }; vars?.MORE",
+    "const key = 'SHA'; for (const key of []) process.env[key]; process.env[key]"
+  ])("preserves var identities and isolates lexical declarations in %s", (source) => {
+    const { result } = record({ "check.ts": source })
+    expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
+  })
+
+  it("writes a var initializer to the catch parameter and preserves the outer object", () => {
+    const { result } = record({
+      "check.ts": `
+        var vars = process
+        try { throw 0 } catch (vars) {
+          var { env: vars } = process
+          use(vars.SHA)
+        }
+        use(vars.env.SHA_LONG, vars.MORE)
+      `
+    })
+    expect(result.variables?.map(([name]) => name)).toEqual(["SHA", "SHA_LONG"])
+  })
+
+  it("keeps both possible identities through a second alias", () => {
+    const { result } = record({
+      "check.ts": `
+        let source = process
+        if (flag) source = process.env
+        let alias = source
+        alias = source
+        const { SHA } = alias
+        if ("MORE" in alias) use(SHA)
+        alias.env.SHA_LONG
+      `
+    })
+    expect(result.variables?.map(([name]) => name)).toEqual(["MORE", "SHA", "SHA_LONG"])
+  })
+
+  it("distinguishes process imports and static keys from unrelated bindings", () => {
+    const { result } = record({
+      "check.ts": `
+        import proc from "process"
+        import { env, cwd } from "node:process"
+        let vars
+        { let vars; ({ env: vars } = proc); vars.SHA }
+        vars.MORE
+        const [first] = ["MORE"]
+        const { "SHA": ref } = env
+        const { env: { SHA_LONG } } = other
+        if (proc.env[\`prefix_\${cwd()}\`]) use(SHA_LONG)
+        if (proc.env[first + suffix]) use(ref)
+      `
+    })
+    expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
+  })
+
   it("bounds compiler batches and keeps all candidates if a compiler cannot read the source", () => {
     const batch = EnvironmentReads.collect(["SHA", "MORE"])
     for (let n = 0; n < 129; n++) batch.source(n + ".js", Buffer.from("process.env.SHA"))

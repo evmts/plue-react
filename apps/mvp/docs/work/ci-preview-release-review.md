@@ -1,6 +1,6 @@
 ---
 title: Verify the Smithers CI TypeScript preview
-status: in-progress
+status: done
 area: maintenance
 owner: Codex CI preview review
 updated: 2026-12-17
@@ -16,3 +16,7 @@ The [dry run](https://github.com/smithersai/smithers/actions/runs/50133520646)
 on b43e8690 passed the four installed CLI jobs. The follow-up covers coordinator
 recovery, platform selection and cache invalidation for environment reads added
 after that revision. This review does not publish packages.
+
+The recorder fixture ran, hit after an unrelated change, and failed when
+the variable it read changed. Both cache paths retire earlier entries. The
+preview still requires explicit declarations for dynamic environment reads.

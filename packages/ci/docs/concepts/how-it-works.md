@@ -67,10 +67,16 @@ a setup step can give its version file as its only input. Smithers reads a singl
 version from `.nvmrc` or `.node-version` for `actions/setup-node`, or from
 `.bun-version` for `oven-sh/setup-bun`. Both can use `.tool-versions` with
 one numeric version per tool and a single matching `nodejs` or `bun` entry.
-The file must be in the repository root. In `.nvmrc`, an exact version like
+Use a file at the repository root. In a root `.nvmrc`, an exact version like
 `v24.22.1` selects the same Node version as `24.22.1`. A partial version
 with a `v` prefix, such as `v24`, stays unresolved. If the step depends on
 a version file Smithers cannot resolve, the job stays out of the replay.
+
+For a project such as `apps/web`, `actions/setup-node` v6, v7 or a full
+commit SHA can also read `node-version-file: apps/web/.nvmrc` after checkout.
+Put an exact version such as `24.22.1` in that file, without a leading `v`.
+The only other input allowed here is `package-manager-cache: false`.
+That opt-out also requires an exact numeric version for a root `.nvmrc`.
 
 `actions/setup-node` can also pair `node-version-file` with `cache: npm`,
 `cache: pnpm` or `cache: yarn`. For a nested lockfile, set
@@ -413,7 +419,10 @@ for strings shorter than six characters, including the attempt `1`.
 **Declare any input the parser cannot resolve.** Kernel file recording cannot
 see a process reading its environment. A dynamic lookup such as
 `process.env[chooseName()]`, an indirect helper, or a native program can
-silently change a result. List the possible names in
+silently change a result. Also declare the name if a variable starts
+pointing to `process.env` only after a function call or a loop iteration.
+The parser reads the source in order and cannot predict the order of calls.
+List the possible names in
 [`SMITHERS_CI_ENV_INPUTS`](github-actions.md#declare-environment-inputs)
 or in a native target's `inheritEnv`. Without a declaration a stale pass can
 be reused.

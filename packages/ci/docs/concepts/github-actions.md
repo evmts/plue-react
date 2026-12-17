@@ -361,8 +361,11 @@ failed.
 A required upload can also fail if no files exist. For
 [upload-artifact v7.0.2 at this exact revision](https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml),
 replay of Ubuntu jobs checks for files at the original step, even after a cache hit.
-It requires `/usr/bin/python3`. The job must have a single upload step
-and at most one matrix variant. The step must have only `uses`, an optional
+Use `ubuntu-latest` or a label such as `ubuntu-24.04` with `/usr/bin/python3`.
+The job can have at most one matrix variant. Put the single upload step
+directly in the job, outside composite actions, and run it unconditionally.
+Smithers must be able to resolve the environment. Do not override action
+inputs with `INPUT_*` variables. The step must have only `uses`, an optional
 static label and these three inputs. Use a simple name and a single literal
 path relative to the workspace.
 

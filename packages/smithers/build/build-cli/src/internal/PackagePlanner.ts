@@ -2149,7 +2149,7 @@ const visit = async (
   const spawnedTools: Array<string> = []
   const pathTools: Array<{ readonly name: string; readonly path: string }> = []
   let env: Record<string, string> = {}
-  // The variables of `env` whose values are no part of the key: see `couldReadGiven`.
+  // The variables of `env` whose values are no part of the key: see `unusedGiven`.
   let unkeyedEnvironment: ReadonlyArray<string> = []
   let bunTemplate: PackageNode["bunTemplate"]
   let emit: PackageNode["emit"]
@@ -2435,6 +2435,9 @@ const visit = async (
   let cwd = "."
   const isShellExec = rule === "Shell.Build" || rule === "Shell.Test" || rule === "Shell.Run" ||
     rule === "Shell.Serve" || rule === "Shell.Diff"
+  const observe = rule === "Shell.Test" ? attrMember(attrs, "observe") : undefined
+  const observedVariables = Shell.observedEnv(observe)
+  const given = Shell.givenEnv(rule === "Shell.Test" ? attrMember(attrs, "given") : undefined)
   if (isShellExec && refusal === undefined) {
     const shellAttrs = attrs as Shell.ExecAttrs
     const payload = Shell.execPayload(shellAttrs)
@@ -2444,12 +2447,11 @@ const visit = async (
     // it is the key a host that cannot observe a run falls back on. The
     // variables a test held to its declared files is given are in the key
     // only when the test could read one.
-    const given = Shell.givenEnv((shellAttrs as { readonly given?: unknown }).given)
     env = {
       ...(payload.env as Record<string, string>),
       ...Exec.inheritedValues([
         ...(shellAttrs.inheritEnv ?? []),
-        ...Shell.observedEnv((shellAttrs as { readonly observe?: unknown }).observe),
+        ...observedVariables,
         ...given.env
       ], context.environment)
     }
@@ -3855,7 +3857,10 @@ const visit = async (
       cwd,
       outputs: outDirs.length === 0 && outFiles.length === 0 ? null : { dirs: [...outDirs], files: [...outFiles] },
       executionFormat: Planner.EXECUTION_FORMAT,
-      packageFormat: PACKAGE_EXECUTION_FORMAT
+      packageFormat: PACKAGE_EXECUTION_FORMAT,
+      // Both keys share this body. A missed read in an older record can
+      // match even a newly recognized variable when it is unset today.
+      ...(given.env.length > 0 || observedVariables.length > 0 ? { environmentReads: 2 } : {})
     },
     inputs: {
       ambient: context.ambient,
@@ -3897,8 +3902,6 @@ const visit = async (
   // `node_modules/.bin` keys alike in every checkout. The variables
   // `observe.env` names are the one exception: each is in a record when its
   // run could have used it, and in no key.
-  const observe = rule === "Shell.Test" ? attrMember(attrs, "observe") : undefined
-  const observedVariables = Shell.observedEnv(observe)
   const machine = rule === "Shell.Test" || rule === "Shell.Build"
     ? attrMember(attrs, "machine") as string | undefined
     : undefined
@@ -3909,8 +3912,6 @@ const visit = async (
         body: keyMaterial.body,
         inputs: {
           observed: ObservedReads.format,
-          // Earlier records can miss computed names or accesses in installed JS.
-          ...(observedVariables.length > 0 ? { environmentReads: 1 } : {}),
           ...ObservedReads.recorderKey(),
           ambient: { ...context.ambient, lockfile: null },
           attrs: Planner.attrsValue(attrs, depLabels, new Map()),
