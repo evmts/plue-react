@@ -89,18 +89,25 @@ const memoryCobuildStore = (clock = () => 1_700_000_000_000) => {
         return { state: "busy", retryAfterMs: Math.max(1, Math.min(existing.expiresAtMs - now, 2_000)) }
       }
       if (op === "renew") {
-        if (existing !== undefined && existing.status === "leased" && existing.owner === owner && existing.expiresAtMs > now) {
+        if (
+          existing !== undefined && existing.status === "leased" && existing.owner === owner &&
+          existing.expiresAtMs > now
+        ) {
           leases.set(cobuildId, { status: "leased", owner, expiresAtMs: now + 30_000 })
           return { state: "owned", retryAfterMs: 10_000 }
         }
         return { state: "lost", retryAfterMs: 0 }
       }
       const terminal = op === "finish" ? "finished" : "failed"
-      if (existing !== undefined && existing.status === "leased" && existing.owner === owner && existing.expiresAtMs > now) {
+      if (
+        existing !== undefined && existing.status === "leased" && existing.owner === owner && existing.expiresAtMs > now
+      ) {
         leases.set(cobuildId, { status: terminal, owner, expiresAtMs: now + 3_600_000 })
         return { state: terminal, retryAfterMs: 0 }
       }
-      if (existing !== undefined && existing.status === terminal && existing.owner === owner && existing.expiresAtMs > now) {
+      if (
+        existing !== undefined && existing.status === terminal && existing.owner === owner && existing.expiresAtMs > now
+      ) {
         return { state: terminal, retryAfterMs: 0 }
       }
       return { state: "lost", retryAfterMs: 0 }

@@ -2169,8 +2169,9 @@ describe("cobuild leases", () => {
         }
       }
     })
-    const pending = Array.from({ length: maxConcurrentCobuildRequests }, () =>
-      handler(jsonRequest(`/cobuild/${keyDigest}`, { op: "acquire", owner: ownerA }, { method: "POST" }))
+    const pending = Array.from(
+      { length: maxConcurrentCobuildRequests },
+      () => handler(jsonRequest(`/cobuild/${keyDigest}`, { op: "acquire", owner: ownerA }, { method: "POST" }))
     )
     while (entered < maxConcurrentCobuildRequests) await Promise.resolve()
     const overflow = await handler(
@@ -2199,11 +2200,13 @@ describe("cobuild leases", () => {
       writeTokenHash: null,
       cobuildStore: { transition: async () => ({ state: "owned", retryAfterMs: 10_000 }) }
     })
-    const response = await devHandler(new Request(`http://cache.test/cobuild/${keyDigest}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ op: "acquire", owner: ownerA })
-    }))
+    const response = await devHandler(
+      new Request(`http://cache.test/cobuild/${keyDigest}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "acquire", owner: ownerA })
+      })
+    )
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ state: "owned", retryAfterMs: 10_000 })
   })
