@@ -49,6 +49,7 @@ import {
 } from "../src/generate/Render.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
 
+const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
 
 const fixture = (name: string): InventoryDocument =>
@@ -310,7 +311,7 @@ describe("files", () => {
     })
     const stepsOf = (workflow: string) =>
       (parseYaml(workflow) as { jobs: { ci: { steps: ReadonlyArray<Record<string, unknown>> } } }).jobs.ci.steps
-    const check = `npx --yes --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
+    const check = `${launcher} --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
     // An `apply` that took the jobs that run Docker is checked the same way.
     expect(stepsOf(content(generate(document, { allowDocker: true }), workflowPath))[2]).toEqual({
       name: "Generated files are up to date",
@@ -1043,7 +1044,7 @@ describe("how many targets run at once", () => {
       "      # Targets that can write the same files run one at a time.\n      - run: >-\n"
     )
     expect(smthrsRun(workflowOf(two))).toBe(
-      `npx --yes --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
+      `${launcher} --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
     )
     // A target that can write the tree beside one held to its inputs: the held one could read a half-written file.
     const beside = inventory([job("a", [part("a:1:ui", "ui")]), job("b", [step("b:1", "make")])])
@@ -1107,7 +1108,7 @@ describe("how many targets run at once", () => {
     // Global `--jobs 1` is replaced by per-writer exclusion so all 8 confined checks run in parallel.
     expect(map.maxJobs).toBeUndefined()
     expect(smthrsRun(workflow)).toBe(
-      `npx --yes --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' ` +
+      `${launcher} --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' ` +
         `--cache-dir "${stateDirectory}"`
     )
     expect(workflow).toContain(
@@ -1851,7 +1852,7 @@ describe("the workspace and workflow", () => {
     expect(second).toEqual(first)
     expect(content(first, workflowPath)).toContain(
       `          node-version: 26\n      - name: Generated files are up to date\n` +
-        `        run: >-\n          npx --yes --package=smithers-ci@${releaseVersion} smithers-ci apply --check\n` +
+        `        run: >-\n          ${launcher}\n          --package=smithers-ci@${releaseVersion} smithers-ci apply --check\n` +
         `      - uses: extractions/setup-just@v3\n`
     )
   })

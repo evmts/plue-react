@@ -54,7 +54,7 @@ const commandsOf = (root: string): ReadonlyArray<{ readonly run: string; readonl
   return steps.flatMap((step) => {
     if (step.run === undefined || step.if !== undefined) return []
     // Only the program differs: this checkout's for the published release the workflow names.
-    const installed = /^npx --yes --package=(\S+)@(\S+) (\S+) /.exec(step.run)
+    const installed = /^npx --yes --prefix "\$\{\{ runner\.temp }}" --package=(\S+)@(\S+) (\S+) /.exec(step.run)
     expect(installed, step.run).not.toBeNull()
     const [whole, name, version, program] = installed as unknown as [string, string, string, string]
     expect(version).toBe(release)

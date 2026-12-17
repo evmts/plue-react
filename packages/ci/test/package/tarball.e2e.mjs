@@ -338,21 +338,25 @@ for (const way of ways) {
     if (way.applies) {
       let runtimes
       const runtime = async () => runtimes ??= await installRuntimes(root, environment)
-      const apply = async () => {
-        await smithersCi("apply")
-        commit(repository, "apply")
-        const generated = parse(readFileSync(join(repository, appliedPath), "utf8"))
+      const checkedWorkflow = async (checkout, temporary) => {
+        commit(checkout, "apply")
+        const generated = parse(readFileSync(join(checkout, appliedPath), "utf8"))
         const check = generated.jobs.ci.steps.find((step) => step.run?.includes(" smithers-ci apply --check"))
         const spec = `smithers-ci@${packed.version}`
-        assert.equal(check?.run, `npx --yes --package=${spec} smithers-ci apply --check`)
+        assert.equal(check?.run, `npx --yes --prefix "\${{ runner.temp }}" --package=${spec} smithers-ci apply --check`)
         // The unscoped package has no registry override in .npmrc. Resolve its
         // exact pin to the corresponding release tarball on our loopback server.
-        const command = check.run.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
-        const drift = () => run("bash", ["-e", "-c", command], { cwd: repository, env: environment })
+        const launch = runnerStep(check, { "runner.temp": temporary }).run
+        const command = launch.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
+        const drift = () => run("bash", ["-e", "-c", command], { cwd: checkout, env: environment })
         const result = await drift()
         assert.equal(result.status, 0, result.stdout + result.stderr)
         assert.match(result.stdout, /the generated files are up to date/)
         return { generated, drift }
+      }
+      const apply = async () => {
+        await smithersCi("apply")
+        return checkedWorkflow(repository, environment.TMPDIR)
       }
 
       if (supportedLinux) {
@@ -383,6 +387,33 @@ for (const way of ways) {
         const stale = await drift()
         assert.equal(stale.status, 1, stale.stdout + stale.stderr)
         assert.match(stale.stdout + stale.stderr, /\.smithers\/WORKSPACE\.smithers is out of date: run smithers-ci apply/)
+      })
+
+      it("checks and runs a pnpm-only checkout without changing its package manager", async () => {
+        const sample = join(root, "pnpm")
+        const temporary = join(sample, "runner temp")
+        mkdirSync(temporary, { recursive: true })
+        const checkout = repositoryIn(sample)
+        commit(checkout, "pin pnpm", {
+          "package.json": JSON.stringify({
+            name: "fixture",
+            packageManager: "pnpm@11.25.0",
+            devEngines: { packageManager: { name: "pnpm", onFail: "error" } }
+          })
+        })
+        const applied = await run("npx", ["--yes", "--prefix", temporary, "--package", tarball, "smithers-ci", "apply"], {
+          cwd: checkout, env: environment
+        })
+        assert.equal(applied.status, 0, applied.stdout + applied.stderr)
+        const { generated } = await checkedWorkflow(checkout, temporary)
+        const { steps } = generated.jobs.ci
+        const setup = steps.find((entry) => entry.uses?.startsWith("pnpm/action-setup@"))
+        assert.equal(setup?.with.version, "11.25.0")
+        const step = steps.find((entry) => entry.run?.includes(" smthrs ci "))
+        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `))
+        const record = await execute(step, checkout, runnerEnvironment(environment, temporary, checkout, "push", 1))
+        assert.deepEqual(record.results.map(({ status }) => status), ["ran"])
+        assert.equal(git(checkout, "status", "--porcelain"), "")
       })
 
       if (supportedLinux) {

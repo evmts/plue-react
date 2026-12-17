@@ -75,7 +75,7 @@ describe("the real program, applied twice", () => {
   it("writes byte-equal files the second time and accepts them with --check", () => {
     expect(apply()).toEqual(first)
     expect(first[workflowPath]).toContain(
-      `node-version: 26\n      - name: Generated files are up to date\n        run: >-\n          npx --yes --package=smithers-ci@`
+      `node-version: 26\n      - name: Generated files are up to date\n        run: >-\n          npx --yes --prefix "\${{ runner.temp }}"\n          --package=smithers-ci@`
     )
     expect(first[workflowPath]).toMatch(/ apply --check\n      - uses: extractions\/setup-just@v3\n/)
     const check = run(root, process.execPath, [program, "apply", "--check"])

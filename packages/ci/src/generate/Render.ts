@@ -738,6 +738,10 @@ const scheduleComment = (mode: SchedulePlan["mode"]): ReadonlyArray<string> => {
 // A word as a shell reads it back unchanged.
 const shellWord = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
 
+// npm checks the package manager required by the project at its prefix. Use the runner's existing temporary
+// directory so pnpm-only checkouts can launch both tools. The command still runs in the checkout.
+const npx = "npx --yes --prefix \"${{ runner.temp }}\""
+
 // The first step after Node: it fails, naming each file and the command to run, when the files in the commit are not
 // what `apply` writes for it, as when a pull request adds a package or a test file the generated files do not list.
 // `apply` is given the cache it was given, and `--allow-docker` when it was, so it compares like with like.
@@ -746,7 +750,7 @@ const upToDate = (cache: string | undefined, allowDocker: boolean): Yaml.Item =>
     Yaml.entry("name", "Generated files are up to date"),
     Yaml.entry(
       "run",
-      `npx --yes --package=smithers-ci@${release} smithers-ci apply --check${
+      `${npx} --package=smithers-ci@${release} smithers-ci apply --check${
         cache === undefined ? "" : ` --cache ${shellWord(cache)}`
       }${allowDocker ? " --allow-docker" : ""}`
     )
@@ -949,7 +953,7 @@ const renderWorkflow = (
   const installed = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs"
   const cli = projectNode
     ? installed
-    : `npx --yes --package=@smthrs/cli@${release} smthrs`
+    : `${npx} --package=@smthrs/cli@${release} smthrs`
   const command = `${cli} ci ${selection}${
     scheduleFlags === "" ? "" : ` ${scheduleFlags}`
   } --cache-dir "${stateDirectory}"`

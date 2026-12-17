@@ -162,8 +162,8 @@ for (const [index, commit] of commits.entries()) {
     }, undefined) ?? ""
   const fill = (text) => String(text).replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression) => evaluate(expression))
   const program = (text) => {
-    const ci = /npx --yes --package=smithers-ci@\S+ smithers-ci/g
-    const cli = /npx --yes --package=@smthrs\/cli@\S+ smthrs/g
+    const ci = /npx --yes --prefix "[^"]+" --package=smithers-ci@\S+ smithers-ci/g
+    const cli = /npx --yes --prefix "[^"]+" --package=@smthrs\/cli@\S+ smthrs/g
     // Keep the generated Node symlink and invocation. Its executable must be
     // JavaScript: the checkout's node_modules/.bin/smthrs is a pnpm shell shim.
     const install = /^npm install --prefix "\$directory" --ignore-scripts \\\n  --no-audit --no-fund @smthrs\/cli@\S+$/m
@@ -171,7 +171,9 @@ for (const [index, commit] of commits.entries()) {
       'mkdir -p "$directory/node_modules/.bin"',
       'ln -s "$SMITHERS_RECORDER_CLI" "$directory/node_modules/.bin/smthrs"'
     ].join("\n"))
-    if (local.includes("@smthrs/cli@")) fail("unrecognized CLI installation in the generated workflow")
+    if (local.includes("@smthrs/cli@") || local.includes("smithers-ci@")) {
+      fail("unrecognized CLI installation in the generated workflow")
+    }
     return local
   }
   for (const each of job.steps.filter((entry) => typeof entry.run === "string")) {

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
+import { parse as parseYaml } from "yaml"
 import type { Ci } from "../../src/contract/Inventory.vibe"
 import { Inventory } from "../../src/contract/Inventory.vibe"
 import { files } from "../../src/generate/index.vibe"
@@ -48,15 +49,84 @@ describe("the executable in an install", () => {
 })
 
 describe("the workflow apply writes", () => {
-  it("installs this release of smithers-ci and the @smthrs/cli it was released with", () => {
+  const commands = () => {
     const document = JSON.parse(
       readFileSync(new URL("../fixtures/inventory.justfile-zig.json", import.meta.url), "utf8")
     )
     const generated = Effect.runSync(files(Schema.decodeUnknownSync(Inventory)(document) as Ci))
     const workflow = generated.find((file) => file.path === workflowPath)?.content
+    const documentYaml = parseYaml(workflow!) as {
+      jobs: { ci: { steps: ReadonlyArray<{ run?: string }> } }
+    }
+    return documentYaml.jobs.ci.steps.flatMap((step) => step.run?.startsWith("npx ") ? [step.run] : [])
+  }
+
+  it("installs this release of smithers-ci and the @smthrs/cli it was released with", () => {
+    const [check, run] = commands()
     expect(manifest.dependencies["@smthrs/cli"]).toBe(manifest.version)
-    expect(workflow).toContain(`npx --yes --package=@smthrs/cli@${manifest.version} smthrs ci `)
-    // Its first step checks the generated files with this same release.
-    expect(workflow).toContain(`npx --yes --package=smithers-ci@${manifest.version} smithers-ci apply --check`)
+    expect(run).toContain(`--package=@smthrs/cli@${manifest.version} smthrs ci `)
+    expect(check).toContain(`--package=smithers-ci@${manifest.version} smithers-ci apply --check`)
+  })
+
+  it("runs both launchers in a pnpm-only checkout without asking npm to manage the checkout", () => {
+    const root = mkdtempSync(join(tmpdir(), "smithers-ci-pnpm-"))
+    made.push(root)
+    const cwd = join(root, "checkout")
+    const runner = join(root, "runner temp")
+    const tool = join(root, "tool")
+    for (const directory of [cwd, runner, tool]) mkdirSync(directory)
+    const project = {
+      name: "fixture",
+      packageManager: "pnpm@11.25.0",
+      devEngines: { packageManager: { name: "pnpm", onFail: "error" } }
+    }
+    writeFileSync(join(cwd, "package.json"), JSON.stringify(project))
+    // Substitute one local package for both released packages. npx still reads the generated flags.
+    writeFileSync(
+      join(tool, "package.json"),
+      JSON.stringify({
+        name: "fixture-tools",
+        version: "1.0.0",
+        bin: { "smithers-ci": "check.cjs", smthrs: "run.cjs" }
+      })
+    )
+    for (const file of ["check.cjs", "run.cjs"]) {
+      writeFileSync(
+        join(tool, file),
+        [
+          "#!/usr/bin/env node",
+          "const { packageManager } = require(process.cwd() + '/package.json')",
+          "console.log(JSON.stringify({ packageManager, args: process.argv.slice(2) }))",
+          ""
+        ].join("\n"),
+        { mode: 0o755 }
+      )
+    }
+    const output = commands().map((command) => {
+      const script = command.replaceAll("${{ runner.temp }}", runner).replace(
+        /--package=\S+/,
+        "--package=\"file:$TOOL\""
+      )
+      const result = spawnSync("bash", ["-ec", script], {
+        cwd,
+        encoding: "utf8",
+        env: {
+          HOME: root,
+          PATH: process.env["PATH"],
+          TOOL: tool,
+          npm_config_offline: "true",
+          npm_config_cache: join(root, "npm-cache")
+        }
+      })
+      expect(result.status, result.stderr).toBe(0)
+      return JSON.parse(result.stdout)
+    })
+    expect(output).toEqual([
+      { packageManager: project.packageManager, args: ["apply", "--check"] },
+      {
+        packageManager: project.packageManager,
+        args: expect.arrayContaining(["ci", "//...", "--cache-dir", join(runner, "smithers-ci")])
+      }
+    ])
   })
 })
