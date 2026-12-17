@@ -8,11 +8,12 @@
 
 import { Buffer } from "node:buffer"
 import { isConfined } from "./Schedule.ts"
-import { type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
+import { cacheDisabled, type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
 import * as Yaml from "./Yaml.vibe"
 
 const safe = (target: StepTarget): boolean =>
-  isConfined(target, true) && target.machine === undefined && target.outputs === undefined &&
+  !cacheDisabled(target.env) && isConfined(target, true) && target.machine === undefined &&
+  target.outputs === undefined &&
   target.env["SMITHERS_COBUILD_OFFLINE"] === "true" && target.env["SMITHERS_CI_PORTABLE"] === "true" &&
   target.inheritEnv.every((name) => name === "GITHUB_EVENT_PATH" || name === "SMITHERS_CI_EVENTS") &&
   !/\b(?:GITHUB_|RUNNER_|SMITHERS_CI_EVENTS)/i.test(
@@ -75,7 +76,11 @@ const probe = (workspacePath: string) =>
     "      const stat = fs.lstatSync(path)",
     "      if (!stat.isFile() || stat.size > 64*1024*1024) throw Error()",
     "      const body = fs.readFileSync(path)",
-    "      if (path !== controlsRequired[1] && scope.files.some(p => path === p || path.startsWith(p.endsWith(\"/\") || !p ? p : p+\"/\")) && names.some(n => body.includes(n))) volatile = true",
+    // This bootstrap has no compiler. A computed access can depend on a
+    // name absent from its source. Let the normal engine analyze it.
+    "      const source = /[.](?:[cm]?[jt]s|[jt]sx|vibe)$/i.test(path)",
+    "      const possibleRead = source && (body.includes('env') || body.includes('\\\\u') || body.includes('\\\\x'))",
+    "      if (path !== controlsRequired[1] && scope.files.some(p => path === p || path.startsWith(p.endsWith(\"/\") || !p ? p : p+\"/\")) && (possibleRead || names.some(n => body.includes(n)))) volatile = true",
     "      data.push([path,head,stat.mode,digest(body)])",
     "    }",
     "    if (!volatile) outputs.push(\"k\"+index+\"=smthrs-proof-v1-\"+digest(JSON.stringify([env.GITHUB_REPOSITORY,env.PLATFORM,index,data])))",

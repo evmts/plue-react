@@ -103,6 +103,8 @@ effect function configure(root: string, environment: Environment, hosted: boolea
     try Console.log((preview ? "Would add " : "Added ") + file.path)
   }
   if (changes.length === 0) try Console.log("Smithers CI is already configured.")
+  try Console.log("Before caching, declare dynamic environment reads in inheritEnv or SMITHERS_CI_ENV_INPUTS for imported Actions steps. Static reads such as process.env.GITHUB_SHA are detected automatically.")
+  try Console.log("File metadata follows Git. If a check depends on modification times, set SMITHERS_CI_CACHE to 'false' in that Actions step's env.")
   if (preview && changes.length) return 1
   if (hosted) try Console.log("Install the Smithers GitHub App for this repository. Review and merge the workflow on your default branch to start hosted checks.")
   else try Console.log("Review the workflow before committing. Keep existing checks required until the results agree.")

@@ -8,6 +8,13 @@ in temporary copies. Use it only for a repository and history you trust.
 For untrusted code, use the separate [Cloudflare Container workflow](../about/untrusted.md).
 The local CLI does not start a container for you.
 
+**Before enabling caching**, review environment reads on each step.
+Smithers detects static JavaScript and TypeScript accesses such as
+`process.env.GITHUB_SHA`. Dynamic lookups and native tools can otherwise
+reuse a stale result. [Declare their inputs](../concepts/github-actions.md#declare-environment-inputs)
+with `SMITHERS_CI_ENV_INPUTS` in the source workflow or `inheritEnv` in
+a native target. This guidance applies to the current source revision.
+
 ## Start with your agent
 
 Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap

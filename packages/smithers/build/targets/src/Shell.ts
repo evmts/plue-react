@@ -222,26 +222,21 @@ export const TestAttrs = Schema.Struct({
    * `env` names variables of the host the run is given whose values differ
    * from one run to the next, such as the commit a CI run is for. Each
    * reaches the command with its host value, as with `inheritEnv`, and its
-   * value is no part of the key. A stored result holds the value of each one
-   * the run could have used: one whose name is in `shell`, or in a file of
-   * the workspace the run read that git does not ignore, or whose value is in
-   * what the run printed, in a file it wrote and left, or in the arguments of
-   * a program it started. The result is reused only while each of those
-   * variables holds the same value. A value shorter than six characters is
-   * found by its name alone.
+   * value is no part of the declaration key. A stored result checks the
+   * variables referenced in the command and in JavaScript or TypeScript
+   * files the step read. Static accesses like `process.env.NAME`, literal
+   * indexes and destructuring count even in installed dependencies. Use
+   * `inheritEnv` instead for dynamic reads, native tools and indirect
+   * lookups the parser cannot resolve. List each variable only once.
    *
-   * `readAsData` names files the run reads as data, from the workspace root:
-   * a file, or a directory with all it holds. A variable's name in one of
-   * them does not show the run used the variable, as a CI's workflow files
-   * name variables the CI sets and a check that reads them never uses. Each
-   * is still an input: a change to one runs the target again.
+   * For other inputs the recorder looks for names in workspace files
+   * that git does not ignore. It also checks values of at least six
+   * characters in output, files left behind and child arguments.
    *
-   * `byValue` names variables of `env` whose name in a file the run read
-   * shows nothing: such a variable counts only when its name is in `shell`,
-   * or its value is in what the run printed, in a file it wrote and left, or
-   * in the arguments of a program it started. Use it for a value made up for
-   * each run, such as a CI run's id, that nothing in the workspace can be
-   * compared with: a run depends on it only by using it.
+   * `readAsData` excludes plain name matches in a file or directory
+   * relative to the workspace root, such as a workflow read as data.
+   * `byValue` excludes plain name matches in files for the listed
+   * variables. Neither suppresses static JS/TS accesses or file changes.
    *
    * `quiet` names words that mark a question the command asks for itself,
    * such as a wrapper asking git which commit is checked out to hand it on
@@ -271,13 +266,11 @@ export const TestAttrs = Schema.Struct({
    * is for. Each variable of `env` reaches the command with its host value,
    * as with `inheritEnv`.
    *
-   * The read sandbox lets the test read no file of the workspace but those
-   * `data` names. So the values are in the key only when the test could read
-   * one: when `shell`, or a file `data` names, holds the name of one of the
-   * variables or one of `names`. `names` lists other names that tell as
-   * much, such as a variable the command works out from one of them. When
-   * one name is found, every value is in the key. When none is, the result
-   * is reused at any value, from the remote cache too.
+   * In a read sandbox each referenced variable contributes independently
+   * to the key. Smithers checks `shell`, static JS/TS environment accesses
+   * in declared files and names in other declared files. Declare dynamic
+   * reads separately in `inheritEnv`. A reference to an alias in `names`,
+   * such as a variable identifying an event file, keys every value.
    *
    * The values are always in the key where the declared files are not all
    * the test can read: with `sandbox: "none"`, with a dependency, whose

@@ -250,6 +250,34 @@ deletes system directories to free disk space, is left out.
 A script that names a `GITHUB_` or `RUNNER_` variable outside GitHub's list
 leaves its job out: no runner gives it.
 
+### Declare environment inputs
+
+Smithers imports workflow, job and step `env` settings and tracks supported
+Actions expressions. It detects static reads such as `process.env.GITHUB_SHA`
+in TypeScript and JavaScript inputs. **Declare dynamic or indirect reads
+before relying on cache hits.** A tool can branch on a value without printing
+it, and the kernel trace cannot see that branch.
+
+For example, if `check.ts` chooses a run variable at runtime, list every
+possible name on the original workflow step before generating targets.
+
+```yaml
+- run: node check.ts
+  env:
+    SMITHERS_CI_ENV_INPUTS: "GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT"
+```
+
+Use literal names separated by commas. This step will rerun when either
+value changes. The declaration cannot grant access to additional host
+variables or secrets. Generation rejects unknown names. Keep the declaration
+in the source workflow so it survives regeneration.
+
+In a native `S.Shell.Test`, put dynamic names in
+`inheritEnv: ["GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"]`. List other candidate
+inputs in `observe.env` or `given.env` and keep those lists disjoint from
+`inheritEnv`. Each variable must already be available to the build process.
+[How Smithers tracks each variable](how-it-works.md#a-runners-variables).
+
 ### Software a runner comes with
 
 GitHub runners provide paths to installed software. For browser tests, examples

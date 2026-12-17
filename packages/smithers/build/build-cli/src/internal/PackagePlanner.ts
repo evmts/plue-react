@@ -75,6 +75,7 @@ import * as CoreRuleSelection from "./CoreRuleSelection.ts"
 import { declarationLabels } from "./DeclarationLabels.ts"
 import * as DigestIndexFile from "./DigestIndexFile.ts"
 import * as DprintPlugins from "./DprintPlugins.ts"
+import * as EnvironmentReads from "./EnvironmentReads.ts"
 import { gitPathspecBatches } from "./GitPathspecBatches.ts"
 import * as HostProbes from "./HostProbes.ts"
 import * as HostTools from "./HostTools.ts"
@@ -1476,44 +1477,50 @@ const linkInput = async <A>(measure: () => Promise<A>): Promise<A> => {
  * 56 minutes of a one-minute plan. Planning finishes before any target runs,
  * so every target of a plan also keys the same bytes for a shared input.
  */
-/** For each plan, whether a declared file holds one of a list of names, by the names and the file's path. */
-const heldNames = new WeakMap<PlanContext, Map<string, Promise<boolean>>>()
+/** Analyze a shared input set once per plan. Never retain source bytes or environment values. */
+const heldNames = new WeakMap<PlanContext, Map<string, Promise<ReadonlySet<string>>>>()
 
-/**
- * Whether a shell test that is given variables whose values differ from run
- * to run (`given`) could read one, so that their values belong in its key.
- *
- * A test the read sandbox holds to its declared files reads no other file of
- * the workspace. It could read a variable when its command, or one of those
- * files, holds the name of one. Anywhere the declared files are not all it
- * can read, it could: with no read sandbox, with a dependency, whose outputs
- * it may read, and with a symbolic link among the files, whose target is not
- * measured.
+/** A confined test can only use variables referenced by its command and declared inputs.
+ * A dependency, symlink or unconfined command can expose other code. Keep every value then.
  */
-const couldReadGiven = async (
+const unusedGiven = async (
   context: PlanContext,
-  names: ReadonlyArray<string>,
+  given: ReturnType<typeof Shell.givenEnv>,
   command: string,
   confined: boolean,
   declared: ReadonlyArray<Workspace.ExpandedInput>
-): Promise<boolean> => {
-  if (!confined) return true
-  if (names.some((name) => ObservedReads.holdsName(command, name))) return true
-  const memo = heldNames.get(context) ?? new Map<string, Promise<boolean>>()
-  heldNames.set(context, memo)
+): Promise<ReadonlyArray<string>> => {
+  if (!confined) return []
+  const paths = new Set<string>()
   for (const input of declared) {
     for (const file of input.files) {
-      if (file.link !== undefined) return true
-      const key = JSON.stringify([names, file.path])
-      const holds = memo.get(key) ??
-        Fs.readFile(NodePath.join(context.root, ...file.path.split("/")), "latin1").then((text) =>
-          names.some((name) => ObservedReads.holdsName(text, name))
-        )
-      memo.set(key, holds)
-      if (await holds) return true
+      if (file.link !== undefined) return []
+      paths.add(file.path)
     }
   }
-  return false
+  const { env, names } = given
+  const memo = heldNames.get(context) ?? new Map<string, Promise<ReadonlySet<string>>>()
+  heldNames.set(context, memo)
+  const key = JSON.stringify([names, ...paths])
+  const inspect = async () => {
+    const code = EnvironmentReads.collect(names)
+    const found = new Set<string>()
+    const held = ObservedReads.heldNames(names)
+    for (const path of paths) {
+      const data = await Fs.readFile(NodePath.join(context.root, ...path.split("/")))
+      if (EnvironmentReads.isSource(path)) code.source(path, data)
+      else for (const name of held(data.toString("latin1"))) found.add(name)
+    }
+    for (const name of code.finish()) found.add(name)
+    return found
+  }
+  const pending = memo.get(key) ?? inspect()
+  memo.set(key, pending)
+  const found = await pending
+  const named = EnvironmentReads.commandNames(command)
+  const used = (name: string) => found.has(name) || named.has(name)
+  // An additional alias (such as the event file) can expose every value.
+  return names.slice(env.length).some(used) ? [] : env.filter((name) => !used(name))
 }
 
 const expandInputs = async (
@@ -2446,17 +2453,14 @@ const visit = async (
         ...given.env
       ], context.environment)
     }
-    if (
-      given.env.length > 0 &&
-      !(await couldReadGiven(
+    if (given.env.length > 0) {
+      unkeyedEnvironment = await unusedGiven(
         context,
-        given.names,
-        JSON.stringify(payload.argv),
+        given,
+        payload.argv.join("\n"),
         sandbox !== "none" && depLabels.size === 0,
         declaredInputs
-      ))
-    ) {
-      unkeyedEnvironment = given.env
+      )
     }
     const resolved = await resolveCommand(
       payload.argv as ReadonlyArray<string>,
@@ -3905,6 +3909,8 @@ const visit = async (
         body: keyMaterial.body,
         inputs: {
           observed: ObservedReads.format,
+          // Earlier records can miss computed names or accesses in installed JS.
+          ...(observedVariables.length > 0 ? { environmentReads: 1 } : {}),
           ...ObservedReads.recorderKey(),
           ambient: { ...context.ambient, lockfile: null },
           attrs: Planner.attrsValue(attrs, depLabels, new Map()),

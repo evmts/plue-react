@@ -69,6 +69,10 @@ const fixture = async () => {
   await write("input.txt", "pass\n")
   await write("docs/readme.md", "nothing reads this\n")
   // A test of the repository that reads the variable from its own code.
+  await write(
+    "node_modules/tool/check.cjs",
+    "const key = \"SMTHRS_OBSERVED_\" + \"ATTEMPT\"; if (process.env[key] === \"2\") process.exitCode = 1"
+  )
   await write("test/own.sh", `test -n "$${commit}"\n`)
   // A workflow that names the variable its runner sets, and a check that reads it as data and uses no variable.
   await write(".github/workflows/ci.yml", `jobs:\n  a:\n    steps:\n      - run: echo "$${commit}"\n`)
@@ -117,6 +121,7 @@ const fixture = async () => {
       value: S.Package({
         targets: {
           plain: observed(reads),
+          computed: observed(`"${process.execPath}" node_modules/tool/check.cjs`),
           named: observed(`${reads}; test -n "$${commit}"`),
           own: observed("/bin/sh test/own.sh"),
           quiet: observed("/bin/sh node_modules/tool/quiet.sh"),
@@ -263,6 +268,15 @@ describe("an observed test given a variable that differs from run to run", () =>
     expect(await given({ [commit]: id("a") }, () => run(all))).toEqual(each(all, "hit"))
   })
 
+  tracedIt("invalidates an installed script that branches silently on a short computed variable", async () => {
+    const { run } = await fixture()
+    const check = (value: string, other: string) =>
+      given({ [attempt]: value, [commit]: other }, () => run(["computed"]))
+    expect(await check("1", "a")).toEqual({ computed: "ran" })
+    expect(await check("1", "b")).toEqual({ computed: "hit" })
+    expect(await check("2", "b")).toEqual({ computed: "failed" })
+  })
+
   tracedIt("still runs again when a file it read changes, whatever the variable holds", async () => {
     const { run, write } = await fixture()
     expect(await given({ [commit]: id("a") }, () => run(["plain"]))).toEqual({ plain: "ran" })
@@ -322,31 +336,25 @@ describe("an observed test that reads the workflows as data", () => {
 })
 
 describe("an observed test given a run's id by value", () => {
-  // Lead's decision (2026-11-21): a CI run's id is a number made up for each run. Nothing in a repository can be
-  // compared with it, so a run depends on it only by using it: its name in the run's own text, or its value in what
-  // the run printed, wrote and left, or handed to a program. Its name in a file the run read shows nothing.
-  const reused = ["compiles", "compilesBoth"]
-  const again = ["scripted", "bundles", "envFile", "handed"]
-  const all = [...reused, ...again]
+  // Static reads count even for a run ID marked byValue.
+  const sources = ["compiles", "compilesBoth"]
+  const all = [...sources, "scripted", "bundles", "envFile", "handed"]
   const first = "10000000001"
   const second = "10000000002"
 
-  tracedIt("is reused when it only read a file naming the id, and runs again when it used the id", async () => {
+  tracedIt("runs again when a file accesses the id, even if the value did not appear in the output", async () => {
     const { logs, root, run } = await fixture()
     expect(await given({ [commit]: id("a"), [runId]: first }, () => run(all))).toEqual(each(all, "ran"))
     // Another run of the same commit.
-    expect(await given({ [commit]: id("a"), [runId]: second }, () => run(all))).toEqual({
-      ...each(reused, "hit"),
-      ...each(again, "ran")
-    })
+    expect(await given({ [commit]: id("a"), [runId]: second }, () => run(all))).toEqual(each(all, "ran"))
     // Its own text names the id; a bundler wrote its value into its output; `env > file` wrote it; a program was
     // handed it in its arguments.
-    for (const name of again) {
+    for (const name of all) {
       expect(logs).toContain(`//:${name}  runs again: the variable ${runId} has another value`)
     }
     expect(await Fs.readFile(Path.join(root, "out/bundle.js"), "utf8")).toBe(`${second}\n`)
     // A variable not given by value still counts by its name in a file read: the commit, named beside the id.
-    expect(await given({ [commit]: id("b"), [runId]: second }, () => run(reused))).toEqual({
+    expect(await given({ [commit]: id("b"), [runId]: second }, () => run(sources))).toEqual({
       compiles: "hit",
       compilesBoth: "ran"
     })

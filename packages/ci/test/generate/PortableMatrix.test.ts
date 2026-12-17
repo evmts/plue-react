@@ -64,6 +64,7 @@ const stepsOf = (result: ReturnType<typeof render>) => {
 describe("portable matrix eligibility", () => {
   const unsafe: Array<[string, Partial<StepTarget>]> = [
     ["setup", { rule: "setup" }],
+    ["explicit opt-out", { env: { ...flags, SMITHERS_CI_CACHE: "false" } }],
     ["unbounded inputs", { inputs: undefined }],
     ["persistent cache", { keeps: true }],
     ["private machine", { machine: "build" }],

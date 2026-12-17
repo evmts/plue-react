@@ -3,7 +3,7 @@ import { assert, describe, expect, it } from "vitest"
 import { parse } from "yaml"
 import { ci } from "../../src/contract/Inventory.vibe"
 import { path as targetMapPath, type TargetMap } from "../../src/contract/TargetMap.vibe"
-import { renderFiles, workflowPath } from "../../src/generate/Render.ts"
+import { packagePath, renderFiles, workflowPath } from "../../src/generate/Render.ts"
 import { planSteps } from "../../src/generate/Steps.vibe"
 import { chooseToolchains } from "../../src/generate/Toolchains.vibe"
 import { assemble } from "../../src/inventory/Draft.vibe"
@@ -62,6 +62,63 @@ const generate = (jobs: Record<string, unknown>, inheritEnv: string[] = []) => {
 
 describe("imported GitHub jobs and portable reuse", () => {
   const jobs = { unit: checks("src/**, package.json"), browser }
+
+  it.each([false, true])("runs a metadata-dependent step on each invocation (applied %s)", (applied) => {
+    const steps = [
+      { run: "npm ci" },
+      { run: "npm run build", env: { SMITHERS_CI_CACHE: "false" } },
+      { run: "npm run lint", env: { SMITHERS_CI_CACHE: "true" } }
+    ]
+    const workflow = JSON.stringify({ on: ["push"], jobs: { blog: { "runs-on": "ubuntu-latest", steps } } })
+    const parsed = readWorkflow(".github/workflows/ci.yml", workflow, { applied })
+    const inventory = ci(assemble("org/project", "a".repeat(40), [parsed]))
+    const plan = planSteps(inventory)
+    assert(plan._tag === "Success")
+    const output = renderFiles(inventory, plan.success, {}, () => planSteps(inventory, false))
+    assert(output._tag === "Success")
+    const body = output.success.find((file) => file.path === packagePath)?.content
+    assert(body)
+    const [install, build, lint] = body.split(/const step\d+ = /).slice(1)
+    expect(install).toContain("observe: {")
+    expect(build).toMatch(/^S.Shell.Build\(/)
+    expect(build).toContain("cache: false")
+    expect(build).not.toContain("observe: {")
+    expect(build).toContain("machine: \"ci.yml:blog\"")
+    expect(build).toContain("data: [step0]")
+    expect(lint).toContain("observe: {")
+    expect(lint).toContain("data: [repository, step1]")
+  })
+
+  it("keeps opted-out checks confined and separate without publishing or skipping them", () => {
+    const env = {
+      SMITHERS_COBUILD_OFFLINE: "true",
+      SMITHERS_CI_PORTABLE: "true",
+      SMITHERS_CI_INPUTS: "src/**",
+      SMITHERS_CI_CACHE: "false"
+    }
+    const job = { "runs-on": "ubuntu-latest", steps: [{ run: "node src/check.js", env }] }
+    const inventory = imported({ first: job, second: job })
+    const plan = planSteps(inventory)
+    assert(plan._tag === "Success")
+    expect(plan.success.targets).toHaveLength(2)
+    const output = renderFiles(inventory, plan.success, {}, () => planSteps(inventory, false))
+    assert(output._tag === "Success")
+    const body = output.success.find((file) => file.path === packagePath)?.content
+    assert(body)
+    expect(body.match(/cache: false/g)).toHaveLength(2)
+    expect(body.match(/sandbox: \{ network: false \}/g)).toHaveLength(2)
+    expect(body).not.toContain("given: {")
+    const workflow = output.success.find((file) => file.path === workflowPath)?.content
+    assert(workflow)
+    expect(Object.keys(parse(workflow).jobs)).toEqual(["ci"])
+  })
+
+  it.each(["typo", "${{ github.sha }}"])("rejects ambiguous cache settings (%s)", (value) => {
+    const steps = [{ run: "npm run build", env: { SMITHERS_CI_CACHE: value } }]
+    const workflow = JSON.stringify({ on: ["push"], jobs: { blog: { "runs-on": "ubuntu-latest", steps } } })
+    const parsed = readWorkflow(".github/workflows/ci.yml", workflow)
+    expect(ci(assemble("org/project", "a".repeat(40), [parsed])).jobs).toEqual([])
+  })
 
   it("maps each guarded Deno row for replay but omits the conditional setup from applied jobs", () => {
     const rows = [{ deno: "", command: "pnpm test" }, { deno: "v2.9.6", command: "deno check ." }]

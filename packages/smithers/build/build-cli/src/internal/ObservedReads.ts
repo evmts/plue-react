@@ -61,8 +61,9 @@
  * process reading its environment: every shell copies all of it when it
  * starts, and so does the call that starts a program. So a record holds a
  * variable's value when the run shows it could have used it: the variable's
- * name is in the command's text or in a file of the workspace the run read
- * that git does not ignore, or its value is in what the run printed, in a
+ * name is in the command's text, appears in an environment access in a
+ * JS/TS input, or occurs in another workspace input that git does not
+ * ignore. Its value can also appear in what the run printed, in a
  * file it wrote and left, or in the arguments of a program it started. A
  * record answers a later run only while each of those variables holds the
  * same value.
@@ -97,6 +98,7 @@ import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import * as Environment from "../Environment.ts"
 import type { Recorder } from "../Executor.ts"
+import * as EnvironmentReads from "./EnvironmentReads.ts"
 import * as ObservedManifest from "./ObservedManifest.ts"
 import * as ObservedOverlay from "./ObservedOverlay.ts"
 import * as RecordedCalls from "./RecordedCalls.ts"
@@ -3606,9 +3608,9 @@ export const idOf = (record: Omit<Record, "id">): string =>
  *   {@link ignoredByGit} unless a test gives another.
  * - `readAsData`: files the run reads as data, from the workspace root, each
  *   a file or a directory with all it holds. A name in one of them does not
- *   show the run used the variable.
+ *   show the run used the variable. Static JS/TS reads still count.
  * - `byValue`: the variables whose name in any file the run read shows
- *   nothing: one of them is used when `text` names it or its value shows.
+ *   nothing without a static JS/TS access, a mention in `text`, or its value showing.
  *
  * @category models
  * @since 1.0.0
@@ -4123,6 +4125,7 @@ export const observe = (
   /** The files of the workspace the run read that hold each variable's name. */
   const naming = new Map<string, Array<string>>()
   const namesHeld = heldNames(variableNames)
+  const sourceReads = EnvironmentReads.collect(variableNames)
   // heldNames also matches names with a zero byte between characters.
   const overlap = variableNames.reduce((length, name) => Math.max(length, 2 * name.length - 2), 0)
   const beyond = options.outside?.using?.(io) ?? options.outside ?? ((path: string): string => measure(path, io))
@@ -4136,14 +4139,24 @@ export const observe = (
   const measured = (path: string): string =>
     !under(path, options.root)
       ? beyond(path)
-      : variableNames.length === 0 || telling?.has(path) === false
+      : variableNames.length === 0 || (telling?.has(path) === false && !EnvironmentReads.isSource(path))
       ? measure(path, io)
       : measure(path, {
         ...io,
         digest: (file) => {
+          // Capture the exact bytes being hashed. Static accesses in installed
+          // tools and in files labeled as data are still dependencies.
+          const source = EnvironmentReads.isSource(file)
+          const parts: Array<Buffer> = []
+          let bytesRead = 0
           const found = new Set<string>()
           let tail = ""
           const scan = (bytes: Buffer): void => {
+            if (source) {
+              bytesRead += bytes.length
+              if (bytesRead <= EnvironmentReads.sourceLimit) parts.push(Buffer.from(bytes))
+              return
+            }
             const text = tail + bytes.toString("latin1")
             for (const name of namesHeld(text)) found.add(name)
             tail = overlap === 0 ? "" : text.slice(-overlap)
@@ -4156,6 +4169,10 @@ export const observe = (
               scan(data.subarray(start, start + block.length))
             }
             digest = createHash("sha256").update(data).digest("hex")
+          }
+          if (source) {
+            if (bytesRead > EnvironmentReads.sourceLimit) sourceReads.uncertain()
+            else sourceReads.source(file, parts.length === 1 ? parts[0]! : Buffer.concat(parts))
           }
           for (const name of found) {
             const files = naming.get(name)
@@ -4949,7 +4966,9 @@ export const observe = (
   /** The variables the run could have used, each with what it held. */
   const used = (given: Variables): ReadonlyArray<readonly [string, string]> => {
     const names = new Set(given.shown)
-    for (const name of variableNames) if (holdsName(given.text, name)) names.add(name)
+    for (const name of sourceReads.finish()) names.add(name)
+    const command = EnvironmentReads.commandNames(given.text)
+    for (const name of variableNames) if (command.has(name)) names.add(name)
     // A name in a file git leaves out, such as an installed tool, says nothing: many tools hold names they never
     // act on. Nor does one in a file the run reads as data, such as a workflow that names what its runner sets. A
     // name in the rest of the workspace's own text is the run's to read.

@@ -4722,11 +4722,11 @@ describe("the variables of the host a run could have used", () => {
     expect(ObservedReads.heldAs("")).toMatch(/^[0-9a-f]{64}$/)
   })
 
-  it("holds a variable whose name is in a file of the workspace the run read, and not one in a file git ignores", async () => {
+  it("counts static JS accesses in the workspace even when git ignores the code", async () => {
     const { base, observe, open, write } = await places()
     await write("test/a.test.js", "expect(process.env.COMMIT).toMatchSnapshot()\n")
     await write("src/b.js", "module.exports = 2\n")
-    // A tool holds many names it never acts on: an installed package, a build product.
+    // Explicit accesses in installed packages and build products still count.
     await write("node_modules/tool/index.js", "const run = process.env.RUN\n")
     await write("dist/app.js", "process.env.RUN\n")
     // A file of two-byte characters, as a script written on Windows is.
@@ -4735,15 +4735,15 @@ describe("the variables of the host a run could have used", () => {
     const outside = Path.join(base, "outside.js")
     await Fs.writeFile(outside, "process.env.RUN\n")
     const reads = ["test/a.test.js", "src/b.js", "node_modules/tool/index.js", "dist/app.js", outside].map(open)
-    expect(observe(reads).variables).toEqual(held("COMMIT"))
-    expect(observe([...reads, open("tools/attempt.ps1")]).variables).toEqual(held("ATTEMPT", "COMMIT"))
+    expect(observe(reads).variables).toEqual(held("COMMIT", "RUN"))
+    expect(observe([...reads, open("tools/attempt.ps1")]).variables).toEqual(held("ATTEMPT", "COMMIT", "RUN"))
     // A file the run only asked about is read all the same when its state is measured.
     expect(
       observe([`100 newfstatat(AT_FDCWD<${Path.join(base, "ws")}>, "test/a.test.js", {st_mode=S_IFREG}, 0) = 0`])
         .variables
     ).toEqual(held("COMMIT"))
     // The one who asks git may be another.
-    expect(observe(reads, { ignored: (paths) => new Set(paths) }).variables).toBeUndefined()
+    expect(observe(reads, { ignored: (paths) => new Set(paths) }).variables).toEqual(held("COMMIT", "RUN"))
     expect(observe(reads, { ignored: () => new Set() }).variables).toEqual(held("COMMIT", "RUN"))
   })
 
@@ -5080,8 +5080,8 @@ describe("the variables of the host a run could have used", () => {
       let best = Number.POSITIVE_INFINITY
       for (let round = 0; round < 3; round += 1) {
         const began = performance.now()
-        // What git leaves out says nothing of a variable, so the record holds none.
-        expect(observe(lines, { values: given }).variables).toBeUndefined()
+        // A single script beyond the compiler budget conservatively counts every candidate.
+        expect(observe(lines, { values: given }).variables?.map(([name]) => name)).toEqual(Object.keys(given).sort())
         best = Math.min(best, performance.now() - began)
       }
       return best

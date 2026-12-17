@@ -251,6 +251,19 @@ interface Draft extends Omit<StepTarget, "rule" | "script" | "job" | "also" | "k
   readonly versions: string
 }
 
+/**
+ * A literal step setting takes precedence over every source of result reuse.
+ *
+ * @category guards
+ * @since 1.0.0
+ */
+export const cacheDisabled = (env: StepTarget["env"]): boolean => env["SMITHERS_CI_CACHE"] === "false"
+
+// A declaration can strengthen the key for a variable already reaching this
+// step. It must never grant access to another variable on the host.
+const declaredVariables = (step: Step): ReadonlyArray<string> =>
+  step.env["SMITHERS_CI_ENV_INPUTS"]?.split(",").map((name) => name.trim()) ?? []
+
 const runnerVariable = /\$\{?((?:GITHUB|RUNNER)_[A-Z0-9_]+)/g
 
 // Where a runner says the event file is.
@@ -475,6 +488,7 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     return invalid("The jobs' needs form a cycle, or contradict the order the jobs of one working tree run in.")
   }
 
+  let invalidDeclaration: string | undefined
   const drafts = new Map<string, Draft>()
   const tails = new Map<string, Array<Tail>>()
   const notes = new Set<string>()
@@ -563,15 +577,17 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     // names or a replay wrote: its place is the same at every run, and what it holds is one more file the step may
     // read. An unset name is left out.
     const unset = (name: string): boolean => !Object.hasOwn(env, name)
-    // The real event and ref distinguish the target's cache key on GitHub. A payload SHA enters it
-    // only where read, so a check independent of the commit can still hit across pushes.
+    // A payload SHA enters the key only where an expression reads it.
     const live = step.runner?.split("\n").find((line) => line.startsWith(hostedMarker))
     const eventInputs = new Set(live?.slice(hostedMarker.length).trim().split(" "))
-    // Portable checks explicitly declare all their inputs. Let the existing proof inspect those files for
-    // runner variable names too. An expression outside the declared command must still disable the proof.
+    // Actions expressions already identify the exact event fields used.
+    // Other fields can be observed individually. The event name guards
+    // the job itself, even when its command never looks at it.
     const portable = live && env["SMITHERS_CI_PORTABLE"] === "true" && env["SMITHERS_COBUILD_OFFLINE"] === "true"
-    const tracked = portable ? hostedVariables.filter((name) => !eventInputs.has(name)) : []
-    const inheritEnv = step.runner !== undefined
+    const tracked = live ? hostedVariables.filter((name) =>
+      !eventInputs.has(name) && (portable || name !== "GITHUB_EVENT_NAME")
+    ) : []
+    const inherited = step.runner !== undefined
       ? sorted(live
         ? [
           eventPath,
@@ -581,7 +597,19 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
         : [eventsVariable, eventPath]).filter(unset)
       : sorted([...command.matchAll(runnerVariable)].map((match) => match[1] as string))
         .filter((name) => name !== "GITHUB_TOKEN" && unset(name))
-    const runEnv = step.runner === undefined ? [] : sorted([...runVariables, ...runnerSoftware, ...tracked]).filter(unset)
+    const observed = step.runner === undefined ? [] : sorted([...runVariables, ...runnerSoftware, ...tracked]).filter(unset)
+    const required = new Set(declaredVariables(step))
+    for (const name of required) {
+      // The replay runner embeds its own event fields as literals in the
+      // script. Keep those values there, never inherit them from the host.
+      const embedded = step.runner !== undefined && !live && hostedVariables.includes(name)
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+        (unset(name) && !embedded && !inherited.includes(name) && !observed.includes(name))) {
+        invalidDeclaration = `${step.id}: SMITHERS_CI_ENV_INPUTS must list names already supplied to this step.`
+      }
+    }
+    const inheritEnv = sorted([...inherited, ...observed.filter((name) => required.has(name))])
+    const runEnv = observed.filter((name) => !required.has(name))
     const title = `${job.name} / ${step.name ?? step.id}`
     // A step with runner text reads what the steps before it in its job left for it, which no input names, so it
     // is held to its inputs only as the first step of its tree. One that reads the commit is never held to them:
@@ -595,7 +623,8 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
       : { inputs: undefined, outputs: undefined }
     // Steps under different tool versions, or of jobs that run apart, are different work, whatever their text.
     const work = JSON.stringify([host, command, directory, env, inheritEnv, runEnv, dependencies, files, versions])
-    const same = own ? sameWork.get(work) : undefined
+    const share = own && !cacheDisabled(env)
+    const same = share ? sameWork.get(work) : undefined
     if (same !== undefined) {
       same.also.push({ title, job: job.id, step: step.id, variant })
       return same
@@ -624,7 +653,7 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
       installs,
       versions
     }
-    if (own) sameWork.set(work, draft)
+    if (share) sameWork.set(work, draft)
     return draft
   }
 
@@ -718,6 +747,7 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     }
   }
 
+  if (invalidDeclaration !== undefined) return invalid(invalidDeclaration)
   if (drafts.size === 0) {
     return Result.fail({
       code: "unsupported",

@@ -24,6 +24,13 @@ Both `setup` and `apply` can write CI files. Review the generated workflow
 and `.smithers/ci/NOT-REPRODUCED.txt` if present. Keep the original checks
 required until you have compared coverage and outcomes.
 
+**Before enabling caching**, review environment reads on each step.
+Smithers detects static JavaScript and TypeScript accesses such as
+`process.env.GITHUB_SHA`. Dynamic lookups and native tools can otherwise
+reuse a stale result. [Declare their inputs](docs/concepts/github-actions.md#declare-environment-inputs)
+with `SMITHERS_CI_ENV_INPUTS` in the source workflow or `inheritEnv` in
+a native target. This guidance applies to the current source revision.
+
 ## Find likely failures first
 
 In a trusted Smithers workspace, `smithers-ci check --shadow` prioritizes likely failures

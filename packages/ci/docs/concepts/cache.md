@@ -79,6 +79,81 @@ A check that reads the changed implementation needs a new result. Either
 check can still run when no matching entry is available, an entry was evicted,
 or Smithers cannot verify the inputs.
 
+## Cache FAQ
+
+### When should I run one step fresh?
+
+During setup, you or your agent should identify non-hermetic checks.
+If a result can change without a tracked input changing, split the work.
+Keep the reproducible part cached. Run only the part that depends on the
+clock, a live service or randomness fresh.
+
+For a native `PACKAGE.ts` target, use `S.Shell.Build` with `cache: false`.
+For a single run without reuse, use `smithers-ci check --no-cache`.
+
+### How do I test a deadline?
+
+A certificate’s expiration date stays the same while its
+remaining lifetime shrinks. On Linux, extract the date in one step and
+compare it with the clock in the next. Set `SMITHERS_CI_CACHE: "false"` on
+the second step in the original workflow, then run `smithers-ci apply`.
+
+```yaml
+- name: Read certificate expiration
+  run: openssl x509 -in cert.pem -noout -enddate > expiry.txt
+
+- name: Require more than seven days remaining
+  env:
+    SMITHERS_CI_CACHE: "false"
+  run: |
+    expires=$(cut -d= -f2 expiry.txt)
+    deadline=$(date -u -d "$expires" +%s)
+    now=$(date -u +%s)
+    test "$deadline" -gt "$((now + 604800))"
+```
+
+### Can a cached health check tell me whether a service is up?
+
+No. A service that returned HTTP 200 yesterday can return 503 today even
+if the commit is identical. Cache the build and run the request in its own
+step with `SMITHERS_CI_CACHE: "false"` in that step's `env`. A cache hit
+would skip the request entirely. Smithers does not record and replay HTTP
+responses. Declaring a step’s files does not make its network responses
+reproducible.
+
+### What about randomized tests?
+
+A reproducible test can use a fixed seed declared as an input. To try a new
+seed on every run, keep the build cached and run the randomized test fresh.
+
+### Does changing a file’s modification time invalidate the cache?
+
+For regular file metadata, Smithers follows Git. Changing whether a file is
+executable counts. Smithers can reuse a result after changes to just the
+last-modified time, owner, other permission bits or hard-link count.
+
+For example, a Next.js blog might sort Markdown posts by last-modified time.
+If the build reads those times directly, disable reuse for that step.
+
+```yaml
+- name: Build blog
+  run: npm run build
+  env:
+    SMITHERS_CI_CACHE: "false"
+```
+
+Other steps can still reuse results. The command sees the file times in its
+checkout, which may differ from the times on your computer. For stable
+ordering across checkouts, put a publication date in each post.
+
+### Do I need to declare environment variables?
+
+Declare any environment dependency the TypeScript analysis cannot see.
+For example, a program may build a variable name from a user setting. An
+undeclared dynamic read can let a passing result hide a failure. Use
+`SMITHERS_CI_ENV_INPUTS` on the imported step or `inheritEnv` on a native
+target. See [runner variables](how-it-works.md#a-runners-variables).
+
 ## Where the cache is on a machine
 
 Never in your checkout. A step that checks its tree, with

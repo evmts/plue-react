@@ -543,6 +543,69 @@ describe("the targets of one machine", () => {
     expect(await run(["home"], untraced)).toEqual({ home: "ran" })
   })
 
+  for (const machine of [undefined, "job"]) {
+    it.skipIf(process.platform !== "linux")(
+      `runs an uncached metadata check every time ${machine === undefined ? "in the workspace" : "on a machine"}`,
+      async () => {
+        // The same input is reachable from both views. A machine checkout can copy files with new metadata.
+        const { base, run } = await fixture((directory) => {
+          const input = Path.join(directory, "post.md")
+          const setup = S.Shell.Test({
+            shell: "cat shared.txt > expected",
+            observe: true,
+            ...(machine === undefined ? {} : { machine }),
+            sandbox: "none"
+          })
+          const check = S.Shell.Build({
+            shell: `test -s expected && test "$(stat -c '%a %Y %h' '${input}')" = "644 1000000000 1"`,
+            cache: false,
+            ...(machine === undefined ? {} : { machine }),
+            sandbox: "none",
+            data: [S.glob("**"), setup]
+          })
+          return { setup, check, other: on("independent", "cat shared.txt > /dev/null") }
+        })
+        const input = Path.join(base, "post.md")
+        await Fs.writeFile(input, "unchanged")
+        await Fs.chmod(input, 0o644)
+        await Fs.utimes(input, 1_000_000_000, 1_000_000_000)
+        expect(await run(["check", "other"])).toEqual({ setup: "ran", check: "ran", other: "ran" })
+        const reused = "reason" in tracing ? "ran" : "hit"
+        expect(await run(["check", "other"])).toEqual({ setup: reused, check: "ran", other: reused })
+        await Fs.chmod(input, 0o600)
+        expect(await run(["check"])).toEqual({ setup: reused, check: "failed" })
+        await Fs.chmod(input, 0o644)
+        await Fs.utimes(input, 1_500_000_000, 1_500_000_000)
+        expect(await run(["check"], untraced)).toEqual({ setup: "ran", check: "failed" })
+        await Fs.utimes(input, 1_000_000_000, 1_000_000_000)
+        await Fs.link(input, Path.join(base, "same-post.md"))
+        expect(await run(["check"])).toEqual({ setup: reused, check: "failed" })
+      }
+    )
+  }
+
+  it.skipIf(process.platform !== "linux" || "reason" in tracing)(
+    "rechecks an observed consumer when an uncached producer writes new bytes",
+    async () => {
+      const { base, run } = await fixture((directory) => {
+        const build = S.Shell.Build({
+          shell: `stat -c %Y '${Path.join(directory, "post.md")}' > published`,
+          cache: false,
+          sandbox: "none",
+          machine: "blog"
+        })
+        return { build, check: on("blog", "test \"$(cat published)\" = 1000000000", [build]) }
+      })
+      const input = Path.join(base, "post.md")
+      await Fs.writeFile(input, "unchanged")
+      await Fs.utimes(input, 1_000_000_000, 1_000_000_000)
+      expect(await run(["check"])).toEqual({ build: "ran", check: "ran" })
+      expect(await run(["check"])).toEqual({ build: "ran", check: "hit" })
+      await Fs.utimes(input, 1_500_000_000, 1_500_000_000)
+      expect(await run(["check"])).toEqual({ build: "ran", check: "failed" })
+    }
+  )
+
   posixIt("keep what a build target makes for the targets there that wait for it", async () => {
     const { root, run } = await fixture(() => {
       const setup = S.Shell.Build({

@@ -67,10 +67,11 @@ const fixture = async () => {
   await write("test/own.sh", `test -n "$${commit}"\n`)
   // One that reads what the command works out from the variable.
   await write("event/read.sh", `test -n "$${event}"\n`)
+  await write("test/check.ts", "const name = \"SMTHRS_GIVEN_\" + \"COMMIT\"; if (process.env[name]) run()")
   await write("links/real.txt", "pass\n")
   await Fs.symlink("real.txt", Path.join(root, "links", "to"))
   // It passes only where one of the two commits is in its environment, and names no variable.
-  const finds = `/usr/bin/env | /bin/grep -q -e =${id("a")} -e =${id("b")}`
+  const finds = `/usr/bin/env | /usr/bin/grep -q -e =${id("a")} -e =${id("b")}`
   const held = (shell: string, data: string, open = false) =>
     S.Shell.Test({
       shell,
@@ -98,6 +99,7 @@ const fixture = async () => {
           named: held(`/bin/cat src/input.txt > /dev/null; test -n "$${commit}"`, "src/*.txt"),
           own: held("/bin/sh test/own.sh", "test/*.sh"),
           told: held("/bin/sh event/read.sh || true", "event/*.sh"),
+          code: held("node test/check.ts", "test/*.ts"),
           linked: S.Shell.Test({
             shell: "/bin/cat links/to > /dev/null",
             data: [S.link("links/to")],
@@ -164,8 +166,22 @@ describe("a test held to its declared files that is given variables of the run",
     // declare the same files.
     expect([moved("plain"), moved("again")]).toEqual([false, false])
     // The command names one. A declared file names one. A declared file names what the command works out from
-    // one. Each has every value in its key.
+    // one. Each depends on the commit.
     expect([moved("named"), moved("own"), moved("told")]).toEqual([true, true, true])
+  })
+
+  posixIt("keys only individual reads unless a declared alias can reveal every value", async () => {
+    const { nodes } = await fixture()
+    const targets = ["code", "named", "own", "told"]
+    const keys = (sha: string, run: string) => given({ [commit]: sha, [number]: run }, () => nodes(targets))
+    const first = await keys("a", "1")
+    const changed = await keys("b", "1")
+    const unrelated = await keys("a", "2")
+    for (const name of targets) {
+      expect(first[name]?.refusal).toBeUndefined()
+      expect(changed[name]?.keyPreview, name).not.toBe(first[name]?.keyPreview)
+      expect(unrelated[name]?.keyPreview === first[name]?.keyPreview, name).toBe(name !== "told")
+    }
   })
 
   posixIt("has their values in its key where the declared files are not all it can read", async () => {

@@ -390,43 +390,38 @@ versions: both run, and the workflow fails when either fails.
 
 ### A runner's variables
 
-GitHub provides the commit SHA, run ID, run number and attempt to each
-step. Replay supplies corresponding values. An observed file read cannot
-tell us whether a program used a variable, so the recorder looks for clues.
+GitHub supplies the commit SHA, run ID, run number and attempt. Replay
+supplies corresponding values. An observed step records each dependency
+separately. Switching the run number leaves a step that only reads the SHA
+eligible for reuse. A missing variable differs from an empty string.
+The record stores a digest of each value or a marker for an absent variable.
 
-| Evidence                                              | Example                                                       |
-| ----------------------------------------------------- | ------------------------------------------------------------- |
-| The variable's name in the step script                | `echo "$GITHUB_SHA"`                                          |
-| Its name in a tracked repository script the step read | A test that selects a shard using `process.env.GITHUB_RUN_ID` |
-| Its value in output                                   | A tool that logs the commit                                   |
-| Its value in a file left behind                       | A version file naming the commit                              |
-| Its value in the arguments of a child process         | `git show` with the commit                                    |
+Smithers checks the step command and parses JavaScript and TypeScript files
+that the step read, including installed tools and files marked `readAsData`.
+The parser recognizes property access on `process.env`, `Bun.env` and
+`import.meta.env`, literal indexes, object destructuring and simple local
+string constants. A comment or string containing a name does not count as
+an access in JS or TS. A static read can count even in a branch that never
+executes. If the compiler is unavailable or a source exceeds the 8 MiB
+analysis limit, Smithers conservatively includes all candidate variables.
 
-A script that names `GITHUB_RUN_ID` can depend on it even if it never
-prints the number. For example, an even ID and an odd ID might select
-different tests. Check run-dependent scripts against a clean run on each
-shard before relying on reuse.
+For other file types, names in tracked inputs can count. The recorder also
+checks values in output, files left behind and child process arguments.
+It recognizes a commit by its first seven characters. It skips value searches
+for strings shorter than six characters, including the attempt `1`.
 
-A tool that only holds a variable's name in its own code does not make its
-step run again: Bun, Vitest and Playwright each hold `GITHUB_SHA`. When such a
-tool writes the commit into a report, the commit is in the report, and the step
-runs again. A commit is also looked for by its first seven characters. A value
-shorter than six characters, such as the attempt `1`, is found by its name
-alone.
+**Declare any input the parser cannot resolve.** Kernel file recording cannot
+see a process reading its environment. A dynamic lookup such as
+`process.env[chooseName()]`, an indirect helper, or a native program can
+silently change a result. List the possible names in
+[`SMITHERS_CI_ENV_INPUTS`](github-actions.md#declare-environment-inputs)
+or in a native target's `inheritEnv`. Without a declaration a stale pass can
+be reused.
 
-One thing shows nothing: a program that puts a variable's name together from
-pieces and uses the value only to decide something, without printing or
-writing it. Name the variable in the step's script and the step runs at every
-commit.
-
-The event file is a file. A step that opens it has read it, and runs again when
-it is another.
-
-A step held to its own files, such as the tests of one package, is not traced:
-it can read no other file of your repository. It runs again at every commit
-when its script or one of those files names one of the variables, or
-`GITHUB_EVENT_PATH`. Any other held step is reused at another commit, from a
-shared cache too.
+A confined step checks its declared files. A reference to an event file
+can expose every variable. A dependency or symlink can expose additional
+code. In those cases the planner includes all supplied values. An observed
+step that opens the event file depends on its contents.
 
 Where reads are not recorded, on macOS or on a Linux host with neither
 recorder, nothing says

@@ -15,6 +15,7 @@ import { lazySteps } from "./LazyArchives.ts"
 import { portablePlan } from "./PortablePlan.ts"
 import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
 import {
+  cacheDisabled,
   hostedEventInputs,
   type Leg,
   repositoryLabel,
@@ -199,16 +200,6 @@ const builds = (
 ): target is StepTarget & { readonly outputs: NonNullable<StepTarget["outputs"]> } =>
   narrowed && target.rule === "setup" && target.outputs !== undefined
 
-// True for a target whose step does not say what it reads. Smithers build observes it: the run is traced, the
-// result is stored with every path the run looked at, and the target runs again only when one of those paths
-// changed. A setup target is observed too: what it left for the steps after it is kept with its record and put back
-// when one of them has to run.
-//
-// A step that keeps files in the build's cache directory from one run to the next is not observed: no record
-// holds what it found there, so it always runs, as a step that restores a cache must.
-const observes = (target: StepTarget, narrowed: boolean): boolean =>
-  !isConfined(target, narrowed) && !builds(target, narrowed) && !target.keeps
-
 // The files a target declares.
 //
 // A setup target that names what it reads and what it writes declares both.
@@ -278,17 +269,21 @@ const observation = (target: StepTarget): string =>
   } }`
 
 const renderTarget = (
-  target: StepTarget,
+  step: StepTarget,
   index: number,
   variables: ReadonlyMap<string, string>,
   narrowed: boolean,
   passed: ReadonlyArray<string>,
   exclusive: boolean
 ): string => {
+  // A process-wide declaration cannot also appear in observe.env or given.env.
+  const target = { ...step, runEnv: step.runEnv.filter((name) => !passed.includes(name)) }
   const data = [...filesOf(target, narrowed), ...target.dependencies.map((label) => variables.get(label) as string)]
-  const observed = observes(target, narrowed)
+  // Run opted-out steps as uncached builds, retaining their existing sandbox and dependencies.
+  const uncached = target.keeps || cacheDisabled(target.env)
   const confined = isConfined(target, narrowed)
-  const held = confined && target.runEnv.length > 0
+  const observed = !uncached && !confined && !builds(target, narrowed)
+  const held = !uncached && confined && target.runEnv.length > 0
   // Only an explicit declaration on a self-contained check can close its network. The step's environment
   // also distinguishes it from unmarked work when the planner coalesces otherwise identical commands.
   const offline = target.machine === undefined && target.env["SMITHERS_COBUILD_OFFLINE"] === "true"
@@ -297,7 +292,7 @@ const renderTarget = (
   const build = buildOutputs !== undefined
   const fields = [
     `shell: ${text(target.script)}`,
-    ...(buildOutputs !== undefined ? outputsOf(buildOutputs) : target.keeps ? [`cache: false`] : []),
+    ...(buildOutputs !== undefined ? outputsOf(buildOutputs) : uncached ? [`cache: false`] : []),
     ...(Object.keys(target.env).length === 0 ? [] : [`env: ${JSON.stringify(target.env)}`]),
     ...(inheritEnv.length === 0 ? [] : [`inheritEnv: ${JSON.stringify(inheritEnv)}`]),
     ...(target.host === undefined ? [] : [`hosts: [${text(target.host)}]`]),
@@ -315,7 +310,7 @@ const renderTarget = (
   return [
     comment(target.title),
     ...target.also.map((same) => comment(`${same.title}: the same step, run once`)),
-    `const step${index} = S.Shell.${build || target.keeps ? "Build" : "Test"}({`,
+    `const step${index} = S.Shell.${build || uncached ? "Build" : "Test"}({`,
     fields.map((field) => `  ${field}`).join(",\n"),
     `})`,
     ``
@@ -811,7 +806,7 @@ const publishingJobs = (
   if (!confined || !plan.triggers.includes("push")) return []
   const labels = new Set(
     plan.targets.filter((target) =>
-      isConfined(target, confined) && target.machine === undefined &&
+      !cacheDisabled(target.env) && isConfined(target, confined) && target.machine === undefined &&
       target.outputs === undefined && target.dependencies.length === 0 &&
       (target.host === undefined || target.host === "linux") && /^[A-Za-z0-9._-]+$/.test(target.label)
     ).map((target) => target.label)

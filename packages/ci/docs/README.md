@@ -71,6 +71,7 @@ The live `check --fast` command changes the order and keeps all required checks.
 - [How Smithers interprets GitHub Actions](concepts/github-actions.md)
 - [When a command can run separately for each package](concepts/splitting.md)
 - [What the cache stores and how to share it](concepts/cache.md)
+- [Cache FAQ for deadlines, live services, file times and environment variables](concepts/cache.md#cache-faq)
 - [How to report a problem](getting-started/quickstart.md#report-a-smithers-ci-bug)
 
 ## Where the parts live

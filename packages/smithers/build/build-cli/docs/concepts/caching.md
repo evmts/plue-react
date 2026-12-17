@@ -131,6 +131,33 @@ To choose the dependencies yourself, set `declarationDeps` to the list of
 eligible targets. Set it to `[]` to disable inference for that consumer.
 Use `SMTHRS_DECLARATION_DEPS_AUTO=0` to disable inference for a run.
 
+### Run one check fresh
+
+If a result can change without a tracked input changing, split the work.
+Cache the reproducible part and run only the part that depends on the
+clock, a live service or randomness fresh. For example, cache a certificate’s
+expiration date and compare it with the current time on each run.
+
+For regular file metadata, Smithers follows Git. Changing whether a file is
+executable counts. Smithers can reuse a result after changes to just the
+last-modified time, owner, other permission bits or hard-link count.
+
+For a check that depends on any of these, replace its `S.Shell.Test` with an
+uncached `S.Shell.Build`. The check runs each time `smthrs ci` selects it.
+It can fail the run without declaring any outputs.
+
+```ts
+const checkPostOrder = S.Shell.Build({
+  shell: "node scripts/check-post-order.mjs",
+  data: [S.glob("//posts/**"), S.glob("//scripts/**")],
+  cache: false
+})
+```
+
+Setting `observe: false` on a `Shell.Test` still permits reuse based on
+declared inputs. To run all selected targets once without reuse, use
+`smthrs ci '//...' --no-cache`.
+
 ### Checking observed outputs before restoring files
 
 A recorded shell step may have read only `dist/index.d.ts` from a build
