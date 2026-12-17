@@ -12,7 +12,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { failsHere, stateVariable } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
-import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { comparisonOf, type ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { baselineActivity } from "../../src/replay/Activity.ts"
 import { Options, Progress, run } from "../../src/replay/index.vibe"
 import { noCiBefore, noCommitBefore } from "../../src/replay/Summary.vibe"
@@ -152,6 +152,7 @@ describe("a replay asked to count from an empty cache", () => {
     ])
     expect(report.firstRun).toBeUndefined()
     expect(report.cold).toBeUndefined()
+    expect(comparisonOf(report)?.commits).toBe(2)
     expect(text(report)).not.toContain("the first run")
   }, 600_000)
 })
@@ -164,6 +165,7 @@ describe("a replay with no commit to run first", () => {
     const report = await start(root, 2)
     expect(report.firstRun).toBeUndefined()
     expect(report.cold).toBe(noCommitBefore(oldest))
+    expect(comparisonOf(report)).toBeNull()
     expect(report.commits[0]?.normal.counts.ran).toBe(1)
     expect(text(report)).toContain(
       `started with an empty cache: no commit comes before ${oldest.slice(0, 7)} in this repository`
@@ -178,6 +180,7 @@ describe("a replay with no commit to run first", () => {
     const report = await start(root, 1, { trial: true })
     expect(report.firstRun).toBeUndefined()
     expect(report.cold).toBe(noCiBefore(oldest))
+    expect(comparisonOf(report)).toBeNull()
     // The run that finds what passes is then the one at the oldest counted commit, in a home of its own.
     expect(report.trialMs).toBeGreaterThan(0)
     expect(report.commits[0]?.normal.counts.ran).toBe(1)
@@ -253,6 +256,7 @@ describe("a mode's first run that cannot finish", () => {
     const report = await start(root, 2, {}, failingOnce as never)
     expect(report.firstRun?.baselineMs).toBeGreaterThan(0)
     expect(report.firstRun?.normalMs).toBeUndefined()
+    expect(comparisonOf(report)).toBeNull()
     expect(said).toContain("the first run in normal mode did not finish: no link")
     // Nothing was filled, so the first counted commit runs everything.
     expect(report.commits[0]?.normal.counts.ran).toBe(2)

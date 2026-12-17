@@ -524,7 +524,7 @@ const incomplete = (sample: Pick<ReplayCommit, keyof typeof coverage>, native: b
 
 /**
  * Compare identical sets of successful baseline and normal runs. A partial run,
- * a verdict disagreement or no comparable sample means there is no summary.
+ * an unfinished requested warmup or a verdict disagreement rules out a summary.
  * Read the pairs directly so a saved summary cannot override the evidence.
  *
  * @category accessors
@@ -534,7 +534,10 @@ export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["co
   // Native target replays record job counts only for the trial. Older imported
   // reports could count only the newest workflow, which cannot prove coverage.
   const native = (report.targets?.length ?? 0) > 0
+  // An explicit --cold run has neither field. A requested warmup may be
+  // unavailable (cold) or finish only its baseline (firstRun without normalMs).
   if (
+    report.cold !== undefined || (report.firstRun !== undefined && report.firstRun.normalMs === undefined) ||
     report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
     (report.toolVersions?.length ?? 0) > 0 || (report.withheld?.length ?? 0) > 0 || incomplete(report, native) ||
     report.commits.some((pair) =>

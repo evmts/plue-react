@@ -145,6 +145,35 @@ describe("paired timing summaries", () => {
     expect(page.indexOf("Median CI time")).toBeLessThan(page.indexOf("Total CI time"))
   })
 
+  it("keeps raw times without ratios when ten measured commits lack the requested warmup", () => {
+    const measured = {
+      ...report,
+      commits: Array.from({ length: 10 }, (_, index) => ({
+        ...pair(2000, 1000),
+        commit: (index + 1).toString(16).padStart(40, "0")
+      })),
+      baselineWallMs: 20000,
+      normalWallMs: 10000,
+      baselineCpuMs: 15000,
+      normalCpuMs: 5000
+    }
+    const firstRun = { commit: "a".repeat(40), baselineMs: 500 }
+    const comparison = comparisonOf(measured)
+    expect(comparison?.commits).toBe(10)
+    expect(comparisonOf({ ...measured, firstRun: { ...firstRun, normalMs: 0 } })).toEqual(comparison)
+    for (const render of [text, html]) expect(render(measured)).toContain("2.0× faster")
+    for (const missing of [{ cold: "no commit before the oldest" }, { firstRun }]) {
+      const incomplete = { ...measured, ...missing, comparison }
+      expect(comparisonOf(incomplete)).toBeNull()
+      for (const render of [text, html]) {
+        const shown = render(incomplete)
+        expect(shown).toContain("Median for 10 passing commits · baseline 2.0s · normal 1.0s")
+        expect(shown).toContain("15.0s of CPU time")
+        expect(shown).not.toMatch(/×|faster|Median CI time/)
+      }
+    }
+  })
+
   it("uses passing pairs for the totals and ratios even if saved aggregates claim a speedup", () => {
     const saved = {
       ...report,
