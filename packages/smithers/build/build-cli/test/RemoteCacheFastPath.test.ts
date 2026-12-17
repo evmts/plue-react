@@ -279,61 +279,39 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     expect(limiter.capacity()).toBe(5)
   })
 
-  it("measures reproducible cold vs warm transfer speedup with persisted concurrency", async () => {
-    const perBlobDelayMs = 60
+  it("ramps up during a cold transfer and restores full concurrency for the first warm batch", async () => {
     const blobsA = Array.from({ length: 16 }, (_, i) => Buffer.from(`cold-batch-${i}-${"a".repeat(1024)}`))
     const blobsB = Array.from({ length: 16 }, (_, i) => Buffer.from(`warm-batch-${i}-${"b".repeat(1024)}`))
     remoteEntry(buildResult("cold-key", blobsA.map(digestOf)), blobsA)
     remoteEntry(buildResult("warm-key", blobsB.map(digestOf)), blobsB)
 
-    let inflight = 0
-    let maxInflightCold = 0
-    let maxInflightWarm = 0
-    let firstWaveWarm = 0
-    let phase: "cold" | "warm" = "cold"
-    const warmFirstWaveGate = gate()
-    let warmSeen = 0
-    intercept = async ({ method, path }) => {
-      if (method !== "GET" || !path.startsWith("/cas/")) return undefined
-      inflight += 1
-      if (phase === "cold") {
-        maxInflightCold = Math.max(maxInflightCold, inflight)
-        await sleep(perBlobDelayMs)
-      } else {
-        warmSeen += 1
-        maxInflightWarm = Math.max(maxInflightWarm, inflight)
-        if (warmSeen <= remoteTransferConcurrency) {
-          firstWaveWarm = Math.max(firstWaveWarm, inflight)
-          if (warmSeen === remoteTransferConcurrency) warmFirstWaveGate.open()
-          await Promise.race([warmFirstWaveGate.opened, sleep(perBlobDelayMs)])
-        }
-        await sleep(perBlobDelayMs)
-      }
-      inflight -= 1
-      return undefined
-    }
-
+    // Count simultaneous requests before releasing any response in the
+    // measured batch. Elapsed milliseconds depend on runner load and fsync.
     const root = await workspace()
-    const first = await open(root, { telemetry: { enabled: true } })
-    const coldStart = performance.now()
-    expect(await first.cache.get("cold-key")).toMatchObject({ key: "cold-key" })
-    const coldMs = performance.now() - coldStart
-    expect(maxInflightCold).toBe(remoteTransferConcurrency)
-    await first.cache.close()
-
-    // Second handle in the same workspace starts warm at the persisted concurrency (8)
-    // rather than ramping from 2, dispatching all 8 blobs immediately in wave 1 and
-    // completing 16 blobs in ~2 RTT waves (~120ms vs 960ms sequential / ~480ms at concurrency 2).
-    phase = "warm"
-    const second = await open(root, { telemetry: { enabled: true } })
-    expect(second.cache.telemetry?.().concurrency.current).toBe(remoteTransferConcurrency)
-    const warmStart = performance.now()
-    expect(await second.cache.get("warm-key")).toMatchObject({ key: "warm-key" })
-    const warmMs = performance.now() - warmStart
-    expect(firstWaveWarm).toBe(remoteTransferConcurrency)
-    expect(maxInflightWarm).toBe(remoteTransferConcurrency)
-    expect(warmMs).toBeLessThan(perBlobDelayMs * 7)
-    expect(coldMs).toBeGreaterThan(0)
+    for (const phase of ["cold", "warm"] as const) {
+      const { cache } = await open(root, { telemetry: { enabled: true } })
+      if (phase === "warm") expect(cache.telemetry?.().concurrency.current).toBe(remoteTransferConcurrency)
+      const batch = gate()
+      let seen = 0
+      let waiting = 0
+      const skip = phase === "cold" ? blobsA.length - remoteTransferConcurrency : 0
+      intercept = async ({ method, path }) => {
+        if (method === "GET" && path.startsWith("/cas/") && ++seen > skip) {
+          waiting += 1
+          await batch.opened
+        }
+        return undefined
+      }
+      const transfer = cache.get(phase + "-key")
+      try {
+        await until(() => waiting === remoteTransferConcurrency)
+      } finally {
+        batch.open()
+      }
+      expect(await transfer).toMatchObject({ key: phase + "-key" })
+      expect(cache.telemetry?.().concurrency.peak).toBe(remoteTransferConcurrency)
+      await cache.close()
+    }
   })
 })
 
@@ -856,11 +834,11 @@ describe("coherent coalescing, upload deduplication, and isolated cancellation",
     const { cache, warnings } = await open(root, {
       telemetry: { enabled: true, log: (line) => telemetryLogs.push(line) }
     })
-    const pImpatient = cache.get("impatient", { maxRestoreWaitMs: 45 })
-    const pPatient = cache.get("patient")
-
+    // Start the short-budget caller first. Only the caller that joins an
+    // existing transfer and completes it records a coalesced download.
+    const pImpatient = cache.get("impatient", { maxRestoreWaitMs: 1000 })
     await until(() => count("GET", `/cas/${digest}`) === 1)
-    // Impatient caller detaches at ~45ms without aborting the shared blob download.
+    const pPatient = cache.get("patient")
     expect(await pImpatient).toBeNull()
 
     blobGate.open()

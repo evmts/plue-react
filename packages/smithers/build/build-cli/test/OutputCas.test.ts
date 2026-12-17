@@ -399,42 +399,27 @@ it("transports the Go module-cache archive envelope through the same verified CA
   expect(await readBlob(b, digest)).toEqual(bytes)
 })
 
-it("refuses a descriptor whose inode was swapped after the path was inspected", async ({ signal }) => {
-  const { Worker } = await import("node:worker_threads")
-  const { once } = await import("node:events")
+it("retries one concurrent replacement and refuses three changes between inspection and open", async () => {
   const cas = await fresh(), bytes = Buffer.from("data"), digest = hash(bytes), path = Path.join(cas, digest)
   await writeBlob(cas, digest, bytes)
-  await Fs.writeFile(path + ".replacement", bytes)
-  const control = new SharedArrayBuffer(4), state = new Int32Array(control)
-  const worker = new Worker(
-    `
-    const { workerData, parentPort } = require("node:worker_threads");
-    const fs = require("node:fs"), state = new Int32Array(workerData.control), path = workerData.path;
-    parentPort.postMessage("ready");
-    while (Atomics.load(state, 0) === 0) {
-      fs.renameSync(path, path + ".old");
-      fs.renameSync(path + ".replacement", path);
-      fs.renameSync(path + ".old", path + ".replacement");
+  const open = Fs.open
+  // A worker racing the file system can miss the inspection window indefinitely.
+  // Publish real replacements precisely between the lstat and open calls.
+  for (const replacements of [1, 3]) {
+    for (let i = 0; i < replacements; i++) await Fs.writeFile(path + "." + i, bytes)
+    let count = 0
+    const opening = vi.spyOn(Fs, "open").mockImplementation(async (name, flags, mode) => {
+      if (name === path && count < replacements) await Fs.rename(path + "." + count++, path)
+      return open(name, flags, mode)
+    })
+    try {
+      if (replacements === 1) expect(await readBlob(cas, digest)).toEqual(bytes)
+      else await expect(readBlob(cas, digest)).rejects.toThrow("changed while opening")
+      expect(count).toBe(replacements)
+    } finally {
+      opening.mockRestore()
     }
-  `,
-    { eval: true, workerData: { path, control } }
-  )
-  await once(worker, "message")
-  let refused = false
-  try {
-    while (!refused && !signal.aborted) {
-      try {
-        expect(await readBlob(cas, digest)).toEqual(bytes)
-      } catch (cause) {
-        expect(cause).toBeInstanceOf(Error)
-        refused = (cause as Error).message.includes("changed while opening")
-      }
-    }
-  } finally {
-    Atomics.store(state, 0, 1)
-    await worker.terminate()
   }
-  expect(refused).toBe(true)
 })
 
 it("admits at most its capacity, halves on busy, and grows back one at a time", async () => {
