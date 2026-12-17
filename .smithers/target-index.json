@@ -7169,6 +7169,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/ci/docs/reference/typescript-tools.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/ci/docs/splash/index.html"
       },
       {
@@ -149319,6 +149323,44 @@
     ],
     "source": {
       "file": "packages/smithers/ui/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers:affectedWorkspace",
+    "package": "packages/smithers",
+    "name": "affectedWorkspace",
+    "rule": "NodeTest",
+    "kinds": [
+      "test"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/affected-consumers.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/affected-first-merge.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/affected-workspace.test.mjs"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/bin/affected/*.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/affected/package.json"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/PACKAGE.ts"
     }
   },
   {

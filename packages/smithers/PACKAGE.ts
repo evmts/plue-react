@@ -578,6 +578,17 @@ const localSmithersUnit = Smithers.NodeTest({
   deps: []
 })
 
+/** Exercise the same standalone selector invoked by the pnpm setup prompt. */
+const affectedWorkspace = Smithers.NodeTest({
+  runner: Smithers.testRunner([
+    Smithers.file("//packages/smithers/test/affected-consumers.test.mjs"),
+    Smithers.file("//packages/smithers/test/affected-first-merge.test.mjs"),
+    Smithers.file("//packages/smithers/test/affected-workspace.test.mjs")
+  ]),
+  srcs: [Smithers.glob("bin/affected/*.mjs"), Smithers.file("//packages/smithers/bin/affected/package.json")],
+  deps: []
+})
+
 /** Real HTTP children prove deadline, cancellation, exit and ownership cleanup. */
 const serveStartup = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/smithers/test/support/serve-startup.test.mjs")]),
@@ -614,6 +625,7 @@ export const Package = Smithers.Package({
     docsFiles,
     faults,
     fmt,
+    affectedWorkspace,
     hostProcessSampler,
     commonJsBuild,
     cliInstall,

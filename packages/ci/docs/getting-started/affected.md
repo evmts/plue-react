@@ -63,6 +63,12 @@ suite in the [original comparison](https://github.com/smithersai/t3code/pull/4).
 The preview brings its own parser. The one-command pnpm setting avoids a full
 workspace install for this dry run.
 
+Read `code` and `reason` in the JSON to see why Smithers chose the files.
+When it can trace the change, `inputs` shows the reach of each changed file
+and `widest` names the one that reaches the most tests. The counts can overlap.
+Check `untraced` for tests included because Smithers could not resolve a read.
+Third-party code can still read files outside the import graph.
+
 With approval to run tests, install with `pnpm install --frozen-lockfile`.
 Compare `pnpm smithers affected --base HEAD~1`
 with `pnpm smithers check` in the same checkout. Keep required CI jobs in place.
