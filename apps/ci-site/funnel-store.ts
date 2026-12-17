@@ -1,10 +1,33 @@
 import { DurableObject } from "cloudflare:workers"
-import { outcomes, stages, type Stage, type FunnelSummary } from "./funnel.ts"
+import { outcomes, stages, type Stage, type FunnelSummary, type WriteFailure } from "./funnel.ts"
 
 // SQLite storage only, no background jobs. The Smithers daily workflow owns scheduling.
 export class FunnelStore extends DurableObject {
   private readonly sql = this.ctx.storage.sql
   private initializedDay = ""
+
+  // A distinct object stores operational counts only. No visitor or receipt IDs.
+  private prepareFailures() {
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ci_write_failures (
+      bucket INTEGER NOT NULL, route TEXT NOT NULL, count INTEGER NOT NULL,
+      PRIMARY KEY(bucket,route)) WITHOUT ROWID`)
+    this.sql.exec("DELETE FROM ci_write_failures WHERE bucket < ?", Date.now() - 31 * 86400000)
+  }
+
+  async failure(route: WriteFailure["route"]) {
+    if (route !== "inquiry" && route !== "measurement") throw Error("Unknown route")
+    this.prepareFailures()
+    const bucket = Math.floor(Date.now() / 900000) * 900000
+    this.sql.exec(`INSERT INTO ci_write_failures VALUES(?,?,1)
+      ON CONFLICT(bucket,route) DO UPDATE SET count=count+1`, bucket, route)
+  }
+
+  async failures(since: number) {
+    this.prepareFailures()
+    return this.sql.exec<WriteFailure>(
+      "SELECT bucket,route,count FROM ci_write_failures WHERE bucket>=? ORDER BY bucket,route", since
+    ).toArray()
+  }
 
   private prepare() {
     const today = new Date().toISOString().slice(0, 10)

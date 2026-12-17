@@ -186,6 +186,17 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         ).status === 400),
       test("bug intake", async () => (await get("https://bugs.smithers.sh/healthz")).status === 200)
     ])
+    await test("write error counters", async () => {
+      const recent = await env.FUNNEL_DB.getByName("ci-write-errors").failures(now - day)
+      for (const { bucket, route } of recent) {
+        event(
+          "write:" + route + ":" + bucket,
+          "incident",
+          route + " returned HTTP 503 in the 15-minute window starting " + new Date(bucket).toISOString()
+        )
+      }
+      return true
+    })
     await test("measurement", async () => {
       const snapshot = await funnelSummary(env, date(now))
       save("today", JSON.stringify({ day: date(now), ...snapshot }))
@@ -220,6 +231,13 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     ]
     for (const kind of ["inquiry", "bug", "npm", "incident", "recovery"]) {
       lines.push(kind + " " + count("ci_events WHERE kind=? AND at>=? AND at<?", kind, end - day, end))
+    }
+    const failures = await Promise.resolve()
+      .then(() => env.FUNNEL_DB.getByName("ci-write-errors").failures(from))
+      .catch(() => null)
+    for (const route of ["inquiry", "measurement"]) {
+      const errors = failures?.filter((r) => r.route === route && r.bucket < end).reduce((sum, r) => sum + r.count, 0)
+      lines.push(route + " HTTP 503 responses " + (errors ?? "unavailable"))
     }
     const stats = await funnelSummary(env, yesterday).catch(() => null)
     if (stats) {

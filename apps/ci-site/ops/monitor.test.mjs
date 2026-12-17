@@ -37,7 +37,10 @@ function fixture(t) {
     },
     FUNNEL_DB: {
       getByName() {
-        return { summary: async () => ({ visitors: 18, stages: { docs: { visitors: 13, events: 28 } } }) }
+        return {
+          failures: async () => [],
+          summary: async () => ({ visitors: 18, stages: { docs: { visitors: 13, events: 28 } } })
+        }
       }
     }
   }
@@ -230,4 +233,31 @@ test("the built homepage probes the executable from the actual ten-commit comman
     checks.filter((c) => !c.ok).map((c) => c.name),
     ["default npm executable"]
   )
+})
+
+test("a failed save is actionable without a receipt and digest counts exclude the next UTC day", async (t) => {
+  const { env, tick, stream, emails } = fixture(t)
+  const store = env.FUNNEL_DB.getByName()
+  env.FUNNEL_DB.getByName = () => ({
+    ...store,
+    failures: async (since) =>
+      [
+        { bucket: now, route: "inquiry", count: 3 },
+        { bucket: now, route: "measurement", count: 1 },
+        { bucket: now + day, route: "inquiry", count: 30 }
+      ].filter((r) => r.bucket >= since && r.bucket <= observed)
+  })
+  let observed = now
+  const run = tick(now)
+  await run.health()
+  await run.delivery()
+  assert.equal(emails.size, 1)
+  assert.match([...emails.values()][0].text, /inquiry returned HTTP 503/)
+  assert.match([...emails.values()][0].text, /measurement returned HTTP 503/)
+  observed = now + day + 4 * 3600000
+  const daily = tick(observed)
+  await daily.digest()
+  await daily.delivery()
+  const digest = stream.get("heartbeat").lastReport.detail
+  assert.match(digest, /inquiry HTTP 503 responses 3\nmeasurement HTTP 503 responses 1\n/)
 })

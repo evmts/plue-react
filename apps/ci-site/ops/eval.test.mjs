@@ -92,4 +92,28 @@ test("the production Smithers flow records one private event after a duplicate c
   const elapsed = Date.now() - started
   t.diagnostic("Receipt to intercepted provider plus duplicate delivery in " + elapsed + " ms")
   assert.ok(elapsed < 5000)
+
+  const beforeFailure = Date.now()
+  for (let i = 0; i < 3; i++) {
+    const response = await worker.dispatchFetch("https://observe/api/inquiries", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: new URLSearchParams({
+        name: "Private",
+        email: "private@example.com",
+        service: "consulting",
+        message: "must-not-appear"
+      })
+    })
+    assert.equal(response.status, 503)
+    assert.deepEqual(await response.json(), { received: false })
+  }
+  for (const n of [1, 2]) await worker.dispatchFetch("https://observe/" + (at + 60000 * n))
+  const alerts = messages.filter((m) => m.body.text.includes("inquiry returned HTTP 503"))
+  assert.equal(alerts.length, 1)
+  assert.doesNotMatch(JSON.stringify(alerts), /must-not-appear|private@example.com|missing storage/)
+  assert.doesNotMatch(await (await worker.getKVNamespace("CI_STATUS")).get("health"), /HTTP 503|write error/)
+  const failureMs = Date.now() - beforeFailure
+  t.diagnostic("Failed inquiry to one intercepted incident across retries in " + failureMs + " ms")
+  assert.ok(failureMs < 5000)
 })

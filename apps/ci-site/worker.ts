@@ -60,13 +60,27 @@ const feedback = {
   503: "We couldn’t confirm delivery. Please try again."
 }
 
+type Background = { waitUntil(work: Promise<unknown>): void }
+async function recordFailure(env: Bindings, route: "inquiry" | "measurement") {
+  try {
+    await env.FUNNEL_DB.getByName("ci-write-errors").failure(route)
+  } catch {
+    console.error("ci.failure.unrecorded", { route })
+  }
+}
+
 export default {
-  async fetch(request: Request, env: Bindings) {
+  async fetch(request: Request, env: Bindings, context: Background) {
     const { pathname } = new URL(request.url)
     if (pathname === "/status" || pathname === "/api/status") return statusResponse(request, env.CI_STATUS)
-    if (pathname === "/api/funnel") return funnel(request, env)
+    if (pathname === "/api/funnel") {
+      const response = await funnel(request, env)
+      if (response.status === 503) context.waitUntil(recordFailure(env, "measurement"))
+      return response
+    }
     if (pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
     const status = await receive(request, env).catch(() => 503 as const)
+    if (status === 503) context.waitUntil(recordFailure(env, "inquiry"))
     const headers = new Headers({ "Cache-Control": "no-store" })
     if (status === 405) headers.set("Allow", "POST")
     if (status === 429) headers.set("Retry-After", "60")
