@@ -10,9 +10,13 @@ links: [../../../../packages/ci/README.md]
 Added behavioral tests for portable workflows, predictive selection, saved runs, publication recovery and worktree
 cleanup. The coordinator now handles a split CRLF at the byte limit and discards the remainder of a rejected stream.
 
+Control frames can arrive before the worker finishes loading. A cancelled queued request receives exit code 143
+without running. Shutdown seals the queue, and closing a client releases a caller waiting on an interrupted
+output callback. Saved benchmarks reject an attempt number the worker cannot read before creating a directory.
+
 The [Lean lifecycle models](../../../../packages/ci/spec/lean/lifecycle/README.md) document the safety properties,
 their boundaries and how to reproduce the checks. The regular tests consume the checked-in reference tables.
-The production language and test configurations both typechecked. All 113 named proofs and the focused suite passed,
+The production language and test configurations both typechecked. All 149 named proofs and the focused suite passed,
 including 15 generated properties at 1,000 runs each. The twelve synthetic benchmarks check their results outside
 the timed sections. The 400-target graph now has 400 distinct labels.
 

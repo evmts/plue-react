@@ -4,7 +4,7 @@ defaultTargets = ["ci-lifecycle"]
 
 [[lean_lib]]
 name = "Lifecycle"
-roots = ["Activity", "Framing", "Live", "Mcp", "Policy", "Progress", "Recovery", "Retries", "Stall", "Worktree"]
+roots = ["Activity", "Framing", "Live", "Mcp", "Policy", "Progress", "Recovery", "Reporting", "Retries", "SavedWorker", "Stall", "Worker", "Worktree"]
 
 [[lean_exe]]
 name = "ci-lifecycle"

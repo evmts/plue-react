@@ -11,7 +11,10 @@ export default {
   policy: decode(fixture.policy),
   progress: decode(fixture.progress),
   recovery: decode(fixture.recovery),
+  reporting: decode(fixture.reporting),
   retries: decode(fixture.retries),
+  savedworker: decode(fixture.savedworker),
   stall: decode(fixture.stall),
+  worker: decode(fixture.worker),
   worktree: decode(fixture.worktree)
 }

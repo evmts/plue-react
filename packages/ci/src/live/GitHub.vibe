@@ -131,9 +131,12 @@ export effect function startReporting(revision: string, env: Environment, start:
   }
 }
 
-// Never promote user-supplied data to a pass on its own. GitHub's independent
-// job result and the receipt from this exact checkout must agree.
-effect function terminal(revision: string, env: Environment): Update!! {
+/** Accept a terminal receipt only when GitHub's independent job result
+ * and the receipt from this exact checkout agree.
+ * @category reporting
+ * @since 1.0.0
+ */
+export effect function terminal(revision: string, env: Environment): Update!! {
   if (env.SMITHERS_CI_RESULT === "cancelled") return { phase: "cancelled" }
   const raw = env.SMITHERS_CI_RECEIPT
   if (!raw || raw.length > 8192) return { phase: "stopped" }

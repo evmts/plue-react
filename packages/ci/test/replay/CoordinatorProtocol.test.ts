@@ -4,7 +4,9 @@
  * confinement renewal, and scoped pipe coordinator.
  */
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as PlatformError from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
@@ -541,6 +543,38 @@ describe("Coordinator.vibe edge branches", () => {
       }
     })
   `
+
+  it("settles the active request when close interrupts its output callback", async () => {
+    const cwd = tempDir("coord-close-")
+    const command = coordinatorArgv({
+      node: process.execPath,
+      cliEntry: realSmithersMjs,
+      rawCliEntry: realSmithersMjs,
+      withToken: false
+    })
+    await scoped(
+      Effect.gen(function*() {
+        const client = yield* openCoordinator(command, cwd, { HOME: cwd, PATH: process.env.PATH })
+        if (!client) throw new Error("Coordinator did not start")
+        const entered = yield* Deferred.make<void>()
+        const blocked = yield* Deferred.make<void>()
+        // The reader cannot consume done or EOF until close interrupts it.
+        const request = yield* Effect.forkScoped(client.execute({
+          args: ["--help"],
+          cwd,
+          env: {},
+          outputMode: "stdout",
+          limit: 65536,
+          retain: "head",
+          heard: () => Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(blocked))
+        }))
+        yield* Effect.timeout(Deferred.await(entered), "30 seconds")
+        yield* client.close
+        expect(client.isAlive()).toBe(false)
+        expect(yield* Effect.timeout(Fiber.join(request), "2 seconds")).toBeUndefined()
+      })
+    )
+  })
 
   it("handles spawn failure, startup error, startup timeout, stream error, and oversized frames", async () => {
     const dir = tempDir("coord-edges-")

@@ -16,6 +16,7 @@ export const monitor = (
 ) => runPromise(Effect.provide(Live.monitor(exe, args, cwd, env, (label) => sync(() => notify(label)),
   scores && report ? { scores, report: (percent: number) => sync(() => report(percent)) } : undefined
 ), NodeServices.layer))
+export const terminal = (...args: Parameters<typeof GitHub.terminal>) => runSync(GitHub.terminal(...args))
 export const publish = (...args: Parameters<typeof GitHub.publish>) =>
   runPromise(Effect.provide(GitHub.publish(...args), Layer.merge(NodeServices.layer, FetchHttpClient.layer)))
 export const updateComment = (...args: Parameters<typeof Comment.updateComment>) =>

@@ -86,9 +86,22 @@ effect function outcome(file: string) {
   return end
 }
 
+/**
+ * The directory reader, controller and worker must accept exactly the same attempt names.
+ * @category recovery
+ * @since 1.0.0
+ */
+export const attemptNumber = (name: string): number | undefined =>
+  /^[1-9]\d{0,7}$/.test(name) ? Number(name) : undefined
+
+/** @category recovery
+ * @since 1.0.0
+ */
+export const nextAttempt = (current: number) => attemptNumber(String(current + 1))
+
 effect function latest(dir: string) {
   const entries = try io((host) => host.list(dir))
-  return entries.reduce((max, item) => /^[1-9]\d{0,7}$/.test(item) ? Math.max(max, Number(item)) : max, 0)
+  return entries.reduce((max, item) => Math.max(max, attemptNumber(item) ?? 0), 0)
 }
 
 /**
@@ -223,6 +236,21 @@ const environment = (env: Environment, platform: string) => ({
     : {})
 })
 
+/**
+ * A verified report belongs to the pinned revision even if HEAD has moved.
+ * Without one, a stale plan takes precedence over a cancellation request.
+ * @category recovery
+ * @since 1.0.0
+ */
+export const workerVerdict = (
+  code: number, verified: boolean, stale: boolean, stopped: boolean
+): Pick<Outcome, "state" | "code"> => {
+  if (verified && (code === 0 || code === 1)) return { state: code === 0 ? "complete" : "mismatch", code }
+  if (stale) return { state: "stale", code: 4 }
+  if (stopped || code === 143 || code === 130) return { state: "stopped", code: 143 }
+  return { state: "failed", code: code === 0 || code === 1 ? 4 : code }
+}
+
 effect function replay(dir: string, folder: string, plan: string, root: string, env: Environment) {
   const path = try Path.Path
   const host = try Machine
@@ -233,13 +261,14 @@ effect function replay(dir: string, folder: string, plan: string, root: string, 
   const valid = effect { return (try pin(root, env, commits)).plan === plan }
   const pulse = effect { try save(path.join(folder, "pulse"), try Clock.currentTimeMillis) }
   let checksum: string | undefined
-  let state = "failed"
-  let code = 4
+  // Keep the failure receipt intact if reading or validating the report itself fails.
+  let result: Pick<Outcome, "state" | "code"> = { state: "failed", code: 4 }
   const finish = effect {
     const at = try Clock.currentTimeMillis
-    try save(path.join(folder, "done.json"), { state, code, at, checksum })
+    try save(path.join(folder, "done.json"), { ...result, at, checksum })
   }
   return try ensuring(scoped(effect {
+    let code = 4
     try pulse
     fork.scoped forever(effect { try sleep(5000); try pulse })
     if (host.platform === "darwin" && env["SMITHERS_CI_REQUIRE_JAIL"] === "1") {
@@ -256,32 +285,31 @@ effect function replay(dir: string, folder: string, plan: string, root: string, 
       if (code === 0 || code === 1) {
         const bytes = try read(path.join(folder, "report.json"))
         const report = flow.decode(bytes)
-        if (report === undefined || report.commits.length !== pairs) {
-          code = 4
-        } else if (report.commits.at(-1)?.commit === head && (try pin(root, env, commits, head)).plan === plan) {
+        if (report !== undefined && report.commits.length === pairs && report.commits.at(-1)?.commit === head &&
+          (try pin(root, env, commits, head)).plan === plan) {
           checksum = try io((platform) => platform.digest(bytes))
-        } else {
-          code = 4
         }
       }
     }
-    state = !checksum && !(try valid) ? "stale" : code === 0 ? "complete" : code === 1 ?
-      "mismatch" : (try exists(stop)) || code === 143 || code === 130 ? "stopped" : "failed"
-    if (state === "stale") code = 4
-    if (state === "stopped") code = 143
-    return code
+    const verified = checksum !== undefined
+    const stale = !verified && !(try valid)
+    const stopped = !verified && !stale && (try exists(stop))
+    result = workerVerdict(code, verified, stale, stopped)
+    return result.code
   }), orDie(finish))
 }
 
 effect function work(args: ReadonlyArray<string>, env: Environment) {
   const [id, attempt, plan] = args
-  if (!id || !attempt || !plan || !idPattern.test(id) || !/^[1-9]\d{0,7}$/.test(attempt)) return 2
+  if (!id || !attempt || !plan || !idPattern.test(id)) return 2
+  const generation = attemptNumber(attempt)
+  if (generation === undefined) return 2
   const path = try Path.Path
   const root = try io((platform) => platform.root())
   const dir = try io((host) => host.privateDir(path.join(host.store(root, env, false), id)))
   return try scoped(effect {
     try lease(dir)
-    if ((try latest(dir)) !== Number(attempt)) return 2
+    if ((try latest(dir)) !== generation) return 2
     const folder = try io((host) => host.privateDir(path.join(dir, attempt)))
     if ((try exists(path.join(folder, "done.json"))) || (try exists(path.join(folder, "owner")))) return 2
     return try replay(dir, folder, plan, root, env)
@@ -354,7 +382,9 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
     }
     const saved = try planOf(dir)
     if ((try pin(root, clean, saved.commits)).plan !== saved.plan) throw refuse(conflict)
-    try launch(dir, id, record.attempt + 1, saved.plan, root, clean)
+    const attempt = nextAttempt(record.attempt)
+    if (attempt === undefined) throw refuse("Attempt limit reached. Start a new benchmark.")
+    try launch(dir, id, attempt, saved.plan, root, clean)
     if (!json) try Console.log("Rechecking all pairs from the pinned plan with a fresh cache.")
     record = try inspect(base, id)
   } else if (verb === "stop" && active.has(record.state)) {

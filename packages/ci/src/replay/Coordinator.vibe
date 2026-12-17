@@ -194,7 +194,8 @@ export effect function openCoordinator(
   const tearDown = effect {
     if (tornDown) return
     tornDown = true
-    alive = false
+    // Closing the scope can interrupt the reader mid-callback before it sees EOF.
+    try failPending("coordinator closed")
     try ignore(Queue.offer(stdinQueue, encodeFrame({ type: "shutdown" })))
     try ignore(timeoutOption(handle.exitCode, "500 millis"))
     try ignore(handle.kill({ killSignal: "SIGKILL" }))

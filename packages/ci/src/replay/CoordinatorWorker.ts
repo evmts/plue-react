@@ -268,11 +268,16 @@ const runPipeMode = async () => {
   }
   let runtime = null
   let queue = Promise.resolve()
+  let draining = false
+  // A run and its cancellation can arrive in the same read, before the first
+  // queued continuation starts. Keep cancellation on that job, never on a future ID.
+  const pending = new Set()
   const handleLine = (line) => {
     if (!line) return
     let msg
     try {
       msg = JSON.parse(line)
+      if (msg === null || typeof msg !== "object") throw new Error("invalid request frame")
     } catch {
       writeFrame({ type: "error", message: "invalid request frame" })
       process.exit(2)
@@ -300,19 +305,28 @@ const runPipeMode = async () => {
       return
     }
     if (msg.type === "cancel") {
+      for (const job of pending) if (job.id === msg.id) job.cancelled = true
       if (activeController !== null && activeId === msg.id) {
         activeController.abort(new Error("cancelled by coordinator client"))
       }
       return
     }
     if (msg.type === "shutdown") {
+      draining = true
       if (activeController !== null) activeController.abort(new Error("coordinator shutting down"))
       queue = queue.then(() => process.exit(0))
       return
     }
     if (msg.type === "run") {
+      const job = { id: msg.id, cancelled: false }
+      pending.add(job)
       queue = queue.then(async () => {
+        pending.delete(job)
         if (runtime === null) return
+        if (job.cancelled) {
+          writeFrame({ type: "done", id: msg.id, exitCode: 143, dispatchMs: 0, durationMs: 0 })
+          return
+        }
         await executeRequest(runtime, msg, writeFrame)
       })
     }
@@ -320,8 +334,9 @@ const runPipeMode = async () => {
   let buffered = ""
   process.stdin.setEncoding("utf8")
   process.stdin.on("data", (chunk) => {
+    if (draining) return
     buffered += chunk
-    while (true) {
+    while (!draining) {
       const nl = buffered.indexOf("\n")
       if (nl < 0) break
       const line = buffered.slice(0, nl).replace(/\r$/, "")

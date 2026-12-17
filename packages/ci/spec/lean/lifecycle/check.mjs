@@ -17,7 +17,7 @@ const digest = (data) => createHash("sha256")
 const mode = process.argv[2]
 const lean = process.env.LEAN ?? "lean"
 const run = (...args) => execFileSync(lean, args, {
-  cwd: root, encoding: "utf8", env: { ...process.env, LEAN_PATH: out }
+  cwd: root, encoding: "utf8", timeout: 90000, env: { ...process.env, LEAN_PATH: out }
 })
 const out = mkdtempSync(join(tmpdir(), "ci-spec-"))
 try {

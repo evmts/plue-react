@@ -10,18 +10,21 @@ table and the corresponding production test together. The ordinary Vitest suite 
 digest and compares the tables with production even on machines without Lean. It also rechecks the proofs when
 Lean is available. A fixture comparison alone cannot establish a theorem.
 
-| Model    | Safety property                                                                                  | Production observations |
-| -------- | ------------------------------------------------------------------------------------------------ | ----------------------: |
-| Activity | A new replay clears old jobs. Ending a pass hides progress.                                      |                     140 |
-| Framing  | A rejected coordinator stream stays rejected. Every emitted payload fits its byte limit.         |                     648 |
-| Live     | Green requires a fresh checkout and successful, unique results covering the plan.                |                   2,920 |
-| Mcp      | An oversized UTF-16 frame stays invalid through the next newline. The next frame starts clean.   |                     864 |
-| Policy   | The requested stage cannot lower the detected stage. Shadow decisions cannot drop a live target. |                     618 |
-| Progress | A repeated pass earns no extra credit. The first failure stops risk updates.                     |                      16 |
-| Recovery | Terminal receipts override liveness. Reportable runs cannot resume.                              |                     324 |
-| Retries  | Mixed attempts are flaky. Merging shards preserves a failure.                                    |                     593 |
-| Stall    | Work or output resets the quiet window. Missing readings cannot establish a stall.               |                   1,600 |
-| Worktree | Edits, ignored files, sessions, another HEAD or hidden index flags prevent cleanup.              |                     432 |
+| Model       | Safety property                                                                                         | Production observations |
+| ----------- | ------------------------------------------------------------------------------------------------------- | ----------------------: |
+| Activity    | A new replay clears old jobs. Ending a pass hides progress.                                             |                     140 |
+| Framing     | A rejected coordinator stream stays rejected. Every emitted payload fits its byte limit.                |                     648 |
+| Live        | Green requires a fresh checkout and successful, unique results covering the plan.                       |                   2,920 |
+| Mcp         | An oversized UTF-16 frame stays invalid through the next newline. The next frame starts clean.          |                     864 |
+| Policy      | The requested stage cannot lower the detected stage. Shadow decisions cannot drop a live target.        |                     618 |
+| Progress    | A repeated pass earns no extra credit. The first failure stops risk updates.                            |                      16 |
+| Recovery    | Terminal receipts override liveness. Reportable runs cannot resume.                                     |                     324 |
+| Reporting   | GitHub success requires matching job, revision and complete receipt.                                    |                   1,000 |
+| Retries     | Mixed attempts are flaky. Merging shards preserves a failure.                                           |                     593 |
+| SavedWorker | A verified report is required for success. The controller starts only readable attempt numbers.         |                     106 |
+| Stall       | Work or output resets the quiet window. Missing readings cannot establish a stall.                      |                   1,600 |
+| Worker      | Only an accepted handshake can enqueue work. Cancellation preserves order and shutdown seals the queue. |                       7 |
+| Worktree    | Edits, ignored files, sessions, another HEAD or hidden index flags prevent cleanup.                     |                     432 |
 
 Theorems quantify over the inputs specified in each module. The executable examples cover finite domains,
 including boundary values and reachable success and failure cases. They test the connection to TypeScript and

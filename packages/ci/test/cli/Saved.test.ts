@@ -274,6 +274,28 @@ describe("saved benchmark recovery", () => {
     expect(changed(before, snapshot(base))).toEqual([])
   })
 
+  it("preserves the last supported attempt instead of launching a worker with an unreadable generation", async () => {
+    const { root, base, env, run, id, path } = journal()
+    const original = await run("bench", "--background", "--commits", "1")
+    await run("stop", original.id)
+    writeFileSync(path, readFileSync(join(base, original.id, "plan.json")))
+    const dir = join(base, id)
+    const last = join(dir, "99999999")
+    mkdirSync(last, { mode: 0o700 })
+    writeFileSync(join(last, "done.json"), JSON.stringify({ state: "stopped", code: 143, at: Date.now() }), {
+      mode: 0o600
+    })
+    const before = snapshot(dir)
+    const status = await run("status", id)
+    expect(status).toMatchObject({ attempt: 99999999, state: "stopped" })
+    const refused = await spawn(bin, ["resume", id, "--json"], root, env)
+    expect(refused.code, refused.stdout).toBe(2)
+    expect(JSON.parse(refused.stderr)).toEqual({ error: "Attempt limit reached. Start a new benchmark." })
+    expect(existsSync(join(dir, "100000000"))).toBe(false)
+    expect(snapshot(dir)).toEqual(before)
+    expect(await run("status", id)).toEqual(status)
+  })
+
   it("rejects delayed workers, then records a changed revision without starting a replay", async () => {
     const { base, root, env, run, id, path, write } = journal()
     const worker = fileURLToPath(new URL("../../src/cli/Saved.ts", import.meta.url))
@@ -302,8 +324,17 @@ describe("saved benchmark recovery", () => {
     const start = (attempt: string, digest: string) =>
       spawn("--import", [import.meta.resolve("vibelang/register"), worker, "--worker", id, attempt, digest], root, env)
     expect((await start("1", plan)).code).toBe(2)
+    expect((await start("02", plan)).code).toBe(2)
     expect((await start("2", "wrong-plan")).code).toBe(2)
     expect(readdirSync(folder)).toEqual([])
+    // Even with the correct generation and plan, a delayed duplicate must
+    // leave the attempt alone once another worker has claimed it.
+    const owner = join(folder, "owner")
+    writeFileSync(owner, String(process.pid), { mode: 0o600 })
+    const claimed = snapshot(folder)
+    expect((await start("2", plan)).code).toBe(2)
+    expect(snapshot(folder)).toEqual(claimed)
+    remove(owner)
     commit(root, "changed before handoff", { "later.txt": "new checkout" })
     const before = snapshot(root)
     const stale = await start("2", plan)
