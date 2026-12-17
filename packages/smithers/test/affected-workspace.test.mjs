@@ -48,7 +48,9 @@ test("real file reads and opaque imports stay open while virtual file APIs stay 
   assert.equal(open('import * as fs from "node:fs"; fs.readFileSync(file)'), true)
   assert.equal(open("import(unknown)"), true)
   assert.equal(open("diskImage.readFile(path)"), false)
-  assert.equal(open('import.meta.glob("./templates/*")'), true)
+  // A literal relative glob names its files. A computed one could name any.
+  assert.equal(open('import.meta.glob("./templates/*")'), false)
+  assert.equal(open("import.meta.glob(patterns)"), true)
   assert.equal(open('import.meta.glob("../node_modules/lib/examples/*")'), false)
   assert.equal(open('import("./file" as string)'), false)
 })

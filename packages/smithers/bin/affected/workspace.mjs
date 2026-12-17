@@ -1,85 +1,61 @@
 // Advisory, file-level selection for the two reviewed Vitest project layouts.
 // Only cache syntax. Always resolve imports against the current checkout.
-import { declarations, selectSymbols } from "./symbols.mjs"
+import { selectSymbols } from "./symbols.mjs"
+import { syntax } from "./syntax.mjs"
 import { createHash } from "node:crypto"
 import { execFileSync, spawnSync } from "node:child_process"
-import { createRequire } from "node:module"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 
-const require = createRequire(import.meta.url)
+export { syntax }
 const hash = text => createHash("sha256").update(text).digest("hex")
 const source = /\.[cm]?[jt]sx?$/
+// JSON and Vite's static asset types never import another file, so the
+// modules that name one are its only consumers.
+const data = /\.(?:json|apng|bmp|png|jpe?g|jfif|pjpeg|pjp|gif|svg|ico|webp|avif|cur|jxl|mp4|webm|ogg|mp3|wav|flac|aac|opus|mov|m4a|vtt|woff2?|eot|ttf|otf|webmanifest|pdf|txt|wasm)$/
+const barrel = /^packages\/effect\/src\/(.*\/)?index\.ts$/
 const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 32 << 20 })
 const paths = args => git(args).split("\0").filter(Boolean)
 const read = path => JSON.parse(readFileSync(path, "utf8"))
 
-export function syntax(path, text, symbols = false) {
-  const ts = require("typescript")
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false)
-  const edges = []
-  const dynamic = []
-  let open = file.parseDiagnostics.length > 0
-  const literal = n => n && ts.isStringLiteralLike(n)
-  const fs = new Set()
-  const assets = new Set()
-  // Trace where a function came from. Domain objects often have their own
-  // readFile method (a virtual disk, editor buffer or injected FileSystem).
-  for (const n of file.statements) {
-    if (!ts.isImportDeclaration(n) || !literal(n.moduleSpecifier)) continue
-    const name = n.moduleSpecifier.text
-    const clause = n.importClause
-    if (name.endsWith("?url") && clause?.name) assets.add(clause.name.text)
-    if (!/^(node:)?fs(\/promises)?$/.test(name)) continue
-    if (clause?.name) fs.add(clause.name.text)
-    const names = clause?.namedBindings
-    if (names && ts.isNamespaceImport(names)) fs.add(names.name.text)
-    if (names && ts.isNamedImports(names)) {
-      for (const e of names.elements) if (/^readFile(Sync)?$/.test((e.propertyName ?? e.name).text)) fs.add(e.name.text)
-    }
+// One sentence for each reason every test runs. The code is stable so a
+// benchmark can add up the time each reason costs.
+const fallbacks = {
+  "deleted-input": f => f + " was deleted or is not tracked, so the tests that used it cannot be traced",
+  "infrastructure-input": f => f + " is shared test infrastructure: configuration, setup, ambient types, mocks or scripts",
+  "manifest-input": f => f + " changes package resolution or compiler settings",
+  "outside-graph": f => f + " is outside the workspace packages that the import graph covers",
+  "untraced-input": f => f + " is not a module, JSON file or static asset in a package source directory, so its consumers cannot be traced",
+  "shared-input": (f, root) => f + (f === root ? " runs" : " is loaded by " + root + ", which runs") + " for every test in the reviewed configuration",
+  "missing-setup": f => "the reviewed configuration names " + f + ", which is not in this checkout",
+  "workspace-pattern": f => f + " uses a pattern the selector cannot read, so package boundaries are unknown"
+}
+
+// Vite glob syntax: *, **, ? and {a,b}. A template lists the literal text
+// around its expressions, which may span directories at run time.
+function matcher(pattern) {
+  const escape = text => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")
+  if (Array.isArray(pattern)) return new RegExp("^" + pattern.map(escape).join(".*") + "$")
+  if (/\[|[!+@?*]\(/.test(pattern)) return undefined
+  let out = ""
+  let depth = 0
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    if (pattern.startsWith("**/", i)) { out += "(?:.*/)?"; i += 2 }
+    else if (pattern.startsWith("**", i)) { out += ".*"; i++ }
+    else if (c === "*") out += "[^/]*"
+    else if (c === "?") out += "[^/]"
+    else if (c === "{") { out += "(?:"; depth++ }
+    else if (c === "}" && depth) { out += ")"; depth-- }
+    else if (c === "," && depth) out += "|"
+    else out += escape(c)
   }
-  function visit(n) {
-    if (ts.isImportDeclaration(n) && literal(n.moduleSpecifier)) {
-      const clause = n.importClause
-      if (clause?.isTypeOnly) return
-      if (!clause) dynamic.push(n.moduleSpecifier.text)
-      const named = clause?.namedBindings
-      const symbols = !clause?.name && named && ts.isNamedImports(named)
-        ? named.elements.filter(e => !e.isTypeOnly).map(e => (e.propertyName ?? e.name).text) : undefined
-      if (!symbols || symbols.length || !named.elements.length) edges.push([n.moduleSpecifier.text, symbols])
-      return
-    }
-    if (ts.isExportDeclaration(n) && literal(n.moduleSpecifier)) {
-      if (n.isTypeOnly) return
-      // Only prune direct namespace re-exports from the side-effect-free
-      // Effect index modules. Export *, aliases and dynamic imports stay broad.
-      const name = n.exportClause && ts.isNamespaceExport(n.exportClause) ? n.exportClause.name.text : undefined
-      edges.push([n.moduleSpecifier.text, null, name])
-      return
-    }
-    if (ts.isCallExpression(n)) {
-      const op = n.expression.getText(file)
-      if (n.expression.kind === ts.SyntaxKind.ImportKeyword || /^(require|require.resolve|vi\.(mock|doMock|importActual))$/.test(op)) {
-        let arg = n.arguments[0]
-        while (arg && (ts.isAsExpression(arg) || ts.isParenthesizedExpression(arg))) arg = arg.expression
-        if (literal(arg)) { edges.push([arg.text]); dynamic.push(arg.text) }
-        // Non-code changes, including translation files, invalidate the
-        // whole suite. ?url inputs already have an edge above.
-        else if (!(arg && (ts.isIdentifier(arg) && assets.has(arg.text) ||
-          ts.isTemplateExpression(arg) && arg.templateSpans.at(-1).literal.text.endsWith(".json")))) open = true
-      }
-      if (op === "import.meta.glob" && !(literal(n.arguments[0]) &&
-        /^(?:\.\.\/)+node_modules\/[^.]/.test(n.arguments[0].text) && !n.arguments[0].text.split("node_modules/")[1].includes(".."))) open = true
-      if (fs.has(op) || fs.has(op.split(".")[0]) && /\.readFile(Sync)?$/.test(op)) open = true
-    }
-    ts.forEachChild(n, visit)
-  }
-  visit(file)
-  return symbols ? { edges, open, dynamic, symbols: declarations(ts, file) } : { edges, open }
+  return depth ? undefined : new RegExp("^" + out + "$")
 }
 
 function cachedSyntax(symbols) {
-  const version = hash(readFileSync(new URL(import.meta.url))) + (symbols ? hash(readFileSync(new URL("./symbols.mjs", import.meta.url))) : "")
+  const own = name => hash(readFileSync(new URL(name, import.meta.url)))
+  const version = own("./workspace.mjs") + own("./syntax.mjs") + (symbols ? own("./symbols.mjs") : "")
   const dir = "node_modules/.cache/smithers"
   const path = join(dir, "syntax.json")
   let prev = {}
@@ -116,13 +92,37 @@ function cachedSyntax(symbols) {
   }
 }
 
-function resolver(files, root) {
-  const packages = new Map()
-  for (const file of files) {
-    if (!/^packages\/(?:[^/]+\/){1,2}package\.json$/.test(file)) continue
-    const pkg = read(file)
-    if (pkg.name) packages.set(pkg.name, { dir: dirname(file), exports: pkg.exports, imports: pkg.imports })
+// pnpm-workspace.yaml defines the package boundaries. Without one, and for
+// the reviewed Effect layout, packages/ holds them.
+function manifests(files, legacy) {
+  const found = [...files].filter(f => f.endsWith("/package.json"))
+  const globs = []
+  if (!legacy && files.has("pnpm-workspace.yaml")) {
+    let inside = false
+    for (const line of readFileSync("pnpm-workspace.yaml", "utf8").split(/\r?\n/)) {
+      const item = inside && /^\s+-\s+(['"]?)(.+?)\1\s*(?:#.*)?$/.exec(line)
+      if (item) globs.push(item[2].replace(/^\.\//, "").replace(/\/$/, ""))
+      else if (/^[^\s#]/.test(line)) inside = /^packages:\s*(?:#.*)?$/.test(line)
+    }
   }
+  if (!globs.length) return found.filter(f => /^packages\/(?:[^/]+\/){1,2}package\.json$/.test(f))
+  const match = sign => globs.filter(g => g.startsWith("!") === sign).map(g => matcher(sign ? g.slice(1) : g))
+  const include = match(false)
+  const exclude = match(true)
+  // An unsupported pattern cannot be allowed to hide a package.
+  if ([...include, ...exclude].includes(undefined)) return undefined
+  return found.filter(f => include.some(g => g.test(dirname(f))) && !exclude.some(g => g.test(dirname(f))))
+}
+
+function resolver(files, root, legacy) {
+  const packages = new Map()
+  const members = manifests(files, legacy)
+  if (!members) return undefined
+  for (const file of members) {
+    const pkg = read(file)
+    if (pkg.name) packages.set(pkg.name, { name: pkg.name, dir: dirname(file), exports: pkg.exports, imports: pkg.imports })
+  }
+  const dirs = [...packages.values()].sort((a, b) => b.dir.length - a.dir.length)
   function target(from, spec) {
     if (spec.startsWith("/")) return undefined
     if (spec.startsWith("#")) {
@@ -141,7 +141,7 @@ function resolver(files, root) {
     if (typeof value !== "string") return undefined
     return join(workspace.dir, value.replace("*", key.slice(2)))
   }
-  return (from, raw) => {
+  const lookup = (from, raw) => {
     const file = target(from, raw.replace(/(?!^)[?#].*$/, ""))
     if (file == null) return file
     if (files.has(file)) return file
@@ -151,25 +151,42 @@ function resolver(files, root) {
     }
     return undefined
   }
+  lookup.owner = file => dirs.find(p => file.startsWith(p.dir + "/"))
+  return lookup
 }
 
-export function affectedFiles(files, tests, changed, root, base) {
-  const all = reason => ({ selected: tests, reason })
+export function affectedFiles(files, tests, changed, root, base, shared = []) {
   const symbols = root === "packages/effect" && Boolean(base)
   const relevant = changed.filter(f => {
     if (/^(\.changeset\/|docs\/|ai-docs\/)|(^|\/)(README|CONTRIBUTING)\.md$/.test(f)) return false
     // Migration prose and performance fixtures live outside both Vitest projects.
     return !symbols || !/^(?:migration\/.*\.(?:md|yaml)$|packages\/effect\/(?:runtimeperf|typetest)\/)/.test(f)
   })
-  if (!relevant.length) return { selected: [], reason: "No changes to test inputs" }
-  for (const f of relevant) {
-    if (!files.has(f) || !source.test(f) || /\.d\.ts$|\.config\.|\.setup\.|^packages\/shared\/src\/testing\/|^scripts\//.test(f))
-      return all("Shared, deleted or unknown input " + f)
-    if (!/^(packages|apps)\//.test(f) && !(symbols && f.startsWith("examples/")))
-      return all("Outside the source graph " + f)
+  if (!relevant.length) return { selected: [], code: "unchanged", reason: "No changes to test inputs" }
+  const all = (code, file, extra) => ({
+    selected: tests, code, reason: "Every test runs because " + fallbacks[code](file, extra?.root) + ".",
+    inputs: extra?.inputs ?? [{ file, code }]
+  })
+  const lookup = resolver(files, root, symbols)
+  if (!lookup) return all("workspace-pattern", "pnpm-workspace.yaml")
+  // Every test runs unless each input is a module or a traceable data file.
+  // A data file must sit below the root of a workspace package, where no
+  // tool finds it by name, and outside hidden directories.
+  function fallback(f) {
+    if (!files.has(f)) return "deleted-input"
+    if (/\.d\.ts$|\.config\.|\.setup\.|(^|\/)__mocks__\/|^packages\/shared\/src\/testing\/|^scripts\//.test(f)) return "infrastructure-input"
+    if (!/^(packages|apps)\//.test(f) && !(symbols && f.startsWith("examples/"))) return "outside-graph"
+    if (source.test(f)) return undefined
+    if (/(^|\/)(?:package|[jt]sconfig[^/]*)\.json$/.test(f)) return "manifest-input"
+    const owner = !symbols && data.test(f) && lookup.owner(f)
+    const inner = owner ? f.slice(owner.dir.length + 1).split("/") : []
+    return inner.length > 1 && !inner.some(part => part.startsWith(".")) ? undefined : "untraced-input"
   }
+  const wide = relevant.map(file => ({ file, code: fallback(file) })).filter(input => input.code)
+  if (wide.length) return all(wide[0].code, wide[0].file, { inputs: wide })
+  const missing = shared.find(f => !files.has(f))
+  if (missing) return all("missing-setup", missing)
   const cache = cachedSyntax(symbols)
-  const lookup = resolver(files, root)
   if (symbols) {
     const existing = new Set(paths(["ls-tree", "-r", "-z", "--name-only", base, "--", root + "/src"]))
     const loadBase = f => {
@@ -178,38 +195,107 @@ export function affectedFiles(files, tests, changed, root, base) {
       const old = syntax(f, text, true)
       if (!old.open) return old.symbols
     }
-    return selectSymbols({ tests, relevant, cache, lookup, loadBase, source, root })
+    return { code: "selected", ...selectSymbols({ tests, relevant, cache, lookup, loadBase, source, root }) }
   }
   const reverse = new Map()
-  const todo = tests.map(t => [t])
+  let todo
   const seen = new Set()
-  const impacted = new Set(relevant)
+  const always = new Map()
+  const edited = new Set(relevant)
+  const aliases = new Map()
+  const tracked = [...files]
+  const expansions = new Map()
+  const expand = (from, pattern) => {
+    const [head, ...rest] = Array.isArray(pattern) ? pattern : [pattern]
+    const base = head.startsWith("/") ? join(root, head) : join(dirname(from), head)
+    // join drops a trailing slash that separates a directory from the next part.
+    const full = [base + (head.endsWith("/") && !base.endsWith("/") ? "/" : ""), ...rest]
+    const key = JSON.stringify(full)
+    if (!expansions.has(key)) {
+      const test = matcher(Array.isArray(pattern) ? full : full[0])
+      expansions.set(key, test && tracked.filter(f => test.test(f)))
+    }
+    return expansions.get(key)
+  }
   // Keep separate importer lists per requested export. A broad importer of
   // the same barrel must not turn every named import into a wildcard.
-  for (let i = 0; i < todo.length; i++) {
-    const [file, names] = todo[i]
-    const barrel = names?.length && /^packages\/effect\/src\/(.*\/)?index\.ts$/.test(file)
-    const key = barrel ? file + "#" + names.join(",") : file
-    if (seen.has(key) || !source.test(file)) continue
-    seen.add(key)
-    const { edges, open } = cache.get(file)
-    if (open) impacted.add(key)
-    for (const [spec, imported, exported] of edges) {
-      if (barrel && exported && !names.includes(exported)) continue
-      const dep = lookup(file, spec)
-      if (dep === null) continue
-      if (!dep) { impacted.add(key); continue }
-      const tag = imported?.length && /^packages\/effect\/src\/(.*\/)?index\.ts$/.test(dep)
-        ? dep + "#" + imported.join(",") : dep
-      if (!reverse.has(tag)) reverse.set(tag, new Set())
-      reverse.get(tag).add(key)
-      if (relevant.includes(dep)) impacted.add(tag)
-      todo.push([dep, imported])
+  const link = (key, dep, imported) => {
+    const tag = imported?.length && barrel.test(dep) ? dep + "#" + imported.join(",") : dep
+    if (!reverse.has(tag)) reverse.set(tag, new Set())
+    reverse.get(tag).add(key)
+    if (edited.has(dep)) aliases.set(dep, (aliases.get(dep) ?? new Set([dep])).add(tag))
+    todo.push([dep, imported])
+  }
+  const unresolved = (key, why) => { if (!always.has(key)) always.set(key, why) }
+  function walk(roots, everyTest) {
+    todo = roots.map(t => [t])
+    for (let i = 0; i < todo.length; i++) {
+      const [file, names] = todo[i]
+      const named = names?.length && barrel.test(file)
+      const key = named ? file + "#" + names.join(",") : file
+      if (seen.has(key) || !source.test(file)) continue
+      seen.add(key)
+      const { edges, open, cause, globs = [], refs = [] } = cache.get(file)
+      if (open) unresolved(key, cause ?? "reads files the import graph cannot see")
+      for (const [spec, imported, exported] of edges) {
+        if (named && exported && !names.includes(exported)) continue
+        const dep = lookup(file, spec)
+        if (dep === null) continue
+        if (!dep) unresolved(key, "imports " + spec + ", which does not resolve to a tracked file")
+        else link(key, dep, imported)
+      }
+      // A test module with an untraced read already runs on every change.
+      if (!everyTest && always.has(key)) continue
+      for (const pattern of globs) {
+        const deps = expand(file, pattern)
+        if (!deps) unresolved(key, "globs " + pattern + ", which uses unsupported syntax")
+        else for (const dep of deps) link(key, dep)
+      }
+      for (const ref of refs) {
+        const path = join(dirname(file), ref).replace(/\/$/, "")
+        if (/(^|\/)node_modules\//.test(path)) continue
+        const deps = files.has(path) ? [path] : tracked.filter(f => f.startsWith(path + "/"))
+        if (!deps.length) unresolved(key, "names " + ref + ", which is not a tracked file or directory")
+        else for (const dep of deps) link(key, dep)
+      }
     }
   }
+  // Configuration and setup modules come first: every test consumes what they
+  // import, glob or name. Their untraced reads belong to the reviewed
+  // configuration and select nothing on their own.
+  walk(shared, true)
+  walk(tests, false)
   const parsed = cache.save()
-  for (const f of impacted) for (const user of reverse.get(f) ?? []) impacted.add(user)
-  return { selected: tests.filter(t => impacted.has(t)), parsed, reason: "Imports, changed tests and dynamic reads" }
+  const reach = starts => {
+    const out = new Set(starts)
+    for (const key of out) for (const user of reverse.get(key) ?? []) out.add(user)
+    return out
+  }
+  const count = users => tests.filter(t => users.has(t)).length
+  const inputs = relevant.map(file => {
+    const users = reach(aliases.get(file) ?? [file])
+    const input = { file, tests: count(users) }
+    const loader = shared.find(s => users.has(s))
+    if (loader) return { ...input, code: "shared-input", root: loader }
+    if (source.test(file)) return input
+    const consumers = [...reverse.get(file) ?? []]
+    return { ...input, consumers: consumers.slice(0, 5), why: consumers.length
+      ? "Named by an import, glob or file URL in " + consumers.length + " module" + (consumers.length > 1 ? "s" : "")
+      : "No import, glob or file URL in the tests, their setup or the configuration names this " +
+        lookup.owner(file).name + " file. Tests with untraced reads still run" }
+  })
+  const global = inputs.find(input => input.root)
+  if (global) return { ...all("shared-input", global.file, { root: global.root, inputs }), parsed }
+  const open = reach(always.keys())
+  const impacted = reach([...relevant, ...[...aliases.values()].flatMap(tags => [...tags]), ...open])
+  // These modules run on every change: the graph cannot bound what they read.
+  const modules = [...always].map(([module, cause]) => ({ module, cause, tests: count(reach([module])) })).filter(entry => entry.tests)
+  const widest = inputs.reduce((best, input) => input.tests > (best?.tests ?? 0) ? input : best, undefined)
+  return {
+    selected: tests.filter(t => impacted.has(t)), parsed, code: "selected", reason: "Imports, changed tests and dynamic reads",
+    ...(widest && { widest: { file: widest.file, tests: widest.tests } }), inputs,
+    untraced: { tests: count(open), modules: modules.slice(0, 20) }
+  }
 }
 
 export async function workspace(example, options) {
@@ -222,15 +308,23 @@ export async function workspace(example, options) {
     !/(\.browser|\.integration)\.test\.|\/test\/(utils|cluster-integration)\//.test(f)).sort()
   if (!tests.length) throw Error("No tests found for " + example.label)
   const changed = [...new Set([...paths(["diff", "--no-renames", "--name-only", "-z", base, "--"]), ...untracked])]
-  if (id === "effect" && !options.full && changed.includes("package.json") && example.setupOnly &&
-    !untracked.includes("package.json") && example.setupOnly(git(["cat-file", "blob", base + ":package.json"]))) {
-    changed.splice(changed.indexOf("package.json"), 1)
+  // A fresh setup may be the only working-tree edit during a committed
+  // comparison. Keep every real manifest change, including a newly added file.
+  if (!options.full && changed.includes("package.json") && example.setupOnly && !untracked.includes("package.json")) {
+    const prior = spawnSync("git", ["cat-file", "blob", base + ":package.json"], { encoding: "utf8" })
+    if (prior.status === 0 && example.setupOnly(prior.stdout)) changed.splice(changed.indexOf("package.json"), 1)
   }
-  const plan = options.full ? { selected: tests, reason: "Full project" } : affectedFiles(files, tests, changed, root, base)
+  const plan = options.unreviewed
+    ? { selected: tests, code: "unreviewed-config", reason: "Every test runs because " + example.config + " differs from the reviewed configuration." }
+    : options.full ? { selected: tests, code: "full", reason: "Full project" }
+    : affectedFiles(files, tests, changed, root, base, example.setup ? [example.config, ...example.setup] : [])
   const { selected } = plan
   const summary = { project: id, ...plan, total: tests.length, changed }
   if (options["dry-run"]) return console.log(JSON.stringify(summary))
-  console.log("[smithers] " + selected.length + "/" + tests.length + " files. " + plan.reason)
+  // Name the input behind an expensive selection that is not a fallback.
+  const wide = plan.code === "selected" && selected.length * 2 > tests.length && plan.widest
+  console.log("[smithers] " + selected.length + "/" + tests.length + " files. " + plan.reason +
+    (wide ? ". " + wide.file + " alone reaches " + wide.tests + "." : ""))
   if (options.explain) console.log(JSON.stringify(summary))
   if (options.report && existsSync(options.report)) throw Error("Report already exists. Use a fresh output path.")
   if (!selected.length) return

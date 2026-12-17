@@ -23,7 +23,11 @@ const examples = {
     config: "apps/web/vite.config.ts",
     hash: "62a4e0a536816895fd66e884384ade5c96ccbf078a184f8f9a39024d3fdd7af3",
     root: "apps/web", tests: "apps/web/src", bin: "vp",
-    args: ["test", "run", "--project", "unit"]
+    args: ["test", "run", "--project", "unit"],
+    // The unit project's setupFiles in the reviewed config. Every test loads
+    // them, so whatever they and the config import is an input of every test.
+    setup: ["apps/web/test/i18n.ts", "packages/shared/src/testing/longTempDir.ts",
+      "packages/shared/src/testing/providerEnv.ts", "packages/shared/src/testing/gitEnv.ts"]
   },
   "whatsabi": {
     label: "WhatsABI ESM, CJS, declarations and offline Vitest tests",
@@ -119,7 +123,7 @@ async function main() {
     return configured(before, id, pin) === readFileSync(manifest, "utf8")
   }
   const args = timeout === undefined ? example.args : [...example.args, "--testTimeout=" + timeout]
-  await workspace({ ...example, args, id, setupOnly }, { ...values, full: verb === "check" || !matched })
+  await workspace({ ...example, args, id, setupOnly }, { ...values, full: verb === "check" || !matched, unreviewed: verb === "affected" && !matched })
 }
 
 main().catch(error => {
