@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { inProcess } from "./inProcess.vibe"
 import { parts } from "./parts.vibe"
-import { type Outcome, recorder, remove, repository, temporary } from "./repo.ts"
+import { commit, type Outcome, recorder, remove, repository, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -20,9 +20,9 @@ const environment = { HOME: keep(temporary("home")), PATH: process.env["PATH"] }
 /** A repository whose justfile's CI is `ci`, which needs `test`, which needs `build`. */
 const root = keep(repository(["first"]))
 
-const runIn = async (args: ReadonlyArray<string>): Promise<Outcome> => {
+const runIn = async (args: ReadonlyArray<string>, directory = root): Promise<Outcome> => {
   const sink = recorder()
-  const code = await inProcess(args, root, parts, sink.service as never, environment)
+  const code = await inProcess(args, directory, parts, sink.service as never, environment)
   return { code, stdout: sink.stdout(), stderr: sink.stderr() }
 }
 
@@ -68,6 +68,18 @@ describe("--job", () => {
       expect(outcome.stderr).toContain(
         "smithers-ci: --job is not measured with fast mode: give --mode normal, or leave --job out to measure fast mode over every job"
       )
+      expect(requestOf(outcome.stderr)).toBeNull()
+    }
+  })
+
+  it("names an existing workspace when --job alone cannot select its workflow jobs", async () => {
+    const own = keep(repository())
+    commit(own, "workspace", { ".smithers/WORKSPACE.ts": "export default {}" })
+    for (const flags of [[], ["replay"], ["replay", "--variant", "node=22", "--no-apply-check"]]) {
+      const outcome = await runIn([...flags, "--job", "justfile:test"], own)
+      expect(outcome.code).toBe(exitCodes.usage)
+      expect(outcome.stderr).toContain(".smithers/WORKSPACE.ts defines a Smithers workspace")
+      expect(outcome.stderr).toContain("use --targets to select a subset")
       expect(requestOf(outcome.stderr)).toBeNull()
     }
   })

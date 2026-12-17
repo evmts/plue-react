@@ -151,6 +151,11 @@ are. `--job` replays normal mode only: with `--mode fast` or `--mode both` it is
 a usage error, and so it is beside `--targets`. `apply` takes no `--job`: it
 writes every job, whatever a replay was asked for.
 
+If `inventory` lists `smithers-build`, the repository has its own Smithers
+workspace. The workflow jobs in the inventory describe the source CI.
+Replay runs the repository's [own targets](../concepts/own-targets.md).
+Leave out `--job` and `--variant`. Use `--targets` to restrict the run.
+
 ### One matrix variant
 
 Copy every key and value from one variant in `inventory --json`. For example, with

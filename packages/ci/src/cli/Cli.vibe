@@ -399,7 +399,11 @@ const jobRefusal = (input: ReplayInput, read: Inventory): string | undefined => 
     if (Option.isSome(input.cache)) return "--variant uses a local cache. Leave --cache out"
   }
   if (input.job.length === 0) return undefined
-  if (Option.isSome(input.targets) || ownWorkspace(read) !== undefined) {
+  const workspace = ownWorkspace(read)
+  if (workspace !== undefined) {
+    return `--job cannot select a workflow job because ${workspace} defines a Smithers workspace. Omit --job and --variant to replay its targets, or use --targets to select a subset.`
+  }
+  if (Option.isSome(input.targets)) {
     return "--job chooses CI jobs, and --targets the targets of a repository that builds with Smithers build: give one"
   }
   if (input.mode !== "normal") {
