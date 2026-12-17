@@ -194,8 +194,8 @@ the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
 "$NODE26" "$CLI" replay --job ci.yml:test --variant node=22 --variant os=ubuntu-latest --no-apply-check
 ```
 
-If a TypeScript job runs `denoland/setup-deno` only when the Deno version is
-nonempty, include the version axis in every variant. At least one variant must
+If a TypeScript job runs `denoland/setup-deno` only for a nonempty version,
+include the version axis in every variant. At least one variant must
 specify a supported version such as `v2.9.6` or `2.x`. For variants that skip
 setup, pass an empty value such as `--variant deno=`. Use only the `deno-version`
 input. Use the same string axis for that input and the `!= ''` guard, even

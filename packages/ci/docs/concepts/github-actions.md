@@ -254,7 +254,7 @@ leaves its job out: no runner gives it.
 
 Smithers imports workflow, job and step `env` settings and tracks supported
 Actions expressions. It detects static reads such as `process.env.GITHUB_SHA`
-in TypeScript and JavaScript inputs. **Declare dynamic or indirect reads
+in TypeScript and JS inputs. **Declare dynamic or indirect reads
 before relying on cache hits.** A tool can branch on a value without printing
 it, and the kernel trace cannot see that branch.
 

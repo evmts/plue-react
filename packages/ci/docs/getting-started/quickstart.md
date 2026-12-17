@@ -9,7 +9,7 @@ For untrusted code, use the separate [Cloudflare Container workflow](../about/un
 The local CLI does not start a container for you.
 
 **Before enabling caching**, review environment reads on each step.
-Smithers detects static JavaScript and TypeScript accesses such as
+Smithers detects static JS and TypeScript accesses such as
 `process.env.GITHUB_SHA`. Dynamic lookups and native tools can otherwise
 reuse a stale result. [Declare their inputs](../concepts/github-actions.md#declare-environment-inputs)
 with `SMITHERS_CI_ENV_INPUTS` in the source workflow or `inheritEnv` in

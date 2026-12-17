@@ -396,7 +396,7 @@ separately. Switching the run number leaves a step that only reads the SHA
 eligible for reuse. A missing variable differs from an empty string.
 The record stores a digest of each value or a marker for an absent variable.
 
-Smithers checks the step command and parses JavaScript and TypeScript files
+Smithers checks the step command and parses JS and TypeScript files
 that the step read, including installed tools and files marked `readAsData`.
 The parser recognizes property access on `process.env`, `Bun.env` and
 `import.meta.env`, literal indexes, object destructuring and simple local
