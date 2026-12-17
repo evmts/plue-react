@@ -28,6 +28,13 @@ per-commit coverage and the summary collects exclusions across all revisions.
 Keep the new fields optional so older reports still decode. Comparison
 requires evidence for every pair.
 
+The follow-up review covered eight updated declarations and two new
+internal modules for baseline progress and report timing. The export map
+and the signature of `ReplayReport.comparisonOf` are unchanged. Older reports
+can omit comparison and elapsed time. The report now keeps raw timings
+for passing pairs and withholds speedup claims when coverage, tool versions
+or verdicts disagree. The new `observedTimings` helper is internal.
+
 On Linux, the rebuilt tarball replayed three commits under Node 26.10.0 and
 22.19.0. The fixture reused a check twice and reran it on an input edit.
 Both verdicts passed for each pair. Repeated apply and apply --check passed.
