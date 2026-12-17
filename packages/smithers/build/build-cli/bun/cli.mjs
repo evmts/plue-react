@@ -5,6 +5,11 @@ if (action === "--help" || !action) {
 
   init [--write] [--generic]   Preview or create config and ignore local cache
   --pin=<package>           Add the pinned preview and update bun.lock during init
+  optimize                  Compare fresh and warm runs in a trusted disposable checkout
+  --test-edit=<file>        Probe a tracked test, intentional failure and recovery
+  --source-edit=<file>      Probe a tracked implementation file in a scratch copy
+  --shared-edit=<file>      Probe a tracked shared dependency in a scratch copy
+  --profile=<name>          Save check or CI timings under .smithers-cache
   build | lint | check      Run workspace scripts and verify cached outputs
   affected                  Check the workspace and run affected Bun tests
   test-files                Run the configured Bun suite in isolation
@@ -20,6 +25,9 @@ if (action === "--help" || !action) {
   --shard=1/3               Select one of three test partitions
 
 Only --incremental enables explicitly configured offline reuse and CI compilers.`);
+} else if (action === "optimize") {
+  const { optimize } = await import("./optimize.mjs");
+  await optimize(args);
 } else if (action === "init") {
   const { init } = await import("./init.mjs");
   await init(args);

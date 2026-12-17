@@ -64,10 +64,11 @@ export function validate(cfg) {
     if (cfg.tests.home && !/^[A-Z][A-Z0-9_]*_HOME$/.test(cfg.tests.home)) throw Error("Invalid test home variable");
   }
   for (const [name, check] of Object.entries(cfg.checks ?? {})) {
-    fields(check, ["run", "after", "inputs", "offline"], name);
+    fields(check, ["run", "after", "inputs", "offline", "workspaceSources"], name);
     if (!/^[\w-]+$/.test(name) || name === "tests" || !Array.isArray(check.run) || !check.run.length ||
         check.run.some(cmd => !Array.isArray(cmd) || !cmd.length || cmd.some(arg => typeof arg !== "string")))
       throw Error("Expected a list of argv arrays for check " + name);
+    if (check.workspaceSources !== undefined && typeof check.workspaceSources !== "boolean") throw Error("Expected boolean workspaceSources");
     if (check.offline && !check.inputs?.length) throw Error("Declare inputs for offline check " + name);
   }
   return cfg;

@@ -3,16 +3,18 @@ import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { cacheDir, checkedPath, configPath, localPath, readConfig } from "./config.mjs";
+import { cacheDir, checkedPath, configPath, localPath, readConfig, readJson } from "./config.mjs";
 import { outputDirs } from "./graph.mjs";
 import { workspacePlan } from "./index.mjs";
 import { checkEdits } from "./impact.mjs";
 import { build, parallel, run } from "./adapters.mjs";
+import { analyze, profilePath, writeProfile } from "./profile.mjs";
 import { testModule, canReachTests } from "./tsup.mjs";
 
 const { values, positionals: [action, ...extra] } = parseArgs({
   args: process.argv.slice(2), allowPositionals: true,
   options: {
+    profile: { type: "string" }, "refresh-checks": { type: "boolean" },
     incremental: { type: "boolean" }, base: { type: "string", default: "HEAD" },
     prepare: { type: "boolean" }, filter: { type: "string", multiple: true },
     jobs: { type: "string", default: "10" }, force: { type: "boolean" }, "dry-run": { type: "boolean" },
@@ -26,6 +28,10 @@ if (!Number.isInteger(jobs) || jobs < 1 || jobs > 128) throw Error("Expected --j
 const ci = action === "ci";
 const incremental = !!values.incremental;
 if (incremental && !ci) throw Error("--incremental requires ci");
+const profile = values.profile;
+if (profile === "optimization") throw Error("Reserved optimization report name");
+if (profile !== undefined) profilePath(profile);
+const rows = [];
 const config = readConfig();
 if (ci && !config.tests && !Object.keys(config.checks ?? {}).length)
   throw Error("No CI checks configured. Use check for builds and lint or configure tests or checks.");
@@ -134,7 +140,7 @@ const cache = await openCache({ workspaceRoot: root, cacheDirectory: cacheDir })
 const reuse = !values.force && !process.env.BUILD_PATH && !process.env.ANALYZE;
 let hits = 0, ran = 0, restored = 0;
 
-async function restore(key, dirs) {
+async function restore(key, dirs, row) {
   const record = await cache.get(key);
   if (!record?.exitOk || record.key !== key || !Array.isArray(record.output) || record.output.length !== dirs.length) return false;
   const changed = [];
@@ -147,7 +153,7 @@ async function restore(key, dirs) {
     }
   }
   for (const tree of changed) await materializeManifest(root, cacheDir, tree);
-  if (changed.length) restored++;
+  if (changed.length) { restored++; row.restored = true; }
   return record.output;
 }
 
@@ -156,7 +162,27 @@ async function save(label, key, output) {
     output, storedAt: new Date().toISOString() }, { shared: false });
 }
 
-async function execute(label) {
+// Source checks can read packages unrelated to their build prerequisites.
+// Include manifests for inherited Node floors and even newly added workspaces.
+function workspaceSources(inputs) {
+  function visit(dir) {
+    if (!existsSync(checkedPath(dir))) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = dir + "/" + entry.name;
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      if (entry.isDirectory()) visit(file);
+      else if (entry.isFile()) inputs[file] = digest(file);
+      else throw Error("Undeclared link in source inputs " + file);
+    }
+  }
+  for (const { dir } of packages.values()) {
+    const path = checkedPath(dir + "/package.json");
+    inputs[path] = digest(path);
+    visit(dir + "/src");
+  }
+}
+
+async function execute(label, row) {
   const { check, suite, pkg, task, dependencies } = targets.get(label);
   const layers = dependencies.map(dep => keys.get(dep));
   function identity(inputs, options = {}) {
@@ -166,17 +192,32 @@ async function execute(label) {
     const args = [process.execPath, join(import.meta.dir, "web-tests.mjs"), "--prebuilt", "--base=" + values.base,
       "--jobs=" + Math.min(jobs, availableParallelism())];
     if (incremental && reuse && suite.offline === true) args.push("--offline-key=" + identity({}));
-    return run(args);
+    const id = "suite-" + crypto.randomUUID();
+    if (profile) args.push("--profile=" + id);
+    await run(args);
+    if (profile) {
+      row.tests = readJson(profilePath(id));
+      const { executed, reused } = row.tests;
+      row.status = !executed ? "hit" : reused ? "partial" : "ran";
+      row.reason = !suite.offline ? "reuse not declared" : !incremental || !reuse ? "reuse disabled"
+        : reused ? executed ? "integration or skipped files" : "verified suite" : "no eligible receipt";
+    }
+    return;
   }
   if (check) {
     const inputs = declared(check.inputs);
+    if (check.workspaceSources) workspaceSources(inputs);
     const key = identity(inputs, { check, runtime: hash(JSON.stringify([root, Object.entries(process.env).sort()])) });
     keys.set(label, key);
     const offline = incremental && reuse && check.offline === true;
-    if (offline && await restore(key, [])) {
+    if (offline && !values["refresh-checks"] && await restore(key, [], row)) {
+      row.status = "hit";
+      row.reason = "verified check";
       console.log("[smithers] verified " + label);
       return;
     }
+    row.reason = !check.offline ? "reuse not declared" : !offline ? row.reason :
+      values["refresh-checks"] ? "forced" : "no verified result";
     await parallel(check.run.map(argv => run(argv)));
     if (offline) await save(label, key, []);
     return;
@@ -188,15 +229,22 @@ async function execute(label) {
   const key = identity(inputs, { prepare: prepare || null, compiler: compiler || null,
     versions: (pkg.rule.tools ?? []).map(t => versions[t]) });
   keys.set(label, key);
-  if (!pkg.scripts[task]) return;
+  if (!pkg.scripts[task]) {
+    row.status = "empty";
+    row.reason = "no script";
+    return;
+  }
   const dirs = task === "build" ? outputDirs(pkg) : [];
   const cacheable = ["build", "lint"].includes(task) && !process.env.BUILD_PATH && !process.env.ANALYZE;
   if (pkg.rule.clean && dirs.length && dirs.some(existsSync) &&
       execFileSync("git", ["--literal-pathspecs", "ls-files", "--", ...dirs]).length)
     throw Error("Refusing to replace tracked outputs in " + pkg.dir);
-  let output = cacheable && reuse && await restore(key, dirs);
-  if (output) hits++;
-  else {
+  let output = cacheable && reuse && await restore(key, dirs, row);
+  if (output) {
+    hits++;
+    row.status = row.restored ? "restored" : "hit";
+    row.reason = row.restored ? "output mismatch" : "verified result";
+  } else {
     console.log("[smithers] run " + label);
     ran++;
     if (task === "build") {
@@ -224,9 +272,14 @@ async function execute(label) {
 try {
   await schedule(graph, action === "dev" ? Math.max(1, graph.length) : jobs, async label => {
     const start = performance.now();
-    await execute(label);
-    if (ci) console.log("[profile] " + label + " " + Math.round(performance.now() - start) + "ms");
+    const row = { label, dependencies: targets.get(label).dependencies, startMs: Math.round(start),
+      status: "ran", reason: values.force ? "forced" : reuse ? "no verified result" : "reuse disabled" };
+    await execute(label, row);
+    row.ms = Math.round(performance.now() - start);
+    if (profile) rows.push(row);
+    if (ci) console.log("[profile] " + label + " " + row.ms + "ms");
   });
+  if (profile) writeProfile(profile, analyze(rows, Math.round(performance.now())));
   console.log("[smithers] " + ran + " ran, " + hits + " cached (" + restored + " restored)");
 } finally {
   await cache.close();

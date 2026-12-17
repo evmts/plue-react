@@ -32,3 +32,5 @@ export function workspacePlan(command, filters = [], config = readConfig()) {
   return { packages, targets };
 }
 export { discover } from "./init.mjs";
+export { analyze } from "./profile.mjs";
+export { optimize, compareRuns } from "./optimize.mjs";

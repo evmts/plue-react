@@ -37,6 +37,7 @@ function copyPrompt(h, id, message, preview = false) {
     : "{{copy}}"
   const label = preview ? "Copy Prompt"
     : id === "benchmark" ? "Copy benchmark prompt"
+    : id === "bun" ? "Copy Bun onboarding prompt"
     : id === "t3code" ? "Copy T3 dry-run prompt"
     : "Copy prompt"
   const text = h.p.attr("id", "prompt-" + id).children(message)
@@ -372,6 +373,9 @@ function article(file, md) {
           const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("")
           if (message === benchmark) return copyPrompt(h, "benchmark", benchmark)
           if (message === setup) return copyPrompt(h, "pnpm", setup)
+          if (file === "docs/getting-started/affected.md" && message?.startsWith("Onboard this trusted Bun ")) {
+            return copyPrompt(h, "bun", message)
+          }
           if (file === "docs/getting-started/affected.md" && message?.startsWith("Preview T3 Code ")) {
             return copyPrompt(h, "t3code", message)
           }

@@ -76,3 +76,45 @@ to start without it. Generic drafts cover build and lint only.
   project's compilers, sources and test policy as suggestions.
 
 Run `bun test` in this directory with the package dependencies installed.
+
+## Optimize onboarding
+
+After comparing the draft to CI and installing frozen dependencies, use an
+isolated, disposable trusted checkout with the generated setup committed
+locally. Never give a trial credentials. Builds can rewrite tracked outputs.
+Keep setup-only requests at `init`. The separate onboarding command runs
+real project code. With no configured suite or checks it profiles only build
+and lint.
+
+```sh
+bun run smithers-bun optimize --jobs=4
+```
+
+The command compares a forced ordinary run, incremental preparation, a warm
+control with declared checks forced to execute and an unchanged warm run.
+It verifies target labels and per-file pass and skip counts across runs.
+A failure or mismatch leaves `.smithers-cache/profile-optimization.json` incomplete.
+Discard that scratch copy. Aggregate counts cannot prove full equivalence.
+Keep required CI, browser, service and release workflows in place.
+
+The report records measured wall time, cache decisions, reasons and the
+longest dependency path. Slack ranks parallel work using measured durations
+with unlimited workers. Resource contention can change the observed order.
+Use `ci --incremental --profile=trial` to inspect one run in
+`.smithers-cache/profile-trial.json`. No environment values or logs are saved.
+Review unexplained misses, change one safe input contract at a time, rerun
+the comparison and keep only measured improvements with matching results.
+
+For a Bun suite, pass `--test-edit=path`, `--source-edit=path` and
+`--shared-edit=path` to optimize. These **temporarily edit tracked JS or TS**
+with comments. The first test probe warms affected builds, then measures a
+second edit, throws a deliberate test error and verifies recovery. Paths
+must be clean. The probes restore their own edits on ordinary exits. A
+killed process can leave changes behind. Compare selected results with the
+fresh run and investigate unexpected omissions separately.
+
+An offline check with `workspaceSources: true` hashes each workspace
+manifest and its src tree, including sources outside its prerequisite builds.
+Declare the checker and its tests in `inputs` as well. Review newly added
+reads before reusing a result. The bundled SDK example uses this for Node
+compatibility. Its export check also depends on the verified Web build.

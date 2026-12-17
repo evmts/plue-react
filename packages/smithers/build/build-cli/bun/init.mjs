@@ -9,7 +9,8 @@ function match(manifest) {
   const entry = readJson(join(examples, "index.json")).find(item => item.name === manifest.name);
   if (!entry) return;
   for (const [path, digest] of Object.entries(entry.sha256)) {
-    if (!existsSync(checkedPath(path)) || new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex") !== digest)
+    const accepted = Array.isArray(digest) ? digest : [digest];
+    if (!existsSync(checkedPath(path)) || !accepted.includes(new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex")))
       throw Error("The " + entry.name + " example differs at " + path + ". Review this change or use --generic.");
   }
   return entry;
@@ -81,5 +82,6 @@ export async function init(args) {
     appendFileSync(ignore, (before && !before.endsWith("\n") ? "\n" : "") + "/.smithers-cache/\n");
   console.log("Created " + configPath + " and verified the plan. No CI workflow changed.");
   if (values.pin) console.log("Run bun install --frozen-lockfile before using the CLI.");
+  console.log("For onboarding in an isolated trusted copy, run bun run smithers-bun optimize --jobs=4.");
   if (config.tests) console.log("After an edit run bun run smithers-bun affected. Inspect selection with --dry-run --explain.");
 }

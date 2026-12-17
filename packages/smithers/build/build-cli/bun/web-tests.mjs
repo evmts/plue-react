@@ -2,16 +2,18 @@ import { join, resolve } from "node:path";
 import { availableParallelism, tmpdir } from "node:os";
 import { mkdtempSync, rmSync, statSync, mkdirSync, renameSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { writeProfile } from "./profile.mjs";
 import { changes, explain, shard } from "./impact.mjs";
 import { readConfig, optionalJson, checkedPath } from "./config.mjs";
 
 const started = performance.now();
 const { values } = parseArgs({ args: process.argv.slice(2), options: {
-  "offline-key": { type: "string" }, explain: { type: "boolean" }, affected: { type: "boolean" }, base: { type: "string", default: "HEAD" },
+  profile: { type: "string" }, "offline-key": { type: "string" }, explain: { type: "boolean" }, affected: { type: "boolean" }, base: { type: "string", default: "HEAD" },
   order: { type: "string", default: "optimistic" },
   jobs: { type: "string" }, shard: { type: "string", default: "1/1" },
   "dry-run": { type: "boolean" }, prebuilt: { type: "boolean" },
 } });
+if (values.profile === "optimization") throw Error("Reserved optimization report name");
 const jobs = Number(values.jobs ?? Math.min(8, availableParallelism()));
 if (!Number.isInteger(jobs) || jobs < 1 || jobs > 128) throw Error("Expected --jobs=1..128");
 const { tests: suite, testWrapper } = readConfig();
@@ -70,6 +72,7 @@ async function run(args) {
 }
 if (!values.prebuilt) {
   const args = values.affected ? ["check"] : ["build", "--filter=./" + root + "..."];
+  if (values.profile) args.push("--profile=" + values.profile + "-build");
   args.push("--prepare", "--jobs=" + jobs);
   await run(args);
 }
@@ -94,7 +97,9 @@ async function capture(stream, file) {
 const counts = { PASS: 0, SKIP: 0, FAIL: 0 };
 const cases = { pass: 0, skip: 0, fail: 0 };
 const passes = [];
+const outcomes = [];
 for (const [file, count] of receipt?.hits ?? []) {
+  outcomes.push([file, count, 0]);
   cases.pass += count;
   counts.PASS++;
   console.log("REUSED " + file);
@@ -130,6 +135,7 @@ async function worker() {
     for (const [, count, kind] of log.matchAll(/^\s*(\d+) (pass|skip|fail)\s*$/gm)) cases[kind] += Number(count);
     const result = status ? "FAIL" : /\b0 pass\b/.test(log) && /\b[1-9]\d* skip\b/.test(log) ? "SKIP" : "PASS";
     const passed = Number(log.match(/^\s*(\d+) pass\s*$/m)?.[1]);
+    outcomes.push([file, passed || 0, Number(log.match(/^\s*(\d+) skip\s*$/m)?.[1] ?? 0)]);
     if (!status && passed > 0 && !/^\s*[1-9]\d* skip/m.test(log) && !file.includes(".integration.")) passes.push([file, passed]);
     counts[result]++;
     timings[file] = { duration: Math.round(performance.now() - start), failed: status !== 0 };
@@ -167,6 +173,7 @@ async function parallel() {
       /^  <testsuite name="[^"]*" file="([^"]+)" tests="(\d+)" assertions="\d+" failures="(\d+)" skipped="(\d+)" time="([\d.]+)"/gm)) {
       const file = root + "/" + path;
       if (!pending.delete(file)) throw Error("Unexpected or duplicate suite: " + file);
+      outcomes.push([file, Number(total) - Number(failures) - Number(skipped), Number(skipped)]);
       cases.pass += Number(total) - Number(failures) - Number(skipped);
       cases.skip += Number(skipped);
       cases.fail += Number(failures);
@@ -201,3 +208,7 @@ console.log("Passed " + counts.PASS + ", skipped " + counts.SKIP + ", failed " +
 console.log("Bun cases " + JSON.stringify(cases));
 if (counts.FAIL) process.exitCode = 1;
 else if (!process.exitCode && receipt && passes.length) await receipt.save([...receipt.hits, ...passes]);
+if (values.profile && !process.exitCode) writeProfile(values.profile, {
+  executed: files.length, reused: queue.length - files.length, cases,
+  outcomes: outcomes.sort(([a], [b]) => a.localeCompare(b)),
+});

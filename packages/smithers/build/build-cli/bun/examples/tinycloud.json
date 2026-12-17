@@ -31,6 +31,9 @@
   "checks": {
     "node-floor": {
       "after": ["packages/sdk-rs/packages/node"],
+      "inputs": [".github/scripts/check-node-floor.mjs", ".github/scripts/check-node-floor.test.mjs"],
+      "workspaceSources": true,
+      "offline": true,
       "run": [["node", "--test", ".github/scripts/check-node-floor.test.mjs"], ["bun", "run", "check:node-floor"]]
     },
     "cli": {
@@ -50,6 +53,14 @@
     },
     "exports": {
       "after": ["packages/web-sdk"],
+      "inputs": [
+        ".github/scripts/check-package-exports-exist.mjs",
+        ".github/scripts/check-package-exports-exist.test.mjs",
+        "packages/web-sdk/package.json",
+        "packages/web-sdk/tests/**",
+        "packages/web-sdk/e2e/**"
+      ],
+      "offline": true,
       "run": [
         ["node", "--test", ".github/scripts/check-package-exports-exist.test.mjs"],
         ["node", ".github/scripts/check-package-exports-exist.mjs", "packages/web-sdk"]
@@ -62,7 +73,7 @@
     "after": ["exports"],
     "files": ["tests/*.test.ts", "tests/*.test.js", "tests/*.bun.ts", "tests/ui/*.test.ts"],
     "home": "TC_HOME",
-    "env": { "OPENCREDENTIALS_FIXTURE_OPTIONAL": "1" },
+    "env": { "BUN_JSC_useConcurrentJIT": "0", "OPENCREDENTIALS_FIXTURE_OPTIONAL": "1" },
     "fixtures": ["packages/operations/test-support"],
     "offline": true
   }

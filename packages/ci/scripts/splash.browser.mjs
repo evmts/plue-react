@@ -19,6 +19,9 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(pages.get(path).includes(prompt))
   }
   const affected = await readFile(new URL("../docs/getting-started/affected.md", import.meta.url), "utf8")
+  const bun = affected.match(/^> (Onboard this trusted Bun .+)$/m)[1]
+  assert.match(bun, /Optimize Bun onboarding.*disposable copy without secrets.*failure recovery.*leave my checkout and CI unchanged/)
+  assert.ok(pages.get("docs/getting-started/affected.html").includes(bun))
   const dryRun = affected.match(/^> (Preview T3 Code .+)$/m)[1]
   assert.deepEqual([...pages].filter(([, html]) => html.includes(dryRun)).map(([name]) => name), [
     "docs/getting-started/affected.html"
@@ -481,6 +484,9 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.getByRole("button", { name: "Copy T3 dry-run prompt" }).press("Enter")
   await page.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), dryRun)
+  const bun = await page.locator("#prompt-bun").textContent()
+  await page.getByRole("button", { name: "Copy Bun onboarding prompt" }).press("Enter")
+  await page.waitForFunction(async expected => await navigator.clipboard.readText() === expected, bun)
   assert.equal(await page.locator("#prompt-pnpm").textContent(),
     "Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl, follow the pnpm section once and report its summary.")
   assert.ok(await page.getByRole("button", { name: "Copy prompt", exact: true }).isVisible())
