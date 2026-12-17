@@ -1,12 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { Command } from "../src/index.ts"
+import { packageDir, read } from "./docFiles.ts"
 
-const packageDir = fileURLToPath(new URL("..", import.meta.url))
 const docsDir = join(packageDir, "docs")
-const read = (path: string): string => readFileSync(join(packageDir, path), "utf8")
 
 const pages = (readdirSync(docsDir, { recursive: true, encoding: "utf8" }) as Array<string>)
   .filter((path) => path.endsWith(".md"))

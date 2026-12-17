@@ -105,6 +105,9 @@ describe("//packages/ci testParts isolation and root labels", () => {
       "packages/ci/PACKAGE.ts",
       "packages/ci/docs/reference/cli.md",
       "packages/ci/docs/splash/index.html",
+      "packages/ci/docs/reference/typescript-tools.md",
+      "packages/ci/test/fixtures/typescript-tools.ts",
+      "packages/ci/test/docFiles.ts",
       "packages/ci/benchmarks/predictive-repos.json",
       "packages/ci/benchmarks/gh-runs/sample.jsonl.gz",
       "packages/ci/scripts/box-replay.mjs",
@@ -126,6 +129,7 @@ describe("//packages/ci testParts isolation and root labels", () => {
       "packages/ci/test/replay/FirstRun.benchmark.test.ts",
       "packages/ci/test/native/Replay.test.ts",
       "packages/ci/test/docs.test.ts",
+      "packages/ci/test/typescript-tools.test.ts",
       "packages/ci/test/cache/SelfHosted.test.ts",
       "packages/ci/test/closure/zig/Graph.test.ts",
       // Part-private fixtures & helper scripts
@@ -175,6 +179,7 @@ describe("//packages/ci testParts isolation and root labels", () => {
       ["packages/ci/test/replay/Replay.fuzz.test.vibe", "testReplay"],
       ["packages/ci/test/native/Replay.test.ts", "testNative"],
       ["packages/ci/test/docs.test.ts", "testRest"],
+      ["packages/ci/test/typescript-tools.test.ts", "testRest"],
       ["packages/ci/test/cache/SelfHosted.test.ts", "testRest"],
       ["packages/ci/test/closure/zig/Graph.test.ts", "testRest"]
     ]
@@ -226,6 +231,9 @@ describe("//packages/ci testParts isolation and root labels", () => {
         "packages/ci/test/fixtures/closure-zig/project/build.zig",
         "packages/ci/docs/reference/cli.md",
         "packages/ci/docs/splash/index.html",
+        "packages/ci/docs/reference/typescript-tools.md",
+        "packages/ci/test/fixtures/typescript-tools.ts",
+        "packages/ci/test/docFiles.ts",
         "packages/ci/README.md",
         "packages/ci/dprint.json",
         "packages/ci/PACKAGE.ts",

@@ -42,8 +42,8 @@ and spread the result into the package's `targets` map.
 
 ### Vite
 
-For a Vitest project, keep your Vite resolution settings in the test
-configuration. Smithers can follow the module graph to select tests.
+If your tests use your Vite configuration, pass `config: S.file("vite.config.ts")`
+to `S.Vitest`. Smithers can follow the module graph to select tests.
 [Try the WhatsABI example](../getting-started/affected.md#try-it-with-pnpm).
 
 ### VibeLang
@@ -59,8 +59,9 @@ directories. See the [bundling example](https://smithers.sh/docs/reference/api/c
 
 ### tsup
 
-Set `tool: { name: "tsup" }` on `S.TsBuild` for a flat bundle.
-Use a separate `S.DtsBuild` target with the same tool for declarations.
+Set `tool: { name: "tsup", external: ["react"] }` on `S.TsBuild` to bundle
+your code and leave React out. Use an empty list to bundle without exclusions. For declarations,
+use `tool: { name: "tsup" }` on a separate `S.DtsBuild` target.
 
 ## Check source and packages
 
@@ -133,7 +134,7 @@ to try incremental checks in a supported workspace.
 ### npm
 
 Use `S.Npm.Pack` to inspect the package a consumer would install.
-Declare publication separately with `S.NpmPublish`, which defaults to a dry run.
+Declare publication separately with `S.NpmPublish`. It defaults to `dryRun: true`.
 
 ### Yarn
 
