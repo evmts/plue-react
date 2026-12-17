@@ -12,7 +12,7 @@ const { Miniflare } = createRequire(new URL("../sh/package.json", import.meta.ur
 const site = Effect.runSync(deployment)
 const limit = site.env.INQUIRY_LIMIT
 const bundle = await build({
-  entryPoints: [join(import.meta.dirname, site.main)], bundle: true, write: false, format: "esm"
+  entryPoints: [join(import.meta.dirname, site.main)], bundle: true, write: false, format: "esm", external: ["cloudflare:*"]
 })
 
 async function start(t, storage = true) {
@@ -22,8 +22,11 @@ async function start(t, storage = true) {
     assets: { directory: join(import.meta.dirname, site.assets.directory), hasUserWorker: true },
     env: {
       ...(storage ? { INQUIRIES: { type: "kv", id: "test-inquiries" } } : {}),
+      FUNNEL_DB: { type: "durable-object", worker: site.name, exportName: "FunnelStore" },
+      FUNNEL_LIMIT: { type: "rate-limit", namespace: site.env.FUNNEL_LIMIT.namespaceId, simple: site.env.FUNNEL_LIMIT.simple },
       INQUIRY_LIMIT: { type: "rate-limit", namespace: limit.namespaceId, simple: limit.simple }
-    }
+    },
+    exports: { FunnelStore: { type: "durable-object", storage: "sqlite" } }
   } }] })
   t.after(() => worker.dispose())
   const { origin } = await worker.ready
@@ -117,4 +120,17 @@ test("missing storage never returns a receipt", async t => {
   const response = await post(endpoint)
   assert.equal(response.status, 503)
   assert.deepEqual(await response.json(), { received: false })
+})
+
+test("the deployed worker keeps the analytics and private inquiry stores separate", async t => {
+  const { worker, origin } = await start(t)
+  assert.notEqual(site.env.FUNNEL_LIMIT.namespaceId, limit.namespaceId)
+  const endpoint = origin + "/api/funnel"
+  const response = await fetch(endpoint, {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ visitor: crypto.randomUUID(), stage: "docs" })
+  })
+  assert.equal(response.status, 204)
+  assert.equal((await fetch(endpoint)).status, 405)
+  assert.equal((await (await worker.getKVNamespace("INQUIRIES")).list()).keys.length, 0)
 })

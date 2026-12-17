@@ -8,6 +8,8 @@ export const deployment = Effect.gen(function*() {
     name,
     main: "worker.ts",
     env: {
+      FUNNEL_DB: Cloudflare.DurableObject("FunnelStore"),
+      FUNNEL_LIMIT: Cloudflare.RateLimit("FUNNEL_LIMIT", { namespaceId: 71008, simple: { limit: 120, period: 60 } }),
       INQUIRIES: Cloudflare.KV.Namespace("ci-inquiries", { title: name + "-inquiries" }),
       INQUIRY_LIMIT: Cloudflare.RateLimit("INQUIRY_LIMIT", { namespaceId: 71007, simple: { limit: 5, period: 60 } })
     },
