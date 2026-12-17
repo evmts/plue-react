@@ -17,7 +17,16 @@ import { PackageIndex } from "../src/PackageIndex.ts"
 const targets = () => {
   const source = S.file("source.ts")
   const config = S.file("config.json")
+  const declarations = S.DtsBuild({
+    srcs: [source],
+    entries: [source],
+    tsconfig: config,
+    tool: { name: "tsc", declarationMap: true },
+    outDir: "dist-types",
+    cwd: "pkg"
+  })
   return {
+    declarations,
     test: S.Vitest({
       tests: [S.file("case.test.ts")],
       sources: [source],
@@ -33,7 +42,7 @@ const targets = () => {
       buildMode: false,
       incremental: false,
       cwd: "pkg"
-    }),
+    }).provide(declarations),
     lint: S.EsLint({ sources: [source], configs: [config], maxWarnings: 0, fix: false, cwd: "pkg" }),
     build: S.TsBuild({
       srcs: [source],
@@ -77,6 +86,7 @@ const every = [
   "//pkg:bench",
   "//pkg:build",
   "//pkg:check",
+  "//pkg:declarations",
   "//pkg:fmt",
   "//pkg:lint",
   "//pkg:node",

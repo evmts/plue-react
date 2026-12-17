@@ -489,6 +489,8 @@ describe("BuildCli Wave-9O: Watch, Affected, GitCommit, PackageLoader, TrustedRe
                   changes: { _tag: "GitDiff", base: "HEAD" },
                   include: [{ _tag: "Glob", pattern: "src/**/*.ts", exclude: ["src/**/*.gen.ts"] }],
                   context: [],
+                  // The persisted policy includes normalized dependencies, even when none were provided.
+                  deps: [],
                   prompt: "check",
                   rubric: "clean",
                   engine: "claude",
