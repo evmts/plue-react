@@ -19,7 +19,7 @@ test settings. It adds a pinned `pnpm smithers` script and configuration to
 `package.json`. It leaves the lockfile and workflows untouched.
 
 ```sh
-XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/27eb5825d992d6c06d846603b174a01789a300ab dlx smithers init --write --pin=27eb5825d992d6c06d846603b174a01789a300ab
+XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/c0af5e1136ec56e9bf9ad146a3ebaab029e58242 dlx smithers init --write --pin=c0af5e1136ec56e9bf9ad146a3ebaab029e58242
 ```
 
 For checks after setup, use `pnpm install --frozen-lockfile` and
