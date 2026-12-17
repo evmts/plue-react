@@ -17,26 +17,51 @@
   </head>
   <body class="pricing">
     <header>
-      <a class="logo" href="/" aria-label="Smithers home">{{mark}}</a>
-      <nav aria-label="Site">
-        <a href="/docs">Docs</a>
-        <a href="/cloud">Open Cloud <span aria-hidden="true">↗</span></a>
-      </nav>
+      <div class="masthead">
+        <a class="logo" href="/" aria-label="Smithers home">{{mark}}</a>
+        <nav aria-label="Site">
+          <a href="/docs">Docs</a>
+          <span aria-current="page">Pricing</span>
+          <a class="open-cloud" href="/cloud">Open Cloud <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+      <h1>Smithers Cloud pricing</h1>
+      <p>A Cloud fork is a separate copy of your workspace. It costs {{hour}} per hour, including idle time. Local checks are free.</p>
     </header>
     <main>
-      <div class="overview">
-        <section class="rate">
-          <h1>Smithers Cloud pricing</h1>
-          <p class="price"><strong>{{hour}}</strong> / hour</p>
-          <p class="unit">{{minute}} per minute · Billed by the second</p>
-          <p>This is the list price for one Cloud fork, a separate copy of your workspace. You pay for the time it runs, including idle time. Local checks are free.</p>
-          <p class="machine">{{machine}}<br />Build cache included</p>
-          <a class="action" href="/cloud">Check Cloud access <span aria-hidden="true">→</span></a>
-          <p class="note">Paid forks require an enabled account. Credit packs start at {{minimum}}.</p>
-        </section>
+      <section>
+        <h2>Compute rates</h2>
+        <div class="rates">
+          <section class="rate">
+            <h3>Smithers Cloud</h3>
+            <p class="price"><strong>{{hour}}</strong> / hour</p>
+            <p>{{minute}} per minute · Billed by the second</p>
+            <ul>
+              <li>Session limits of {{short}} or {{long}} minutes</li>
+              <li>{{machine}}</li>
+              <li>Build cache included</li>
+            </ul>
+            <a class="action primary" href="/cloud">Check Cloud access <span aria-hidden="true">→</span></a>
+            <p class="note">Paid forks require an enabled account. Credit packs cost {{packs}}.</p>
+          </section>
+          <section class="rate">
+            <h3>Local</h3>
+            <p class="price"><strong>$0</strong> / hour</p>
+            <p>Run checks on your machine</p>
+            <ul>
+              <li>Check edits before you push</li>
+              <li>Use your own CPU, memory and disk</li>
+              <li>No Cloud credits required</li>
+            </ul>
+            <a class="action" href="https://ci.smithers.sh/docs/getting-started/affected">Run locally <span aria-hidden="true">→</span></a>
+            <p class="note">Your AI provider bills model usage separately.</p>
+          </section>
+        </div>
+      </section>
 
-        <form id="estimate" aria-labelledby="estimate-title">
-          <h2 id="estimate-title">Estimate a session</h2>
+      <form id="estimate" aria-labelledby="estimate-title">
+        <h2 id="estimate-title">Estimate a session</h2>
+        <div class="calculator">
           <p id="example">Example for a {{short}}-minute limit, stopped after 10 minutes.</p>
           <div id="controls" hidden>
             <fieldset>
@@ -44,24 +69,24 @@
               <label><input name="limit" type="radio" value="{{short}}" checked /><span>{{short}} min · {{held}} max</span></label>
               <label><input name="limit" type="radio" value="{{long}}" /><span>{{long}} min · {{longHold}} max</span></label>
             </fieldset>
-            <label class="elapsed" for="elapsed">Stop after <strong id="duration">10 min</strong></label>
+            <label class="elapsed" for="elapsed">Stop after <strong id="duration" aria-hidden="true">10 min</strong></label>
             <input id="elapsed" type="range" min="0" max="{{short}}" value="10" step="1" />
           </div>
-          <dl aria-live="polite" aria-atomic="true">
+          <dl>
             <div><dt>Credit reserved</dt><dd id="held">{{held}}</dd></div>
             <div><dt>Returned to balance</dt><dd id="returned">{{returned}}</dd></div>
-            <div class="total"><dt>Compute cost</dt><dd id="used">{{used}}</dd></div>
+            <div class="total" aria-live="polite" aria-atomic="true"><dt>Compute cost</dt><dd id="used">{{used}}</dd></div>
           </dl>
-          <p class="note">Estimate in USD. AI model usage is billed separately.</p>
-        </form>
-      </div>
+        </div>
+        <p class="note">Estimate in USD. AI model usage is billed separately.</p>
+      </form>
 
       <section class="billing">
         <h2>How billing works</h2>
         <ol>
-          <li><h3>Buy prepaid credit</h3><p>When checkout is available, add {{packs}} in <a href="/cloud">Cloud</a>. Each purchase is one-time. Unused credit stays in your balance, with no automatic renewal.</p></li>
+          <li><h3>Add credit</h3><p>Sign in to <a href="/cloud">Cloud</a> to check whether your account can buy compute credits. Each purchase is one-time. Unused credit stays in your balance.</p></li>
           <li><h3>Choose a time limit</h3><p>From a ready workspace, select <strong>Start a cloud fork</strong>. We reserve {{held}} for {{short}} minutes or {{longHold}} for {{long}} minutes. Billing starts when the terminal is ready. Failed starts cost $0.</p></li>
-          <li><h3>Stop when you’re done</h3><p>Closing the tab keeps the clock running. Choose <strong>Stop session</strong> in <a href="/cloud">Cloud</a>. We return unused credit once the session stops. The session stops automatically at the limit.</p></li>
+          <li><h3>Stop when you’re done</h3><p>Save changes with <code>sfs commit</code> before the time limit. Choose <strong>Stop session</strong> in <a href="/cloud">Cloud</a> to return unused credit early. Closing the tab keeps the clock running until the limit.</p></li>
         </ol>
       </section>
 
@@ -91,5 +116,9 @@
         </div>
       </section>
     </main>
+    <footer>
+      <a href="/terms/">Terms of Service</a>
+      <a href="mailto:support@smithers.sh">Billing support</a>
+    </footer>
   </body>
 </html>

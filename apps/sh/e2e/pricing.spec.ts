@@ -13,7 +13,8 @@ test("pricing is public, quoted in the HTML and adjustable without an account or
   expect(html).not.toContain("{{")
   expect(html).toContain('id="used">$0.06')
   await expect(page.getByText(/Paid forks require an enabled account/)).toBeVisible()
-  const slider = page.getByRole("slider", { name: /Stop after/ })
+  const slider = page.getByRole("slider", { name: "Stop after", exact: true })
+  await expect(page.locator('[aria-live="polite"]')).toHaveText("Compute cost$0.06")
   const verify = async (hold: string, cost: string, credit: string) => {
     await expect(page.locator("#held")).toHaveText(hold)
     await expect(page.locator("#used")).toHaveText(cost)
@@ -23,6 +24,7 @@ test("pricing is public, quoted in the HTML and adjustable without an account or
   await slider.press("Home")
   await verify("$0.09", "$0.00", "$0.09")
   await slider.press("ArrowRight")
+  await expect(slider).toHaveAttribute("aria-valuetext", "1 minute")
   await verify("$0.09", "$0.006", "$0.084")
   await page.getByRole("radio", { name: /60 min/ }).check()
   await verify("$0.36", "$0.006", "$0.354")
@@ -52,4 +54,28 @@ test("the homepage and Cloud link to pricing and retain a selected workspace", a
   await expect(page.getByRole("link", { name: "Check Cloud access" })).toHaveAttribute("href", "/cloud?source=sb-1")
   await page.getByRole("link", { name: "Check Cloud access" }).click()
   await expect(page).toHaveURL(/\/cloud\?source=sb-1$/)
+})
+
+test.describe("pricing without JavaScript", () => {
+  test.use({ javaScriptEnabled: false })
+
+  test("local and Cloud rates, links and a worked example are readable before scripts load", async ({ page }) => {
+    await page.goto("/pricing")
+    const local = page.getByRole("heading", { name: "Local", exact: true })
+    const cloud = page.getByRole("heading", { name: "Smithers Cloud", exact: true })
+    await expect(local).toBeVisible()
+    await expect(cloud).toBeVisible()
+    await expect(page.getByRole("link", { name: "Run locally" })).toHaveAttribute(
+      "href", "https://ci.smithers.sh/docs/getting-started/affected",
+    )
+    await expect(page.getByRole("link", { name: "Check Cloud access" })).toHaveAttribute("href", "/cloud")
+    await expect(page.getByText(/Example for a 15-minute limit/)).toBeVisible()
+    await expect(page.locator("#used")).toHaveText("$0.06")
+    await expect(page.getByRole("slider")).toHaveCount(0)
+    const top = (heading: typeof local) => heading.evaluate(node => node.getBoundingClientRect().top)
+    expect(await top(local)).toBeCloseTo(await top(cloud), 0)
+    await page.setViewportSize({ width: 320, height: 760 })
+    expect(await top(cloud)).toBeLessThan(await top(local))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  })
 })

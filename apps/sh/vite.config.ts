@@ -20,7 +20,6 @@ export default defineConfig({
           hour: money(cloudForkChargeMicroUsd(3600)),
           minute: money(cloudForkChargeMicroUsd(60)),
           machine: `${vcpu} vCPUs · ${memoryMib / 1024} GiB RAM · ${diskMb / 1000} GB disk`,
-          minimum: money(Math.min(...COMPUTE_PACKS.map(pack => pack.amountMicroUsd))),
           packs: new Intl.ListFormat("en", { type: "disjunction" }).format(COMPUTE_PACKS.map(pack => pack.label)),
           short, long, longHold: quote(long, 0).held, ...quote(short, 10),
         }
