@@ -769,6 +769,16 @@ describe("the replay part for any repository", { timeout: 120_000 }, () => {
     }
   })
 
+  it("refuses an imported matrix variant when the commit has its own workspace", async () => {
+    const root = keep(makeOwnWith("true"))
+    const selection = request(root, { only: ["ci.yml:test"], variant: { node: "22" } })
+    expect(await failureOf(onNode(run(neverGeneric)(selection, partsFor("none"))))).toEqual({
+      code: "unsupported",
+      part: "replay",
+      message: "--variant requires imported CI jobs. This commit has its own workspace."
+    })
+  })
+
   it("refuses patterns for a repository that has no workspace of its own", async () => {
     const plain = keep(repository({ "README.md": "plain\n" }))
     const failure = await failureOf(onNode(run(generic)(request(plain, { targets: ["//:a"] }), partsFor("none"))))
