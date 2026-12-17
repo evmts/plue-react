@@ -2,7 +2,7 @@ import { AGENT_ROLES } from "@smthrs/rpc/AgentRoles"
 import { HARNESS_IDS, HarnessSchema } from "@smthrs/rpc/LocalApp"
 import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync } from "node:fs"
-import { delimiter, join, posix, win32 } from "node:path"
+import { join, posix, win32 } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
 import {
@@ -1057,8 +1057,8 @@ describe("helpers", () => {
   })
 
   test("a probe child's PATH keeps only absolute entries", () => {
-    const env = probeEnv({ PATH: [".", "node_modules/.bin", "/usr/bin", "", "/bin"].join(delimiter) })
-    expect(env.PATH).toBe(["/usr/bin", "/bin"].join(delimiter))
+    const env = probeEnv({ PATH: [".", "node_modules/.bin", "/usr/bin", "", "/bin"].join(posix.delimiter) })
+    expect(env.PATH).toBe(["/usr/bin", "/bin"].join(posix.delimiter))
     expect(probeEnv({ PATH: "." })).toEqual({ NO_COLOR: "1" })
   })
 
@@ -1164,7 +1164,7 @@ describe("credential directory overrides", () => {
       const h = host({
         binaries: ["/usr/bin/codex"],
         env: { CODEX_HOME: override },
-        files: { [join(HOME, ".codex", "auth.json")]: JSON.stringify({ OPENAI_API_KEY: "fixture" }) }
+        files: { [posix.join(HOME, ".codex", "auth.json")]: JSON.stringify({ OPENAI_API_KEY: "fixture" }) }
       })
       const rows = await detectHarnessesWith({
         ...h,
@@ -1177,7 +1177,7 @@ describe("credential directory overrides", () => {
         status: "api-key",
         account: { label: "auth.json OPENAI_API_KEY" }
       })
-      expect(reads).toEqual([join(HOME, ".codex", "auth.json")])
+      expect(reads).toEqual([posix.join(HOME, ".codex", "auth.json")])
     }
   )
 
@@ -1201,8 +1201,8 @@ describe("credential directory overrides", () => {
     "a signed-out Claude override does not inherit home state %j",
     async (overrideState) => {
       const files: Record<string, string> = {
-        [join(HOME, ".claude.json")]: JSON.stringify({ oauthAccount: { emailAddress: "default@example.test" } }),
-        [join(HOME, ".claude", ".credentials.json")]: "{}",
+        [posix.join(HOME, ".claude.json")]: JSON.stringify({ oauthAccount: { emailAddress: "default@example.test" } }),
+        [posix.join(HOME, ".claude", ".credentials.json")]: "{}",
         ...(overrideState === undefined ? {} : { "/fixture/profile/.claude.json": overrideState })
       }
       const h = host({ binaries: ["/usr/bin/claude"], env: { CLAUDE_CONFIG_DIR: "/fixture/profile" }, files })
@@ -1224,7 +1224,7 @@ describe("credential directory overrides", () => {
       binaries: ["/usr/bin/claude"],
       env: { CLAUDE_CONFIG_DIR: override },
       files: {
-        [join(HOME, ".claude.json")]: JSON.stringify({ oauthAccount: { emailAddress: "default@example.test" } })
+        [posix.join(HOME, ".claude.json")]: JSON.stringify({ oauthAccount: { emailAddress: "default@example.test" } })
       }
     }))
     expect(rows[0]).toMatchObject({ status: "signed-in", account: { email: "default@example.test" } })

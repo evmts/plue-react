@@ -224,7 +224,7 @@ describe("@smthrs/harness-detect fuzz invariants", () => {
           Effect.sync(() => {
             const isWin = platform === "win32"
             const effectivePlatform = platform === "undefined" ? undefined : platform
-            const delim = effectivePlatform === undefined ? NodePath.delimiter : isWin ? ";" : ":"
+            const delim = isWin ? NodePath.win32.delimiter : NodePath.posix.delimiter
             const pathVal = pathStyle === "missing"
               ? undefined
               : pathStyle === "empty"
@@ -308,7 +308,8 @@ describe("@smthrs/harness-detect fuzz invariants", () => {
         ({ platform, relativeHome, binaryName, installLocation, pathKey, pathextStyle }) =>
           Effect.sync(() => {
             const isWin = platform === "win32"
-            const resolvedPlatform = platform === "undefined" ? process.platform : platform
+            // An omitted platform with this POSIX home follows the fixture, independent of the runner.
+            const resolvedPlatform = platform === "undefined" ? "linux" : platform
             const pathApi = resolvedPlatform === "win32" ? NodePath.win32 : NodePath.posix
             const home = relativeHome
               ? "relative/home"
