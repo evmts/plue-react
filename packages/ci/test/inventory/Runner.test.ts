@@ -1408,7 +1408,11 @@ describe("write", () => {
       const events = join(at.tmp, "events")
       mkdirSync(events)
       writeFileSync(join(events, "push.json"), "{\"event\":\"a push\"}\n")
-      const env = { ...runValues("c".repeat(40), 7), [eventsVariable]: events }
+      const env = {
+        ...runValues("c".repeat(40), 7),
+        [eventsVariable]: events,
+        SMITHERS_WORKSPACE_JJ_EXPORT_BINARY: "/planner/smithers-jj-export"
+      }
       const show = "env | grep -E '^(SMITHERS_|SMTHRS_)' || echo none; cat \"$GITHUB_EVENT_PATH\""
       expect(pass({ first: true }, show, { env })).toBe("none\n{\"event\":\"a push\"}\n")
       expect(pass({}, show, { env })).toBe("none\n{\"event\":\"a push\"}\n")

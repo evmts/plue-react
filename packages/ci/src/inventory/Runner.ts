@@ -309,7 +309,8 @@ const library = (job: JobFacts): string =>
     `  mkdir -p -- "$__state/temp" "$__state/tool-cache" "$__state/steps" || exit 1`,
     // The job's name is given by the line after this, to the step that is told its job. What the machine holds
     // under that name is not the workflow's.
-    `  unset GITHUB_JOB __limit ${stateVariable}`,
+    // The planner needs the workspace exporter, but its host path is private to Smithers.
+    `  unset GITHUB_JOB __limit ${stateVariable} SMITHERS_WORKSPACE_JJ_EXPORT_BINARY`,
     `  case $(uname -m) in arm64|aarch64) RUNNER_ARCH=ARM64;; x86_64|amd64) RUNNER_ARCH=X64;; *) RUNNER_ARCH=$(uname -m);; esac`,
     `  case $(uname -s) in Linux) RUNNER_OS=Linux;; Darwin) RUNNER_OS=macOS;; *) RUNNER_OS=Windows;; esac`,
     `  export RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE="$__root" RUNNER_TEMP="$__state/temp" RUNNER_TOOL_CACHE="$__state/tool-cache"`,
