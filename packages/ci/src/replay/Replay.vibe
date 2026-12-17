@@ -72,6 +72,10 @@ import {
 } from "./Confine.vibe"
 import { addTo, type Count, type CpuBucket, uncounted, usedBy } from "./Cpu.ts"
 import { cpuWatch } from "./CpuWatch.vibe"
+import { type Coordinator, openCoordinator, planViaCoordinator } from "./Coordinator.vibe"
+import { enrichWarmParts } from "./CoordinatorProtocol.ts"
+import { hasRepositoryDeclarations, selectReplayCoordinatorEntry } from "./CoordinatorTrust.ts"
+import { coordinatorArgv } from "./CoordinatorWorker.ts"
 import { diskWatch } from "./Disk.vibe"
 import {
   ambientEnvironment,
@@ -943,10 +947,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      * replayed commit does not, so its copy is left as the commit has it.
      */
     effect function equip(site: Site, own: Prepared) {
-      try orFail(
-        fs.writeFileString(declarationAt(site, own.declaration), own.declaration.content),
-        `could not write ${own.declaration.path}`
-      )
+      const target = declarationAt(site, own.declaration)
+      // Never trust a prior run's copy. Replace the directory entry itself
+      // before the exclusive write so a stale symlink cannot redirect it.
+      try orFail(fs.remove(target, { force: true }), "could not replace the generated declaration")
+      try orFail(fs.writeFileString(target, own.declaration.content, { flag: "wx" }), `could not write ${own.declaration.path}`)
       // A commit made after an earlier `apply` holds that layout's files; `apply` removes them as it writes these.
       for (const former of own.former) {
         try orFail(fs.remove(path.resolve(site.copy, former)), `could not remove ${former}`)
@@ -991,8 +996,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      * step that opens none has read nothing of the commit. `seen` is the commit the steps find checked out, where
      * that is another than `commit`: the one that holds the files `apply` writes, in `commit`'s place.
      */
-    // Commit count and first parent are immutable properties of each commit in the replay's source mirror.
-    const commitMetadata = new Map<string, { readonly count: number; readonly parent: string | undefined }>()
+    // Commit count and first parent are immutable properties of each commit in `source`.
+    const commitMetadata = new Map<
+      string,
+      { readonly count: number; readonly parent: string | undefined }
+    >()
     effect function metadataOf(commit: string) {
       const cached = commitMetadata.get(commit)
       if (cached !== undefined) return cached
@@ -1030,10 +1038,66 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       ...compiledCaches(site.cache, site.place.jail !== undefined)
     })
 
-    effect function planOf(site: Site, own: Prepared) {
+    // One isolated jailed coordinator per way (`normal` and `fast` never share processes, homes, caches, or tokens).
+    const repoDeclarations = new Map<string, boolean>()
+    const coordinators = new Map<string, { readonly declaration: string; readonly worker: Coordinator; readonly cpuSession: () => () => number | undefined }>()
+    const replayScope = try Effect.scope
+    const failedCoordinators = new Set<string>()
+    effect function coordinatorFor(commit: string, site: Site, own: Prepared, hasToken: boolean) {
+      if (site.cache !== normal.cache && site.cache !== fast?.cache) return undefined
+      if (hasToken || failedCoordinators.has(site.cache)) return undefined
+      const entry = selectReplayCoordinatorEntry({
+        smthrs: options.smthrs,
+        smthrsWithToken: options.smthrsWithToken,
+        hasToken,
+        jailed: site.place.jail !== undefined,
+        host: thisHost(),
+        node: nodePath(),
+        environment: person,
+        declarationContent: own.declaration.content,
+        hasRepoDeclarations: repoDeclarations.get(commit) === true
+      })
+      if (entry === undefined) return undefined
+      if (!repoDeclarations.has(commit)) {
+        const tree = try git(source, ["ls-tree", "-r", "--name-only", "-z", commit])
+        const found = hasRepositoryDeclarations(tree.split("\0").filter(Boolean))
+        repoDeclarations.set(commit, found)
+        if (found) return undefined
+      }
+      const actual = try orFail(fs.readFileString(declarationAt(site, own.declaration)), "could not verify the generated declaration")
+      if (actual !== own.declaration.content) throw failure("invalid-document", "the generated declaration changed before execution")
+      const existing = coordinators.get(site.cache)
+      if (existing !== undefined) {
+        if (existing.worker.isAlive() && existing.declaration === actual) return existing
+        try existing.worker.close
+        coordinators.delete(site.cache)
+      }
+      const command = plannerCommand(
+        site.place,
+        [site.copy, records, site.cache, plannerMachines],
+        coordinatorArgv(entry),
+        []
+      )
+      const worker = try Scope.provide(openCoordinator(command, site.copy, startEnv(site)), replayScope)
+      if (worker === undefined) {
+        failedCoordinators.add(site.cache)
+        return undefined
+      }
+      const opened = { declaration: actual, worker, cpuSession: cpu.session(worker.pid) }
+      coordinators.set(site.cache, opened)
+      return opened
+    }
+
+    effect function planOf(commit: string, site: Site, own: Prepared) {
       const plan = ["ci", ...own.labels, "--plan", "--format", "json", ...pointed(site, own)]
-      const [command, ...args] = plannerCommand(site.place, [site.copy, site.cache], options.smthrs, plan)
-      const planned = try planOutput(command, args, site.copy, startEnv(site), stepLimit, stall)
+      const coord = try coordinatorFor(commit, site, own, false)
+      const fromCoord = coord === undefined
+        ? undefined
+        : try planViaCoordinator(coord.worker, site.copy, plan, startEnv(site), stepLimit, stall)
+      const planned = fromCoord ?? (try effect {
+        const [command, ...args] = plannerCommand(site.place, [site.copy, site.cache], options.smthrs, plan)
+        return try planOutput(command, args, site.copy, startEnv(site), stepLimit, stall)
+      })
       const printed = Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedPlan))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)
       }
@@ -1057,9 +1121,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       if (selected.length === 0) return []
       runs += 1
       const file = path.join(records, `run-${runs}.json`)
-      // With a token to give, Smithers build is started by the program that reads it from a pipe.
-      const starter = token === undefined ? undefined : options.smthrsWithToken
-      const [command, ...args] = plannerCommand(site.place, [site.copy, records, site.cache, plannerMachines], starter ?? options.smthrs, [
+      const smthrsArgs = [
         "ci",
         ...selected,
         ...pointed(site, own),
@@ -1069,8 +1131,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         "plain",
         "--jobs",
         String(own.jobs)
-      ])
-      const watch = try watchFor(stall.minutes, stall.table)
+      ]
+      // With a token to give, Smithers build is started by the program that reads it from a pipe.
+      const starter = token === undefined ? undefined : options.smthrsWithToken
+      const [command, ...args] = plannerCommand(site.place, [site.copy, records, site.cache, plannerMachines], starter ?? options.smthrs, smthrsArgs)
+      let watch = try watchFor(stall.minutes, stall.table)
       const given = try givenAt(commit, site.place, own, applied?.seen)
       const environment = {
         ...startEnv(site),
@@ -1079,10 +1144,44 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         ...(targets === undefined && spent !== undefined ? { SMITHERS_CI_RECEIPT: "plan" } : {})
       }
       const handed = starter === undefined ? undefined : token
+      const coord = applied === undefined ? try coordinatorFor(commit, site, own, token !== undefined) : undefined
       // Smithers build runs the mode's jobs: they start only where the disk has room, and end when it would fill.
       try disk.admit(Effect.void)
+      const timing: { warm?: { readonly dispatchMs: number; readonly durationMs: number } } = {}
       const output = try ensuring(
         effect {
+          if (coord !== undefined) {
+            const ran = try.race [
+              coord.worker.execute({
+                cwd: site.copy,
+                args: smthrsArgs,
+                env: environment,
+                cacheToken: handed,
+                limit: printedLimitOf(selected.length),
+                retain: "tail",
+                outputMode: "all",
+                strictGenerated: true,
+                heard: (chunk) => heard(chunk),
+                watch,
+                stopLeaves: true,
+                count: () => {
+                  const bucket = counted
+                  const finish = coord.cpuSession()
+                  return () => {
+                    const delta = finish()
+                    if (bucket !== undefined) addTo(bucket, delta)
+                  }
+                }
+              }),
+              disk.ended
+            ]
+            if (ran !== undefined) {
+              timing.warm = { dispatchMs: ran.dispatchMs, durationMs: ran.durationMs }
+              return { exitCode: ran.exitCode, text: ran.text }
+            }
+            if (try Ref.get(watch.stalled)) return { exitCode: 124, text: "" }
+            watch = try watchFor(stall.minutes, stall.table)
+          }
           return try.race [
             exec(command, args, site.copy, environment, printedLimitOf(selected.length), undefined, true, heard, watch, handed, count),
             disk.ended
@@ -1110,7 +1209,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         }
       }
       // The first pass is the run a wall time covers: its parts are the ones kept.
-      if (spent !== undefined && spent.parts === undefined) spent.parts = record?.parts
+      if (spent !== undefined && spent.parts === undefined) {
+        spent.parts = timing.warm !== undefined && record !== undefined
+          ? enrichWarmParts(record.parts, record.results, timing.warm.dispatchMs, timing.warm.durationMs)
+          : record?.parts
+      }
       recorder ??= record?.recorder
       const recorded = record === undefined ? undefined : withReasons(record.results, output.text)
       const results = stalled
@@ -1763,7 +1866,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         let rowsHere: ReadonlyArray<Row> = []
         let chosen: ReadonlyArray<string> | undefined = undefined
         if (fast !== undefined && fastNotMeasured === undefined) {
-          const plan = spent.plan ?? (try planOf(normal, own))
+          const plan = spent.plan ?? (try planOf(commit, normal, own))
           const rows = try onNormalCopy(parts.rows(normalCopy, normalRecord, plan))
           const answered = try askModel(parts, rows)
           if (typeof answered === "string") {

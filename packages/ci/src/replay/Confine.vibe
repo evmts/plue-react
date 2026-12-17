@@ -519,6 +519,10 @@ export effect function plannerRuntime<E, R>(
   return { paths, mounts: [...mounts] }
 }
 
+const isPlannerInvocation = (argv: readonly [string, ...Array<string>]): boolean =>
+  argv[1]?.endsWith("/bin/smithers.mjs") === true ||
+  (argv[1] === "--input-type=module" && argv[5]?.endsWith("/bin/smithers.mjs") === true)
+
 /**
  * The command that runs `argv` as a step of the replay: in the jail, where it
  * can write its home, its temporary directory and `writable`, or as it is on
@@ -533,7 +537,7 @@ export const held = (
   argv: readonly [string, ...Array<string>]
 ): readonly [string, ...Array<string>] => {
   if (place.mac === undefined) return jailed(place.jail, [place.home, ...writable], [place.hooks], argv)
-  const planner = argv[1]?.endsWith("/bin/smithers.mjs") ? place.macPlanner : undefined
+  const planner = isPlannerInvocation(argv) ? place.macPlanner : undefined
   const read = [...place.mac, ...(planner?.paths ?? [])]
   const write = [place.home, place.tmp, ...writable, ...(planner ? [planner.tmp] : [])]
   return jailed(undefined, [], [], macReplay(read, write, planner?.tmp ?? place.tmp, argv, planner !== undefined))
@@ -635,6 +639,27 @@ export effect function machine(place: Confined, home: string, tmp: string, alone
 }
 
 /**
+ * Empties the entries inside `directory` without replacing `directory` itself,
+ * preserving its inode so an active jail bind-mount continues pointing at the
+ * freshly emptied directory. Creates `directory` if missing.
+ */
+effect function emptyDirectory(directory: string, work: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const entries = fs.readDirectory(directory) catch () => undefined
+  if (entries === undefined) {
+    try fs.makeDirectory(directory, { recursive: true })
+    return
+  }
+  for (const entry of entries) {
+    try checkPath(work, directory)
+    const child = path.join(directory, entry)
+    if ((try fs.lstat(child)).type === "SymbolicLink") try fs.remove(child)
+    else try removeTree(child, work)
+  }
+}
+
+/**
  * Empties the home and the temporary directory of `place`, the place of a
  * mode: the home starts with fresh Git configuration and tool links. A replay does this
  * before a mode runs a commit, as a CI runner starts every run with a home
@@ -645,12 +670,10 @@ export effect function machine(place: Confined, home: string, tmp: string, alone
  * @since 0.1.0
  */
 export effect function renew(place: Confined) {
-  const fs = try FileSystem.FileSystem
   const work = (try Path.Path).dirname(place.guard)
   try unlock(work, [place.home, place.tmp])
-  try removeTree(place.home, work)
-  try removeTree(place.tmp, work)
-  try fs.makeDirectory(place.tmp)
+  try emptyDirectory(place.home, work)
+  try emptyDirectory(place.tmp, work)
   try furnish(place.home, place.links, place.hooks)
 }
 

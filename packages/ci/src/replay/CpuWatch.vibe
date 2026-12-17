@@ -56,13 +56,16 @@ export const shareOfAge = 1 / 20
  * Counts the CPU time of process trees. `track` starts counting the tree
  * under a process and gives what ends the count: the milliseconds the tree
  * was seen to use, or `undefined` when this machine's processes could not be
- * read while it ran.
+ * read while it ran. `session` keeps one meter across sequential requests on
+ * a persistent worker process so each request reports only its incremental
+ * CPU delta without double-counting earlier requests.
  *
  * @category models
  * @since 0.1.0
  */
 export interface CpuWatch {
   readonly track: (pid: number) => () => number | undefined
+  readonly session: (pid: number) => () => () => number | undefined
 }
 
 /**
@@ -125,6 +128,22 @@ export effect function cpuWatch(table: Table, tick: Duration.Input = defaultCpuT
       return () => {
         meters.delete(meter)
         return state.read ? cpuMsOf(meter) : undefined
+      }
+    },
+    session: (pid) => {
+      const meter = meterOf(pid)
+      let hadRead = false
+      return () => {
+        const before = hadRead ? cpuMsOf(meter) : 0
+        const now = clock.currentTimeMillisUnsafe()
+        const state = { read: false, started: now, last: now }
+        meters.set(meter, state)
+        return () => {
+          meters.delete(meter)
+          if (!state.read) return undefined
+          hadRead = true
+          return Math.max(0, cpuMsOf(meter) - before)
+        }
       }
     }
   } satisfies CpuWatch

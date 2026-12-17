@@ -78,7 +78,8 @@ const replay = (root: string, commits: number, command: string = smthrs, spawner
           smthrs: [command] as const,
           reruns: 0,
           prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-          confine: unconfined
+          confine: unconfined,
+          ...(spawner === undefined ? {} : { environment: { ...process.env, SMITHERS_CI_NO_COORDINATOR: "1" } })
         }) as never,
         spawner === undefined ? NodeServices.layer : Layer.provideMerge(spawner, NodeServices.layer)
       ))

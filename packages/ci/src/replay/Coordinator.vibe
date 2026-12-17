@@ -1,0 +1,414 @@
+/**
+ * Scoped persistent coordinator client over anonymous stdin/stdout pipes.
+ *
+ * Keeps a single verified `@smthrs/build-cli` worker warm across sequential
+ * runs while isolating per-request environments, passing cache credentials
+ * out-of-band in memory, integrating with stall detection and incremental CPU
+ * metering, and failing closed whenever the worker crashes or violates the
+ * framed protocol.
+ *
+ * @since 1.0.0
+ */
+
+import * as PlatformError from "effect/PlatformError"
+import * as Queue from "effect/Queue"
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner, ExitCode } from "effect/process/ChildProcessSpawner"
+import {
+  createLineSplitter,
+  encodeFrame,
+  extractCacheCredentials,
+  maxFrameBytes,
+  parseCoordinatorEvent,
+  workerTag
+} from "./CoordinatorProtocol.ts"
+import { noProgress } from "./Failures.ts"
+import { pastLimit } from "./Process.vibe"
+import { defaultStall, exitOrStall, exitStoppingStalled, type StallLimit, type Watch, watchFor } from "./Stall.vibe"
+import { failure } from "./Summary.vibe"
+
+const timedOutExit = 124
+// A cold checkout can compile the CLI on its first launch, including on a
+// heavily loaded CI worker. Allow the same startup margin as the CI suite.
+const defaultStartupTimeout: Duration.Input = "120 seconds"
+
+/**
+ * Completed output from one coordinator-executed `smthrs` invocation.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CoordinatorRun {
+  readonly exitCode: number
+  readonly text: string
+  readonly dispatchMs: number
+  readonly durationMs: number
+  readonly workerPid: number
+  readonly exceededLimit: boolean
+  readonly timedOut: boolean
+}
+
+/**
+ * Parameters for a single sequential run on an open {@link Coordinator}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CoordinatorRunRequest {
+  readonly cwd: string
+  readonly args: ReadonlyArray<string>
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly cacheToken?: string | undefined
+  readonly limit: number
+  readonly retain: "tail" | "head"
+  readonly outputMode: "all" | "stdout"
+  readonly strictGenerated?: boolean | undefined
+  readonly heard?: ((chunk: string, stream: "stdout" | "stderr") => void!!) | undefined
+  readonly watch?: Watch | undefined
+  readonly stopLeaves?: boolean | undefined
+  readonly count?: (() => () => void) | undefined
+  readonly timeout?: Duration.Input | undefined
+}
+
+/**
+ * An active warm `@smthrs/build-cli` worker scoped to one owner.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Coordinator {
+  /** PID of the spawned launcher/worker process for stall and CPU observation. */
+  readonly pid: number
+  /** PID reported by the Node worker inside any jail namespace. */
+  readonly workerPid: number
+  /** Whether the worker is still healthy and accepting requests. */
+  readonly isAlive: () => boolean
+  /** Runs one sequential command; returns `undefined` if the worker failed and caller must fall back. */
+  readonly execute: (request: CoordinatorRunRequest) => (CoordinatorRun | undefined)!!(FileSystem.FileSystem | ChildProcessSpawner)
+  /** Gracefully stops the worker and closes its scope. */
+  readonly close: void!!
+}
+
+interface DonePayload {
+  readonly exitCode: number
+  readonly dispatchMs: number
+  readonly durationMs: number
+}
+
+interface ActiveRequest {
+  readonly id: string
+  readonly onChunk: (chunk: string, stream: "stdout" | "stderr") => void!!
+  readonly done: Deferred.Deferred<DonePayload, PlatformError.PlatformError>
+}
+
+const protocolError = (message: string): PlatformError.PlatformError =>
+  PlatformError.systemError({ _tag: "Unknown", module: "Coordinator", method: "execute", description: message })
+
+const boundedBuffer = (limit: number, retain: "tail" | "head") => {
+  let chunks: Array<string> = []
+  let length = 0
+  let exceeded = false
+  const text = (): string => {
+    if (limit === 0) return ""
+    const joined = chunks.join("")
+    return retain === "tail" ? joined.slice(-limit) : joined
+  }
+  return {
+    text,
+    exceeded: (): boolean => exceeded,
+    append: (chunk: string): void => {
+      if (retain === "head") {
+        if (exceeded) return
+        if (length + chunk.length > limit) {
+          exceeded = true
+          return
+        }
+        chunks.push(chunk)
+        length += chunk.length
+        return
+      }
+      chunks.push(chunk)
+      length += chunk.length
+      if (length > 2 * limit) {
+        chunks = [text()]
+        length = limit
+      }
+    }
+  }
+}
+
+/**
+ * Opens a scoped warm coordinator worker process running `command` in `cwd`
+ * with non-secret base `env`, authenticates it with a random per-session tag,
+ * and waits up to `startupTimeout` for its `ready` event.
+ *
+ * Returns `undefined` (failing closed and cleaning up the child) whenever the
+ * worker fails to start, times out, or violates the handshake protocol.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export effect function openCoordinator(
+  command: readonly [string, ...Array<string>],
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+  startupTimeout: Duration.Input = defaultStartupTimeout
+) {
+  const spawner = try ChildProcessSpawner
+  const workerScope = try Scope.make()
+  const closeScope = ignore(Scope.close(workerScope, Exit.void))
+  const baseEnv = extractCacheCredentials(env).env
+  const handle = Scope.provide(
+    spawner.spawn(
+      ChildProcess.make(command[0], command.slice(1), {
+        cwd,
+        env: { ...baseEnv },
+        extendEnv: false,
+        stdin: "pipe",
+        forceKillAfter: "5 seconds"
+      })
+    ),
+    workerScope
+  ) catch effect () => {
+    try closeScope
+    return undefined
+  }
+  if (handle === undefined) return undefined
+  const tag = try sync(workerTag)
+  const stdinQueue = try Queue.unbounded<string>()
+  const encoder = new TextEncoder()
+  const ready = try Deferred.make<number, PlatformError.PlatformError>()
+  let alive = true
+  let tornDown = false
+  let active: ActiveRequest | undefined = undefined
+  let sequence = 0
+  const mutex = try Semaphore.make(1)
+
+  const failPending = (reason: string) => effect {
+    alive = false
+    const err = protocolError(reason)
+    try ignore(Deferred.fail(ready, err))
+    if (active !== undefined) try ignore(Deferred.fail(active.done, err))
+  }
+
+  const tearDown = effect {
+    if (tornDown) return
+    tornDown = true
+    alive = false
+    try ignore(Queue.offer(stdinQueue, encodeFrame({ type: "shutdown" })))
+    try ignore(timeoutOption(handle.exitCode, "500 millis"))
+    try ignore(handle.kill({ killSignal: "SIGKILL" }))
+    try closeScope
+  }
+
+  try addFinalizer(() => tearDown)
+  try Scope.addFinalizer(workerScope, ignore(handle.kill({ killSignal: "SIGKILL" })))
+
+  try Scope.provide(
+    effect {
+      fork.scoped ignore(
+        Stream.run(Stream.map(Stream.fromQueue(stdinQueue), (line) => encoder.encode(line)), handle.stdin)
+      )
+      fork.scoped ignore(Stream.runDrain(handle.stderr))
+      fork.scoped effect {
+        const queuedLines: Array<string> = []
+        const splitter = createLineSplitter((line) => {
+          queuedLines.push(line)
+        }, maxFrameBytes)
+        const readFrames = effect {
+          let stopped = "coordinator exited"
+          for try (const chunk of Stream.decodeText(handle.stdout)) {
+            if (!(try sync(() => splitter.push(chunk)))) {
+              stopped = "coordinator frame exceeded size limit"
+              try ignore(handle.kill({ killSignal: "SIGKILL" }))
+              break
+            }
+            while (queuedLines.length > 0) {
+              const line = queuedLines.shift() as string
+              const event = parseCoordinatorEvent(line, tag)
+              if (event === undefined) continue
+              if (event.type === "ready") {
+                try ignore(Deferred.succeed(ready, event.pid))
+              } else if (event.type === "chunk") {
+                const current = active
+                if (current !== undefined && current.id === event.id) {
+                  try current.onChunk(event.data, event.stream)
+                }
+              } else if (event.type === "done") {
+                const current = active
+                if (current !== undefined && current.id === event.id) {
+                  try ignore(Deferred.succeed(current.done, {
+                    exitCode: event.exitCode,
+                    dispatchMs: event.dispatchMs,
+                    durationMs: event.durationMs
+                  }))
+                }
+              } else {
+                const current = active
+                if (event.id !== undefined && current !== undefined && current.id === event.id) {
+                  try ignore(Deferred.fail(current.done, protocolError(event.message)))
+                } else {
+                  try failPending(event.message)
+                }
+              }
+            }
+          }
+          try sync(() => splitter.flush())
+          try failPending(stopped)
+        }
+        readFrames catch effect () => {
+          try failPending("coordinator stream failed")
+        }
+      }
+    },
+    workerScope
+  )
+
+  try Queue.offer(stdinQueue, encodeFrame({ type: "hello", tag }))
+  const booted = timeoutOption(Deferred.await(ready), startupTimeout) catch () => Option.none<number>()
+  if (Option.isNone(booted)) {
+    try tearDown
+    return undefined
+  }
+  const workerPid = booted.value
+
+  const execute: Coordinator["execute"] = (request) =>
+    mutex.withPermits(1)(effect {
+      if (!alive) return undefined
+      return try scoped(effect {
+        sequence += 1
+        const id = String(sequence)
+        const done = try Deferred.make<DonePayload, PlatformError.PlatformError>()
+        const kept = boundedBuffer(request.limit, request.retain)
+        const counted = request.count === undefined ? undefined : request.count()
+        try addFinalizer(() => sync(() => counted?.()))
+        let completed = false
+        try addFinalizer(() => effect {
+          active = undefined
+          if (!completed) {
+            try ignore(Queue.offer(stdinQueue, encodeFrame({ type: "cancel", id })))
+            try tearDown
+          }
+        })
+        const onChunk = effect (chunk: string, stream: "stdout" | "stderr") => {
+          if (stream === "stdout" || request.outputMode === "all") kept.append(chunk)
+          if (request.watch !== undefined) try Ref.set(request.watch.touched, try Clock.currentTimeMillis)
+          if (request.heard !== undefined) try request.heard(chunk, stream)
+        }
+        active = { id, onChunk, done }
+        const { env: cleanEnv, cacheUrl, cacheToken } = extractCacheCredentials(request.env, request.cacheToken)
+        try Queue.offer(
+          stdinQueue,
+          encodeFrame({
+            type: "run",
+            id,
+            cwd: request.cwd,
+            args: request.args,
+            env: cleanEnv,
+            ...(cacheUrl === undefined ? {} : { cacheUrl }),
+            ...(cacheToken === undefined ? {} : { cacheToken }),
+            outputMode: request.outputMode,
+            ...(request.strictGenerated === true ? { strictGenerated: true } : {})
+          })
+        )
+        let payload: DonePayload = { exitCode: 0, dispatchMs: 0, durationMs: 0 }
+        const requestHandle = {
+          pid: handle.pid,
+          exitCode: map(Deferred.await(done), (result) => {
+            payload = result
+            return ExitCode(result.exitCode)
+          })
+        }
+        const wait = effect {
+          if (request.watch === undefined) return Number(try requestHandle.exitCode)
+          if (request.stopLeaves === true) return try exitStoppingStalled(requestHandle, request.watch)
+          return try exitOrStall(requestHandle, request.watch)
+        }
+        const waited = (request.timeout === undefined
+          ? map(wait, Option.some)
+          : timeoutOption(wait, request.timeout)) catch () => undefined
+        if (waited === undefined) return undefined
+        if (Option.isNone(waited)) {
+          return {
+            exitCode: timedOutExit,
+            text: kept.text(),
+            dispatchMs: 0,
+            durationMs: 0,
+            workerPid,
+            exceededLimit: kept.exceeded(),
+            timedOut: true
+          } satisfies CoordinatorRun
+        }
+        const status = waited.value
+        if (status === "stalled" || status === undefined) {
+          return {
+            exitCode: timedOutExit,
+            text: kept.text(),
+            dispatchMs: 0,
+            durationMs: 0,
+            workerPid,
+            exceededLimit: kept.exceeded(),
+            timedOut: false
+          } satisfies CoordinatorRun
+        }
+        completed = true
+        return {
+          exitCode: status,
+          text: kept.text(),
+          dispatchMs: payload.dispatchMs,
+          durationMs: payload.durationMs,
+          workerPid,
+          exceededLimit: kept.exceeded(),
+          timedOut: false
+        } satisfies CoordinatorRun
+      })
+    })
+
+  return {
+    pid: Number(handle.pid),
+    workerPid,
+    isAlive: () => alive,
+    execute,
+    close: tearDown
+  } satisfies Coordinator
+}
+
+const maxPlanBytes = 16 * 1024 * 1024
+
+/**
+ * Reads a complete `smthrs ci --plan` JSON document from an active
+ * {@link Coordinator} with the same stall, timeout, exit-code, and 16 MiB
+ * bounds enforced by `Process.planOutput`. Returns `undefined` if the
+ * coordinator failed and the caller should fall back to a cold spawn.
+ *
+ * @category running
+ * @since 1.0.0
+ */
+export effect function planViaCoordinator(
+  coordinator: Coordinator,
+  cwd: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string | undefined>>,
+  limit: Duration.Input,
+  stall: StallLimit = defaultStall()
+) {
+  const watch = try watchFor(stall.minutes, stall.table)
+  const ran = try coordinator.execute({
+    cwd,
+    args,
+    env,
+    limit: maxPlanBytes,
+    retain: "head",
+    outputMode: "stdout",
+    strictGenerated: true,
+    watch,
+    stopLeaves: false,
+    timeout: limit
+  })
+  if (ran === undefined) return undefined
+  if (try Ref.get(watch.stalled)) throw failure("command-failed", `smthrs ci --plan: ${noProgress(stall.minutes)}`)
+  if (ran.timedOut) throw failure("command-failed", `smthrs ci --plan: ${pastLimit(limit)}`)
+  if (ran.exceededLimit) throw failure("command-failed", "smthrs ci --plan exceeded the plan size limit")
+  if (ran.exitCode !== 0) throw failure("command-failed", `smthrs ci --plan exited ${ran.exitCode}`)
+  return ran.text
+}

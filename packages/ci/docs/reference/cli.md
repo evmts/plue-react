@@ -199,6 +199,15 @@ report lists the selection and omitted variants. Use raw times only. Each invoca
 uses its own local cache. Fast mode, shared caches and apply checks are unavailable
 for this filter.
 
+### Reusing the build process
+
+During a replay, each mode can keep one Smithers process running between
+commits that use the same generated workspace declaration. Each commit still
+gets its own verdict. A changed declaration starts a new process. Repository
+build declarations and runs with a cache token use isolated processes.
+Set `SMITHERS_CI_NO_COORDINATOR=1` to start a fresh process for each command
+when diagnosing a difference between a replay and a single run.
+
 ### The first run
 
 A CI run starts with what the run before it left. So before the first counted
