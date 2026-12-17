@@ -97,6 +97,8 @@ import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import * as Environment from "../Environment.ts"
 import type { Recorder } from "../Executor.ts"
+import * as ObservedManifest from "./ObservedManifest.ts"
+import * as ObservedOverlay from "./ObservedOverlay.ts"
 import * as RecordedCalls from "./RecordedCalls.ts"
 import { byCodeUnit } from "./Text.ts"
 
@@ -109,11 +111,13 @@ import { byCodeUnit } from "./Text.ts"
  * held. Form 5 holds each as the run found it, so a record of form 4 is no
  * record: its step runs once more. Form 7 holds the types of producer entries in a listing and
  * requires transport and bind ownership evidence for local connections.
+ * Form 8 includes links and listings from producer-owned directories. Earlier
+ * receipts cannot prove equality across different producer records.
  *
  * @category constants
  * @since 1.0.0
  */
-export const format = "smthrs-observed-reads/7"
+export const format = "smthrs-observed-reads/8"
 
 /**
  * Records kept for one declaration. A fresh checkout and a tree a run has
@@ -3268,6 +3272,19 @@ const entryType = (stat: NodeFs.Stats): string =>
     ? "l"
     : `o:${stat.mode & NodeFs.constants.S_IFMT}`
 
+const listedTypeOfState = (state: string): string | undefined =>
+  state === absent
+    ? absent
+    : state === "d"
+    ? "d"
+    : state.startsWith("f:")
+    ? "f"
+    : state.startsWith("l:")
+    ? "l"
+    : state.startsWith("o:")
+    ? state
+    : undefined
+
 /** The entry type, the absent state, or no answer when the entry could not be inspected. */
 const listedType = (path: string, io: Io): string | undefined => {
   try {
@@ -3434,6 +3451,7 @@ export interface Record {
     readonly archive: string
     readonly outside: ReadonlyArray<readonly [path: string, state: string]>
     readonly gone: ReadonlyArray<string>
+    readonly manifest?: ObservedManifest.Reference | undefined
   }
   /**
    * Each variable of the host the run could have used, with a digest of the
@@ -3472,6 +3490,17 @@ export interface Observation {
   readonly touched: ReadonlySet<string>
   /** What the run left behind, when it wrote or removed anything that is kept: what to keep, or why it cannot be. */
   readonly left?: Left | { readonly refusal: string }
+  /**
+   * Normalized host paths the run wrote or removed outside what `left` keeps (such as a locked package manager's
+   * fetched cache or a removed path outside the workspace and temporary directories), recorded in the producer's
+   * output manifest so downstream preflight refuses conservatively when a read overlaps them.
+   */
+  readonly omitted?: ReadonlyArray<string> | undefined
+  /**
+   * Set when `left.keep` does not account for every surviving output (for example, a skipped socket/FIFO or a moved
+   * directory with untouched visible children); no output manifest is published for such a run.
+   */
+  readonly incomplete?: true | undefined
 }
 
 /**
@@ -4785,7 +4814,7 @@ export const observe = (
     }
     if (!entry.listed) {
       if (
-        state === "d" && place === undefined && path !== "/" &&
+        state === "d" && path !== "/" &&
         (path === options.root || under(path, options.root) ||
           (!under(options.root, path) && !temporary.some((dir) => under(dir, path))))
       ) {
@@ -4794,7 +4823,7 @@ export const observe = (
         ]
           .sort(byCodeUnit)
         const added: Array<readonly [string, number]> = []
-        if (producers.length > 0) {
+        if (place === undefined && producers.length > 0) {
           for (const name of namesIn(path, io)) {
             if (names.includes(name)) continue
             const writer = placeOf(`${path}/${name}`)
@@ -4943,12 +4972,16 @@ export const observe = (
   // what the run left: a step that only cleans up leaves nothing else, and a run answered from its record still
   // has to find those paths gone. A path the run made and removed again was never there for anyone else.
   const removedNames = new Set<string>()
+  const omittedPaths = new Set<string>()
   let cleared = false
   for (const raw of trace.removed) {
     const path = pseudo(raw) ? undefined : named(raw)
     if (path === undefined || !visible(path) || there(path)) continue
     const name = keptAs(path)
-    if (name === undefined) continue
+    if (name === undefined) {
+      omittedPaths.add(path)
+      continue
+    }
     removedNames.add(name)
     if (entries.get(path)?.first === "found") cleared = true
   }
@@ -4958,15 +4991,17 @@ export const observe = (
     lists,
     ...(links.length === 0 ? {} : { links }),
     ...(from.length === 0 ? {} : { from, given }),
-    ...(survivors.length > 0 || cleared ? { left: true as const } : {}),
+    ...(survivors.length > 0 || cleared || omittedPaths.size > 0 ? { left: true as const } : {}),
     ...(madeAt === undefined || madeAt.length === 0 ? {} : { made: madeAt }),
     ...(held.length === 0 ? {} : { variables: held }),
     ...(options.running === true ? { running: true as const } : {}),
     ...(options.served === undefined || options.served.length === 0 ? {} : { served: options.served })
   }
   const record = { ...body, id: idOf(body) }
-  if (survivors.length === 0 && !cleared) return { record, made, touched }
+  if (survivors.length === 0 && !cleared && omittedPaths.size === 0) return { record, made, touched }
 
+  const survivorSet = new Set(survivors)
+  let incomplete = false
   const leaves = (): Left | { readonly refusal: string } => {
     const keep: Array<string> = []
     const outside: Array<readonly [string, string]> = []
@@ -4975,7 +5010,10 @@ export const observe = (
       const name = keptAs(path)
       if (name === undefined) {
         // A package manager fills its own cache again when a file of it is missing.
-        if (wrote(path, fetched)) continue
+        if (wrote(path, fetched)) {
+          omittedPaths.add(path)
+          continue
+        }
         const state = measure(path, io)
         // What cannot be read cannot be held to what the run left there.
         if (unread(state)) return { refusal: `it left ${path} outside the workspace, which cannot be read` }
@@ -4992,14 +5030,38 @@ export const observe = (
         }
       } else if (stats.isFile()) bytes += stats.size
       // A socket or a pipe a process left is nothing to put back.
-      else if (!stats.isDirectory()) continue
+      else if (!stats.isDirectory()) {
+        incomplete = true
+        continue
+      } else if (made.has(path) || movedNames.has(path)) {
+        try {
+          for (const child of io.readdir(path)) {
+            const childPath = path === "/" ? `/${child}` : `${path}/${child}`
+            if (visible(childPath) && !survivorSet.has(childPath)) {
+              incomplete = true
+              break
+            }
+          }
+        } catch {
+          incomplete = true
+        }
+      }
       keep.push(name)
       if (keep.length > limits.paths || bytes > limits.bytes) return { refusal: "it left too much to keep" }
     }
     if (gone.length > limits.paths) return { refusal: "it left too much to keep" }
     return { keep, gone, outside }
   }
-  return { record, made, touched, left: leaves() }
+  const left = leaves()
+  const omitted = [...omittedPaths].sort(byCodeUnit)
+  return {
+    record,
+    made,
+    touched,
+    left,
+    ...("refusal" in left || omitted.length === 0 ? {} : { omitted }),
+    ...("refusal" in left || !incomplete ? {} : { incomplete: true as const })
+  }
 }
 
 /**
@@ -5180,7 +5242,8 @@ export const changed = (
   own: (path: string) => boolean = () => false,
   served: (label: string) => ReadonlySet<string> | undefined = answered,
   holds: (names: ReadonlyArray<string>) => ReadonlySet<string> | undefined = heldByGit(root),
-  mounts?: Mounts
+  mounts?: Mounts,
+  overlay?: ObservedOverlay.Overlay | undefined
 ): string | undefined => {
   // A program another step started answered this run: the run holds only with that step answered as it was then.
   for (const [label, id] of stored.served ?? []) {
@@ -5191,6 +5254,8 @@ export const changed = (
   for (const [name, held] of stored.variables ?? []) {
     if (heldAs(values[name]) !== held) return `the variable ${name} has another value`
   }
+  const view = overlay === undefined ? undefined : ObservedOverlay.createVirtualView(overlay, root, measured, io)
+  const fromExpected = new Map<string, string>(view === undefined ? [] : (stored.from ?? []))
   const absolute = (path: string): string => path === "." ? root : path.startsWith("/") ? path : `${root}/${path}`
   // A matching output can explain a former miss only when the incoming checkout did not supply it.
   // Ask about all such workspace names together, and only if a present name needs that exception.
@@ -5209,79 +5274,266 @@ export const changed = (
   const leftover = (path: string): boolean =>
     stored.left === true && (path.startsWith("/") || heldCreated(path) === false)
   for (const [path, state, other] of cheapestFirst(stored.reads, absolute, io, own)) {
-    const now = measured(absolute(path))
-    if (
-      other === undefined
-        ? same(now, state)
-        : other === absent
-        ? now === absent || (same(now, state) && leftover(path))
-        : matchesPrior(now, other)
-    ) continue
-    if (now === absent) return `${path} is gone`
-    if (other === absent && stored.made?.includes(path) === true && heldCreated(path) === true) {
-      return `${path}, which the run made, is in the commit now`
+    const abs = absolute(path)
+    if (view === undefined) {
+      const now = measured(abs)
+      if (
+        other === undefined
+          ? same(now, state)
+          : other === absent
+          ? now === absent || (same(now, state) && leftover(path))
+          : matchesPrior(now, other)
+      ) continue
+      if (now === absent) return `${path} is gone`
+      if (other === absent && stored.made?.includes(path) === true && heldCreated(path) === true) {
+        return `${path}, which the run made, is in the commit now`
+      }
+      // A row with a third state is of a path the run wrote: one it left gone was there when the run found it.
+      return state === absent && other === undefined ? `${path} now exists` : `${path} changed`
     }
-    // A row with a third state is of a path the run wrote: one it left gone was there when the run found it.
-    return state === absent && other === undefined ? `${path} now exists` : `${path} changed`
+    const diskNow = measured(abs)
+    const virtNow = view.measure(abs)
+    if (virtNow === ObservedOverlay.unverified) return `${path} cannot be verified`
+    if (other === undefined) {
+      if (state === absent) {
+        if (virtNow === absent && (diskNow === absent || view.isDeleted(path))) continue
+        return `${path} now exists`
+      }
+      if (same(virtNow, state) && (diskNow === absent || same(diskNow, state))) continue
+      return virtNow === absent || diskNow === absent ? `${path} is gone` : `${path} changed`
+    }
+    if (other === absent) {
+      if (view.hasEntry(path)) return `${path} now exists`
+      if (
+        view.isDeleted(path)
+          ? virtNow === absent
+          : diskNow === absent
+          ? virtNow === absent
+          : same(diskNow, state) && leftover(path) && (virtNow === absent || same(virtNow, state))
+      ) continue
+      if (stored.made?.includes(path) === true && heldCreated(path) === true) {
+        return `${path}, which the run made, is in the commit now`
+      }
+      return `${path} changed`
+    }
+    if (matchesPrior(virtNow, other) && (diskNow === absent || matchesPrior(diskNow, other))) continue
+    return virtNow === absent || diskNow === absent ? `${path} is gone` : `${path} changed`
   }
   // A name the run made where its commit held nothing: the run finds something there once a commit puts it there.
   // What the run itself left there, which git does not track, is no change. Where git cannot say, anything there
   // may be the commit's.
   if (stored.made !== undefined) {
     const held = holds(stored.made)
-    const there = held ?? new Set(stored.made.filter((name) => present(absolute(name), io)))
-    const name = stored.made.find((made) => there.has(made))
-    if (name !== undefined) {
-      return `${name}, which the run made, ${held === undefined ? "is there now" : "is in the commit now"}`
+    if (view === undefined) {
+      const there = held ?? new Set(stored.made.filter((name) => present(absolute(name), io)))
+      const name = stored.made.find((made) => there.has(made))
+      if (name !== undefined) {
+        return `${name}, which the run made, ${held === undefined ? "is there now" : "is in the commit now"}`
+      }
+    } else {
+      const givenUnderOrAt = (prefix: string): boolean =>
+        (stored.given ?? []).some(([givenPath, givenState, , givenPrior]) =>
+          givenPath === prefix
+            ? (givenPrior ?? givenState) === "d"
+            : givenPath.startsWith(`${prefix}/`) &&
+              (givenState !== absent ||
+                (givenPrior !== undefined && givenPrior !== absent && givenPrior !== unmeasured))
+        )
+      for (const name of stored.made) {
+        if (held?.has(name) === true) return `${name}, which the run made, is in the commit now`
+        if (view.isOmitted(name)) return `${name}, which the run made, cannot be verified`
+        const touched = view.hasEntry(name) || view.hasDescendant(name)
+        if (held === undefined) {
+          if (touched || (!view.isDeleted(name) && present(absolute(name), io))) {
+            return `${name}, which the run made, is there now`
+          }
+          continue
+        }
+        if (!touched) continue
+        const virtState = view.measure(absolute(name))
+        if (virtState === ObservedOverlay.unverified) return `${name}, which the run made, cannot be verified`
+        if (virtState !== "d" || !givenUnderOrAt(name) || !view.onlyUnchangedOwners(name, fromExpected)) {
+          return `${name}, which the run made, is there now`
+        }
+      }
     }
   }
   for (const [label, id] of stored.from ?? []) {
-    if (answered(label)?.has(id) === false) return `${label} is answered from another of its runs`
+    if (answered(label)?.has(id) === false && (overlay === undefined || !overlay.coveredLabels.has(label))) {
+      return `${label} is answered from another of its runs`
+    }
   }
   /** Whether the step at a place in `from` is answered from the record this run read its files under. */
   const again = (place: number): boolean => {
     const [label, id] = stored.from![place]!
     return answered(label)?.has(id) === true
   }
-  // A path a step wrote that is missing now is written again as it was when that step is answered from the same record.
+  // A path a step wrote that is missing now is written again as it was when that step is answered from the same
+  // record, or proven against a verified upstream output overlay.
+  const givenPaths = new Set<string>()
   const pending = new Set<string>()
   for (const [path, state, place, prior] of stored.given ?? []) {
-    const now = measured(absolute(path))
-    const expected = prior ?? state
-    if (prior === undefined ? same(now, state) : matchesPrior(now, prior)) continue
-    // A file a step before this one left is no file of the commit: the line names the step, which ran again.
+    givenPaths.add(path)
+    const abs = absolute(path)
     const left = `${path}, which ${stored.from![place]![0]} left,`
+    if (view === undefined) {
+      const now = measured(abs)
+      const expected = prior ?? state
+      if (prior === undefined ? same(now, state) : matchesPrior(now, prior)) continue
+      // A file a step before this one left is no file of the commit: the line names the step, which ran again.
+      if (prior === unmeasured) return `${left} changed`
+      if (now !== absent) return expected === absent ? `${path} now exists` : `${left} changed`
+      if (!again(place)) return `${left} is gone`
+      pending.add(path)
+      continue
+    }
     if (prior === unmeasured) return `${left} changed`
-    if (now !== absent) return expected === absent ? `${path} now exists` : `${left} changed`
-    if (!again(place)) return `${left} is gone`
-    pending.add(path)
+    const virtNow = view.measure(abs)
+    if (virtNow === ObservedOverlay.unverified) return `${left} cannot be verified`
+    const diskNow = measured(abs)
+    const expected = prior ?? state
+    const virtOk = prior === undefined ? same(virtNow, state) : matchesPrior(virtNow, prior)
+    const diskOk = diskNow === absent || (prior === undefined ? same(diskNow, state) : matchesPrior(diskNow, prior))
+    if (virtOk && diskOk) continue
+    if (virtNow === absent) return `${left} is gone`
+    return expected === absent ? `${path} now exists` : `${left} changed`
+  }
+  const wasAddedDir = (
+    active: ObservedOverlay.VirtualView,
+    childRel: string,
+    place: number
+  ): boolean | undefined => {
+    for (const [gPath, gState, , gPrior] of stored.given ?? []) {
+      if (gPath === childRel) {
+        const effective = gPrior ?? gState
+        if (effective === "d") return true
+        if (effective !== absent && effective !== unmeasured && !unread(effective)) return false
+      }
+    }
+    if (stored.lists.some(([lPath]) => lPath === childRel)) return true
+    const prefix = `${childRel}/`
+    for (const [gPath, gState, , gPrior] of stored.given ?? []) {
+      if (gPath.startsWith(prefix)) {
+        const effective = gPrior ?? gState
+        if (effective !== absent && effective !== unmeasured && !unread(effective)) return true
+      }
+    }
+    for (const [rPath, rState, rPrior] of stored.reads) {
+      if (rPath.startsWith(prefix)) {
+        const effective = rPrior ?? rState
+        if (effective !== absent && effective !== unmeasured && !unread(effective)) return true
+      }
+    }
+    const [label, oldId] = stored.from![place]!
+    const prev = active.previousState(label, oldId, childRel)
+    if (prev !== undefined && prev !== absent && !unread(prev)) return prev === "d"
+    return undefined
   }
   for (const [path, count, ownNames, added = []] of stored.links ?? []) {
-    if (pending.has(path)) continue
+    if (view === undefined && pending.has(path)) continue
     const directory = absolute(path)
-    if (dirLinks(directory, [...ownNames, ...added.map(([name]) => name)], io) !== count) {
+    if (view === undefined) {
+      if (dirLinks(directory, [...ownNames, ...added.map(([name]) => name)], io) !== count) {
+        return `${path} gained or lost a subdirectory`
+      }
+      for (const [name, place] of added) {
+        if (!present(`${directory}/${name}`, io) && !again(place)) {
+          return `${path === "." ? "" : `${path}/`}${name} is gone`
+        }
+      }
+      continue
+    }
+    for (const ownName of ownNames) {
+      const childRel = path === "." ? ownName : path === "/" ? `/${ownName}` : `${path}/${ownName}`
+      if (view.isOmitted(childRel)) return `${path} cannot be verified`
+      if (
+        view.hasEntry(childRel) && !givenPaths.has(childRel) &&
+        !view.onlyUnchangedOwners(childRel, fromExpected)
+      ) {
+        return `${path} gained or lost a subdirectory`
+      }
+    }
+    const excluded = [...ownNames, ...added.map(([name]) => name)]
+    const virtualCount = dirLinks(directory, excluded, view.io)
+    if (view.unverified()) return `${path} cannot be verified`
+    if (virtualCount !== count) return `${path} gained or lost a subdirectory`
+    if (
+      givenPaths.has(path) && !view.isDeleted(path) && measured(directory) === "d" &&
+      dirLinks(directory, excluded, io) !== count
+    ) {
       return `${path} gained or lost a subdirectory`
     }
     for (const [name, place] of added) {
-      if (!present(`${directory}/${name}`, io) && !again(place)) {
-        return `${path === "." ? "" : `${path}/`}${name} is gone`
+      const child = directory === "/" ? `/${name}` : `${directory}/${name}`
+      const childRel = path === "." ? name : path === "/" ? `/${name}` : `${path}/${name}`
+      const virtState = view.measure(child)
+      if (virtState === ObservedOverlay.unverified) return `${childRel} cannot be verified`
+      if (virtState === absent || unread(virtState)) return `${childRel} is gone`
+      if (present(child, io)) {
+        const diskState = measured(child)
+        if (diskState === absent || unread(diskState)) return `${childRel} is gone`
+        if ((diskState === "d") !== (virtState === "d")) return `${path} gained or lost a subdirectory`
+      }
+      if (!again(place)) {
+        const wasDir = wasAddedDir(view, childRel, place)
+        if (wasDir === undefined) return `${childRel} cannot be verified`
+        if ((virtState === "d") !== wasDir) return `${path} gained or lost a subdirectory`
       }
     }
   }
-  for (const [path, digest, own, added = []] of stored.lists) {
-    if (pending.has(path)) continue
+  for (const [path, digest, ownNames, added = []] of stored.lists) {
+    if (view === undefined && pending.has(path)) continue
     const directory = absolute(path)
     mounts ??= io.mounts?.() ?? []
-    if (listing(directory, [...own, ...added.map(([name]) => name)], io, mounts) !== digest) {
+    if (view === undefined) {
+      if (listing(directory, [...ownNames, ...added.map(([name]) => name)], io, mounts) !== digest) {
+        return `${path} gained or lost an entry`
+      }
+      for (const [name, place, type] of added) {
+        const child = NodePath.posix.join(directory, name)
+        const current = listedType(child, io)
+        if (current === type || (current === absent && again(place))) continue
+        return `${path === "." ? "" : `${path}/`}${name} ${
+          current === absent ? "is gone" : current === undefined ? "cannot be inspected" : "changed type"
+        }`
+      }
+      continue
+    }
+    for (const ownName of ownNames) {
+      const childRel = path === "." ? ownName : path === "/" ? `/${ownName}` : `${path}/${ownName}`
+      if (view.isOmitted(childRel)) return `${path} cannot be verified`
+      if (
+        view.hasEntry(childRel) && !givenPaths.has(childRel) &&
+        !view.onlyUnchangedOwners(childRel, fromExpected)
+      ) {
+        return `${path} gained or lost an entry`
+      }
+    }
+    const excluded = [...ownNames, ...added.map(([name]) => name)]
+    const virtualDigest = listing(directory, excluded, view.io, mounts)
+    if (view.unverified()) return `${path} cannot be verified`
+    if (virtualDigest !== digest) return `${path} gained or lost an entry`
+    if (
+      givenPaths.has(path) && !view.isDeleted(path) && measured(directory) === "d" &&
+      listing(directory, excluded, io, mounts) !== digest
+    ) {
       return `${path} gained or lost an entry`
     }
-    for (const [name, place, type] of added) {
+    for (const [name, , type] of added) {
       const child = NodePath.posix.join(directory, name)
-      const current = listedType(child, io)
-      if (current === type || (current === absent && again(place))) continue
-      return `${path === "." ? "" : `${path}/`}${name} ${
-        current === absent ? "is gone" : current === undefined ? "cannot be inspected" : "changed type"
-      }`
+      const childRel = path === "." ? name : path === "/" ? `/${name}` : `${path}/${name}`
+      const virtState = view.measure(child)
+      if (virtState === ObservedOverlay.unverified) return `${childRel} cannot be inspected`
+      const virtType = listedTypeOfState(virtState)
+      if (virtType !== type) {
+        return `${childRel} ${
+          virtType === absent ? "is gone" : virtType === undefined ? "cannot be inspected" : "changed type"
+        }`
+      }
+      const diskType = listedType(child, io)
+      if (diskType !== absent && diskType !== type) {
+        return `${childRel} ${diskType === undefined ? "cannot be inspected" : "changed type"}`
+      }
     }
   }
   return undefined
@@ -5528,11 +5780,14 @@ export interface Stored {
 
 const isKept = (value: unknown): boolean => {
   if (value === undefined) return true
-  if (typeof value !== "object" || value === null) return false
-  const { archive, gone, outside } = value as { readonly [key in "archive" | "gone" | "outside"]?: unknown }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const { archive, gone, manifest, outside } = value as {
+    readonly [key in "archive" | "gone" | "manifest" | "outside"]?: unknown
+  }
   return typeof archive === "string" && /^[0-9a-f]{64}$/.test(archive) &&
     Array.isArray(gone) && gone.every((path) => typeof path === "string") && Array.isArray(outside) &&
-    outside.every((row) => Array.isArray(row) && row.length === 2 && row.every((part) => typeof part === "string"))
+    outside.every((row) => Array.isArray(row) && row.length === 2 && row.every((part) => typeof part === "string")) &&
+    (manifest === undefined || ObservedManifest.isReference(manifest))
 }
 
 const isRecord = (value: unknown): value is Record => {

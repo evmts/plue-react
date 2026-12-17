@@ -66,13 +66,19 @@ export const Package = S.Package({ targets: { shared, a, b, c, d } })
 
 const all = ["//:shared", "//:a", "//:b", "//:c", "//:d"]
 
-const serve = async (root: string, args: ReadonlyArray<string>) => {
+const serve = async (root: string, args: ReadonlyArray<string>, receipt?: "plan" | "selection") => {
   let stderr = ""
   let stdout = ""
   const terminal = (sink: (text: string) => void): Reporter.Terminal => ({ write: sink, isTTY: false, columns: 100 })
   let exitCode = 0
   await makeCli({
-    environment: { ...process.env, SMITHERS_AUDIENCE: "agent", NO_COLOR: "1", CI: undefined },
+    environment: {
+      ...process.env,
+      SMITHERS_CI_RECEIPT: receipt,
+      SMITHERS_AUDIENCE: "agent",
+      NO_COLOR: "1",
+      CI: undefined
+    },
     stdout: terminal((text) => {
       stdout += text
     }),
@@ -113,6 +119,25 @@ const plan = async (root: string, verb: string, shard: string): Promise<Plan> =>
 }
 
 describe("--shard", () => {
+  it("reports the exact executed graph on request without embedding inputs, attrs or commands", async () => {
+    const root = await fixture()
+    const file = NodePath.join(root, "out", "plan.json")
+    const result = await serve(root, ["ci", "//:a", "--results-file", file], "plan")
+    expect(result.exitCode, result.stderr).toBe(0)
+    const raw = await Fs.readFile(file, "utf8")
+    expect(JSON.parse(raw)).toMatchObject({
+      plan: {
+        verb: "ci",
+        roots: ["//:a"],
+        targets: [{ label: "//:shared", dependencies: [] }, { label: "//:a", dependencies: ["//:shared"] }]
+      }
+    })
+    expect(raw).not.toMatch(/echo a|"attrs"|"declaredInputs"|"keyMaterial"/)
+    const ordinary = NodePath.join(root, "out", "normal.json")
+    expect((await serve(root, ["ci", "//:a", "--results-file", ordinary])).exitCode).toBe(0)
+    expect(await record(ordinary)).not.toHaveProperty("plan")
+  })
+
   it.each(["ci", "test"])("gives every label %s plans exactly one shard, for several counts", async (verb) => {
     const root = await fixture()
     for (const count of [1, 2, 3, 4, 7]) {

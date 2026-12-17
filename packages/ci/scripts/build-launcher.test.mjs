@@ -1,0 +1,183 @@
+/**
+ * Unit tests for `scripts/build.mjs` (Node CLI bundle helpers) and
+ * `scripts/build-native.mjs` (optional standalone Bun native build helpers).
+ */
+import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { after, describe, it } from "node:test"
+import { fileURLToPath } from "node:url"
+import {
+  bundleEntrySource,
+  dependencyChains,
+  externalPackages,
+  inliningRefusal,
+  keyOf,
+  packageName,
+  packageOf,
+  publishedPath,
+  rewriteLocation
+} from "./build.mjs"
+import {
+  nativeEntrySource,
+  nativeExternals,
+  nativeManifest,
+  parseCliOptions,
+  selectTargets,
+  suffix,
+  targets
+} from "./build-native.mjs"
+
+const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)))
+const made = []
+const tempDir = (prefix) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  made.push(dir)
+  return dir
+}
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+describe("scripts/build.mjs bundle helpers", () => {
+  it("resolves package names, keys, and published paths including smithers-ci and private Effect adapters", () => {
+    assert.equal(packageName("jsonc-parser"), "jsonc-parser")
+    assert.equal(packageName("@smthrs/cli/NodeControl"), "@smthrs/cli")
+    assert.equal(externalPackages.includes("jsonc-parser"), true)
+    assert.equal(externalPackages.includes("vibelang-runtime"), false)
+
+    const ciPkg = packageOf(join(packageRoot, "src/cli/Install.ts"))
+    assert.equal(ciPkg.manifest.name, "smithers-ci")
+    assert.equal(keyOf(ciPkg), "smithers-ci")
+    assert.equal(publishedPath(ciPkg, join(packageRoot, "src/cli/Install.ts")), "dist/esm/cli/Install.js")
+    assert.equal(publishedPath(ciPkg, join(packageRoot, "src/cli/main.vibe")), "dist/esm/cli/main.js")
+
+    const fakeAdapter = {
+      root: "/repo/node_modules/@effect/platform-node",
+      manifest: { name: "@effect/platform-node", version: "4.1.1" }
+    }
+    assert.equal(keyOf(fakeAdapter), "smithers-ci")
+    assert.equal(
+      publishedPath(fakeAdapter, "/repo/node_modules/@effect/platform-node/dist/NodeFileSystem.js"),
+      "dist/vendor/platform-node.js"
+    )
+
+    const thirdParty = {
+      root: "/repo/node_modules/yaml",
+      manifest: { name: "yaml", version: "2.9.0" }
+    }
+    assert.equal(keyOf(thirdParty), "yaml@2.9.0")
+    assert.equal(publishedPath(thirdParty, "/repo/node_modules/yaml/dist/index.js"), "dist/index.js")
+  })
+
+  it("rewrites import.meta locations without touching comments or strings and refuses factory(require, exports)", async () => {
+    const unchanged = await rewriteLocation("export const text = 'import.meta.url'\n", "smithers-ci", "dist/esm/a.js", "js")
+    assert.equal(unchanged, undefined)
+
+    const rewritten = await rewriteLocation("export const here = import.meta.url\n", "smithers-ci", "dist/esm/a.js", "js")
+    assert.ok(rewritten !== undefined)
+    assert.match(rewritten, /__smthrsOriginMeta\("smithers-ci", "dist\/esm\/a\.js"\)/)
+    assert.match(rewritten, /__smthrsMeta\.url/)
+
+    assert.equal(inliningRefusal("export const ok = 1", "ok.js"), undefined)
+    assert.match(inliningRefusal("factory(require, exports)", "umd.js") ?? "", /externalPackages/)
+  })
+
+  it("computes deterministic shortest dependency chains from smithers-ci", () => {
+    const root = tempDir("smithers-ci-chains-")
+    const ciDir = join(root, "packages", "ci")
+    const aDir = join(root, "node_modules", "pkg-a")
+    const bDir = join(root, "node_modules", "pkg-b")
+    mkdirSync(join(ciDir, "src"), { recursive: true })
+    mkdirSync(aDir, { recursive: true })
+    mkdirSync(bDir, { recursive: true })
+    writeFileSync(join(ciDir, "package.json"), "{\"name\":\"smithers-ci\",\"version\":\"1.0.0\"}\n")
+    writeFileSync(join(aDir, "package.json"), "{\"name\":\"pkg-a\",\"version\":\"1.0.0\"}\n")
+    writeFileSync(join(bDir, "package.json"), "{\"name\":\"pkg-b\",\"version\":\"2.0.0\"}\n")
+    const ciSrc = join(ciDir, "src", "entry.js")
+    const aSrc = join(aDir, "index.js")
+    const bSrc = join(bDir, "index.js")
+    writeFileSync(ciSrc, "")
+    writeFileSync(aSrc, "")
+    writeFileSync(bSrc, "")
+
+    const metafile = {
+      inputs: {
+        "ci-bundle:entry": { imports: [{ path: `vibelang:${ciSrc}`, original: "./src/entry.js", external: false }] },
+        [`vibelang:${ciSrc}`]: { imports: [{ path: aSrc, original: "pkg-a", external: false }] },
+        [aSrc]: { imports: [{ path: bSrc, original: "pkg-b/sub", external: false }] },
+        [bSrc]: { imports: [] }
+      }
+    }
+    const chains = dependencyChains(metafile, root)
+    assert.deepEqual(chains.get("smithers-ci"), [])
+    assert.deepEqual(chains.get("pkg-a@1.0.0"), ["pkg-a"])
+    assert.deepEqual(chains.get("pkg-b@2.0.0"), ["pkg-a", "pkg-b"])
+  })
+
+  it("splits optional heavy commands into dynamic imports in the bundle entry", () => {
+    assert.match(bundleEntrySource, /await import\("\.\/src\/worktree\/Command\.vibe"\)/)
+    assert.match(bundleEntrySource, /await import\("\.\/src\/mcp\/Server\.vibe"\)/)
+    assert.match(bundleEntrySource, /await import\("\.\/src\/live\/Check\.vibe"\)/)
+    assert.match(bundleEntrySource, /await import\("\.\/src\/predictive\/Cli\.vibe"\)/)
+    assert.match(bundleEntrySource, /import\("\.\/src\/cli\/main\.vibe"\)/)
+  })
+})
+
+describe("scripts/build-native.mjs helpers", () => {
+  it("formats target suffixes, selects targets, parses options, and builds platform manifests", () => {
+    assert.equal(targets.length, 9)
+    assert.equal(suffix({ os: "darwin", arch: "arm64" }), "darwin-arm64")
+    assert.equal(suffix({ os: "linux", arch: "x64", baseline: true, musl: true }), "linux-x64-baseline-musl")
+
+    assert.deepEqual(
+      selectTargets({ single: true, platform: "darwin", arch: "arm64", musl: false }),
+      [{ os: "darwin", arch: "arm64" }]
+    )
+    assert.deepEqual(
+      selectTargets({ single: true, platform: "linux", arch: "x64", musl: true }),
+      [{ os: "linux", arch: "x64", musl: true }]
+    )
+    assert.deepEqual(
+      selectTargets({ targetSuffixes: ["linux-x64-baseline", "darwin-arm64"] }).map(suffix),
+      ["linux-x64-baseline", "darwin-arm64"]
+    )
+    assert.throws(() => selectTargets({ targetSuffixes: ["win32-x64"] }), /Unknown native target/)
+    assert.throws(() => selectTargets({ single: true, platform: "win32", arch: "x64", musl: false }), /No native binary/)
+
+    const parsed = parseCliOptions(["--single", "--no-bytecode", "--no-smoke", "--target=darwin-arm64"])
+    assert.equal(parsed.single, true)
+    assert.equal(parsed.bytecode, false)
+    assert.equal(parsed.smoke, false)
+    assert.deepEqual(parsed.targetSuffixes, ["darwin-arm64"])
+    assert.throws(() => parseCliOptions(["--bogus"]), /Unknown build-native option/)
+
+    const manifest = nativeManifest(
+      { os: "linux", arch: "x64", baseline: true, musl: true },
+      { name: "smithers-ci", version: "1.0.0-rc.24", license: "MIT", author: "Smithers" }
+    )
+    assert.equal(manifest.name, "@smthrs/ci-linux-x64-baseline-musl")
+    assert.equal(manifest.version, "1.0.0-rc.24")
+    assert.equal(manifest.preferUnplugged, true)
+    assert.deepEqual(manifest.publishConfig.executableFiles, ["bin/smithers-ci"])
+    assert.deepEqual(manifest.os, ["linux"])
+    assert.deepEqual(manifest.cpu, ["x64"])
+    assert.deepEqual(manifest.libc, ["musl"])
+
+    const darwinManifest = nativeManifest(
+      { os: "darwin", arch: "arm64" },
+      { name: "smithers-ci", version: "1.0.0-rc.24", license: "MIT" }
+    )
+    assert.equal("libc" in darwinManifest, false)
+  })
+
+  it("restricts the standalone native entrypoint to inventory and keeps NodeControl external", () => {
+    const entry = nativeEntrySource(packageRoot)
+    assert.match(entry, /args\[0\] !== "inventory"/)
+    assert.match(entry, /return 3/)
+    assert.match(entry, /await own\(process\)/)
+    assert.equal(nativeExternals.includes("@smthrs/cli/NodeControl"), true)
+    assert.equal(nativeExternals.includes("jsonc-parser"), false)
+  })
+})

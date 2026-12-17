@@ -5,17 +5,15 @@
  */
 
 import { makeCli as makeBuildCli } from "@smthrs/build-cli/Cli"
+import type { TargetApprovals as BuildTargetApprovals } from "@smthrs/build-cli/PackageExec"
 import * as Positionals from "@smthrs/build-cli/Positionals"
 import type { Journal } from "@smthrs/journal"
-import * as RedactedLogger from "@smthrs/journal/RedactedLogger"
-import * as MigrateCommand from "@smthrs/migrate/flow/Command"
 import type * as Evaluator from "@smthrs/model/Evaluator"
 import { Effect, Layer, Logger } from "effect"
 import { Cli, Mcp, z } from "incur"
 import { createRequire } from "node:module"
 import { homedir } from "node:os"
 import { dirname, resolve } from "node:path"
-import * as Agents from "./Agents.ts"
 import * as Argv from "./cli/Argv.ts"
 import * as Bridge from "./cli/ControlBridge.ts"
 import { createApprovalsCli, createFlowCli, createRunsCli } from "./cli/ControlCommands.ts"
@@ -23,59 +21,48 @@ import { createEnvironmentCli } from "./cli/EnvironmentCommands.ts"
 import * as Generate from "./cli/Generate.ts"
 import { createGenerateCli, initialize } from "./cli/Generate.ts"
 import { appendHistoryCommands } from "./cli/HistoryCommands.ts"
-import * as McpRemote from "./cli/McpRemote.ts"
-import * as McpStdio from "./cli/McpStdio.ts"
 import * as Presentation from "./cli/Presentation.ts"
 import { appendRunTiming } from "./cli/RunTimingCommand.ts"
 import { createStepCacheCli } from "./cli/StepCacheCommands.ts"
-import * as TargetApprovals from "./cli/TargetApprovals.ts"
 import { createTokenCli } from "./cli/TokenCommands.ts"
 import * as CliError from "./CliError.ts"
-import * as AlertsCmd from "./commands/Alerts.ts"
 import { registerAttach } from "./commands/AttachCommand.ts"
-import * as BugCmd from "./commands/Bug.ts"
-import * as DoctorCmd from "./commands/Doctor.ts"
-import * as GcCmd from "./commands/Gc.ts"
 import type * as Globals from "./commands/Globals.ts"
-import * as MigrateCmd from "./commands/Migrate.ts"
 import { createNodeCli } from "./commands/Node.ts"
 import { registerNode } from "./commands/NodeServe.ts"
-import * as OpenCmd from "./commands/Open.ts"
 import { createRunnerCli } from "./commands/Runner.ts"
-import * as TuiCmd from "./commands/Tui.ts"
-import * as UpdateCmd from "./commands/Update.ts"
 import * as Delegate from "./Delegate.ts"
-import * as DidYouMean from "./DidYouMean.ts"
-import * as Doctor from "./Doctor.ts"
 import { createEvalCli } from "./evaluation/EvalCli.ts"
 import * as Init from "./Init.ts"
 import { catalogCommands } from "./internal/backend/Catalog.ts"
+import { mount as mountBackend } from "./internal/backend/Commands.ts"
 import { retainInstallDiscovery } from "./internal/backend/InstallDiscovery.ts"
-import * as RetiredSkills from "./internal/RetiredSkills.ts"
-import * as NodeControl from "./NodeControl.ts"
+import * as Failure from "./internal/Failure.ts"
 import { createCredentialsCli } from "./operator/Credentials.ts"
 import { createIntegrationsCli } from "./operator/Integrations.ts"
 import { createMemoryCli } from "./operator/Memory.ts"
 import { localRoot } from "./operator/Store.ts"
 import { createTriggersCli } from "./operator/Triggers.ts"
-import * as Project from "./Project.ts"
 import * as Serve from "./Serve.ts"
-import * as Suggest from "./Suggest.ts"
-import * as Ui from "./Ui.ts"
 import * as Unsupported from "./Unsupported.ts"
-import * as Update from "./Update.ts"
 import { packageVersion } from "./Version.ts"
-
-import { mount as mountBackend } from "./internal/backend/Commands.ts"
-import * as Failure from "./internal/Failure.ts"
 
 const options = Bridge.connectionOptions
 
+/** Defer loading durable approval control-plane storage until a target declares `approval: "required"`. */
+const lazyTargetApprovals: BuildTargetApprovals = {
+  granted: async (request) => (await import("./cli/TargetApprovals.ts")).store.granted(request)
+}
+
 /** Decisions use the same Jev judge (Luna backup) as native flow completions. */
-const evaluator = (environment: Record<string, string | undefined>): Layer.Layer<Evaluator.Evaluator> =>
-  NodeControl.layerSeatEvaluator(environment).pipe(
+const evaluator = async (
+  environment: Record<string, string | undefined>
+): Promise<Layer.Layer<Evaluator.Evaluator>> => {
+  const NodeControl = await import("./NodeControl.ts")
+  return NodeControl.layerSeatEvaluator(environment).pipe(
     Layer.provide(NodeControl.layerRebuildableRequestExecutor(NodeControl.environmentDispatcher(environment)))
   )
+}
 
 /**
  * The environment variable that marks an invocation as made for an agent, never a person. `smthrs --mcp` and
@@ -181,6 +168,7 @@ export const makeCli = (
       }),
       run: (c) =>
         Presentation.guard(c, async () => {
+          const Agents = await import("./Agents.ts")
           const requested = c.options.agent
           const targets = requested === undefined
             ? Agents.agents
@@ -212,15 +200,17 @@ export const makeCli = (
         noOpen: z.boolean().default(false).describe("Print the authorize URL instead of opening a browser")
       }),
       run: (c) =>
-        Presentation.guard(c, () =>
-          McpRemote.loginMcpRemote({
+        Presentation.guard(c, async () => {
+          const McpRemote = await import("./cli/McpRemote.ts")
+          return McpRemote.loginMcpRemote({
             origin: c.options.origin,
             repo: c.options.repo,
             scope: c.options.scope,
             noOpen: c.options.noOpen,
             env: environment,
             stderr: config.stderr ?? process.stderr
-          }))
+          })
+        })
     }).command("serve", {
       description: "Bridge stdio MCP clients to a remote Smithers Streamable HTTP MCP endpoint",
       mcp: false,
@@ -230,6 +220,7 @@ export const makeCli = (
       }),
       run: (c) =>
         Presentation.guard(c, async () => {
+          const McpRemote = await import("./cli/McpRemote.ts")
           await McpRemote.serveMcpStdioBridge({
             origin: c.options.origin,
             repo: c.options.repo,
@@ -249,12 +240,13 @@ export const makeCli = (
    * Runs one `alerts` operation over the project's durable journal, the one
    * the local control plane writes, and refuses a remote invocation first.
    */
-  const overJournal = <A, E>(
+  const overJournal = async <A, E>(
     connection: Bridge.ConnectionOptions,
     operation: Effect.Effect<A, E, Journal.Journal>
   ): Promise<A> => {
     localRoot(connection, environment)
     const resolved = Bridge.configuration(connection, config)
+    const NodeControl = await import("./NodeControl.ts")
     return Bridge.project(
       operation.pipe(Effect.provide(NodeControl.engineDurable(resolved.root, undefined, resolved).journal)),
       connection,
@@ -278,8 +270,9 @@ export const makeCli = (
         state: z.enum(["failing", "ok"]).describe("What the probe saw"),
         summary: z.string().optional().describe("One line a person reads in the page")
       }),
-      run: (c) =>
-        Presentation.guard(
+      run: async (c) => {
+        const AlertsCmd = await import("./commands/Alerts.ts")
+        return Presentation.guard(
           c,
           () =>
             overJournal(
@@ -293,17 +286,20 @@ export const makeCli = (
             ),
           { next: alertsList, render: (outcome) => ({ human: AlertsCmd.renderReport(outcome) }) }
         )
+      }
     })
     .command("list", {
       description: "List a run's open alerts, whether each was delivered, and who acknowledged it",
       mcp: { annotations: { readOnlyHint: true } },
       options: options.extend({ run: alertRun }),
-      run: (c) =>
-        Presentation.guard(
+      run: async (c) => {
+        const AlertsCmd = await import("./commands/Alerts.ts")
+        return Presentation.guard(
           c,
           () => overJournal(c.options, AlertsCmd.list(c.options.run, globalsOf())),
           { next: [], render: (listing) => ({ human: AlertsCmd.renderList(listing) }) }
         )
+      }
     })
     .command("ack", {
       description: "Take an open alert so it is neither paged nor repeated again",
@@ -313,8 +309,9 @@ export const makeCli = (
         id: z.string().min(1).describe("The alert's id, the Alert: line of its page"),
         by: z.string().min(1).optional().describe("Who takes it; defaults to the operating system user name")
       }),
-      run: (c) =>
-        Presentation.guard(
+      run: async (c) => {
+        const AlertsCmd = await import("./commands/Alerts.ts")
+        return Presentation.guard(
           c,
           () =>
             overJournal(
@@ -323,6 +320,7 @@ export const makeCli = (
             ),
           { next: alertsList, render: (taken) => ({ human: `${taken.by} acknowledged ${taken.alertId}.` }) }
         )
+      }
     })
   const cli = makeBuildCli({
     ...config,
@@ -334,7 +332,7 @@ export const makeCli = (
       include: ["skills/*"]
     },
     cacheSteps: createStepCacheCli(config),
-    approvals: config.approvals ?? TargetApprovals.store
+    approvals: config.approvals ?? lazyTargetApprovals
   })
   cli.use(personOnly)
   cli.use((context, next) => Presentation.scope(context, config, next))
@@ -378,6 +376,7 @@ export const makeCli = (
       options,
       run: (c) =>
         Presentation.guard(c, async () => {
+          const [DoctorCmd, Doctor] = await Promise.all([import("./commands/Doctor.ts"), import("./Doctor.ts")])
           const globals = globalsOf()
           // Local diagnostics read the discovery snapshot without opening
           // execution databases; a remote host answers with its own catalog.
@@ -430,6 +429,7 @@ export const makeCli = (
       run: (c) =>
         Presentation.guard(c, async () => {
           localRoot(c.options)
+          const GcCmd = await import("./commands/Gc.ts")
           const swept = await Bridge.local(
             GcCmd.sweep({ olderThan: c.options.olderThan, dryRun: c.options.dryRun, yes: c.options.yes }, globalsOf()),
             c.options,
@@ -447,6 +447,11 @@ export const makeCli = (
       options: z.object({ root: z.string().optional(), seat: z.string().optional(), list: z.boolean().default(false) }),
       run: (c) =>
         Presentation.guard(c, async () => {
+          const [Suggest, Ui, RedactedLogger] = await Promise.all([
+            import("./Suggest.ts"),
+            import("./Ui.ts"),
+            import("@smthrs/journal/RedactedLogger")
+          ])
           const root = c.args.path === undefined ? localRoot(c.options) : resolve(c.args.path)
           if (!Suggest.isDirectory(root)) {
             throw new CliError.UsageError({ message: `The path must be a directory: ${root}` })
@@ -487,10 +492,10 @@ export const makeCli = (
       mcp: false,
       args: z.object({ directory: z.string().optional().describe("Checkout directory; defaults to cwd") }),
       run: (c) =>
-        Presentation.guard(
-          c,
-          () => OpenCmd.open(OpenCmd.processHost(environment), c.args.directory)
-        )
+        Presentation.guard(c, async () => {
+          const OpenCmd = await import("./commands/Open.ts")
+          return OpenCmd.open(OpenCmd.processHost(environment), c.args.directory)
+        })
     })
     .command("tui", {
       description: "Open the terminal coding agent",
@@ -514,6 +519,7 @@ export const makeCli = (
       alias: { model: "m", continue: "c", resume: "r", print: "p" },
       run: (c) =>
         Presentation.guard(c, async () => {
+          const TuiCmd = await import("./commands/Tui.ts")
           config.exit?.(
             await TuiCmd.run(
               { ...c.options, directory: c.args.directory },
@@ -552,6 +558,11 @@ export const makeCli = (
       run: (c) =>
         Presentation.guard(c, async () => {
           localRoot(c.options)
+          const [Project, MigrateCmd, MigrateCommand] = await Promise.all([
+            import("./Project.ts"),
+            import("./commands/Migrate.ts"),
+            import("@smthrs/migrate/flow/Command")
+          ])
           const outcome = await Bridge.local(
             Effect.gen(function*() {
               const migrationRoot = yield* Project.MigrationRoot
@@ -593,10 +604,10 @@ export const makeCli = (
       mcp: { annotations: { readOnlyHint: true } },
       options,
       run: (c) =>
-        Presentation.guard(
-          c,
-          async () => Update.render(await Bridge.local(UpdateCmd.check(globalsOf()), c.options, config))
-        )
+        Presentation.guard(c, async () => {
+          const [Update, UpdateCmd] = await Promise.all([import("./Update.ts"), import("./commands/Update.ts")])
+          return Update.render(await Bridge.local(UpdateCmd.check(globalsOf()), c.options, config))
+        })
     })
     .command("bug", {
       description: "Submit a redacted bug report to the configured endpoint",
@@ -608,8 +619,9 @@ export const makeCli = (
         dryRun: z.boolean().default(false).describe("Preview the redacted report without posting")
       }),
       run: (c) =>
-        Presentation.guard(c, () =>
-          Bridge.query(
+        Presentation.guard(c, async () => {
+          const BugCmd = await import("./commands/Bug.ts")
+          return Bridge.query(
             BugCmd.submit({
               summary: c.args.summary.join(" "),
               runId: c.options.run,
@@ -626,7 +638,8 @@ export const makeCli = (
             }, globalsOf()),
             c.options,
             config
-          ))
+          )
+        })
     })
   const verbose = (tree: NonNullable<ReturnType<typeof Cli.toCommands.get>>): void => {
     for (const [name, entry] of tree) {
@@ -665,8 +678,19 @@ export const makeCli = (
   verbose(Cli.toCommands.get(cli as never)!)
   // Incur 0.5 intercepts `mcp` before looking up registered commands. Dispatch
   // the mounted subtree directly so registration uses Agents.addMcp as documented.
-  // Incur has no hidden-group flag. A separate discovery tree removes deferred
-  // groups from root help, schemas, skills and MCP without mutating the invocation tree.
+  // Incur has no hidden-group flag. Discovery and help CLI shells are constructed
+  // lazily on first use so ordinary command invocations avoid four redundant
+  // `makeBuildCli()` builds and projection walks.
+  type CommandTree = NonNullable<ReturnType<typeof Cli.toCommands.get>>
+  const mountProjected = (
+    made: ReturnType<typeof makeBuildCli>,
+    tree: CommandTree
+  ): ReturnType<typeof makeBuildCli> => {
+    const target = Cli.toCommands.get(made as never)!
+    target.clear()
+    for (const [name, entry] of tree) target.set(name, entry)
+    return made
+  }
   const makeDiscovery = () => {
     const made = makeBuildCli({
       ...config,
@@ -674,16 +698,12 @@ export const makeCli = (
       cliVersion: packageVersion,
       cliDescription: "Build workspace targets and operate durable agent flows",
       sync: { cwd: dirname(createRequire(import.meta.url).resolve("@smthrs/cli/package.json")), include: ["skills/*"] },
-      cacheSteps: createStepCacheCli(config),
-      approvals: config.approvals ?? TargetApprovals.store
+      approvals: config.approvals ?? lazyTargetApprovals
     })
     made.use(personOnly)
     made.use((context, next) => Presentation.scope(context, config, next))
     return made
   }
-  const discovery = makeDiscovery()
-  const discoveryTree = Cli.toCommands.get(discovery as never)!
-  discoveryTree.clear()
   // Appendix B.6 is an explicit discovery allowlist. Other public library
   // commands remain callable, but do not enter root help, skills or MCP.
   const doors = [
@@ -727,19 +747,28 @@ export const makeCli = (
       } else target.set(name, entry)
     }
   }
+  const discoveryTree: CommandTree = new Map()
   project(Cli.toCommands.get(cli as never)!, discoveryTree)
   retainInstallDiscovery(cli, discoveryTree)
   // The MCP server alone also serves shared agent memory: an agent CLI registered with `mcp add` saves a fact and
   // another recalls it. Root help, skills and manifests keep the reviewed list; deleting facts, notes, threads and
   // compaction stay operator commands.
-  const mcpTree: typeof discoveryTree = new Map()
-  project(Cli.toCommands.get(cli as never)!, mcpTree, [], [
-    ...doors,
-    "memory list",
-    "memory get",
-    "memory set",
-    "memory recall"
-  ])
+  let cachedDiscovery: ReturnType<typeof makeBuildCli> | undefined
+  const getDiscovery = () => cachedDiscovery ??= mountProjected(makeDiscovery(), discoveryTree)
+  let cachedMcpTree: CommandTree | undefined
+  const getMcpTree = () => {
+    if (cachedMcpTree === undefined) {
+      cachedMcpTree = new Map()
+      project(Cli.toCommands.get(cli as never)!, cachedMcpTree, [], [
+        ...doors,
+        "memory list",
+        "memory get",
+        "memory set",
+        "memory recall"
+      ])
+    }
+    return cachedMcpTree
+  }
   // Appendix A person-only commands belong in human help, never skills or MCP.
   // The API playground (M-36) is the exception: it is an in-app surface, and
   // its CLI door only authorizes (#3559), so it stays invocable and out of
@@ -750,10 +779,9 @@ export const makeCli = (
       cliName: "smthrs",
       cliVersion: packageVersion,
       cliDescription: "Build workspace targets and operate durable agent flows",
-      cacheSteps: createStepCacheCli(config),
-      approvals: config.approvals ?? TargetApprovals.store
+      approvals: config.approvals ?? lazyTargetApprovals
     })
-  const humanDoors = [
+  const humanDoors = () => [
     "attach",
     "node serve",
     ...doors,
@@ -762,32 +790,57 @@ export const makeCli = (
       (row.visibility === "core" || row.visibility === "advanced")
     ).map((row) => row.cli!.join(" "))
   ]
-  const humanDiscovery = makeHelpCli()
-  const humanTree = Cli.toCommands.get(humanDiscovery as never)!
-  humanTree.clear()
-  project(Cli.toCommands.get(cli as never)!, humanTree, [], humanDoors)
+  let cachedHumanDiscovery: ReturnType<typeof makeBuildCli> | undefined
+  const getHumanDiscovery = () => {
+    if (cachedHumanDiscovery === undefined) {
+      const humanTree: CommandTree = new Map()
+      project(Cli.toCommands.get(cli as never)!, humanTree, [], humanDoors())
+      cachedHumanDiscovery = mountProjected(makeHelpCli(), humanTree)
+    }
+    return cachedHumanDiscovery
+  }
   // Only explicitly scoped help uses this projection. Root help, manifests,
   // skills and MCP continue to consume their reviewed discovery trees.
-  const scopedDoors = [...libraryDoors, ...(documentation.humanHelp ? humanDoors : doors)]
-  const commandHelp = makeHelpCli()
-  const commandHelpTree = Cli.toCommands.get(commandHelp as never)!
-  commandHelpTree.clear()
-  project(Cli.toCommands.get(cli as never)!, commandHelpTree, [], scopedDoors)
-  const delegateHelp = makeHelpCli()
-  const delegateHelpTree = Cli.toCommands.get(delegateHelp as never)!
-  delegateHelpTree.clear()
-  project(
-    Cli.toCommands.get(cli as never)!,
-    delegateHelpTree,
-    [],
-    [...libraryDoors, ...doors].filter((door) =>
-      !personOnlyCommands.some((path) => door === path || door.startsWith(path + " "))
-    )
-  )
+  let cachedCommandHelpTree: CommandTree | undefined
+  const getCommandHelpTree = () => {
+    if (cachedCommandHelpTree === undefined) {
+      cachedCommandHelpTree = new Map()
+      project(
+        Cli.toCommands.get(cli as never)!,
+        cachedCommandHelpTree,
+        [],
+        [...libraryDoors, ...(documentation.humanHelp ? humanDoors() : doors)]
+      )
+    }
+    return cachedCommandHelpTree
+  }
+  let cachedCommandHelp: ReturnType<typeof makeBuildCli> | undefined
+  const getCommandHelp = () => cachedCommandHelp ??= mountProjected(makeHelpCli(), getCommandHelpTree())
+  let cachedDelegateHelpTree: CommandTree | undefined
+  const getDelegateHelpTree = () => {
+    if (cachedDelegateHelpTree === undefined) {
+      cachedDelegateHelpTree = new Map()
+      project(
+        Cli.toCommands.get(cli as never)!,
+        cachedDelegateHelpTree,
+        [],
+        [...libraryDoors, ...doors].filter((door) =>
+          !personOnlyCommands.some((path) => door === path || door.startsWith(path + " "))
+        )
+      )
+    }
+    return cachedDelegateHelpTree
+  }
+  let cachedDelegateHelp: ReturnType<typeof makeBuildCli> | undefined
+  const getDelegateHelp = () => cachedDelegateHelp ??= mountProjected(makeHelpCli(), getDelegateHelpTree())
 
   const invoke = cli.serve.bind(cli)
-  const serve: typeof cli.serve = async (argv = [], serveOptions) => {
-    const parsed = Argv.parse(argv, cli)
+  const serve = async (
+    argv: Array<string> = [],
+    serveOptions?: Parameters<typeof cli.serve>[1],
+    preParsed?: ReturnType<typeof Argv.parse>
+  ) => {
+    const parsed = preParsed ?? Argv.parse(argv, cli)
     // A served transport speaks for an agent from here on, whatever it goes on to run.
     if (parsed.mcp || argv.includes("--http")) delegate()
     // Resolve scoped help against the supported command projection, so a
@@ -798,28 +851,38 @@ export const makeCli = (
       const value = parsed.options.get(flag.split("=")[0]!)
       helpOffset += !flag.includes("=") && typeof value === "string" ? 2 : 1
     }
-    let invocationTree = Cli.toCommands.get(cli as never)!
+    const helpRequested = argv.includes("--help") || argv.includes("-h")
     const delegated = served || Delegate.principalOf(environment) === "agent"
-    let visibleTree = delegated ? delegateHelpTree : commandHelpTree
-    let hiddenHelp = false
-    let scopedHelp = false
+    let invocationTree = Cli.toCommands.get(cli as never)!
     let implicitGroupHelp = false
+    const matchedWords: Array<string> = []
     for (const [index, word] of parsed.rest.slice(helpOffset).entries()) {
       if (word.startsWith("-")) break
       const entry = invocationTree.get(word)
       if (entry === undefined) break
+      matchedWords.push(word)
       implicitGroupHelp = helpOffset + index === parsed.rest.length - 1 && "_group" in entry && entry.root === undefined
-      const visible = visibleTree.get(word)
-      if (visible === undefined) {
-        hiddenHelp = true
-        break
-      }
-      scopedHelp = true
-      if (!("_group" in entry) || !("_group" in visible)) break
+      if (!("_group" in entry)) break
       invocationTree = entry.commands
-      visibleTree = visible.commands
     }
-    const helpRequested = argv.includes("--help") || argv.includes("-h")
+    let hiddenHelp = false
+    let scopedHelp = false
+    if (helpRequested || (delegated && implicitGroupHelp)) {
+      let visibleTree = delegated ? getDelegateHelpTree() : getCommandHelpTree()
+      let reachedLast = false
+      for (const [index, word] of matchedWords.entries()) {
+        if (index === matchedWords.length - 1) reachedLast = true
+        const visible = visibleTree.get(word)
+        if (visible === undefined) {
+          hiddenHelp = true
+          break
+        }
+        scopedHelp = true
+        if (!("_group" in visible)) break
+        visibleTree = visible.commands
+      }
+      if (!reachedLast) implicitGroupHelp = false
+    }
     const explicitHelp = helpRequested &&
       !parsed.mcp && !argv.includes("--http") && !argv.includes("--schema") &&
       !argv.includes("--llms") && !argv.includes("--llms-full")
@@ -829,21 +892,24 @@ export const makeCli = (
       argv.includes("--llms") || argv.includes("--llms-full")
     const delegatedGroupHelp = delegated && implicitGroupHelp && !parsed.mcp && !argv.includes("--http") &&
       !argv.includes("--schema") && !argv.includes("--llms") && !argv.includes("--llms-full")
-    const helpDiscovery = (explicitHelp || delegatedGroupHelp) && scopedHelp ?
-      (delegated ? delegateHelp : commandHelp) :
-      !delegated && documentation.humanHelp && !parsed.mcp && parsed.rest[0] !== "skills" &&
-        !argv.includes("--llms") && !argv.includes("--llms-full") && (argv.includes("--help") || argv.includes("-h"))
-      ? humanDiscovery :
-      discovery
+    const selectHelpDiscovery = () =>
+      (explicitHelp || delegatedGroupHelp) && scopedHelp
+        ? (delegated ? getDelegateHelp() : getCommandHelp())
+        : !delegated && documentation.humanHelp && !parsed.mcp && parsed.rest[0] !== "skills" &&
+            !argv.includes("--llms") && !argv.includes("--llms-full") &&
+            (argv.includes("--help") || argv.includes("-h"))
+        ? getHumanDiscovery()
+        : getDiscovery()
     const dispatch = async (options: typeof serveOptions) => {
       if (
         parsed.rest[0] === "skills" && parsed.rest[1] === "add" &&
         !argv.some((word) => ["--no-global", "--help", "-h", "--schema", "--llms", "--llms-full"].includes(word))
       ) {
+        const RetiredSkills = await import("./internal/RetiredSkills.ts")
         await RetiredSkills.register(homedir(), process.env.XDG_DATA_HOME || resolve(homedir(), ".local/share"))
       }
       return (rootDiscovery || delegatedGroupHelp) && !explicitHiddenHelp
-        ? helpDiscovery.serve(argv, options)
+        ? selectHelpDiscovery().serve(argv, options)
         : invoke(argv, options)
     }
     // Incur selects stdio before help/schema/manifests/version, but after
@@ -852,6 +918,8 @@ export const makeCli = (
       parsed.mcp && !argv.includes("--incur-update-check") &&
       (!argv.includes("--update") || argv.includes("--help") || argv.includes("-h"))
     ) {
+      const McpStdio = await import("./cli/McpStdio.ts")
+      const mcpTree = getMcpTree()
       // Host services only: an abort closes the input, which ends the server
       // cleanly, so the signal is not raced against it.
       await Bridge.run(
@@ -898,8 +966,11 @@ export const makeCli = (
   cli.serve = async (argv = process.argv.slice(2), serveOptions) => {
     // Read the selected command's actual option arities before Incur extracts
     // built-ins. A message named --mcp is one value, never a transport switch.
-    argv = [...Argv.parse(argv, cli).incurArgv]
-    const parsed = Argv.parse(argv, cli)
+    const initial = Argv.parse(argv, cli)
+    argv = [...initial.incurArgv]
+    const parsed = argv.length === initial.argv.length && argv.every((word, pos) => word === initial.argv[pos])
+      ? initial
+      : Argv.parse(argv, cli)
     if (parsed.json || parsed.format === "json" || parsed.format === "jsonl") {
       const stdout = serveOptions?.stdout ?? ((text: string) => void process.stdout.write(text))
       serveOptions = { ...serveOptions, stdout: (text) => stdout(Failure.terminalSafeJson(text)) }
@@ -913,6 +984,7 @@ export const makeCli = (
       offset += !flag.includes("=") && typeof value === "string" ? 2 : 1
     }
     const index = parsed.restIndices[offset]
+    let rewritten = false
     if (parsed.rest[offset] === "repo" && index !== undefined && argv[index + 1] === "clone") {
       // Incur does not consume a literal tail. Preserve git/jj clone options
       // as values of the existing repeatable clone-arg option.
@@ -923,6 +995,7 @@ export const makeCli = (
           ...argv.slice(0, separator),
           ...argv.slice(separator + 1).map((value) => `--clone-arg=${value}`)
         ]
+        rewritten = true
       }
     }
     if (parsed.rest[offset] === "environment" && index !== undefined && argv[index + 1] === "exec") {
@@ -930,6 +1003,7 @@ export const makeCli = (
       const separator = tail < 0 ? -1 : parsed.restIndices[tail]!
       if (separator >= 0) {
         argv = [...argv.slice(0, separator), ...argv.slice(separator + 1).map((value) => `--arg=${value}`)]
+        rewritten = true
       }
     }
     // Generic literal tails are unsupported by Incur 0.5. Keep the fence for
@@ -937,15 +1011,15 @@ export const makeCli = (
     // Supported forwarding commands above have already retained every value.
     const literalRest = parsed.rest.indexOf("--")
     const literal = literalRest < 0 ? -1 : parsed.restIndices[literalRest]!
-    if (literal >= 0 && argv[literal] === "--") argv = argv.slice(0, literal + 1)
+    if (literal >= 0 && argv[literal] === "--") {
+      argv = argv.slice(0, literal + 1)
+      rewritten = true
+    }
     if (parsed.rest[offset] === "mcp" && index !== undefined && !parsed.mcp) {
       // Incur owns the integration overview help and `mcp doctor`, which must keep
       // its `mcp` token. Doctor checks the tree that `--mcp` serves.
       if (parsed.rest[offset + 1] === "doctor") {
-        const served = makeDiscovery()
-        const servedTree = Cli.toCommands.get(served as never)!
-        servedTree.clear()
-        for (const [name, entry] of mcpTree) servedTree.set(name, entry)
+        const served = mountProjected(makeDiscovery(), getMcpTree())
         return served.serve(argv, serveOptions)
       }
       if (
@@ -957,7 +1031,8 @@ export const makeCli = (
       return makeMcp("smthrs mcp").serve([...argv.slice(0, index), ...argv.slice(index + 1)], serveOptions)
     }
     const typed = parsed.rest[offset]
-    if (typed === undefined) return serve(argv, serveOptions)
+    const preParsed = rewritten ? undefined : parsed
+    if (typed === undefined) return serve(argv, serveOptions, preParsed)
     // The parser decides what a verb is, and it has already refused by the
     // time its sentence is written: asking Jev beforehand would question every
     // command that runs, and the bare-label form means a token this module
@@ -971,19 +1046,20 @@ export const makeCli = (
         refused ||= text.includes(`'${typed}' is not a command`)
         write(text)
       }
-    })
+    }, preParsed)
     if (!refused || parsed.json || parsed.format !== undefined || config.presentation?.structured) return
+    const [DidYouMean, evaluatorLayer] = await Promise.all([import("./DidYouMean.ts"), evaluator(environment)])
     const suggestion = await Bridge.run(
       DidYouMean.didYouMean(
         typed,
         [],
         DidYouMean.commands(
           documentation.humanHelp && !served && Delegate.principalOf(environment) === "person"
-            ? humanDiscovery
-            : discovery
+            ? getHumanDiscovery()
+            : getDiscovery()
         )
       ).pipe(
-        Effect.provide(evaluator(environment))
+        Effect.provide(evaluatorLayer)
       ),
       config
     )

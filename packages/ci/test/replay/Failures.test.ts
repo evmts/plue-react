@@ -4,10 +4,20 @@ import * as Layer from "effect/Layer"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { basename, join, relative } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
+import type { Plan } from "../../src/contract/Plan.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { path as targetMapPath, type TargetMap } from "../../src/contract/TargetMap.vibe"
 import { generatedMark } from "../../src/native/Workspace.vibe"
@@ -662,5 +672,119 @@ describe("a replay that runs", () => {
     expect(commit?.baseline.counts).toEqual({ hit: 0, ran: 1, failed: 1, skipped: 0 })
     expect(commit?.normal.ok).toBe(true)
     expect(commit?.mismatches).toEqual([{ label: "//:a0_0", mode: "normal", baseline: "fail", got: "pass" }])
+  }, 600_000)
+
+  it(
+    "reuses a validated plan from the normal run record without spawning --plan, and falls back when incomplete",
+    async () => {
+      const withEmbeddedPlan = (embedded: unknown) => {
+        const directory = track(makeEmptyDirectory())
+        const log = join(directory, "commands")
+        const planFile = join(directory, "plan.json")
+        const command = join(directory, "smthrs")
+        const rewrite = [
+          "const fs=require('node:fs');",
+          "const r=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));",
+          "r.plan=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));",
+          "fs.writeFileSync(process.argv[1],JSON.stringify(r)+'\\n')"
+        ].join("")
+        writeFileSync(planFile, JSON.stringify(embedded))
+        writeFileSync(
+          command,
+          [
+            "#!/bin/sh",
+            `echo "$*" >> ${JSON.stringify(log)}`,
+            `${JSON.stringify(smthrs)} "$@"`,
+            "status=$?",
+            "results=''",
+            "prev=''",
+            "for arg in \"$@\"; do",
+            "  if [ \"$prev\" = '--results-file' ]; then results=\"$arg\"; fi",
+            "  prev=\"$arg\"",
+            "done",
+            `if [ -n "$results" ] && [ -f "$results" ]; then`,
+            `  ${JSON.stringify(process.execPath)} -e ${JSON.stringify(rewrite)} "$results" ${
+              JSON.stringify(planFile)
+            }`,
+            "fi",
+            "exit $status",
+            ""
+          ].join("\n")
+        )
+        chmodSync(command, 0o755)
+        return {
+          command,
+          commands: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "")
+        }
+      }
+
+      const root = track(makeSmallRepository(passing))
+      const nativeRecording = recordingSmthrs(false)
+      track(nativeRecording.directory)
+      let nativePlan: Plan | undefined
+      await replay(
+        root,
+        {
+          rows: (copy, record, supplied) => {
+            nativePlan = supplied
+            return base.rows(copy, record, supplied)
+          }
+        },
+        { modes: ["normal", "fast"] },
+        withCommand(nativeRecording.command) as never
+      )
+      expect(nativePlan?.roots).toContain("//:a0_0")
+      expect(nativeRecording.commands().filter((line) => line.includes("--plan"))).toEqual([])
+
+      const invalidWrapper = withEmbeddedPlan({
+        verb: "ci",
+        pattern: "//:a0_0",
+        roots: [],
+        targets: []
+      })
+      let fallbackPlan: Plan | undefined
+      await replay(
+        root,
+        {
+          rows: (copy, record, supplied) => {
+            fallbackPlan = supplied
+            return base.rows(copy, record, supplied)
+          }
+        },
+        { modes: ["normal", "fast"] },
+        withCommand(invalidWrapper.command) as never
+      )
+      expect(invalidWrapper.commands().filter((line) => line.includes("--plan"))).toHaveLength(1)
+      expect(fallbackPlan?.roots).toContain("//:a0_0")
+    },
+    600_000
+  )
+
+  it("memoizes immutable commit metadata across baseline, normal and fast passes", async () => {
+    const root = track(makeSmallRepository(passing))
+    let countCalls = 0
+    let parentCalls = 0
+    const countingGit = Layer.effect(
+      ChildProcessSpawner,
+      Effect.gen(function*() {
+        const real = yield* ChildProcessSpawner
+        return makeSpawner((proc) => {
+          if (proc._tag === "StandardCommand" && proc.command === "git") {
+            const args = proc.args.map(String)
+            if (args.includes("rev-list") && args.includes("--count")) countCalls += 1
+            if (args.includes("rev-list") && args.includes("--parents")) parentCalls += 1
+          }
+          return real.spawn(proc)
+        })
+      })
+    )
+    await replay(
+      root,
+      {},
+      { modes: ["normal", "fast"] },
+      Layer.merge(options, countingGit) as never
+    )
+    expect(countCalls).toBe(1)
+    expect(parentCalls).toBe(1)
   }, 600_000)
 })

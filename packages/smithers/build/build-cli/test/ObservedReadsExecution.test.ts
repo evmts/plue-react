@@ -17,9 +17,11 @@ import * as Fs from "node:fs/promises"
 import * as Net from "node:net"
 import * as Os from "node:os"
 import * as Path from "node:path"
+import * as Zlib from "node:zlib"
 import { afterEach, describe, expect, it } from "vitest"
 import type * as Executor from "../src/Executor.ts"
 import * as CacheEvidence from "../src/internal/CacheEvidence.ts"
+import * as ObservedManifest from "../src/internal/ObservedManifest.ts"
 import * as ObservedReads from "../src/internal/ObservedReads.ts"
 import { executeEffect, ExecutionServices, executionServicesLive } from "../src/internal/PackageRunner.ts"
 import { plan } from "../src/PackageExec.ts"
@@ -1872,6 +1874,290 @@ describe("a job of observed steps", () => {
     expect((await fresh.run())["install"]).toBe("ran")
     expect(fresh.reasons["install"]).toBe(".git/HEAD changed")
   })
+
+  /**
+   * A producer-consumer workspace whose `build` writes separate declaration and
+   * implementation outputs (`dist/index.d.ts` and `dist/index.js`), read by
+   * `typecheck` and `runtime` respectively.
+   */
+  const splitOutputs = async () => {
+    const base = await Fs.realpath(await Fs.mkdtemp(Path.join(Os.tmpdir(), "smithers-observed-manifest-e2e-")))
+    temporary.push(base)
+    const root = Path.join(base, "ws")
+    const write = async (name: string, text: string): Promise<void> => {
+      const file = Path.join(root, name)
+      await Fs.mkdir(Path.dirname(file), { recursive: true })
+      await Fs.writeFile(file, text)
+    }
+    await write("src/types.txt", "export declare function answer(): number\n")
+    await write("src/impl.txt", "42\n")
+    await write("src/app.txt", "app v1\n")
+    await write(".flows/runs.log", "")
+    const step = (name: string, shell: string, after: ReadonlyArray<unknown>) =>
+      S.Shell.Test({
+        sandbox: "none",
+        shell: `echo ${name} >> .flows/runs.log\n${shell}`,
+        observe: true,
+        data: [S.glob("**"), ...after] as never
+      })
+    const build = step(
+      "build",
+      "/bin/mkdir -p dist\n/bin/cat src/types.txt > dist/index.d.ts\n/bin/cat src/impl.txt > dist/index.js",
+      []
+    )
+    const typecheck = step(
+      "typecheck",
+      "/bin/cat src/app.txt dist/index.d.ts > /dev/null\n/bin/grep -q number dist/index.d.ts",
+      [build]
+    )
+    const runtime = step("runtime", "/bin/grep -q '^42$' dist/index.js", [build])
+    const index = PackageIndex.make({
+      root,
+      workspace: S.Workspace("observed-manifest", {
+        repository: "git+https://example.invalid/observed-manifest.git",
+        cache: S.Cache({ directory: ".flows" }),
+        host: S.Host({ bins: ["sh"] })
+      }),
+      factory: undefined,
+      packages: [{ file: "PACKAGE.ts", packagePath: "", value: S.Package({ targets: { build, typecheck, runtime } }) }]
+    })
+    const environment = {
+      PATH: [...("tracer" in host ? [Path.dirname(host.tracer)] : []), "/usr/bin", "/bin"].join(Path.delimiter)
+    }
+    const logs: Array<string> = []
+    const reasons: Record<string, string | undefined> = {}
+    const run = async (names: ReadonlyArray<string>): Promise<Record<string, string>> => {
+      const options = {
+        index,
+        cacheDirectory: ".flows",
+        verb: "auto" as const,
+        patterns: names.map((name) => `//:${name}`),
+        environment,
+        log: (line: string) => {
+          logs.push(line)
+        }
+      }
+      const summary = await withPath(environment.PATH, async () =>
+        Effect.runPromise(
+          executeEffect(await plan(options), options).pipe(
+            Effect.provideService(ExecutionServices, executionServicesLive)
+          )
+        ))
+      for (const name of Object.keys(reasons)) delete reasons[name]
+      for (const result of summary.results) {
+        if (result.notReused !== undefined) reasons[result.label.split(":")[1]!] = result.notReused
+      }
+      return Object.fromEntries(summary.results.map((result) => [result.label.split(":")[1]!, result.status]))
+    }
+    const ran = async (): Promise<ReadonlyArray<string>> => {
+      const file = Path.join(root, ".flows", "runs.log")
+      const names = (await Fs.readFile(file, "utf8")).split("\n").filter((name) => name !== "")
+      await Fs.writeFile(file, "")
+      return names
+    }
+    const checkout = (): Promise<void> => Fs.rm(Path.join(root, "dist"), { recursive: true, force: true })
+    const exists = (name: string): boolean => NodeFs.existsSync(Path.join(root, name))
+    return { root, write, run, ran, checkout, exists, logs, reasons }
+  }
+
+  tracedIt(
+    "reuses a declaration reader in preflight across changed upstream records without restoring",
+    async () => {
+      const { checkout, exists, ran, reasons, root, run, write } = await splitOutputs()
+      expect(await run(["typecheck", "runtime"])).toEqual({ build: "ran", typecheck: "ran", runtime: "ran" })
+      const initial = await ran()
+      expect(initial[0]).toBe("build")
+      expect(initial.slice(1).sort()).toEqual(["runtime", "typecheck"])
+
+      // Implementation-only edit: `.d.ts` stays identical while `.js` introduces a runtime bug.
+      await write("src/impl.txt", "99\n")
+      await checkout()
+      expect(await run(["build"])).toEqual({ build: "ran" })
+      expect(await ran()).toEqual(["build"])
+
+      // Fresh checkout with absent outputs AND removed kept tar archives: `typecheck` still hits in preflight!
+      await checkout()
+      for (const name of await Fs.readdir(Path.join(root, ".flows", "kept"))) {
+        if (name.endsWith(".tar")) await Fs.rm(Path.join(root, ".flows", "kept", name))
+      }
+      expect(await run(["typecheck"])).toEqual({ build: "hit", typecheck: "hit" })
+      expect(await ran()).toEqual([])
+      expect(exists("dist")).toBe(false)
+
+      // Record a new implementation-only build (with its archive intact), then run both `typecheck` and `runtime`.
+      await write("src/impl.txt", "100\n")
+      await checkout()
+      expect(await run(["build"])).toEqual({ build: "ran" })
+      await ran()
+      await checkout()
+      expect(await run(["typecheck", "runtime"])).toEqual({ build: "hit", typecheck: "hit", runtime: "failed" })
+      expect(await ran()).toEqual(["runtime", "runtime"])
+      expect(reasons["runtime"]).toBe("dist/index.js, which //:build left, changed")
+
+      // A declaration change invalidates `typecheck` in preflight and catches the type failure.
+      await write("src/types.txt", "export declare function answer(): string\n")
+      await checkout()
+      expect(await run(["build"])).toEqual({ build: "ran" })
+      await ran()
+      await checkout()
+      expect(await run(["typecheck"])).toEqual({ build: "hit", typecheck: "failed" })
+      expect(reasons["typecheck"]).toBe("dist/index.d.ts, which //:build left, changed")
+    }
+  )
+
+  tracedIt("falls back conservatively to archive restore when a producer manifest in CAS is tampered", async () => {
+    const { checkout, exists, logs, ran, root, run, write } = await splitOutputs()
+    expect(await run(["typecheck"])).toEqual({ build: "ran", typecheck: "ran" })
+    await ran()
+    await write("src/impl.txt", "99\n")
+    await checkout()
+    expect(await run(["build"])).toEqual({ build: "ran" })
+    await ran()
+
+    // Corrupt every manifest object in CAS while leaving observed-read records and kept tar archives intact.
+    const cas = Path.join(root, ".flows", "cas")
+    let tampered = 0
+    for (const name of await Fs.readdir(cas)) {
+      const file = Path.join(cas, name)
+      const raw = await Fs.readFile(file)
+      if (raw[0] !== 0x1f || raw[1] !== 0x8b) continue
+      const firstLine = Zlib.gunzipSync(raw).toString("utf8").split("\n")[0] ?? ""
+      if (!firstLine.includes(ObservedManifest.format)) continue
+      const broken = Buffer.from(raw)
+      broken[broken.length - 1] = broken[broken.length - 1]! ^ 1
+      await Fs.writeFile(file, broken)
+      tampered += 1
+    }
+    expect(tampered).toBeGreaterThan(0)
+
+    await checkout()
+    expect(await run(["typecheck"])).toEqual({ build: "hit", typecheck: "hit" })
+    expect(await ran()).toEqual([])
+    expect(logs).toContain("//:build  what it left is put back for //:typecheck")
+    expect(exists("dist/index.d.ts")).toBe(true)
+  })
+
+  tracedIt(
+    "preserves negative reads, listings, symlinks, executable bits, and overlapping producers across changed records",
+    async () => {
+      const base = await Fs.realpath(await Fs.mkdtemp(Path.join(Os.tmpdir(), "smithers-observed-manifest-edge-")))
+      temporary.push(base)
+      const root = Path.join(base, "ws")
+      const write = async (name: string, text: string): Promise<void> => {
+        const file = Path.join(root, name)
+        await Fs.mkdir(Path.dirname(file), { recursive: true })
+        await Fs.writeFile(file, text)
+      }
+      await write("seed.txt", "seed 1\n")
+      await write("flag.txt", "clean\n")
+      await write("stale.txt", "remove me\n")
+      await write(".flows/runs.log", "")
+      const step = (name: string, shell: string, after: ReadonlyArray<unknown>) =>
+        S.Shell.Test({
+          sandbox: "none",
+          shell: `echo ${name} >> .flows/runs.log\n${shell}`,
+          observe: true,
+          data: [S.glob("**"), ...after] as never
+        })
+      const first = step(
+        "first",
+        "/bin/mkdir -p out\nprintf 'iface\\n' > out/iface.txt\n" +
+          "printf 'first\\n' > out/shared.txt\n/usr/bin/unlink stale.txt",
+        []
+      )
+      const second = step(
+        "second",
+        [
+          "flag=$(/bin/cat flag.txt)",
+          "/bin/cat seed.txt > out/impl.txt",
+          "printf 'second\\n' > out/shared.txt",
+          "printf '#!/bin/sh\\necho ok\\n' > out/tool.sh",
+          "if [ \"$flag\" = nox ]; then /bin/chmod 0644 out/tool.sh; else /bin/chmod 0755 out/tool.sh; fi",
+          "if [ \"$flag\" = relink ]; then /bin/ln -s impl.txt out/link; else /bin/ln -s iface.txt out/link; fi",
+          "if [ \"$flag\" = extra ]; then printf 'extra\\n' > out/extra.txt; fi"
+        ].join("\n"),
+        [first]
+      )
+      const check = step(
+        "check",
+        [
+          "set -e",
+          "/bin/cat out/iface.txt out/shared.txt > /dev/null",
+          "test ! -e stale.txt",
+          "test ! -e out/extra.txt",
+          "test -x out/tool.sh",
+          "test \"$(readlink out/link)\" = iface.txt",
+          "ls out > /dev/null"
+        ].join("\n"),
+        [second]
+      )
+      const index = PackageIndex.make({
+        root,
+        workspace: S.Workspace("observed-manifest-edge", {
+          repository: "git+https://example.invalid/observed-manifest-edge.git",
+          cache: S.Cache({ directory: ".flows" }),
+          host: S.Host({ bins: ["sh"] })
+        }),
+        factory: undefined,
+        packages: [{ file: "PACKAGE.ts", packagePath: "", value: S.Package({ targets: { first, second, check } }) }]
+      })
+      const environment = {
+        PATH: [...("tracer" in host ? [Path.dirname(host.tracer)] : []), "/usr/bin", "/bin"].join(Path.delimiter)
+      }
+      const run = async (names: ReadonlyArray<string>): Promise<Record<string, string>> => {
+        const options = {
+          index,
+          cacheDirectory: ".flows",
+          verb: "auto" as const,
+          patterns: names.map((name) => `//:${name}`),
+          environment,
+          log: () => undefined
+        }
+        const summary = await withPath(environment.PATH, async () =>
+          Effect.runPromise(
+            executeEffect(await plan(options), options).pipe(
+              Effect.provideService(ExecutionServices, executionServicesLive)
+            )
+          ))
+        return Object.fromEntries(summary.results.map((result) => [result.label.split(":")[1]!, result.status]))
+      }
+      const ran = async (): Promise<ReadonlyArray<string>> => {
+        const file = Path.join(root, ".flows", "runs.log")
+        const names = (await Fs.readFile(file, "utf8")).split("\n").filter((name) => name !== "")
+        await Fs.writeFile(file, "")
+        return names
+      }
+      const checkout = async (): Promise<void> => {
+        await Fs.rm(Path.join(root, "out"), { recursive: true, force: true })
+        await write("stale.txt", "remove me\n")
+      }
+
+      expect(await run(["check"])).toEqual({ first: "ran", second: "ran", check: "ran" })
+      await ran()
+
+      // Only `out/impl.txt` bytes change (same listing names/types, symlink, mode, overlap, and deletion):
+      // `check` hits in preflight without restoring `out/`.
+      await write("seed.txt", "seed 2\n")
+      await checkout()
+      expect(await run(["second"])).toEqual({ first: "hit", second: "ran" })
+      await ran()
+      await checkout()
+      expect(await run(["check"])).toEqual({ first: "hit", second: "hit", check: "hit" })
+      expect(await ran()).toEqual([])
+      expect(NodeFs.existsSync(Path.join(root, "out"))).toBe(false)
+
+      // Negative read + listing change (`extra`), symlink change (`relink`), and mode change (`nox`) all miss and fail.
+      for (const flag of ["extra", "relink", "nox"]) {
+        await write("flag.txt", `${flag}\n`)
+        await checkout()
+        expect(await run(["second"])).toEqual({ first: "hit", second: "ran" })
+        await ran()
+        await checkout()
+        expect(await run(["check"]), flag).toEqual({ first: "hit", second: "hit", check: "failed" })
+        expect(await ran(), flag).toEqual(["check", "check"])
+      }
+    }
+  )
 })
 
 describe("a step that reaches a file by other rules than an open's", () => {

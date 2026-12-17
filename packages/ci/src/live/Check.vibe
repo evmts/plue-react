@@ -21,9 +21,9 @@ import { extractLiveSnapshot } from "../predictive/Snapshot.ts"
 import { layerFile, PredictiveStore } from "../predictive/Store.vibe"
 import { gitArguments } from "../replay/Git.vibe"
 import { publish } from "./GitHub.vibe"
-import { attemptOutcomes, fingerprint, packPriorityEnv, parse, platform } from "./Platform.ts"
+import { attemptOutcomes, canPassLabels, fingerprint, packPriorityEnv, parse, platform } from "./Platform.ts"
 import * as Processes from "./Progress.vibe"
-import { type Observations, priority, readHistory, selected, verified } from "./Selection.vibe"
+import { type Observations, priority, readHistory, selected, selectedLabels, verified } from "./Selection.vibe"
 
 const usage =
   "smithers-ci check [--base REF] [--jobs N] [--fast] [--predict] [--shadow] [--stage STAGE] [--remote POOL [--workers N]] [--no-cache] [--json]"
@@ -48,16 +48,23 @@ effect function save(directory: string, file: string, items: Observations[number
   try fs.rename(staging, file)
 }
 
+const ReceiptSelection = Schema.Struct({
+  selected: Schema.optionalKey(Schema.Unknown)
+})
+
 effect function receiptAt(file: string) {
   const fs = try FileSystem.FileSystem
   const contents = try fs.readFileString(file)
-  const receipt = try Schema.decodeUnknownEffect(Schema.fromJsonString(RunRecord))(contents)
+  const raw = try json(contents)
+  const receipt = try Schema.decodeUnknownEffect(RunRecord)(raw)
   const counts = { ran: 0, hit: 0, failed: 0, skipped: 0 }
   for (const item of receipt.results) counts[item.status]++
   for (const status of ["ran", "hit", "failed", "skipped"] as const) {
     if (counts[status] !== receipt.counts[status]) throw new CheckFailed({ message: "Inconsistent check totals" })
   }
-  return receipt
+  const selection = try Schema.decodeUnknownEffect(ReceiptSelection)(raw)
+  const required = selection.selected === undefined ? undefined : try selectedLabels(selection.selected)
+  return { ...receipt, ...(required === undefined ? {} : { selected: required }) }
 }
 
 const changedFilesFrom = (statusRaw: string, diffRaw: string): ReadonlyArray<string> => {
@@ -164,10 +171,13 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     return (try capture("git", gitArguments(params), cwd, env)).trim()
   }
   const status = () => capture("git", gitArguments(["status", "--porcelain=v1", "--no-renames", "-z", "-uall"]), cwd, env)
-  const revision = try git("rev-parse", "--verify", "HEAD")
-  const changes = try status()
+  const [revision, changes, gitDir] = try all([
+    git("rev-parse", "--verify", "HEAD"),
+    status(),
+    git("rev-parse", "--absolute-git-dir")
+  ], { concurrency: "unbounded" })
   const before = try tryPromise(() => fingerprint(cwd, changes))
-  const state = path.join(try git("rev-parse", "--absolute-git-dir"), "smithers-ci")
+  const state = path.join(gitDir, "smithers-ci")
   const file = path.join(state, "history.json")
   const predictiveDir = path.join(state, "predictive")
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
@@ -196,17 +206,37 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   const requestedMode: PredictiveMode = opts.shadow === true ? "shadow" : "prioritize"
 
   const affected = base ? ["affected", "ci", "//...", "--base", base] : undefined
+  effect function readDiff() {
+    if (!usePredictive) return undefined
+    return base !== undefined
+      ? capture("git", gitArguments(["diff", "--name-only", base, "--"]), cwd, env) catch () => undefined
+      : capture("git", gitArguments(["diff", "--name-only", "HEAD~1", "HEAD", "--"]), cwd, env) catch () => undefined
+  }
+  effect function readFullPlan() {
+    return capture(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env) catch () => undefined
+  }
   let labels: Array<string> | undefined
   let parsedPlanDoc: unknown
+  let diffRaw: string | undefined
   let execution = affected ?? ["ci", "//..."]
-  if (affected) {
-    const plan = try capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env)
+  if (affected && (usePredictive || opts.remote !== undefined)) {
+    // Only pre-list affected targets when remote dispatch or predictive scoring needs them before execution;
+    // then reuse those validated exact labels directly in `ci` to avoid re-running affected discovery.
+    const [plan, diff] = try all([
+      capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env),
+      readDiff()
+    ], { concurrency: "unbounded" })
+    diffRaw = diff
     const parsedPlan = try json(plan)
     labels = try selected(parsedPlan)
     parsedPlanDoc = parsedPlan
-    if (opts.remote) execution = ["ci", ...labels]
-  } else if (usePredictive) {
-    const listed = capture(exe, [...prefix, "ci", "//...", "--plan", "--format", "json"], cwd, env) catch () => undefined
+    if (opts.remote !== undefined || canPassLabels(labels)) execution = ["ci", ...labels]
+  } else if (affected === undefined && usePredictive) {
+    const [listed, diff] = try all([
+      readFullPlan(),
+      readDiff()
+    ], { concurrency: "unbounded" })
+    diffRaw = diff
     if (listed !== undefined) {
       const parsed = json(listed) catch () => undefined
       if (parsed !== undefined) {
@@ -218,10 +248,6 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     }
     if (labels === undefined) try log("Predictive plan unavailable or empty. Running the full graph.")
   }
-
-  const diffRaw = !usePredictive ? undefined : base !== undefined
-    ? capture("git", gitArguments(["diff", "--name-only", base, "--"]), cwd, env) catch () => undefined
-    : capture("git", gitArguments(["diff", "--name-only", "HEAD~1", "HEAD", "--"]), cwd, env) catch () => undefined
   const diffUnknown = diffRaw === undefined
   const changedFiles = changedFilesFrom(changes, diffRaw ?? "")
 
@@ -290,9 +316,10 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   if (predictivePlan && predictivePlan.effectiveMode !== "off") execution.push("--verbose")
   let firstFailureMs: number | undefined
   let code = 0
-  let record: Pick<RunRecord, "ok" | "results"> = { ok: true, results: [] }
+  let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string> } = { ok: true, results: [] }
   if (labels?.length !== 0) {
-    code = try monitor(exe, [...prefix, ...execution, "--ui", "plain", "--results-file", result], cwd, env, effect (label) => {
+    const runEnv = affected !== undefined && labels === undefined ? { ...env, SMITHERS_CI_RECEIPT: "selection" } : env
+    code = try monitor(exe, [...prefix, ...execution, "--ui", "plain", "--results-file", result], cwd, runEnv, effect (label) => {
       firstFailureMs = (try Clock.currentTimeMillis) - start
       try log(`Failed ${label} after ${firstFailureMs}ms · finishing verification. Retry with smthrs ci ${label}`)
     }, predictivePlan && predictivePlan.effectiveMode !== "off" ? {
@@ -302,9 +329,20 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     record = receiptAt(result) catch effect () => {
       throw new CheckFailed({ message: "No valid check receipt. Verify your workspace, target definitions and worker pool." })
     }
+    if (affected !== undefined && labels === undefined) {
+      if (record.selected !== undefined) labels = [...record.selected]
+      else if (code === 0 && record.ok) {
+        // Older smthrs builds do not record `selected` in the receipt; verify their full selection separately.
+        const plan = try capture(exe, [...prefix, ...affected, "--list", "--format", "json"], cwd, env)
+        labels = try selected(try json(plan))
+      }
+    }
   }
-  const after = try status()
-  const stale = before !== (try tryPromise(() => fingerprint(cwd, after))) || (try git("rev-parse", "--verify", "HEAD")) !== revision
+  const [after, afterRevision] = try all([
+    status(),
+    git("rev-parse", "--verify", "HEAD")
+  ], { concurrency: "unbounded" })
+  const stale = before !== (try tryPromise(() => fingerprint(cwd, after))) || afterRevision !== revision
   const ok = !stale && verified(code, record, labels)
   if (stale) try log("Checkout changed during verification. Rerun checks against the current files.")
   const shadowWouldSkip = predictivePlan === undefined

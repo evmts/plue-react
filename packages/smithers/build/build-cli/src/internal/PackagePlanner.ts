@@ -98,6 +98,7 @@ import * as NativeRules from "./rules/NativeRules.ts"
 import * as SdkIdentity from "./SdkIdentity.ts"
 import * as ShellWords from "./ShellWords.ts"
 import { posix, sha256Hex } from "./Text.ts"
+import * as TsDeclarationEligibility from "./TsDeclarationEligibility.ts"
 import * as TsDeclarationSurface from "./TsDeclarationSurface.ts"
 
 /**
@@ -1734,18 +1735,25 @@ const visit = async (
   const depLabels = new Map<Target.AnyTarget, string>()
   let graphResolveNode: PackageNode | undefined
   // Compiler rules (`Typecheck` without build/incremental mode, `DtsBuild(tsc)`,
-  // and non-bundling `TsBuild(tsc)`) may key pure `declarationDeps` on the
-  // producer's closed declaration unit at execution time. Any target also
-  // referenced outside `declarationDeps` stays a full runtime dependency.
+  // and non-bundling `TsBuild(tsc)`) key pure `declarationDeps` on the
+  // producer's closed declaration unit at execution time. When `declarationDeps`
+  // is explicitly declared (including `[]` as opt-out), only those targets use
+  // declaration cutoff; when omitted, eligible `deps` producers are narrowed
+  // automatically after input expansion via `TsDeclarationEligibility`, failing
+  // closed to full runtime keys on any unproven or unclosed boundary.
   const toolName = attrMember(attrMember(attrs, "tool"), "name")
   const acceptsDeclarationDeps =
     (rule === "Typecheck" && attrMember(attrs, "buildMode") === false && attrMember(attrs, "incremental") === false) ||
     ((rule === "DtsBuild" || rule === "TsBuild") && toolName === "tsc")
   const nonDeclarationDepTargets = new Set<Target.AnyTarget>()
+  const nonDepAttrTargets = new Set<Target.AnyTarget>()
   if (typeof attrs === "object" && attrs !== null && !Array.isArray(attrs)) {
     for (const [attrKey, attrValue] of Object.entries(attrs as Record<string, unknown>)) {
       if (attrKey === "declarationDeps") continue
-      for (const candidate of collectTargets(attrValue)) nonDeclarationDepTargets.add(candidate)
+      for (const candidate of collectTargets(attrValue)) {
+        nonDeclarationDepTargets.add(candidate)
+        if (attrKey !== "deps") nonDepAttrTargets.add(candidate)
+      }
     }
   }
   const directDependencies: Array<Target.AnyTarget> = [...view.dependencies]
@@ -1756,12 +1764,13 @@ const visit = async (
     }
     for (const match of matches) {
       nonDeclarationDepTargets.add(match.target)
+      nonDepAttrTargets.add(match.target)
       directDependencies.push(match.target)
     }
   }
+  const rawDeclDeps = attrMember(attrs, "declarationDeps")
   const declarationDepTargets = new Set<Target.AnyTarget>()
   if (acceptsDeclarationDeps) {
-    const rawDeclDeps = attrMember(attrs, "declarationDeps")
     if (Array.isArray(rawDeclDeps)) {
       for (const candidate of rawDeclDeps) {
         if (Target.isTarget(candidate) && !nonDeclarationDepTargets.has(candidate)) {
@@ -1771,11 +1780,14 @@ const visit = async (
     }
   }
   const declarationDepNodes = new Map<string, PackageNode>()
+  const plannedByTarget = new Map<Target.AnyTarget, PackageNode>()
+  const dependencyRowIndex = new Map<string, number>()
   for (const dependency of [...new Set(directDependencies)]) {
     const depMetadata = Target.metadata(dependency)
     const depRule = depMetadata.target
     const depMode: Mode = (RulePolicy.of(depRule).check === true) ? "check" : "execute"
     const planned = await visit(context, dependency, { mode: depMode })
+    plannedByTarget.set(dependency, planned)
     // Regular dependencies ALWAYS inherit full transitive runtime keys so
     // downstream runtime consumers never lose dependency propagation across an
     // intermediate declaration-cutoff build.
@@ -1831,12 +1843,42 @@ const visit = async (
     }
     depKeys.set(dependency, depKey)
     depLabels.set(dependency, planned.label)
+    dependencyRowIndex.set(planned.label, dependencyRows.length)
     dependencyRows.push({ label: planned.label, key: depKey })
   }
 
   const declaredInputs = await expandInputs(context, inputPackage(metadata, packagePath), view.inputs, label)
   const inputDigests = new Map<Input.Declared, string>()
   for (const expanded of declaredInputs) inputDigests.set(expanded.declaration, expanded.digest)
+  if (acceptsDeclarationDeps && rawDeclDeps === undefined) {
+    const candidateDeps: Array<TsDeclarationEligibility.AutoDeclarationCandidate<Target.AnyTarget>> = [
+      ...new Set(attrTargets(attrs, "deps"))
+    ]
+      .filter((candidate) => !nonDepAttrTargets.has(candidate))
+      .map((candidate) => ({ target: candidate, node: plannedByTarget.get(candidate)! }))
+    if (candidateDeps.length > 0) {
+      const candidateLabels = new Set(candidateDeps.map((entry) => entry.node.label))
+      const baseRuntimeLabels = dependencyRows
+        .map((row) => row.label)
+        .filter((depLabel) => !candidateLabels.has(depLabel))
+      const selected = TsDeclarationEligibility.selectAutoDeclarationDeps({
+        workspaceRoot: context.root,
+        environment: context.environment,
+        consumerPackagePath: packagePath,
+        consumerAttrs: attrs,
+        consumerDeclaredInputs: declaredInputs,
+        candidates: candidateDeps,
+        runtimeDepLabels: baseRuntimeLabels,
+        nodes: context.nodes
+      })
+      for (const chosen of selected.eligible) {
+        const sentinel = declarationDepSentinel(chosen.node.label)
+        declarationDepNodes.set(chosen.node.label, chosen.node)
+        depKeys.set(chosen.target, sentinel)
+        dependencyRows[dependencyRowIndex.get(chosen.node.label)!] = { label: chosen.node.label, key: sentinel }
+      }
+    }
+  }
 
   // Tool resolution. Everything resolved here is key material; an invalid
   // declaration is recorded on the node and fails execution with its reason.

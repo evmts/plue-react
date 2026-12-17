@@ -829,6 +829,7 @@
     "lint": "eslint src --max-warnings=0 && dprint check",
     "format": "dprint fmt",
     "build": "node scripts/build.mjs",
+    "build:native": "bun scripts/build-tui-binaries.mjs --single",
     "check": "vibelang -b tsconfig.json && vibelang -p tsconfig.test.json --noEmit",
     "circular": "node ../repo-targets/scripts/circular.mjs",
     "test": "vitest",

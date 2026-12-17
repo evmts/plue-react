@@ -238,16 +238,31 @@ const hasIncrementalBuildInfo = (layers: ReadonlyArray<ParsedTsconfigLayer>): st
   return undefined
 }
 
+const hasDeclarationEmit = (layers: ReadonlyArray<ParsedTsconfigLayer>): boolean => {
+  let declaration: unknown
+  let emitDeclarationOnly: unknown
+  for (const layer of layers) {
+    if ("declaration" in layer.compilerOptions) declaration = layer.compilerOptions["declaration"]
+    if ("emitDeclarationOnly" in layer.compilerOptions) {
+      emitDeclarationOnly = layer.compilerOptions["emitDeclarationOnly"]
+    }
+  }
+  return declaration === true || emitDeclarationOnly === true
+}
+
 /**
  * Verifies a producer's `tsconfig` chain does not enable incremental or
- * composite build info outside the closed declaration boundary.
+ * composite build info outside the closed declaration boundary, and optionally
+ * verifies declaration emission is enabled (`declaration` or
+ * `emitDeclarationOnly`).
  *
  * @category declarations
  * @since 1.0.0
  */
 export const inspectProducerTsconfig = (
   workspaceRoot: string,
-  producerTsconfigRel: string | undefined
+  producerTsconfigRel: string | undefined,
+  options?: { readonly requireDeclaration?: boolean | undefined } | undefined
 ): BoundaryVerdict => {
   if (producerTsconfigRel === undefined) return { ok: true }
   const tsconfigAbs = NodePath.join(workspaceRoot, normalizeWorkspaceRel(producerTsconfigRel))
@@ -255,6 +270,9 @@ export const inspectProducerTsconfig = (
   if (!loaded.ok) return loaded
   const buildInfo = hasIncrementalBuildInfo(loaded.layers)
   if (buildInfo !== undefined) return { ok: false, reason: `producer-tsconfig-${buildInfo}` }
+  if (options?.requireDeclaration === true && !hasDeclarationEmit(loaded.layers)) {
+    return { ok: false, reason: "producer-tsconfig-no-declaration-emit" }
+  }
   return { ok: true }
 }
 

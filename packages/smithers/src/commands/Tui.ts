@@ -5,12 +5,15 @@
  * Bun's FFI or through Node's `node:ffi`, which needs Node >= 26.4 started
  * with `--experimental-ffi`. This CLI cannot enable FFI in its own running
  * process, so it always starts the TUI as a child with the terminal inherited
- * and exits with the child's status. The first match wins:
+ * and exits with the child's status. The first usable match wins:
  *
- * 1. `SMITHERS_TUI_BIN`: that executable.
+ * 1. `SMITHERS_TUI_BIN`: that executable (no silent fallback on failure).
  * 2. An installation's compiled binary, `@smthrs/tui-<os>-<arch>[-baseline][-musl]`
- *    (an optional dependency built by `scripts/build-tui-binaries.mjs`), so
- *    `npx smthrs tui` needs neither Bun nor a particular Node.
+ *    (a separate package built by `scripts/build-tui-binaries.mjs`), so
+ *    `npx smthrs tui` needs neither Bun nor a particular Node. If an optional
+ *    compiled binary is not executable or fails before launch (for example,
+ *    wrong libc interpreter or binary format), launch falls back safely to the
+ *    next compatible binary, Bun, or Node >= 26.4.
  * 3. Bun, when `SMITHERS_BUN` names it or this CLI already runs on Bun.
  * 4. This Node, when it is >= 26.4, with `--experimental-ffi`.
  * 5. Otherwise an `UnsupportedError` naming Node >= 26.4 and Bun.
@@ -26,7 +29,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { accessSync, constants as fsConstants, existsSync, readFileSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
 import { constants } from "node:os"
 import { dirname, join } from "node:path"
@@ -87,10 +90,22 @@ export interface Host {
   readonly execPath: string
   readonly versions: { readonly node: string; readonly bun?: string | undefined }
   readonly exists: (path: string) => boolean
+  /** Whether `path` is a regular file this process can execute. */
+  readonly executable?: ((path: string) => boolean) | undefined
   /** The directory of a package as `packageRoot`'s package resolves it, or `undefined`. */
   readonly packageDirectory: (name: string, packageRoot: URL) => string | undefined
   readonly musl: () => boolean
   readonly avx2: () => boolean
+}
+
+const executableFile = (path: string): boolean => {
+  try {
+    if (!statSync(path).isFile()) return false
+    accessSync(path, fsConstants.X_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -106,9 +121,15 @@ export const host: Host = {
   execPath: process.execPath,
   versions: process.versions,
   exists: existsSync,
+  executable: executableFile,
   packageDirectory: (name, packageRoot) => {
     try {
-      return dirname(createRequire(new URL("package.json", packageRoot)).resolve(`${name}/package.json`))
+      const manifest = new URL("package.json", packageRoot)
+      const file = createRequire(manifest).resolve(`${name}/package.json`)
+      const cli = JSON.parse(readFileSync(manifest, "utf8"))
+      const binary = JSON.parse(readFileSync(file, "utf8"))
+      if (binary.name !== name || typeof cli.version !== "string" || binary.version !== cli.version) return undefined
+      return dirname(file)
     } catch {
       return undefined
     }
@@ -215,6 +236,73 @@ const ffi = (version: string): boolean => {
   return major > 26 || (major === 26 && minor >= 4)
 }
 
+const usableBinary = (path: string, machine: Host): boolean => {
+  if (!machine.exists(path)) return false
+  if (machine.executable === undefined) return true
+  // A test double that replaces `exists` without replacing `host.executable`
+  // supplies virtual paths that are not on the host filesystem.
+  if (machine.executable === host.executable && machine.exists !== host.exists) return true
+  return machine.executable(path)
+}
+
+const unsupportedMessage = (packageRoot: URL, machine: Host): string => {
+  const packages = checkout(packageRoot, machine) ? [] : binaryPackages(machine)
+  return `smthrs tui needs Node >= 26.4 or Bun; this is Node ${machine.versions.node}. ` +
+    "Upgrade Node, or set SMITHERS_BUN to a Bun executable" +
+    (packages.length === 0 ? "." : `, or install ${packages.map((name) => JSON.stringify(name)).join(" or ")}.`)
+}
+
+/**
+ * The ordered launch candidates for this machine, best first.
+ *
+ * An explicit `SMITHERS_TUI_BIN` yields only that executable so an operator
+ * override never falls back silently. Otherwise, usable compiled platform
+ * binaries come first in {@link binaryPackages} order, followed by Bun (when
+ * configured or running) and Node >= 26.4 with FFI.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const candidates = (
+  environment: Record<string, string | undefined>,
+  packageRoot: URL,
+  machine: Host = host
+): Array<Launch> => {
+  const binary = environment["SMITHERS_TUI_BIN"]
+  if (binary !== undefined && binary !== "") return [{ command: binary, args: [], runtime: "binary" }]
+  const found: Array<Launch> = []
+  const seen = new Set<string>()
+  if (!checkout(packageRoot, machine)) {
+    for (const name of binaryPackages(machine)) {
+      const directory = machine.packageDirectory(name, packageRoot)
+      const path = directory === undefined ? undefined : join(directory, "bin", "smithers-tui")
+      if (path !== undefined && !seen.has(path) && usableBinary(path, machine)) {
+        seen.add(path)
+        found.push({ command: path, args: [], runtime: "binary" })
+      }
+    }
+  }
+  const explicitBun = environment["SMITHERS_BUN"] !== undefined && environment["SMITHERS_BUN"] !== ""
+  const bun = environment["SMITHERS_BUN"] ?? (machine.versions.bun === undefined ? undefined : machine.execPath)
+  if (bun !== undefined && bun !== "") {
+    found.push({
+      command: bun,
+      args: [...bunPreload(packageRoot, machine), entry(packageRoot, true, machine)],
+      runtime: "bun"
+    })
+  }
+  // Do not append Node behind an explicit SMITHERS_BUN override: an operator
+  // who names a Bun path wants an error if that Bun fails to start.
+  if (!explicitBun && ffi(machine.versions.node)) {
+    found.push({
+      command: machine.execPath,
+      args: ["--experimental-ffi", "--disable-warning=ExperimentalWarning", entry(packageRoot, false, machine)],
+      runtime: "node"
+    })
+  }
+  return found
+}
+
 /**
  * The process that runs the TUI here, or an `UnsupportedError` when nothing
  * can. It does not build or check the Bun/Node entry; `run` does.
@@ -227,36 +315,8 @@ export const launch = (
   packageRoot: URL,
   machine: Host = host
 ): Launch | CliError.UnsupportedError => {
-  const binary = environment["SMITHERS_TUI_BIN"]
-  if (binary !== undefined && binary !== "") return { command: binary, args: [], runtime: "binary" }
-  if (!checkout(packageRoot, machine)) {
-    for (const name of binaryPackages(machine)) {
-      const directory = machine.packageDirectory(name, packageRoot)
-      const path = directory === undefined ? undefined : join(directory, "bin", "smithers-tui")
-      if (path !== undefined && machine.exists(path)) return { command: path, args: [], runtime: "binary" }
-    }
-  }
-  const bun = environment["SMITHERS_BUN"] ?? (machine.versions.bun === undefined ? undefined : machine.execPath)
-  if (bun !== undefined && bun !== "") {
-    return {
-      command: bun,
-      args: [...bunPreload(packageRoot, machine), entry(packageRoot, true, machine)],
-      runtime: "bun"
-    }
-  }
-  if (ffi(machine.versions.node)) {
-    return {
-      command: machine.execPath,
-      args: ["--experimental-ffi", "--disable-warning=ExperimentalWarning", entry(packageRoot, false, machine)],
-      runtime: "node"
-    }
-  }
-  const packages = checkout(packageRoot, machine) ? [] : binaryPackages(machine)
-  return new CliError.UnsupportedError({
-    message: `smthrs tui needs Node >= 26.4 or Bun; this is Node ${machine.versions.node}. ` +
-      "Upgrade Node, or set SMITHERS_BUN to a Bun executable" +
-      (packages.length === 0 ? "." : `, or install ${packages.map((name) => JSON.stringify(name)).join(" or ")}.`)
-  })
+  const first = candidates(environment, packageRoot, machine)[0]
+  return first ?? new CliError.UnsupportedError({ message: unsupportedMessage(packageRoot, machine) })
 }
 
 const cliRoot = (): URL => new URL(".", import.meta.resolve("@smthrs/cli/package.json"))
@@ -273,6 +333,57 @@ const rebuild = async (packageRoot: URL): Promise<void> => {
 
 /** Forwarded to the TUI; SIGINT reaches it from the terminal directly. */
 const forwarded = ["SIGTERM", "SIGHUP"] as const
+
+/** Pre-exec spawn errors proving an optional compiled binary cannot start here. */
+const fallbackSpawnCodes = new Set(["ENOENT", "EACCES", "ENOEXEC", "ELIBBAD", "EISDIR"])
+
+type SpawnOutcome =
+  | { readonly _tag: "exited"; readonly status: number }
+  | { readonly _tag: "error"; readonly cause: NodeJS.ErrnoException }
+
+const spawnCandidate = (
+  chosen: Launch,
+  options: Options,
+  environment: Record<string, string | undefined>,
+  signal: AbortSignal | undefined
+): Promise<SpawnOutcome> =>
+  new Promise((resolve) => {
+    const child = spawn(chosen.command, [...chosen.args, ...argv(options)], { stdio: "inherit", env: environment })
+    let interrupted = false
+    // The TUI owns Ctrl+C; the parent must outlive it to report its status.
+    const ignore = () => {}
+    const forward = (received: NodeJS.Signals) => {
+      try {
+        child.kill(received)
+      } catch {
+        // The child has already exited.
+      }
+    }
+    const cancel = () => {
+      interrupted = true
+      forward("SIGTERM")
+    }
+    process.on("SIGINT", ignore)
+    for (const received of forwarded) process.on(received, forward)
+    const settle = () => {
+      signal?.removeEventListener("abort", cancel)
+      process.removeListener("SIGINT", ignore)
+      for (const received of forwarded) process.removeListener(received, forward)
+    }
+    child.once("error", (cause: NodeJS.ErrnoException) => {
+      settle()
+      resolve({ _tag: "error", cause })
+    })
+    child.once("exit", (code, exitSignal) => {
+      settle()
+      resolve({
+        _tag: "exited",
+        status: interrupted ? 130 : code ?? (exitSignal === null ? 1 : 128 + (constants.signals[exitSignal] ?? 0))
+      })
+    })
+    signal?.addEventListener("abort", cancel, { once: true })
+    if (signal?.aborted) cancel()
+  })
 
 /**
  * Runs the TUI to completion and resolves with its exit status. Locally, an already
@@ -310,55 +421,38 @@ export const run = async (
     }
   }
   signal?.throwIfAborted()
-  const chosen = launch(environment, packageRoot, machine)
-  if (chosen instanceof CliError.UnsupportedError) throw chosen
-  if (chosen.runtime === "node" && checkout(packageRoot, machine)) await rebuild(packageRoot)
-  signal?.throwIfAborted()
-  const target = chosen.runtime === "binary" ? chosen.command : chosen.args.at(-1)!
-  if (!machine.exists(target)) {
-    throw new CliError.UnsupportedError({ message: `The TUI is missing from this installation: ${target}` })
+  const plan = candidates(environment, packageRoot, machine)
+  if (plan.length === 0) throw new CliError.UnsupportedError({ message: unsupportedMessage(packageRoot, machine) })
+  const explicitBinary = environment["SMITHERS_TUI_BIN"] !== undefined && environment["SMITHERS_TUI_BIN"] !== ""
+  for (let index = 0;; index++) {
+    const chosen = plan[index]!
+    const fallbackAvailable = !explicitBinary && chosen.runtime === "binary" && index + 1 < plan.length
+    if (chosen.runtime === "node" && checkout(packageRoot, machine)) await rebuild(packageRoot)
+    signal?.throwIfAborted()
+    const target = chosen.runtime === "binary" ? chosen.command : chosen.args.at(-1)!
+    if (!machine.exists(target)) {
+      if (fallbackAvailable) continue
+      throw new CliError.UnsupportedError({ message: `The TUI is missing from this installation: ${target}` })
+    }
+    const outcome = await spawnCandidate(chosen, options, environment, signal)
+    if (outcome._tag === "exited") return outcome.status
+    const { cause } = outcome
+    const canFallback = cause.code !== undefined && fallbackSpawnCodes.has(cause.code)
+    if (fallbackAvailable && canFallback) continue
+    if (!explicitBinary && chosen.runtime === "binary" && canFallback) {
+      throw new CliError.UnsupportedError({
+        message: `smthrs tui could not start ${chosen.command} (${cause.code}). ` +
+          unsupportedMessage(packageRoot, machine)
+      })
+    }
+    if (cause.code === "ENOENT") {
+      throw new CliError.UnsupportedError({
+        message: chosen.runtime === "bun"
+          ? `smthrs tui could not start Bun: ${chosen.command} was not found. Install it from https://bun.sh, ` +
+            "or unset SMITHERS_BUN to use Node >= 26.4."
+          : `smthrs tui could not start ${chosen.command}: it was not found.`
+      })
+    }
+    throw cause
   }
-  return new Promise((resolve, reject) => {
-    const child = spawn(chosen.command, [...chosen.args, ...argv(options)], { stdio: "inherit", env: environment })
-    let interrupted = false
-    // The TUI owns Ctrl+C; the parent must outlive it to report its status.
-    const ignore = () => {}
-    const forward = (signal: NodeJS.Signals) => {
-      try {
-        child.kill(signal)
-      } catch {
-        // The child has already exited.
-      }
-    }
-    const cancel = () => {
-      interrupted = true
-      forward("SIGTERM")
-    }
-    process.on("SIGINT", ignore)
-    for (const signal of forwarded) process.on(signal, forward)
-    const settle = () => {
-      signal?.removeEventListener("abort", cancel)
-      process.removeListener("SIGINT", ignore)
-      for (const signal of forwarded) process.removeListener(signal, forward)
-    }
-    child.once("error", (cause: NodeJS.ErrnoException) => {
-      settle()
-      reject(
-        cause.code === "ENOENT"
-          ? new CliError.UnsupportedError({
-            message: chosen.runtime === "bun"
-              ? `smthrs tui could not start Bun: ${chosen.command} was not found. Install it from https://bun.sh, ` +
-                "or unset SMITHERS_BUN to use Node >= 26.4."
-              : `smthrs tui could not start ${chosen.command}: it was not found.`
-          })
-          : cause
-      )
-    })
-    child.once("exit", (code, exitSignal) => {
-      settle()
-      resolve(interrupted ? 130 : code ?? (exitSignal === null ? 1 : 128 + (constants.signals[exitSignal] ?? 0)))
-    })
-    signal?.addEventListener("abort", cancel, { once: true })
-    if (signal?.aborted) cancel()
-  })
 }

@@ -97,23 +97,51 @@ per-process entropy and could never answer a cross-process hit.
 names a file every node's key material is appended to when a hit you expected
 did not happen.
 
-### Declaration-boundary early cutoff (`declarationDeps`)
+### When the implementation changes but the types stay the same
 
-`Typecheck` (with `buildMode: false` and `incremental: false`), `DtsBuild` (with
-`tool.name === "tsc"`), and non-bundling `TsBuild` (with `tool.name === "tsc"`)
-accept opt-in `declarationDeps` naming upstream `DtsBuild` or `tsc` `TsBuild`
-producers. Once a confined, proven producer settles, the runner hashes its
-complete `package.json` manifest, normalized emitted `.d.{ts,mts,cts}` files
-(stripping only an EOF `//# sourceMappingURL=...` comment and CRLF), and
-transitive upstream closed declaration units. When both producer and consumer
-satisfy the enforced boundary (no source-first entrypoints, no incremental or
-composite `.tsbuildinfo`, no symlinks or stray outputs, and no consumer input or
-`tsconfig` escape into producer sources), the consumer's action key substitutes
-the closed declaration-unit digest and its sandbox grants only those exact
-declaration and manifest files. Every unclosed, unproven, or source-first edge
-promotes to the producer's full runtime key, and every non-declaration consumer
-(`Vitest`, `NodeTest`, bundlers, linters) always receives the producer's full
-transitive runtime key.
+Suppose `math` changes the body of `add`. The build emits new JavaScript and
+the same `add(a: number, b: number): number` declaration. A cached typecheck
+of `checkout` can still pass. A test that calls `add` has to run again. If
+`add` starts returning a string, the typecheck has to run again too.
+
+Smithers makes that decision after `math` builds. A plan may list the
+downstream typecheck before the new declaration exists. A cache hit at
+execution time saves the compiler invocation.
+
+When you omit `declarationDeps`, Smithers looks for these consumers in the
+dependency graph.
+
+- `Typecheck` with `buildMode: false` and `incremental: false`
+- `DtsBuild` and non-bundling `TsBuild` using `tsc`
+
+For each eligible dependency, the compiler must only be able to read the
+producer’s manifest and declarations. Smithers checks package entry points,
+compiler configuration, declared inputs and transitive dependencies. The
+sandbox grants access to those exact files. If a path points at source, the
+compiler needs incremental state, or Smithers cannot establish that boundary,
+the full runtime dependency stays in the key.
+
+The declaration key covers the entire `package.json`, emitted `.d.ts`,
+`.d.mts` and `.d.cts` files and upstream declaration keys. It normalizes
+CRLF and removes a final source map comment. Changing an unused export can
+still cause a miss. The test corpus compares finer per-export fingerprints
+against compiler results. Those fingerprints never authorize a cache hit.
+
+To choose the dependencies yourself, set `declarationDeps` to the list of
+eligible targets. Set it to `[]` to disable inference for that consumer.
+Use `SMTHRS_DECLARATION_DEPS_AUTO=0` to disable inference for a run.
+
+### Checking observed outputs before restoring files
+
+A recorded shell step may have read only `dist/index.d.ts` from a build
+that also wrote hundreds of JavaScript files. If the next checkout lacks
+`dist`, Smithers can compare the recorded reads with a verified manifest
+of the new build’s outputs before downloading or unpacking the archive.
+
+That comparison includes missing paths, directory listings, links, executable
+bits and deletions. If the evidence is incomplete, Smithers falls back to
+restoring the outputs or rerunning the step. Old observed-read records need
+one fresh execution to capture the extra evidence.
 
 Go test and fuzz keys include compiler inputs from dependencies imported only
 by internal or external test files, including local replacement modules.

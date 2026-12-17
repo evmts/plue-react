@@ -88,3 +88,23 @@ export const packPriorityEnv = (ordered: ReadonlyArray<string>, limitBytes = 160
   }
   return kept.join("\n")
 }
+
+/**
+ * Whether validated exact labels fit safely on one command line without risking platform argv limits.
+ * @category verification
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const canPassLabels = (
+  labels: ReadonlyArray<string>,
+  maxCount = 256,
+  maxBytes = 16000
+): boolean => {
+  if (labels.length === 0 || labels.length > maxCount) return false
+  let bytes = 0
+  for (const label of labels) {
+    bytes += Buffer.byteLength(label) + 1
+    if (bytes > maxBytes) return false
+  }
+  return true
+}

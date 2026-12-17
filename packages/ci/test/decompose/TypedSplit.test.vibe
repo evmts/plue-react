@@ -1,0 +1,515 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { expect, it } from "@effect/vitest"
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { WebCrypto } from "@smthrs/crypto"
+import { type Ci, ci as ciOf, Inventory, type Job, type Step } from "../../src/contract/Inventory.vibe"
+import {
+  analyzeInventory,
+  analyzeTyped,
+  inspectStep,
+  split,
+  splitOptInVitestStep,
+  splitStatic,
+  splitWith,
+  type TypedReport
+} from "../../src/decompose/index.ts"
+import type { Workspace } from "../../src/decompose/Workspace.vibe"
+
+effect function run(root: string, command: string, args: ReadonlyArray<string>) {
+  const spawner = try ChildProcessSpawner
+  return Number(try spawner.exitCode(ChildProcess.make(command, args, { cwd: root })))
+}
+
+effect function git(root: string, args: ReadonlyArray<string>) {
+  const code = try run(root, "git", args)
+  try Effect.try(() => expect(code).toBe(0))
+}
+
+effect function repository(files: Readonly<Record<string, string>>) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const root = try fs.makeTempDirectoryScoped()
+  for (const [name, text] of Object.entries(files)) {
+    try fs.makeDirectory(path.dirname(path.join(root, name)), { recursive: true })
+    try fs.writeFileString(path.join(root, name), text)
+  }
+  try git(root, ["init", "--quiet"])
+  try git(root, ["add", "--all"])
+  try git(root, ["-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", "c"])
+  return root
+}
+
+const step = (id: string, command: string, extra: Partial<Step> = {}): Step => ({
+  id,
+  command,
+  cwd: "",
+  env: {},
+  secrets: [],
+  ...extra
+})
+
+const ci = (steps: ReadonlyArray<Step>, extra: Partial<Job> = {}): Ci => ciOf({
+  version: 1,
+  repository: "example/repo",
+  commit: "0000000000000000000000000000000000000001",
+  toolchains: [],
+  jobs: [{
+    id: "ci.yml:test",
+    source: "github-actions",
+    file: ".github/workflows/ci.yml",
+    name: "test",
+    needs: [],
+    triggers: ["push"],
+    matrix: [],
+    steps,
+    unsupported: [],
+    ...extra
+  }]
+})
+
+const manifest = (
+  name: string,
+  scripts: Record<string, string> = {},
+  dependencies: ReadonlyArray<string> = [],
+  extra: Record<string, unknown> = {}
+): string =>
+  JSON.stringify({
+    name,
+    scripts,
+    dependencies: Object.fromEntries(dependencies.map((dependency) => [dependency, "workspace:*"])),
+    ...extra
+  })
+
+const stepsOf = (inventory: Inventory): ReadonlyArray<Step> => inventory.jobs.flatMap((job) => job.steps)
+
+const pnpmWorkspace = {
+  "package.json": JSON.stringify({ name: "root", packageManager: "pnpm@10.0.0", scripts: { "test:all": "pnpm -r run test" } }),
+  "pnpm-workspace.yaml": "packages:\n  - 'packages/*'\n",
+  "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+  "packages/core/package.json": manifest("core", { test: "vitest run", typecheck: "tsc --noEmit" }, [], {
+    main: "./dist/index.js",
+    types: "./dist/index.d.ts"
+  }),
+  "packages/ui/package.json": manifest("ui", { test: "vitest run", typecheck: "tsc --noEmit" }, ["core"], {
+    main: "./dist/index.js",
+    types: "./dist/index.d.ts"
+  }),
+  "packages/ui/src/index.ts": "export const value = 1\n",
+  "packages/web/package.json": manifest("web", { test: "vitest run", typecheck: "tsc --noEmit" }, ["ui"]),
+  "packages/web/src/index.ts": "import 'ui'\n",
+  "packages/docs/package.json": manifest("docs", { build: "node -e 0" })
+}
+
+it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install splitting and typed recognition", (it) => {
+  it.effect("splits multi-package steps after verified package-manager installs using observed reads without static scans", () =>
+    effect {
+      const fs = try FileSystem.FileSystem
+      const root = try repository(pnpmWorkspace)
+      const streamed: Array<string> = []
+      const observedFs = {
+        ...fs,
+        stream: (...[file, options]: Parameters<typeof fs.stream>) => {
+          streamed.push(file.slice(root.length + 1))
+          return fs.stream(file, options)
+        }
+      }
+      const install = step("ci.yml:test:1", "pnpm install --frozen-lockfile --ignore-scripts")
+      const sweep = step("ci.yml:test:2", "pnpm -r run test", {
+        name: "Test",
+        env: { CI: "true" },
+        runner: "__ci_load ''"
+      })
+      const before = ci([install, sweep])
+      provide FileSystem.FileSystem = observedFs {
+        const after = try split(root, before)
+        const decoded = try Schema.decodeUnknownEffect(Inventory)(after)
+        const list = stepsOf(decoded)
+        try Effect.try(() => {
+          expect(list.map((s) => s.id)).toEqual([
+            "ci.yml:test:1",
+            "ci.yml:test:2:core",
+            "ci.yml:test:2:ui",
+            "ci.yml:test:2:web"
+          ])
+          expect(list[0]).toEqual(install)
+          expect(list[3]).toEqual({
+            id: "ci.yml:test:2:web",
+            name: "Test (web)",
+            command: "pnpm --filter=core --filter=ui --filter=web run test",
+            cwd: "",
+            env: { CI: "true" },
+            secrets: [],
+            runner: "__ci_load ''",
+            from: "ci.yml:test:2",
+            inOrder: true
+          })
+          // Observed split omits declared inputs so node_modules and postinstall outputs are counted.
+          for (const part of list.slice(1)) expect(part.inputs).toBeUndefined()
+          // Observed split skips static source-file reach scans.
+          expect(streamed.filter((file) => file.endsWith(".ts"))).toEqual([])
+        })
+      }
+
+      // Unnamed step gets no name on split parts; single-package post-install step stays unchanged.
+      const unnamed = stepsOf(try splitStatic(root, ci([install, step("ci.yml:test:2", "pnpm -r run test")])))
+      expect(unnamed[1]?.name).toBeUndefined()
+      const single = ci([install, step("ci.yml:test:2", "pnpm --filter ui run test")])
+      expect(try splitStatic(root, single)).toEqual(single)
+
+      const withHooks = ci([step("ci.yml:test:1", "pnpm install"), sweep])
+      expect(try split(root, withHooks)).toEqual(withHooks)
+      expect(stepsOf(try splitWith({ postInstall: true })(root, withHooks))).toHaveLength(4)
+
+      // Explicit postInstall: false disables post-install splitting.
+      expect(try splitWith({ postInstall: false })(root, before)).toEqual(before)
+
+      // Preceded by a non-install step, followed by a later step, timed, or redirecting output stays whole.
+      for (
+        const kept of [
+          ci([install, step("ci.yml:test:2", "node scripts/gen.mjs"), step("ci.yml:test:3", "pnpm -r run test")]),
+          ci([install, step("ci.yml:test:2", "pnpm -r run test"), step("ci.yml:test:3", "echo done")]),
+          ci([install, step("ci.yml:test:2", "pnpm -r run test", { runner: "__limit=60" })]),
+          ci([install, step("ci.yml:test:2", "pnpm -r run test > test.log")])
+        ]
+      ) {
+        expect(try splitStatic(root, kept)).toEqual(kept)
+      }
+    })
+
+  it.effect("splits post-install Turborepo and npm workspace sweeps after bun/npm installs", () =>
+    effect {
+      const root = try repository({
+        "package.json": JSON.stringify({
+          name: "root",
+          workspaces: ["packages/*"],
+          scripts: { test: "turbo run test" }
+        }),
+        "turbo.json": `{ "tasks": { "test": {} } }`,
+        "packages/a/package.json": manifest("a", { test: "vitest run" }),
+        "packages/b/package.json": manifest("b", { test: "vitest run" })
+      })
+      const afterTurbo = stepsOf(try splitStatic(root, ci([
+        step("j:1", "bun install --frozen-lockfile --ignore-scripts"),
+        step("j:2", "bunx turbo run test")
+      ])))
+      expect(afterTurbo.map((s) => [s.id, s.command, s.inputs, s.inOrder])).toEqual([
+        ["j:1", "bun install --frozen-lockfile --ignore-scripts", undefined, undefined],
+        ["j:2:a", "bunx turbo run test --filter=a", undefined, true],
+        ["j:2:b", "bunx turbo run test --filter=b", undefined, true]
+      ])
+
+      const afterNpm = stepsOf(try splitStatic(root, ci([
+        step("j:1", "npm ci --ignore-scripts"),
+        step("j:2", "npm run test --workspaces --if-present")
+      ])))
+      expect(afterNpm.map((s) => [s.id, s.command, s.inputs, s.inOrder])).toEqual([
+        ["j:1", "npm ci --ignore-scripts", undefined, undefined],
+        ["j:2:a", "npm run test --workspace=a --if-present", undefined, true],
+        ["j:2:b", "npm run test --workspace=b --if-present", undefined, true]
+      ])
+    })
+
+  it.effect("analyzes typed tsc/Vitest steps, declaration boundaries, runtime deps, and safe opt-in Vitest file splitting", () =>
+    effect {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const root = try repository({
+        ...pnpmWorkspace,
+        "tsconfig.base.json": JSON.stringify({ compilerOptions: { strict: true, noEmit: true } }),
+        "config/check.json": JSON.stringify({ extends: "../tsconfig.base" }),
+        "tsconfig.json": JSON.stringify({ extends: "./config/check.json" }),
+        "packages/web/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json" }),
+        "packages/web/vitest.config.ts": [
+          "import helper from './shared'",
+          "import outside from '../../../escape'",
+          "import { defineConfig } from 'vitest/config'",
+          "export default defineConfig({ test: { environment: 'jsdom', coverage: { enabled: false } } })"
+        ].join("\n"),
+        "packages/web/shared.ts": "export const x = 1\n",
+        "packages/web/test/a.test.ts": "export {}\n",
+        "packages/web/test/b.test.ts": "export {}\n",
+        "packages/ui/vitest.config.ts": [
+          "import { defineConfig } from 'vitest/config'",
+          "export default defineConfig({ test: { coverage: { enabled: true, thresholds: { lines: 100 } } } })"
+        ].join("\n"),
+        "packages/ui/test/a.test.ts": "export {}\n",
+        "packages/ui/test/b.test.ts": "export {}\n",
+        "packages/core/package.json": JSON.stringify({
+          name: "core",
+          main: "./dist/index.js",
+          types: "./dist/index.d.ts",
+          scripts: {
+            test: "vitest run",
+            typecheck: "tsc -p config/check.json",
+            badScript: 123
+          }
+        }),
+        "packages/core/test/a.test.ts": "export {}\n",
+        "packages/core/test/b.test.ts": "export {}\n",
+        "packages/unreadable/package.json": manifest("unreadable", { typecheck: "tsc --noEmit" }),
+        "packages/unreadable/tsconfig.json": JSON.stringify({ compilerOptions: { noEmit: true } }),
+        "packages/noscripts/package.json": JSON.stringify({ name: "noscripts" })
+      })
+
+      try fs.chmod(path.join(root, "packages/unreadable/tsconfig.json"), 0o000)
+
+      const inventory = ci([
+        step("s:install", "pnpm install --frozen-lockfile --ignore-scripts"),
+        step("s:vibe", "pnpm exec vibelang -p config/check.json --noEmit"),
+        step("s:root-dot", "tsc -p . --noEmit"),
+        step("s:tsc-web", "pnpm run typecheck", { cwd: "packages/web" }),
+        step("s:tsc-bad", "tsc -p . --noEmit", { cwd: "packages/unreadable" }),
+        step("s:tsc-flags", "tsc -p /abs -p ~/cfg -p ../../out --noEmit", { cwd: "packages/web" }),
+        step("s:bad-cwd", "vitest run", { cwd: "${{ matrix.dir }}" }),
+        step("s:abs-cwd", "vitest run", { cwd: "/abs" }),
+        step("s:tilde-cwd", "vitest run", { cwd: "~/dir" }),
+        step("s:out-cwd", "vitest run", { cwd: "../out" }),
+        step("s:vitest-web", "pnpm run test", { cwd: "packages/web", name: "Web tests" }),
+        step("s:vitest-ui-cov", "pnpm run test", { cwd: "packages/ui" }),
+        step("s:vitest-core", "vitest run", { cwd: "packages/core" })
+      ])
+
+      const report = try analyzeTyped(root, inventory)
+      try fs.chmod(path.join(root, "packages/unreadable/tsconfig.json"), 0o644)
+
+      const byStep = new Map(report.steps.map((entry) => [entry.stepId, entry]))
+      try Effect.try(() => {
+        // Direct vibelang typecheck is compatible without requiring tsc tool support.
+        expect(byStep.get("s:vibe")?.recognized).toMatchObject({
+          kind: "tsc",
+          compiler: "vibelang",
+          mode: "typecheck",
+          tsconfig: "config/check.json",
+          tsconfigChain: ["config/check.json", "tsconfig.base.json"],
+          targetCompatibility: "direct",
+          preserveShellCommand: false
+        })
+        // Wrapped pnpm run typecheck in packages/web sees closed declaration boundary for ui and core.
+        expect(byStep.get("s:tsc-web")?.wrapper).toEqual({ manager: "pnpm", script: "typecheck" })
+        expect(byStep.get("s:tsc-web")?.recognized).toMatchObject({
+          kind: "tsc",
+          compiler: "tsc",
+          mode: "typecheck",
+          declarationBoundary: { eligible: true, producerPackages: ["ui", "core"] },
+          targetCompatibility: "requires-tsc-tool",
+          preserveShellCommand: true
+        })
+        // Unreadable tsconfig fails closed with actionable diagnostic.
+        expect(byStep.get("s:tsc-bad")?.recognized).toBeUndefined()
+        expect(byStep.get("s:tsc-bad")?.diagnostics.some((d) => d.code === "tsc-unreadable-tsconfig")).toBe(true)
+        // Web Vitest has full transitive runtime deps (core, ui), shared configFiles, and is eligible for file split.
+        expect(byStep.get("s:vitest-web")?.recognized).toMatchObject({
+          kind: "vitest",
+          environment: "jsdom",
+          config: "packages/web/vitest.config.ts",
+          configFiles: ["packages/web/package.json", "packages/web/shared.ts", "packages/web/vitest.config.ts"],
+          runtimeDependencyMode: "full",
+          runtimeDependencies: ["core", "ui"],
+          coverage: { mode: "disabled", requiresMerge: false },
+          shellFileSplitEligible: false // followed by later step in this 10-step job!
+        })
+        // UI Vitest has coverage enabled with thresholds: requiresMerge is true!
+        expect(byStep.get("s:vitest-ui-cov")?.recognized).toMatchObject({
+          kind: "vitest",
+          coverage: { mode: "enabled", requiresMerge: true, hasThresholds: true },
+          shellFileSplitEligible: false
+        })
+        expect(byStep.get("s:vitest-ui-cov")?.diagnostics.some((d) => d.code === "vitest-coverage-requires-merge")).toBe(
+          true
+        )
+        // Core Vitest follows other commands that may have generated test files.
+        expect(byStep.get("s:vitest-core")?.recognized).toMatchObject({
+          kind: "vitest",
+          shellFileSplitEligible: false
+        })
+        expect(report.recognized.length).toBeGreaterThanOrEqual(5)
+        expect(report.diagnostics.length).toBeGreaterThan(0)
+      })
+
+      // Test opt-in vitestFileUnits + onTyped in splitWith!
+      let observedReport: TypedReport | undefined
+      const webJob = ci([
+        step("w:1", "pnpm install --frozen-lockfile --ignore-scripts"),
+        step("w:2", "pnpm run test", { cwd: "packages/web", name: "Web" })
+      ])
+      const defaultWeb = try splitWith({ onTyped: (r) => { observedReport = r } })(root, webJob)
+      expect(observedReport?.recognized).toHaveLength(1)
+      expect(stepsOf(defaultWeb).map((s) => s.id)).toEqual(["w:1", "w:2"])
+
+      const optInWeb = try splitWith({ vitestFileUnits: true })(root, webJob)
+      expect(stepsOf(optInWeb).map((s) => [s.id, s.command, s.inputs, s.inOrder, s.name])).toEqual([
+        ["w:1", "pnpm install --frozen-lockfile --ignore-scripts", undefined, undefined, undefined],
+        ["w:2:test/a.test.ts", "pnpm run test test/a.test.ts", undefined, true, "Web (test/a.test.ts)"],
+        ["w:2:test/b.test.ts", "pnpm run test test/b.test.ts", undefined, true, "Web (test/b.test.ts)"]
+      ])
+
+      // First-step single-package scoped Vitest splits when vitestFileUnits: true and coverage is off,
+      // and stays scoped when coverage is enabled!
+      const firstWeb = try splitWith({ vitestFileUnits: true })(
+        root,
+        ci([step("f:web", "pnpm run test", { cwd: "packages/web" })])
+      )
+      expect(stepsOf(firstWeb).map((s) => s.id)).toEqual(["f:web:test/a.test.ts", "f:web:test/b.test.ts"])
+
+      const firstUiCov = try splitWith({ vitestFileUnits: true })(
+        root,
+        ci([step("f:ui", "pnpm run test", { cwd: "packages/ui" })])
+      )
+      expect(stepsOf(firstUiCov).map((s) => [s.id, s.inputs !== undefined])).toEqual([["f:ui", true]])
+
+      // Non-JS repo with no package.json, plus script chain and multi-package sweep under vitestFileUnits.
+      const plainRoot = try repository({
+        "README.md": "hi\n",
+        "package.json": JSON.stringify({
+          name: "root",
+          scripts: { check: "npm run a && npm run b", a: "node -e 0", b: "node -e 0" }
+        })
+      })
+      const plainChain = try splitWith({ vitestFileUnits: true })(plainRoot, ci([step("c", "npm run check")]))
+      expect(stepsOf(plainChain).map((s) => s.id)).toEqual(["c:a", "c:b"])
+
+      const bareRoot = try repository({ "README.md": "hi\n" })
+      const bareReport = try analyzeTyped(bareRoot, ci([step("echo", "echo hi")]))
+      expect(bareReport.recognized).toEqual([])
+
+      const multiUnderOptIn = try splitWith({ vitestFileUnits: true })(
+        root,
+        ci([step("m:1", "pnpm install --frozen-lockfile --ignore-scripts"), step("m:2", "pnpm -r run test")])
+      )
+      expect(stepsOf(multiUnderOptIn).map((s) => s.id)).toEqual(["m:1", "m:2:core", "m:2:ui", "m:2:web"])
+    })
+
+  it.effect("covers script unwrapping edge cases, cycles, hooks, missing manifests, and synthetic workspaces", () =>
+    effect {
+      const files: Record<string, string | null> = {
+        "package.json": JSON.stringify({
+          name: "root",
+          scripts: {
+            "test:nested": "pnpm run test:leaf",
+            "test:nested-dash": "pnpm run test:leaf -- --passWithNoTests",
+            "test:leaf": "vitest run",
+            "npm:leaf": "vitest run",
+            "tsc:bad": "tsc --watch",
+            "vitest:bad": "vitest watch",
+            "plain:cmd": "echo hi",
+            "hooked": "vitest run",
+            "prehooked": "echo pre",
+            "postonly": "vitest run",
+            "postpostonly": "echo post",
+            "cycleA": "pnpm run cycleB",
+            "cycleB": "pnpm run cycleA",
+            "deep0": "pnpm run deep1",
+            "deep1": "pnpm run deep2",
+            "deep2": "pnpm run deep3",
+            "deep3": "pnpm run deep4",
+            "deep4": "pnpm run deep5",
+            "deep5": "pnpm run deep6",
+            "deep6": "pnpm run deep7",
+            "deep7": "pnpm run deep8",
+            "deep8": "vitest run",
+            "redirect": "vitest run > out.log",
+            "multi": "vitest run && echo ok",
+            "bg": "vitest run &",
+            "assigned": "CI=1 vitest run",
+            "nonlit": "vitest run \"$FILTER\"",
+            "unparse": "vitest $("
+          }
+        }),
+        "bad-scripts/package.json": JSON.stringify({ name: "bad", scripts: [] }),
+        "tsconfig.json": JSON.stringify({ compilerOptions: { noEmit: true } }),
+        "packages/app/tsconfig.json": JSON.stringify({
+          compilerOptions: { noEmit: true, customConditions: ["source"] }
+        }),
+        "test/a.test.ts": "",
+        "test/b.test.ts": ""
+      }
+      const fileSet = new Set(Object.keys(files))
+      const readFile = (p: string): string | null | undefined => (Object.hasOwn(files, p) ? files[p] : undefined)
+      const workspace: Workspace = {
+        manager: "pnpm",
+        rootName: "root",
+        rootScripts: {},
+        orchestrated: false,
+        packages: [
+          { name: "app", directory: "packages/app", scripts: {}, dependencies: ["lib", "ghost"] },
+          { name: "lib", directory: "packages/lib", scripts: {}, dependencies: ["app"] }
+        ]
+      }
+      const inspect = (s: Step, prior: ReadonlyArray<Step> = [], relied = false) =>
+        inspectStep(s, { jobId: "j", prior, relied, files: fileSet, readFile, workspace })
+
+      // Nested script + -- forwarding + set -o pipefail
+      const nested = inspect(step("n", "set -e\nset -o pipefail\npnpm run test:nested -- --bail 1"))
+      expect(nested.wrapper).toEqual({ manager: "pnpm", script: "test:nested" })
+      expect(nested.recognized).toMatchObject({ kind: "vitest", bail: 1 })
+      const nestedDash = inspect(step("nd", "pnpm run test:nested-dash"))
+      expect(nestedDash.recognized).toMatchObject({ kind: "vitest", passWithNoTests: true })
+
+      // Rejected tsc & vitest through script wrappers
+      expect(inspect(step("tb", "pnpm run tsc:bad")).diagnostics.map((d) => d.code)).toContain("tsc-watch-mode")
+      expect(inspect(step("vb", "pnpm run vitest:bad")).diagnostics.map((d) => d.code)).toContain("vitest-watch-mode")
+      // Non-typed script keeps wrapper undefined
+      expect(inspect(step("p", "pnpm run plain:cmd")).wrapper).toBeUndefined()
+
+      // Boundary failure diagnostics propagated + splitOptInVitestStep returns undefined for tsc
+      const appTsc = inspect(step("at", "tsc --noEmit", { cwd: "packages/app" }))
+      expect(appTsc.recognized?.kind).toBe("tsc")
+      expect(appTsc.diagnostics.some((d) => d.code === "tsc-custom-conditions")).toBe(true)
+      expect(splitOptInVitestStep(step("at", "tsc --noEmit", { cwd: "packages/app" }), appTsc)).toBeUndefined()
+
+      // Deduplicates shared Vitest blocker (precededByWrites) across typedTargetBlockers and shellFileSplitBlockers
+      const afterWrite = inspect(step("aw", "vitest run"), [step("w", "node gen.mjs")], false)
+      expect(afterWrite.diagnostics.filter((d) => d.code === "vitest-preceded-by-writes")).toHaveLength(1)
+
+      // Refused script unwrapping cases stay un-recognized
+      for (
+        const cmd of [
+          "pnpm run hooked",
+          "pnpm run postonly",
+          "pnpm run cycleA",
+          "pnpm run deep0",
+          "pnpm run redirect",
+          "pnpm run multi",
+          "pnpm run bg",
+          "pnpm run assigned",
+          "pnpm run nonlit",
+          "pnpm run unparse",
+          "pnpm run test:leaf > out.log",
+          "pnpm run test:leaf && echo ok",
+          "set -e && pnpm run test:leaf",
+          "pnpm run test:leaf &",
+          "if set -e; then pnpm run test:leaf; fi",
+          "set bad\npnpm run test:leaf",
+          "CI=1 pnpm run test:leaf",
+          "pnpm run \"$SCRIPT\"",
+          "echo $("
+        ]
+      ) {
+        expect(inspect(step("r", cmd)).recognized, cmd).toBeUndefined()
+      }
+      expect(inspect(step("env", "pnpm run test:leaf", { env: { npm_config_loglevel: "silent" } })).recognized)
+        .toBeUndefined()
+      expect(inspect(step("bs", "pnpm run test", { cwd: "bad-scripts" })).recognized).toBeUndefined()
+      expect(inspect(step("nom", "pnpm run test", { cwd: "missing-dir" })).recognized).toBeUndefined()
+      expect(inspect(step("inv", "vitest run", { cwd: "/abs" })).recognized).toBeUndefined()
+
+      const wholeReport = analyzeInventory(
+        {
+          jobs: [{
+            id: "j",
+            source: "github-actions",
+            file: ".github/workflows/ci.yml",
+            name: "j",
+            needs: [],
+            triggers: ["push"],
+            matrix: [],
+            steps: [step("j:1", "npm run npm:leaf")],
+            unsupported: []
+          }]
+        },
+        { files: fileSet, readFile, workspace: undefined }
+      )
+      expect(wholeReport.recognized).toHaveLength(1)
+    })
+})

@@ -110,11 +110,12 @@ const machineNeedsNoSandbox =
 export const BuildAttrs = Schema.Struct({
   ...sharedFields,
   /**
-   * Puts the build in the exclusive tier: wildcard `build` and `ci` selections
+   * The "execution" option runs alone while keeping the build in wildcard selections.
+   * Setting true puts the build in the exclusive tier: wildcard `build` and `ci` selections
    * omit it unless `--include-exclusive` is set, and once selected it runs
    * alone in its executor invocation (useful for benchmarks or heavy native builds).
    */
-  exclusive: Schema.optional(Schema.Boolean),
+  exclusive: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("execution")])),
   /**
    * External assembly inputs without complete identities must opt out of
    * replay. An uncached build may declare no `outDirs` or `outFiles`: it runs
@@ -192,11 +193,12 @@ export const givenEnv = (
 export const TestAttrs = Schema.Struct({
   ...sharedFields,
   /**
-   * Puts the test in the exclusive tier: wildcard `test` and `ci` selections
+   * The "execution" option runs alone while keeping the test in wildcard selections.
+   * Setting true puts the test in the exclusive tier: wildcard `test` and `ci` selections
    * omit it unless `--include-exclusive` is set, and once selected it runs
    * alone in its executor invocation.
    */
-  exclusive: Schema.optional(Schema.Boolean),
+  exclusive: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("execution")])),
   services: Schema.optional(Attr.Services),
   gates: Schema.optional(Attr.Gates),
   shards: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),

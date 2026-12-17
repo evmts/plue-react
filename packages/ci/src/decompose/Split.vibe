@@ -12,13 +12,17 @@ import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { type Ci, type Job, type Step, withSteps } from "../contract/Inventory.vibe"
 import type { Decompose, Failure } from "../contract/Parts.vibe"
 import { withoutAliases } from "./Aliases.vibe"
-import { type Facts, followed, keepCommand, preceded, prepare, understand, type Understood } from "./Plan.vibe"
+import { type Facts, followed, keepCommand, prepare, understand, type Understood } from "./Plan.vibe"
+import * as PostInstall from "./PostInstall.ts"
 import * as Script from "./Script.vibe"
+import { extendsTargetsOf } from "./Tsconfig.ts"
 import { readConfig } from "./Turbo.vibe"
+import * as Typed from "./Typed.ts"
 import * as Zig from "./Zig.ts"
 import {
   assemble,
   isRootLockfile,
+  join as joinRelative,
   lazyGraph,
   managerOf,
   manifestMentions,
@@ -28,6 +32,7 @@ import {
   type Reach,
   readObject,
   readPatterns,
+  resolveFile,
   scanner,
   type Workspace
 } from "./Workspace.vibe"
@@ -184,7 +189,8 @@ effect function replaced(
   understood: Understood | undefined,
   facts: Facts<Reach!!> | undefined,
   groups: ReadonlyMap<string, ReadonlyArray<string>>,
-  relied: boolean
+  relied: boolean,
+  observed: boolean
 ): ReadonlyArray<Step>!! {
   if (/^__limit=/m.test(step.runner ?? "")) return [step]
   if (understood !== undefined && understood.zig.length > 0) {
@@ -200,6 +206,19 @@ effect function replaced(
   if (understood === undefined) return [step]
   const planned = prepare(step, understood, facts)
   if (planned === undefined) return [step]
+  if (observed) {
+    const empty: Reach = { packages: new Set(), files: new Set() }
+    const decision = planned.finish(() => empty)
+    if (decision.kind !== "split") return [step]
+    return decision.parts.map((part) => ({
+      ...step,
+      id: `${step.id}:${part.name}`,
+      command: part.command,
+      ...(step.name === undefined ? {} : { name: `${step.name} (${part.name})` }),
+      from: step.id,
+      inOrder: true
+    }))
+  }
   const reaches = new Map<Package | string | undefined, Reach>()
   for (const start of planned.starts) reaches.set(start, try facts!.graph.reachOf(start))
   const decision = planned.finish((start) => reaches.get(start)!)
@@ -243,6 +262,97 @@ effect function readScriptFiles(tree: Tree, steps: ReadonlyArray<Step>): Readonl
   return found
 }
 
+const typedConfigFile = /(?:^|\/)(?:tsconfig[^/]*\.json|(?:vitest|vite)\.config\.[cm]?[jt]s)$/
+const configFlagPattern = /(?:^|\s)(?:-p|--project|-c|--config)(?:=|\s+)["']?([^\s'"]+)["']?/g
+const localImportPattern = /(?:import|export)\s+(?:[^"'`]+?\s+from\s+)?["'](\.\.?\/[^"'`]+)["']/g
+
+const dirnameOf = (file: string): string => {
+  const slash = file.lastIndexOf("/")
+  return slash < 0 ? "" : file.slice(0, slash)
+}
+
+const enqueueFlagConfigs = (
+  textToScan: string,
+  cwd: string,
+  queue: Array<string>
+): void => {
+  for (const match of textToScan.matchAll(configFlagPattern)) {
+    const raw = match[1]!
+    if (raw.startsWith("/") || raw.startsWith("~")) continue
+    const resolved = joinRelative(cwd, raw)
+    if (resolved === undefined) continue
+    queue.push(resolved)
+    queue.push(resolved === "" ? "tsconfig.json" : `${resolved}/tsconfig.json`)
+  }
+}
+
+/** Reads manifests, tsconfigs (following `extends`), and Vitest configs (following local imports). */
+effect function readTypedFiles(
+  tree: Tree,
+  steps: ReadonlyArray<Step>,
+  workspace: Workspace | undefined
+): ReadonlyMap<string, string | null>!! {
+  const found = new Map<string, string | null>()
+  const queue: Array<string> = ["package.json"]
+  for (const pkg of workspace?.packages ?? []) {
+    queue.push(`${pkg.directory}/package.json`)
+  }
+  for (const file of tree.files) {
+    if (typedConfigFile.test(file)) queue.push(file)
+  }
+  for (const step of steps) {
+    if (step.cwd.includes("${{") || step.cwd.startsWith("/") || step.cwd.startsWith("~")) continue
+    const cwd = joinRelative("", step.cwd)
+    if (cwd === undefined) continue
+    queue.push(cwd === "" ? "package.json" : `${cwd}/package.json`)
+    enqueueFlagConfigs(step.command, cwd, queue)
+  }
+  while (queue.length > 0) {
+    const file = queue.shift()!
+    if (found.has(file) || !tree.files.has(file)) continue
+    const content = (try text(tree, file)) ?? null
+    found.set(file, content)
+    if (content === null) continue
+    const dir = dirnameOf(file)
+    if (file === "package.json" || file.endsWith("/package.json")) {
+      const scripts = readObject(content)?.["scripts"]
+      if (typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)) {
+        for (const body of Object.values(scripts)) {
+          if (typeof body === "string") enqueueFlagConfigs(body, dir, queue)
+        }
+      }
+    } else if (file.endsWith(".json")) {
+      queue.push(...extendsTargetsOf(file, content, tree.files))
+    } else {
+      for (const match of content.matchAll(localImportPattern)) {
+        const target = joinRelative(dir, match[1]!)
+        const resolved = target === undefined ? undefined : resolveFile(target, tree.files)
+        if (resolved !== undefined) queue.push(resolved)
+      }
+    }
+  }
+  return found
+}
+
+effect function loadTree(root: string): Tree!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const staged = try git(root, ["ls-files", "-z", "--stage"])
+  const untracked = try git(root, ["ls-files", "-z", "--others", "--exclude-standard"])
+  const files = new Set(untracked.split("\0").filter(Boolean))
+  let opaque = [...files].some((file) => file.endsWith("/"))
+  for (const entry of staged.split("\0").filter(Boolean)) {
+    if (entry.startsWith("160000 ")) opaque = true
+    files.add(entry.slice(entry.indexOf("\t") + 1))
+  }
+  const canonical = try Effect.mapError(fs.realPath(root), (error): Failure => ({
+    part: "decompose",
+    code: "command-failed",
+    message: error.message
+  }))
+  return { fs, path, root: canonical, files, opaque }
+}
+
 /**
  * What the decompose part is made with.
  *
@@ -252,6 +362,16 @@ effect function readScriptFiles(tree: Tree, steps: ReadonlyArray<Step>): Readonl
  * - `turboWrappers`: files, from the repository root, that the repository's
  *   owner says pass their arguments to `turbo`. A step that runs one is
  *   split as a `turbo` step is, and reads the file.
+ * - `postInstall`: when not `false`, splits multi-package steps that follow
+ *   only verified root package-manager install steps into observed per-package
+ *   steps (`inputs: undefined`, `inOrder: true`) so generated postinstall
+ *   inputs are counted by observed reads. The default requires --ignore-scripts.
+ *   Set true only when hooks cannot change the workspace graph or scripts.
+ * - `vitestFileUnits`: explicit safe opt-in that splits verified,
+ *   coverage-disabled Vitest steps with at least two test files into observed
+ *   per-file steps (`inputs: undefined`, `inOrder: true`). Defaults to `false`.
+ * - `onTyped`: optional observer called with the {@link Typed.TypedReport} of
+ *   recognized `tsc`/`Vitest` commands and actionable diagnostics.
  *
  * @category models
  * @since 0.1.0
@@ -261,6 +381,32 @@ export interface Options<R = never> {
     | ((root: string, steps: ReadonlyArray<string>) => ReadonlyArray<ReadonlyArray<string>>!Failure!R)
     | undefined
   readonly turboWrappers?: ReadonlyArray<string> | undefined
+  readonly postInstall?: boolean | undefined
+  readonly vitestFileUnits?: boolean | undefined
+  readonly onTyped?: ((report: Typed.TypedReport) => void) | undefined
+}
+
+/**
+ * Analyzes a repository's CI inventory for safe nonincremental `tsc`/`vibelang`
+ * commands, safe `Vitest` runs, post-install eligibility, and actionable
+ * diagnostics without mutating the inventory.
+ *
+ * @category recognizing
+ * @since 1.0.0
+ */
+export effect function analyzeTyped(
+  root: string,
+  inventory: Ci
+): Typed.TypedReport!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
+  const tree = try loadTree(root)
+  const workspace = try readWorkspace(tree)
+  const steps = inventory.jobs.flatMap((job) => job.steps)
+  const typedFiles = try readTypedFiles(tree, steps, workspace)
+  return Typed.analyzeInventory(inventory, {
+    files: tree.files,
+    readFile: (file) => typedFiles.get(file),
+    workspace
+  })
 }
 
 /**
@@ -274,28 +420,30 @@ export const splitWith = <R = never>(
 ): Decompose<R | FileSystem.FileSystem | Path.Path | ChildProcessSpawner> =>
   effect function (root: string, inventory: Ci) {
     const steps = inventory.jobs.flatMap((job) => job.steps)
-    const fs = try FileSystem.FileSystem
-    const path = try Path.Path
-    const staged = try git(root, ["ls-files", "-z", "--stage"])
-    const untracked = try git(root, ["ls-files", "-z", "--others", "--exclude-standard"])
-    const files = new Set(untracked.split("\0").filter(Boolean))
-    let opaque = [...files].some((file) => file.endsWith("/"))
-    for (const entry of staged.split("\0").filter(Boolean)) {
-      if (entry.startsWith("160000 ")) opaque = true
-      files.add(entry.slice(entry.indexOf("\t") + 1))
-    }
-    const canonical = try Effect.mapError(fs.realPath(root), (error): Failure => ({ part: "decompose", code: "command-failed", message: error.message }))
-    const tree: Tree = { fs, path, root: canonical, files, opaque }
+    const tree = try loadTree(root)
     const workspace = try readWorkspace(tree)
     const relied = followed(inventory.jobs)
-    const after = preceded(inventory.jobs)
+    const priors = PostInstall.priorStepsOf(inventory.jobs)
+    const postInstallSteps = new Set<Step>()
     const understood = new Map(steps.map((step) => {
       const known = understand(step, workspace, options.turboWrappers)
-      // A step after another may read what that one wrote, which no input names: it stays as it was. A step that
-      // runs a Zig build is still read: it gains no inputs, only where Zig keeps its caches.
-      const read = after.has(step) && known !== undefined && known.zig.length === 0 ? undefined : known
-      // A step a later step relies on always runs: it keeps its command.
-      return [step, read !== undefined && relied.has(step) ? keepCommand(read) : read]
+      const prior = priors.get(step)!
+      if (prior.length === 0 || (known !== undefined && known.zig.length > 0)) {
+        // A step a later step relies on always runs: it keeps its command.
+        return [step, known !== undefined && relied.has(step) ? keepCommand(known) : known]
+      }
+      // A multi-package step following only verified package-manager installs may split without declared inputs,
+      // running observed so node_modules and generated postinstall files are counted.
+      if (
+        options.postInstall !== false &&
+        (options.postInstall === true || prior.every((earlier) => PostInstall.inspectInstallStep(earlier, true).ok)) &&
+        known !== undefined &&
+        PostInstall.checkPostInstall(step, prior, relied.has(step)).eligible
+      ) {
+        postInstallSteps.add(step)
+        return [step, known]
+      }
+      return [step, undefined]
     }))
     const found = [...understood.values()].filter((entry) => entry !== undefined)
     const facts = workspace !== undefined && found.some((entry) => entry.runs.length > 0)
@@ -315,18 +463,47 @@ export const splitWith = <R = never>(
       }
     const groups = new Map(builds.map((name, index) => [name, grouped[index] ?? []]))
     const scripts = try readScriptFiles(tree, steps)
+    let typedByStep: ReadonlyMap<Step, Typed.TypedStepAnalysis> | undefined
+    if (options.vitestFileUnits === true || options.onTyped !== undefined) {
+      const typedFiles = try readTypedFiles(tree, steps, workspace)
+      const report = Typed.analyzeInventory(inventory, {
+        files: tree.files,
+        readFile: (file) => typedFiles.get(file),
+        workspace
+      })
+      const notify = options.onTyped
+      if (notify !== undefined) try sync(() => { notify(report) })
+      if (options.vitestFileUnits === true) {
+        typedByStep = new Map(steps.map((step, index) => [step, report.steps[index]!]))
+      }
+    }
     // The same jobs with their steps replaced are still the repository's CI: `withSteps` keeps every job and its needs.
     const replacements = new Map<Job, ReadonlyArray<Step>>()
     for (const job of inventory.jobs) {
-      const steps: Array<ReadonlyArray<Step>> = []
+      const replacedSteps: Array<ReadonlyArray<Step>> = []
       for (const step of job.steps) {
-        const made = try replaced(step, understood.get(step), facts, groups, relied.has(step))
-        // A step nothing else changed may run a script that is a chain of scripts.
-        steps.push(made.length === 1 && made[0] === step
-          ? chained(step, scripts, job.steps.length > 1 && job.steps[0] === step)
-          : made)
+        const made = try replaced(
+          step,
+          understood.get(step),
+          facts,
+          groups,
+          relied.has(step),
+          postInstallSteps.has(step)
+        )
+        // A step nothing else changed may run a script that is a chain of scripts, or an opted-in Vitest suite.
+        if (made.length === 1 && made[0] === step) {
+          const links = chained(step, scripts, job.steps.length > 1 && job.steps[0] === step)
+          const optIn = links.length === 1 && links[0] === step && typedByStep !== undefined
+            ? Typed.splitOptInVitestStep(step, typedByStep.get(step)!)
+            : undefined
+          replacedSteps.push(optIn ?? links)
+        } else if (made.length === 1 && made[0]!.command === step.command && typedByStep !== undefined) {
+          replacedSteps.push(Typed.splitOptInVitestStep(step, typedByStep.get(step)!) ?? made)
+        } else {
+          replacedSteps.push(made)
+        }
       }
-      replacements.set(job, steps.flat())
+      replacements.set(job, replacedSteps.flat())
     }
     return withSteps(inventory, (job) => replacements.get(job)!)
   }

@@ -156,6 +156,19 @@ const benchHeavy = Smithers.Vitest({
   cwd
 })
 
+// Guard both the Node bundle and the optional native inventory package.
+const launcherBuild = Smithers.NodeTest({
+  runner: Smithers.testRunner([Smithers.file("//packages/ci/scripts/build-launcher.test.mjs")]),
+  srcs: [
+    Smithers.file("//packages/ci/scripts/build.mjs"),
+    Smithers.file("//packages/ci/scripts/build-native.mjs"),
+    Smithers.file("//packages/ci/package.json"),
+    Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
+  ],
+  deps: []
+})
+
 export const Package = Smithers.Package({
   targets: {
     bench,
@@ -170,6 +183,7 @@ export const Package = Smithers.Package({
     lint,
     test,
     ...testParts,
+    launcherBuild,
     linkedDocs,
     repositoryWorkflows,
     toolCaches,

@@ -964,6 +964,39 @@ export const planOfPrinted = (printed: typeof PrintedPlan.Type): Plan => ({
   }))
 })
 
+const EmbeddedPlan = Schema.Struct({
+  plan: Schema.optionalKey(PrintedPlan)
+})
+
+const decodeEmbeddedPlan = Schema.decodeUnknownOption(EmbeddedPlan)
+
+/**
+ * A validated plan carried beside a `smthrs ci` run record, or `undefined` when
+ * the record omits a plan, fails validation, has duplicate targets, or does not
+ * cover every requested `labels` root. Callers fall back to `smthrs ci --plan`
+ * whenever this returns `undefined`.
+ *
+ * @category baseline
+ * @since 1.0.0
+ */
+export const validatedRunPlan = (
+  record: unknown,
+  labels: ReadonlyArray<string>
+): Plan | undefined => {
+  const decoded = Option.getOrUndefined(decodeEmbeddedPlan(record))
+  const printed = decoded?.plan
+  if (printed === undefined || printed.verb !== "ci") return undefined
+  const roots = new Set(printed.roots)
+  if (!labels.every((label) => roots.has(label))) return undefined
+  const seen = new Set<string>()
+  for (const target of printed.targets) {
+    if (seen.has(target.label)) return undefined
+    seen.add(target.label)
+  }
+  if (!labels.every((label) => seen.has(label))) return undefined
+  return planOfPrinted(printed)
+}
+
 /**
  * How many jobs a machine with `cores` cores runs at once when nobody says:
  * one for every four cores, and at least one. A GitHub-hosted Linux runner

@@ -7,6 +7,7 @@ import * as GitHub from "../../src/live/GitHub.vibe"
 import * as Comment from "../../src/live/Comment.vibe"
 
 export const selected = (value: unknown) => runSync(Selection.selected(value))
+export const selectedLabels = (value: unknown) => runSync(Selection.selectedLabels(value))
 export const readHistory = (value: unknown) => runSync(Selection.readHistory(value))
 export const monitor = (
   exe: string, args: Array<string>, cwd: string, env: Record<string, string>, notify: (label: string) => void,

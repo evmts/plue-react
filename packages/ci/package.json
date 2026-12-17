@@ -29,6 +29,7 @@
     "lint": "vibelang -p tsconfig.test.json --noEmit && eslint \"src/**/*.ts\" \"src/**/*.vibe\" \"examples/**/*.ts\" --no-error-on-unmatched-pattern --max-warnings=0 && dprint check",
     "format": "dprint fmt",
     "build": "node scripts/build.mjs",
+    "build:native": "bun scripts/build-native.mjs --single",
     "check": "vibelang -p tsconfig.json --noEmit && vibelang -p tsconfig.test.json --noEmit",
     "circular": "node ../repo-targets/scripts/circular.mjs",
     "test": "vitest",
@@ -117,6 +118,7 @@
   },
   "smthrs": {
     "group": "tooling",
+    "bundle": "./dist/bundle/cli.js",
     "npmReadme": "scripts/npm-readme.md",
     "privateEffectAdapters": [
       "@effect/platform-node",

@@ -554,7 +554,10 @@ def bodyOf (rules : Rules) (fs : Node) (options : Options) (gathered : Gathered)
   reads := reads
   lists := (inputsOf gathered).filterMap (listRow fs options gathered)
   links := if rules.u3 then nonempty ((inputsOf gathered).filterMap (linkRow fs options gathered)) else none
-  left := (gathered.touched.any fun path => path ≠ options.root ∧ present fs path) || !gathered.gone.isEmpty
+  -- Removal outside the kept tree also prevents assuming the producer left an empty layer.
+  left := (gathered.touched.any fun path => path ≠ options.root ∧ present fs path) ||
+    !gathered.gone.isEmpty ||
+    (gathered.removed.any fun path => !under path options.root && !present fs path)
   made := (madePlaces options gathered).bind nonempty
   variables := nonempty (variablesOf options)
 

@@ -502,7 +502,7 @@ export const scheduleEffect = <E, R>(
     const validated = validateWorkList(targets)
     if (!validated.ok) return yield* Effect.fail(new Error(`scheduler refused the work list: ${validated.reason}`))
     const exclusiveLabels = new Set(
-      targets.filter((target) => Target.isExclusive(target.attrs)).map((target) => target.label)
+      targets.filter((target) => Target.requiresExclusiveExecution(target.attrs)).map((target) => target.label)
     )
     const remaining = new Map<string, number>()
     const ready: Array<string> = []
@@ -634,7 +634,7 @@ export const scheduleEffect = <E, R>(
 /**
  * Drains a dependency-ordered work list with at most `jobs` in flight.
  *
- * Targets with `exclusive: true` attrs run alone. Ready ordinary work drains
+ * Targets with `exclusive: true` or `exclusive: "execution"` run alone. Ready ordinary work drains
  * first, then each ready exclusive target gets its own window. Dependencies
  * still run first, including exclusive prerequisites of ordinary targets.
  *

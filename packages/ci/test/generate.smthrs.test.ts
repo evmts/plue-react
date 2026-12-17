@@ -555,11 +555,15 @@ jobs:
         }
       }
       const { include } = generated.jobs.ci.strategy.matrix
-      expect(include.map((leg) => [leg["tools"], leg["version-node"]])).toEqual([
-        ["node 18, job ci.yml:test (node 18)", 18],
-        ["node 20, job ci.yml:test (node 20)", 20],
-        ["node 22, job ci.yml:lint", 22]
-      ])
+      // Linux isolates /tmp with a mount. macOS needs one runner per job.
+      const expectedLegs = process.platform === "darwin"
+        ? [
+          ["node 18, job ci.yml:test (node 18)", 18],
+          ["node 20, job ci.yml:test (node 20)", 20],
+          ["node 22, job ci.yml:lint", 22]
+        ]
+        : [["node 18", 18], ["node 20", 20], ["node 22", 22]]
+      expect(include.map((leg) => [leg["tools"], leg["version-node"]])).toEqual(expectedLegs)
       // The workflow's own command, as a runner would run it for each machine.
       const command = generated.jobs.ci.steps.flatMap((step) =>
         step.run?.includes(" smthrs ci ") ? [step.run] : []

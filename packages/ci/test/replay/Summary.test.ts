@@ -46,6 +46,7 @@ import {
   stepsThrough,
   targetsOf,
   totalsOf,
+  validatedRunPlan,
   withCheckout,
   withoutCredentials,
   withoutFast
@@ -1437,4 +1438,51 @@ it("checks every selected label in the applied result", () => {
   ])
   expect(differences.slice(0, 3).every(({ cause }) => cause?.includes("PACKAGE.ts"))).toBe(true)
   expect(differences[3]?.cause).toBe("step read generated files")
+})
+
+describe("validatedRunPlan", () => {
+  const valid = {
+    verb: "ci",
+    pattern: "//:a //:b",
+    roots: ["//:a", "//:b"],
+    targets: [
+      { label: "//:a", target: "ToolBuild", keyPreview: "ka", cacheable: true, dependencies: [] },
+      { label: "//:b", target: "ToolBuild", cacheable: false, dependencies: ["//:a"] }
+    ]
+  }
+
+  it("converts a valid embedded CI plan that covers every requested root", () => {
+    expect(validatedRunPlan({ ok: true, plan: valid }, ["//:a", "//:b"])).toEqual({
+      verb: "ci",
+      pattern: "//:a //:b",
+      roots: ["//:a", "//:b"],
+      targets: [
+        { label: "//:a", rule: "ToolBuild", key: "ka", cacheable: true, dependencies: [] },
+        { label: "//:b", rule: "ToolBuild", key: "", cacheable: false, dependencies: ["//:a"] }
+      ]
+    })
+  })
+
+  it("returns undefined for absent, malformed, wrong-verb, duplicate or incomplete plans", () => {
+    expect(validatedRunPlan({ ok: true }, ["//:a"])).toBeUndefined()
+    expect(validatedRunPlan("not-an-object", ["//:a"])).toBeUndefined()
+    expect(validatedRunPlan({ plan: { ...valid, verb: "build" } }, ["//:a"])).toBeUndefined()
+    expect(validatedRunPlan({ plan: { ...valid, roots: ["//:a"] } }, ["//:a", "//:b"])).toBeUndefined()
+    expect(
+      validatedRunPlan({
+        plan: {
+          ...valid,
+          targets: [valid.targets[0], valid.targets[0]]
+        }
+      }, ["//:a"])
+    ).toBeUndefined()
+    expect(
+      validatedRunPlan({
+        plan: {
+          ...valid,
+          targets: [valid.targets[0]]
+        }
+      }, ["//:a", "//:b"])
+    ).toBeUndefined()
+  })
 })

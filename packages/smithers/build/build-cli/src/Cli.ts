@@ -1219,7 +1219,10 @@ const runCi = async (
           ...terminalsOf(config),
           environment: config.environment
         }
-      ).then((summary) => recordShard(summary, shard))
+      ).then((summary) => recordShard(summary, shard)),
+      environmentOf(config)["SMITHERS_CI_RECEIPT"] === "plan"
+        ? { targets: merged.targets, roots: merged.roots, pattern }
+        : undefined
     )
   }
 }
@@ -1357,6 +1360,8 @@ type Outcome = Planner.Plan | CiPlan | Executor.Summary | PackageExec.PlanReport
 interface ExecutionContext {
   readonly index: PackageIndex.PackageIndex
   readonly knownRed: KnownRedList
+  readonly selected?: ReadonlyArray<string>
+  readonly plan?: Pick<Executor.MergedPlan, "targets" | "roots"> & { readonly pattern: string }
 }
 
 /** Retain each execution's context, without serializing it. */
@@ -1365,10 +1370,11 @@ const executions = new WeakMap<Executor.Summary, ExecutionContext>()
 const rememberExecution = async <A extends Executor.Summary | PackageExec.PlanReport>(
   index: PackageIndex.PackageIndex,
   knownRed: KnownRedList,
-  pending: Promise<A>
+  pending: Promise<A>,
+  plan?: ExecutionContext["plan"]
 ): Promise<A> => {
   const outcome = await pending
-  if (isSummary(outcome)) executions.set(outcome, { index, knownRed })
+  if (isSummary(outcome)) executions.set(outcome, { index, knownRed, ...(plan === undefined ? {} : { plan }) })
   return outcome
 }
 
@@ -1451,8 +1457,13 @@ const writeReceipt = (file: FileHandle, source: string, config: RuntimeConfig): 
 const writeResults = async (
   file: FileHandle,
   summary: Executor.Summary,
-  config: RuntimeConfig
+  config: RuntimeConfig,
+  execution: ExecutionContext
 ): Promise<string | undefined> => {
+  // Opt-in metadata belongs to this execution only. A replay uses it to
+  // explain the run, never to execute a later checkout. Exclude the target
+  // attrs, environment and key material that a full --plan would expose.
+  const { plan, selected } = execution
   const results = summary.results.map((
     { durationMs, key, label, status, blocking, failureDigest, notStored, notReused, parts, rights, benchmarks }
   ) => ({
@@ -1479,6 +1490,19 @@ const writeResults = async (
           notStored: summary.notStored,
           parts: summary.parts,
           recorder: summary.recorder,
+          selected: environmentOf(config)["SMITHERS_CI_RECEIPT"] === "selection" ? selected : undefined,
+          plan: plan === undefined ? undefined : {
+            verb: "ci",
+            pattern: plan.pattern,
+            roots: plan.roots,
+            targets: plan.targets.map(({ label, target, keyPreview, cacheable, dependencies }) => ({
+              label,
+              target,
+              keyPreview,
+              cacheable,
+              dependencies
+            }))
+          },
           results,
           version: 1,
           ...((summary as ShardedSummary).shard === undefined ? {} : { shard: (summary as ShardedSummary).shard })
@@ -1618,7 +1642,7 @@ const executeWithResults = async <A extends Outcome>(
     if (benchTable !== undefined) stderr.write(`\n${benchTable}\n`)
   }
   if (results !== undefined) {
-    const failed = await writeResults(results, judged, config)
+    const failed = await writeResults(results, judged, config, executions.get(outcome)!)
     if (failed !== undefined) return context.error({ code, exitCode: 1, message: failed })
   }
   if (baseline !== undefined && options.failOnRegression !== undefined && judged.ok) {
@@ -2144,7 +2168,7 @@ const makeCommands = (config: RuntimeConfig) =>
                 : labels.filter((label) => Shards.shardOf(label, shard.count) === shard.index)
               requireRecorded(owned, outcome)
               const judged = Affected.unskipped(owned, outcome)
-              executions.set(judged, executions.get(outcome)!)
+              executions.set(judged, { ...executions.get(outcome)!, selected: owned })
               return judged
             })
           } finally {

@@ -74,6 +74,8 @@ import * as HeldOutput from "./HeldOutput.ts"
 import * as InstalledTree from "./InstalledTree.ts"
 import * as Machine from "./Machine.ts"
 import * as MissingTool from "./MissingTool.ts"
+import * as ObservedManifest from "./ObservedManifest.ts"
+import * as ObservedOverlay from "./ObservedOverlay.ts"
 import * as ObservedReads from "./ObservedReads.ts"
 import type { ExecuteOptions, PackageNode, PackagePlan, TestOperandPlan } from "./PackageOptions.ts"
 import type { Replanner, StoredResolve } from "./PackagePlanner.ts"
@@ -3804,6 +3806,8 @@ const executeWith = (
     }
     const restorable = (node: PackageNode, stored: ObservedReads.Record): boolean =>
       unrestorable(node, stored) === undefined
+    /** Where the records of reads are kept: the cache's content store. */
+    const recordStore = RecordStore.contentStore(root, cacheDirectory)
     /**
      * Keeps what a run left in the workspace and in the temporary directory:
      * one archive beside the cache, and beside it the paths the run wrote,
@@ -3834,6 +3838,27 @@ const executeWith = (
         // A path of the machine is written from the machine, so the kept files answer in another checkout.
         const machine = machineOf(node)
         const written = machine === undefined ? (path: string): string => path : Machine.neutral(machine)
+        const temp = temporary()
+        const allowPath = (name: string): boolean =>
+          ObservedReads.keptName(name, temp) || (machine !== undefined && Machine.own(name))
+        const resolveHostPath = (name: string): string =>
+          fromKept(real, machine === undefined ? name : Machine.actual(machine)(name))
+        const omitted = observation.omitted === undefined
+          ? undefined
+          : [...new Set(observation.omitted.map(written))].sort(byCodeUnit)
+        const captured = observation.incomplete === true
+          ? undefined
+          : yield* joined(async () =>
+            ObservedManifest.capture({
+              archive: record.id!,
+              keep: left.keep,
+              gone: left.gone,
+              ...(omitted === undefined || omitted.length === 0 ? {} : { omitted }),
+              resolveHostPath,
+              measure: ObservedReads.measure,
+              allowPath
+            })
+          )
         const stem = keptStem(observed, record.id!)
         /** Where a kept name is: in the workspace, in the machine's home or temporary directory, or beside both. */
         const placed = (name: string): "inside" | "machine" | "beside" =>
@@ -3888,11 +3913,24 @@ const executeWith = (
           log(`${node.label}  what it left could not be kept; it runs again when a step after it runs`)
           return record
         }
-        return { ...record, kept: { archive: record.id!, outside: left.outside, gone: left.gone } }
+        const manifest = captured === undefined
+          ? undefined
+          : yield* joined(async () =>
+            captured.verifyStable()
+              ? ObservedManifest.write(recordStore, captured.draft).catch(() => undefined)
+              : undefined
+          )
+        return {
+          ...record,
+          kept: {
+            archive: record.id!,
+            outside: left.outside,
+            gone: left.gone,
+            ...(manifest === undefined ? {} : { manifest })
+          }
+        }
       })
     /** Removes the kept files of records a declaration no longer holds. */
-    /** Where the records of reads are kept: the cache's content store. */
-    const recordStore = RecordStore.contentStore(root, cacheDirectory)
     /**
      * The records of reads a declaration's cache entry names, each read from the content store, and why any it
      * names could not be read.
@@ -4169,7 +4207,7 @@ const executeWith = (
     const answerTogether = (): Effect.Effect<ReadonlyMap<string, ReadonlySet<string>>, unknown> =>
       Effect.gen(function*() {
         const kept = new Map<string, ReadonlySet<string>>()
-        const candidates = planned.workList.filter((node) => node.observed !== undefined && node.refusal === undefined)
+        const candidates = inOrder.filter((node) => node.observed !== undefined && node.refusal === undefined)
         if (candidates.length === 0) return kept
         if ("reason" in (observing ??= services.observer(services.sandboxHost()))) return kept
         const records = new Map<string, ReadonlyArray<ObservedReads.Record>>()
@@ -4186,6 +4224,82 @@ const executeWith = (
         if (machinesKept !== undefined) commitFiles = (yield* joined(startOf)).held?.files
         /** A dependency that runs nothing, as a group of files does, holds nobody back. */
         const still = (label: string): boolean => kept.has(label) || byLabel.get(label)?.rule === "Filegroup"
+        const manifestCache = new Map<string, ObservedManifest.Manifest | undefined>()
+        const loadManifest = async (
+          node: PackageNode,
+          record: ObservedReads.Record
+        ): Promise<ObservedManifest.Manifest | undefined> => {
+          const ref = record.kept?.manifest
+          if (ref === undefined || record.kept === undefined) return undefined
+          const machine = node.machine !== undefined
+          const temp = temporary()
+          const cacheKey = [
+            ref.digest,
+            record.kept.archive,
+            machine ? "1" : "0",
+            ...record.kept.gone
+          ].join("\0")
+          if (manifestCache.has(cacheKey)) return manifestCache.get(cacheKey)
+          const loaded = await ObservedManifest.read(recordStore, ref, {
+            archive: record.kept.archive,
+            gone: record.kept.gone,
+            allowPath: (name) => ObservedReads.keptName(name, temp) || (machine && Machine.own(name))
+          })
+          manifestCache.set(cacheKey, loaded)
+          return loaded
+        }
+        const overlayFor = async (node: PackageNode): Promise<ObservedOverlay.Overlay | undefined> => {
+          const before = dependenciesOf(node.label)
+          const upstream = inOrder.filter((earlier) =>
+            before.has(earlier.label) && together(earlier, node) && !writesNothing.has(earlier.rule)
+          )
+          if (upstream.length === 0) return undefined
+          const layers: Array<ObservedOverlay.Layer> = []
+          const previousByRecord = new Map<string, ObservedManifest.Manifest>()
+          for (const producer of upstream) {
+            const ids = kept.get(producer.label)
+            const stored = records.get(producer.label)
+            if (ids === undefined || ids.size === 0 || stored === undefined) return undefined
+            const holding = stored.filter((record) => ids.has(record.id!))
+            if (holding.length === 0) return undefined
+            let agreedKey: string | undefined
+            let agreedLayer: ObservedOverlay.Layer | undefined
+            for (const record of holding) {
+              if (record.running === true) return undefined
+              if (record.left !== true) {
+                const key = "empty"
+                if (agreedKey !== undefined && agreedKey !== key) return undefined
+                agreedKey = key
+                agreedLayer = {
+                  label: producer.label,
+                  ids,
+                  manifest: ObservedManifest.empty(record.id!)
+                }
+                continue
+              }
+              if (record.kept?.manifest === undefined) return undefined
+              if (!ObservedReads.outsideHolds(record, seenBy(producer).measured)) return undefined
+              const manifest = await loadManifest(producer, record)
+              if (manifest === undefined) return undefined
+              const key = record.kept.manifest.digest
+              if (agreedKey !== undefined && agreedKey !== key) return undefined
+              agreedKey = key
+              agreedLayer = { label: producer.label, ids, manifest }
+            }
+            if (agreedLayer === undefined) return undefined
+            layers.push(agreedLayer)
+            for (const record of stored) {
+              if (ids.has(record.id!)) continue
+              if (record.left !== true) {
+                previousByRecord.set(`${producer.label}\0${record.id!}`, ObservedManifest.empty(record.id!))
+              } else if (record.kept?.manifest !== undefined) {
+                const manifest = await loadManifest(producer, record)
+                if (manifest !== undefined) previousByRecord.set(`${producer.label}\0${record.id!}`, manifest)
+              }
+            }
+          }
+          return ObservedOverlay.composeOverlay(layers, previousByRecord)
+        }
         for (let settled = false; !settled;) {
           settled = true
           for (const node of candidates) {
@@ -4194,8 +4308,9 @@ const executeWith = (
             const seen = seenBy(node)
             const holding = !node.dependencies.every(still)
               ? []
-              : yield* joined(async () =>
-                records.get(node.label)!.filter((record) =>
+              : yield* joined(async () => {
+                const overlay = await overlayFor(node)
+                return records.get(node.label)!.filter((record) =>
                   before.has(record.id!) &&
                   ObservedReads.changed(
                       record,
@@ -4206,10 +4321,12 @@ const executeWith = (
                       node.observed!.variables,
                       commitFile,
                       undefined,
-                      commitHolds
+                      commitHolds,
+                      undefined,
+                      overlay
                     ) === undefined
                 )
-              )
+              })
             // What a step left is put back when a target after it runs. A record whose files are not kept answers
             // only while every such target is answered too.
             const awaited = awaitedBy(node, (label) => !kept.has(label))

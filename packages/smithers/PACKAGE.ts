@@ -363,6 +363,31 @@ const tuiBundleExternals = Smithers.NodeTest({
 })
 
 /**
+ * The compiled TUI binary builder (`build-tui-binaries.mjs`): full Bun bytecode,
+ * portable zembed WASM resolution and embedding, target selection, and platform
+ * package manifests.
+ *
+ * @since 1.0.0
+ * @category test
+ */
+const tuiBinaries = Smithers.NodeTest({
+  runner: Smithers.testRunner([Smithers.file("//packages/smithers/scripts/build-tui-binaries.test.mjs")]),
+  srcs: [
+    Smithers.file("//packages/smithers/scripts/build-tui-binaries.mjs"),
+    Smithers.file("//packages/smithers/scripts/tui-zembed-wasm.mjs"),
+    Smithers.file("//packages/smithers/scripts/tui-native-editor.mjs"),
+    Smithers.file("//packages/smithers/scripts/tui-native-helper.mjs"),
+    Smithers.file("//packages/smithers/scripts/compiled-effect-runtime.mjs"),
+    Smithers.glob("//packages/smithers/vendor/opentui-native/**"),
+    Smithers.file("//packages/smithers/package.json"),
+    Smithers.file("//packages/smithers/LICENSE"),
+    Smithers.file("//apps/tui/package.json"),
+    Smithers.file("//packages/smithers/agent/harness/package.json")
+  ],
+  deps: []
+})
+
+/**
  * The one file a published `smthrs` runs (`build-bundle.mjs`): an inlined
  * module keeps the address it is published at, a package left outside
  * resolves from its importer, every package a workspace file shares with the
@@ -631,6 +656,7 @@ export const Package = Smithers.Package({
     cliInstall,
     cliBundle,
     tuiBundleExternals,
+    tuiBinaries,
     lib,
     lint,
     nativeSources,

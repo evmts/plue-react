@@ -107,7 +107,7 @@ task graph removes the repeat.
 | A selector that matches the root package, when the root has the script       | The root package's script reads the whole repository                                          |
 | A `turbo` task nothing defines, or a task of the root package (`//#task`)    | Turborepo refuses the first; the second reads everything                                      |
 | A step that a later step of its job follows                                  | The later step reads what it left as one step's files. It keeps its command and gains inputs  |
-| A step that follows another step in its working tree                         | It can read what that step wrote. See [A step after another step](#a-step-after-another-step) |
+| A step that follows a non-install step in its working tree                   | It can read what that step wrote. See [A step after another step](#a-step-after-another-step) |
 | A step still holding a `${{ matrix.… }}` expression                          | Its command differs per variant                                                               |
 
 A step that runs several recognized commands, or pipes one into `tee`, keeps
@@ -301,6 +301,41 @@ held to its inputs: see
 step held to its inputs needs none. Recipes of one Justfile run one
 after another in one working tree, in the order `just ci` runs them: each
 recipe follows the one before it, and a recipe that fails skips the rest.
+
+### Package splitting after install
+
+A root install can leave files that a later test imports. Smithers can split
+a final workspace test command after an install with `--ignore-scripts`.
+It runs the parts in order and records which installed files each part reads.
+A later change to one of those files invalidates the part that read it.
+
+Without that flag, an install hook could change the workspace graph or the
+test scripts after Smithers counted the packages. The command stays whole.
+Use `splitWith({ postInstall: true })` only if you know your hooks preserve
+that graph and those scripts. Set `postInstall: false` to keep every command
+following an install intact. A time limit on the whole step, redirected
+output or a later step that relies on it also prevents splitting.
+
+## TypeScript and Vitest
+
+Call `analyzeTyped` to inspect which commands Smithers recognizes and why a
+step stays whole. It reads the TypeScript configuration and follows local
+`extends` entries. A compiler that reads source files, uses incremental state
+or follows project references can depend on more than declarations. Imported
+compiler commands keep their shell invocation. For a native typecheck target,
+Smithers can narrow eligible dependencies to their declarations.
+
+For example, a package might run two independent tests with `vitest run`.
+With `splitWith({ vitestFileUnits: true })`, Smithers can run each file
+separately and record what it reads. Tests still depend on runtime code.
+Use this option only when the tracked files describe the full suite and
+running the files separately preserves its behavior.
+
+A coverage threshold for the whole suite can fail on individual files, and
+one run could overwrite another's report. Smithers keeps the suite together
+when coverage is enabled or its settings are unclear. It also keeps watch
+mode, dynamic configuration, global setup, projects and custom sequencing
+together.
 
 ## One cost
 

@@ -114,7 +114,12 @@ export const runtime: ReadonlyArray<string> = [
  * @category constants
  * @since 0.1.0
  */
-export const caches: ReadonlyArray<string> = ["NODE_COMPILE_CACHE", "VIBELANG_CACHE_DIR", "ZIG_GLOBAL_CACHE_DIR"]
+export const caches: ReadonlyArray<string> = [
+  "NODE_COMPILE_CACHE",
+  "NODE_DISABLE_COMPILE_CACHE",
+  "VIBELANG_CACHE_DIR",
+  "ZIG_GLOBAL_CACHE_DIR"
+]
 
 /**
  * The variables a system gives every process it starts, whatever environment
@@ -430,7 +435,35 @@ export interface Program {
   readonly execPath: string
   readonly execArgv: ReadonlyArray<string>
   readonly argv: ReadonlyArray<string>
+  readonly versions?: Readonly<Record<string, string | undefined>> | undefined
   readonly execve?: ((file: string, args: ReadonlyArray<string>, env: Record<string, string>) => void) | undefined
+}
+
+/** Matches the virtual entrypoint path Bun embeds in a standalone compiled executable. */
+const embeddedBunEntry = /^(?:\/\$bunfs\/|[A-Za-z]:[\\/]~BUN[\\/])/
+
+/**
+ * Builds the argument vector for replacing `program` with a new start via
+ * `execve`.
+ *
+ * Under Node or Bun running a script, `argv[1]` is the script file and
+ * `execArgv` holds runtime flags, so the restart keeps both. Under a
+ * standalone compiled Bun executable, `execPath` is the executable itself and
+ * `argv[1]` is Bun's virtual embedded entrypoint (`/$bunfs/...` on POSIX or
+ * `<drive>:\~BUN\...` on Windows); passing that entry back to the executable
+ * would hand it to the CLI as an extra subcommand, so the restart drops both
+ * `execArgv` and the virtual entrypoint and keeps only the user arguments.
+ *
+ * @throws {never}
+ * @category resolution
+ * @since 1.0.0
+ */
+export const restartArgv = (program: Program): Array<string> => {
+  const entry = program.argv[1]
+  if (program.versions?.["bun"] !== undefined && entry !== undefined && embeddedBunEntry.test(entry)) {
+    return [program.execPath, ...program.argv.slice(2)]
+  }
+  return [program.execPath, ...program.execArgv, ...program.argv.slice(1)]
 }
 
 /**
@@ -487,10 +520,7 @@ export const own = async (
       try {
         const waiting = await send(withheld)
         try {
-          program.execve(program.execPath, [program.execPath, ...program.execArgv, ...program.argv.slice(1)], {
-            ...short,
-            [handed]: waiting
-          })
+          program.execve(program.execPath, restartArgv(program), { ...short, [handed]: waiting })
           // Only a stand-in for the system's call returns: the program it started read the pipe.
           handedOver = true
         } finally {

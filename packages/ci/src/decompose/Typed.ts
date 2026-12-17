@@ -1,0 +1,403 @@
+/**
+ * Unified typed-command analysis for CI steps: recognizes safe nonincremental
+ * `tsc`/`vibelang` checks and non-watch `Vitest` runs (directly or through a
+ * single-command `package.json` script), combines them with post-install
+ * eligibility checks, and emits structured actionable diagnostics.
+ *
+ * @since 1.0.0
+ */
+
+import type { Inventory, Step } from "../contract/Inventory.vibe"
+import { followed } from "./Plan.vibe"
+import { checkPostInstall, inspectInstallStep, type PostInstallCheck, priorStepsOf } from "./PostInstall.ts"
+import { runOf } from "./Script.vibe"
+import { type Command, commands } from "./Shell.vibe"
+import { inspectTscStep, inspectTscWords, type RecognizedTsc } from "./Tsc.ts"
+import type { ReadRepoFile } from "./Tsconfig.ts"
+import { inspectVitestStep, inspectVitestWords, type RecognizedVitest, splitVitestStep } from "./Vitest.ts"
+import { join, type Manager, type Package, readObject, type Workspace } from "./Workspace.vibe"
+
+/**
+ * A recognized typed CI command (`tsc`/`vibelang` or `Vitest`).
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type TypedTarget = RecognizedTsc | RecognizedVitest
+
+/**
+ * One actionable diagnostic explaining why a step was not eligible for
+ * post-install splitting, typed target emission, or file-level unit splitting.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface TypedDiagnostic {
+  readonly source: "post-install" | "tsc" | "vitest"
+  readonly code: string
+  readonly message: string
+}
+
+/**
+ * Package-script wrapper metadata when a typed command was invoked through a
+ * single-command `package.json` script (such as `pnpm run typecheck` or
+ * `npm test`).
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ScriptWrapper {
+  readonly manager: Manager
+  readonly script: string
+}
+
+/**
+ * Full typed and post-install analysis for one CI step.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface TypedStepAnalysis {
+  readonly jobId: string
+  readonly stepId: string
+  readonly command: string
+  readonly cwd: string
+  readonly wrapper: ScriptWrapper | undefined
+  readonly postInstall: PostInstallCheck | undefined
+  readonly recognized: TypedTarget | undefined
+  readonly diagnostics: ReadonlyArray<TypedDiagnostic>
+}
+
+/**
+ * One diagnostic entry scoped to its job and step.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface StepDiagnostic extends TypedDiagnostic {
+  readonly jobId: string
+  readonly stepId: string
+}
+
+/**
+ * Aggregated typed-command and post-install diagnostic report for a whole CI
+ * inventory.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface TypedReport {
+  readonly steps: ReadonlyArray<TypedStepAnalysis>
+  readonly recognized: ReadonlyArray<TypedStepAnalysis>
+  readonly diagnostics: ReadonlyArray<StepDiagnostic>
+}
+
+/**
+ * Repository facts needed by {@link inspectStep} and {@link analyzeInventory}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface AnalyzeContext {
+  readonly files: ReadonlySet<string>
+  readonly readFile: ReadRepoFile
+  readonly workspace: Workspace | undefined
+}
+
+/**
+ * Per-step execution context supplied to {@link inspectStep}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface StepContext extends AnalyzeContext {
+  readonly jobId: string
+  readonly prior: ReadonlyArray<Step>
+  readonly relied: boolean
+}
+
+const shellSettings = /^[-+][A-Za-z]+$/
+const pmSettingEnv = /^(?:npm_config_|pnpm_config_|yarn_|bun_config_)/i
+
+const isInertLine = (command: Command): boolean => {
+  const [head, ...rest] = command.words.map((word) => word.text)
+  return (command.joint === "first" || command.joint === ";") &&
+    head === "set" &&
+    command.assignments.length === 0 &&
+    rest.every((word, index) => shellSettings.test(word) || /^[-+][A-Za-z]*o$/.test(rest[index - 1] ?? ""))
+}
+
+const normalizeCwd = (cwd: string): string | undefined => {
+  if (cwd.includes("${{") || cwd.startsWith("/") || cwd.startsWith("~")) return undefined
+  return join("", cwd)
+}
+
+const manifestPathOf = (cwd: string): string => cwd === "" ? "package.json" : `${cwd}/package.json`
+
+const readScripts = (cwd: string, readFile: ReadRepoFile): Readonly<Record<string, string>> => {
+  const text = readFile(manifestPathOf(cwd))
+  if (typeof text !== "string") return {}
+  const declared = readObject(text)?.["scripts"]
+  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return {}
+  return Object.fromEntries(
+    Object.entries(declared).filter((entry): entry is [string, string] => typeof entry[1] === "string")
+  )
+}
+
+interface UnwrappedScript {
+  readonly wrapper: ScriptWrapper
+  readonly words: ReadonlyArray<string>
+}
+
+const unwrapScript = (
+  step: Pick<Step, "command" | "env">,
+  scripts: Readonly<Record<string, string>>
+): UnwrappedScript | undefined => {
+  if (step.command.includes(">") || Object.keys(step.env).some((name) => pmSettingEnv.test(name))) return undefined
+  const parsed = commands(step.command)
+  if (parsed === undefined) return undefined
+  const active = parsed.filter((command) => !isInertLine(command))
+  if (active.length !== 1) return undefined
+  const only = active[0]!
+  const plain = (only.joint === "first" || only.joint === ";") &&
+    !only.background &&
+    !only.conditional &&
+    only.assignments.length === 0 &&
+    only.words.every((word) => word.literal)
+  if (!plain) return undefined
+  const initial = runOf(only.words.map((word) => word.text))
+  if (initial === undefined || !Object.hasOwn(scripts, initial.script)) return undefined
+
+  let currentName = initial.script
+  let extra = initial.rest[0] === "--" ? initial.rest.slice(1) : initial.rest
+  const seen = new Set<string>()
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (seen.has(currentName)) return undefined
+    seen.add(currentName)
+    if (Object.hasOwn(scripts, `pre${currentName}`) || Object.hasOwn(scripts, `post${currentName}`)) {
+      return undefined
+    }
+    const body = scripts[currentName]!
+    if (body.includes(">")) return undefined
+    const inner = commands(body)
+    if (inner === undefined || inner.length !== 1) return undefined
+    const innerCmd = inner[0]!
+    if (
+      innerCmd.background ||
+      innerCmd.assignments.length > 0 ||
+      innerCmd.words.some((word) => !word.literal)
+    ) return undefined
+    const innerWords = [...innerCmd.words.map((word) => word.text), ...extra]
+    const nested = runOf(innerWords)
+    if (nested !== undefined && nested.manager === initial.manager && Object.hasOwn(scripts, nested.script)) {
+      currentName = nested.script
+      extra = nested.rest[0] === "--" ? nested.rest.slice(1) : nested.rest
+      continue
+    }
+    return {
+      wrapper: { manager: initial.manager, script: initial.script },
+      words: innerWords
+    }
+  }
+  return undefined
+}
+
+const transitiveUpstream = (workspace: Workspace | undefined, cwd: string): ReadonlyArray<Package> => {
+  if (workspace === undefined) return []
+  const owner = workspace.packages.find((pkg) => pkg.directory === cwd)
+  if (owner === undefined) return []
+  const byName = new Map(workspace.packages.map((pkg) => [pkg.name, pkg]))
+  const seen = new Set<string>([owner.name])
+  const queue: Array<Package> = [owner]
+  const upstream: Array<Package> = []
+  while (queue.length > 0) {
+    const next = queue.shift()!
+    for (const depName of next.dependencies) {
+      if (seen.has(depName)) continue
+      seen.add(depName)
+      const dep = byName.get(depName)
+      if (dep !== undefined) {
+        upstream.push(dep)
+        queue.push(dep)
+      }
+    }
+  }
+  return upstream
+}
+
+/**
+ * Inspects one CI step for post-install eligibility and safe typed `tsc` or
+ * `Vitest` recognition (either direct or through a single-command
+ * `package.json` script).
+ *
+ * @category recognizing
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const inspectStep = (step: Step, context: StepContext): TypedStepAnalysis => {
+  const diagnostics: Array<TypedDiagnostic> = []
+  const postInstall = context.prior.length > 0 ? checkPostInstall(step, context.prior, context.relied) : undefined
+  if (postInstall !== undefined && !postInstall.eligible) {
+    diagnostics.push({ source: "post-install", code: postInstall.code, message: postInstall.message })
+  }
+  const precededByWrites = context.prior.some((earlier) => !inspectInstallStep(earlier).ok)
+
+  const normalizedCwd = normalizeCwd(step.cwd)
+  const scripts = normalizedCwd === undefined ? {} : readScripts(normalizedCwd, context.readFile)
+  const scriptNames = new Set(Object.keys(scripts))
+  const upstream = normalizedCwd === undefined ? [] : transitiveUpstream(context.workspace, normalizedCwd)
+  const runtimeDeps = upstream.map((pkg) => pkg.name)
+  const unwrapped = normalizedCwd === undefined ? undefined : unwrapScript(step, scripts)
+
+  const tscContext = {
+    readFile: context.readFile,
+    upstreamPackages: upstream,
+    precededByWrites,
+    packageScripts: scriptNames
+  }
+  const vitestContext = {
+    files: context.files,
+    readFile: context.readFile,
+    runtimeDependencies: runtimeDeps,
+    precededByWrites,
+    followed: context.relied,
+    packageScripts: scriptNames
+  }
+
+  const tsc = unwrapped === undefined
+    ? inspectTscStep(step, tscContext)
+    : inspectTscWords(unwrapped.words, step.cwd, tscContext, step.runner)
+  if (tsc.kind === "recognized") {
+    for (const item of tsc.target.blockingDiagnostics) {
+      diagnostics.push({ source: "tsc", code: item.code, message: item.message })
+    }
+    if (!tsc.target.declarationBoundary.eligible) {
+      for (const reason of tsc.target.declarationBoundary.reasons) {
+        diagnostics.push({ source: "tsc", code: reason.code, message: reason.message })
+      }
+    }
+    return {
+      jobId: context.jobId,
+      stepId: step.id,
+      command: step.command,
+      cwd: step.cwd,
+      wrapper: unwrapped?.wrapper,
+      postInstall,
+      recognized: tsc.target,
+      diagnostics
+    }
+  }
+  if (tsc.kind === "rejected") {
+    for (const item of tsc.diagnostics) {
+      diagnostics.push({ source: "tsc", code: item.code, message: item.message })
+    }
+    return {
+      jobId: context.jobId,
+      stepId: step.id,
+      command: step.command,
+      cwd: step.cwd,
+      wrapper: unwrapped?.wrapper,
+      postInstall,
+      recognized: undefined,
+      diagnostics
+    }
+  }
+
+  const vitest = unwrapped === undefined
+    ? inspectVitestStep(step, vitestContext)
+    : inspectVitestWords(unwrapped.words, step.cwd, vitestContext, step.runner)
+  if (vitest.kind === "recognized") {
+    for (const item of vitest.target.typedTargetBlockers) {
+      diagnostics.push({ source: "vitest", code: item.code, message: item.message })
+    }
+    for (const item of vitest.target.shellFileSplitBlockers) {
+      if (!diagnostics.some((existing) => existing.source === "vitest" && existing.code === item.code)) {
+        diagnostics.push({ source: "vitest", code: item.code, message: item.message })
+      }
+    }
+    return {
+      jobId: context.jobId,
+      stepId: step.id,
+      command: step.command,
+      cwd: step.cwd,
+      wrapper: unwrapped?.wrapper,
+      postInstall,
+      recognized: vitest.target,
+      diagnostics
+    }
+  }
+  if (vitest.kind === "rejected") {
+    for (const item of vitest.diagnostics) {
+      diagnostics.push({ source: "vitest", code: item.code, message: item.message })
+    }
+    return {
+      jobId: context.jobId,
+      stepId: step.id,
+      command: step.command,
+      cwd: step.cwd,
+      wrapper: unwrapped?.wrapper,
+      postInstall,
+      recognized: undefined,
+      diagnostics
+    }
+  }
+
+  return {
+    jobId: context.jobId,
+    stepId: step.id,
+    command: step.command,
+    cwd: step.cwd,
+    wrapper: undefined,
+    postInstall,
+    recognized: undefined,
+    diagnostics
+  }
+}
+
+/**
+ * Analyzes every step of every job in `inventory` and returns a structured
+ * {@link TypedReport} of recognized typed targets and actionable diagnostics.
+ *
+ * @category recognizing
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const analyzeInventory = (inventory: Pick<Inventory, "jobs">, context: AnalyzeContext): TypedReport => {
+  const relied = followed(inventory.jobs)
+  const priors = priorStepsOf(inventory.jobs)
+  const steps: Array<TypedStepAnalysis> = []
+  for (const job of inventory.jobs) {
+    for (const step of job.steps) {
+      steps.push(
+        inspectStep(step, {
+          ...context,
+          jobId: job.id,
+          prior: priors.get(step)!,
+          relied: relied.has(step)
+        })
+      )
+    }
+  }
+  const recognized = steps.filter((entry) => entry.recognized !== undefined)
+  const diagnostics = steps.flatMap((entry) =>
+    entry.diagnostics.map((item): StepDiagnostic => ({ ...item, jobId: entry.jobId, stepId: entry.stepId }))
+  )
+  return { steps, recognized, diagnostics }
+}
+
+/**
+ * Applies explicit opt-in observed file-level splitting to a step whose
+ * {@link TypedStepAnalysis} recognized an eligible coverage-disabled Vitest
+ * invocation. Returns `undefined` when ineligible.
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const splitOptInVitestStep = (
+  step: Step,
+  analysis: TypedStepAnalysis
+): ReadonlyArray<Step> | undefined =>
+  analysis.recognized?.kind === "vitest"
+    ? splitVitestStep(step, analysis.recognized, analysis.wrapper?.manager)
+    : undefined

@@ -549,7 +549,7 @@ export const rootMetadata = (plan: {
       visited.add(label)
       const target = byLabel.get(label)
       if (target === undefined) continue
-      if (Target.isExclusive(target.attrs)) exclusive = true
+      if (Target.requiresExclusiveExecution(target.attrs)) exclusive = true
       for (const dependency of target.dependencies) stack.push(dependency)
     }
     estimates.set(root, Math.max(1, visited.size))

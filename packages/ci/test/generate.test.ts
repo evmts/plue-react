@@ -1091,6 +1091,138 @@ describe("how many targets run at once", () => {
     })
     expect(mapOf(inventory([variants])).maxJobs).toBe(1)
   })
+
+  it("isolates 2 conflicting writers exclusively while running 8 independent checks in parallel", () => {
+    const checks = Array.from({ length: 8 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
+    const document = inventory([
+      job("writer-a", [step("writer-a:1", "make build")]),
+      job("writer-b", [step("writer-b:1", "make migrate")]),
+      job("checks", checks)
+    ])
+    const generated = generate(document)
+    const source = content(generated, packagePath)
+    const workflow = content(generated, workflowPath)
+    const map = Schema.decodeUnknownSync(Schema.fromJsonString(TargetMap))(content(generated, targetMapPath))
+
+    // Global `--jobs 1` is replaced by per-writer exclusion so all 8 confined checks run in parallel.
+    expect(map.maxJobs).toBeUndefined()
+    expect(smthrsRun(workflow)).toBe(
+      `npx --yes --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' ` +
+        `--cache-dir "${stateDirectory}"`
+    )
+    expect(workflow).toContain(
+      "      # Conflicting writers run alone; independent checks run in parallel.\n      - run: >-\n"
+    )
+    expect(workflow).not.toContain("--jobs 1")
+    expect(workflow).not.toContain("Targets that can write the same files run one at a time.")
+
+    // Both conflicting writers run exclusively, with no fake dependency edge coupling their failure semantics.
+    for (const label of ["writer-a-1", "writer-b-1"]) {
+      const target = declaration(source, label)
+      expect(target).toContain("exclusive: \"execution\"")
+      expect(target).toContain(`sandbox: "none"`)
+      expect(target).toContain("data: [repository]")
+    }
+    for (let index = 1; index <= 8; index += 1) {
+      const target = declaration(source, `c-1-pkg${index}`)
+      expect(target).not.toContain("exclusive: \"execution\"")
+      expect(target).toContain("sandbox: { network: true }")
+    }
+    // Reordering input jobs produces identical generated files.
+    expect(generate({ ...document, jobs: [...document.jobs].reverse() })).toEqual(generated)
+  })
+
+  it("preserves ordered writer dependencies and setup outputs alongside 8 independent checks", () => {
+    const checks = Array.from({ length: 8 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
+    const ordered = generate(inventory([
+      job("writer-a", [step("writer-a:1", "make build")]),
+      job("writer-b", [step("writer-b:1", "make smoke")], { needs: ["writer-a"] }),
+      job("checks", checks)
+    ]))
+    const orderedSource = content(ordered, packagePath)
+    expect(declaration(orderedSource, "writer-a-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(orderedSource, "writer-b-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(orderedSource, "writer-b-1")).toMatch(/data: \[repository, step\d+\]/)
+    expect(declaration(orderedSource, "c-1-pkg1")).not.toContain("exclusive: \"execution\"")
+    expect(smthrsRun(content(ordered, workflowPath))).not.toContain("--include-exclusive")
+    expect(smthrsRun(content(ordered, workflowPath))).not.toContain("--jobs 1")
+
+    // A narrowed setup build that feeds 8 confined checks stays exclusive beside an unrelated writer.
+    const withSetup = generate(inventory([
+      job("app", [
+        step("app:1", "make gen", { inputs: ["schema/**"], outputs: ["gen/**"], from: "app:1" }),
+        ...Array.from(
+          { length: 8 },
+          (_, index) =>
+            step(`app:2:p${index + 1}`, `pnpm --filter=p${index + 1} test`, {
+              inputs: [`packages/p${index + 1}/**`],
+              from: "app:2"
+            })
+        )
+      ]),
+      job("writer-b", [step("writer-b:1", "make integration")])
+    ]))
+    const setupSource = content(withSetup, packagePath)
+    expect(declaration(setupSource, "app-1")).toContain("S.Shell.Build(")
+    expect(declaration(setupSource, "app-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(setupSource, "writer-b-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(setupSource, "writer-b-1")).toContain("data: [repository]")
+    expect(declaration(setupSource, "app-2-p1")).not.toContain("exclusive: \"execution\"")
+    expect(declaration(setupSource, "app-2-p1")).toContain("sandbox: { network: true }")
+    expect(declaration(setupSource, "app-2-p1")).toMatch(/data: \[S\.glob\("\/\/packages\/p1\/\*\*"\), step0\]/)
+  })
+
+  it("handles multi-leg workflows, disjoint hosts, shared trees, and wide fallback conservatively", () => {
+    const file = ".github/workflows/ci.yml"
+    const checks = Array.from({ length: 4 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
+    // Explicit leg selection already includes exclusive targets, so `--include-exclusive` is omitted.
+    const multiLeg = generate(inventory([
+      job("ci.yml:w1", [step("w1:1", "node build.js")], { runsOn: "ubuntu-latest" }),
+      job("ci.yml:checks", checks, { runsOn: "ubuntu-latest" }),
+      job("ci.yml:w2", [step("w2:1", "node smoke.js")], { runsOn: "ubuntu-latest" })
+    ], {
+      toolchains: [
+        { name: "node", source: file, version: "18", job: "ci.yml:w1" },
+        { name: "node", source: file, version: "18", job: "ci.yml:checks" },
+        { name: "node", source: file, version: "20", job: "ci.yml:w2" }
+      ]
+    }))
+    const multiLegWorkflow = content(multiLeg, workflowPath)
+    expect(smthrsRun(multiLegWorkflow)).not.toContain("--jobs 1")
+    expect(smthrsRun(multiLegWorkflow)).not.toContain("--include-exclusive")
+    expect(multiLegWorkflow).toContain(
+      "      # Conflicting writers run alone; independent checks run in parallel.\n      - run: >-\n"
+    )
+    expect(declaration(content(multiLeg, packagePath), "w1-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(content(multiLeg, packagePath), "w2-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(content(multiLeg, packagePath), "c-1-pkg1")).not.toContain("exclusive: \"execution\"")
+
+    // Wide fallback (> 1 MiB narrowed inputs) loses confinement and falls back to `--jobs 1` and `maxJobs: 1`.
+    const hugeInputs = Array.from({ length: 4000 }, (_, index) => `packages/${"p".repeat(200)}-${index}/**`)
+    const wide = generate(inventory([
+      job("writer-a", [step("writer-a:1", "make build")]),
+      job("checks", [
+        step("c:1:a", "true", { inputs: hugeInputs, from: "c:1" }),
+        step("c:1:b", "true", { inputs: hugeInputs, from: "c:1" })
+      ])
+    ]))
+    expect(content(wide, packagePath)).not.toContain("exclusive: \"execution\"")
+    expect(smthrsRun(content(wide, workflowPath))).toContain("--jobs 1")
+    expect(smthrsRun(content(wide, workflowPath))).not.toContain("--include-exclusive")
+    expect(Schema.decodeUnknownSync(Schema.fromJsonString(TargetMap))(content(wide, targetMapPath)).maxJobs).toBe(1)
+
+    // Shared-tree writers (Justfile + Makefile) alongside confined checks also unlock parallel checks safely.
+    const sharedTree = generate(inventory([
+      job("justfile:w1", [step("w1:1", "just gen")], { source: "justfile", file: "justfile", triggers: [] }),
+      job("makefile:w2", [step("w2:1", "make check")], { source: "makefile", file: "Makefile", triggers: [] }),
+      job("checks", checks)
+    ]))
+    expect(declaration(content(sharedTree, packagePath), "w1-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(content(sharedTree, packagePath), "w2-1")).toContain("exclusive: \"execution\"")
+    expect(declaration(content(sharedTree, packagePath), "c-1-pkg1")).not.toContain("exclusive: \"execution\"")
+    expect(smthrsRun(content(sharedTree, workflowPath))).not.toContain("--include-exclusive")
+    expect(smthrsRun(content(sharedTree, workflowPath))).not.toContain("--jobs 1")
+  })
 })
 
 describe("large graphs", () => {

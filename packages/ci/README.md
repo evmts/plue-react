@@ -55,6 +55,31 @@ replay command measures your existing workflow separately.
 
 [Compare the measurements and their limits](docs/about/benchmarks.md).
 
+## Building the launchers
+
+The regular package build bundles the Node CLI. An installed copy loads the
+commands it needs and can reuse Node’s compile cache. Set
+`SMITHERS_CI_DISABLE_BUNDLE=1` to run the individual JavaScript modules.
+
+For a runner that starts many short processes, you can also build standalone
+Bun bytecode packages. From a prepared Smithers workspace with the native
+helpers built, run the following on the target host.
+
+```sh
+pnpm --dir packages/ci run build:native
+pnpm --dir packages/smithers run build:native
+```
+
+The builds smoke-test the executables. On Linux x64 with glibc, pack them
+separately with `npm pack ./packages/ci/out/native-binaries/ci-linux-x64`
+and `npm pack ./packages/smithers/out/tui-binaries/tui-linux-x64`.
+Install the matching version beside the CLI or point `SMITHERS_CI_NATIVE_BIN`
+and `SMITHERS_TUI_BIN` at the installed executables outside the checkout.
+
+Only `smithers-ci inventory` uses the native CI executable. Other CI commands
+continue to run on Node. Set `SMITHERS_CI_NATIVE=0` to disable native CI
+dispatch. The TUI can also run with Bun or Node 26.4 and later.
+
 ## Documentation
 
 | Guide                                               | What it covers                                                                      |

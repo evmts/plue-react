@@ -181,7 +181,9 @@ export const recordingSmthrs = (brokenPlan: boolean, prints = "") => {
   const directory = makeEmptyDirectory()
   const log = join(directory, "commands")
   const command = join(directory, "smthrs")
-  const planCase = brokenPlan ? `case "$*" in *--plan*) echo "no plan here"; exit 0;; esac\n` : ""
+  const planCase = brokenPlan
+    ? `unset SMITHERS_CI_RECEIPT\ncase "$*" in *--plan*) echo "no plan here"; exit 0;; esac\n`
+    : ""
   const printed = prints === "" ? "" : `echo '${prints}'\n`
   writeFileSync(command, `#!/bin/sh\necho "$*" >> ${log}\n${printed}${planCase}exec ${smthrs} "$@"\n`)
   chmodSync(command, 0o755)

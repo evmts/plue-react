@@ -47,6 +47,7 @@ import type {
   ReplayReport,
   StepFailure
 } from "../contract/ReplayReport.vibe"
+import type { Plan } from "../contract/Plan.vibe"
 import { type Parts, type Recorder, RunRecord, type TargetResult } from "../contract/RunRecord.vibe"
 import { defaultSettings, type Row } from "../contract/Selection.vibe"
 import { path as targetMapPath, TargetMap } from "../contract/TargetMap.vibe"
@@ -177,6 +178,7 @@ import {
   tooFewLeft,
   totalsOf,
   trialOf,
+  validatedRunPlan,
   withCheckout,
   type Unit,
   unitKey
@@ -329,6 +331,7 @@ interface Measured {
 /** Where a first pass of Smithers build leaves what it spent beside its targets. */
 interface Spent {
   parts?: Parts | undefined
+  plan?: Plan | undefined
 }
 
 /**
@@ -988,9 +991,25 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      * step that opens none has read nothing of the commit. `seen` is the commit the steps find checked out, where
      * that is another than `commit`: the one that holds the files `apply` writes, in `commit`'s place.
      */
+    // Commit count and first parent are immutable properties of each commit in the replay's source mirror.
+    const commitMetadata = new Map<string, { readonly count: number; readonly parent: string | undefined }>()
+    effect function metadataOf(commit: string) {
+      const cached = commitMetadata.get(commit)
+      if (cached !== undefined) return cached
+      const [counted, parents] = try all([
+        git(source, ["rev-list", "--count", commit]),
+        git(source, ["rev-list", "--parents", "--max-count=1", commit])
+      ], { concurrency: "unbounded" })
+      const info = {
+        count: Number(counted),
+        parent: (lines(parents)[0] as string).split(" ")[1]
+      }
+      commitMetadata.set(commit, info)
+      return info
+    }
+
     effect function givenAt(commit: string, place: Confined, own: Prepared, seen: string = commit) {
-      const count = Number(try git(source, ["rev-list", "--count", commit]))
-      const [, parent] = (lines(try git(source, ["rev-list", "--parents", "--max-count=1", commit]))[0] as string).split(" ")
+      const { count, parent } = try metadataOf(commit)
       const directory = path.join(work, "events", path.basename(place.home))
       try orFail(fs.makeDirectory(directory, { recursive: true }), "could not write the event files")
       for (const [name, text] of eventFiles(own.inventory.events ?? {}, seen, parent)) {
@@ -1053,7 +1072,12 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       ])
       const watch = try watchFor(stall.minutes, stall.table)
       const given = try givenAt(commit, site.place, own, applied?.seen)
-      const environment = { ...startEnv(site), ...given, ...printsNotes }
+      const environment = {
+        ...startEnv(site),
+        ...given,
+        ...printsNotes,
+        ...(targets === undefined && spent !== undefined ? { SMITHERS_CI_RECEIPT: "plan" } : {})
+      }
       const handed = starter === undefined ? undefined : token
       // Smithers build runs the mode's jobs: they start only where the disk has room, and end when it would fill.
       try disk.admit(Effect.void)
@@ -1067,16 +1091,22 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         disk.release
       )
       const stalled = try Ref.get(watch.stalled)
-      const record = effect {
+      const parsedRecord = effect {
         const text = try tryPromise(() => recordText(file))
-        return try Schema.decodeUnknownEffect(Schema.fromJsonString(RunRecord))(text)
+        const raw = try Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(text)
+        const decoded = try Schema.decodeUnknownEffect(RunRecord)(raw)
+        return { raw, record: decoded }
       } catch () => undefined
+      const record = parsedRecord?.record
       if (!stalled) {
-        if (record === undefined) {
+        if (parsedRecord === undefined) {
           throw failure("command-failed", `smthrs ci wrote no run record: ${diagnosticTail(output.text, outputLimit)}`)
         }
-        if (output.exitCode !== 0 && record.results.every((result) => result.status !== "failed")) {
+        if (output.exitCode !== 0 && parsedRecord.record.results.every((result) => result.status !== "failed")) {
           throw failure("command-failed", `smthrs ci exited ${output.exitCode} with a passing run record`)
+        }
+        if (targets === undefined && spent !== undefined) {
+          spent.plan = validatedRunPlan(parsedRecord.raw, own.labels)
         }
       }
       // The first pass is the run a wall time covers: its parts are the ones kept.
@@ -1732,7 +1762,8 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         let rowsHere: ReadonlyArray<Row> = []
         let chosen: ReadonlyArray<string> | undefined = undefined
         if (fast !== undefined && fastNotMeasured === undefined) {
-          const rows = try onNormalCopy(parts.rows(normalCopy, normalRecord, try planOf(normal, own)))
+          const plan = spent.plan ?? (try planOf(normal, own))
+          const rows = try onNormalCopy(parts.rows(normalCopy, normalRecord, plan))
           const answered = try askModel(parts, rows)
           if (typeof answered === "string") {
             fastNotMeasured = answered

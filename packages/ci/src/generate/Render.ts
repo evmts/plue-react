@@ -10,8 +10,8 @@ import { commitQuestion, type Inventory, stepTimeoutHours, type Toolchain } from
 import type { Failure, GeneratedFile, GenerateOptions } from "../contract/Parts.vibe"
 import { reasonsSentence } from "../contract/Reasons.vibe"
 import { path as targetMapPath, type TargetMap } from "../contract/TargetMap.vibe"
-import { variantKey } from "./Expressions.vibe"
 import { keepValue, keepVariable, keptNotes, type KeptRun, keptRuns, keptSteps } from "./Kept.vibe"
+import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
 import { type Leg, repositoryLabel, type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
 import * as Yaml from "./Yaml.vibe"
 
@@ -175,10 +175,6 @@ const renderWorkspace = (inventory: Inventory): ReadonlyArray<string> => [
   ``
 ]
 
-// True for a target held to its step's inputs by the read sandbox.
-const narrows = (target: StepTarget, narrowed: boolean): boolean =>
-  narrowed && target.rule === "check" && target.inputs !== undefined && !target.keeps
-
 // Paths a tool writes as it runs and never reads to decide its result: npm keeps a log of every command in the
 // first, Node keeps the code it compiled in the second, which it checks against the source before it uses it and
 // which is not the same bytes from one run to the next, and Go's tools count their runs in the third. Left out of
@@ -202,7 +198,7 @@ const builds = (
 // A step that keeps files in the build's cache directory from one run to the next is not observed: no record
 // holds what it found there, so it always runs, as a step that restores a cache must.
 const observes = (target: StepTarget, narrowed: boolean): boolean =>
-  !narrows(target, narrowed) && !builds(target, narrowed) && !target.keeps
+  !isConfined(target, narrowed) && !builds(target, narrowed) && !target.keeps
 
 // The files a target declares.
 //
@@ -287,11 +283,12 @@ const renderTarget = (
   index: number,
   variables: ReadonlyMap<string, string>,
   narrowed: boolean,
-  passed: ReadonlyArray<string>
+  passed: ReadonlyArray<string>,
+  exclusive: boolean
 ): string => {
   const data = [...filesOf(target, narrowed), ...target.dependencies.map((label) => variables.get(label) as string)]
   const observed = observes(target, narrowed)
-  const confined = narrows(target, narrowed)
+  const confined = isConfined(target, narrowed)
   const held = confined && target.runEnv.length > 0
   // Only an explicit declaration on a self-contained check can close its network. The step's environment
   // also distinguishes it from unmarked work when the planner coalesces otherwise identical commands.
@@ -312,6 +309,7 @@ const renderTarget = (
     ...(held ? [given(target)] : []),
     // The steps of one job share a checkout, a home and a temporary directory no other job sees.
     ...(target.machine === undefined ? [] : [`machine: ${text(target.machine)}`]),
+    ...(exclusive ? [`exclusive: "execution"`] : []),
     `timeout: ${text(stepTimeout)}`,
     `data: [${data.join(", ")}]`
   ]
@@ -330,7 +328,8 @@ const renderDeclaration = (
   inventory: Inventory,
   plan: StepPlan,
   narrowed: boolean,
-  passed: ReadonlyArray<string>
+  passed: ReadonlyArray<string>,
+  schedule: SchedulePlan
 ): string => {
   const shared = plan.targets.length > sharedInputsAbove
   const variables = new Map(plan.targets.map((target, index) => [target.label, `step${index}`]))
@@ -351,7 +350,9 @@ const renderDeclaration = (
     ),
     `const repository = ${shared ? `S.Filegroup({ srcs: [S.glob("//**")] })` : `S.glob("//**")`}`,
     ``,
-    ...plan.targets.map((target, index) => renderTarget(target, index, variables, narrowed, passed)),
+    ...plan.targets.map((target, index) =>
+      renderTarget(target, index, variables, narrowed, passed, schedule.exclusiveLabels.has(target.label))
+    ),
     `export const Package = S.Package({`,
     `  targets: {`,
     [
@@ -727,38 +728,13 @@ export const cacheAction = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc398
 export const noSharedCache =
   "No shared cache, so results stay on this runner. To share them, set the SMITHERS_CACHE_URL variable and the SMITHERS_CACHE_TOKEN secret."
 
-// True when two targets that may run at once could write the same files.
-//
-// A target held to its inputs by the read sandbox cannot write the working tree. Every other target can: a setup
-// target, and a target that declares the whole repository. Such a target is safe beside another only when one of
-// the two always runs after the other, when they run on different systems, or when both were split from one
-// command that ran them at the same time (`Step.atOnce`). `plan.targets` is in dependency order.
-//
-// Two jobs on machines of their own cannot write the same files, and still run one at a time: they share the
-// runner's ports and its `/tmp`, where two jobs that each start a server on one port pass on two runners.
-const collides = (plan: StepPlan, narrowed: boolean): boolean => {
-  const before = new Map<string, ReadonlySet<string>>()
-  for (const target of plan.targets) {
-    const earlier = new Set<string>(target.dependencies)
-    for (const label of target.dependencies) {
-      for (const other of before.get(label) as ReadonlySet<string>) earlier.add(other)
-    }
-    before.set(target.label, earlier)
+// The comment above the workflow's `smthrs ci` step explaining any conflict serialization.
+const scheduleComment = (mode: SchedulePlan["mode"]): ReadonlyArray<string> => {
+  if (mode === "serial") return ["Targets that can write the same files run one at a time."]
+  if (mode === "exclusive-writers") {
+    return ["Conflicting writers run alone; independent checks run in parallel."]
   }
-  const ordered = (one: StepTarget, other: StepTarget): boolean =>
-    (before.get(one.label) as ReadonlySet<string>).has(other.label) ||
-    (before.get(other.label) as ReadonlySet<string>).has(one.label)
-  const apart = (one: StepTarget, other: StepTarget): boolean =>
-    one.host !== undefined && other.host !== undefined && one.host !== other.host
-  const together = (one: StepTarget, other: StepTarget): boolean =>
-    one.atOnce && other.atOnce && one.job === other.job && one.step === other.step &&
-    variantKey(one.variant) === variantKey(other.variant)
-  return plan.targets.some((writer) =>
-    !narrows(writer, narrowed) &&
-    plan.targets.some((other) =>
-      other !== writer && !ordered(writer, other) && !apart(writer, other) && !together(writer, other)
-    )
-  )
+  return []
 }
 
 // A word as a shell reads it back unchanged.
@@ -802,7 +778,7 @@ const renderWorkflow = (
   plan: StepPlan,
   cache: string | undefined,
   confined: boolean,
-  serial: boolean,
+  schedule: SchedulePlan,
   allowDocker: boolean,
   refs: ReadonlyMap<string, string>,
   results: ReadonlyArray<KeptRun>
@@ -811,6 +787,7 @@ const renderWorkflow = (
   const machines = new Set(plan.targets.flatMap((target) => target.machine === undefined ? [] : [target.machine]))
   const apart = plan.legs.length > 0
   const varying = varyingTools(plan.legs)
+  const scheduleFlags = schedule.workflowSerial ? "--jobs 1" : ""
   // Each machine keeps its own results: they were made under its versions.
   // A runner can be a list of labels, which an expression prints only through `join`.
   const machine = plan.runners.some((runner) => runner.includes(",")) ? "join(matrix.os, '-')" : "matrix.os"
@@ -900,7 +877,7 @@ const renderWorkflow = (
                     Yaml.entry(
                       "run",
                       `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
-                        serial ? " --jobs 1" : ""
+                        scheduleFlags === "" ? "" : ` ${scheduleFlags}`
                       } --cache-dir "${stateDirectory}"`
                     ),
                     Yaml.entry(
@@ -919,7 +896,7 @@ const renderWorkflow = (
                       ])
                     )
                   ],
-                  serial ? ["Targets that can write the same files run one at a time."] : []
+                  scheduleComment(schedule.mode)
                 ),
                 // Each step that sends a job's results out, as the repository wrote it, after the job's own steps.
                 ...results.flatMap((run, order) => keptSteps(run.step, run.place, run.index, order))
@@ -937,10 +914,10 @@ const renderWorkflow = (
 /**
  * The target map (contract 11): the label a run record reports for each
  * step. A step that shares its target with an equal step of another job has
- * an entry of its own with that target's label. At most one target runs at a
- * time when two of them could write the same files.
+ * an entry of its own with that target's label. Caps `maxJobs` to 1 only when
+ * the schedule falls back to whole-run serialization.
  */
-const renderTargetMap = (plan: StepPlan, serial: boolean): string => {
+const renderTargetMap = (plan: StepPlan, schedule: SchedulePlan): string => {
   const map: TargetMap = {
     version: 1,
     targets: plan.targets.flatMap((target) =>
@@ -954,7 +931,7 @@ const renderTargetMap = (plan: StepPlan, serial: boolean): string => {
         ...(target.machine === undefined ? {} : { machine: target.machine })
       }))
     ),
-    ...(serial ? { maxJobs: 1 } : {})
+    ...(schedule.maxJobs === undefined ? {} : { maxJobs: schedule.maxJobs })
   }
   return `${JSON.stringify(map, undefined, 2)}\n`
 }
@@ -1005,11 +982,14 @@ export const renderFiles = (
 ): Result.Result<ReadonlyArray<GeneratedFile>, Failure> => {
   const fits = (content: string): boolean => new TextEncoder().encode(content).length <= maximumPackageBytes
   const passed = options?.inheritEnv ?? []
-  const narrowed = renderDeclaration(inventory, plan, true, passed)
-  if (fits(narrowed)) return Result.succeed(filesOfPlan(inventory, plan, options, narrowed, true))
+  const narrowedSchedule = analyzeSchedule(plan, true)
+  const narrowed = renderDeclaration(inventory, plan, true, passed, narrowedSchedule)
+  if (fits(narrowed)) return Result.succeed(filesOfPlan(inventory, plan, options, narrowed, true, narrowedSchedule))
   return Result.flatMap(wide(), (widened) => {
-    const targets = renderDeclaration(inventory, widened, false, passed)
-    return fits(targets) ? Result.succeed(filesOfPlan(inventory, widened, options, targets, false)) : Result.fail({
+    const widenedSchedule = analyzeSchedule(widened, false)
+    const targets = renderDeclaration(inventory, widened, false, passed, widenedSchedule)
+    if (fits(targets)) return Result.succeed(filesOfPlan(inventory, widened, options, targets, false, widenedSchedule))
+    return Result.fail({
       code: "unsupported",
       message: `The generated targets exceed the ${maximumPackageBytes} bytes Smithers reads from ${workspacePath}.`,
       part: "generate"
@@ -1023,9 +1003,9 @@ const filesOfPlan = (
   plan: StepPlan,
   options: GenerateOptions | undefined,
   targets: string,
-  held: boolean
+  held: boolean,
+  schedule: SchedulePlan
 ): ReadonlyArray<GeneratedFile> => {
-  const serial = collides(plan, held)
   // A job the inventory leaves out stays in the repository's own workflow: the notes say which, and why.
   const notes = [
     ...plan.notes,
@@ -1040,8 +1020,8 @@ const filesOfPlan = (
         options?.cache,
         // The runner needs the sandbox only when a target runs under it. An observed target needs nothing installed:
         // smithers-ci records it with its own program on a GitHub-hosted Linux runner, x86_64 or arm64.
-        plan.targets.some((target) => narrows(target, held)),
-        serial,
+        plan.targets.some((target) => isConfined(target, held)),
+        schedule,
         options?.allowDocker === true,
         actionRefs(inventory.toolchains),
         keptRuns(inventory.jobs, plan)
@@ -1049,7 +1029,7 @@ const filesOfPlan = (
     },
     { path: workspacePath, content: targets },
     { path: packIgnorePath, content: renderPackIgnore() },
-    { path: targetMapPath, content: renderTargetMap(plan, serial), written: false },
+    { path: targetMapPath, content: renderTargetMap(plan, schedule), written: false },
     ...(plan.legs.length === 0 ? [] : [{ path: legsPath, content: renderLegs(plan.legs) }]),
     ...(notes.length === 0 ? [] : [{ path: notesPath, content: renderNotes(notes) }])
   ]

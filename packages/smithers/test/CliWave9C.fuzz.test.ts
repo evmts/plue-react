@@ -105,8 +105,10 @@ describe("@smthrs/cli Wave-9C Deep Detached, WorkspaceObservation, RoleProfile, 
       try {
         // 1. Detached.announceAdmission, announcedRunIds, logTail, terminate, launch edge cases
         process.env[Detached.admissionVariable] = "nonce-9c"
-        Detached.announceAdmission({ _tag: "Accepted", receiptId: "r-1", runId: "run-ann-1" })
-        Detached.announceAdmission({ _tag: "AlreadyApplied", receiptId: "r-1", runId: "run-ann-1" } as never)
+        await Effect.runPromise(Detached.announceAdmission({ _tag: "Accepted", receiptId: "r-1", runId: "run-ann-1" }))
+        await Effect.runPromise(
+          Detached.announceAdmission({ _tag: "AlreadyApplied", receiptId: "r-1", runId: "run-ann-1" } as never)
+        )
         delete process.env[Detached.admissionVariable]
 
         expect(Detached.announcedRunIds(Detached.admissionLine("n1", "r-eof"), "n1")).toEqual(["r-eof"])
