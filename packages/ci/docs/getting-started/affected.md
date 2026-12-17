@@ -37,6 +37,15 @@ Effect and T3 Code compare local edits with HEAD. To inspect the last
 commit, run `pnpm smithers affected --base HEAD~1 --dry-run`.
 Use `pnpm smithers check` to run the entire configured test project.
 
+Effect keeps the Vitest timeout by default. For a separate experiment
+on slower runners, use the same per-test limit on both sides. This
+example allows 30 seconds per test and leaves required CI unchanged.
+
+```sh
+pnpm smithers check --test-timeout 30000
+pnpm smithers affected --test-timeout 30000
+```
+
 ## Other workspaces
 
 For a [configured Bun workspace](https://github.com/smithersai/smithers/blob/main/.agents/skills/smithers-ci/SKILL.md#bun-setup)

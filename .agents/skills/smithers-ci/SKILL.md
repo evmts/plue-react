@@ -19,7 +19,7 @@ test settings. It adds a pinned `pnpm smithers` script and configuration to
 `package.json`. It leaves the lockfile and workflows untouched.
 
 ```sh
-XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/8ce0c0383817dee70be578cf97ce1e4f32d06f11 dlx smithers init --write --pin=8ce0c0383817dee70be578cf97ce1e4f32d06f11
+XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/27eb5825d992d6c06d846603b174a01789a300ab dlx smithers init --write --pin=27eb5825d992d6c06d846603b174a01789a300ab
 ```
 
 For checks after setup, use `pnpm install --frozen-lockfile` and
@@ -28,6 +28,8 @@ and reruns offline Vitest cases since the last successful check. Keep the
 online provider matrix uncached in CI. Effect traces changed declarations to
 core and isolated Vitest files. It runs concurrent cases serially inside
 each worker. You can test your first edit before committing setup.
+Keep Vitest’s timeout unless the caller explicitly chooses a deadline.
+For Effect comparisons, pass the same timeout to both commands.
 T3 Code runs the Web unit project. Both compare local
 edits against HEAD, including staged and untracked files. Use
 `--base REV --dry-run` to inspect a committed change or
