@@ -12,6 +12,7 @@ import { Options, run } from "../../src/replay/index.vibe"
 import { exitStoppingStalled, tableFor, watchFor } from "../../src/replay/Stall.vibe"
 import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
 import { unconfined } from "./place.ts"
+import { smallDisk } from "./SmallDisk.vibe"
 import { options, parts } from "./TestParts.vibe"
 
 const created: Array<string> = []
@@ -28,12 +29,14 @@ const base = parts("none") as unknown as ReplayParts<never>
 const replay = (root: string, stallMinutes: number, host: Layer.Layer<never, never, never> = options as never) =>
   Effect.runPromise(
     run({ root, commits: 1, modes: ["normal"], stallMinutes }, base).pipe(
+      // The tiny fixture tests progress independently of the host disk reserve.
+      Effect.provide(smallDisk(10_000_000_000, () => false)),
       Effect.provide(Layer.provideMerge(host, NodeServices.layer))
     ) as Effect.Effect<ReplayReport, Failure>
   )
 
-/** Blocks on a pipe no process ever writes. */
-const blocked = "d=$(mktemp -d) && mkfifo $d/pipe && cat $d/pipe"
+/** Block on a silent pipe without writing outside the confined target. */
+const blocked = "sleep 180 | cat"
 
 describe("the processes of a stalled run", () => {
   it("are left alone when they can no longer be read, and the run is waited for", async () => {
@@ -94,7 +97,7 @@ describe("a step that stops making progress", () => {
       reruns: 0,
       prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
       confine: unconfined,
-      processes: { ...tableFor("linux"), stop: () => Effect.void }
+      processes: { ...tableFor(), stop: () => Effect.void }
     })
     const minutes = 0.05
     const root = track(makeSmallRepository([job("ok", "sh a.sh"), job("stuck", blocked)]))

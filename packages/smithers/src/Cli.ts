@@ -5,7 +5,6 @@
  */
 
 import { makeCli as makeBuildCli } from "@smthrs/build-cli/Cli"
-import type { TargetApprovals as BuildTargetApprovals } from "@smthrs/build-cli/PackageExec"
 import * as Positionals from "@smthrs/build-cli/Positionals"
 import type { Journal } from "@smthrs/journal"
 import type * as Evaluator from "@smthrs/model/Evaluator"
@@ -37,6 +36,7 @@ import * as Init from "./Init.ts"
 import { catalogCommands } from "./internal/backend/Catalog.ts"
 import { mount as mountBackend } from "./internal/backend/Commands.ts"
 import { retainInstallDiscovery } from "./internal/backend/InstallDiscovery.ts"
+import { lazyTargetApprovals } from "./internal/BuildApprovals.ts"
 import * as Failure from "./internal/Failure.ts"
 import { createCredentialsCli } from "./operator/Credentials.ts"
 import { createIntegrationsCli } from "./operator/Integrations.ts"
@@ -48,11 +48,6 @@ import * as Unsupported from "./Unsupported.ts"
 import { packageVersion } from "./Version.ts"
 
 const options = Bridge.connectionOptions
-
-/** Defer loading durable approval control-plane storage until a target declares `approval: "required"`. */
-const lazyTargetApprovals: BuildTargetApprovals = {
-  granted: async (request) => (await import("./cli/TargetApprovals.ts")).store.granted(request)
-}
 
 /** Decisions use the same Jev judge (Luna backup) as native flow completions. */
 const evaluator = async (

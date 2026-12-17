@@ -29,6 +29,7 @@ describe("nothingPassed", () => {
     )
       .toBeUndefined()
     expect(nothingPassed([record("a".repeat(40), [result("//:a", "hit")])])).toBeUndefined()
+    expect(nothingPassed([record("c", [result("//:a", "cancelled")])])).toContain("No step passed")
     expect(nothingPassed([])).toBeUndefined()
   })
 

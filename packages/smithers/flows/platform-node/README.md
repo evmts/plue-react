@@ -118,7 +118,8 @@ Complete host bundles build without jj. The first `Jj` operation probes the bina
 
 ## Modules
 
-The barrel exports fourteen namespaces: `NodeHost`, `EgressHttpClient`,
+The barrel exports seventeen namespaces including `NodeGitWorkspace`, `NodeSfsWorkspace`,
+`ProcessProgress`, `NodeHost`, `EgressHttpClient`,
 `FetchTransport`, `NodeLanguageServer`, `HostLiveness`, `NodeGarbageCollector`,
 `ProcessReaper`, `ScopedProcess`, `ProcessConfinement`, `ProcessSandbox`, and
 the flow runtime: `NodeRuntime`, `NativeRuntime`, `SandboxedFlow`, and
@@ -134,6 +135,9 @@ as `NodeHost.AtomicFileSystem` or through the
 | `AtomicFileSystem`   | the descriptor-relative, no-follow filesystem layer and its options, ceilings, and glob grammar                                                                                                                                                                                                                                                                        |
 | `HostLiveness`       | whether a recorded run owner is still alive: `isAlive`, `Owner`, `Options`                                                                                                                                                                                                                                                                                             |
 | `ProcessReaper`      | live containment and restart reconciliation: `layerSpawner`, `SpawnerOptions`, `processLifecycle`, `reap`, `layer`, `System`, `Refusal`, `posixSystem`, `windowsSystem`, `systemFor`                                                                                                                                                                                   |
+| `NodeGitWorkspace`   | Trusted named views backed by immutable Git commits, with isolated command sessions.                                                                                                                                                                                                                                                                                   |
+| `NodeSfsWorkspace`   | Scoped copy-on-write leases through `SfsWorkspace`.                                                                                                                                                                                                                                                                                                                    |
+| `ProcessProgress`    | Scoped CPU metering and progress monitoring from process trees and output.                                                                                                                                                                                                                                                                                             |
 | `ScopedProcess`      | transient scoped commands with the same lifecycle: `Options`, `Handle`, `spawn`, `Status`, `status`                                                                                                                                                                                                                                                                    |
 | `FetchTransport`     | how far each `fetch` to one origin got on the wire, read from Node's `undici` channels: `observe`, `Observer`, `Attempt`, `Phase`, `Fields`                                                                                                                                                                                                                            |
 | `EgressHttpClient`   | the outbound HTTP client read off the environment's proxy variables, which pins web requests, and the system name resolver it provides as `@smthrs/kernel`'s `HttpClient.ResolveHost`: `layer`, `resolveHost`, `dispatcher`, `providerFetch` (an HTTP/1.1 `fetch` for a model host's provider calls), `rebuildableTransport`, `guardedTransport`, `EgressAddressError` |
@@ -147,6 +151,29 @@ as `NodeHost.AtomicFileSystem` or through the
 a Host service, so it is not in the closed list, but every durable composition
 needs one and a program that already depends on this package for its host should
 not need a second dependency for the digest.
+
+## Persistent Git views and process progress
+
+Set `repository` to `{ cwd, trust: "trusted-git-cow" } as const`.
+Use `NodeGitWorkspace.layer(repository)` to provide `NamedWorkspace.Service` from
+`@smthrs/sandbox`. The synchronous `NodeGitWorkspace.workspace(repository)` opens
+the same catalog as `smithers-ci worktree` in the repository's shared Git
+directory. Only use trusted local repositories on APFS or a Linux volume
+supporting reflinks. `create(name, ref)` shares immutable base files and
+keeps private edits across sessions. `start(name, workers)` requires
+sandbox-exec or bubblewrap before `exec(name, argv)` can run. `stop(name)`
+preserves edits. `exportPatch(name, out)` verifies the working-tree patch
+against the base and excludes ignored files and staged-only changes.
+`remove(name)` checks for edits, ignored files, commits and active sessions.
+
+Use `ProcessProgress.watchFor(minutes, ProcessProgress.tableFor())` in an
+Effect to track a command. Wrap each drained output stream with `touching`
+and wait with `exitOrStall(handle, watch)`. The process owner still handles
+cleanup. Unknown CPU readings reset the quiet window. To measure each
+request of a persistent worker separately, acquire `cpuWatch(table)` in
+the command scope and call `session(pid)` once per worker. Each call to
+the returned function starts measuring and returns a function that ends
+the measurement.
 
 ## What the bundle does not provide
 

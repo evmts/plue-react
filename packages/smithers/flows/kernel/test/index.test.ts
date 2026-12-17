@@ -21,6 +21,7 @@ describe("kernel package barrel", () => {
       "Permission",
       "ProcessConfinement",
       "ProcessLedger",
+      "ProcessObservation",
       "Rooted",
       "Unreachable",
       "Workspace"

@@ -52,6 +52,7 @@
     "./JournalGrantStore": "./src/JournalGrantStore.ts",
     "./Path": "./src/Path.ts",
     "./ProcessLedger": "./src/ProcessLedger.ts",
+    "./ProcessObservation": "./src/ProcessObservation.ts",
     "./Rooted": "./src/Rooted.ts",
     "./Workspace": "./src/Workspace.ts",
     "./index": "./src/index.ts",
@@ -239,6 +240,16 @@
         "require": {
           "types": "./dist/cjs/ProcessLedger.d.ts",
           "default": "./dist/cjs/ProcessLedger.js"
+        }
+      },
+      "./ProcessObservation": {
+        "import": {
+          "types": "./dist/esm/ProcessObservation.d.ts",
+          "default": "./dist/esm/ProcessObservation.js"
+        },
+        "require": {
+          "types": "./dist/cjs/ProcessObservation.d.ts",
+          "default": "./dist/cjs/ProcessObservation.js"
         }
       },
       "./Rooted": {

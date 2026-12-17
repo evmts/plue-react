@@ -5,6 +5,7 @@
  * @since 0.1.0
  */
 
+import { countsOf } from "@smthrs/targets/Execution"
 import { sha256 } from "./Names.ts"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -54,7 +55,6 @@ import {
   type Parts,
   type Recorder,
   type RunRecord,
-  type StatusCounts,
   type TargetResult,
   type Verdict,
   verdictOf
@@ -922,77 +922,7 @@ export const cycleIn = (units: ReadonlyArray<Unit>): string | undefined => {
   return undefined
 }
 
-/**
- * What `smthrs ci --plan --format json` prints, as far as the replay reads it.
- *
- * @category models
- * @since 0.1.0
- */
-export const PrintedPlan = Schema.Struct({
-  verb: Schema.String,
-  pattern: Schema.String,
-  roots: Schema.Array(Schema.String),
-  targets: Schema.Array(Schema.Struct({
-    label: Schema.NonEmptyString,
-    target: Schema.NonEmptyString,
-    keyPreview: Schema.optionalKey(Schema.String),
-    cacheable: Schema.Boolean,
-    dependencies: Schema.Array(Schema.String)
-  }))
-})
-
-/**
- * The plan (contract 2) in a printed plan. A target with no key yet has the
- * empty key.
- *
- * @category baseline
- * @since 0.1.0
- */
-export const planOfPrinted = (printed: typeof PrintedPlan.Type): Plan => ({
-  verb: printed.verb,
-  pattern: printed.pattern,
-  roots: printed.roots,
-  targets: printed.targets.map((target) => ({
-    label: target.label,
-    rule: target.target,
-    key: target.keyPreview ?? "",
-    cacheable: target.cacheable,
-    dependencies: target.dependencies
-  }))
-})
-
-const EmbeddedPlan = Schema.Struct({
-  plan: Schema.optionalKey(PrintedPlan)
-})
-
-const decodeEmbeddedPlan = Schema.decodeUnknownOption(EmbeddedPlan)
-
-/**
- * A validated plan carried beside a `smthrs ci` run record, or `undefined` when
- * the record omits a plan, fails validation, has duplicate targets, or does not
- * cover every requested `labels` root. Callers fall back to `smthrs ci --plan`
- * whenever this returns `undefined`.
- *
- * @category baseline
- * @since 1.0.0
- */
-export const validatedRunPlan = (
-  record: unknown,
-  labels: ReadonlyArray<string>
-): Plan | undefined => {
-  const decoded = Option.getOrUndefined(decodeEmbeddedPlan(record))
-  const printed = decoded?.plan
-  if (printed === undefined || printed.verb !== "ci") return undefined
-  const roots = new Set(printed.roots)
-  if (!labels.every((label) => roots.has(label))) return undefined
-  const seen = new Set<string>()
-  for (const target of printed.targets) {
-    if (seen.has(target.label)) return undefined
-    seen.add(target.label)
-  }
-  if (!labels.every((label) => seen.has(label))) return undefined
-  return planOfPrinted(printed)
-}
+export { planOfPrinted, PrintedPlan, validatedRunPlan } from "@smthrs/targets/Execution"
 
 /**
  * How many jobs a machine with `cores` cores runs at once when nobody says:
@@ -1054,7 +984,7 @@ export const predictedSafe = (label: string): TargetResult => ({
  */
 export const firstAttempt = (result: TargetResult): TargetResult => {
   if (result.status === "skipped") return { skipReason: "dependency-failed", ...result }
-  if (result.status === "hit") return result
+  if (result.status === "hit" || result.status === "cancelled") return result
   return { ...result, attempts: [{ passed: result.status === "ran", durationMs: result.durationMs }] }
 }
 
@@ -1098,13 +1028,6 @@ export const recovered = (result: TargetResult): boolean => result.status === "r
 export const isBlocked = (result: TargetResult): boolean =>
   result.status === "skipped" && result.skipReason !== "predicted-safe"
 
-const countsOf = (results: ReadonlyArray<TargetResult>): StatusCounts => ({
-  hit: results.filter((result) => result.status === "hit").length,
-  ran: results.filter((result) => result.status === "ran").length,
-  failed: results.filter((result) => result.status === "failed").length,
-  skipped: results.filter((result) => result.status === "skipped").length
-})
-
 /**
  * The run record of one commit in one way of running it.
  *
@@ -1120,7 +1043,7 @@ export const recordOf = (
 ): RunRecord => {
   const counts = countsOf(results)
   return {
-    ok: counts.failed === 0,
+    ok: counts.failed === 0 && !counts.cancelled,
     counts,
     results,
     version: 1,

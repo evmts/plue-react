@@ -179,3 +179,6 @@ export * as ProcessConfinement from "./ProcessConfinement.ts"
  * @since 1.0.0
  */
 export * as Unreachable from "./Unreachable.ts"
+
+/** Portable process tree accounting and evidence of progress. */
+export * as ProcessObservation from "./ProcessObservation.ts"

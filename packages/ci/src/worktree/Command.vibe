@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 
-import { open, Worktrees, WorkspaceFailure } from "./Local.vibe"
+import { open, Worktrees, WorkspaceFailure } from "@smthrs/platform-node/NodeGitWorkspace"
 
 const help = `smithers-ci worktree create NAME [--from REF]
 smithers-ci worktree list
@@ -61,7 +61,7 @@ effect function command(argv: ReadonlyArray<string>, cwd: string) {
     try Console.log(help)
     return 0
   }
-  const local = try open(cwd)
+  const local = try open({ cwd, trust: "trusted-git-cow" })
   provide Worktrees = local {
     return try dispatch(argv)
   }

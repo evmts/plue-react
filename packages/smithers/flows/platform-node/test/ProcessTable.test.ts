@@ -9,84 +9,27 @@ import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildPr
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
-import { fromPs, fromStat, killProcess, treeOf, workOver } from "../../src/replay/ProcessTable.ts"
-import { tableFor } from "../../src/replay/Stall.vibe"
+import { tableFor } from "../src/ProcessProgress.ts"
 
 const denied = (method: string) => PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method })
 
 const onNode = <A, E, R>(work: Effect.Effect<A, E, R>): Promise<A> =>
   Effect.runPromise(Effect.provide(work, NodeServices.layer) as Effect.Effect<A, E>)
 
-describe("the formats", () => {
-  it("reads a line of /proc, with a name that holds spaces and parentheses", () => {
-    const fields = "S 7 1 1 0 -1 0 0 0 0 0 3 2 4 1 20 0 1 0 5 6 7"
-    // The process itself used 3 + 2 ticks, the children it waited for 4 + 1, and it started at tick 5.
-    expect(fromStat(`42 (a (b) c) ${fields}`)).toEqual({
-      pid: 42,
-      parent: 7,
-      cpuMs: 100,
-      ownMs: 50,
-      waitedMs: 50,
-      started: 5
-    })
-  })
-
-  it("refuses what is not such a line", () => {
-    expect(fromStat("")).toBeUndefined()
-    expect(fromStat("42 (short) S 7")).toBeUndefined()
-    expect(fromStat("x (name) S y 1 1 0 -1 0 0 0 0 0 3 2 4 1")).toBeUndefined()
-  })
-
-  it("reads each form of the time ps prints, and skips other lines", () => {
-    expect(
-      fromPs(
-        ["  1 0 00:05", "2  1  01:02.50", "3 1 1:00:00", "4 1 2-00:00:01", "5 1 not-a-time", "garbage", ""].join("\n")
-      )
-    )
-      .toEqual([
-        { pid: 1, parent: 0, cpuMs: 5000 },
-        { pid: 2, parent: 1, cpuMs: 62_500 },
-        { pid: 3, parent: 1, cpuMs: 3_600_000 },
-        { pid: 4, parent: 1, cpuMs: 172_801_000 }
-      ])
-  })
-
-  it("adds up a tree and finds what it waits in", () => {
-    const entries = [
-      { pid: 1, parent: 0, cpuMs: 1 },
-      { pid: 2, parent: 1, cpuMs: 2 },
-      { pid: 3, parent: 2, cpuMs: 4 },
-      { pid: 4, parent: 1, cpuMs: 8 },
-      { pid: 9, parent: 0, cpuMs: 100 }
-    ]
-    const tree = treeOf(entries, 1)
-    expect(tree.cpuMs).toBe(15)
-    expect([...tree.pids].sort()).toEqual([1, 2, 3, 4])
-    expect([...tree.leaves].sort()).toEqual([3, 4])
-    expect(treeOf(entries, 77)).toEqual({ cpuMs: 0, pids: [], leaves: [] })
-  })
-
-  it("survives a table where a process is its own parent", () => {
-    expect(treeOf([{ pid: 1, parent: 1, cpuMs: 3 }], 1)).toEqual({ cpuMs: 3, pids: [1], leaves: [1] })
-  })
-
-  it("asks for one hundredth of a core, and at least one tick", () => {
-    expect(workOver(100)).toBe(10)
-    expect(workOver(60_000)).toBe(600)
-  })
-})
-
 describe.each(["linux", "darwin"])("the table read the way %s reads it", (host) => {
-  it("finds a running process under its parent, and stops it", async () => {
-    const child = spawn("sleep", ["60"], { stdio: "ignore" })
-    const ended = new Promise((resolve) => child.once("exit", resolve))
-    const table = tableFor(host)
-    const entries = await onNode(table.read)
-    expect(entries?.find((entry) => entry.pid === child.pid)?.parent).toBe(process.pid)
-    await onNode(table.stop([child.pid as number], process.pid))
-    await ended
-    expect(child.signalCode).toBe("SIGKILL")
-  })
+  it.skipIf(host === "linux" && process.platform !== "linux")(
+    "finds a running process under its parent, and stops it",
+    async () => {
+      const child = spawn("sleep", ["60"], { stdio: "ignore" })
+      const ended = new Promise((resolve) => child.once("exit", resolve))
+      const table = tableFor(host)
+      const entries = await onNode(table.read)
+      expect(entries?.find((entry) => entry.pid === child.pid)?.parent).toBe(process.pid)
+      await onNode(table.stop([child.pid as number], process.pid))
+      await ended
+      expect(child.signalCode).toBe("SIGKILL")
+    }
+  )
 
   it("skips the root and a missing process at the final ancestry check", async () => {
     const commands: Array<string> = []
@@ -99,10 +42,6 @@ describe.each(["linux", "darwin"])("the table read the way %s reads it", (host) 
     )
     await onNode(tableFor(host).stop([process.pid, 2_147_483_647], process.pid).pipe(Effect.provide(recorder)))
     expect(commands).toEqual(host === "linux" ? [] : ["ps"])
-  })
-
-  it("tolerates a process exiting before the signal", () => {
-    expect(() => killProcess(2_147_483_647)).not.toThrow()
   })
 
   it("does nothing when asked to stop nothing", async () => {
@@ -161,7 +100,7 @@ it("leaves a live child alone when its sampled start time differs", async () => 
   }
 })
 
-describe("the table of Linux where no program reads it in one go", () => {
+describe.skipIf(process.platform !== "linux")("the table of Linux where no program reads it in one go", () => {
   const noPrograms = Layer.succeed(ChildProcessSpawner, makeSpawner(() => Effect.fail(denied("spawn"))))
   /** Every program started prints nothing and passes. */
   const silent = Layer.effect(

@@ -211,6 +211,16 @@ describe("live CI", () => {
       )
       expect(unsafeSelected.code).toBe(4)
 
+      const cancelled = {
+        ok: false,
+        counts: { hit: 0, ran: 0, failed: 0, skipped: 0, cancelled: 1 },
+        results: [{ ...row("//:a"), status: "cancelled" }],
+        selected: ["//:a"]
+      }
+      expect((await runWith(["--json"], {}, cancelled, 1)).code).toBe(1)
+      expect((await runWith(["--json"], {}, { ...cancelled, ok: true })).code).toBe(4)
+      expect((await runWith(["--json"], {}, { ...cancelled, counts: emptyPassed.counts })).code).toBe(4)
+
       // 5. Older smthrs omitting `selected` on an empty receipt falls back conservatively to --list.
       const fallbackEmpty = await runWith(["--base", "HEAD", "--json"], { targets: [] }, emptyPassed)
       expect(fallbackEmpty.code).toBe(0)

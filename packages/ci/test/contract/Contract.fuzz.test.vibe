@@ -538,7 +538,7 @@ describe("RunRecord", () => {
   prop("verdictOf reads the attempts before the status", Arbitrary.schema(RunRecordFile.TargetResult), (result) => {
     const verdict = RunRecordFile.verdictOf(result)
     const attempts = result.attempts ?? []
-    if (result.status === "skipped") return verdict === "skipped"
+    if (result.status === "skipped" || result.status === "cancelled") return verdict === "skipped"
     if (attempts.length === 0) return verdict === (result.status === "failed" ? "fail" : "pass")
     const passes = attempts.filter((attempt) => attempt.passed).length
     return verdict === (passes === attempts.length ? "pass" : passes === 0 ? "fail" : "flaky")

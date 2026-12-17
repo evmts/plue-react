@@ -88,3 +88,9 @@ export * as DestinationProxy from "./DestinationProxy.ts"
 
 /** Native Node SFS Copy-on-Write workspace lifecycle implementation (`fuse`, `nfs`, honest `clone-fallback`). */
 export * as NodeSfsWorkspace from "./NodeSfsWorkspace.ts"
+
+/** Trusted, persistent Git views sharing one immutable checkout per commit. */
+export * as NodeGitWorkspace from "./NodeGitWorkspace.ts"
+
+/** Scoped CPU accounting and process-tree progress monitoring. */
+export * as ProcessProgress from "./ProcessProgress.ts"

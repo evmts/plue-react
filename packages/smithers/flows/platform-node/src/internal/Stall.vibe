@@ -1,0 +1,262 @@
+/**
+ * Stops a step that has stopped working. A step can wait forever on something
+ * that will never come, and its time limit is hours away. Time alone says
+ * nothing: a step is stalled when its whole process tree has used no CPU and
+ * printed nothing for the limit.
+ *
+ * @since 0.1.0
+ */
+
+import * as ChildProcess from "effect/process/ChildProcess"
+import { type ChildProcessHandle, ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import type * as PlatformError from "effect/PlatformError"
+import { ProcessObservation } from "@smthrs/kernel"
+import { killProcess, launcherEnvironment, thisHost } from "./ProgressHost.ts"
+
+type ProcessEntry = ProcessObservation.ProcessEntry
+type Silence = ProcessObservation.Silence
+const { fromPs, fromStat, stallSample, treeOf } = ProcessObservation
+
+/**
+ * What reading and stopping processes needs of the machine.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type TableHost = FileSystem.FileSystem | ChildProcessSpawner
+
+/**
+ * The machine's processes. `read` gives `undefined` when they cannot be read;
+ * nothing is then called stalled, because a step is never stopped on time
+ * alone. `stop` ends processes at once. `under` gives one process and every
+ * process under it, read by walking down from it, which costs the same
+ * however many other processes the machine runs; none when the process is
+ * gone, and `undefined` where the machine does not say which processes a
+ * process started. A table without it cannot say.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface Table {
+  readonly read: (ReadonlyArray<ProcessEntry> | undefined)!!TableHost
+  readonly stop: (pids: ReadonlyArray<number>, root: number, observed?: ReadonlyArray<ProcessEntry>) => void!!TableHost
+  readonly under?: (root: number) => (ReadonlyArray<ProcessEntry> | undefined)!!TableHost
+}
+
+/** Runs a program to its end and gives its standard output, or `undefined` when it fails. */
+effect function outputOf(command: string, args: ReadonlyArray<string>) {
+  const spawner = try ChildProcessSpawner
+  return scoped(effect {
+    const handle = try spawner.spawn(ChildProcess.make(command, [...args], { stdin: "ignore", stderr: "ignore", env: launcherEnvironment, extendEnv: false }))
+    const text = try (handle.stdout |> Stream.decodeText(%) |> Stream.mkString(%))
+    return Number(try handle.exitCode) === 0 ? text : undefined
+  }) catch () => undefined
+}
+
+/** Read the whole procfs record as one unit. Its command name can contain a newline. */
+effect function entryOf(pid: number) {
+  const fs = try FileSystem.FileSystem
+  const text = fs.readFileString(`/proc/${pid}/stat`) catch () => ""
+  const entry = fromStat(text)
+  return entry?.pid === pid ? entry : undefined
+}
+
+/** Read one record per numbered directory. A process can disappear during the walk. */
+effect function readProc() {
+  const fs = try FileSystem.FileSystem
+  const names = fs.readDirectory("/proc") catch () => undefined
+  if (names === undefined) return undefined
+  const entries: Array<ProcessEntry> = []
+  for concurrent(16) (const name of names.filter((entry) => /^\d+$/.test(entry))) {
+    const entry = try entryOf(Number(name))
+    if (entry !== undefined) entries.push(entry)
+  }
+  return entries
+}
+
+/**
+ * What a shell runs to print the line of `/proc` of a process and of every process under it: Linux lists the
+ * processes each thread started in `/proc/<pid>/task/<thread>/children`. It reads with the shell's own `read`, so
+ * one program reads the whole tree. It ends with 3 on a kernel that keeps no such list.
+ */
+const walk = [
+  "[ -e \"/proc/$1/task/$1/children\" ] || [ ! -e \"/proc/$1\" ] || exit 3",
+  "while [ $# -gt 0 ]; do",
+  "  process=$1",
+  "  shift",
+  "  printf '%s\\n' \"$process\"",
+  "  for list in /proc/$process/task/*/children; do",
+  "    started=",
+  "    read -r started < \"$list\"",
+  "    set -- \"$@\" $started",
+  "  done",
+  "done"
+].join("\n")
+
+/** One process and every process under it, from `/proc`; `undefined` where the kernel lists no children. */
+effect function readUnder(root: number) {
+  const text = try outputOf("sh", ["-c", walk, "sh", String(root)])
+  if (text === undefined) return undefined
+  const entries: Array<ProcessEntry> = []
+  for (const pid of text.trim().split("\n").filter((name) => /^\d+$/.test(name))) {
+    const entry = try entryOf(Number(pid))
+    if (entry !== undefined) entries.push(entry)
+  }
+  return entries
+}
+
+/** Every process, from `ps`. */
+effect function readPs() {
+  const text = try outputOf("ps", ["-axo", "pid=,ppid=,time="])
+  return text === undefined ? undefined : fromPs(text)
+}
+
+/** Verify the live parent chain immediately before signaling one process. */
+effect function descendant(pid: number, root: number, observed: ReadonlyArray<ProcessEntry> | undefined) {
+  const entry = observed === undefined ? try entryOf(pid) : observed.find((row) => row.pid === pid)
+  if (entry?.started === undefined || pid === root) return false
+  const seen = new Set<number>()
+  let current = entry.parent
+  while (current > 0 && !seen.has(current)) {
+    const parent = try entryOf(current)
+    if (parent === undefined || (observed !== undefined && observed.find((row) => row.pid === current)?.started !== parent.started)) return false
+    if (current === root) {
+      const live = try entryOf(pid)
+      return live?.started === entry.started && live.parent === entry.parent
+    }
+    seen.add(current)
+    current = parent.parent
+  }
+  return false
+}
+
+/**
+ * The process table of a system, in Node's names: `/proc` on Linux and `ps`
+ * elsewhere.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export const tableFor = (host: string = thisHost()): Table => ({
+  read: host === "linux" ? readProc() : readPs(),
+  // `ps` cannot be asked for one tree.
+  ...(host === "linux" ? { under: readUnder } : {}),
+  stop: (pids, root, observed) => effect {
+    for (const pid of pids) {
+      const belongs = host === "linux" ? try descendant(pid, root, observed) : pid !== root && treeOf((try readPs()) ?? [], root).pids.includes(pid)
+      if (belongs) killProcess(pid)
+    }
+  }
+})
+
+/**
+ * The stall limit when none is asked for, in minutes.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const defaultStallMinutes = 10
+
+/**
+ * What a host stops a stalled command by: how many minutes of no progress
+ * it allows, and where it reads the processes.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface StallLimit {
+  readonly minutes: number
+  readonly table: Table
+}
+
+/**
+ * The limit when a caller names none.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export const defaultStall = (): StallLimit => ({ minutes: defaultStallMinutes, table: tableFor() })
+
+/**
+ * One running command under watch. `touched` holds when it last printed, and
+ * `stalled` whether it was stopped for making no progress. `table` is where
+ * its processes are read.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface Watch {
+  readonly limitMs: number
+  readonly table: Table
+  readonly touched: Ref.Ref<number>
+  readonly stalled: Ref.Ref<boolean>
+}
+
+/**
+ * A watch that starts now.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export effect function watchFor(minutes: number, table: Table) {
+  return {
+    limitMs: minutes * 60_000,
+    table,
+    touched: try Ref.make(try Clock.currentTimeMillis),
+    stalled: try Ref.make(false)
+  } satisfies Watch
+}
+
+/**
+ * `stream`, noting in `watch` each time it gives something.
+ *
+ * @category combinators
+ * @since 0.1.0
+ */
+export const touching = <E, R>(stream: Stream.Stream<Uint8Array, E, R>, watch: Watch) =>
+  Stream.tap(stream, () => effect {
+    try Ref.set(watch.touched, try Clock.currentTimeMillis)
+  })
+
+/**
+ * Ends only after measured inactivity and silence across the tree for the
+ * supplied interval. This observer does not signal any process.
+ * @category monitoring
+ * @since 1.0.0
+ */
+export effect function untilStalled(root: number, limitMs: number, watch: Watch) {
+  const tick = Duration.millis(Math.min(Math.max(limitMs / 20, 100), 30_000))
+  let window: Silence = { since: try Clock.currentTimeMillis, spent: undefined }
+  while (true) {
+    try sleep(tick)
+    const now = try Clock.currentTimeMillis
+    const entries = (try (watch.table.under?.(root) ?? succeed(undefined))) ?? (try watch.table.read)
+    const tree = entries === undefined ? undefined : treeOf(entries, root)
+    const cpuMs = tree === undefined || tree.pids.length === 0 ? undefined : tree.cpuMs
+    const touched = cpuMs === undefined ? now : try Ref.get(watch.touched)
+    const next = stallSample(window, limitMs, now, touched, cpuMs)
+    if (next === undefined) return
+    window = next
+  }
+}
+
+/**
+ * Waits for a step run on its own: its exit code, or `"stalled"`, and then
+ * the caller ends the whole step.
+ *
+ * @category running
+ * @since 0.1.0
+ */
+export effect function exitOrStall(
+  handle: Pick<ChildProcessHandle, "exitCode" | "pid">,
+  watch: Watch
+) {
+  return try.race [
+    map(handle.exitCode, Number) as number!PlatformError.PlatformError,
+    effect {
+      try untilStalled(Number(handle.pid), watch.limitMs, watch)
+      try Ref.set(watch.stalled, true)
+      return "stalled" as const
+    }
+  ]
+}

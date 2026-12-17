@@ -1,7 +1,8 @@
+import * as Schema from "effect/Schema"
 import { describe, expect, it } from "vitest"
 import { errorLine } from "../../src/contract/Command.vibe"
 import { type Ci, ci, type Inventory, type Job, longRunning } from "../../src/contract/Inventory.vibe"
-import type { RunRecord, TargetResult } from "../../src/contract/RunRecord.vibe"
+import { RunRecord, type TargetResult, verdictOf } from "../../src/contract/RunRecord.vibe"
 import type { TargetMap } from "../../src/contract/TargetMap.vibe"
 import { asking } from "../../src/replay/Asked.vibe"
 import {
@@ -1485,4 +1486,17 @@ describe("validatedRunPlan", () => {
       }, ["//:a", "//:b"])
     ).toBeUndefined()
   })
+})
+
+it("preserves cancellation without inventing an attempt, pass, or predicted skip", () => {
+  const cancelled = { ...ran("a"), status: "cancelled" } as const
+  const decoded = Schema.decodeUnknownSync(RunRecord)({
+    ok: false,
+    version: 1,
+    counts: { hit: 0, ran: 0, failed: 0, skipped: 0, cancelled: 1 },
+    results: [cancelled]
+  })
+  expect(firstAttempt(decoded.results[0]!)).toEqual(cancelled)
+  expect(verdictOf(cancelled)).toBe("skipped")
+  expect(record(decoded.results)).toMatchObject({ ok: false, counts: decoded.counts })
 })

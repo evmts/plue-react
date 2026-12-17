@@ -84,6 +84,7 @@
     "./VercelSandbox": "./src/VercelSandbox/index.ts",
     "./VercelSandbox/*": null,
     "./SfsWorkspace": "./src/SfsWorkspace/index.ts",
+    "./NamedWorkspace": "./src/NamedWorkspace.ts",
     "./SfsWorkspace/*": null,
     "./SfsWorkspaceSandbox": "./src/SfsWorkspaceSandbox/index.ts",
     "./SfsWorkspaceSandbox/*": null,
@@ -391,6 +392,16 @@
         "require": {
           "types": "./dist/cjs/SfsWorkspace/index.d.ts",
           "default": "./dist/cjs/SfsWorkspace/index.js"
+        }
+      },
+      "./NamedWorkspace": {
+        "import": {
+          "types": "./dist/esm/NamedWorkspace.d.ts",
+          "default": "./dist/esm/NamedWorkspace.js"
+        },
+        "require": {
+          "types": "./dist/cjs/NamedWorkspace.d.ts",
+          "default": "./dist/cjs/NamedWorkspace.js"
         }
       },
       "./SfsWorkspace/*": null,

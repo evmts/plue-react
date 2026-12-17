@@ -458,7 +458,7 @@ export const failedAsBefore = (last: ReadonlyMap<string, string>, result: Target
 export const remember = (last: LastFailures, results: ReadonlyArray<TargetResult>): void => {
   for (const result of results) {
     if (result.status === "failed") last.set(result.label, failureMark(result))
-    else if (result.status !== "skipped") last.delete(result.label)
+    else if (result.status !== "skipped" && result.status !== "cancelled") last.delete(result.label)
   }
 }
 
@@ -726,7 +726,9 @@ export const notReusedOf = (
 ): ReadonlyArray<StepNotReused> =>
   results.flatMap((result) => {
     const reason = firstLine(readable(result.notStored ?? result.notReused ?? ""))
-    if (result.status === "hit" || result.status === "skipped" || reason === "") return []
+    if (
+      result.status === "hit" || result.status === "skipped" || result.status === "cancelled" || reason === ""
+    ) return []
     const named = names.get(result.label)
     const fix = result.notStored === undefined ? undefined : fixOf(reason, named?.command ?? "", named?.after ?? 0)
     const command = commandLine(named?.command ?? "")
@@ -794,7 +796,7 @@ export const nothingPassed = (
   names: StepNames = new Map()
 ): string | undefined => {
   const passed = baselines.some((record) =>
-    record.results.some((result) => result.status !== "failed" && result.status !== "skipped")
+    record.results.some((result) => result.status === "ran" || result.status === "hit")
   )
   const newest = baselines.at(-1)
   if (passed || newest === undefined) return undefined

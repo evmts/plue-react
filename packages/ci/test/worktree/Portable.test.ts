@@ -1,3 +1,4 @@
+import { NodeGitWorkspace } from "@smthrs/platform-node"
 import children, { execFileSync, spawnSync } from "node:child_process"
 import fs, {
   existsSync,
@@ -15,7 +16,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { runWorkspaceCommand } from "../../src/worktree/Command.vibe"
-import { openRepository } from "../../src/worktree/Host.ts"
 import { macProgram, macReplay } from "../../src/worktree/Sandbox.ts"
 import { workspace } from "../../src/worktree/Workspace.ts"
 
@@ -154,7 +154,8 @@ it("preserves the view when its recorded commit or Git link is replaced", () => 
 it("validates workers and handles persisted sessions even when the runtime is unavailable", async () => {
   const local = workspace(root)
   const view = local.create("worker", "HEAD")
-  const host = openRepository(root)
+  const session = join(state, "metadata", "worker.session")
+  const workers = () => existsSync(session) ? Number(readFileSync(session, "utf8")) : undefined
   expect(() => local.exec("worker", ["true"])).toThrow(/Start/)
   for (const count of [0, 129, 1.5]) expect(() => local.start("worker", count)).toThrow(/workers/)
   expect(await command("sandbox", "start", "worker", "--local", "--workers", "0")).toBe(2)
@@ -175,7 +176,7 @@ it("validates workers and handles persisted sessions even when the runtime is un
       ]).status === 0)
   if (available) {
     expect(await command("sandbox", "start", "worker", "--local")).toBe(0)
-    expect(host.workers("worker")).toBe(1)
+    expect(workers()).toBe(1)
     local.stop("worker")
     expect(await command("sandbox", "start", "worker", "--local", "--workers", "2")).toBe(0)
     expect(await command("sandbox", "exec", "worker", "--", "/bin/sh", "-c", "exit 27")).toBe(27)
@@ -184,17 +185,17 @@ it("validates workers and handles persisted sessions even when the runtime is un
   } else {
     expect(await command("sandbox", "start", "worker", "--local")).toBe(2)
     expect(() => local.start("worker", 2)).toThrow(/isolation/)
-    expect(host.workers("worker")).toBeUndefined()
-    host.start("worker", 2)
+    expect(workers()).toBeUndefined()
+    writeFileSync(session, "2")
     expect(await command("sandbox", "exec", "worker", "--", "/usr/bin/touch", "edit")).not.toBe(0)
     expect(existsSync(join(view.path, "edit"))).toBe(false)
   }
-  expect(host.workers("worker")).toBe(2)
+  expect(workers()).toBe(2)
   expect(() => local.exec("worker", [])).toThrow(/executable/)
   expect(() => local.exec("worker", ["-p"])).toThrow(/executable/)
   expect(() => local.remove("worker")).toThrow(/active session/)
   expect(await command("sandbox", "stop", "worker")).toBe(0)
-  expect(host.workers("worker")).toBeUndefined()
+  expect(workers()).toBeUndefined()
   local.stop("worker")
   expect(local.inspect("worker")).toMatchObject({ started: false, edits: available ? 1 : 0 })
 })
@@ -317,21 +318,11 @@ it("rejects a non-APFS volume on macOS and never publishes a failed clone", () =
   vi.spyOn(fs, "statfsSync").mockReturnValueOnce(Object.assign(volume, { type: 0 }))
   syncBuiltinESMExports()
   onPlatform("darwin", () => expect(() => local.create("worker", "HEAD")).toThrow(/APFS/))
-  const host = openRepository(root)
-  const plan = host.plan("worker", "HEAD")
-  const copy = vi.spyOn(children, "execFileSync")
-  syncBuiltinESMExports()
-  // A base directory removed between planning and population cannot be
-  // cloned. Neither platform should try an ordinary file copy as a fallback.
-  for (const mac of [true, false]) {
-    expect(() => host.populate({ ...plan, mac })).toThrow()
-    expect(copy).toHaveBeenLastCalledWith("/bin/cp", [
-      ...(mac ? ["-cRp"] : ["-a", "--reflink=always"]),
-      join(plan.baseDir, "tree") + "/.",
-      plan.path
-    ])
-  }
-  expect(copy).toHaveBeenCalledTimes(2)
+  const plan = NodeGitWorkspace.workspace({ cwd: root, trust: "trusted-git-cow" })
+  expect(plan.list()).toEqual([])
+  // Creation through the public adapter remains available after a refused probe.
+  expect(plan.create("worker", "HEAD").removable).toBe(true)
+  local.remove("worker")
   expect(local.list()).toEqual([])
 })
 

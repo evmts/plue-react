@@ -116,9 +116,6 @@ const loadRuntime = async () => {
   const req = createRequire(cliPkg)
   const importCli = (rel) => import(pathToFileURL(join(baseDir, rel + ext)).href)
   const importPkg = (spec) => import(pathToFileURL(req.resolve(spec)).href)
-  const { refusal } = await importCli("internal/NodeVersion")
-  const unsupported = refusal(process.versions.node, process.execPath)
-  if (unsupported !== undefined) throw new Error(unsupported)
   const binUrl = pathToFileURL(join(baseDir, "bin" + ext)).href
   const { installEffectResolution } = await importPkg("@smthrs/build-cli/effect-resolution")
   installEffectResolution({
@@ -127,32 +124,9 @@ const loadRuntime = async () => {
     "@smthrs/patterns": binUrl,
     "@smthrs/registry/Prompt/jsx-runtime": binUrl
   })
-  const [Argv, Failure, Audience, BuildCli, Diagnostic, Environment, { packageVersion }] = await Promise.all([
-    importCli("cli/Argv"),
-    importCli("internal/Failure"),
-    importPkg("@smthrs/build-cli/Audience"),
-    importPkg("@smthrs/build-cli/Cli"),
-    importPkg("@smthrs/build-cli/Diagnostic"),
-    importPkg("@smthrs/build-cli/Environment"),
-    importCli("Version")
-  ])
-  // Match a cold CLI launch. Tool discovery also reads the worker's own
-  // PATH, which pnpm exec can start with a relative node_modules/.bin.
-  // Resolve it once in the site's checkout before the first idle chdir.
-  Environment.anchorSearchPath(process.env, process.cwd())
-  const approvalsUrl = pathToFileURL(join(baseDir, "cli/TargetApprovals" + ext)).href
-  const approvals = {
-    granted: async (request) => (await import(approvalsUrl)).store.granted(request)
-  }
-  const redact = async (raw) => {
-    try {
-      const Redaction = await import(pathToFileURL(req.resolve("@smthrs/journal/Redaction")).href)
-      return String(Redaction.redactDiagnostic(raw))
-    } catch {
-      return raw
-    }
-  }
-  return { Argv, Failure, Audience, BuildCli, Diagnostic, Environment, packageVersion, approvals, redact }
+  const session = await importCli("BuildSession")
+  session.prepare()
+  return session
 }
 
 const makeTerminal = (emit) => ({
@@ -191,9 +165,6 @@ const executeRequest = async (runtime, req, emitFrame) => {
   activeController = controller
   activeId = req.id
   let status = 0
-  const exit = (code) => {
-    if (code !== 0) status = code
-  }
   const emitStdout = (data) => emitFrame({ type: "chunk", id: req.id, stream: "stdout", data })
   const emitStderr = (data) => {
     if (req.outputMode === "all") emitFrame({ type: "chunk", id: req.id, stream: "stderr", data })
@@ -204,44 +175,16 @@ const executeRequest = async (runtime, req, emitFrame) => {
   let dispatchMs = 0
   try {
     process.chdir(req.cwd)
-    runtime.Environment.anchorSearchPath(runEnv, req.cwd)
-    const presentation = runtime.Audience.fromArguments(req.args, {
-      env: runEnv,
-      stdout: false,
-      stderr: false,
-      mcp: false
+    status = await runtime.execute({
+      args: req.args, cacheUrl, cacheToken, signal: controller.signal, environment: runEnv,
+      stdout: stdoutTerminal, stderr: stderrTerminal,
+      onDispatch: () => { dispatchMs = performance.now() - receivedAt }
     })
-    const cli = runtime.BuildCli.makeCli({
-      cliName: "smthrs",
-      cliVersion: runtime.packageVersion,
-      cliDescription: "Build workspace targets and operate durable agent flows",
-      cacheUrl,
-      cacheToken,
-      signal: controller.signal,
-      environment: runEnv,
-      stdout: stdoutTerminal,
-      stderr: stderrTerminal,
-      presentation,
-      exit,
-      approvals: runtime.approvals
-    })
-    const parsed = runtime.Argv.parse(req.args, cli)
-    const jsonOutput = parsed.json || parsed.format === "json" || parsed.format === "jsonl"
-    dispatchMs = performance.now() - receivedAt
-    await cli.serve(runtime.Audience.incurArguments([...parsed.incurArgv], presentation), {
-      env: runEnv,
-      exit,
-      stdout: (text) => stdoutTerminal.write(jsonOutput ? runtime.Failure.terminalSafeJson(text) : text)
-    })
-  } catch (cause) {
-    if (!controller.signal.aborted) {
-      const raw = runtime.Diagnostic.report(cause, { verbose: req.args.includes("--verbose") })
-      const safe = await runtime.redact(raw)
-      emitStderr(safe + "\n")
-      exit(1)
-    } else if (status === 0) {
-      status = 143
-    }
+  } catch {
+    // The adapter already reports command errors. A worker-level failure
+    // cannot be assumed to be safe to print or retry.
+    emitStderr("Build worker could not dispatch the command.\n")
+    status = controller.signal.aborted ? 143 : 1
   } finally {
     activeController = null
     activeId = null
@@ -273,6 +216,15 @@ const runPipeMode = async () => {
   let runtime = null
   let queue = Promise.resolve()
   let draining = false
+  const drain = (code, reason) => {
+    // Shutdown drains admitted jobs in FIFO order per the lifecycle spec.
+    // A termination signal cancels outstanding work and awaits its cleanup.
+    if (code !== 0) for (const job of pending) job.cancelled = true
+    if (draining) return
+    draining = true
+    if (activeController !== null) activeController.abort(new Error(reason))
+    queue.finally(() => process.exit(code))
+  }
   // A run and its cancellation can arrive in the same read, before the first
   // queued continuation starts. Keep cancellation on that job, never on a future ID.
   const pending = new Set()
@@ -316,9 +268,7 @@ const runPipeMode = async () => {
       return
     }
     if (msg.type === "shutdown") {
-      draining = true
-      if (activeController !== null) activeController.abort(new Error("coordinator shutting down"))
-      queue = queue.then(() => process.exit(0))
+      drain(0, "coordinator shutting down")
       return
     }
     if (msg.type === "run") {
@@ -348,18 +298,9 @@ const runPipeMode = async () => {
       handleLine(line)
     }
   })
-  process.stdin.on("end", () => {
-    if (activeController !== null) activeController.abort(new Error("coordinator stdin closed"))
-    queue.finally(() => process.exit(0))
-  })
-  process.on("SIGTERM", () => {
-    if (activeController !== null) activeController.abort(new Error("SIGTERM"))
-    process.exit(143)
-  })
-  process.on("SIGINT", () => {
-    if (activeController !== null) activeController.abort(new Error("SIGINT"))
-    process.exit(130)
-  })
+  process.stdin.on("end", () => drain(0, "coordinator stdin closed"))
+  process.on("SIGTERM", () => drain(143, "SIGTERM"))
+  process.on("SIGINT", () => drain(130, "SIGINT"))
 }
 
 void runPipeMode().catch(() => process.exit(1))

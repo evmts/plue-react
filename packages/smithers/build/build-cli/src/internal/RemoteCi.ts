@@ -24,6 +24,7 @@ import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
 import * as CommandSandbox from "@smthrs/sandbox/CommandSandbox"
 import * as HttpSandbox from "@smthrs/sandbox/HttpSandbox"
 import type * as Sandbox from "@smthrs/sandbox/Sandbox"
+import { countsOf, TargetStatus } from "@smthrs/targets/Execution"
 import * as SecretProxy from "@smthrs/targets/SecretProxy"
 import * as Target from "@smthrs/targets/Target"
 import * as WorkspaceDeclaration from "@smthrs/targets/WorkspaceDeclaration"
@@ -61,7 +62,7 @@ export interface Part {
  */
 export const Row = Schema.Struct({
   label: Schema.String,
-  status: Schema.Literals(["hit", "ran", "failed", "skipped", "cancelled"]),
+  status: TargetStatus,
   key: Schema.String,
   durationMs: Schema.Finite,
   blocking: Schema.optionalKey(Schema.Boolean),
@@ -119,16 +120,8 @@ export const merge = (
     const row = merged.get(label)
     return row === undefined ? [] : [{ ...row, target: targets.get(label) ?? "" }]
   })
-  const count = (status: Row["status"]) => results.filter((row) => row.status === status).length
-  const cancelled = count("cancelled")
-  const counts = {
-    hit: count("hit"),
-    ran: count("ran"),
-    failed: count("failed"),
-    skipped: count("skipped"),
-    ...(cancelled === 0 ? {} : { cancelled })
-  }
-  return { verb: "ci", ...run, counts, ok: counts.failed === 0 && cancelled === 0, results }
+  const counts = countsOf(results)
+  return { verb: "ci", ...run, counts, ok: counts.failed === 0 && !counts.cancelled, results }
 }
 
 /**

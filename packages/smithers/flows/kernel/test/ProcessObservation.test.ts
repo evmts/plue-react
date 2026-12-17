@@ -1,7 +1,16 @@
 /** The CPU time of a process tree, added up from readings of the machine's processes. */
 import { describe, expect, it } from "vitest"
-import { cpuMsOf, meterOf, observe } from "../../src/replay/Cpu.ts"
-import type { ProcessEntry } from "../../src/replay/ProcessTable.ts"
+import {
+  cpuMsOf,
+  fromPs,
+  fromStat,
+  meterOf,
+  observe,
+  type ProcessEntry,
+  stallSample,
+  treeOf,
+  workOver
+} from "../src/ProcessObservation.ts"
 
 /** A process as Linux gives it: its own time, the time of the children it waited for, and when it started. */
 const process = (pid: number, parent: number, ownMs: number, waitedMs = 0, started = pid): ProcessEntry => ({
@@ -110,4 +119,73 @@ describe("the CPU time of a step", () => {
     observe(meter, [process(10, 10, 100)])
     expect(cpuMsOf(meter)).toBe(100)
   })
+})
+
+describe("the formats", () => {
+  it("reads a line of /proc, with a name that holds spaces and parentheses", () => {
+    const fields = "S 7 1 1 0 -1 0 0 0 0 0 3 2 4 1 20 0 1 0 5 6 7"
+    // The process itself used 3 + 2 ticks, the children it waited for 4 + 1, and it started at tick 5.
+    expect(fromStat(`42 (a (b) c) ${fields}`)).toEqual({
+      pid: 42,
+      parent: 7,
+      cpuMs: 100,
+      ownMs: 50,
+      waitedMs: 50,
+      started: 5
+    })
+  })
+
+  it("refuses what is not such a line", () => {
+    expect(fromStat("")).toBeUndefined()
+    expect(fromStat("42 (short) S 7")).toBeUndefined()
+    expect(fromStat("x (name) S y 1 1 0 -1 0 0 0 0 0 3 2 4 1")).toBeUndefined()
+  })
+
+  it("reads each form of the time ps prints, and skips other lines", () => {
+    expect(
+      fromPs(
+        ["  1 0 00:05", "2  1  01:02.50", "3 1 1:00:00", "4 1 2-00:00:01", "5 1 not-a-time", "garbage", ""].join("\n")
+      )
+    )
+      .toEqual([
+        { pid: 1, parent: 0, cpuMs: 5000 },
+        { pid: 2, parent: 1, cpuMs: 62_500 },
+        { pid: 3, parent: 1, cpuMs: 3_600_000 },
+        { pid: 4, parent: 1, cpuMs: 172_801_000 }
+      ])
+  })
+
+  it("adds up a tree and finds what it waits in", () => {
+    const entries = [
+      { pid: 1, parent: 0, cpuMs: 1 },
+      { pid: 2, parent: 1, cpuMs: 2 },
+      { pid: 3, parent: 2, cpuMs: 4 },
+      { pid: 4, parent: 1, cpuMs: 8 },
+      { pid: 9, parent: 0, cpuMs: 100 }
+    ]
+    const tree = treeOf(entries, 1)
+    expect(tree.cpuMs).toBe(15)
+    expect([...tree.pids].sort()).toEqual([1, 2, 3, 4])
+    expect([...tree.leaves].sort()).toEqual([3, 4])
+    expect(treeOf(entries, 77)).toEqual({ cpuMs: 0, pids: [], leaves: [] })
+  })
+
+  it("survives a table where a process is its own parent", () => {
+    expect(treeOf([{ pid: 1, parent: 1, cpuMs: 3 }], 1)).toEqual({ cpuMs: 3, pids: [1], leaves: [1] })
+  })
+
+  it("asks for one hundredth of a core, and at least one tick", () => {
+    expect(workOver(100)).toBe(10)
+    expect(workOver(60_000)).toBe(600)
+  })
+})
+
+it("resets on output or CPU progress and waits for measured inactivity", () => {
+  const prior = { since: 0, spent: 500 }
+  expect(stallSample(prior, 1000, 1000, 0, 500)).toBeUndefined()
+  expect(stallSample(prior, 1000, 1000, 0, 510)).toEqual({ since: 1000, spent: 510 })
+  expect(stallSample(prior, 1000, 1000, 900, 500)).toEqual({ since: 1000, spent: 500 })
+  expect(stallSample(prior, 1000, 1000, 0, undefined)).toEqual({ since: 1000, spent: undefined })
+  expect(stallSample(prior, 1000, 900, 0, 350)).toEqual({ since: 0, spent: 350 })
+  expect(stallSample({ since: 0, spent: undefined }, 1000, 100, 0, 5)).toEqual({ since: 0, spent: 5 })
 })

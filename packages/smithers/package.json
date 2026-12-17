@@ -64,6 +64,7 @@
     "./Audience": "./src/Audience.ts",
     "./Bug": "./src/Bug.ts",
     "./BunControl": "./src/BunControl.ts",
+    "./BuildSession": "./src/BuildSession.ts",
     "./ClaudeMirror": "./src/ClaudeMirror.ts",
     "./Cli": "./src/Cli.ts",
     "./CliError": "./src/CliError.ts",
@@ -216,6 +217,16 @@
         "require": {
           "types": "./dist/cjs/BunControl.d.ts",
           "default": "./dist/cjs/BunControl.js"
+        }
+      },
+      "./BuildSession": {
+        "import": {
+          "types": "./dist/esm/BuildSession.d.ts",
+          "default": "./dist/esm/BuildSession.js"
+        },
+        "require": {
+          "types": "./dist/cjs/BuildSession.d.ts",
+          "default": "./dist/cjs/BuildSession.js"
         }
       },
       "./ClaudeMirror": {

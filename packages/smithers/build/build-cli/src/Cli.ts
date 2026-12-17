@@ -12,6 +12,7 @@
  */
 
 import metadata from "@smthrs/build-cli/package.json" with { type: "json" }
+import type { Receipt } from "@smthrs/targets/Execution"
 import * as Input from "@smthrs/targets/Input"
 import * as Target from "@smthrs/targets/Target"
 import type * as WorkspaceDeclaration from "@smthrs/targets/WorkspaceDeclaration"
@@ -232,8 +233,13 @@ export interface ExecutionFlags extends WorkspaceFlags {
   readonly shard?: string | undefined
 }
 
-/** The flags `ci` adds: how its selection is split or dynamically shared across machines. */
-interface CiFlags extends ExecutionFlags {
+/**
+ * The flags `ci` adds: how its selection is split or dynamically shared across machines.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CiFlags extends ExecutionFlags {
   readonly timings?: ReadonlyArray<string> | undefined
   readonly remote?: string | undefined
   readonly workers?: number | undefined
@@ -794,8 +800,13 @@ const packageGraph = async (
   }
 }
 
-/** The plan printed by `ci --plan`: all CI verb plans merged over one pattern. */
-interface CiPlan extends Executor.MergedPlan {
+/**
+ * The plan printed by `ci --plan`: all CI verb plans merged over one pattern.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface CiPlan extends Executor.MergedPlan {
   readonly verb: "ci"
   readonly pattern: string
   /** Under `--remote`, how the declared machines would run the plan. */
@@ -1055,8 +1066,13 @@ export const runVerb = async (
  */
 const ciKinds = ["lint", "build", "test", "docs"] as const
 
-/** Plans every CI-safe verb over the patterns' union and executes the merged graph. */
-const runCi = async (
+/**
+ * Plans every CI-safe verb over the patterns' union and executes the merged graph.
+ *
+ * @category execution
+ * @since 1.0.0
+ */
+export const runCi = async (
   patterns: ReadonlyArray<string>,
   flags: CiFlags,
   config: RuntimeConfig,
@@ -1472,16 +1488,23 @@ const writeReceipt = (file: FileHandle, source: string, config: RuntimeConfig): 
     )
   )
 
-const writeResults = async (
-  file: FileHandle,
+/** Project results without raw child output or executable target attributes.
+ * @category execution
+ * @since 1.0.0
+ */
+export const receiptOf = (
   summary: Executor.Summary,
-  config: RuntimeConfig,
-  execution: ExecutionContext
-): Promise<string | undefined> => {
+  execution: Pick<ExecutionContext, "plan" | "selected"> = {},
+  includeSelection = false
+): Receipt & { readonly plan?: unknown; readonly notStored?: Executor.Summary["notStored"] } => {
   // Opt-in metadata belongs to this execution only. A replay uses it to
   // explain the run, never to execute a later checkout. Exclude the target
   // attrs, environment and key material that a full --plan would expose.
   const { plan, selected } = execution
+  const timing = ({ ms, cpuMs }: Executor.Parts) => cpuMs === undefined ? { ms } : { ms, cpuMs }
+  const { parts, recorder, peerCache } = summary
+  const { cancelled, ...counts } = summary.counts
+  const { shard } = summary as ShardedSummary
   const results = summary.results.map((
     { durationMs, key, label, status, blocking, failureDigest, notStored, notReused, parts, rights, benchmarks }
   ) => ({
@@ -1492,43 +1515,51 @@ const writeResults = async (
     ...(blocking === undefined ? {} : { blocking }),
     ...(failureDigest === undefined ? {} : { failureDigest }),
     // Absent from the record when the result was stored, or reused: JSON drops an undefined member.
-    notStored,
-    notReused,
-    parts,
+    ...(notStored === undefined ? {} : { notStored }),
+    ...(notReused === undefined ? {} : { notReused }),
+    ...(parts === undefined ? {} : { parts: timing(parts) }),
     ...(rights === undefined ? {} : { rights }),
     ...(benchmarks === undefined ? {} : { benchmarks })
   }))
+  return {
+    ok: summary.ok,
+    counts: cancelled === undefined ? counts : { ...counts, cancelled },
+    notStored: summary.notStored,
+    ...(parts === undefined ? {} : { parts: timing(parts) }),
+    ...(recorder === undefined
+      ? {}
+      : {
+        recorder: recorder.why === undefined ? { name: recorder.name } : { name: recorder.name, why: recorder.why }
+      }),
+    ...(peerCache === undefined ? {} : { peerCache }),
+    ...(includeSelection && selected !== undefined ? { selected } : {}),
+    plan: plan === undefined ? undefined : {
+      verb: "ci",
+      pattern: plan.pattern,
+      roots: plan.roots,
+      targets: plan.targets.map(({ label, target, keyPreview, cacheable, dependencies }) => ({
+        label,
+        target,
+        keyPreview,
+        cacheable,
+        dependencies
+      }))
+    },
+    results,
+    version: 1,
+    ...(shard === undefined ? {} : { shard })
+  }
+}
+
+const writeResults = async (
+  file: FileHandle,
+  summary: Executor.Summary,
+  config: RuntimeConfig,
+  execution: ExecutionContext
+): Promise<string | undefined> => {
   try {
-    await writeReceipt(
-      file,
-      `${
-        JSON.stringify({
-          ok: summary.ok,
-          counts: summary.counts,
-          notStored: summary.notStored,
-          parts: summary.parts,
-          recorder: summary.recorder,
-          peerCache: summary.peerCache,
-          selected: environmentOf(config)["SMITHERS_CI_RECEIPT"] === "selection" ? selected : undefined,
-          plan: plan === undefined ? undefined : {
-            verb: "ci",
-            pattern: plan.pattern,
-            roots: plan.roots,
-            targets: plan.targets.map(({ label, target, keyPreview, cacheable, dependencies }) => ({
-              label,
-              target,
-              keyPreview,
-              cacheable,
-              dependencies
-            }))
-          },
-          results,
-          version: 1,
-          ...((summary as ShardedSummary).shard === undefined ? {} : { shard: (summary as ShardedSummary).shard })
-        })
-      }\n`,
-      config
-    )
+    const receipt = receiptOf(summary, execution, environmentOf(config)["SMITHERS_CI_RECEIPT"] === "selection")
+    await writeReceipt(file, JSON.stringify(receipt) + "\n", config)
     return undefined
   } catch (cause) {
     return `results file: ${Diagnostic.describe(cause)}`
@@ -1624,6 +1655,19 @@ const executeCommand = async <A extends Outcome>(
   return value
 }
 
+/** Apply the same advisory and known-red policy to CLI and programmatic runs.
+ * @category execution
+ * @since 1.0.0
+ */
+export const judgeExecution = (outcome: Executor.Summary, knownRedFile?: string): Executor.Summary => {
+  // Every summary is registered by rememberExecution with its declaration snapshot and known-red list.
+  const { index, knownRed } = executions.get(outcome)!
+  const advisory = advisoryLabels(index)
+  return knownRedFile !== undefined || advisory.size > 0 ?
+    KnownRed.judge(outcome, knownRed, { platform: process.platform, today: KnownRed.today(), advisory }) :
+    outcome
+}
+
 const executeWithResults = async <A extends Outcome>(
   context: Presentation & { readonly options: ReceiptOptions; readonly error: ErrorResult; readonly ok: SuccessResult },
   config: RuntimeConfig,
@@ -1643,12 +1687,7 @@ const executeWithResults = async <A extends Outcome>(
     reporter.close()
   }
   if (!isSummary(outcome)) return settle(context, config, outcome)
-  // Every summary is registered by rememberExecution with its declaration snapshot and known-red list.
-  const { index, knownRed } = executions.get(outcome)!
-  const advisory = advisoryLabels(index)
-  const judged: Executor.Summary = options.knownRed !== undefined || advisory.size > 0 ?
-    KnownRed.judge(outcome, knownRed, { platform: process.platform, today: KnownRed.today(), advisory }) :
-    outcome
+  const judged = judgeExecution(outcome, options.knownRed)
   const lines = "knownRed" in judged ? KnownRed.describe((judged as KnownRed.JudgedSummary).knownRed) : []
   if (lines.length > 0) terminalsOf(config).stderr.write(`${lines.join("\n")}\n`)
   const policy = policyFor(context, config)

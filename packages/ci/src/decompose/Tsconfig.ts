@@ -2,7 +2,7 @@
  * Reads `tsconfig.json` `extends` chains and verifies closed TypeScript
  * declaration boundaries from repository text without executing user code.
  *
- * Mirrors `@smthrs/build`'s `TsDeclarationBoundary` rules: follows relative
+ * Uses the build planner's shared declaration rules. Follows relative
  * `extends` chains up to depth 12, rejects cycles and unreadable or external
  * configs, and fails closed whenever consumer options or upstream manifests
  * expose source files across package boundaries.
@@ -10,6 +10,7 @@
  * @since 1.0.0
  */
 
+import { declarationBoundary, type DeclarationLayer, isSourceCodeTarget } from "@smthrs/targets/Analysis"
 import { parse as parseJsonc, type ParseError } from "jsonc-parser"
 import { join, type Package, readObject } from "./Workspace.vibe"
 
@@ -48,7 +49,7 @@ export interface TsconfigDiagnostic {
  * @category models
  * @since 1.0.0
  */
-export interface TsconfigLayer {
+export interface TsconfigLayer extends DeclarationLayer {
   readonly path: string
   readonly dir: string
   readonly compilerOptions: Readonly<Record<string, unknown>>
@@ -194,6 +195,10 @@ const loadLayers = (
   if (rawOpts !== undefined && !isRecord(rawOpts)) {
     return { ok: false, error: diag("tsc-invalid-tsconfig", `"compilerOptions" in "${tsconfigPath}" must be object`) }
   }
+  const vibe = parsed["vibe"]
+  if (vibe !== undefined && !isRecord(vibe)) {
+    return { ok: false, error: diag("tsc-invalid-tsconfig", `"vibe" in "${tsconfigPath}" must be object`) }
+  }
   const files = parseStringArray(parsed["files"])
   const include = parseStringArray(parsed["include"])
   if (files === "invalid" || include === "invalid") {
@@ -216,7 +221,15 @@ const loadLayers = (
     }
     references = refs
   }
-  layers.push({ path: tsconfigPath, dir, compilerOptions: rawOpts ?? {}, files, include, references })
+  layers.push({
+    path: tsconfigPath,
+    dir,
+    compilerOptions: rawOpts ?? {},
+    files,
+    include,
+    references,
+    ...(vibe === undefined ? {} : { vibe })
+  })
   return { ok: true, layers }
 }
 
@@ -264,11 +277,6 @@ export const extendsTargetsOf = (
   return targets
 }
 
-const sourceCodeExtension = /\.(?:[cm]?ts|tsx|vibex?)$/i
-const declarationExtension = /\.d\.[cm]?ts$/i
-
-const isSourceTarget = (value: string): boolean => sourceCodeExtension.test(value) && !declarationExtension.test(value)
-
 const collectManifestTargets = (value: unknown, out: Array<string>, depth: number): void => {
   if (depth > 8) return
   if (typeof value === "string") {
@@ -289,46 +297,8 @@ const isSourceFirstPackage = (pkg: Package, readFile: ReadRepoFile): string | un
   for (const field of ["main", "module", "types", "typings", "exports"]) {
     if (field in parsed) collectManifestTargets(parsed[field], targets, 0)
   }
-  const source = targets.find(isSourceTarget)
+  const source = targets.find(isSourceCodeTarget)
   return source === undefined ? undefined : `${pkg.name} exposes source entry "${source}"`
-}
-
-const stripWildcard = (pattern: string): string => {
-  const wildcard = pattern.search(/[*?[\]{}]/)
-  if (wildcard < 0) return pattern
-  const prefix = pattern.slice(0, wildcard)
-  const slash = prefix.lastIndexOf("/")
-  return slash < 0 ? "." : prefix.slice(0, slash)
-}
-
-const touchesUpstream = (
-  baseDir: string,
-  rawPattern: string,
-  upstream: ReadonlyArray<Package>,
-  isGlob: boolean,
-  configDir: string
-): string | undefined => {
-  const expanded = rawPattern.replaceAll("${configDir}", ".")
-  const part = isGlob ? stripWildcard(expanded) : expanded
-  const resolved = resolveRepoPath(rawPattern.startsWith("${configDir}") ? configDir : baseDir, part)
-  if (resolved === undefined) return `${rawPattern} -> outside-repo`
-  for (const pkg of upstream) {
-    const insidePkg = resolved === pkg.directory || resolved.startsWith(`${pkg.directory}/`)
-    const coversPkg = isGlob && (resolved === "" || pkg.directory.startsWith(`${resolved}/`))
-    if (insidePkg || coversPkg) return `${rawPattern} -> ${pkg.directory}`
-  }
-  return undefined
-}
-
-const recordEscape = (
-  reasons: Array<TsconfigDiagnostic>,
-  layerPath: string,
-  field: string,
-  hit: string | undefined
-): void => {
-  if (hit !== undefined) {
-    reasons.push(diag("tsc-boundary-source-escape", `${field} in "${layerPath}" reaches upstream (${hit})`))
-  }
 }
 
 /**
@@ -345,51 +315,20 @@ export const checkDeclarationBoundary = (
   upstream: ReadonlyArray<Package>,
   readFile: ReadRepoFile
 ): DeclarationBoundaryStatus => {
-  const configDir = layers.at(-1)?.dir ?? ""
   const reasons: Array<TsconfigDiagnostic> = []
-  for (const layer of layers) {
-    const conditions = layer.compilerOptions["customConditions"]
-    if (Array.isArray(conditions) && conditions.length > 0) {
-      reasons.push(diag("tsc-custom-conditions", `customConditions in "${layer.path}" can resolve source entrypoints`))
-    }
-    const suffixes = layer.compilerOptions["moduleSuffixes"]
-    if (Array.isArray(suffixes) && suffixes.length > 0) {
-      reasons.push(diag("tsc-module-suffixes", `moduleSuffixes in "${layer.path}" changes module resolution`))
-    }
-    if (upstream.length === 0) continue
-    const baseUrl = layer.compilerOptions["baseUrl"]
-    const pathBase = typeof baseUrl === "string"
-      ? resolveRepoPath(
-        baseUrl.startsWith("${configDir}") ? configDir : layer.dir,
-        baseUrl.replaceAll("${configDir}", ".")
-      ) ?? layer.dir
-      : layer.dir
-    if (typeof baseUrl === "string") {
-      recordEscape(reasons, layer.path, "baseUrl", touchesUpstream(layer.dir, baseUrl, upstream, true, configDir))
-    }
-    const paths = layer.compilerOptions["paths"]
-    if (isRecord(paths)) {
-      for (const mapping of Object.values(paths)) {
-        if (!Array.isArray(mapping)) continue
-        for (const target of mapping) {
-          if (typeof target !== "string") continue
-          recordEscape(reasons, layer.path, "paths", touchesUpstream(pathBase, target, upstream, true, configDir))
-        }
-      }
-    }
-    for (const field of ["rootDirs", "typeRoots"] as const) {
-      const entries = layer.compilerOptions[field]
-      if (!Array.isArray(entries)) continue
-      for (const entry of entries) {
-        if (typeof entry !== "string") continue
-        recordEscape(reasons, layer.path, field, touchesUpstream(layer.dir, entry, upstream, true, configDir))
-      }
-    }
-    for (const file of layer.files ?? []) {
-      recordEscape(reasons, layer.path, "files", touchesUpstream(layer.dir, file, upstream, false, configDir))
-    }
-    for (const pattern of layer.include ?? []) {
-      recordEscape(reasons, layer.path, "include", touchesUpstream(layer.dir, pattern, upstream, true, configDir))
+  const producers = upstream.map(({ directory }) => ({ packageDir: directory }))
+  for (const issue of declarationBoundary(layers, producers)) {
+    const setting = `${issue.field} in "${layers[issue.layer]!.path}"`
+    if (issue.reason === "consumer-tsconfig-custom-conditions") {
+      reasons.push(diag("tsc-custom-conditions", `${setting} can resolve source entrypoints`))
+    } else if (issue.reason === "consumer-tsconfig-module-suffixes") {
+      reasons.push(diag("tsc-module-suffixes", `${setting} changes module resolution`))
+    } else if (issue.pattern !== undefined) {
+      reasons.push(
+        diag("tsc-boundary-source-escape", `${setting} reaches upstream (${issue.pattern} -> ${issue.producer})`)
+      )
+    } else {
+      reasons.push(diag("tsc-invalid-tsconfig", `${setting} is malformed`))
     }
   }
   for (const pkg of upstream) {

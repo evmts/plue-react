@@ -15,6 +15,7 @@
  * @since 0.1.0
  */
 
+import type { TargetStatus } from "@smthrs/targets/Execution"
 import * as Target from "@smthrs/targets/Target"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
@@ -51,7 +52,7 @@ export interface TargetReport {
   readonly failureDigest?: string | undefined
   readonly label: string
   readonly target: string
-  readonly status: "hit" | "ran" | "failed" | "skipped" | "cancelled"
+  readonly status: TargetStatus
   readonly durationMs: number
   readonly key: string
   readonly error?: string | undefined

@@ -6,6 +6,7 @@
  * @since 1.0.0
  */
 
+import { isDocsExtension } from "@smthrs/targets/Analysis"
 import type { Features as LegacyFeatures, Row as LegacyRow } from "../contract/Selection.vibe"
 import type { PredictiveObservation } from "./Contract.ts"
 
@@ -148,51 +149,13 @@ export const FI = {
   directSourceToTestHit: 47
 } as const
 
-const DOCS_EXT = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"])
-const DOCS_BASENAME = /^(?:readme|license|copying|notice|changelog|authors|contributors|contributing|code_of_conduct)/i
-
-/**
- * Regex matching build, manifest, lockfile and workflow configuration files.
- *
- * @category constants
- * @since 1.0.0
- */
-export const CONFIG_FILE_PATTERN =
-  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|tsconfig(?:\.[^/]+)?\.json|cargo\.toml|cargo\.lock|go\.mod|go\.sum|pyproject\.toml|poetry\.lock|requirements[^/]*\.txt|gemfile(?:\.lock)?|pom\.xml|build\.gradle(?:\.kts)?|makefile|justfile|dockerfile(?:\.[^/]+)?|workspace(?:\.[^/]+)?|package\.(?:ts|vibe)|\.github\/workflows\/.+|[^/]+\.config\.[^/]+)$/i
-
-/**
- * Regex matching test file paths across common language conventions.
- *
- * @category constants
- * @since 1.0.0
- */
-export const TEST_PATH_PATTERN = /(^|[/._-])(tests?|spec|__tests__)([/._-]|$)/i
-
-/**
- * Extract the project directory from a target label.
- *
- * @category features
- * @since 1.0.0
- * @throws {never}
- */
-export const projectOfLabel = (label: string): string => {
-  const path = label.replace(/#.*$/, "").replace(/^\/\//, "").replace(/:[^:]*$/, "")
-  return path === "" ? "." : path
-}
-
-/**
- * Extract normalized lowercase extension from a file path, or `(none)`.
- *
- * @category features
- * @since 1.0.0
- * @throws {never}
- */
-export const extensionOfPath = (file: string): string => {
-  const slash = file.lastIndexOf("/")
-  const name = slash === -1 ? file : file.slice(slash + 1)
-  const dot = name.lastIndexOf(".")
-  return dot > 0 ? name.slice(dot).toLowerCase() : "(none)"
-}
+export {
+  CONFIG_FILE_PATTERN,
+  extensionOfPath,
+  isDocsFile,
+  projectOfLabel,
+  TEST_PATH_PATTERN
+} from "@smthrs/targets/Analysis"
 
 /**
  * Return hierarchical directory prefixes for directory-level co-failure stats.
@@ -236,21 +199,6 @@ export const tokenizePath = (value: string): ReadonlyArray<string> => {
   const expanded = value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
   const parts = expanded.split(/[^a-z0-9]+/).filter((token) => token.length >= 2 && !stop.has(token))
   return [...new Set(parts)]
-}
-
-/**
- * Check whether a file path is documentation or static image asset only.
- *
- * @category features
- * @since 1.0.0
- * @throws {never}
- */
-export const isDocsFile = (file: string): boolean => {
-  const normalized = file.toLowerCase()
-  const slash = normalized.lastIndexOf("/")
-  const base = slash === -1 ? normalized : normalized.slice(slash + 1)
-  if (DOCS_BASENAME.test(base)) return true
-  return DOCS_EXT.has(extensionOfPath(normalized))
 }
 
 /**
@@ -338,7 +286,7 @@ export const diceSimilarity = (left: ReadonlySet<string>, right: ReadonlyArray<s
 export const vectorFromLegacyFeatures = (target: string, features: LegacyFeatures): Float64Array => {
   const out = new Float64Array(FEATURE_COUNT)
   const distance = features.graphDistance
-  const docsOnly = features.extensions.length > 0 && features.extensions.every((ext) => DOCS_EXT.has(ext.toLowerCase()))
+  const docsOnly = features.extensions.length > 0 && features.extensions.every((ext) => isDocsExtension(ext))
   out[FI.graphDistanceNorm] = distance < 0 ? 1 : distance / (1 + distance)
   out[FI.graphReachable] = distance >= 0 ? 1 : 0
   out[FI.sameProject] = distance === 0 ? 1 : 0

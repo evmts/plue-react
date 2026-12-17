@@ -52,6 +52,7 @@
     "./Affected": "./src/Affected.ts",
     "./AgentFake": "./src/AgentFake.ts",
     "./AgentSession": "./src/AgentSession.ts",
+    "./Build": "./src/Build.ts",
     "./Ansi": "./src/Ansi.ts",
     "./AnvilExec": "./src/AnvilExec.ts",
     "./Audience": "./src/Audience.ts",
@@ -184,6 +185,16 @@
         "require": {
           "types": "./dist/cjs/AgentSession.d.ts",
           "default": "./dist/cjs/AgentSession.js"
+        }
+      },
+      "./Build": {
+        "import": {
+          "types": "./dist/esm/Build.d.ts",
+          "default": "./dist/esm/Build.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Build.d.ts",
+          "default": "./dist/cjs/Build.js"
         }
       },
       "./Ansi": {

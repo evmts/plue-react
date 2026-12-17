@@ -130,3 +130,35 @@ alone does not establish that containers can start within the service readiness
 deadline. Diagnose container startup delays before changing readiness budgets.
 The real Codex envelope smoke is opt-in with `SMTHRS_CODEX_SMOKE=1`; it requires
 an authenticated `codex` CLI and makes a model request.
+
+## Run a build from Node
+
+Open a session for a trusted checkout. The session resolves the workspace
+path once and reads the current target graph on each request.
+
+```ts
+import * as Build from "@smthrs/build-cli/Build"
+
+const build = Build.open({ workspace: process.cwd() })
+try {
+  const targets = ["//:test"]
+  const plan = await build.plan({ targets })
+  console.log(plan.roots)
+  const receipt = await build.run({
+    targets,
+    onEvent(event) {
+      if (event.type === "finished") console.log(event.label, event.status)
+    }
+  })
+  if (!receipt.ok) process.exitCode = 1
+} finally {
+  await build.close()
+}
+```
+
+Run one request at a time per session. Pass an AbortSignal as `signal` to
+cancel a request. Closing aborts active work and waits for cleanup. A failed
+target returns a receipt. Invalid requests and caller cancellation reject.
+The summary event carries the same portable receipt returned to the caller.
+Use `@smthrs/cli/BuildSession` for a dedicated worker serving build command
+arguments. The worker owns its process, working directory and message protocol.

@@ -75,3 +75,10 @@ Check accepts fast, base and jobs (1–32). Bench accepts commits (1–20, defau
 ## Verify
 
 From packages/ci, run `node_modules/.bin/vitest run test/worktree/Workspace.test.ts test/mcp/Server.test.vibe`. Tests use disposable repositories and real platform processes.
+
+## Embed CI capabilities
+
+A trusted local host can use the same [build sessions](../../../../packages/smithers/build/build-cli/README.md)
+and [workspace services](../../../../packages/smithers/flows/platform-node/README.md)
+as CI. A cancelled target counts separately from a dependency skip. It
+contributes no passing attempt. Older records can omit the cancellation count.

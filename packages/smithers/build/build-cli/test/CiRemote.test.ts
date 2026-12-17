@@ -13,6 +13,7 @@ import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
+import * as Build from "../src/Build.ts"
 import { makeCli, normalizeArgv } from "../src/Cli.ts"
 import type * as Reporter from "../src/Reporter.ts"
 import { directoryMachines } from "./helpers/DirectoryMachines.ts"
@@ -270,6 +271,10 @@ export const Package = S.Package({ targets: { bad, good } })
     const { guest, root } = await fixture(pair)
     const even = await serve(root, ["ci", "//...", "--remote", "pair", "--plan", "--format", "json"])
     expect(even.exitCode, even.stderr).toBe(0)
+    const session = Build.open({ workspace: root, signal: new AbortController().signal })
+    const plan = await session.plan({ targets: ["//..."], remote: "pair" })
+    await session.close()
+    expect(plan.remote).toEqual(planOf(even.stdout).remote)
     expect(planOf(even.stdout).remote).toEqual({
       name: "pair",
       machines: [{ machine: 1, roots: ["//:a", "//:c", "//:shared"] }, { machine: 2, roots: ["//:b", "//:d"] }]

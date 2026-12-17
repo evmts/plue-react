@@ -4,6 +4,8 @@
  * @since 1.0.0
  */
 
+import { TargetStatus } from "@smthrs/targets/Execution"
+
 error InvalidTarget { message: string }
 
 const Targets = Schema.Struct({
@@ -11,7 +13,7 @@ const Targets = Schema.Struct({
 })
 const History = Schema.Array(Schema.Array(Schema.Struct({
   label: Schema.NonEmptyString,
-  status: Schema.Literals(["hit", "ran", "failed", "skipped"]),
+  status: TargetStatus,
   durationMs: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)))
 })))
 

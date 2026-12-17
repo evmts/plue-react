@@ -126,3 +126,22 @@ describe("the time before a program's first run", () => {
     expect(unread.of(undefined)).toEqual({ ms: { start: 2500, plan: 600 }, cpuMs: { start: 700 } })
   })
 })
+
+it("isolates overlapping requests and excludes a warm worker's previous wall and CPU time", async () => {
+  const request = async (start: number) => {
+    const { clocks: read, state } = clocks(500)
+    state.now = 100_000
+    return Parts.withRequestTiming(async () => {
+      state.now += start
+      state.cpu = 507
+      Parts.commandBegan(read)
+      await Promise.resolve()
+      state.now += 10
+      state.cpu = 510
+      const ledger = Parts.ledger(read)
+      Parts.beforeRun(ledger, read)
+      expect(ledger.of(undefined)).toEqual({ ms: { start, plan: 10 }, cpuMs: { start: 7, plan: 3 } })
+    }, read)
+  }
+  await Promise.all([request(20), request(30)])
+})

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import * as TargetApprovals from "../src/cli/TargetApprovals.ts"
+import { lazyTargetApprovals } from "../src/internal/BuildApprovals.ts"
 import * as NodeControl from "../src/NodeControl.ts"
 
 const roots: Array<string> = []
@@ -51,6 +52,7 @@ describe("build target approvals", { timeout: 60_000 }, () => {
     const granted = await withControl(root, TargetApprovals.grant(request(root)))
     expect(granted).toMatchObject({ label: "//images:push", revision: "a".repeat(64), receipt: "Accepted" })
     expect(await TargetApprovals.store.granted(request(root))).toBe(true)
+    expect(await lazyTargetApprovals.granted(request(root))).toBe(true)
     expect((await withControl(root, TargetApprovals.grant(request(root)))).receipt).toBe("AlreadyApplied")
   })
 

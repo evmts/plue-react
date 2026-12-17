@@ -189,6 +189,38 @@ describe("Tsconfig loading and declaration boundary checks", () => {
     ).toMatchObject({ ok: false, error: { code: "tsc-invalid-tsconfig" } })
   })
 
+  it("uses effective config settings, implicit includes and sidecars from the build planner", () => {
+    const upstream = [pkg("lib", "lib")]
+    const check = (config: object) => {
+      const read = readerOf({
+        "base.json": JSON.stringify({ compilerOptions: { moduleSuffixes: [".native"] }, include: ["lib"] }),
+        "tsconfig.json": JSON.stringify(config),
+        "lib/package.json": JSON.stringify({ types: "./dist/index.d.ts" })
+      })
+      const loaded = loadTsconfigChain("tsconfig.json", read)
+      if (!loaded.ok) throw new Error(loaded.error.message)
+      return checkDeclarationBoundary(loaded.layers, upstream, read)
+    }
+    expect(check({})).toMatchObject({
+      eligible: false,
+      reasons: [{ code: "tsc-boundary-source-escape", message: expect.stringContaining("default-include") }]
+    })
+    expect(check({ extends: "./base", compilerOptions: { moduleSuffixes: [""] }, include: ["src"] }))
+      .toEqual({ eligible: true, producerPackages: ["lib"] })
+    expect(check({ files: [], vibe: { sidecarDir: "lib/src" } })).toMatchObject({
+      eligible: false,
+      reasons: [{ code: "tsc-boundary-source-escape", message: expect.stringContaining("sidecarDir") }]
+    })
+    expect(check({ files: [], compilerOptions: { paths: { invalid: "bad" } } })).toMatchObject({
+      eligible: false,
+      reasons: [{ code: "tsc-invalid-tsconfig" }]
+    })
+    expect(loadTsconfigChain("tsconfig.json", readerOf({ "tsconfig.json": "{\"vibe\":[]}" }))).toMatchObject({
+      ok: false,
+      error: { code: "tsc-invalid-tsconfig" }
+    })
+  })
+
   it("resolves inherited configDir paths from the consuming package and respects blocked subpaths", () => {
     const upstream = [pkg("@acme/lib", "packages/lib")]
     const read = readerOf({
@@ -225,7 +257,7 @@ describe("Tsconfig loading and declaration boundary checks", () => {
     const upstream = [pkg("@acme/lib", "packages/lib")]
     const cleanFiles = readerOf({
       "packages/app/tsconfig.json": JSON.stringify({
-        compilerOptions: { noEmit: true, paths: { "@local/*": ["./src/*"], bad: "ignored", mix: [1, "./src/a.ts"] } },
+        compilerOptions: { noEmit: true, paths: { "@local/*": ["./src/*"] } },
         include: ["src/**/*"],
         files: ["src/index.ts"]
       }),
@@ -280,6 +312,7 @@ describe("Tsconfig loading and declaration boundary checks", () => {
           new Set([
             "tsc-custom-conditions",
             "tsc-module-suffixes",
+            "tsc-invalid-tsconfig",
             "tsc-boundary-source-escape",
             "tsc-source-first-manifest"
           ])

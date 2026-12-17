@@ -105,10 +105,10 @@ describe("replayed target counts", () => {
   it("distinguishes one recorded hit from a skipped target and an unmeasured mode", () => {
     const report = normalOnly()
     const pair = report.commits[0]!
-    const normal = { ...pair.normal, counts: { hit: 1, ran: 0, failed: 0, skipped: 1 } }
+    const normal = { ...pair.normal, ok: false, counts: { hit: 1, ran: 0, failed: 0, skipped: 1, cancelled: 2 } }
     for (const render of [text, html]) {
       const result = render({ ...report, commits: [{ ...pair, normal }] })
-      expect(result).toContain("normal targets · 1 commit · 1 cache hit · 0 ran · 0 failed · 1 skipped")
+      expect(result).toContain("normal targets · 1 commit · 1 cache hit · 0 ran · 0 failed · 1 skipped · 2 cancelled")
       expect(result).not.toContain("fast targets")
       expect(result).not.toContain("×")
       expect(render(empty)).not.toContain("cache hits")

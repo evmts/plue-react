@@ -20,7 +20,11 @@ import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
 import { job, linkTargets, makeSmallRepository } from "./fixture.ts"
 import { unconfined } from "./place.ts"
+import { smallDisk } from "./SmallDisk.vibe"
 import { parts } from "./TestParts.vibe"
+
+// Keep these tiny replay fixtures independent of free space on the host volume.
+const services = Layer.merge(NodeServices.layer, smallDisk(10_000_000_000, () => false))
 
 const created: Array<string> = []
 const track = (path: string): string => {
@@ -92,7 +96,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
         confine: unconfined
       }) as never,
-      Layer.provideMerge(trackingSpawner(events), NodeServices.layer)
+      Layer.provideMerge(trackingSpawner(events), services)
     )
     const report = await Effect.runPromise(
       run(
@@ -145,7 +149,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
         confine: unconfined
       }) as never,
-      Layer.provideMerge(trackingSpawner(events), NodeServices.layer)
+      Layer.provideMerge(trackingSpawner(events), services)
     )
     const report = await Effect.runPromise(
       run({ root, commits: 3, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
@@ -179,7 +183,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
           args.includes("--input-type=module")
             ? Effect.fail(PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method: "spawn" }))
             : undefined),
-        NodeServices.layer
+        services
       )
     )
     const fallbackReport = await Effect.runPromise(
@@ -206,7 +210,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
           args.includes("--input-type=module")
             ? Effect.fail(PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method: "spawn" }))
             : undefined),
-        NodeServices.layer
+        services
       )
     )
     const retryReport = await Effect.runPromise(
@@ -231,7 +235,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
         confine: unconfined
       }) as never,
-      Layer.provideMerge(trackingSpawner(stallEvents), NodeServices.layer)
+      Layer.provideMerge(trackingSpawner(stallEvents), services)
     )
     const stallReport = await Effect.runPromise(
       run(
@@ -294,7 +298,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
         confine: unconfined
       }) as never,
-      Layer.provideMerge(crashSpawner, NodeServices.layer)
+      Layer.provideMerge(crashSpawner, services)
     )
     const crashReport = await Effect.runPromise(
       run({ root: crashRepo, commits: 1, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(

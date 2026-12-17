@@ -218,6 +218,10 @@ describe("linesOf", () => {
     ])
   })
 
+  it("counts cancelled targets separately", () => {
+    expect(linesOf("normal", [result("//:a", "cancelled")], 0)[0]).toContain("0 skipped, 1 cancelled")
+  })
+
   it("names a target that failed and then passed", () => {
     const flaky: TargetResult = {
       ...result("//:flaky\u202e\x1b", "ran"),

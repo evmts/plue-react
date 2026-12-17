@@ -3,6 +3,7 @@
  * `smithers-ci` use, timing-balanced shard selection, and the measured-duration
  * split shared with `ci --remote`.
  */
+import * as Scheduler from "@smthrs/targets/Scheduler"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type * as Executor from "../src/Executor.ts"
@@ -403,6 +404,24 @@ describe("Shards.select", () => {
     for (const part of selected) {
       expect(part.roots.filter((label) => label.startsWith("//pkg:heavy-"))).toHaveLength(1)
       expect(part.targets.map((entry) => entry.label)).toContain("//pkg:base")
+    }
+  })
+})
+
+describe("shared scheduler", () => {
+  it("projects the same owned labels and closure through the CLI with and without timings", () => {
+    const targets = [target("base"), target("a", ["base"]), target("b", ["base"])]
+    const plan = { targets, roots: ["a", "b"], edges: [], warnings: [] }
+    for (
+      const timings of [undefined, new Map([["a", 4]]), new Map([["base", Number.MAX_VALUE], ["b", Number.MAX_VALUE]])]
+    ) {
+      const partition = Scheduler.partition(targets, 2, timings)
+      for (const index of [0, 1]) {
+        const selected = Shards.select(plan, { index, count: 2 }, timings)
+        const { owned, closure } = partition.select(index)
+        expect(selected.roots).toEqual(owned)
+        expect(selected.targets).toEqual(targets.filter((node) => closure.has(node.label)))
+      }
     }
   })
 })

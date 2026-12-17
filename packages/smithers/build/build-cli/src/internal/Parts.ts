@@ -15,6 +15,7 @@
  * @since 1.0.0
  */
 
+import { AsyncLocalStorage } from "node:async_hooks"
 import * as NodeFs from "node:fs"
 import type { Parts } from "../Executor.ts"
 
@@ -143,8 +144,26 @@ export const ledger = (clocks: Clocks = hostClocks): Ledger => {
   }
 }
 
-let command: { readonly at: number; readonly cpu: number | undefined } | undefined
-let taken = false
+interface Origin {
+  readonly at: number
+  readonly cpu: number | undefined
+}
+interface Timing {
+  readonly origin: Origin
+  command?: Origin
+  taken: boolean
+}
+const initial: Timing = { origin: { at: 0, cpu: 0 }, taken: false }
+const requests = new AsyncLocalStorage<Timing>()
+const sample = (clocks: Clocks): Origin => ({ at: clocks.now(), cpu: clocks.cpu() })
+
+/**
+ * Time one embedded command from dispatch, independently of host uptime and other commands.
+ * @category measuring
+ * @since 1.0.0
+ */
+export const withRequestTiming = <A>(run: () => A, clocks: Clocks = hostClocks): A =>
+  requests.run({ origin: sample(clocks), taken: false }, run)
 
 /**
  * Says that the command line has been read and the command is about to load
@@ -155,25 +174,33 @@ let taken = false
  * @since 1.0.0
  */
 export const commandBegan = (clocks: Clocks = hostClocks): void => {
-  command ??= { at: clocks.now(), cpu: clocks.cpu() }
+  const timing = requests.getStore() ?? initial
+  timing.command ??= sample(clocks)
 }
 
 /**
  * What the program spent before its first run began, for that run's ledger:
  * `start` up to {@link commandBegan}, and `plan` from there to now, which
  * holds loading the workspace and deciding what to run. Only the first run of
- * a process is given them, and only in a program that called
+ * a process or embedded request is given them, and only in a program that called
  * {@link commandBegan}; `forget` makes the next call the first again.
  *
  * @category measuring
  * @since 1.0.0
  */
 export const beforeRun = (into: Ledger, clocks: Clocks = hostClocks, forget = false): void => {
-  if (forget) taken = false
-  if (command === undefined || taken) return
-  taken = true
+  const timing = requests.getStore() ?? initial
+  const { command, origin } = timing
+  if (forget) timing.taken = false
+  if (command === undefined || timing.taken) return
+  timing.taken = true
   const cpu = clocks.cpu()
-  into.spend(undefined, "start", command.at, command.cpu)
+  into.spend(
+    undefined,
+    "start",
+    command.at - origin.at,
+    command.cpu === undefined || origin.cpu === undefined ? undefined : command.cpu - origin.cpu
+  )
   into.spend(
     undefined,
     "plan",

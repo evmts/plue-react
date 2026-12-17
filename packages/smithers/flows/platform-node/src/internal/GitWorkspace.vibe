@@ -6,13 +6,22 @@
  * @since 1.0.0
  */
 
-import { openRepository } from "./Host.ts"
-import { isolated } from "./Sandbox.ts"
+import { NamedWorkspace } from "@smthrs/sandbox"
+import { openRepository } from "./GitWorkspaceHost.ts"
+import { isolated } from "./GitWorkspaceSandbox.ts"
 
-/** @category errors
+const { WorkspaceFailure } = NamedWorkspace
+
+/**
+ * Explicit trust decision by the caller. A Git view does not isolate its
+ * repository from host Git configuration or hooks on an untrusted checkout.
+ * @category models
  * @since 1.0.0
  */
-export error WorkspaceFailure { message: string }
+export interface TrustedRepository {
+  readonly trust: "trusted-git-cow"
+  readonly cwd: string
+}
 
 const attempt = <A>(operation: () => A) => Effect.try({
   try: operation,
@@ -32,7 +41,7 @@ const staging = (repo: Repository) =>
   acquireRelease(attempt(() => repo.stage()), (dir) => orDie(attempt(() => repo.discard(dir))))
 
 const operations = (repo: Repository) => {
-  const locked = <A>(name: string, work: A!WorkspaceFailure!Scope.Scope) =>
+  const locked = <A>(name: string, work: A!NamedWorkspace.WorkspaceFailure!Scope.Scope) =>
     scoped(effect {
       try lease(() => repo.lock(name))
       return try work
@@ -108,24 +117,22 @@ const operations = (repo: Repository) => {
   }
 }
 
-/** @category services
- * @since 1.0.0
- */
-export service Worktrees: ReturnType<typeof operations> {}
-
 /** @category constructors
  * @since 1.0.0
  */
-export effect function open(cwd: string) {
-  return operations(try attempt(() => openRepository(cwd)))
+export effect function open(repository: TrustedRepository) {
+  if (repository.trust !== "trusted-git-cow") {
+    throw new WorkspaceFailure({ message: "Named Git views require a trusted local repository." })
+  }
+  return operations(try attempt(() => openRepository(repository.cwd)))
 }
 
 /** Compatibility boundary for callers using the synchronous API.
  * @category constructors
  * @since 1.0.0
  */
-export function bind(cwd: string) {
-  const local = runSync(open(cwd))
+export function workspace(repository: TrustedRepository) {
+  const local = runSync(open(repository))
   return {
     create: (name: string, from: string) => runSync(local.create(name, from)),
     inspect: (name: string) => runSync(local.inspect(name)),

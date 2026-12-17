@@ -2,6 +2,212 @@
   "version": 1,
   "added": [
   {
+    "name": "@smthrs/platform-node",
+    "subpath": "./NodeSfsWorkspace",
+    "development": "./src/NodeSfsWorkspace.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/NodeSfsWorkspace.d.ts",
+        "default": "./dist/esm/NodeSfsWorkspace.js"
+      },
+      "require": {
+        "types": "./dist/cjs/NodeSfsWorkspace.d.ts",
+        "default": "./dist/cjs/NodeSfsWorkspace.js"
+      }
+    },
+    "reason": "Provide the existing SFS workspace implementation on Node."
+  },
+  {
+    "name": "@smthrs/sandbox",
+    "subpath": "./SfsWorkspace",
+    "development": "./src/SfsWorkspace/index.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/SfsWorkspace/index.d.ts",
+        "default": "./dist/esm/SfsWorkspace/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/SfsWorkspace/index.d.ts",
+        "default": "./dist/cjs/SfsWorkspace/index.js"
+      }
+    },
+    "reason": "Keep the existing SFS workspace interface available."
+  },
+  {
+    "name": "@smthrs/sandbox",
+    "subpath": "./SfsWorkspace/*",
+    "development": null,
+    "published": null,
+    "reason": "Keep implementation paths private."
+  },
+  {
+    "name": "@smthrs/sandbox",
+    "subpath": "./SfsWorkspaceSandbox",
+    "development": "./src/SfsWorkspaceSandbox/index.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/SfsWorkspaceSandbox/index.d.ts",
+        "default": "./dist/esm/SfsWorkspaceSandbox/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/SfsWorkspaceSandbox/index.d.ts",
+        "default": "./dist/cjs/SfsWorkspaceSandbox/index.js"
+      }
+    },
+    "reason": "Keep the existing SFS sandbox provider available."
+  },
+  {
+    "name": "@smthrs/sandbox",
+    "subpath": "./SfsWorkspaceSandbox/*",
+    "development": null,
+    "published": null,
+    "reason": "Keep implementation paths private."
+  },
+  {
+    "name": "@smthrs/cli",
+    "subpath": "./BuildSession",
+    "development": "./src/BuildSession.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/BuildSession.d.ts",
+        "default": "./dist/esm/BuildSession.js"
+      },
+      "require": {
+        "types": "./dist/cjs/BuildSession.d.ts",
+        "default": "./dist/cjs/BuildSession.js"
+      }
+    },
+    "reason": "Dispatch build commands in a dedicated worker with per-request state."
+  },
+  {
+    "name": "@smthrs/targets",
+    "subpath": "./Analysis",
+    "development": "./src/Analysis.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/Analysis.d.ts",
+        "default": "./dist/esm/Analysis.js"
+      },
+      "require": {
+        "types": "./dist/cjs/Analysis.d.ts",
+        "default": "./dist/cjs/Analysis.js"
+      }
+    },
+    "reason": "Share dependency and declaration evidence across consumers."
+  },
+  {
+    "name": "@smthrs/targets",
+    "subpath": "./Scheduler",
+    "development": "./src/Scheduler.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/Scheduler.d.ts",
+        "default": "./dist/esm/Scheduler.js"
+      },
+      "require": {
+        "types": "./dist/cjs/Scheduler.d.ts",
+        "default": "./dist/cjs/Scheduler.js"
+      }
+    },
+    "reason": "Assign labels and dependency closures deterministically."
+  },
+  {
+    "name": "@smthrs/targets",
+    "subpath": "./Execution",
+    "development": "./src/Execution.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/Execution.d.ts",
+        "default": "./dist/esm/Execution.js"
+      },
+      "require": {
+        "types": "./dist/cjs/Execution.d.ts",
+        "default": "./dist/cjs/Execution.js"
+      }
+    },
+    "reason": "Share portable plans, statuses and execution receipts."
+  },
+  {
+    "name": "@smthrs/build-cli",
+    "subpath": "./Build",
+    "development": "./src/Build.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/Build.d.ts",
+        "default": "./dist/esm/Build.js"
+      },
+      "require": {
+        "types": "./dist/cjs/Build.d.ts",
+        "default": "./dist/cjs/Build.js"
+      }
+    },
+    "reason": "Plan and execute a trusted workspace through a headless session."
+  },
+  {
+    "name": "@smthrs/kernel",
+    "subpath": "./ProcessObservation",
+    "development": "./src/ProcessObservation.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/ProcessObservation.d.ts",
+        "default": "./dist/esm/ProcessObservation.js"
+      },
+      "require": {
+        "types": "./dist/cjs/ProcessObservation.d.ts",
+        "default": "./dist/cjs/ProcessObservation.js"
+      }
+    },
+    "reason": "Read process snapshots and measure CPU progress without host dependencies."
+  },
+  {
+    "name": "@smthrs/sandbox",
+    "subpath": "./NamedWorkspace",
+    "development": "./src/NamedWorkspace.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/NamedWorkspace.d.ts",
+        "default": "./dist/esm/NamedWorkspace.js"
+      },
+      "require": {
+        "types": "./dist/cjs/NamedWorkspace.d.ts",
+        "default": "./dist/cjs/NamedWorkspace.js"
+      }
+    },
+    "reason": "Describe persistent named workspace services."
+  },
+  {
+    "name": "@smthrs/platform-node",
+    "subpath": "./NodeGitWorkspace",
+    "development": "./src/NodeGitWorkspace.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/NodeGitWorkspace.d.ts",
+        "default": "./dist/esm/NodeGitWorkspace.js"
+      },
+      "require": {
+        "types": "./dist/cjs/NodeGitWorkspace.d.ts",
+        "default": "./dist/cjs/NodeGitWorkspace.js"
+      }
+    },
+    "reason": "Open a trusted copy-on-write Git catalog."
+  },
+  {
+    "name": "@smthrs/platform-node",
+    "subpath": "./ProcessProgress",
+    "development": "./src/ProcessProgress.ts",
+    "published": {
+      "import": {
+        "types": "./dist/esm/ProcessProgress.d.ts",
+        "default": "./dist/esm/ProcessProgress.js"
+      },
+      "require": {
+        "types": "./dist/cjs/ProcessProgress.d.ts",
+        "default": "./dist/cjs/ProcessProgress.js"
+      }
+    },
+    "reason": "Observe process progress with an injectable host table."
+  },
+  {
     "name": "@smthrs/build-cli",
     "subpath": "./NixExport",
     "development": "./src/NixExport.ts",

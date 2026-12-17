@@ -124,10 +124,11 @@ export const linesOf = (
   const failed = results.filter((result) => result.status === "failed")
   const flaky = results.filter((result) => verdictOf(result) === "flaky")
   const more = failed.length - failedLimit
+  const cancelled = count("cancelled")
   return [
     `${at}: ${count("ran")} ran, ${count("hit")} from the cache, ${failed.length} failed, ${
       count("skipped")
-    } skipped in ${Math.round(wallMs / 1000)} s`,
+    } skipped${cancelled ? ", " + cancelled + " cancelled" : ""} in ${Math.round(wallMs / 1000)} s`,
     ...failed.slice(0, failedLimit).flatMap(whyOf).map((why) => `${at}: ${why}`),
     ...(more > 0 ? [`${at}: and ${more} more failed`] : []),
     ...flaky.slice(0, failedLimit).map((result) => `${at}: ${firstLine(result.label)} failed, then passed when run again`)

@@ -14,6 +14,7 @@ import type * as Docker from "@smthrs/targets/Docker"
 import type * as Dprint from "@smthrs/targets/Dprint"
 import * as Exec from "@smthrs/targets/Exec"
 import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
+import { countsOf } from "@smthrs/targets/Execution"
 import * as GeneratedFile from "@smthrs/targets/GeneratedFile"
 import * as GithubTarget from "@smthrs/targets/GithubTarget"
 import * as Input from "@smthrs/targets/Input"
@@ -7596,15 +7597,8 @@ const executeWith = (
     const results = planned.workList
       .map((node) => reports.get(node.label))
       .filter((entry): entry is Executor.TargetReport => entry !== undefined)
-    const counts = {
-      hit: results.filter((entry) => entry.status === "hit").length,
-      ran: results.filter((entry) => entry.status === "ran").length,
-      failed: results.filter((entry) => entry.status === "failed").length,
-      skipped: results.filter((entry) => entry.status === "skipped").length,
-      ...(stoppedBy === undefined
-        ? {}
-        : { cancelled: results.filter((entry) => entry.status === "cancelled").length })
-    }
+    const totals = countsOf(results)
+    const counts = stoppedBy === undefined ? totals : { cancelled: 0, ...totals }
     const durationMs = performance.now() - startedAt
     const notStored = Executor.notStoredCounts(notStoredReasons)
     const stats = peerScope === undefined ? undefined : store.telemetry?.()

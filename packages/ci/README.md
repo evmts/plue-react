@@ -105,3 +105,15 @@ dispatch. The TUI can also run with Bun or Node 26.4 and later.
 | [Command reference](docs/reference/cli.md)          | Adoption commands, predictive options, and exit codes.                              |
 | [Untrusted repositories](docs/about/untrusted.md)   | Replaying untrusted code inside a Cloudflare Sandbox.                               |
 | [Internal contracts](docs/internal/contracts.md)    | Module contract schemas and maintainer change history.                              |
+
+## Library integration
+
+CI uses the [Smithers build interfaces](../smithers/build/build-cli/README.md)
+and [target analysis and execution records](../smithers/build/targets/README.md).
+Workers load the build command adapter once and isolate each replay request.
+CI adds retries, predicted skips and verdicts. A cancelled target has no
+passing attempt. Older receipts may omit the zero cancellation count.
+
+Local worktrees use the [Node workspace service](../smithers/flows/platform-node/README.md)
+with explicit trust in the checkout. Existing names and paths still work.
+Replay chooses when to stop a stalled command using CPU and output progress.

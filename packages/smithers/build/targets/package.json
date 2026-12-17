@@ -40,6 +40,9 @@
     "./ReviewLint": null,
     "./StandardPackage": null,
     "./AgentTarget": "./src/AgentTarget.ts",
+    "./Scheduler": "./src/Scheduler.ts",
+    "./Execution": "./src/Execution.ts",
+    "./Analysis": "./src/Analysis.ts",
     "./Anvil": "./src/Anvil.ts",
     "./Attr": "./src/Attr.ts",
     "./BiomeCheck": "./src/BiomeCheck.ts",
@@ -179,6 +182,36 @@
         "require": {
           "types": "./dist/cjs/AgentTarget.d.ts",
           "default": "./dist/cjs/AgentTarget.js"
+        }
+      },
+      "./Scheduler": {
+        "import": {
+          "types": "./dist/esm/Scheduler.d.ts",
+          "default": "./dist/esm/Scheduler.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Scheduler.d.ts",
+          "default": "./dist/cjs/Scheduler.js"
+        }
+      },
+      "./Execution": {
+        "import": {
+          "types": "./dist/esm/Execution.d.ts",
+          "default": "./dist/esm/Execution.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Execution.d.ts",
+          "default": "./dist/cjs/Execution.js"
+        }
+      },
+      "./Analysis": {
+        "import": {
+          "types": "./dist/esm/Analysis.d.ts",
+          "default": "./dist/esm/Analysis.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Analysis.d.ts",
+          "default": "./dist/cjs/Analysis.js"
         }
       },
       "./Anvil": {

@@ -201,3 +201,9 @@ export * as BackendCommands from "./BackendCommands.ts"
  * @since 1.0.0
  */
 export * as IssueTodoDraft from "./IssueTodoDraft.ts"
+
+/**
+ * @category namespace exports
+ * @since 1.0.0
+ */
+export * as BuildSession from "./BuildSession.ts"

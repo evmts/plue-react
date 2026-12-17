@@ -3,8 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
 import { spawn } from "node:child_process"
 import { describe, expect, it } from "vitest"
-import { cpuWatch } from "../../src/replay/CpuWatch.vibe"
-import { type Table, tableFor } from "../../src/replay/Stall.vibe"
+import { cpuWatch, type Table, tableFor } from "../src/ProcessProgress.ts"
 
 /** Starts a shell command, counts it under a watch that reads `table` ten times a second, and gives what it saw. */
 const counted = (command: string, table: Table = tableFor()): Promise<number | undefined> =>

@@ -7,6 +7,7 @@
  */
 
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import { countsOf } from "@smthrs/targets/Execution"
 import { FetchHttpClient } from "effect/http"
 import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
@@ -50,30 +51,18 @@ effect function save(directory: string, file: string, items: Observations[number
   try fs.rename(staging, file)
 }
 
-const metric = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-const PeerCache = Schema.Struct({
-  unavailable: Schema.Boolean, retries: metric,
-  localHits: metric, remoteHits: metric, published: metric, misses: metric,
-  uploaded: metric, downloaded: metric, remoteMs: metric
-})
-const ReceiptSelection = Schema.Struct({
-  peerCache: Schema.optionalKey(PeerCache),
-  selected: Schema.optionalKey(Schema.Unknown)
-})
-
 effect function receiptAt(file: string) {
   const fs = try FileSystem.FileSystem
   const contents = try fs.readFileString(file)
   const raw = try json(contents)
   const receipt = try Schema.decodeUnknownEffect(RunRecord)(raw)
-  const counts = { ran: 0, hit: 0, failed: 0, skipped: 0 }
-  for (const item of receipt.results) counts[item.status]++
-  for (const status of ["ran", "hit", "failed", "skipped"] as const) {
-    if (counts[status] !== receipt.counts[status]) throw new CheckFailed({ message: "Inconsistent check totals" })
+  const counts = countsOf(receipt.results)
+  for (const status of ["ran", "hit", "failed", "skipped", "cancelled"] as const) {
+    if ((counts[status] ?? 0) !== (receipt.counts[status] ?? 0)) throw new CheckFailed({ message: "Inconsistent check totals" })
   }
-  const selection = try Schema.decodeUnknownEffect(ReceiptSelection)(raw)
-  const required = selection.selected === undefined ? undefined : try selectedLabels(selection.selected)
-  return { ...receipt, peerCache: selection.peerCache, ...(required === undefined ? {} : { selected: required }) }
+  if (receipt.ok && counts.cancelled) throw new CheckFailed({ message: "Cancelled targets cannot pass a check" })
+  const required = receipt.selected === undefined ? undefined : try selectedLabels(receipt.selected)
+  return { ...receipt, peerCache: receipt.peerCache, ...(required === undefined ? {} : { selected: required }) }
 }
 
 const changedFilesFrom = (statusRaw: string, diffRaw: string): ReadonlyArray<string> => {
@@ -331,7 +320,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   if (reporting.live || reporting.observations || (predictivePlan && predictivePlan.effectiveMode !== "off")) execution.push("--verbose")
   let firstFailureMs: number | undefined
   let code = 0
-  let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string>, readonly peerCache?: typeof PeerCache.Type | undefined } = { ok: true, results: [] }
+  let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string>, readonly peerCache?: RunRecord["peerCache"] } = { ok: true, results: [] }
   if (labels?.length !== 0) {
     const runEnv: Record<string, string> = affected !== undefined && labels === undefined ? { ...env, SMITHERS_CI_RECEIPT: "selection" } : { ...env }
     const disablePeers = replay !== undefined || opts["no-cache"] === true || opts.remote !== undefined || opts.stage === "agent"

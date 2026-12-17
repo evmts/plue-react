@@ -10,27 +10,11 @@
  */
 
 import * as Schema from "effect/Schema"
-import { Shard } from "./Shard.vibe"
+import { Receipt, Result } from "@smthrs/targets/Execution"
+export { Parts, Recorder, StatusCounts, TargetStatus } from "@smthrs/targets/Execution"
 
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const elapsed = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
-
-/**
- * How one target settled. `hit` came from the cache, `ran` executed and
- * passed, `failed` executed and failed, `skipped` never ran.
- *
- * @category models
- * @since 0.1.0
- */
-export const TargetStatus = Schema.Literals(["hit", "ran", "failed", "skipped"])
-
-/**
- * A decoded `TargetStatus`.
- *
- * @category models
- * @since 0.1.0
- */
-export type TargetStatus = typeof TargetStatus.Type
 
 /**
  * Why a `skipped` target did not run. `dependency-failed` is normal mode: a
@@ -73,30 +57,6 @@ export const Attempt = Schema.Struct({
 export type Attempt = typeof Attempt.Type
 
 /**
- * What a run spent its time on, part by part: wall time in milliseconds by
- * the part's name (`ms`), and CPU time the same way (`cpuMs`) where the
- * machine's processes can be read. Smithers build times the parts of a
- * target's run (`machine`, `putBack`, `check`, `step`, `reads`, `keep`,
- * `store`) and of the run itself (`start`, `plan`, `answer`,
- * `machinesRemoved`); a replay adds its own (`checkout`, `around`).
- *
- * @category models
- * @since 0.1.0
- */
-export const Parts = Schema.Struct({
-  ms: Schema.Record(Schema.String, Schema.Finite),
-  cpuMs: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite))
-})
-
-/**
- * A decoded `Parts`.
- *
- * @category models
- * @since 0.1.0
- */
-export type Parts = typeof Parts.Type
-
-/**
  * One target's outcome in a run. `tests` is how many tests the target ran,
  * when its runner reports that. A failed target can say why: `error` is the
  * reason, `exitCode` what its command exited with, `command` what it ran, and
@@ -112,10 +72,7 @@ export type Parts = typeof Parts.Type
  * @since 0.1.0
  */
 export const TargetResult = Schema.Struct({
-  label: Schema.NonEmptyString,
-  status: TargetStatus,
-  key: Schema.String,
-  durationMs: elapsed,
+  ...Result.fields,
   target: Schema.optionalKey(Schema.String),
   blockedBy: Schema.optionalKey(Schema.String),
   skipReason: Schema.optionalKey(SkipReason),
@@ -124,12 +81,7 @@ export const TargetResult = Schema.Struct({
   exitCode: Schema.optionalKey(Schema.Int),
   command: Schema.optionalKey(Schema.String),
   fix: Schema.optionalKey(Schema.String),
-  failureDigest: Schema.optionalKey(Schema.String),
   tests: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  parts: Schema.optionalKey(Parts),
-  notReused: Schema.optionalKey(Schema.String),
-  notStored: Schema.optionalKey(Schema.String),
-  rights: Schema.optionalKey(Schema.Array(Schema.String))
 })
 
 /**
@@ -139,49 +91,6 @@ export const TargetResult = Schema.Struct({
  * @since 0.1.0
  */
 export type TargetResult = typeof TargetResult.Type
-
-/**
- * Result counts by status.
- *
- * @category models
- * @since 0.1.0
- */
-export const StatusCounts = Schema.Struct({
-  hit: count,
-  ran: count,
-  failed: count,
-  skipped: count
-})
-
-/**
- * A decoded `StatusCounts`.
- *
- * @category models
- * @since 0.1.0
- */
-export type StatusCounts = typeof StatusCounts.Type
-
-/**
- * What recorded the files a run's observed steps read: `smthrs-observe`,
- * `strace`, or `none` when nothing on the machine can record. `why` says why
- * when it is not `smthrs-observe` on a machine `smthrs-observe` is built for
- * (Linux on x86_64 and aarch64), and with `none` why nothing records.
- *
- * @category models
- * @since 0.1.0
- */
-export const Recorder = Schema.Struct({
-  name: Schema.Literals(["smthrs-observe", "strace", "none"]),
-  why: Schema.optionalKey(Schema.NonEmptyString)
-})
-
-/**
- * A decoded `Recorder`.
- *
- * @category models
- * @since 0.1.0
- */
-export type Recorder = typeof Recorder.Type
 
 /**
  * Which selection a run used. `normal` runs every affected target; `fast`
@@ -209,10 +118,8 @@ export type Mode = typeof Mode.Type
  * @since 0.1.0
  */
 export const RunRecord = Schema.Struct({
-  ok: Schema.Boolean,
-  counts: StatusCounts,
+  ...Receipt.fields,
   results: Schema.Array(TargetResult),
-  version: Schema.optionalKey(Schema.Int),
   verb: Schema.optionalKey(Schema.String),
   pattern: Schema.optionalKey(Schema.String),
   jobs: Schema.optionalKey(count),
@@ -221,9 +128,6 @@ export const RunRecord = Schema.Struct({
   mode: Schema.optionalKey(Mode),
   cache: Schema.optionalKey(Schema.Boolean),
   machine: Schema.optionalKey(Schema.String),
-  parts: Schema.optionalKey(Parts),
-  shard: Schema.optionalKey(Shard),
-  recorder: Schema.optionalKey(Recorder)
 })
 
 /**
@@ -260,7 +164,7 @@ export type Verdict = typeof Verdict.Type
  * @since 0.1.0
  */
 export const verdictOf = (result: TargetResult): Verdict => {
-  if (result.status === "skipped") return "skipped"
+  if (result.status === "skipped" || result.status === "cancelled") return "skipped"
   const attempts = result.attempts ?? []
   if (attempts.length === 0) return result.status === "failed" ? "fail" : "pass"
   const passes = attempts.filter((attempt) => attempt.passed).length

@@ -10,6 +10,8 @@ import { afterCoordinatorLoss, plannerDirectory } from "../../src/replay/Replay.
 import { tableFor, watchFor } from "../../src/replay/Stall.vibe"
 import { commit, remove, temporary } from "../cli/repo.ts"
 import { job, linkTargets, makeSmallRepository } from "./fixture.ts"
+import { unconfined } from "./place.ts"
+import { smallDisk } from "./SmallDisk.vibe"
 import { parts } from "./TestParts.vibe"
 
 const cli = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
@@ -45,6 +47,7 @@ it("rejects a generated declaration changed during preparation before starting a
             appendFileSync(join(directory, "WORKSPACE.smithers"), "\n")
           })
       }),
+      Effect.provide(smallDisk(10_000_000_000, () => false)),
       Effect.provide(NodeServices.layer),
       Effect.flip
     )
@@ -71,12 +74,15 @@ it(
         Effect.provideService(Options, {
           smthrs: [process.execPath, cli],
           reruns: 0,
+          // The target itself uses Seatbelt. macOS refuses a second sandbox inside the replay.
+          ...(process.platform === "darwin" ? { confine: unconfined } : {}),
           prepare: (directory) => Effect.sync(() => linkTargets(directory))
         }),
         Effect.provideService(Progress, {
           say: () => Effect.void,
           completed: (pair) => Effect.sync(() => appendFileSync(stream, JSON.stringify(pair) + "\n"))
         }),
+        Effect.provide(smallDisk(10_000_000_000, () => false)),
         Effect.provide(NodeServices.layer)
       )
     )

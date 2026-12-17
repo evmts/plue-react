@@ -1,0 +1,34 @@
+import * as Schema from "effect/Schema"
+import { expect, it } from "vitest"
+import * as Execution from "../src/Execution.ts"
+
+it("reads legacy results, preserves cancelled outcomes and omits diagnostics", () => {
+  const row = { label: "//:test", key: "k", durationMs: 12, status: "ran" } as const
+  const counts = Execution.countsOf([row])
+  expect(counts).toEqual({ hit: 0, ran: 1, failed: 0, skipped: 0 })
+  const decode = Schema.decodeUnknownSync(Execution.Receipt)
+  expect(decode({ ok: true, counts, results: [{ ...row, error: "private" }] }).results).toEqual([row])
+  const results = [{ ...row, status: "cancelled" }] as const
+  const receipt = { ok: false, counts: Execution.countsOf(results), results, version: 1 }
+  expect(decode(receipt)).toEqual(receipt)
+  expect(receipt.counts.cancelled).toBe(1)
+  expect(Schema.is(Execution.Receipt)({ ...receipt, results: [{ ...row, status: "unknown" }] })).toBe(false)
+})
+
+it("validates embedded CI plans before using them in place of a fresh plan", () => {
+  const label = "//:run"
+  const target = { label, target: "Exec", cacheable: true, dependencies: [] }
+  const plan = { verb: "ci", pattern: "//...", roots: [label], targets: [target] }
+  const read = (input: unknown) => Execution.validatedRunPlan(input, [label])
+  expect(read({ plan })).toEqual({
+    ...plan,
+    targets: [{ label, rule: "Exec", key: "", cacheable: true, dependencies: [] }]
+  })
+  expect(read({ plan: { ...plan, targets: [{ ...target, keyPreview: "ab" }] } })?.targets[0]?.key).toBe("ab")
+  expect(read(null)).toBeUndefined()
+  expect(read({})).toBeUndefined()
+  expect(read({ plan: { ...plan, verb: "lint" } })).toBeUndefined()
+  expect(read({ plan: { ...plan, roots: [] } })).toBeUndefined()
+  expect(read({ plan: { ...plan, targets: [] } })).toBeUndefined()
+  expect(read({ plan: { ...plan, targets: [target, target] } })).toBeUndefined()
+})

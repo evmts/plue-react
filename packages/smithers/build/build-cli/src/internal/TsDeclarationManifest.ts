@@ -10,6 +10,7 @@
  * @private
  */
 
+import { isDeclarationFile, isSourceCodeTarget } from "@smthrs/targets/Analysis"
 import { createHash } from "node:crypto"
 import * as Fs from "node:fs"
 import * as NodePath from "node:path"
@@ -71,23 +72,7 @@ export const hashInjective = (value: unknown): string => {
   return createHash("sha256").update(parts.join("")).digest("hex")
 }
 
-/**
- * True when a path names a TypeScript declaration file (`.d.ts`, `.d.mts`, `.d.cts`).
- *
- * @category guards
- * @since 1.0.0
- */
-export const isDeclarationFile = (relPath: string): boolean => /\.d\.[cm]?ts$/i.test(relPath)
-
-/**
- * True when a path names a TypeScript/VibeLang source file rather than a
- * compiled declaration file.
- *
- * @category guards
- * @since 1.0.0
- */
-export const isSourceCodeTarget = (target: string): boolean =>
-  /\.(?:tsx?|mts|cts|vibex?)$/i.test(target) && !isDeclarationFile(target)
+export { isDeclarationFile, isSourceCodeTarget }
 
 /**
  * Normalizes a workspace-relative path to clean POSIX form (`""` for root).

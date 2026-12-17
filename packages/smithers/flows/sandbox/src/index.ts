@@ -94,3 +94,6 @@ export * as SfsWorkspace from "./SfsWorkspace/index.ts"
 
 /** SFS Copy-on-Write sandbox provider for subagents and isolated workspaces. */
 export * as SfsWorkspaceSandbox from "./SfsWorkspaceSandbox/index.ts"
+
+/** Persistent, named views of a trusted local repository. */
+export * as NamedWorkspace from "./NamedWorkspace.ts"

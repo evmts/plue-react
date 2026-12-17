@@ -308,3 +308,17 @@ Generated CI concurrency groups use the pull request number, or the ref for
 other events. A pushed branch keeps one run in flight and its newest commit
 pending; each push replaces the pending run. Superseded PR runs cancel by
 default. Set `cancelInProgress: false` to disable cancellation.
+
+## Plan and inspect builds
+
+- `@smthrs/targets/Execution` defines plan and receipt schemas. Read
+  `counts.cancelled ?? 0` for records from older runners.
+- `@smthrs/targets/Scheduler` assigns every target one owner.
+  `partition(targets, count).select(index)` uses zero-based shards and
+  returns owned labels and their full dependency closure. Pass a duration
+  map as the third argument for median-based balancing. The graph API rejects
+  negative and nonfinite durations. The independent-job `assign` helper
+  keeps stable hashing for unknown or invalid timings.
+- `@smthrs/targets/Analysis` provides declaration boundaries, import closure
+  checks and advisory snapshot impact. An impact estimate alone cannot
+  authorize a cache hit or prove an import closure complete.

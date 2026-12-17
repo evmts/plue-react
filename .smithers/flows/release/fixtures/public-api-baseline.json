@@ -781,6 +781,16 @@
             "default": "./dist/cjs/AgentSession.js"
           }
         },
+        "./Build": {
+          "import": {
+            "types": "./dist/esm/Build.d.ts",
+            "default": "./dist/esm/Build.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Build.d.ts",
+            "default": "./dist/cjs/Build.js"
+          }
+        },
         "./Ansi": {
           "import": {
             "types": "./dist/esm/Ansi.d.ts",
@@ -1322,14 +1332,15 @@
         "AnvilExec.d.ts": "e8c495e4516d31e3beb8f6a656fabddb1074c24d5f6201db500c631a323eada9",
         "Audience.d.ts": "aa7bec3095390508fc2906aa3d091387d0a6d343e3c690b9b4c80cc388aa19c4",
         "BenchReport.d.ts": "0df3601ed7ae8eeb229c0c451947afa28947a567522f5c0d15683014ce15a937",
+        "Build.d.ts": "caf6740068227c2ce72ce62e98929cb1a01ea9162d4801acddf1522c09004fad",
         "Cache.d.ts": "e6ed8f45475f2043be81c0b5a02b0aaa32f8213f0c980d492a6e3aa4db9c68bc",
         "CacheAdmin.d.ts": "7ea44500142b444530bf50684a9d2b6baa5cd318e45e06eed34199bf3923d4c6",
-        "Cli.d.ts": "ac490c95ff58458e1c2e6b98cc64d41343e494107828d0a74e21bd3b05f94894",
+        "Cli.d.ts": "8305c4d9dba65e9ee52dbc492a5fb94010c9e5d29ec4a9346a4e4cf19f210ba5",
         "Diagnostic.d.ts": "1fe2b24da2728997b9398369924ff673444993218e8d9ac7e612d6c5c80bbca7",
         "DockerExec.d.ts": "77f9ab75d4336d6b59a57e13fe834032a311a148da3a8f1f587df1ee0a82a367",
         "Entry.d.ts": "0b75767463668c0ab2141fa08e5bb8e7c4b8a337daf3d888813a5c028c7696a1",
         "Environment.d.ts": "6a9e98819f07b277bf60130f92bcfb75c1547d8dd74e99e639bd745d2344f28e",
-        "Executor.d.ts": "b7822dba3d9e0c90175121d016958647709e6fe280aed3720b880cb5770e6846",
+        "Executor.d.ts": "41f9a8314652c68cd860b4dc265015dfd10410b84ba1a27344cad42846e04d69",
         "FactoryLoader.d.ts": "0fea5965b2aa2b6c109f935a85f0a727f321edfb5d2c6d9fba68d7fd42c02dc4",
         "FactoryProjectionExec.d.ts": "d508bff93437f5141f9d55224c23cff395c4e28bf13fd15e81a72825997d8928",
         "FetchExec.d.ts": "d5bd2912cce337194b92bda9b1619405493a4124d5fea90f81952494afacc6b6",
@@ -1375,7 +1386,7 @@
         "WorkspaceToolchain.d.ts": "c633f8d92f25a0164da128355406718395129622da9523670dc73200b342ef0a",
         "effect-resolution.d.ts": "40fc3b208532fed2f7fb9ab176d27269804293d6a065603f505d28750843dfb0",
         "engine.d.ts": "4a1ab12cb1d9952f81f712fadd82359c003130e38413cf5a4dfe8fe4f41d9985",
-        "index.d.ts": "ee6da93e2781d579b98b72f8a63153f1ffc90bf6e44c3f1ad3b622005cc39c7b",
+        "index.d.ts": "26d94cee452975a43c6c699ea2255f0a5d86c00ca065dadd5299c3927e4b0b1a",
         "internal/ApprovalBridge.d.ts": "8321791ebf612e48258113e352d73a4a12906ceb70f6ea69949ab27ede7d5f37",
         "internal/Attrs.d.ts": "4b28e19a538a9da3b535d5f674f42c698e039b18ce5a0035ccf187d596d5d8fa",
         "internal/CacheCredentials.d.ts": "36f071979c1ba12c9a3d77f89d46c2e886c09329c1feb263d01c9f08e76d9f40",
@@ -1416,7 +1427,7 @@
         "internal/PackagePlanner.d.ts": "f780a5ba668927f9f7c6ae1f8ac3123d27f296a15f801e7847818a2fb7781744",
         "internal/PackageRunner.d.ts": "fca6e7a173bf02a8fb2fb0c601fa28f0f71e2614fbb276494beb6245125b3a5a",
         "internal/ParseModule.d.ts": "e590588817d8f419fd13b96126b63689e9b6b5426d1663a157eb6b48abdcfcba",
-        "internal/Parts.d.ts": "174c50f7a1ab575c7f6fef7bbd0ba7f013a65af9cb61a5eda6214bd8f150675f",
+        "internal/Parts.d.ts": "edf60ca78fa8b4a1f13b96576a56eab5b8557f612480ff53587116a0d57768ee",
         "internal/Path.d.ts": "9b0174f1dc44d87d4be89abd874d0672ecdde682ef5aa03f96752c80347f79e5",
         "internal/PathTools.d.ts": "4fc6e0818faa8e08de9c09e936502e4558c690ad569f45d075e4223083230cc0",
         "internal/PeerCache.d.ts": "eb4941700dc177cf4381774c33cdf48ddc673841116ff24fa01d6e66d3a79bf7",
@@ -1433,7 +1444,7 @@
         "internal/ScheduleOrder.d.ts": "f7de3ff4341573b5c9914e644d4bd2c78db623369cd07d8440169bd8d0f2d852",
         "internal/SdkIdentity.d.ts": "6712db980f7949f4c77f06640c72b5bc8b9607b1bbd9276c81b22901590a72e6",
         "internal/SfsObserved.d.ts": "67241ad3c2079ea8a6a3c4d706e0af9b4140116d16304591c6ce84c84a35d7c9",
-        "internal/Shards.d.ts": "a995ad672dfe7b2d8ed395caafc5cecc2a4478713e074566b0d5c072fec157d2",
+        "internal/Shards.d.ts": "c7653b6bd09aa03c2d4f1cce2ae91181e3ea35b76446d6ce3fb0fc08f04b4396",
         "internal/ShellWords.d.ts": "44b59ade726df8b47902caa83b1481d307770628defbc8723ced5b8b1c07ddef",
         "internal/TestUnitGraph.d.ts": "c489879f974d3a99fee23369370d7c7d8a100a95931689f744eba28dbc16e870",
         "internal/TestUnitSchedule.d.ts": "3817d38179557928b5e85762f97c8b474d53a882aa1cfb2547c1f062fc964f4b",
@@ -1443,7 +1454,7 @@
         "internal/TsDeclarationConsumerDemand.d.ts": "7a34ec6f64a8326617fdf2b61b11a441eb35d8e8eba1e4c9e6cb0e7ac185753c",
         "internal/TsDeclarationEligibility.d.ts": "593d831f730e2b893ed4d83c4427fe91b3076bf1826487c3856b2b81ade6681a",
         "internal/TsDeclarationExports.d.ts": "c1b1d9fe6c4277fb6775bc070e25b42552609d978d6c59e6a31816992b3a0840",
-        "internal/TsDeclarationManifest.d.ts": "f79be673742bfba41659558e7a9d9e2ba0e190ce58a20857f75c367b8bf9116c",
+        "internal/TsDeclarationManifest.d.ts": "52ff69bc3f074a3fd40f4a43e412d850f29caf5e824cce2d662f36f57da108bf",
         "internal/TsDeclarationShadow.d.ts": "59c3d6589c77583736a4aecdf5c93d2898d90fa86150426d8ee614a245700981",
         "internal/TsDeclarationSurface.d.ts": "91bc0ce298fafc0240317ce0fbea5c9b9b6b30131d6e7e306622c64e55653bdd",
         "internal/UnrecordedGates.d.ts": "7f9cc2e52ed197addb2d8e4a626d67b8dd5b26570e0f6f13494c96819619382a",
@@ -1859,6 +1870,16 @@
           "require": {
             "types": "./dist/cjs/BunControl.d.ts",
             "default": "./dist/cjs/BunControl.js"
+          }
+        },
+        "./BuildSession": {
+          "import": {
+            "types": "./dist/esm/BuildSession.d.ts",
+            "default": "./dist/esm/BuildSession.js"
+          },
+          "require": {
+            "types": "./dist/cjs/BuildSession.d.ts",
+            "default": "./dist/cjs/BuildSession.js"
           }
         },
         "./ClaudeMirror": {
@@ -2474,6 +2495,7 @@
         "Audience.d.ts": "b86624146cb972ea6874414bcd68d01b9e9a075507d331a11011465e9b73c277",
         "BackendCommands.d.ts": "468568d831922aaccd3e497a44fac7c39072c3396b13ebab72d022202e8fedd6",
         "Bug.d.ts": "659e631770aa34e1478741d67eabdb29791fdd8c1deace2602d8766484189129",
+        "BuildSession.d.ts": "62cf9a2e9dd1a4a523711fd0fe0ac746d0157b5754f44a7b52b543dcf4230299",
         "BunControl.d.ts": "736fbdd7f24d31ce20aa6a5f9fe62baa1985bcc925df9538a0439d2bb1a04af7",
         "Catalog.d.ts": "0bff2303be0caab57b83150cd403a4560ecdd47bdb9a72968c5ec4162ed8bf64",
         "CatalogRequest.d.ts": "564a020e6f73c4cdead3ae07318649293643da295b2c6a8897505f72ac87f5ce",
@@ -2568,12 +2590,13 @@
         "history/Verify.d.ts": "333a2bd7de58e54027b5cac70ae66df466eef1994ef04bbcb8427296252b18a3",
         "history/Workspace.d.ts": "d7574ec15179f2056b3a04bd83c16577e7dc877edf5d3b37136f8a3dac70e1e9",
         "history/migrations/0001_applied_audits.d.ts": "5141cf904bab491ed4f2debf459b27c7a70f2cd914b0e9bd39176bd27be07a82",
-        "index.d.ts": "a264cd97d5ff871921f35a9af0791b1b1b6f4ab6f5683f93b72bbb8089aeceec",
+        "index.d.ts": "de44e0466c33bed4683ad9864ac6e788548ff255ff4aeb2b122aaf4216ad82ec",
         "internal/ApprovalScope.d.ts": "377ab6a27fe24d8efc7742f5e5d597682c25758bcab5aa0366b7db76e1fb9dbf",
         "internal/AuthoredRebuild.d.ts": "98fcb28918fcab1782182221533e9f175ba8254ae2f18b49d2973bb906c2d44a",
         "internal/AuthoredSources.d.ts": "8d1ec2a11176184b1d5da117e3ecd25385946f231be27b1dae68e5a85b2c3db9",
         "internal/Bootstrap.d.ts": "fd94c899a536a2ebe3de8281dd861277a0c11ba2a453bd2d07a0590c699036f2",
         "internal/BoundedEvents.d.ts": "3e407881eec6a31df5c2083cc0470045853dd9475d09b383512f7ede4cef6bcd",
+        "internal/BuildApprovals.d.ts": "582b6349a00753676e69cfb3d32bdb5f49936ff502ade74b96d1841b5d0b7ffb",
         "internal/BunControl.d.ts": "8f59bc4ce69437d5d6a5b0752c7569eac95305b6c211c3b4b06797b5d3fa5967",
         "internal/ClaudeCode.d.ts": "537404b253a1724afd3486891511967b89706197bb8b88a7172847675ae01ef1",
         "internal/CodexLogin.d.ts": "6881c53de3160371667455f5c0a1edb2ffe21cd035e4d41b11ee04b3fd5edfd0",
@@ -6501,6 +6524,16 @@
             "default": "./dist/cjs/ProcessLedger.js"
           }
         },
+        "./ProcessObservation": {
+          "import": {
+            "types": "./dist/esm/ProcessObservation.d.ts",
+            "default": "./dist/esm/ProcessObservation.js"
+          },
+          "require": {
+            "types": "./dist/cjs/ProcessObservation.d.ts",
+            "default": "./dist/cjs/ProcessObservation.js"
+          }
+        },
         "./Rooted": {
           "import": {
             "types": "./dist/esm/Rooted.d.ts",
@@ -6600,10 +6633,11 @@
         "Path.d.ts": "b9e9fe4f35f27369be7e922fe4be536444117e08899a665a1df62c85d14c8bd7",
         "ProcessConfinement.d.ts": "3fbc1a695b153ffe23f9d1657a17dd78cc4547cad71c6d60be46ef6f0e26dd32",
         "ProcessLedger.d.ts": "049649db7d3de082bc1df9dc41dfb7ef91539b2cc02f2c4426c24ce0df9f919d",
+        "ProcessObservation.d.ts": "7e952c00b856f822d244effc7a2a4ea4676db0f638dbf365fa904d68499372ae",
         "Rooted.d.ts": "9f3c6d80e3f9329deb4d684fb121558e9c31a951b49efe830d64703187636081",
         "Unreachable.d.ts": "30099523fe98fed947d43453197eb8cf78404ca843760990ad48d8faeed80b53",
         "Workspace.d.ts": "a3472c7aa62c6c0d91947a2fc53405514467f728f2c0dd40f2deefa330acd447",
-        "index.d.ts": "38f946e330d2295fc15c7131976faa77dd4af32018040f4d74978a43b4cb0b32",
+        "index.d.ts": "eb55ddf1a185fe0cf2bb6e496b98252bd63490589c74b933f67d7386fe8b1872",
         "internal/Containment.d.ts": "6687ee1720300769a532e57cce56b7096b9d304b73ef61a179c3c1f7a6b92092",
         "internal/Pipeline.d.ts": "4949a184318d05869671993451d03742f7260e9814acdc4f389ce0ba85dc5f5a",
         "internal/ServiceAttenuation.d.ts": "904fcca41fb0d4afaad773c862be699fc3dc081051fa68131d506b15a34832a0",
@@ -9061,6 +9095,16 @@
             "default": "./dist/cjs/HostLiveness.js"
           }
         },
+        "./NodeGitWorkspace": {
+          "import": {
+            "types": "./dist/esm/NodeGitWorkspace.d.ts",
+            "default": "./dist/esm/NodeGitWorkspace.js"
+          },
+          "require": {
+            "types": "./dist/cjs/NodeGitWorkspace.d.ts",
+            "default": "./dist/cjs/NodeGitWorkspace.js"
+          }
+        },
         "./NodeHost": {
           "import": {
             "types": "./dist/esm/NodeHost.d.ts",
@@ -9069,6 +9113,16 @@
           "require": {
             "types": "./dist/cjs/NodeHost.d.ts",
             "default": "./dist/cjs/NodeHost.js"
+          }
+        },
+        "./ProcessProgress": {
+          "import": {
+            "types": "./dist/esm/ProcessProgress.d.ts",
+            "default": "./dist/esm/ProcessProgress.js"
+          },
+          "require": {
+            "types": "./dist/cjs/ProcessProgress.d.ts",
+            "default": "./dist/cjs/ProcessProgress.js"
           }
         },
         "./ProcessReaper": {
@@ -9140,27 +9194,33 @@
         "HostLiveness.d.ts": "a242beb9186888b0c031c3565bbe40242eb3d5d9fd2f36bb4bdb9bbbfffa76c9",
         "NativeRuntime.d.ts": "4d2959fe5ed977f45d47d217c97d72b9d9146177721c76e35e4ddaf47ee4218f",
         "NodeGarbageCollector.d.ts": "eabc3bb1d5cc1fc3b215fddcff37acd9705c76d154aefdae7dfe14cf21d61066",
+        "NodeGitWorkspace.d.ts": "f3fe88d7f09e37053bd73dba5713dced7b69ad341c75274a16a30f555a662541",
         "NodeHost.d.ts": "50de64be2c78e4acf4c8dea39610ac7522d706b7473ae650c99d36dded4f4064",
         "NodeLanguageServer.d.ts": "af1f024ba73ed84161961561126d5eba2c30929f4e1f01e3d61e1499c8a7e278",
         "NodeRuntime.d.ts": "269233cc291ec52ca69186ab1f9ec185137a68fe260ea2179de965ec5036b85b",
         "NodeSfsWorkspace.d.ts": "bcc01f969b474bd58c4bef6de4aff43209187112960d9c01b31983ccfdd50875",
         "OwnerPrivate.d.ts": "141b8ae62d90b8b1e30fe7196a7e14335c49d7d7ccc4ff74a515846870208551",
         "ProcessConfinement.d.ts": "c2d25ea53feb2a9440d3a624e18a875285da62d717584a47efdba411d399616b",
+        "ProcessProgress.d.ts": "9c0d36ff89725a1b00b343a6909ac9a5f2a91bb307c79bd43709c1635a77a9a7",
         "ProcessReaper.d.ts": "2de3e3dabbf990c9e7992b26b6202581f9a2aa11fd6ad4cb843d361055e92ee8",
         "ProcessSandbox.d.ts": "4fbd2ea39353f84e50739886f66fd82b8f4c11b2b01ce074a2c2aff7cf5d0fad",
         "SandboxedFlow.d.ts": "0c71eec6d28151f9e4fe6ff48cbf82573b4d6456b7dc29d43af322ceebbe5d04",
         "ScopedProcess.d.ts": "dd1fea95902ff6be0c8944a4b56ed42635474efe96ba74dfc232db4f1d192b8b",
         "TestNodeRuntime.d.ts": "0f6849c0c34a24d9824cad6d94e68006b5c9d65fc59d2e521cddff311276a30b",
-        "index.d.ts": "4abfd188c406118b022f990e78674d588d547729760de637ce2c01284d9a6df2",
+        "index.d.ts": "2a55de6edad9944cbba20b84da0b4ea3056c2558c76a23efd2987dcc01da0008",
         "internal/AtomicFileSystemExecutable.d.ts": "7ffda2e77ceb3d04e343fafece42f3c4b738acc2475036452effc4671314e709",
         "internal/AtomicFileSystemHost.d.ts": "535b11c3fda51ccdcb6622b2c3e9e052709bf600d949ed2b967d399871a16854",
         "internal/AtomicFileSystemProtocol.d.ts": "d78857ccf2f0de9125624252c414181ceea0a631ac7a24aa13872675ec4bc23f",
         "internal/AtomicFileSystemTransport.d.ts": "8a336500f75a84f357d650b11806b3c3e483d8487ab41a0b51c6997473334571",
         "internal/AtomicHelperError.d.ts": "8e54b1f3e1eef6e7c9097673458d84ab726143867d4089e5791b165feff1e684",
         "internal/AtomicHelperFault.d.ts": "cb05bd4354d25f031031664604df5a2f24abf2546cb04329fff4800977d09dd8",
+        "internal/CpuWatch.d.ts": "ebe5c80205b3c7d6729d97339c2fb5622fb3ecfa4c1198dcd2460803477d3668",
         "internal/DatabasePublication.d.ts": "168d7319785d8f74a35ae5828e72e100b40f5d16afe9ad07e790042fdc5f8e64",
         "internal/DestinationBrokerRoot.d.ts": "cc5123f86c2155d4a0eaabd3eb4dbfcc6cab56657432488d285a8cf8b577d2b3",
         "internal/EgressAgent.d.ts": "b09190b886b75bc80ce0b7422d3fba72ead17bba92afdf011a58b561de07e4a7",
+        "internal/GitWorkspace.d.ts": "353f619ce827e11c20cac52b2e74d113b83fd5a2f6576c6b67e9809f71b53f82",
+        "internal/GitWorkspaceHost.d.ts": "10bcf4bf5bdf0fd32bc186e44e83d4dec530d3642b7ee4355c158837feca09fb",
+        "internal/GitWorkspaceSandbox.d.ts": "2f4df716500c45f4ee2cefb8ee311dca5aea89e8aad7ac55b34004a8f7ea497f",
         "internal/PipedProcess.d.ts": "3be3d730b8eb9b89615e670490c08191974c778205754716e579a5d1ddd471b4",
         "internal/ProcSnapshot.d.ts": "3a868ea4f23a0df2d5f5b846c7dcc925283f6f93fe000d3b087cc67c50ba4eb6",
         "internal/ProcessCleanup.d.ts": "cbf6b7c6049f00da6a1bb6232961a9b3612c5fde026bb3949ea21197841dfd6c",
@@ -9169,10 +9229,12 @@
         "internal/ProcessFault.d.ts": "86100404aaea207d0582b4a034e73d1992c4d37ab790e8568a19b853a58c1f92",
         "internal/ProcessNative.d.ts": "7d932eb391b8778bdb6649438c665ad088ba9f229df17df3c9fb5699e1648578",
         "internal/ProcessSupervisor.d.ts": "052acdb1001b2489362acf0c8fa8b8035769ae6e20119f3a2a47f85d20512e02",
+        "internal/ProgressHost.d.ts": "8c20f19913049d2670d5dcee2309789ea6b0092d18cd72c51838d8734f8110da",
         "internal/PsSnapshot.d.ts": "f3c955ff7860ee96f698c44d03b5d90751d226bd193ed18b61e3879638ebd0eb",
         "internal/RegularFile.d.ts": "bd824f995d87dd83b94efe6ccbe617565ebf00a92372bf19e37e9923dd9b72bd",
         "internal/SandboxedFlowGuest.d.ts": "40d6276bcb786694d3df6e2d0af1a97afddf9c435da38beed6b6237f7d585ebc",
         "internal/ScopedProcessServices.d.ts": "548ac482d51d673d51226147dabad8dfa1b390891d1040a14c2a00ce6fc37ed4",
+        "internal/Stall.d.ts": "69dc2a0fd720b5e506e57e8a133bbeae16614d49d7ed25e78c8ede7d704cf6df",
         "internal/SupervisorProgram.d.ts": "a2f77e4d9c9cfc1275cbe094b2f259cf55645439a32a2c7e34423665ccfa59b8",
         "internal/VibeBundler.d.ts": "0f927bd260e432bb1c1bd906a5897783496a637e9c6833c17761730f85276768",
         "internal/WindowsIdentity.d.ts": "6cf0de558c48795f4c6f461f247a4a40f1210175158177e0f265cc4877d26945",
@@ -10088,6 +10150,16 @@
             "default": "./dist/cjs/SfsWorkspace/index.js"
           }
         },
+        "./NamedWorkspace": {
+          "import": {
+            "types": "./dist/esm/NamedWorkspace.d.ts",
+            "default": "./dist/esm/NamedWorkspace.js"
+          },
+          "require": {
+            "types": "./dist/cjs/NamedWorkspace.d.ts",
+            "default": "./dist/cjs/NamedWorkspace.js"
+          }
+        },
         "./SfsWorkspace/*": null,
         "./SfsWorkspaceSandbox": {
           "import": {
@@ -10152,6 +10224,7 @@
         "MicrosandboxSandbox/make.d.ts": "3cb1d153cd3820233c28b80847c1782d0179a859b87f257bafc5f41324de33e8",
         "MicrosandboxSandbox/reap.d.ts": "db9aa014148789e81fcd4ac5afe529f128bbe78ea7c824865f95c9276ae94bdb",
         "MicrosandboxSandbox/snapshots.d.ts": "b734baf6fc43b0d66fc505107238c88e1b6d77dcb8d76038764cdd848dc5da68",
+        "NamedWorkspace.d.ts": "29cedd906154b6a467d72034b40255fdd16592a579605a6c7c2ef8053a1cd820",
         "ProviderConformance/Commands.d.ts": "4701116c0c1cb19b9ad0faed697f2b65c463497dceee15476a2a53007be6350c",
         "ProviderConformance/Violation.d.ts": "2b88a70bcead90b2cb96e40c8f1337aa0c1a5fa8815f77e1fc27a2147147186c",
         "ProviderConformance/check.d.ts": "cb30b7bdbcd2b92f1f0ca5ce02a6b7e33ec981a849501eb29910016978e6f367",
@@ -10220,7 +10293,7 @@
         "VercelSandbox/Sdk.d.ts": "d73bb8c7f713f0eb9a10395f553181ffaae26fb5b4e403ed368d94560bc0f93b",
         "VercelSandbox/index.d.ts": "ba4e6e533ef9cd2fa68382b07ba808b78437160c94a46a4a5f420c3b0a4dbc77",
         "VercelSandbox/make.d.ts": "b8e5b3fc7f6d3d6ead3a0db7f23c1a63aafd36f014fb4b2b51dc38759931ad15",
-        "index.d.ts": "53695ce5b155966ad05415f9d6c4911ed6cb967c4fb43db8996641a54d9bf554",
+        "index.d.ts": "faa8794a5309f5068458f0b82048fdbaa3459445d78d2889eaa7e39ae0ed8f86",
         "internal/MicrosandboxReattachRefusal.d.ts": "c970c57ce1ce317e016ecfb33a9d41d67c25ac9fec8be1ebd36048e1d7be8e74",
         "internal/attempt.d.ts": "7c83e3cf8e170917a393f290cee45adaaae02849bc16445739be67e1e131ceaf",
         "internal/base64.d.ts": "ec5d4cefd1183cb5eb9513bb7081dd506feae020a02861b8eb3c7775e941cd8c",
@@ -11268,6 +11341,36 @@
             "default": "./dist/cjs/AgentTarget.js"
           }
         },
+        "./Scheduler": {
+          "import": {
+            "types": "./dist/esm/Scheduler.d.ts",
+            "default": "./dist/esm/Scheduler.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Scheduler.d.ts",
+            "default": "./dist/cjs/Scheduler.js"
+          }
+        },
+        "./Execution": {
+          "import": {
+            "types": "./dist/esm/Execution.d.ts",
+            "default": "./dist/esm/Execution.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Execution.d.ts",
+            "default": "./dist/cjs/Execution.js"
+          }
+        },
+        "./Analysis": {
+          "import": {
+            "types": "./dist/esm/Analysis.d.ts",
+            "default": "./dist/esm/Analysis.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Analysis.d.ts",
+            "default": "./dist/cjs/Analysis.js"
+          }
+        },
         "./Anvil": {
           "import": {
             "types": "./dist/esm/Anvil.d.ts",
@@ -12242,6 +12345,7 @@
       },
       "declarations": {
         "AgentTarget.d.ts": "8fb88d7e59a138e0a6c3063780bb73a55d02bfa7c28443b7d08a7c36748c4fde",
+        "Analysis.d.ts": "bbb232b8847b980d38d8c3ac3ec565858f28f5943bf86902fa27a0b5c6449f49",
         "Anvil.d.ts": "10465f83e24554b7a67008c49576c0cb7f0cf517230cf0c75fb6f1cea3695ce3",
         "Attr.d.ts": "ebaffd7e612fee7ee289476194eea6c697e5ed75a6e14ce3af124a0ac3fe4be3",
         "BiomeCheck.d.ts": "e34008bb1944020bc1cafa9d8c1227c474e8262d8291ef91ad8cb029a26dfacb",
@@ -12251,7 +12355,7 @@
         "Changesets.d.ts": "2f7a01684c47033fa1e743b4f62ec64497a417ecc287cb392551213504e88825",
         "ChangesetsTarget.d.ts": "9f3df95982c653f5b8fc6a3155d27ea3a73a611761813ede1ccb79e2d3afa2e8",
         "CiToolchain.d.ts": "5841e775212d4b7f56abe5633a34101df4e166927fa512e99cb45164e983daad",
-        "Compose.d.ts": "0fcf1dc6c98080a5c36922fbf21469772f83ee528b9d830fb9a632ff2349a985",
+        "Compose.d.ts": "79d60b99bee0b08638a2be9a45b1462dc17ce0d35a386a67cac4c8661e54eaac",
         "Config.d.ts": "8e9103ff557c42b0f4c71e21f66c3045af7d73f687eafeaa891eebcba3c79181",
         "CronTarget.d.ts": "d6e8cf75966bc68eb82bc907930abf4438ed1cfe3ed872c1c7c0e75a6630c079",
         "DependencyDocs.d.ts": "46a9a6b6e163eaebe37c50ad947a7494cef66aa259f78c7253179cc89021bf41",
@@ -12267,6 +12371,7 @@
         "EsLint.d.ts": "61d5138488646e0f7c82da64a5ba03ff6fb783b0fa1c7c09716b62eaf4e4df87",
         "Exec.d.ts": "fc280d56d25554434da5c1f9641d75e9f57434d4969da2f58606e552155229c0",
         "ExecSandbox.d.ts": "45deabfda5b085d0ca494e3a576ae0c87a8d10a6b67bd49aec736652f8883e01",
+        "Execution.d.ts": "bec3901a7d63af91ffb69ee88564d71f67121d5448fc59e2fe686facc42b7657",
         "Factory.d.ts": "e1a8536bbc4b9ecf67b4ed97c72c70751d07fc6c916c45ea891c95a0306bc8df",
         "FactoryPolicy.d.ts": "cce5e443c129a03574ef638f99824a42d73cca43f2a378de1c6db015beb01018",
         "FaultSuite.d.ts": "a8984c2a4c1bd1f08814bc46186f54ec79e7c5d9f867b60b028d0ca949f626e5",
@@ -12319,6 +12424,7 @@
         "Runtime.d.ts": "f710d98a9c8abf6c3e2ade16615bb5183214a0b5a0468b860b2955a3b2101937",
         "RustToolchain.d.ts": "a1633ca528b611f0cff63b05d0e35f43923eb35e8e06a777122e41dd2f331143",
         "SafeFs.d.ts": "7754617276f88d69cb3cf3a546ff1bcff2d04b6def9c5efd30b026d3b214fbcd",
+        "Scheduler.d.ts": "a2d6d6e1e222afb7c93209f9a03f58b8561d7d663a547eccbcd1dc0ca074890e",
         "Secret.d.ts": "dcff07fc6e0868b1a0cdfef713c111714bd923e1ac6ce09d16ac93482bb8d8b8",
         "SecretProxy.d.ts": "a26f272e5554be0d4a84760585529e52768623cdffac5a39aa568b90dd143ed0",
         "SecurityReview.d.ts": "33ef9ef128ef4b1e99524c3cf3cce12dbc6f2770da0e392b5b24a1a394554af2",
@@ -12370,7 +12476,18 @@
         "internal/SecretProxyHost.d.ts": "84d8d751946034a90d54f19599e1b244456f5742fc8c4fa65eb123181982064f",
         "internal/SecretProxyResponse.d.ts": "e8ca6dc8d5d7b81532631e4f3a02feb43026f8ae7a8827e9b111709b06dc7073",
         "internal/SecretProxyTunnel.d.ts": "ca23c0f106d9a046fa8685b62efabdce49c54d353a9b0b50352cb342bc1e5f88",
-        "internal/YamlLocation.d.ts": "65d9f2e6b7f7efbed6757f8c34df1bb0fc33fa0cb1ff99967629b34e216eee98"
+        "internal/YamlLocation.d.ts": "65d9f2e6b7f7efbed6757f8c34df1bb0fc33fa0cb1ff99967629b34e216eee98",
+        "internal/analysis/Closure.d.ts": "8b892eb700bf3b2c814e6fbdea1ca59766b7f9dbb6051500319250111dfb5b16",
+        "internal/analysis/Declaration.d.ts": "c269d766ede42e09485840dc0bf8027f8ae45c55b313bddbd1d23f1f8d43f3b5",
+        "internal/analysis/Diff.d.ts": "5ea6cf4c10ed5c82ef023e69caa65dc5bf5a4025d54a98074122a68e6b081aa9",
+        "internal/analysis/Evidence.d.ts": "2d614f2e0465515d12bc0e5841bb07e9736d2ddc49369f5fc831e36547d81485",
+        "internal/analysis/Graph.d.ts": "1a2982ff1e4f9c0b071b765be596e7d769ed82a26b11bfe560bd620c91dd3576",
+        "internal/analysis/ImportClosure.d.ts": "94c1dde2cfeb83c2a53d9684152edb963dd7cac0323bf1a8f0ea96965ae16b50",
+        "internal/analysis/Lexer.d.ts": "4562eeddf56913a431883e1c681ef410090b6cff1c78c2ecdc2484ecbdc923da",
+        "internal/analysis/Paths.d.ts": "4a78fa16d35fcf169c231c4e5bfbb6a76b91ac2dcd8cfbaafcaa4c8f022133f8",
+        "internal/analysis/Resolution.d.ts": "0bafe037befd02d8e87afdd1b9d41eb23d4e1e180ca03f9ef83b9f8125ec5589",
+        "internal/analysis/Snapshot.d.ts": "b2910512671988c1c601a67abeff5bc762db8a3378062fb7638bd0db9808fde4",
+        "internal/analysis/Syntax.d.ts": "c3355222f92b6a37f22cbf17894ed64b351d0af3b643569489a3a63d33bb8d03"
       }
     },
     "@smthrs/testing": {
@@ -13184,7 +13301,7 @@
         "apply/Check.d.ts": "bcfa7f77db11be7820580856442af8bfad3d7aa9b2405cc2ec0884abf5ed5caf",
         "apply/Events.d.ts": "df1fb7ab09412181e8be6c01fd4bd7deca8b407a687d2287362de1a00837c846",
         "apply/Former.d.ts": "4e00c66599754ab69b228819a7bfb4b19588ffeb08f24f1234bf5f31c38f0c67",
-        "apply/Planned.d.ts": "8a1c0da6f38d52f1051d9c4751e6920818e86e5206f45260c43867d1c8a7d88d",
+        "apply/Planned.d.ts": "7af798787d4fe24535cece535dc2bc6c692d2ee6a58f0225f405615e12c2f30d",
         "apply/index.d.ts": "ba35454d0b2606b37305cdec8fb88aa0bc59e7274c829b4b151d8007eb2fee44",
         "cli/Cli.d.ts": "b9fd4190f316c38979fca51993e260ca2308febf6e0f27be71a7a52f16c11832",
         "cli/Host.d.ts": "dfffd3396882df57fef6de4ce4a77ca0323f7acc4b05878a968286d1c63deda0",
@@ -13206,16 +13323,16 @@
         "closure/zig/Strategy.d.ts": "379a053583646c7f7eec65c95cf0e0df45c5d3c5dbc9af793868c76f8065db71",
         "closure/zig/Zon.d.ts": "d21640aebf071fc05c10476c1942793cd3e722439c8f5bd75a0ed682d4b5deee",
         "closure/zig/index.d.ts": "718783180a102c574972d18a5165958f0fd78bda675b1ea7a45a804ca66c9ec7",
-        "contract/Closure.d.ts": "b543849494aa947725b1a2744e6d6e22286759822d4f2ab92efad42d3160bab6",
+        "contract/Closure.d.ts": "abc137234e5b3633b2214f30742ab1e37df69b5d3ecdf5996bda1f836828a279",
         "contract/Command.d.ts": "44082fff8111b1e2faba678a18fabb11aaf2dc5c25043f4e1e6c9c05d152cd37",
         "contract/Inventory.d.ts": "153ca68fd42a590904f2d0d958bae476a3821be2b1eb47eca241baa9a22fa766",
         "contract/Parts.d.ts": "8963dac3492e3d1935fa07d583788db20bf7a40246724e7bdb3c30ac551df3ae",
-        "contract/Plan.d.ts": "dbedd972b9ea4ac6a1e1aa6ff9d5cbd171e3e46c2ec993cfa1bdebbf5d1d0409",
+        "contract/Plan.d.ts": "11fa7cc4091e6e23c50170568931c42dbca79e41c883c3b784c613705760a770",
         "contract/Reasons.d.ts": "5e563718dabe4dcf57fdc29b192b0c33d2b3ba84c280f2664354d81fb2f15043",
-        "contract/ReplayReport.d.ts": "b9cef43e0262830283a1e38b865673a54badf91ff134996abf450beeb11e6b56",
-        "contract/RunRecord.d.ts": "4e52420765c7e7d7ce92e5243d21edd00ae264e5ca9e375ff1bf16a89d60b719",
+        "contract/ReplayReport.d.ts": "5c6b475fc518282acc12f012fdc7aec2667076ba4ff0da78df0230f2817cdda4",
+        "contract/RunRecord.d.ts": "6b6420344d34c1ce157b73f0b1c4921a05621b84e8126c4f6b3611ac7f64a1d2",
         "contract/Selection.d.ts": "9f23ab8f79c61d715d5f1c8e00d33dbc5d34003784076c41194b2c2c535368ee",
-        "contract/Shard.d.ts": "903e8384f5fe90864b33c3db5a146b5a1d97c7f688413fe1201baa6505401c47",
+        "contract/Shard.d.ts": "979f0ce1614d1373196d6bffdbd04147e798342ba71b8eed4fe7d00f79aa5cdb",
         "contract/TargetMap.d.ts": "b45d0b240a51dc0a388c6bc8884cc5c0a3a56863dc52f84cbdf2f476c5532c35",
         "decompose/Aliases.d.ts": "1c4b3646cfb1e2c728f247140ecd1f1835297b4daf2f47b00667b014fee62dc9",
         "decompose/Plan.d.ts": "4e5a2005fc10c3c33ae4802c1d1806d4fbc44174f01569241e730f7e2f4a4c76",
@@ -13225,7 +13342,7 @@
         "decompose/Shell.d.ts": "4114f8cad220b8aa7202b8ceb89155b53029684f3beb2a5e051c95b2a6da5f44",
         "decompose/Split.d.ts": "bef2ecbf1a906e58a2046a8fc94bf6daaa7f20401e424ba4649d903cc111172d",
         "decompose/Tsc.d.ts": "f953db2aa131893ef52f160062e4aea8016866de31e43fcdd504167f946bbc42",
-        "decompose/Tsconfig.d.ts": "ba11222186b8880f82e677e725dc8836cdd99d7e5f64fe0f3293ead508e3fd33",
+        "decompose/Tsconfig.d.ts": "9c26b9bee91dff642871b7eaec3b10286c3ee14bbe01d9f06f5a4f0889a900d6",
         "decompose/Turbo.d.ts": "6fb958ce13efa166245a8cd2351dea55371f796b724bf81d5762cfe9953f5801",
         "decompose/Typed.d.ts": "9f44e1396e2358f5b77c8aa14790c1f76c132ddb6044a12d35b0c6b39fa76c27",
         "decompose/Vitest.d.ts": "747791848cc4ba53f3cbbd947070015093c45380158a66631c7027f6b6b43c18",
@@ -13288,7 +13405,7 @@
         "live/Platform.d.ts": "acb87be1e0debc361b1f72b5070625ab96344d14bdb482fcb1d1b12a5ae41bfa",
         "live/Progress.d.ts": "64ce0e1eb358ce7c6c14452187bec321a97372730eff2c4764191344325a78be",
         "live/Reproduction.d.ts": "d556263707eaf01038c928798361ed9c49c5a732ab834a2994765b4bee9d2c75",
-        "live/Selection.d.ts": "7100b86f63c15403d35b349605891a95e4323f7835ef8e92b7edc0c581356fd1",
+        "live/Selection.d.ts": "a476049fd09e78347a0f3e8d573598bc4af22cf49a84279b508f5b2c48bf3688",
         "live/Setup.d.ts": "581c56eb0e32e9c4cc92526db1d0d99347bba9801eb747c6e129c4610cbc3946",
         "live/Workflow.d.ts": "c7fe1021277e3347dcd636f61278def4801fb0b384fc6f5dde29a77ed1bd20a2",
         "mcp/Cell.d.ts": "905f60297d434487446d91bccbefa13e96abe6530d6b9155806db2804af582cf",
@@ -13315,7 +13432,7 @@
         "predictive/Chronology.d.ts": "dc4f30e5ec080b6590e7468cddf07eede59e8089695c76f6b3b9895aa50e01f0",
         "predictive/Cli.d.ts": "1dacad938aa5ad3708bdbeb3b7521e4981d452f5e5acbbe27c7f51a08fa1dfec",
         "predictive/CliArgs.d.ts": "a6357e9cadf9cde336ee5f0b17c29b2341bf8fcc7ff2bf4de0a0af29e7b636ab",
-        "predictive/Contract.d.ts": "d9a178753f27b23697d6b89949d9928649d2dd671053b2bf009d8ffcdf659e4a",
+        "predictive/Contract.d.ts": "4afb2f97044a52f49fe953d628bd3fcc97c64170e831c54fbaa79df414b0caf8",
         "predictive/Curve.d.ts": "681f500745e15370101a348ba0ba822e82e68d0764f8a7847aeaf20716da315b",
         "predictive/Cutoffs.d.ts": "0778855f5fd84dde0a4f7b065e52e76407fdd91283e5705a5b8945bc923cc567",
         "predictive/DependencyCache.d.ts": "9fcf243e9d9173bfaf900ac6fada2967865b911f07613774bcde7f197cd0cd14",
@@ -13324,12 +13441,12 @@
         "predictive/Evaluate.d.ts": "263a1c3d2a3f538c271df6a946aeb96f073014e06be1f273d0b0a9dcf90d66bb",
         "predictive/Features.d.ts": "f546cdfcfca0f10c1daf88d29f8b5ef8bc0149684bec0c36889f85f9e57f882f",
         "predictive/Gbdt.d.ts": "f4348db598828f7b6d0c8961947a007995b93625cce67c9acf0578a46bcb123f",
-        "predictive/Impact.d.ts": "c18be724fb458366144a3ab97f7257354e86576949890b3ac5b24cadd7074b09",
+        "predictive/Impact.d.ts": "a39d0728bf8923391655a0399956d608e55c502d3ecc68038511a4c0ecfa00e2",
         "predictive/Policy.d.ts": "67f2d146f7bde814e734ea202e2c3d815500f4ed524110b04e4b5c3f7df430de",
         "predictive/Prior.d.ts": "16837b65f7503b5fdbf5afa7efc99167b245ff86594fb3d6625ff8aec9094643",
         "predictive/Report.d.ts": "1444c73f32e47085ea7c5a674cfc617c5a834d061cf65204621b7b36741b53d1",
-        "predictive/Rules.d.ts": "1d777c94ab065b70479c73d9247b6ebfa3d01bbc7602baa26294646050f143b9",
-        "predictive/Signals.d.ts": "ed461b5ad17bd216bcd1af4f5c967d468924d8e718e52950b172a71cad3052ed",
+        "predictive/Rules.d.ts": "3770f42bce2d1f6aa8fcd02b12fee03b0b5ed2cd246d1ee9ca721a3c423479e5",
+        "predictive/Signals.d.ts": "7073d2a4e0b892a2bbcbca91a77d2f587f6d1d326afe64f791342326bd7b021e",
         "predictive/Snapshot.d.ts": "edd38fff2aa51a80b7eb8f272358df513568ba0de73fafa31e626035da4dc74b",
         "predictive/Store.d.ts": "6e5e629eef330ed29e0751a0ba99225b720da347ddec9a74d1fe13c738e993db",
         "predictive/Validate.d.ts": "533e981f0b4f9cbf16b5dfdd9cdcbc58c72aaf49e76323caa8ffdee3a265447e",
@@ -13341,28 +13458,28 @@
         "replay/CoordinatorProtocol.d.ts": "d5947c250b9d0ab6ea67637a510cdcf25932f992e0a380d0daccf3f72703035c",
         "replay/CoordinatorTrust.d.ts": "407df2aedcb2b26bd54e816d2319ca45d2eba3dbf8f2a5f5272eb2122b57b642",
         "replay/CoordinatorWorker.d.ts": "13f1df4b6b5a766989551052d5460b89d4c75053550dc7e35e0a9135ea95dd61",
-        "replay/Cpu.d.ts": "9c54ddbd32d7280779851c456e707e9b78e77d0b409deb93c84f51fdc52947f1",
-        "replay/CpuWatch.d.ts": "ebe5c80205b3c7d6729d97339c2fb5622fb3ecfa4c1198dcd2460803477d3668",
+        "replay/Cpu.d.ts": "554495ba014bdcd63eb840996f556f276dfc56e92ca0b576e75333f606b23115",
+        "replay/CpuWatch.d.ts": "5bd5cbb353c2175728804e200c7c86adce33aba80386f3727d3af0ee90725ddf",
         "replay/Disk.d.ts": "d1b4d7edad926ad586739c98cc7b24a238a4d7a1ba5dcbc2090200e4cb4804cf",
         "replay/DiskSpace.d.ts": "33b543f7565cb4c1ab0ed20465545d1f562bac23c2a8b9c2d6a9430c3b2cbf2c",
         "replay/Environment.d.ts": "5faa638f95aea7e96e90e0a86017a068211dde202d833f12dfb2d4ffe04c83e8",
         "replay/Failures.d.ts": "1d7115b28f16e915029c71f59becfbf5500cdad3c56fa2cb5c031b6c18d5bbdb",
         "replay/Git.d.ts": "0bad7aec3e2f7862bccd96f6c3eb75480348f29074f5018569b49a51d60311b9",
         "replay/GitArguments.d.ts": "1d52bb406af79d24404f67344b02268989799083d87d77c32f28dcd666847418",
-        "replay/History.d.ts": "d287f2a4f55d5500898c7c6eedf8c9d218d033ec09b8bb3fa15da7b08cfa54d9",
+        "replay/History.d.ts": "8fb2e846d898f7f136bdf34efa102c9e78a0064f23e9c582c7c98e2c984faa4a",
         "replay/HomeTools.d.ts": "1c9f9bc1863182d040f6d21e28038503219b780cb89106ebf2a5d6383e58ad3d",
         "replay/Jail.d.ts": "a6f6fd196b771708866966917227314ad466949c2bf21dd9506040cc5bdf2eee",
-        "replay/Job.d.ts": "d8187ffb61d92025484d173d73b01497d9fc63cc71b679b001723dcc28111a53",
+        "replay/Job.d.ts": "db7c8ebc758aa4cd029efdbf302fad04fabcdab3f1ea86cbffdd1ab3a5c05769",
         "replay/Kept.d.ts": "be4e34717e96b9befc5efb469ba67aa2409e76c0dcfd1a9f28b15c826cfb7835",
         "replay/Names.d.ts": "7d2e5ca3caf8566885e9df2e8ba3f9af69c4cc82c772a3a55356173d3fd36d70",
         "replay/PinnedFile.d.ts": "4f456a48c4a4dc142b0d20f6d444dc13ac9e2b0c7120140a465f4ac05a4efbb4",
         "replay/Process.d.ts": "f9cc9a0708ae3d120dc8750c5e5f6b6ad52d8aa1716d7e29064e584f442d5f2a",
-        "replay/ProcessTable.d.ts": "e89c796fb3aef2422e616ff1af3e72fdf8663bd3167a1cd8c1f710464fe35087",
+        "replay/ProcessTable.d.ts": "32399f1b734709967a430514204b04c25afa625e9e0648801fcb697a4069907a",
         "replay/Reads.d.ts": "30fb4c389761affbd7af7b448d3e70126a2a4f85b56a3ddd2467e65b6d3cb502",
         "replay/Record.d.ts": "621d2cbb78146d39a86ae884edffe560d8e18dc321d2604d32aea4c5fcb74767",
         "replay/Replay.d.ts": "3932d64cdd1e8745021f79ec3735dad7c26c6e67785506cb2084f22e1c558a08",
-        "replay/Stall.d.ts": "258198107510f46fd813320bc60b46a6a1dd0df1b5022df4f74dfc3b7d1d9529",
-        "replay/Summary.d.ts": "4f969155ff6467ebdf4a006b91eb9cc226221124fcb7f68922f107317a2b071e",
+        "replay/Stall.d.ts": "7198aa2ea5be2d9e7d82714fb3f5e15ef6e4014214663e152fca5169dce5d705",
+        "replay/Summary.d.ts": "16de7bb8447bfd3d2b4549a368a4f6f01c81950d8a45127d4b3ebc086d0610fc",
         "replay/index.d.ts": "9dacf3ed07d26edc7010b2874d1177187ea88e3ed414ae3d1342b6a218ebc358",
         "report/Format.d.ts": "d40019b257a3af1fd0a4908f9448facf7b55d5e3c9626b51b07513c298d77249",
         "report/Html.d.ts": "00775d1e00a18f1ddef2e891d81df40b227f4f84cae1929f52aa128295b54875",
@@ -13380,10 +13497,10 @@
         "select/Scoring.d.ts": "8cbb4d6e5533645f024e01ea19f9c3677aa8a9add5cc9cf82d1b53ba21309dc5",
         "select/index.d.ts": "b84a6b552aa7b5fb510aba486674d2343a08ec9cd10649dfb3e0fe6be7a2c982",
         "worktree/Command.d.ts": "e2f3f0d2407e4a5a49ceca0c0b8e0a255549906043a39d90566dbc4da50fe7c7",
-        "worktree/Host.d.ts": "c8a4a28526197f2ccf3d6491aa0ac4ad7e233e60235a8d00d6a035f00ca8091c",
-        "worktree/Local.d.ts": "f1e74184171c82e6e0aec9292ab5e444aa1097d52b6c252340439310a19026c8",
-        "worktree/Sandbox.d.ts": "ab8847b9cb77465a6c3f04e2fc22ec473484354a808210cd104d9de212606131",
-        "worktree/Workspace.d.ts": "a2e61f12ff4f9e9b4b716a62721b222f8db5a1ba93a418392658161460baaca3",
+        "worktree/Host.d.ts": "871974df690d1700e2b00ec458acaa0afdc323fa2dc321c5a509a161e85ad1ed",
+        "worktree/Local.d.ts": "33430b70fe4fd210ccbeead0cc4a154876360563458aa641913e48caf9ed4fcf",
+        "worktree/Sandbox.d.ts": "e709d9f97b217677d92b906abe9d9a496cf1a912b3597e400d637f4c69a6985c",
+        "worktree/Workspace.d.ts": "4c12572a836f994a6a88177270ce7176d6cb04c41ed7dfc87a23d37bc2fecc36",
         "../vendor/cjs/node-shared/NodeAddressResolver.d.ts": "51107011d7c3e68ed2635b16bb93174fdfd4c519825303855322bb18bdc61674",
         "../vendor/cjs/node-shared/NodeChildProcessSpawner.d.ts": "3c26f0cb3a308cc23df21e13c2035466b864c1d2a896dedf3e5340e01b1377d1",
         "../vendor/cjs/node-shared/NodeClusterSocket.d.ts": "a715e1bd05f92ebba252eef2ca02463fc3448098573db685f621fbf2a9cc8f8e",

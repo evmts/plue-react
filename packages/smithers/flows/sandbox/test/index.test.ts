@@ -21,6 +21,7 @@ describe("@smthrs/sandbox barrel", () => {
       "JustBashSandbox",
       "KubernetesSandbox",
       "MicrosandboxSandbox",
+      "NamedWorkspace",
       "ProviderConformance",
       "RemoteChildProcessSpawner",
       "Remotes",

@@ -84,6 +84,7 @@ export const targetCounts = (report: ReplayReport): ReadonlyArray<string> => {
     let ran = 0
     let failed = 0
     let skipped = 0
+    let cancelled = 0
     for (const commit of report.commits) {
       const run = commit[mode]
       if (run === undefined) continue
@@ -92,6 +93,7 @@ export const targetCounts = (report: ReplayReport): ReadonlyArray<string> => {
       ran += run.counts.ran
       failed += run.counts.failed
       skipped += run.counts.skipped
+      cancelled += run.counts.cancelled ?? 0
     }
     if (commits > 0) {
       lines.push([
@@ -100,7 +102,8 @@ export const targetCounts = (report: ReplayReport): ReadonlyArray<string> => {
         count(hits, "cache hit"),
         `${ran} ran`,
         `${failed} failed`,
-        `${skipped} skipped`
+        `${skipped} skipped`,
+        ...(cancelled ? [`${cancelled} cancelled`] : [])
       ].join(" · "))
     }
   }

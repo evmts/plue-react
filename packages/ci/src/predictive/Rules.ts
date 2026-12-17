@@ -7,6 +7,7 @@
  */
 
 import { digestSync } from "@smthrs/crypto/Sha256"
+import { compareText, matchesPattern } from "@smthrs/targets/Analysis"
 import type {
   CandidateTarget,
   EconomicsConfig,
@@ -324,41 +325,7 @@ export const killSwitchActive = (
   return explicitOff === "1" || explicitOff === "true" || explicitOff === "yes" || explicitOff === "on"
 }
 
-/**
- * Linear-time, ReDoS-free wildcard matcher supporting `*` and `**`.
- *
- * @category matching
- * @since 1.0.0
- * @throws {never}
- */
-export const matchesPattern = (pattern: string, value: string): boolean => {
-  let pi = 0
-  let vi = 0
-  let starPi = -1
-  let starVi = -1
-  let starMatchesSlash = false
-  while (vi < value.length) {
-    if (pi < pattern.length && pattern[pi] === "*") {
-      const doubleStar = pattern[pi + 1] === "*"
-      starMatchesSlash = doubleStar
-      pi += doubleStar ? 2 : 1
-      if (doubleStar && pattern[pi] === "/") pi += 1
-      starPi = pi
-      starVi = vi
-    } else if (pi < pattern.length && pattern[pi] === value[vi]) {
-      pi += 1
-      vi += 1
-    } else if (starPi !== -1 && (starMatchesSlash || value[starVi] !== "/")) {
-      starVi += 1
-      vi = starVi
-      pi = starPi
-    } else {
-      return false
-    }
-  }
-  while (pi < pattern.length && pattern[pi] === "*") pi += 1
-  return pi === pattern.length
-}
+export { compareText, matchesPattern }
 
 /**
  * Determine whether `candidate` is mandatory and must never be skipped.
@@ -389,15 +356,6 @@ export const hasCriticalFileChange = (
   files: ReadonlyArray<string>,
   policy: MandatoryPolicy = defaultMandatoryPolicy
 ): boolean => files.some((file) => policy.criticalFilePatterns.some((pattern) => matchesPattern(pattern, file)))
-
-/**
- * Deterministic code-unit string comparator (`-1`, `0`, `1`).
- *
- * @category hashing
- * @since 1.0.0
- * @throws {never}
- */
-export const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0)
 
 /**
  * Deterministic canonical JSON serializer sorting object keys recursively.

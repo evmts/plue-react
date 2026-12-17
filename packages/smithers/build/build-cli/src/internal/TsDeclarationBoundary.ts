@@ -19,6 +19,7 @@
  * @private
  */
 
+import { declarationBoundary } from "@smthrs/targets/Analysis"
 import { parse as parseJsonc, type ParseError } from "jsonc-parser"
 import * as Fs from "node:fs"
 import * as NodePath from "node:path"
@@ -30,8 +31,7 @@ import {
   isSourceCodeTarget,
   isWithinDir,
   type ManifestInspection,
-  normalizeWorkspaceRel,
-  stripWildcardTail
+  normalizeWorkspaceRel
 } from "./TsDeclarationManifest.ts"
 
 export {
@@ -193,36 +193,6 @@ const loadTsconfigLayers = (
   return { ok: true, layers }
 }
 
-const expandConfigDir = (pattern: string, configDirAbs: string): string =>
-  pattern.replaceAll("${configDir}", configDirAbs)
-
-const pathTouchesProducerSource = (
-  workspaceRoot: string,
-  baseDirAbs: string,
-  configDirAbs: string,
-  pattern: string,
-  scopes: ReadonlyArray<ProducerScope>,
-  isDirectoryOrGlob: boolean
-): string | undefined => {
-  const expanded = expandConfigDir(pattern, configDirAbs)
-  const staticPart = isDirectoryOrGlob ? stripWildcardTail(expanded) : expanded
-  const rel = containedRelative(workspaceRoot, NodePath.resolve(baseDirAbs, staticPart))
-  if (rel === undefined) return undefined
-  for (const scope of scopes) {
-    const insideOut = scope.outDirs.some((outDir) => isWithinDir(rel, outDir))
-    if (insideOut) {
-      if (isSourceCodeTarget(pattern)) return `${pattern}->${rel}`
-      continue
-    }
-    if (isWithinDir(rel, scope.packageDir)) {
-      if (rel !== scope.manifestPath) return `${pattern}->${rel}`
-    } else if (isDirectoryOrGlob && isWithinDir(scope.packageDir, rel)) {
-      return `${pattern}->${rel}`
-    }
-  }
-  return undefined
-}
-
 const hasIncrementalBuildInfo = (layers: ReadonlyArray<ParsedTsconfigLayer>): string | undefined => {
   let incremental: unknown
   let composite: unknown
@@ -344,154 +314,14 @@ export const verifyConsumerDeclarationBoundary = (options: {
   const buildInfo = hasIncrementalBuildInfo(loaded.layers)
   if (buildInfo !== undefined) return { ok: false, reason: `consumer-tsconfig-${buildInfo}` }
 
-  const childDirAbs = NodePath.dirname(tsconfigAbs)
-  let customConditions: ReadonlyArray<unknown> = []
-  let moduleSuffixes: ReadonlyArray<string> | undefined
-  let effectiveBaseUrlAbs: string | undefined
-  let effectivePaths:
-    | { readonly baseAbs: string; readonly configDirAbs: string; readonly map: Record<string, unknown> }
-    | undefined
-  let effectiveRootDirs: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined
-  let effectiveTypeRoots: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined
-  let effectiveSidecarDir: { readonly dirAbs: string; readonly path: string } | undefined
-  let effectiveFiles: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined
-  let effectiveInclude: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined
-  let effectiveReferences: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined
-
-  for (const layer of loaded.layers) {
-    const opts = layer.compilerOptions
-    if ("customConditions" in opts && opts["customConditions"] !== undefined) {
-      if (!Array.isArray(opts["customConditions"])) {
-        return { ok: false, reason: "consumer-tsconfig-invalid-customConditions" }
-      }
-      customConditions = opts["customConditions"]
+  const issue = declarationBoundary(
+    loaded.layers.map(({ dirAbs, ...layer }) => ({ ...layer, dir: NodePath.relative(options.workspaceRoot, dirAbs) })),
+    unit.producerScopes,
+    (base, pattern, configDir) => {
+      const config = NodePath.join(options.workspaceRoot, configDir)
+      const expanded = pattern.replaceAll("${configDir}", () => config)
+      return containedRelative(options.workspaceRoot, NodePath.resolve(options.workspaceRoot, base, expanded))
     }
-    if ("moduleSuffixes" in opts && opts["moduleSuffixes"] !== undefined) {
-      const raw = opts["moduleSuffixes"]
-      if (!Array.isArray(raw) || !raw.every((item): item is string => typeof item === "string")) {
-        return { ok: false, reason: "consumer-tsconfig-invalid-moduleSuffixes" }
-      }
-      moduleSuffixes = raw
-    }
-    if ("baseUrl" in opts && opts["baseUrl"] !== undefined) {
-      if (typeof opts["baseUrl"] !== "string") return { ok: false, reason: "consumer-tsconfig-invalid-baseUrl" }
-      effectiveBaseUrlAbs = NodePath.resolve(layer.dirAbs, expandConfigDir(opts["baseUrl"], childDirAbs))
-    }
-    if ("paths" in opts && opts["paths"] !== undefined) {
-      if (!isPlainObject(opts["paths"])) return { ok: false, reason: "consumer-tsconfig-invalid-paths" }
-      effectivePaths = { baseAbs: effectiveBaseUrlAbs ?? layer.dirAbs, configDirAbs: childDirAbs, map: opts["paths"] }
-    }
-    if ("rootDirs" in opts && opts["rootDirs"] !== undefined) {
-      const raw = opts["rootDirs"]
-      if (!Array.isArray(raw) || !raw.every((item): item is string => typeof item === "string")) {
-        return { ok: false, reason: "consumer-tsconfig-invalid-rootDirs" }
-      }
-      effectiveRootDirs = { dirAbs: layer.dirAbs, list: raw }
-    }
-    if ("typeRoots" in opts && opts["typeRoots"] !== undefined) {
-      const raw = opts["typeRoots"]
-      if (!Array.isArray(raw) || !raw.every((item): item is string => typeof item === "string")) {
-        return { ok: false, reason: "consumer-tsconfig-invalid-typeRoots" }
-      }
-      effectiveTypeRoots = { dirAbs: layer.dirAbs, list: raw }
-    }
-    if (layer.vibe !== undefined && "sidecarDir" in layer.vibe && layer.vibe["sidecarDir"] !== undefined) {
-      if (typeof layer.vibe["sidecarDir"] !== "string") {
-        return { ok: false, reason: "consumer-tsconfig-invalid-sidecarDir" }
-      }
-      effectiveSidecarDir = { dirAbs: layer.dirAbs, path: layer.vibe["sidecarDir"] }
-    }
-    if (layer.files !== undefined) effectiveFiles = { dirAbs: layer.dirAbs, list: layer.files }
-    if (layer.include !== undefined) effectiveInclude = { dirAbs: layer.dirAbs, list: layer.include }
-    if (layer.references !== undefined) effectiveReferences = { dirAbs: layer.dirAbs, list: layer.references }
-  }
-
-  if (customConditions.length > 0) return { ok: false, reason: "consumer-tsconfig-custom-conditions" }
-  if (moduleSuffixes !== undefined && moduleSuffixes.some((suffix) => suffix !== "")) {
-    return { ok: false, reason: "consumer-tsconfig-module-suffixes" }
-  }
-  if (effectiveBaseUrlAbs !== undefined) {
-    const baseLeak = pathTouchesProducerSource(
-      options.workspaceRoot,
-      effectiveBaseUrlAbs,
-      childDirAbs,
-      ".",
-      unit.producerScopes,
-      true
-    )
-    if (baseLeak !== undefined) return { ok: false, reason: `consumer-tsconfig-baseUrl-escape:${baseLeak}` }
-  }
-  if (effectivePaths !== undefined) {
-    const baseAbs = effectiveBaseUrlAbs ?? effectivePaths.baseAbs
-    for (const targets of Object.values(effectivePaths.map)) {
-      if (!Array.isArray(targets) || !targets.every((item): item is string => typeof item === "string")) {
-        return { ok: false, reason: "consumer-tsconfig-invalid-paths" }
-      }
-      for (const target of targets) {
-        const leak = pathTouchesProducerSource(
-          options.workspaceRoot,
-          baseAbs,
-          effectivePaths.configDirAbs,
-          target,
-          unit.producerScopes,
-          target.includes("*")
-        )
-        if (leak !== undefined) return { ok: false, reason: `consumer-tsconfig-paths-escape:${leak}` }
-      }
-    }
-  }
-  const checkList = (
-    list: { readonly dirAbs: string; readonly list: ReadonlyArray<string> } | undefined,
-    kind: string,
-    isDirectoryOrGlob: boolean
-  ): BoundaryVerdict | undefined => {
-    if (list === undefined) return undefined
-    for (const entry of list.list) {
-      const leak = pathTouchesProducerSource(
-        options.workspaceRoot,
-        list.dirAbs,
-        childDirAbs,
-        entry,
-        unit.producerScopes,
-        isDirectoryOrGlob
-      )
-      if (leak !== undefined) return { ok: false, reason: `consumer-tsconfig-${kind}-escape:${leak}` }
-    }
-    return undefined
-  }
-  const rootDirsFail = checkList(effectiveRootDirs, "rootDirs", true)
-  if (rootDirsFail !== undefined) return rootDirsFail
-  const typeRootsFail = checkList(effectiveTypeRoots, "typeRoots", true)
-  if (typeRootsFail !== undefined) return typeRootsFail
-  if (effectiveSidecarDir !== undefined) {
-    const sidecarLeak = pathTouchesProducerSource(
-      options.workspaceRoot,
-      effectiveSidecarDir.dirAbs,
-      childDirAbs,
-      effectiveSidecarDir.path,
-      unit.producerScopes,
-      true
-    )
-    if (sidecarLeak !== undefined) return { ok: false, reason: `consumer-tsconfig-sidecarDir-escape:${sidecarLeak}` }
-  }
-  const filesFail = checkList(effectiveFiles, "files", false)
-  if (filesFail !== undefined) return filesFail
-  if (effectiveFiles === undefined && effectiveInclude === undefined) {
-    const defaultLeak = pathTouchesProducerSource(
-      options.workspaceRoot,
-      childDirAbs,
-      childDirAbs,
-      "**/*",
-      unit.producerScopes,
-      true
-    )
-    if (defaultLeak !== undefined) {
-      return { ok: false, reason: `consumer-tsconfig-default-include-escape:${defaultLeak}` }
-    }
-  }
-  const includeFail = checkList(effectiveInclude, "include", true)
-  if (includeFail !== undefined) return includeFail
-  const refsFail = checkList(effectiveReferences, "references", true)
-  if (refsFail !== undefined) return refsFail
-  return { ok: true }
+  )[0]
+  return issue === undefined ? { ok: true } : { ok: false, reason: issue.reason }
 }

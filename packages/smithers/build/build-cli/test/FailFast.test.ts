@@ -8,6 +8,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import * as Build from "../src/Build.ts"
 import { makeCli, normalizeArgv } from "../src/Cli.ts"
 import type * as Reporter from "../src/Reporter.ts"
 import { write } from "./helpers/WriteFile.ts"
@@ -189,5 +190,53 @@ describe("smthrs ci --fail-fast", () => {
     const served = await serve(root, ["ci", "//:known", "//:quick", "--jobs", "1", "--results-file", results])
     expect(served.exitCode).toBe(1)
     expect(await statuses(results)).toEqual({ "//:known": "failed", "//:quick": "ran" })
+  }, 60_000)
+})
+
+describe("headless build session", () => {
+  it("waits for an interrupted request before closing", async () => {
+    const { root } = await fixture()
+    const session = Build.open({ workspace: root })
+    const started = Promise.withResolvers<void>()
+    const running = session.run({
+      targets: ["//:slow"],
+      onEvent(event) {
+        if (event.type === "started") started.resolve()
+      }
+    })
+    await Promise.race([started.promise, running])
+    const settled = expect(running).rejects.toThrow()
+    await session.close()
+    await settled
+    await expect(session.plan({ targets: ["//:quick"] })).rejects.toThrow()
+  }, 60_000)
+
+  it("runs a fresh plan, sends typed progress, and returns the CLI receipt without raw output", async () => {
+    const { root } = await fixture()
+    const session = Build.open({ workspace: root })
+    const targets = ["//:quick"]
+    const events: Array<Build.Event> = []
+    const plan = session.plan({ targets })
+    await expect(session.run({ targets })).rejects.toThrow("active request")
+    expect((await plan).targets).toContainEqual(
+      expect.objectContaining({ label: "//:quick", rule: expect.any(String) })
+    )
+    const result = await session.run({ targets, onEvent: (event) => events.push(event) })
+    expect(result.ok).toBe(true)
+    expect(events.map((event) => event.type)).toEqual(["begin", "started", "finished", "summary"])
+    expect(events.at(-1)).toEqual({ type: "summary", receipt: result })
+    const failed = await session.run({ targets: ["//:known"] })
+    for (const receipt of [result, failed]) {
+      expect(receipt.parts?.ms["plan"]).toBeGreaterThanOrEqual(0)
+      expect(receipt).not.toHaveProperty("plan")
+      expect(receipt).not.toHaveProperty("notStored")
+    }
+    expect(failed.ok).toBe(false)
+    expect(failed.results[0]?.status).toBe("failed")
+    expect(JSON.stringify(failed)).not.toContain("reviewed failure")
+    await expect(session.plan({ targets: [] })).rejects.toThrow("at least one")
+    await expect(session.run({ targets, signal: AbortSignal.abort() })).rejects.toThrow()
+    await session.close()
+    await expect(session.run({ targets })).rejects.toThrow()
   }, 60_000)
 })

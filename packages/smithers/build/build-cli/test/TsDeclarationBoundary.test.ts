@@ -277,6 +277,29 @@ describe("TsDeclarationManifest and TsDeclarationBoundary invariants", () => {
     )
     expect(verify()).toEqual({ ok: true })
 
+    // The snapshot and native paths apply the same default include and last-wins settings.
+    const rootConfig = { consumerTsconfigRel: "tsconfig.json" }
+    await writeFile(root, "tsconfig.json", "{}")
+    expect(verify(rootConfig)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("consumer-tsconfig-default-include-escape")
+    })
+    await writeFile(
+      root,
+      "base.json",
+      JSON.stringify({ compilerOptions: { moduleSuffixes: [".ios"] }, include: ["packages/base"] })
+    )
+    await writeFile(
+      root,
+      "tsconfig.json",
+      JSON.stringify({
+        extends: "./base",
+        compilerOptions: { moduleSuffixes: [""] },
+        include: ["packages/app/src"]
+      })
+    )
+    expect(verify(rootConfig)).toEqual({ ok: true })
+
     // baseUrl escaping into workspace parent fails closed even without `paths`.
     await writeFile(root, baseTsconfig, JSON.stringify({ compilerOptions: { baseUrl: ".." }, include: ["src"] }))
     expect(verify()).toMatchObject({ ok: false, reason: expect.stringContaining("consumer-tsconfig-baseUrl-escape") })
