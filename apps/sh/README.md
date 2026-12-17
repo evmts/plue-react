@@ -24,6 +24,8 @@ The Hub forks the CitC workspace and starts the same on-demand SFS mount used in
 
 See [billing setup and verification](../mvp/docs/features/compute-billing.md#smitherssh-cloud-forks) before enabling checkout.
 
+See [agent CI in paid Cloud forks](AGENT-CI.md) for automatic check requests, team learning, limits and operator setup.
+
 ## How repository files reach a shell
 
 ```mermaid

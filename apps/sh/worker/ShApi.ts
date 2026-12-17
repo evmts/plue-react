@@ -1,3 +1,4 @@
+import { agentCi } from "./cloud/AgentCi.ts"
 import { cloudSessions, paidBox } from "./cloud/Cloud.ts"
 import { digest, workspaceCache } from "./cloud/Cache.ts"
 import * as Cloudflare from "@alchemy.run/cloudflare"
@@ -20,6 +21,7 @@ import {
   changesetStorageCallbacks,
 } from "./CitcBridge.ts"
 import {
+  Hub,
   HubLive,
   makeDoSqlExecutor,
   MetadataStoreSql,
@@ -36,7 +38,7 @@ import { makeCloudflareChangesetOperations } from "./CloudflareChangesetFlowHost
 import type { ObjectDatabase } from "@smthrs/platform-cloudflare"
 import { makeDurableObjectHubStore, operatorAddedRepository } from "./HubObject.ts"
 import { handleRequest } from "./Router.ts"
-import { requireRunningSandbox } from "./Policy.ts"
+import { requireDriveSandbox, requireRunningSandbox } from "./Policy.ts"
 import { runCloudflareStop } from "./CloudflareStopFlowHost.vibe"
 import { stopHostedRuntime, wakeHostedRuntime, requireSettledHostedAbsence, settleHostedLiveStart } from "./HostedStop.ts"
 import { verifiedSfsGeneration } from "./SfsStopCheckpoint.ts"
@@ -710,6 +712,11 @@ export const shHubObjectLive = ShHubObject.make(
           if (res.status !== 204) return yield* Effect.fail(new Error("Workspace unavailable"))
         }),
       })
+      const check = agentCi({
+        sql: rawSql, plans: env["CLOUD_CI_TEAMS"], now: Date.now, active: cloud.active,
+        transaction: body => rawStorage.transactionSync(body),
+        background: work => (state.raw as unknown as { waitUntil(promise: Promise<void>): void }).waitUntil(work),
+      })
       return {
         alarm: cloud.sweep,
         fetch: Effect.gen(function* () {
@@ -769,6 +776,20 @@ export const shHubObjectLive = ShHubObject.make(
             }
 
             const terminal: SandboxTerminalBridge = {
+              ci: (sandboxId, attempt) => Effect.gen(function* () {
+                const { sandbox, execution } = yield* requireTerminalAccess(sandboxId)
+                const actor = yield* authenticateRequest(request, auth)
+                if (!actor || !paidBox(sandboxId) || execution.repoIds.length !== 1) {
+                  return yield* Effect.fail(new Error("CI needs a funded fork with one mounted repository."))
+                }
+                yield* requireDriveSandbox(actor, sandbox)
+                const revision = () => Effect.gen(function* () {
+                  const storage = yield* Hub
+                  return (yield* storage.getSandbox(execution.actor, sandboxId, execution.repoIds)).generation
+                }).pipe(Effect.provide(citcLayer), Effect.mapError(() => new Error("Workspace revision unavailable.")))
+                return yield* check(sandboxId, attempt, actor.id, execution.repoIds[0]!, revision,
+                  command => terminal.exec(sandboxId, command))
+              }),
               stop: (id, operation) => Effect.gen(function* () {
                 const receipt = yield* stopBox(id, operation, requestId)
                 if (paidBox(id)) yield* cloud.stopped(id)
@@ -958,6 +979,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.slugs : ""), "SH_PUBLIC_APPROVED_REPOSITORIES")
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.provisioners : ""), "SH_REPOSITORY_PROVISIONERS")
     yield* Config.option(Config.Redacted("CLOUD_LEASE_KEY")).pipe(Effect.orDie)
+    yield* Config.option(Config.Redacted("CLOUD_CI_TEAMS")).pipe(Effect.orDie)
     const secret = yield* Effect.serviceOption(SessionSecret)
     if (Option.isSome(secret)) {
       yield* Output.named(secret.value.value, "SESSION_SECRET")

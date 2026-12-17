@@ -1,18 +1,19 @@
-import { ForbiddenError } from "../src/protocol/Errors.ts"
-import { Effect } from "effect"
+import { ForbiddenError, HubTransportError } from "../src/protocol/Errors.ts"
+import { Effect, Exit } from "effect"
 import type {
   Changeset,
   Sandbox,
   SandboxExecResponse,
   User,
 } from "../src/protocol/Schemas.ts"
+import { paidBox } from "./cloud/Cloud.ts"
 import type { HubCore } from "./HubCore.ts"
 import { requireDriveSandbox, requireRunningSandbox } from "./Policy.ts"
-
 import type { SandboxStopOutcome } from "./SandboxStop.ts"
 
 export interface SandboxTerminalBridge {
   readonly stop?: (sandboxId: string, operationId: string) => Effect.Effect<SandboxStopOutcome, Error>
+  readonly ci?: (sandboxId: string, requestId: string) => Effect.Effect<SandboxExecResponse, Error>
   readonly exec: (
     sandboxId: string,
     command: string,
@@ -21,6 +22,11 @@ export interface SandboxTerminalBridge {
   readonly screen: (sandboxId: string) => Effect.Effect<string, Error>
   readonly send: (sandboxId: string, data: string) => Effect.Effect<void, Error>
 }
+
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const DEFAULT_EXECUTE_TIMEOUT_MS = 15_000
+const MIN_EXECUTE_TIMEOUT_MS = 100
+const MAX_EXECUTE_TIMEOUT_MS = 60_000
 
 export interface CitcMcpBridge {
   readonly request: (
@@ -38,7 +44,7 @@ export interface CitcMcpBridge {
 
 interface SdkDocEntry {
   readonly name: string
-  readonly category: "sandboxes" | "changesets" | "terminal" | "hub" | "citc"
+  readonly category: "sandboxes" | "changesets" | "terminal" | "ci" | "hub" | "citc"
   readonly signature: string
   readonly description: string
 }
@@ -103,6 +109,14 @@ export const CODE_MODE_SDK_CATALOG: ReadonlyArray<SdkDocEntry> = [
     category: "terminal",
     signature: "smithers.terminal.screen(sandboxId: string): Promise<string>",
     description: "Capture the current plain-text terminal screen rendered by zmux.",
+  },
+  {
+    name: "smithers.ci.check",
+    category: "ci",
+    signature:
+      "smithers.ci.check(sandboxId: string, requestId: string): Promise<{ exitCode: number; output: string; durationMs: number }>",
+    description:
+      "Run full CI in your existing paid Cloud fork. This never starts a new machine. Use a unique lowercase UUID per edit. Repeat the same call to poll while exitCode === -1. Only exitCode === 0 is a pass. Team ranking changes order only. Takes no options.",
   },
   {
     name: "smithers.changesets.list",
@@ -180,8 +194,8 @@ const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor a
 
 /**
  * Smithers Code Mode MCP server:
- * Exposes just 2 tools (`smithers_search` + `smithers_execute`) so both in-sandbox agents
- * and external agents ("via smithers code mode") can open/fork sandboxes, drive terminals,
+ * Exposes search and execution, plus direct CI on a hosted bridge. Both in-sandbox agents
+ * and external agents can open/fork sandboxes, drive terminals,
  * and manage stacked changesets with minimal context overhead.
  */
 export const handleCodeModeMcp = (
@@ -219,13 +233,13 @@ export const handleCodeModeMcp = (
             {
               name: "smithers_search",
               description:
-                "Search the typed Smithers Code Mode SDK (`sandboxes`, `changesets`, `terminal`, `hub`) to discover available methods before calling `smithers_execute`.",
+                "Search the typed Smithers Code Mode SDK (`sandboxes`, `changesets`, `terminal`, `ci`, `hub`, `citc`) to discover available methods before calling `smithers_execute`.",
               inputSchema: {
                 type: "object",
                 properties: {
                   query: {
                     type: "string",
-                    description: "Optional keyword filter (e.g. 'fork', 'changeset', 'terminal', 'merge').",
+                    description: "Optional keyword filter (e.g. 'ci', 'fork', 'changeset', 'terminal', 'merge').",
                   },
                 },
               },
@@ -250,6 +264,14 @@ export const handleCodeModeMcp = (
                 },
               },
             },
+            ...(terminal.ci ? [{
+              name: "smithers_ci",
+              description: "Run all CI targets in your running prepaid Cloud fork. Use one fresh lowercase UUID per edit. Poll the same ID for exitCode -1. Only 0 passes. No new machine is purchased.",
+              inputSchema: {
+                type: "object", additionalProperties: false, required: ["sandboxId", "requestId"],
+                properties: { sandboxId: { type: "string" }, requestId: { type: "string", format: "uuid" } },
+              },
+            }] : []),
           ],
         },
       }
@@ -266,6 +288,50 @@ export const handleCodeModeMcp = (
     const params = rpc.params ?? {}
     const toolName = String(params["name"] ?? "")
     const args = (params["arguments"] ?? {}) as Record<string, unknown>
+
+    const checkCi = (sandboxId: unknown, requestId: unknown, extra: ReadonlyArray<unknown>) => Effect.gen(function* () {
+      if (extra.some((arg) => arg !== undefined)) {
+        return yield* Effect.fail(new Error("smithers.ci.check accepts only (sandboxId, requestId) and exposes no options."))
+      }
+      if (typeof sandboxId !== "string" || !paidBox(sandboxId) || sandboxId.length <= "cloud-".length) {
+        return yield* Effect.fail(new ForbiddenError({
+          code: "cloud_sandbox_required",
+          message: "Smithers Cloud CI requires an existing running prepaid cloud fork (sandboxId starting with 'cloud-').",
+        }))
+      }
+      if (typeof requestId !== "string" || !CANONICAL_UUID.test(requestId)) {
+        return yield* Effect.fail(new Error("requestId must be a canonical lowercase UUID (e.g. from crypto.randomUUID())."))
+      }
+      const sb = yield* hub.getSandboxForUser(user, sandboxId, false)
+      yield* requireRunningSandbox(sb)
+      yield* requireDriveSandbox(user, sb)
+      if (sb.isMain || sb.ownerId !== user.id) {
+        return yield* Effect.fail(new ForbiddenError({
+          code: "cloud_owner_required",
+          message: "Only the owner of a prepaid cloud fork can run Smithers Cloud CI on it.",
+        }))
+      }
+      if (!terminal.ci) {
+        return yield* Effect.fail(new HubTransportError({
+          code: "ci_unavailable",
+          status: 503,
+          message: "Smithers Cloud CI is not available on this server.",
+        }))
+      }
+      return yield* terminal.ci(sandboxId, requestId)
+    })
+
+    // Direct invocation works on hosts without dynamic JS evaluation.
+    if (toolName === "smithers_ci" && terminal.ci) {
+      const extra = Object.keys(args).filter(k => k !== "sandboxId" && k !== "requestId")
+      const response = yield* Effect.result(checkCi(args["sandboxId"], args["requestId"], extra))
+      const failed = response._tag === "Failure"
+      const payload = failed ? { error: response.failure.message } : response.success
+      return {
+        jsonrpc: "2.0", id,
+        result: { isError: failed, content: [{ type: "text", text: JSON.stringify(payload) }] },
+      }
+    }
 
     if (toolName === "smithers_search") {
       const entries = searchCatalog(typeof args["query"] === "string" ? args["query"] : undefined)
@@ -294,13 +360,27 @@ export const handleCodeModeMcp = (
         }
       }
 
+      const rawTimeoutMs = args["timeoutMs"]
       const timeoutMs = Math.min(
-        Math.max(typeof args["timeoutMs"] === "number" ? args["timeoutMs"] : 15_000, 100),
-        60_000,
+        Math.max(
+          typeof rawTimeoutMs === "number" && Number.isFinite(rawTimeoutMs) ? rawTimeoutMs : DEFAULT_EXECUTE_TIMEOUT_MS,
+          MIN_EXECUTE_TIMEOUT_MS,
+        ),
+        MAX_EXECUTE_TIMEOUT_MS,
       )
       const logs: Array<string> = []
+      let timedOut = false
+      let activeCi: { readonly sandboxId: string; readonly requestId: string } | null = null
+      let pendingCi: { readonly sandboxId: string; readonly requestId: string } | null = null
+      const timeoutErrorMessage = (): string => {
+        const target = activeCi ?? pendingCi
+        return target
+          ? `Code Mode execution timed out after ${timeoutMs}ms while smithers.ci.check(${JSON.stringify(target.sandboxId)}, ${JSON.stringify(target.requestId)}) was still pending (not a CI pass). Repeat smithers.ci.check with the same sandboxId and requestId (and a higher timeoutMs up to ${MAX_EXECUTE_TIMEOUT_MS}) until exitCode !== -1.`
+          : `Code Mode execution timed out after ${timeoutMs}ms`
+      }
 
-      const runEff = <A, E>(eff: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(eff)
+      const runEff = <A, E>(eff: Effect.Effect<A, E>): Promise<A> =>
+        timedOut ? Promise.reject(new Error(timeoutErrorMessage())) : Effect.runPromise(eff)
 
       const sdk = Object.freeze({
         hub: Object.freeze({
@@ -366,6 +446,22 @@ export const handleCodeModeMcp = (
                 return yield* terminal.screen(sandboxId)
               }),
             ),
+        }),
+        ci: Object.freeze({
+          check: (sandboxId: string, requestId: string, ...extra: ReadonlyArray<unknown>): Promise<SandboxExecResponse> =>
+            runEff(Effect.gen(function* () {
+              const ref = { sandboxId, requestId }
+              activeCi = ref
+              pendingCi = ref
+              const response = yield* checkCi(sandboxId, requestId, extra).pipe(
+                Effect.onExit((exit) => Effect.sync(() => {
+                  if (activeCi === ref) activeCi = null
+                  if (Exit.isFailure(exit) && pendingCi === ref) pendingCi = null
+                })),
+              )
+              if (response.exitCode !== -1 && pendingCi === ref) pendingCi = null
+              return response
+            })),
         }),
         changesets: Object.freeze({
           list: (org: string, repo: string): Promise<ReadonlyArray<Changeset>> =>
@@ -449,26 +545,29 @@ export const handleCodeModeMcp = (
         try: async () => {
           // Shadow host globals inside the Code Mode function body so snippets only touch `smithers`.
           const fn = new AsyncFunction(
-            "smithers",
-            "console",
-            "fetch",
-            "process",
-            "globalThis",
-            "window",
-            "self",
-            "Bun",
-            "Deno",
-            "require",
+            "smithers", "console", "fetch", "process", "globalThis", "window", "self", "Bun", "Deno", "require",
             `"use strict";\n${code}`,
           )
-          return await Promise.race([
+          let timer: ReturnType<typeof setTimeout> | undefined
+          const execution = Promise.resolve().then(() =>
             fn(sdk, sandboxConsole, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Code Mode execution timed out after ${timeoutMs}ms`)), timeoutMs),
-            ),
-          ])
+          )
+          execution.catch(() => {})
+          try {
+            return await Promise.race([
+              execution,
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  timedOut = true
+                  reject(new Error(timeoutErrorMessage()))
+                }, timeoutMs)
+              }),
+            ])
+          } finally {
+            if (timer !== undefined) clearTimeout(timer)
+          }
         },
-        catch: (err) => (err instanceof Error ? err.message : String(err)),
+        catch: (err) => (err instanceof Error && err.message ? err.message : String(err)),
       }).pipe(
         Effect.match({
           onFailure: (errorMessage) => ({

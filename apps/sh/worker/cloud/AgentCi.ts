@@ -1,0 +1,186 @@
+import { Effect } from "effect"
+import type { SandboxExecResponse } from "../../src/protocol/Schemas.ts"
+import { canonicalSlug } from "../../src/protocol/Repository.ts"
+import { digest, type Sql } from "./Cache.ts"
+import { teamClassifier, type TeamClassifierRow } from "./TeamClassifier.ts"
+
+// The operator allocates *settled net* plan revenue once, independently of the
+// prepaid fork hold. Only one Hub owns a funding ID. Never trust a guest price.
+interface Grant {
+  team: string
+  repo: string
+  members: string[]
+  fundingId: string
+  expiresAt: number
+  netMicroUsd: number
+  overheadMicroUsd: number
+}
+const id = (s: unknown): s is string => typeof s === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/.test(s)
+const positive = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
+function grants(value: unknown): Grant[] {
+  if (typeof value !== "string" || value.length > 65536) return []
+  try {
+    const plans: Grant[] = JSON.parse(value)
+    if (!Array.isArray(plans) || plans.length > 128 ||
+      new Set(plans.map(p => p.fundingId)).size !== plans.length) return []
+    for (const p of plans) {
+      const [owner, name] = p.repo.split("/")
+      if (!id(p.team) || !id(p.fundingId) || canonicalSlug(owner, name) !== p.repo ||
+          !Array.isArray(p.members) || !p.members.every(id) || !positive(p.expiresAt) ||
+          !positive(p.netMicroUsd) || !positive(p.overheadMicroUsd)) return []
+    }
+    return plans
+  } catch { return [] }
+}
+
+// Round Standard 1's 20.56 micro-USD/sec up to 21. Reserve a full extra
+// three minutes for setup and teardown. The fork is already funded, so this
+// deliberately overstates the incremental container cost. Hold back 20% of
+// net revenue. Unpriced overhead, including egress, disables admission.
+const ceiling = (seconds: number, overhead: number) => (seconds + 180) * 21 + overhead
+const result = (exitCode: number, output: string, durationMs = 0): SandboxExecResponse => ({ exitCode, output, durationMs })
+const pending = result(-1, "CI running. Poll with the same request ID.")
+const interrupted = result(2, "CI interrupted. No successful check was recorded.")
+const target = /^\/\/[A-Za-z0-9_.@+\/-]*:[A-Za-z0-9_.@+\/-]+$/
+const quote = (word: string) => "'" + word.replaceAll("'", "'\\''") + "'"
+
+// Only the host chooses the working directory and command. Model output is
+// advisory scheduler input, never a shell command or target selection.
+export function checkCommand(repo: string, seconds: number, hints: readonly string[]) {
+  const order = hints.filter(label => target.test(label)).join("\n")
+  return [
+    "set -eu",
+    "cd " + quote("/s/" + repo),
+    'tmp=$(mktemp -d)',
+    'trap \'rm -rf -- "$tmp"\' EXIT',
+    'cli=./node_modules/.bin/smthrs',
+    'test -x "$cli" || exit 3',
+    "export SMITHERS_CI_PRIORITY=" + quote(order),
+    "rc=0",
+    'timeout -k 5s ' + seconds + 's "$cli" ci //... --jobs 1 --results-file "$tmp/result" >/dev/null 2>&1 || rc=$?',
+    'case "$rc" in 0|1) ;; *) exit "$rc" ;; esac',
+    // Strip verbose telemetry and command metadata before crossing the machine boundary.
+    'node -e \'const fs=require("node:fs"), f=process.argv[1]; if(fs.statSync(f).size>16777216) process.exit(2); const {ok,counts,results}=JSON.parse(fs.readFileSync(f,"utf8")); console.log(JSON.stringify({ok,counts,results:results.map(({label,status,durationMs})=>({label,status,durationMs}))}))\' "$tmp/result" 2>/dev/null || exit 2',
+    'exit "$rc"',
+  ].join("\n")
+}
+
+function receipt(run: SandboxExecResponse) {
+  if (run.output.length > 256 * 1024 || (run.exitCode !== 0 && run.exitCode !== 1)) return
+  try {
+    const { ok, results, counts } = JSON.parse(run.output)
+    if (ok !== (run.exitCode === 0) || !Array.isArray(results) || !results.length || results.length > 2000) return
+    const seen = new Set<string>()
+    const tally: Record<string, number> = { ran: 0, hit: 0, failed: 0, skipped: 0 }
+    const rows: TeamClassifierRow[] = []
+    for (const { label, status, durationMs } of results) {
+      if (typeof label !== "string" || label.length > 160 || !target.test(label) || seen.has(label) ||
+        typeof status !== "string" || !Object.hasOwn(tally, status) ||
+        !Number.isFinite(durationMs) || durationMs < 0) return
+      seen.add(label)
+      tally[status] = tally[status]! + 1
+      rows.push({ label, status, durationMs })
+    }
+    if (Object.keys(tally).some(k => counts[k] !== tally[k]) ||
+      (ok ? tally.failed || tally.skipped : !tally.failed)) return
+    return rows
+  } catch { return }
+}
+
+interface Fork { owner: { id: string; personId?: string }; started?: number; seconds: number }
+interface Ports {
+  sql: Sql
+  transaction: <A>(body: () => A) => A
+  plans: unknown
+  now: () => number
+  active: (sandboxId: string) => Fork | undefined
+  background: (task: Promise<void>) => void
+}
+
+export function agentCi({ sql, transaction, plans, now, active, background }: Ports) {
+  const roster = grants(plans)
+  const classifier = teamClassifier(sql)
+  sql.exec(`CREATE TABLE IF NOT EXISTS sh_ci_runs (
+    run TEXT PRIMARY KEY, box TEXT NOT NULL, funding TEXT NOT NULL, cost INTEGER NOT NULL,
+    deadline INTEGER NOT NULL, expires INTEGER NOT NULL, generation INTEGER NOT NULL, receipt TEXT)`)
+  sql.exec(`CREATE TABLE IF NOT EXISTS sh_ci_budget (
+    funding TEXT PRIMARY KEY, scope TEXT NOT NULL, expires INTEGER NOT NULL, budget INTEGER NOT NULL,
+    reserved INTEGER NOT NULL DEFAULT 0)`)
+  sql.exec("CREATE INDEX IF NOT EXISTS sh_ci_box ON sh_ci_runs(box)")
+  sql.exec("CREATE INDEX IF NOT EXISTS sh_ci_live ON sh_ci_runs(box,deadline) WHERE receipt IS NULL")
+  sql.exec("CREATE INDEX IF NOT EXISTS sh_ci_retention ON sh_ci_runs(expires)")
+
+  return (box: string, requestId: string, actor: string, repo: string,
+    revision: () => Effect.Effect<number, Error>,
+    execute: (command: string) => Effect.Effect<SandboxExecResponse, Error>) => Effect.gen(function* () {
+    const generation = yield* revision()
+    if (!Number.isSafeInteger(generation) || generation < 0) return yield* Effect.fail(new Error("Workspace revision unavailable."))
+    const fork = active(box)
+    const start = now()
+    if (!fork?.started || !fork.owner.personId || actor !== fork.owner.id ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) {
+      return yield* Effect.fail(new Error("A running prepaid fork and UUID request ID are required."))
+    }
+    const eligible = roster.filter(p => p.repo === repo && p.expiresAt > start && p.members.includes(fork.owner.personId!))
+    const grant = eligible[0]
+    if (!grant || eligible.length !== 1) return yield* Effect.fail(new Error("No active paid team CI allocation for this repository."))
+    const scope = digest(JSON.stringify([grant.team, repo]))
+    const run = digest(JSON.stringify([box, requestId.toLowerCase()]))
+    const prior = sql.exec("SELECT receipt,deadline,generation,funding FROM sh_ci_runs WHERE run=?", run).toArray()[0]
+    if (prior && prior.funding !== grant.fundingId) return result(2, "Allocation changed. Run CI with a fresh request ID.")
+    if (prior && prior.generation !== generation) return result(2, "Workspace changed. Run CI with a fresh request ID.")
+    if (prior) return prior.receipt ? JSON.parse(String(prior.receipt)) as SandboxExecResponse
+      : start <= Number(prior.deadline) ? pending : interrupted
+
+    const stop = Math.min(fork.started + fork.seconds * 1000, grant.expiresAt)
+    const seconds = Math.min(900, Math.floor((stop - start) / 1000) - 15)
+    if (seconds < 10) return yield* Effect.fail(new Error("Insufficient paid time left for CI."))
+    const cost = ceiling(seconds, grant.overheadMicroUsd)
+    const budget = Math.floor(grant.netMicroUsd / 5) * 4
+    const deadline = start + (seconds + 15) * 1000
+    // No asynchronous gap between admission and reservation. Never reclaim
+    // an uncertain execution or a failed check as unused plan capacity.
+    sql.exec("DELETE FROM sh_ci_runs WHERE run IN (SELECT run FROM sh_ci_runs WHERE expires<=? LIMIT 32)", start)
+    const admitted = transaction(() => {
+      if (sql.exec("SELECT 1 FROM sh_ci_runs WHERE box=? AND receipt IS NULL AND deadline>=? LIMIT 1",
+        box, start).toArray().length || Number(sql.exec("SELECT count(*) AS n FROM sh_ci_runs WHERE box=?", box).toArray()[0]?.n) >= 128) return false
+      // Pin a funding period even when its last receipt has expired. Extending
+      // an old ID or reusing another team's pool must never reset a budget.
+      sql.exec("INSERT OR IGNORE INTO sh_ci_budget(funding,scope,expires,budget) VALUES(?,?,?,?)",
+        grant.fundingId, scope, grant.expiresAt, budget)
+      const held = sql.exec(`UPDATE sh_ci_budget SET reserved=reserved+?
+        WHERE funding=? AND scope=? AND expires=? AND budget=? AND reserved<=budget-? RETURNING reserved`,
+        cost, grant.fundingId, scope, grant.expiresAt, budget, cost)
+      if (!held.toArray().length) return false
+      sql.exec("INSERT INTO sh_ci_runs(run,box,funding,cost,deadline,expires,generation) VALUES(?,?,?,?,?,?,?)",
+        run, box, grant.fundingId, cost, deadline, Math.max(grant.expiresAt, fork.started! + fork.seconds * 1000), generation)
+      return true
+    })
+    if (!admitted) return yield* Effect.fail(new Error("CI already running or paid allocation exhausted."))
+    const hints = classifier.priorities(scope)
+    const work = Effect.gen(function* () {
+      const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints)))
+      const response = completed._tag === "Success" ? completed.success : undefined
+      const after = yield* Effect.result(revision())
+      const rows = response && after._tag === "Success" && after.success === generation &&
+        active(box)?.owner.id === actor && now() <= deadline ? receipt(response) : undefined
+      let summary = response?.exitCode === 3
+        ? result(2, "Install a priority-capable smthrs CLI in the workspace before running CI.")
+        : response?.exitCode === 124 ? result(2, "CI timed out within the funded session.") : interrupted
+      if (response && rows) {
+        const failures = rows.filter(r => r.status === "failed").map(r => r.label)
+        const hits = rows.filter(r => r.status === "hit").length
+        const output = JSON.stringify({ targets: rows.length, hits, failed: failures.length,
+          failures: failures.slice(0, 20), priorityHints: hints.length })
+        summary = result(response.exitCode, output, response.durationMs)
+        try { classifier.observe(scope, run, rows) } catch { /* Learning cannot change the check outcome. */ }
+      }
+      sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=?", JSON.stringify(summary), run)
+    })
+    background(Effect.runPromise(work).catch(() => {
+      // A dropped provider connection must never leave a successful report.
+      sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=? AND receipt IS NULL", JSON.stringify(interrupted), run)
+    }))
+    return pending
+  })
+}
