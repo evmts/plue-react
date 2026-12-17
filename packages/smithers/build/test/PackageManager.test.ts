@@ -1558,6 +1558,10 @@ describe("PackageManager.storeRoot", () => {
       let manager = await makePnpm(root, executable)
       await expect(Effect.runPromise(manager.version)).rejects.toThrow(/exited with status 23/)
 
+      await writeExecutable(executable, "process.stdout.write('  \\r\\n')")
+      manager = await makePnpm(root, executable)
+      await expect(Effect.runPromise(manager.version)).rejects.toThrow(/returned an empty version/)
+
       await writeExecutable(
         executable,
         `process.stdout.write(Buffer.alloc(${PackageManager.maximumVersionOutputBytes + 1}, 0x61))`
