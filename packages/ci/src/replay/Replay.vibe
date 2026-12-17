@@ -1226,6 +1226,12 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         const at = named === undefined ? undefined : machinePaths(machines, checkoutPath, named)
         const home = at?.home ?? path.join(path.dirname(way.home), `${path.basename(way.home)}-job-${name}`)
         const tmp = at?.tmp ?? path.join(path.dirname(way.tmp), `${path.basename(way.tmp)}-job-${name}`)
+        // A named machine owns only this job's checkout, home and temp. Mount its fresh directory once
+        // so rename(2) from the checkout to TMPDIR works as it does in normal mode. Separate binds
+        // would return EXDEV. Remove the whole directory, including any files beside those three.
+        const rootOfJob = at === undefined || way.jail === undefined
+          ? undefined
+          : try orFail(fresh(at.directory, work), "could not make the directory of a job")
         const place = try orFail(machine(way, home, tmp, at !== undefined), "could not make the home of a job")
         const directory = try orFail(fresh(at?.tree ?? path.join(work, `${path.basename(way.home)}-copy-${name}`), work), "could not make a directory")
         // What Smithers build tells a target on a machine: where its home keeps configuration, data and state, its
@@ -1243,6 +1249,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         }
         const copy = path.join(directory, path.basename(root))
         try cloneAt(copy, commit, place)
+        const writable = rootOfJob === undefined ? [directory, store, place.tmp] : [rootOfJob, store]
         // The job's steps run in one namespace: what a step leaves running lives until the last step has ended.
         // Its processes are counted from the keeper's tree, once for the whole job: a program counts once however
         // many steps it outlives.
@@ -1252,7 +1259,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           Scope.provide(
             keeperIn(
               place,
-              [directory, store, place.tmp],
+              writable,
               path.join(work, "jobs", `${path.basename(way.home)}-${name}`),
               progress.say
             ),
@@ -1291,7 +1298,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           )
           const workload = withEnvironment(environment, [...shell, step.command])
           const [program, ...argv] = job === undefined
-            ? reapedBy(held(place, [directory, store, place.tmp], workload), reaper)
+            ? reapedBy(held(place, writable, workload), reaper)
             : client(nodePath(), job.directory, workload)
           // Where nothing ends what the step leaves running (macOS), what it left in the job's directory ends with it.
           const before = try processesBefore(job, reaper)
