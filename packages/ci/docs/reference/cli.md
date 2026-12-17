@@ -117,7 +117,7 @@ it. The workflow `apply` writes runs this check as its first step; see
 | `--variant`        | `smithers-ci`, `smithers-ci replay`                          | none     | One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all variants. |
 | `--targets`        | `smithers-ci`, `smithers-ci replay`                          | none     | Smithers build patterns to replay, separated by commas, on a repository that already builds with Smithers build; the default is what its CI runs.                                                   |
 | `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the trial run that screens out jobs failing on this machine. Unsupported jobs can still be omitted.                                                                                            |
-| `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them.                                                                            |
+| `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the extra check of the newest commit with files generated for replay.                                                                                                                          |
 | `--cold`           | `smithers-ci`, `smithers-ci replay`                          | `false`  | Count from an empty cache: skip the run before the first counted commit that fills the caches a CI run finds.                                                                                       |
 | `--reruns`         | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many times a failed step runs again to tell a flaky failure from a broken one; 0 turns it off.                                                                                                  |
 | `--stall-minutes`  | `smithers-ci`, `smithers-ci replay`                          | `10`     | Stop a step whose processes use no CPU and print nothing for this many minutes; it counts as failed.                                                                                                |
@@ -560,9 +560,12 @@ before comparing times.
 A mismatch is defined in [How it works](../concepts/how-it-works.md#3-replay).
 A report where normal mode's result differs from the baseline's has no speedup:
 it leads with the number of mismatches and what to do, and `speedup` is 0 over 0
-commits under `--json`. A mismatch of the run with the files `apply` writes
-says why (`cause` under `--json`). The raw times remain available, and main
-withholds the speedup.
+commits under `--json`. If a step fails only with the files generated for
+replay, the report gives a reason (`cause` under `--json`). These files
+reflect the representative event for each workflow. Use `apply --check`
+to compare your checkout with what `apply` generates for live events.
+The raw times remain available, and main withholds the speedup.
+
 A target that failed and then passed on a rerun is `flaky`. The report counts
 flaky verdicts apart from mismatches, and they never make the exit code `1`.
 

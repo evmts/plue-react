@@ -234,7 +234,7 @@ describe("a build that leaves a directory nothing can be removed from where it k
     expect(announced.map((line) => line.replace(/ [0-9a-f]{7} /, " ")).sort()).toEqual([
       "1/1 baseline",
       "1/1 normal",
-      "1/1 with the files apply writes",
+      "1/1 with files generated for replay",
       "first run baseline",
       "first run normal"
     ])

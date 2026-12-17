@@ -354,7 +354,7 @@ interface Prepared {
   readonly declaration: GeneratedFile
   /** Files an earlier smithers-ci wrote, which this commit holds where Smithers build would read them too. */
   readonly former: ReadonlyArray<string>
-  /** The files `apply` writes into the repository, and whether this commit lacks one: `apply` was not run on it. */
+  /** The files generated for replay and whether adding them changes the commit. */
   readonly generated: ReadonlyArray<GeneratedFile>
   readonly applies: boolean
   readonly units: ReadonlyArray<Unit>
@@ -368,7 +368,7 @@ interface Prepared {
   readonly asked?: Asked | undefined
 }
 
-/** The run in the copy that holds the files `apply` writes: the commit its steps see, and why a step failed there. */
+/** The temporary commit with the files generated for replay and the reasons for any failures. */
 interface Applied {
   readonly seen: string
   readonly causes: Map<string, string>
@@ -613,18 +613,15 @@ export const ownStop = <E>(cause: Cause.Cause<E>): string | undefined => {
  * ignore line, exclude entry or index bit hides anything: a step that lists
  * its checkout, by any means, sees what a fresh clone holds.
  *
- * After `apply` the repository holds the generated files, committed. With
- * `request.applied` the newest commit runs once more, in normal mode, in a
- * copy of its own made as `apply` leaves the repository: the files written
- * and committed, as one commit in the replayed commit's place, with its
- * parents, message, author and dates: the commit a person pushes after
- * `apply`, which every step of that run is given as its commit. A step that
- * passed and fails there is a mismatch of normal
- * mode at that commit, and says why (`Mismatch.cause`): which tool read
- * which file as one of the repository's own, or that the step fails once
- * those files are committed. A step that read none of them is answered from
- * the cache. The run's time is `ReplayReport.appliedMs` and is in no way's
- * time: `apply` is run once, by a person.
+ * With `request.applied`, replay checks the newest commit once more in a
+ * temporary copy. The files generated for its representative event may
+ * differ from those `apply` generates for live events. Each step sees the
+ * temporary commit with the original parents, message, author and dates.
+ * A step that fails only there produces a normal-mode mismatch.
+ * `Mismatch.cause` names the tool and file when possible. Otherwise it
+ * lists the generated files. A step that read none of them can reuse
+ * the cache. The check's time is `ReplayReport.appliedMs`, excluded from
+ * each mode's total.
  *
  * The baseline, normal mode and fast mode each have a home and a temporary
  * directory of their own. No way is timed with a cache another way paid for.
@@ -643,7 +640,7 @@ export const ownStop = <E>(cause: Cause.Cause<E>): string | undefined => {
  * Wall time is what a CI machine spends on the commit once it is ready: the
  * checkout, and the first pass, which for a mode holds the start of Smithers
  * build and its planning. What only a replay does is not counted: writing the
- * generated workspace file, which `apply` commits once. Neither are the
+ * workspace file generated for replay. Neither are the
  * reruns that label flaky targets.
  *
  * A failed step runs again `request.reruns` times, or as often as the host
@@ -895,7 +892,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       const left = notReplayed(keepingPrograms(allowed, keptOnRunner))
       const publishOptions = { cache: request.cache, left, ...(allowDocker ? { allowDocker } : {}) }
       const generated = try parts.files(split, { ...publishOptions, inheritEnv })
-      // The operational declaration passes the replay's guards to its steps. The files apply writes do not.
+      // Only the operational declaration passes the replay's guards to its steps.
       const published = request.applied === true ? try parts.files(split, publishOptions) : generated
       // A commit can hold a link, or a file its owner wrote, where a generated file goes: nothing is written then.
       const checked = check(normalCopy, published) catch effect (cause) => {
@@ -994,7 +991,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      * commit, the run's id, number and attempt, and where the event files of the commit are. The files are written
      * here, outside every step, so a step that opens one has read a file that is another at the next commit, and a
      * step that opens none has read nothing of the commit. `seen` is the commit the steps find checked out, where
-     * that is another than `commit`: the one that holds the files `apply` writes, in `commit`'s place.
+     * that is another than `commit`: the temporary commit with the files generated for replay.
      */
     // Commit count and first parent are immutable properties of each commit in `source`.
     const commitMetadata = new Map<
@@ -1106,8 +1103,8 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
 
     /**
      * Runs the targets of `commit` at a site, in the place of the way the site belongs to. With `applied` the
-     * site's copy holds the files `apply` writes, in the commit `applied.seen`, which every step is given as its
-     * commit; and `applied.causes` gains, by label, why a target failed over a file `apply` wrote.
+     * site's copy holds the files generated for replay in `applied.seen`, which every step is given as its
+     * commit; and `applied.causes` gains, by label, why a target failed over a file generated for replay.
      */
     const smithers = (
       commit: string,
@@ -1223,7 +1220,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       // runner: its job is left out once this commit's runs end.
       needingRights.push(...rightsOf(own.units, results))
       if (causes !== undefined) {
-        // What a failed target printed may name a file `apply` wrote: a tool of the repository read it as one of
+        // What a failed target printed may name a file generated for replay: a tool of the repository read it as one of
         // its own. A mismatch of that target then says so.
         const said = failureTexts(output.text)
         const written = own.generated.map((file) => file.path)
@@ -1236,11 +1233,8 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     }
 
     /**
-     * Puts the files `apply` writes into the commit checked out in `copy`: one commit in `commit`'s place, with
-     * its parents, message, author, committer and both dates, whose tree is the commit's with those files in it
-     * and the former ones out. It is the commit a person pushes after `apply`, so what reads the commit itself,
-     * such as `git log -1`, a count of the commits or a check of the newest message, finds what it finds in that
-     * person's CI. Gives the new commit.
+     * Amend the temporary copy with the files generated for replay and remove obsolete files.
+     * Keep the original metadata and parents so history checks see the same message and commit count.
      */
     effect function commitApplied(copy: string, commit: string, own: Prepared, place: Confined) {
       for (const file of own.generated) {
@@ -1266,14 +1260,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     }
 
     /**
-     * The newest commit once more, in normal mode, in a copy that holds the files `apply` writes: the commit a
-     * person pushes after `apply`, which every step of the run is given as its commit. It is a copy of its own, so
-     * the copies the three ways run in hold the commit's
-     * files and nothing else. A step that read none of the files is answered from normal mode's cache. It gives
-     * how long the run took, and the mismatches of normal mode that only this run shows: every step that passed
-     * on the commit's files and fails here, each with the line that says why. It gives nothing when the request
-     * does not ask for the run, when no step passed, and at a commit that holds the files already: that one is as
-     * `apply` leaves it.
+     * Recheck passing steps in a separate copy with the files generated for replay committed.
+     * Reuse normal mode's cache. Skip this check when disabled, when no step passed or when
+     * the commit already holds these files.
      */
     effect function asApplied(at: string, commit: string, own: Prepared, normalRecord: RunRecord) {
       // A run record also holds the group of files every step names, when the steps are many enough to share
@@ -1285,7 +1274,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       if (request.applied !== true || !own.applies || passed.length === 0) return undefined
       return try scoped(effect {
         const start = try Clock.currentTimeMillis
-        try progress.say(`${at} with the files apply writes`)
+        try progress.say(`${at} with files generated for replay`)
         const copy = try orFail(fresh(path.join(work, "applied", path.basename(root)), work), "could not make a directory")
         try cloneAt(copy, commit, normal.place)
         const seen = try commitApplied(copy, commit, own, normal.place)
@@ -1781,7 +1770,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     let flaky = 0
     let fastFlaky = 0
     let fastNotMeasured: string | undefined = undefined
-    // How long the run as `apply` leaves the repository took, when there was one.
+    // Time spent checking the files generated for replay, when requested.
     let appliedMs: number | undefined = undefined
     const selected = new Map<string, ReadonlyArray<string>>()
     // What each way keeps from one commit to the next: a commit that runs again starts from what it held before.

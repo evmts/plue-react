@@ -526,8 +526,8 @@ describe.concurrent("smithers-ci on main's parts, as the installed program", () 
       `smithers-ci: checking which jobs pass on this machine at ${head(root).slice(0, 7)}`,
       `${at} baseline`,
       `${at} normal`,
-      // The newest commit once more, as `apply` leaves the repository.
-      `${at} with the files apply writes`
+      // The newest commit once more, with the files generated for this replay.
+      `${at} with files generated for replay`
     ])
     const report = decode(ReplayReport, outcome.stdout)
     expect(report.repository).toBe(basename(root))

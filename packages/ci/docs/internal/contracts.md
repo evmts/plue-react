@@ -249,13 +249,12 @@ changed.
 - **`Inventory.toolCache` is removed (2026-11-19): a tool of a job keeps no cache that outlives the run of its job.**
 - **`Command.declarationOf(files)`** (added): the generated file Smithers build reads as the workspace declaration,
   the written one at a place of `applyRefuses`. A replay writes that one file beside its copy of the repository and
-  names it to Smithers build (`--workspace-file`). No other generated file is written in a replay.
-- **`Command.flags["no-apply-check"]`, `ReplayRequest.applied`, `ReplayReport.appliedMs`** (added): a replay runs
-  the newest commit once more, in normal mode, in a copy made as `apply` leaves the repository (the generated files
-  written and committed), unless the person passes `--no-apply-check`. A step that passes on the commit's files and
-  fails there is a mismatch of normal mode with `Mismatch.cause`: the tool, the file and what to add when the step's
-  output names a generated file, else a line that says it fails once those files are committed and lists them. The
-  run's time is `appliedMs`, on a line of its own, in no other time.
+  names it to Smithers build (`--workspace-file`). The timed runs keep the generated files outside the checkout.
+- **`Command.flags["no-apply-check"]`, `ReplayRequest.applied`, `ReplayReport.appliedMs`** (added): unless
+  `--no-apply-check` is set, replay rechecks passing steps in normal mode on a temporary copy of the newest commit.
+  This copy includes files generated for each workflow's representative event. They can differ from what `apply`
+  generates for live events. If a step fails only there, `Mismatch.cause` names the tool and file when possible or
+  lists the generated files. The time for this check is `appliedMs`, excluded from the totals.
 - Not contracts, and changed with them: a replay's copy holds the commit's files and nothing else. Smithers build's
   cache directory, the compiled code of `smthrs`, the generated workspace file and the run records are beside the
   copy (`--cache-dir`, `--workspace-file`), with no ignore line, exclude entry or index bit. The generated workspace

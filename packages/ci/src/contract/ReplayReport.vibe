@@ -118,13 +118,11 @@ export type RunTotals = typeof RunTotals.Type
  * mismatch; a skip of one that passed is not. A step that was split is a
  * mismatch when the mode never reported one of its targets.
  *
- * `cause` is present when the step passed in the baseline and on the
- * commit's files in the mode, and failed in the copy made as `apply` leaves
- * the repository (`ReplayRequest.applied`). It is one line. When the step's
- * output names a file `apply` wrote, a tool of the repository read that file
- * as one of its own, and the line names the tool, the file, and what to add
- * to the tool's ignore list. Otherwise the line says the step fails once
- * those files are committed, and lists them. The mismatch still counts.
+ * `cause` explains a mismatch found only when replay rechecked the newest
+ * commit with its generated files (`ReplayRequest.applied`). When the
+ * output names a generated file, the line identifies the tool and file
+ * and suggests what to ignore. Otherwise it lists the generated files.
+ * The explanation takes one line. The mismatch still counts.
  *
  * @category models
  * @since 0.1.0
@@ -404,9 +402,9 @@ export type Asked = typeof Asked.Type
  * wherever it appeared. Missing matrix variants are named in `notReplayed`
  * even if another variant of that job ran. `trialMs` is how long the run
  * that found the jobs that pass on this machine took, when there was one. It
- * is in no other time. `appliedMs` is how long the run of the newest commit
- * took in a copy made as `apply` leaves the repository
- * (`ReplayRequest.applied`), when there was one. It is in no other time.
+ * is in no other time. `appliedMs` measures the optional check with files
+ * generated for replay (`ReplayRequest.applied`). Its time is excluded
+ * from the totals.
  *
  * `baselineCpuMs`, `normalCpuMs` and `fastCpuMs` are the CPU time each way's
  * steps used over the commits the wall times cover. A way has the number

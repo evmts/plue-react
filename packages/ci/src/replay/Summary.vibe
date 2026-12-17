@@ -201,17 +201,14 @@ export const seenIn = (error: string | undefined, written: ReadonlyArray<string>
 }
 
 /**
- * One line for a step that passes on the commit's files and fails in the
- * copy made as `apply` leaves the repository, and names none of the files
- * `apply` wrote in what it printed: what happened, and the files.
+ * List the files generated for replay when a step fails only in the temporary
+ * copy containing them and its output does not name a file.
  *
  * @category report
  * @since 0.1.0
  */
 export const failsApplied = (written: ReadonlyArray<string>): string =>
-  `This step passes on the commit's files and fails once the files smithers-ci apply writes are committed: ${
-    written.join(", ")
-  }.`
+  `This step passed on the original commit and failed after replay added ${written.join(", ")}.`
 
 /** Compare each passing target selected for the applied checkout with its actual second verdict. */
 export const appliedMismatches = (
@@ -225,7 +222,7 @@ export const appliedMismatches = (
     const got = found.get(label) ?? "skipped"
     if (got === "pass" || got === "flaky") return []
     const cause = got === "skipped"
-      ? `The applied checkout did not run this target after writing ${written.join(", ")}.`
+      ? `The replay did not run this target after adding ${written.join(", ")}.`
       : causes.get(label) ?? failsApplied(written)
     return [{ label, mode: "normal", baseline: "pass", got, cause }]
   })
@@ -1322,7 +1319,7 @@ export interface Findings {
   readonly asked?: Asked | undefined
   /** How long the run that found the jobs that pass here took, when there was one. */
   readonly trialMs?: number | undefined
-  /** How long the run of the newest commit as `apply` leaves the repository took, when there was one. */
+  /** Time spent checking the newest commit with files generated for replay, when applicable. */
   readonly appliedMs?: number | undefined
   /** How many times failed steps ran again, and how long that took. */
   readonly reruns?: { readonly count: number; readonly ms: number } | undefined
@@ -1389,7 +1386,7 @@ export const startCostOf = (commits: ReadonlyArray<ReplayCommit>): StartCost | u
  * normal mode covers none: a mode that gave another result than the CI at
  * any commit has no speedup. A mismatch with a `cause` is not such a one:
  * normal mode gave the CI's result on the commit's files, and the step fails
- * only once the files `apply` writes are committed. Fast mode skips what it predicts, so a failure
+ * only with files generated for replay. Fast mode skips what it predicts, so a failure
  * it missed is a mismatch that its recall counts, and takes no number away. What the inventory could not
  * read is listed as `notRead`, and each tool this machine has at another
  * version than a job asks for as `toolVersions`. The cache credentials a kept
@@ -1405,7 +1402,7 @@ export const reportOf = (
   found: Findings
 ): ReplayReport => {
   // Normal mode with another result than the CI's has not measured it: one such mismatch, and no commit is counted.
-  // A mismatch that says why is of the run as `apply` leaves the repository: it takes no number away.
+  // A mismatch from the extra check leaves the original measurements intact.
   const differs = commits.some((commit) =>
     commit.mismatches.some((mismatch) => mismatch.mode === "normal" && mismatch.cause === undefined)
   )
@@ -1663,7 +1660,7 @@ export interface Gathered {
   readonly asked?: Asked | undefined
   /** How long the run that found the jobs that pass here took, when there was one. */
   readonly trialMs?: number | undefined
-  /** How long the run of the newest commit as `apply` leaves the repository took, when there was one. */
+  /** Time spent checking the newest commit with files generated for replay, when applicable. */
   readonly appliedMs?: number | undefined
   /** How many times failed steps ran again, and how long that took. */
   readonly reruns?: { readonly count: number; readonly ms: number } | undefined

@@ -44,10 +44,10 @@ const ways: Readonly<Record<string, string>> = {
   baseline: "the baseline",
   normal: "normal mode",
   fast: "fast mode",
-  "with the files apply writes": "normal mode with the files apply writes"
+  "with files generated for replay": "normal mode with files generated for replay"
 }
 
-const running = /^(first run|\d+\/\d+) ([0-9a-f]{7,40}) (baseline|normal|fast|with the files apply writes)$/
+const running = /^(first run|\d+\/\d+) ([0-9a-f]{7,40}) (baseline|normal|fast|with files generated for replay)$/
 
 const checking = /^(checking which (?:jobs|targets) pass on this machine) at ([0-9a-f]{7,40})$/
 
@@ -147,7 +147,7 @@ export const replayClock = (start: number) => {
     observe(line: string, now: number) {
       const stage = stageOf(line)
       if (stage !== undefined) phase = line
-      if (line.endsWith(" with the files apply writes")) expected = undefined
+      if (line.endsWith(" with files generated for replay")) expected = undefined
       if (/^\d+\/\d+ [0-9a-f]{7,40} (?:not replayed|again without )/.test(line)) {
         phase = "updating replay plan"
         expected = undefined

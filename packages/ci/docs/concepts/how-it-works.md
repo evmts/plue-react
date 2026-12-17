@@ -449,11 +449,13 @@ A copy holds the commit's files and nothing else: the cache, the files Smithers
 CI generates and its records are kept beside the copy, never in it. A step
 that lists its checkout, with `git status --ignored`, `git clean -n`, `find`
 or `ls`, sees what a fresh clone holds, in the baseline and in each mode.
-The steps run once more on the newest commit with the files `apply` writes
-in it, the commit you push after `apply`: a step that fails only there is a mismatch, and
-the report says why, naming the tool and the file when a tool of yours read
-one of them as its own. The run's time is on a line of its own and in no
-total; `--no-apply-check` leaves the run out.
+Smithers also rechecks passing steps in a separate copy of the newest
+commit with the files generated for replay. Replay models one event per
+workflow. Its files can differ from those `apply` generates for live events.
+If a step fails only in this copy, the report records a mismatch and names
+the tool and file when possible. The extra check has its own time, excluded
+from the totals. Use `--no-apply-check` to skip it.
+
 `--jobs` caps how many jobs run at once, the same in the baseline and in each
 mode, so the times compare like with like. The default is this machine's core
 count divided by 4, at least 1: a GitHub runner gives each job 4 cores, so each
@@ -842,8 +844,8 @@ the baseline is a mismatch. Skipping one that passed is not.
 A report where normal mode's result differs from your CI's at any commit has no
 speedup: a mode that gives another result has not measured your CI. The report
 leads with the number of mismatches, says there is no speedup and what to do,
-and lists each mismatch with its commit. A step that fails only with the files
-`apply` writes committed is listed too, with its reason. On main, this also
+and lists each mismatch with its commit. A step that fails only with files
+generated for replay is listed too, with its reason. On main, this also
 rules out a speedup claim. The original timings remain available.
 
 ## 4. Report

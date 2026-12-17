@@ -68,7 +68,7 @@ it("keeps a failing push-only check and reads the real payload SHAs without usin
   const replay = await Effect.runPromise(Effect.provide(read(root), NodeServices.layer))
   expect(replay.jobs[0]?.steps.map((step) => step.command)).toEqual([
     "echo \"$GITHUB_EVENT_NAME $GITHUB_SHA $BASE $HEAD\"",
-    "echo \"checked \${{ github.event.pull_request.head.sha }}\""
+    "echo \"checked ${{ github.event.pull_request.head.sha }}\""
   ])
   expect(replay.jobs[0]?.unsupported.map((entry) => entry.feature)).toContain("condition-false")
 
@@ -194,6 +194,43 @@ it("a push-only workflow never runs on a pull request added by another workflow"
   if (Result.isFailure(plan)) throw new Error(plan.failure.message)
   expect(run(root, plan.success.targets, { GITHUB_EVENT_NAME: "pull_request" })).toEqual([[0, ""]])
   expect(run(root, plan.success.targets, { GITHUB_EVENT_NAME: "push", GITHUB_SHA: "a" })).toEqual([[41, ""]])
+})
+
+it("runs a nested reusable workflow only on its caller's event, with the live payload and checkout SHA", async () => {
+  const root = temporary("apply-nested-events")
+  made.push(root)
+  git(root, "init", "--quiet", "--initial-branch=main")
+  commit(root, "caller and two reusable workflows", {
+    ".github/workflows/ci.yml": "on: push\njobs:\n  check:\n    uses: ./.github/workflows/outer.yml",
+    ".github/workflows/outer.yml": "on: workflow_call\njobs:\n  outer:\n    uses: ./.github/workflows/inner.yml",
+    ".github/workflows/inner.yml": `
+on: workflow_call
+jobs:
+  inner:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "\${{ github.event_name }} \${{ github.sha }} \${{ github.event.repository.default_branch }}"
+          exit 42
+`,
+    ".github/workflows/other.yml":
+      "on: pull_request\njobs:\n  other:\n    runs-on: ubuntu-latest\n    steps: [{run: exit 43}]"
+  })
+  const inventory = await Effect.runPromise(
+    read(root).pipe(Effect.provideService(WorkflowEvents, { applied: true }), Effect.provide(NodeServices.layer))
+  )
+  expect(notReplayed(inventory)).toEqual([])
+  const plan = planSteps(ci(inventory))
+  if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+  expect(plan.success.triggers).toEqual(["pull_request", "push"])
+  const nested = plan.success.targets.filter((target) => target.job === "ci.yml:check/outer/inner")
+  const sha = head(root)
+  expect(run(root, nested, { GITHUB_EVENT_NAME: "pull_request", GITHUB_SHA: sha })).toEqual([[0, ""]])
+  expect(run(root, nested, {
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_SHA: sha,
+    SMITHERS_CI_DEFAULT_BRANCH: "trunk"
+  })).toEqual([[42, `push ${sha} trunk`]])
 })
 
 it("keeps a declared offline check portable unless a live event field affects its verdict", () => {

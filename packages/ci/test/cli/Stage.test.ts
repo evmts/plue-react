@@ -17,8 +17,8 @@ describe("the stage a progress line of a replay begins", () => {
     expect(stageOf("2/5 3f2a1c9 baseline")).toEqual({ doing: "running the baseline", commit: "3f2a1c9" })
     expect(stageOf("2/5 3f2a1c9 normal")).toEqual({ doing: "running normal mode", commit: "3f2a1c9" })
     expect(stageOf("12/20 3f2a1c9 fast")).toEqual({ doing: "running fast mode", commit: "3f2a1c9" })
-    expect(stageOf("5/5 adbc881 with the files apply writes")).toEqual({
-      doing: "running normal mode with the files apply writes",
+    expect(stageOf("5/5 adbc881 with files generated for replay")).toEqual({
+      doing: "running normal mode with files generated for replay",
       commit: "adbc881"
     })
     expect(stageOf("first run 746ef07 baseline")).toEqual({
@@ -139,6 +139,15 @@ describe("replay updates", () => {
     clock.observe("2/3 3f2a1c9 baseline", 60000)
     expect(clock.line(70000)).toContain("about 30s left at this pace")
     expect(clock.line(101000)).toContain("time remaining unknown")
+  })
+
+  it("drops the estimate when replay starts the extra check", () => {
+    const clock = replayClock(0)
+    clock.observe("1/3 adbc881 baseline", 40000)
+    clock.observe("2/3 3f2a1c9 baseline", 60000)
+    expect(clock.line(70000)).toContain("about 30s left at this pace")
+    clock.observe("3/3 e71d451 with files generated for replay", 75000)
+    expect(clock.line(80000)).toContain("3/3 e71d451 with files generated for replay · time remaining unknown")
   })
 
   it("includes current baseline work in the existing timed update, clearing it after the pass", () => {

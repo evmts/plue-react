@@ -1459,14 +1459,14 @@ describe("what a report says about a failure", () => {
     expect(request.warm).toBe(true)
   })
 
-  it("holds what the run as apply leaves the repository took, and a person can leave that run out", () => {
+  it("records the optional check with files generated for replay", () => {
     const decoded = Schema.decodeUnknownSync(ReplayReport.ReplayReport)({ ...report, appliedMs: 41_000 })
     expect(decoded.appliedMs).toBe(41_000)
     expect(Schema.decodeUnknownSync(ReplayReport.ReplayReport)(report).appliedMs).toBeUndefined()
     expect(() => Schema.decodeUnknownSync(ReplayReport.ReplayReport)({ ...report, appliedMs: "long" })).toThrow()
     // The flag is named for what it leaves out, as `--no-trial` is, and takes no value.
     expect(Command.flags["no-apply-check"]).toMatchObject({ on: ["", "replay"], default: "false" })
-    expect(Command.flags["no-apply-check"].help).toContain("the files apply writes")
+    expect(Command.flags["no-apply-check"].help).toContain("files generated for replay")
     expect(Command.syntax.value).toContain("`--no-apply-check`")
     // A replay is asked for the run; without the word there is none.
     const request: Parts.ReplayRequest = { root: ".", commits: 1, modes: ["normal"], applied: true }

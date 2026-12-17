@@ -508,25 +508,22 @@ check the same URL. The generated workflow does this for you.
 A tool told to read every file, dot directories included, reads the files
 above. `cspell --dot` is one.
 
-The replay finds it before `apply` does. It runs your steps once more on your
-newest commit with the files `apply` writes in it: the same message, author,
-date and place in the history, and each step is given that commit.
-A step that passes in your CI and fails there is a mismatch, and the report
-says why under it:
+Smithers rechecks passing steps in a temporary copy of your newest commit
+with the files generated for replay. Replay picks one representative event
+per workflow, so these files can differ from what `apply` generates for
+live events. A step that fails only in this copy is a mismatch. The report
+shows the reason below the step.
 
 ```text
 3f2a1c9  normal  //:ci.yml-lint-1  pass → fail
   cspell read .smithers/WORKSPACE.smithers, which Smithers CI wrote. Add .smithers to "ignorePaths" in the cspell configuration.
 ```
 
-Add the path to that tool's ignore list and run the report again. A step that
-fails there without naming a file, such as one that counts the files at your
-root, is listed the same way, with the files `apply` writes.
+Add the path to the tool's ignore list and run the report again. If a step
+fails without naming a file, the report lists the files generated for replay.
 
-That run is one more run of your steps at one commit. Its time is on a line
-of its own in the report and in none of the totals, and such a mismatch takes
-no speedup away: the speedup is measured on your files as they are. To leave
-the run out:
+The report shows the extra check's time separately and excludes it from
+the totals. Use `--no-apply-check` to skip it.
 
 ```bash
 bunx smithers-ci@1.0.0-rc.23 --no-apply-check

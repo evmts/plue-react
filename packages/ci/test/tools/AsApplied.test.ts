@@ -1,9 +1,6 @@
 /**
- * What a replay says about the files `apply` writes. The copies a replay
- * runs a commit in hold none of them. At the newest commit the steps run
- * once more in a copy that holds them, committed, as `apply` leaves a
- * repository: a tool that reads one as the repository's own fails there,
- * and the report names the tool, the file and what to add.
+ * A tool that reads all tracked files can fail when replay commits its generated
+ * files in a temporary copy. The report names the tool and file when possible.
  */
 
 import * as Schema from "effect/Schema"
@@ -46,7 +43,7 @@ const cause =
   `cspell read ${workspacePath}, which Smithers CI wrote. Add .smithers to "ignorePaths" in the cspell configuration.`
 
 describe("a repository with a tool that reads every file", () => {
-  it("is told, at the newest commit, which step fails over a file apply writes, and why", () => {
+  it("identifies a step that fails when replay adds generated files", () => {
     const root = project({
       "spell.sh": spell,
       "src/m": "ok\n",
@@ -69,14 +66,14 @@ describe("a repository with a tool that reads every file", () => {
       expect(entry.normal.failures ?? [], entry.commit).toEqual([])
       expect(entry.normal.ok, entry.commit).toBe(true)
     }
-    // The older commit is not the one `apply` is run on.
+    // Only the newest commit gets the additional check.
     expect(report.commits[0]?.mismatches).toEqual([])
     const [spelled, counted, ...others] = report.commits[1]?.mismatches ?? []
     expect(spelled).toEqual({ label: "//:ci.yml-spell-1", mode: "normal", baseline: "pass", got: "fail", cause })
-    // The step that names no file is told what happened, and which files: every one `apply` writes.
+    // The step that names no file is told what happened, and which files: every file the replay generated.
     expect(counted).toMatchObject({ label: "//:ci.yml-count-1", mode: "normal", baseline: "pass", got: "fail" })
     expect(counted?.cause).toMatch(
-      /^This step passes on the commit's files and fails once the files smithers-ci apply writes are committed: .+\.$/
+      /^This step passed on the original commit and failed after replay added .+\.$/
     )
     expect(counted?.cause).toContain(workspacePath)
     expect(counted?.cause).toContain(workflowPath)
@@ -88,8 +85,8 @@ describe("a repository with a tool that reads every file", () => {
     expect(report.speedupCommits).toBe(2)
     expect(report.speedup).toBeGreaterThan(0)
     // What the replay is running is said as it starts.
-    expect(replayed.output).toMatch(/smithers-ci: 2\/2 [0-9a-f]{7} with the files apply writes\n/)
-    expect(replayed.output).not.toMatch(/smithers-ci: 1\/2 [0-9a-f]{7} with the files apply writes\n/)
+    expect(replayed.output).toMatch(/smithers-ci: 2\/2 [0-9a-f]{7} with files generated for replay\n/)
+    expect(replayed.output).not.toMatch(/smithers-ci: 1\/2 [0-9a-f]{7} with files generated for replay\n/)
     // The replay wrote nothing to the repository.
     expect(run(root, "git", ["status", "--porcelain", "--ignored"]).stdout).toBe("")
 
@@ -100,13 +97,13 @@ describe("a repository with a tool that reads every file", () => {
       /normal +\/\/:ci\.yml-spell-1 +pass → fail\n +cspell read \.smithers\/WORKSPACE\.smithers, which Smithers CI wrote\./
     )
     expect(printed.stdout).toMatch(
-      /\nran the newest commit once more with the files apply writes in [^,]+, which is in none of these times\n/
+      /\nreran the newest commit with files generated for replay in [^\n]+ \(excluded from totals\)\n/
     )
 
     // Left out by the person, the run does not happen: every step passes on the commit's files.
     const without = node(root, program, ["--commits", "1", "--json", "--no-apply-check"])
     expect(without.status, without.output).toBe(0)
-    expect(without.output).not.toContain("with the files apply writes")
+    expect(without.output).not.toContain("with files generated for replay")
     const plain = Schema.decodeUnknownSync(Schema.fromJsonString(ReplayReport))(without.stdout)
     expect(plain.mismatches).toBe(0)
     expect(plain.appliedMs).toBeUndefined()
@@ -118,14 +115,14 @@ describe("a repository with a tool that reads every file", () => {
     const root = project({ "src/m": "ok\n", ".github/workflows/ci.yml": workflow(jobs) }, false)
     const replayed = node(root, program, ["--commits", "1", "--json"])
     expect(replayed.status, replayed.output).toBe(0)
-    expect(replayed.output).toMatch(/smithers-ci: 1\/1 [0-9a-f]{7} with the files apply writes\n/)
+    expect(replayed.output).toMatch(/smithers-ci: 1\/1 [0-9a-f]{7} with files generated for replay\n/)
     const report = Schema.decodeUnknownSync(Schema.fromJsonString(ReplayReport))(replayed.stdout)
     expect(report.commits[0]?.normal.counts).toMatchObject({ failed: 0, skipped: 0 })
     expect(report.mismatches).toBe(0)
     expect(report.appliedMs).toBeGreaterThan(0)
   }, 3_600_000)
 
-  it("gives every step the commit a person pushes after apply: its id, its message, its place in the history", () => {
+  it("gives every step the temporary commit with the generated files and the original message and history", () => {
     // A program that writes down the commit it is given, by a name no shell text holds.
     const writes = (file: string): string =>
       `require("fs").writeFileSync(${JSON.stringify(file)}, process.env["GITHUB" + "_SHA"])\n`
@@ -162,12 +159,12 @@ describe("a repository with a tool that reads every file", () => {
       expect(entry.baseline.failures ?? [], entry.commit).toEqual([])
       expect(entry.normal.failures ?? [], entry.commit).toEqual([])
     }
-    expect(replayed.output).toMatch(/smithers-ci: 2\/2 [0-9a-f]{7} with the files apply writes\n/)
+    expect(replayed.output).toMatch(/smithers-ci: 2\/2 [0-9a-f]{7} with files generated for replay\n/)
     expect(report.commits[0]?.mismatches).toEqual([])
     // Every step that reads the commit passes in that run too. The one that fails is the one the files break.
     expect(report.commits[1]?.mismatches.map((entry) => entry.label)).toEqual(["//:ci.yml-layout-1"])
     expect(report.commits[1]?.mismatches[0]?.cause).toMatch(
-      /^This step passes on the commit's files and fails once the files smithers-ci apply writes are committed: /
+      /^This step passed on the original commit and failed after replay added /
     )
     expect(report.mismatches).toBe(1)
     expect(replayed.status, replayed.output).toBe(1)
@@ -177,7 +174,7 @@ describe("a repository with a tool that reads every file", () => {
     expect(run(root, "git", ["log", "-1", "--format=%s"]).stdout).toBe("fix: a word\n")
   }, 3_600_000)
 
-  it("has nothing more to run in a repository that holds what apply writes", () => {
+  it("checks representative event files even when the live workflow is up to date", () => {
     const root = project({
       "src/m": "ok\n",
       ".github/workflows/ci.yml": workflow({ unit: "grep -q ok src/m" })
@@ -185,9 +182,25 @@ describe("a repository with a tool that reads every file", () => {
     const wrote = node(root, program, ["apply"])
     expect(wrote.status, wrote.output).toBe(0)
     commit(root, "smithers-ci apply")
+    const current = node(root, program, ["apply", "--check"])
+    expect(current.status, current.output).toBe(0)
     const replayed = node(root, program, ["--commits", "1", "--json"])
     expect(replayed.status, replayed.output).toBe(0)
-    expect(replayed.output).not.toContain("with the files apply writes")
+    expect(replayed.output).toContain("with files generated for replay")
+    const report = Schema.decodeUnknownSync(Schema.fromJsonString(ReplayReport))(replayed.stdout)
+    expect(report.mismatches).toBe(0)
+    expect(report.appliedMs).toBeGreaterThan(0)
+    expect(run(root, "git", ["status", "--porcelain"]).stdout).toBe("")
+  }, 3_600_000)
+
+  it("skips the extra check when the commit already holds the files generated for replay", () => {
+    const root = project({ "src/m": "ok\n", justfile: "ci:\n    grep -q ok src/m\n" }, false)
+    const wrote = node(root, program, ["apply"])
+    expect(wrote.status, wrote.output).toBe(0)
+    commit(root, "smithers-ci apply")
+    const replayed = node(root, program, ["--commits", "1", "--json"])
+    expect(replayed.status, replayed.output).toBe(0)
+    expect(replayed.output).not.toContain("with files generated for replay")
     const report = Schema.decodeUnknownSync(Schema.fromJsonString(ReplayReport))(replayed.stdout)
     expect(report.mismatches).toBe(0)
     expect(report.appliedMs).toBeUndefined()

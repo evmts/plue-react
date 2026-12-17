@@ -257,7 +257,7 @@ describe("a replay that cannot run", () => {
     expect(report.commits[0]?.normal).toMatchObject({ ok: true, counts: { ran: 1 } })
   }, 600_000)
 
-  it("says which tool read a file apply writes: the newest commit runs once more as apply leaves it", async () => {
+  it("identifies the tool that read a file generated for replay", async () => {
     // A third step reads neither: it passes with the generated files committed too.
     const root = track(makeSmallRepository([job("a", "sh seen.sh"), job("b", "sh quiet.sh"), job("c", "sh a.sh")]))
     // A spell checker told to read dot directories: it passes on a fresh clone and fails on the generated workspace.
@@ -312,13 +312,12 @@ describe("a replay that cannot run", () => {
         mode: "normal",
         baseline: "pass",
         got: "fail",
-        cause:
-          `This step passes on the commit's files and fails once the files smithers-ci apply writes are committed: ${workspacePath}.`
+        cause: `This step passed on the original commit and failed after replay added ${workspacePath}.`
       }
     ])
     expect(report.mismatches).toBe(2)
-    expect(said.filter((line) => line.endsWith("with the files apply writes"))).toHaveLength(1)
-    expect(said.at(-1)).toMatch(/^2\/2 [0-9a-f]{7} with the files apply writes$/)
+    expect(said.filter((line) => line.endsWith("with files generated for replay"))).toHaveLength(1)
+    expect(said.at(-1)).toMatch(/^2\/2 [0-9a-f]{7} with files generated for replay$/)
     // The run's time is its own number, beside the ways' times.
     expect(report.appliedMs).toBeGreaterThan(0)
 
@@ -327,13 +326,13 @@ describe("a replay that cannot run", () => {
     const plain = await replay(root, { files: reading }, { commits: 2 }, Layer.merge(options, progress) as never)
     expect(plain.mismatches).toBe(0)
     expect(plain.appliedMs).toBeUndefined()
-    expect(said.filter((line) => line.endsWith("with the files apply writes"))).toEqual([])
+    expect(said.filter((line) => line.endsWith("with files generated for replay"))).toEqual([])
     // The repository itself is as it was.
     expect(existsSync(join(root, ".smithers"))).toBe(false)
   }, 900_000)
 
   it.each(["identical", "different", "obsolete"])(
-    "checks a commit with %s generated files as apply would",
+    "checks a commit with %s files generated for replay",
     async (state) => {
       const root = track(makeSmallRepository(passing))
       // The generated workspace file, as `apply` wrote it and a person committed it.
@@ -369,7 +368,7 @@ describe("a replay that cannot run", () => {
       expect(report.commits[0]?.normal).toMatchObject({ ok: true, counts: { ran: 1 } })
       const phases = said.filter((line) => /^1\/1 /.test(line)).map((line) => line.replace(/^1\/1 [0-9a-f]{7} /, ""))
       expect(phases).toEqual(
-        state === "identical" ? ["baseline", "normal"] : ["baseline", "normal", "with the files apply writes"]
+        state === "identical" ? ["baseline", "normal"] : ["baseline", "normal", "with files generated for replay"]
       )
     },
     900_000
@@ -401,7 +400,7 @@ describe("a replay that cannot run", () => {
     })
   }, 120_000)
 
-  it("has nothing to run as apply leaves the repository when no step passes", async () => {
+  it("skips the generated file check when no step passes", async () => {
     const root = track(makeSmallRepository(passing))
     writeFileSync(join(root, "a.sh"), "exit 1\n")
     execFileSync("git", ["-c", "user.name=Replay", "-c", "user.email=replay@example.com", "commit", "-qam", "broken"], {
@@ -411,7 +410,7 @@ describe("a replay that cannot run", () => {
     const progress = Layer.succeed(Progress, { say: (line) => Effect.sync(() => void said.push(line)) })
     const failure = await failureOf(replay(root, {}, { applied: true }, Layer.merge(options, progress) as never))
     expect(failure.code).toBe("unsupported")
-    expect(said.filter((line) => line.endsWith("with the files apply writes"))).toEqual([])
+    expect(said.filter((line) => line.endsWith("with files generated for replay"))).toEqual([])
   }, 600_000)
 
   it("reports a Smithers build that cannot start", async () => {

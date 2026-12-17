@@ -996,7 +996,7 @@ describe("failed steps", () => {
     expect(page).not.toContain("class=\"hero\"")
   })
 
-  it("withholds the speedup and keeps the raw timings when the files apply writes cause a mismatch", () => {
+  it("withholds the speedup and keeps the raw timings when files generated for replay cause a mismatch", () => {
     const cause = "cspell read .smithers/WORKSPACE.smithers, which Smithers CI wrote."
     const mismatch = { label: "//:check", mode: "normal", baseline: "pass", got: "fail", cause } as const
     const measured = normalOnly()
@@ -1027,15 +1027,14 @@ describe("failed steps", () => {
     expect(shown).not.toContain("█")
   })
 
-  it("says what the run with the files apply writes took, on a line of its own", () => {
+  it("says what the run with files generated for replay took, on a line of its own", () => {
     const report: ReplayReport = { ...normalOnly(), appliedMs: 62_000 }
-    const line =
-      "ran the newest commit once more with the files apply writes in 1m 02s, which is in none of these times"
+    const line = "reran the newest commit with files generated for replay in 1m 02s (excluded from totals)"
     expect(text(report)).toContain(`\n${line}\n`)
     expect(body(html(report))).toContain(`<p class="summary">${line}</p>`)
     // A replay asked to leave that run out says nothing of it.
-    expect(text(normalOnly())).not.toContain("with the files apply writes")
-    expect(body(html(normalOnly()))).not.toContain("with the files apply writes")
+    expect(text(normalOnly())).not.toContain("with files generated for replay")
+    expect(body(html(normalOnly()))).not.toContain("with files generated for replay")
   })
 
   it("says how many jobs the numbers cover, beside the commits, and what finding them took", () => {

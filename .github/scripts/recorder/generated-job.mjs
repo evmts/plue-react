@@ -6,18 +6,16 @@
  * `node .github/scripts/recorder/generated-job.mjs <repository URL> <commit>
  * <commit>` clones the repository, and at each commit runs `smithers-ci
  * apply`, commits what it wrote, and runs the job's `run:` steps as written,
- * each `${{ }}` filled as a GitHub-hosted Linux runner fills it for a Linux leg
- * of this Node, and each `if:` decided the same way. The one change: the
- * steps' `npx --package=smithers-ci@<version>` and `npx --package=@smthrs/cli@<version>`
- * run this checkout's programs, so the proof holds for this commit. The
- * runner's temporary directory is kept from the first commit to the second,
- * as the workflow's `actions/cache` keeps it.
+ * each `${{ }}` filled for a Linux push and each `if:` decided as on the runner.
+ * Package requests use this checkout's programs, including the CLI installed
+ * before selecting the project's Node. Each commit gets a fresh runner temp
+ * directory. Only the Smithers cache moves to the second run.
  *
  * It fails unless strace is absent, `smthrs-observe` ran and strace never did,
  * the steps passed at both commits, and the second commit reused results.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -34,19 +32,24 @@ const fail = (line) => {
   console.error(`generated-job: ${line}`)
   process.exit(1)
 }
-if (spawnSync("sh", ["-c", "command -v strace"]).status === 0) fail("strace is installed here; remove it first")
+// The outer workflow belongs to Smithers. Its event, job and runner files must
+// never describe a push to the disposable repository.
+const localEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^(?:GITHUB_|ACTIONS_|RUNNER_|CI$)/.test(name))
+)
+if (spawnSync("sh", ["-c", "command -v strace"], { env: localEnv }).status === 0) fail("strace is installed here; remove it first")
 
 const smithersCi = `${process.execPath} ${join(root, "packages/ci/bin/smithers-ci.mjs")}`
 const smthrs = join(root, "node_modules/.bin/smthrs")
 const work = mkdtempSync(join(tmpdir(), "generated-job-"))
 const repository = join(work, "repo")
-const runnerTemp = join(work, "runner-temp")
+const cache = join(work, "cache")
 const git = (...args) => {
-  const run = spawnSync("git", args, { cwd: repository, encoding: "utf8" })
+  const run = spawnSync("git", args, { cwd: repository, encoding: "utf8", env: localEnv })
   if (run.status !== 0) fail(`git ${args.join(" ")}: ${run.stderr.trim()}`)
   return run.stdout
 }
-if (spawnSync("git", ["clone", "-q", url, repository], { stdio: "inherit" }).status !== 0) fail(`cannot clone ${url}`)
+if (spawnSync("git", ["clone", "-q", url, repository], { stdio: "inherit", env: localEnv }).status !== 0) fail(`cannot clone ${url}`)
 
 /** The parent of a process, or 0 once it is gone. */
 const parentOf = (pid) => {
@@ -85,7 +88,7 @@ const sampler = setInterval(() => {
 const step = (script, env) =>
   new Promise((resolve) => {
     let output = ""
-    const child = spawn("bash", ["-e", "-c", script], { cwd: repository, env: { ...process.env, ...env } })
+    const child = spawn("bash", ["-e", "-c", script], { cwd: repository, env: { ...localEnv, ...env } })
     for (const stream of [child.stdout, child.stderr]) {
       stream.on("data", (chunk) => {
         output += chunk
@@ -97,14 +100,19 @@ const step = (script, env) =>
 
 const major = process.versions.node.split(".")[0]
 const counts = []
+let before = "0".repeat(40)
 for (const [index, commit] of commits.entries()) {
   git("checkout", "-q", "--detach", commit)
   git("clean", "-fdxq")
+  const runnerTemp = mkdtempSync(join(work, "runner-temp-"))
+  if (index > 0) renameSync(cache, join(runnerTemp, "smithers-ci"))
   console.log(`== commit ${commit}: smithers-ci apply`)
   const applied = await step(`${smithersCi} apply`, {})
   if (applied.code !== 0) fail(`smithers-ci apply exited ${applied.code} at ${commit}`)
   git("add", "--all")
   git("-c", "user.name=Proof", "-c", "user.email=proof@example.test", "commit", "-q", "-m", "smithers-ci apply")
+  const sha = git("rev-parse", "HEAD").trim()
+  console.log(`== simulated push: ${before} -> ${sha}`)
   const job = yaml.parse(readFileSync(join(repository, ".github/workflows/smithers-ci.yml"), "utf8")).jobs.ci
   const leg = job.strategy.matrix.include.find((entry) =>
     /ubuntu/.test(entry.os) && String(entry["version-node"] ?? "").split(".")[0] === major
@@ -114,7 +122,7 @@ for (const [index, commit] of commits.entries()) {
     "matrix.leg": String(leg.leg),
     "matrix.os": leg.os,
     "runner.os": "Linux",
-    "runner.environment": "github-hosted",
+    "runner.environment": process.env.RUNNER_ENVIRONMENT === "github-hosted" ? "github-hosted" : "self-hosted",
     "runner.temp": runnerTemp,
     "vars.SMITHERS_CACHE_URL": "",
     "vars.SMITHERS_COBUILD": "",
@@ -122,10 +130,16 @@ for (const [index, commit] of commits.entries()) {
     "github.ref_type": "branch",
     "github.ref_name": "main",
     "github.event.repository.default_branch": "main",
-    "github.run_id": "1",
-    "github.sha": commit,
+    "github.event.before": before,
+    "github.event.after": sha,
+    "github.event.pull_request.base.sha": "",
+    "github.event.pull_request.head.sha": "",
+    "github.event.merge_group.base_sha": "",
+    "github.event.merge_group.head_sha": "",
+    "github.run_id": String(index + 1),
+    "github.sha": sha,
     "secrets.SMITHERS_CACHE_READ_TOKEN": "",
-    "secrets.SMITHERS_CACHE_TOKEN": ""
+    "secrets.SMITHERS_CACHE_WRITE_TOKEN": ""
   }
   const value = (term) => {
     const quoted = /^'(.*)'$/.exec(term)
@@ -150,7 +164,15 @@ for (const [index, commit] of commits.entries()) {
   const program = (text) => {
     const ci = /npx --yes --package=smithers-ci@\S+ smithers-ci/g
     const cli = /npx --yes --package=@smthrs\/cli@\S+ smthrs/g
-    return text.replace(ci, smithersCi).replace(cli, smthrs)
+    // Keep the generated Node symlink and invocation. Its executable must be
+    // JavaScript: the checkout's node_modules/.bin/smthrs is a pnpm shell shim.
+    const install = /^npm install --prefix "\$directory" --ignore-scripts \\\n  --no-audit --no-fund @smthrs\/cli@\S+$/m
+    const local = text.replace(ci, smithersCi).replace(cli, smthrs).replace(install, [
+      'mkdir -p "$directory/node_modules/.bin"',
+      'ln -s "$SMITHERS_RECORDER_CLI" "$directory/node_modules/.bin/smthrs"'
+    ].join("\n"))
+    if (local.includes("@smthrs/cli@")) fail("unrecognized CLI installation in the generated workflow")
+    return local
   }
   for (const each of job.steps.filter((entry) => typeof entry.run === "string")) {
     const condition = each.if === undefined ? "true" : evaluate(String(each.if).replace(/^\$\{\{\s*|\s*\}\}$/g, ""))
@@ -162,17 +184,39 @@ for (const [index, commit] of commits.entries()) {
     const script = program(fill(each.run))
     const env = Object.fromEntries(Object.entries(each.env ?? {}).map(([key, entry]) => [key, fill(entry)]))
     console.log(`== ${commit}: "${name}"\n${script}`)
-    const ran = await step(script, env)
+    const ran = await step(script, {
+      CI: "true",
+      GITHUB_ACTIONS: "true",
+      RUNNER_TEMP: runnerTemp,
+      RUNNER_OS: values["runner.os"],
+      RUNNER_ENVIRONMENT: values["runner.environment"],
+      GITHUB_WORKSPACE: repository,
+      GITHUB_EVENT_NAME: values["github.event_name"],
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REF_NAME: values["github.ref_name"],
+      GITHUB_REF_TYPE: values["github.ref_type"],
+      GITHUB_SHA: sha,
+      GITHUB_WORKFLOW_SHA: sha,
+      GITHUB_RUN_ID: values["github.run_id"],
+      GITHUB_RUN_NUMBER: values["github.run_id"],
+      GITHUB_RUN_ATTEMPT: "1",
+      SMITHERS_RECORDER_CLI: join(root, "packages/smithers/bin/smithers.mjs"),
+      ...env
+    })
     if (ran.code !== 0) fail(`"${name}" exited ${ran.code} at ${commit}`)
     const hit = /^\s*hit: (\d+)$/m.exec(ran.output)
     if (hit !== null) {
-      if (env.SMITHERS_COBUILD_CONTEXT !== "") fail("expected a local run with cooperative builds disabled")
+      if (env.SMITHERS_COBUILD_CONTEXT !== "" || env.SMITHERS_COBUILD_DOMAIN !== "") {
+        fail("expected a local run with cooperative builds disabled")
+      }
       counts[index] = Object.fromEntries(
         ["hit", "ran", "failed", "skipped"].map((key) => [key, Number(new RegExp(`^\\s*${key}: (\\d+)$`, "m").exec(ran.output)?.[1])])
       )
     }
   }
   if (counts[index] === undefined) fail(`no step of the generated job ran smthrs ci at ${commit}`)
+  before = sha
+  if (index === 0) renameSync(join(runnerTemp, "smithers-ci"), cache)
   console.log(`== ${commit}: leg ${leg.leg} (${leg.os}, node ${leg["version-node"]}): ${JSON.stringify(counts[index])}`)
 }
 clearInterval(sampler)

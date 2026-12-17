@@ -79,7 +79,7 @@ export const flags = {
     on: ["", "replay"],
     default: "false",
     help:
-      "Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them."
+      "Skip the extra check of the newest commit with files generated for replay."
   },
   cold: {
     on: ["", "replay"],
