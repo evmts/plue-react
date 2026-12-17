@@ -104,6 +104,10 @@ Use an authenticated Alchemy environment. Select a stage and review the plan
 before deploying. By default the Worker uses workers.dev. Set
 `CI_SITE_WORKER_NAME` for a distinct preview and leave `CI_SITE_DOMAIN`
 unset until the existing hostname and routes are ready to migrate.
+For an existing installation, set `CI_SITE_STATUS_NAMESPACE` to the current
+status KV title if it differs from the Worker name followed by `-status`.
+Verify the plan preserves both KV namespaces, the FunnelStore Durable Object,
+both rate limits and the custom domain before deploying.
 The build generates `/llms.txt` from the public pages and renders
 `/blog/launch` from `docs/blog/smithers-ci-launch.md`. The legacy path
 `/benchmarks` redirects to the benchmark reference.
