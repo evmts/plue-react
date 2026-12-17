@@ -267,7 +267,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }
   await page.goto(origin + "/docs/getting-started/affected")
   assert.equal(await page.locator("#prompt-pnpm").textContent(),
-    "Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Run setup once and report its summary.")
+    "Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl, follow the pnpm section once and report its summary.")
   assert.ok(await page.getByRole("button", { name: "Copy prompt", exact: true }).isVisible())
   await page.goto(origin + "/docs/getting-started/quickstart")
   assert.equal(await page.locator(".prompt").count(), 9)

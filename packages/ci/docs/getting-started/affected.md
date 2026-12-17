@@ -10,11 +10,9 @@ required CI jobs in place.
 ## Try the pnpm preview
 
 Start in a clean, trusted checkout of WhatsABI, Effect or T3 Code with
-the project’s Node and pnpm versions. Give your agent the
-[Smithers CI skill](https://github.com/smithersai/smithers/blob/main/.agents/skills/smithers-ci/SKILL.md#pnpm-setup)
-and this prompt.
+the project’s Node and pnpm versions. Paste this into your agent.
 
-> Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Run setup once and report its summary.
+> Use $smithers-ci to set up incremental checks in this trusted pnpm workspace. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md with curl, follow the pnpm section once and report its summary.
 
 Review the change to `package.json`. The script fetches a pinned CLI
 with pnpm dlx. Setup leaves the lockfile and workflows alone. If the
@@ -29,7 +27,10 @@ pnpm smithers affected
 - **WhatsABI** builds ESM, CommonJS and declarations and runs offline
   Vitest tests. Run once before editing to warm the worker. It stays
   alive for two minutes after each check. Live provider tests stay in CI.
-- **Effect** selects core and isolated Vitest tests.
+- **Effect** traces changed declarations through imports to core and
+  isolated Vitest files. You can edit immediately, before committing
+  setup. Shared runtime changes can still select the entire suite.
+  Workers run in parallel, with one test case at a time per worker.
 - **T3 Code** selects web unit tests with Vite+.
 
 Effect and T3 Code compare local edits with HEAD. To inspect the last

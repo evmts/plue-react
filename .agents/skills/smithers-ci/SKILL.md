@@ -19,14 +19,16 @@ test settings. It adds a pinned `pnpm smithers` script and configuration to
 `package.json`. It leaves the lockfile and workflows untouched.
 
 ```sh
-XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/65d06c178a6aaba1f9120eb1a06b925fbc04b9cc dlx smithers init --write --pin=65d06c178a6aaba1f9120eb1a06b925fbc04b9cc
+XDG_CACHE_HOME="$PWD/node_modules/.cache" PNPM_HOME="$PWD/node_modules/.cache/smithers-pnpm" pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/8ce0c0383817dee70be578cf97ce1e4f32d06f11 dlx smithers init --write --pin=8ce0c0383817dee70be578cf97ce1e4f32d06f11
 ```
 
 For checks after setup, use `pnpm install --frozen-lockfile` and
 `pnpm smithers affected`. WhatsABI rebuilds ESM, CommonJS and declarations
 and reruns offline Vitest cases since the last successful check. Keep the
-online provider matrix uncached in CI. Effect runs the core and isolated
-Vitest projects. T3 Code runs the Web unit project. Both compare local
+online provider matrix uncached in CI. Effect traces changed declarations to
+core and isolated Vitest files. It runs concurrent cases serially inside
+each worker. You can test your first edit before committing setup.
+T3 Code runs the Web unit project. Both compare local
 edits against HEAD, including staged and untracked files. Use
 `--base REV --dry-run` to inspect a committed change or
 `pnpm smithers check` to run the entire configured test project.
