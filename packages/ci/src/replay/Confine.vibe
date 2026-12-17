@@ -726,6 +726,9 @@ export const reading = (real: ChildProcessSpawner["Service"], place: Confined, c
     for (const [name, value] of Object.entries(command.options.env ?? {})) {
       if (value !== undefined) given[name] = Redacted.isRedacted(value) ? Redacted.value(value) : value
     }
+    // Homebrew Git can have a system config outside the macOS profile. Ignore it instead of granting
+    // access to the host's config. The copy's config and the replay's hook and credential settings still apply.
+    if (place.mac !== undefined) given["GIT_CONFIG_NOSYSTEM"] = "1"
     const executable = place.mac === undefined ? command.command : macProgram(command.command)
     const workload = withEnvironment(stepEnvironment(given, place), [executable])
     const [program, ...args] = held(place, [copy], workload)

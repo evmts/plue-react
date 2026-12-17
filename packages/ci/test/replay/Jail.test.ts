@@ -412,8 +412,40 @@ describe("git a part starts in a copy a step wrote", () => {
   const live = <A>(work: Effect.Effect<A, unknown, unknown>) =>
     Effect.runPromise(Effect.scoped(work).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<A>)
 
+  it("disables the system Git config for macOS inventory without changing an unconfined read", async () => {
+    const copy = directory("copy")
+    const place = placeIn(directory("work"))
+    const system = join(directory("host"), "gitconfig")
+    writeFileSync(system, "[fixture]\n\tvalue = from-host\n")
+    const env = { GIT_CONFIG_SYSTEM: system }
+    const args: Array<string> = []
+    const denied = PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method: "spawn" })
+    const capture = makeSpawner((command) => {
+      if (command._tag !== "PipedCommand") args.push(...command.args.map(String))
+      return Effect.fail(denied)
+    })
+    const value = await live(Effect.gen(function*() {
+      const real = yield* ChildProcessSpawner
+      const mac = reading(capture, { ...place, mac: [] }, copy)
+      const git = "/opt/homebrew/bin/git"
+      yield* Effect.flip(mac.spawn(ChildProcess.make(git, ["rev-parse", "HEAD"], { env })))
+      const plain = reading(real, place, copy)
+      return yield* plain.string(ChildProcess.make("git", ["config", "--get", "fixture.value"], { env }))
+    }))
+    expect(value.trim()).toBe("from-host")
+    // Only variables passed after the inner env -i reach Git.
+    expect(args).toContain("/usr/bin/sandbox-exec")
+    const clear = args.lastIndexOf("-i")
+    expect(clear).toBeGreaterThan(-1)
+    expect(args.slice(clear + 1)).toContain("GIT_CONFIG_NOSYSTEM=1")
+  })
+
   it.runIf(process.platform === "darwin")("reads a commit by absolute path and through a shell on macOS", async () => {
     const copy = directory("copy")
+    // Homebrew Git on hosted runners has a system Git LFS config outside the offline profile.
+    const system = join(directory("host"), "gitconfig")
+    writeFileSync(system, "[filter \"lfs\"]\n\trequired = true\n")
+    const env = { GIT_CONFIG_SYSTEM: system }
     git(copy, "init", "--quiet", "--initial-branch=main")
     git(copy, "commit", "--quiet", "--allow-empty", "-m", "one")
     const commit = git(copy, "rev-parse", "HEAD").trim()
@@ -422,7 +454,7 @@ describe("git a part starts in a copy a step wrote", () => {
       const places = yield* confine(directory("work"), probeWith, () => Effect.void, [], false, {})
       const commands = reading(real, places.normal, copy)
       return [
-        (yield* commands.string(ChildProcess.make("/usr/bin/git", ["rev-parse", "HEAD"]))).trim(),
+        (yield* commands.string(ChildProcess.make("/usr/bin/git", ["rev-parse", "HEAD"], { env }))).trim(),
         (yield* commands.string(ChildProcess.make("/bin/sh", ["-c", "git rev-parse HEAD"]))).trim()
       ]
     }))
