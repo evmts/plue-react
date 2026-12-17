@@ -32,7 +32,9 @@ const Main = BrowserHost.mount(App, Router.props(AppRoute), root).pipe(
   Layer.provide(Layer.merge(HubClientLive(), ClipboardBrowser)),
 )
 
-if (location.pathname === "/cloud" || location.pathname === "/cloud/") {
+if (location.pathname === "/ci" || location.pathname === "/ci/") {
+  void import("./CiPage.ts").then(({ mountCi }) => mountCi(root))
+} else if (location.pathname === "/cloud" || location.pathname === "/cloud/") {
   void import("./CloudPage.ts").then(({ mountCloud }) => mountCloud(root))
 } else {
   Layer.launch(Main).pipe(Effect.runFork)

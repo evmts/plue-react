@@ -24,6 +24,7 @@
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40",
     "@smthrs/engine-store": "workspace:*",
     "@smthrs/flow": "workspace:*",
+    "@smthrs/gateway": "workspace:*",
     "@smthrs/integrations": "workspace:*",
     "@smthrs/mvp": "workspace:*",
     "@smthrs/observability": "workspace:*",

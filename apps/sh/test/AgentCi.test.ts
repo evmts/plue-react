@@ -1,3 +1,4 @@
+import { ciViews } from "../worker/cloud/CiView.ts"
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { Effect } from "effect"
 import { expect, it } from "vitest"
@@ -47,7 +48,7 @@ function fixture(gate?: Promise<void>) {
         return outcome
       })))
   }
-  return { db, run, commands, during: (callback: () => void) => { onExecute = callback }, edit: () => ++generation, settle: () => Promise.all(work), advance: (ms: number) => { now += ms } }
+  return { db, run, commands, views: () => ciViews(sql, () => now), during: (callback: () => void) => { onExecute = callback }, edit: () => ++generation, settle: () => Promise.all(work), advance: (ms: number) => { now += ms } }
 }
 
 it("offloads once, polls across Hub restarts and shares only ordering within a paid team repository", async () => {
@@ -162,4 +163,42 @@ it("holds a single reservation across concurrent polls and withholds old receipt
   expect((await switched("a", key)).exitCode).toBe(2)
   expect(t.commands).toHaveLength(1)
   expect(t.db.prepare("SELECT reserved FROM sh_ci_budget").get()?.reserved).toBe(75360)
+})
+
+it("shows only that box's pending plan and accepts the final verdict exclusively from the receipt", async () => {
+  let release!: () => void
+  const t = fixture(new Promise<void>(resolve => { release = resolve }))
+  const id = crypto.randomUUID()
+  await t.run()("a", id, record(true))
+  const view = t.views()
+  const run = String(t.db.prepare("SELECT run FROM sh_ci_runs").get()?.run)
+  const upload = (box: string, body: string) => view.upload(box, run, new Request("https://hub/", {
+    method: "POST", headers: { "content-length": String(Buffer.byteLength(body)) }, body,
+  }))
+  const plan = JSON.stringify({ plan: [{ label: "//:lint" }, { label: "//web:test", needs: ["//:lint"] }] }) + "\n"
+  const pending = plan + JSON.stringify({ label: "//web:test", status: "hit", reason: "private diagnostics", stdout: "private" }) + "\n"
+  expect(view.read("cloud-b", id).status).toBe(404)
+  expect(view.read("cloud-a", crypto.randomUUID()).status).toBe(404)
+  expect((await upload("cloud-b", pending)).status).toBe(404)
+  expect((await upload("cloud-a", "bad\n")).status).toBe(400)
+  expect((await upload("cloud-a", pending)).status).toBe(204)
+  expect((await upload("cloud-a", plan)).status).toBe(204)
+  const response = view.read("cloud-a", id)
+  expect(response.headers.get("cache-control")).toContain("no-store")
+  expect(await response.json()).toEqual({ id: run, title: "Workspace checks", durationMs: 0, status: "running",
+    results: [{ label: "//:lint", status: "waiting" }, { label: "//web:test", needs: ["//:lint"], status: "hit" }] })
+  release()
+  await t.settle()
+  expect((await upload("cloud-a", pending)).status).toBe(404)
+  expect(await view.read("cloud-a", null).json()).toMatchObject({ status: "failed",
+    results: expect.arrayContaining([{ label: "//web:test", needs: ["//:lint"], status: "failed", durationMs: 1500 }]) })
+})
+
+it("discards stale progress after a workspace edit", async () => {
+  const t = fixture()
+  const id = crypto.randomUUID()
+  t.during(() => { t.edit() })
+  await t.run()("a", id)
+  await t.settle()
+  expect(await t.views().read("cloud-a", id).json()).toMatchObject({ status: "interrupted", results: [] })
 })

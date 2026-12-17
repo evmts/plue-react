@@ -61,6 +61,7 @@ import * as Positionals from "./Positionals.ts"
 import * as Query from "./Query.ts"
 import * as RepoResolution from "./RepoResolution.ts"
 import * as Reporter from "./Reporter.ts"
+import { withRunView } from "./internal/RunView.ts"
 import * as TargetIndex from "./TargetIndex.ts"
 import * as TestUnits from "./TestUnits.ts"
 import * as TrustedReview from "./TrustedReview.ts"
@@ -1632,7 +1633,7 @@ const executeWithResults = async <A extends Outcome>(
   results: FileHandle | undefined,
   baseline: ReadonlyArray<BenchReport.TargetBenchmarks> | undefined
 ): Promise<A | undefined> => {
-  const reporter = reporterFor(context, config)
+  const reporter = withRunView(reporterFor(context, config), environmentOf(config)["SMITHERS_CI_RUN_FILE"])
   let outcome: A
   try {
     outcome = await body(reporter)

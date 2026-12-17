@@ -1,3 +1,4 @@
+import { ciViews, relay } from "./CiView.ts"
 import { CLOUD_FORK_INSTANCE, CLOUDFLARE_USD_PER_SECOND, MICRO_USD_PER_USD } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
 import type { SandboxExecResponse } from "../../src/protocol/Schemas.ts"
@@ -53,7 +54,7 @@ const quote = (word: string) => "'" + word.replaceAll("'", "'\\''") + "'"
 
 // Only the host chooses the working directory and command. Model output is
 // advisory scheduler input, never a shell command or target selection.
-export function checkCommand(repo: string, seconds: number, hints: readonly string[]) {
+export function checkCommand(repo: string, seconds: number, hints: readonly string[], view?: string) {
   const order = hints.filter(label => target.test(label)).join("\n")
   return [
     "set -eu",
@@ -63,11 +64,18 @@ export function checkCommand(repo: string, seconds: number, hints: readonly stri
     'cli=./node_modules/.bin/smthrs',
     'test -x "$cli" || exit 3',
     "export SMITHERS_CI_PRIORITY=" + quote(order),
+    'viewer=""',
+    ...(view && /^[a-f0-9]{64}$/.test(view) ? [
+      'export SMITHERS_CI_RUN_FILE="$tmp/progress"',
+      'node -e ' + quote(relay) + ' "$tmp/progress" ' + view + " " + seconds + " >/dev/null 2>&1 &",
+      'viewer=$!',
+    ] : []),
     "rc=0",
     'timeout -k 5s ' + seconds + 's "$cli" ci //... --jobs ' + Math.floor(CLOUD_FORK_INSTANCE.vcpu) + ' --results-file "$tmp/result" >/dev/null 2>&1 || rc=$?',
+    'if [ -n "${viewer:-}" ]; then kill "$viewer" 2>/dev/null || true; fi',
     'case "$rc" in 0|1) ;; *) exit "$rc" ;; esac',
     // Strip verbose telemetry and command metadata before crossing the machine boundary.
-    'node -e \'const fs=require("node:fs"), f=process.argv[1]; if(fs.statSync(f).size>16777216) process.exit(2); const {ok,counts,results}=JSON.parse(fs.readFileSync(f,"utf8")); console.log(JSON.stringify({ok,counts,results:results.map(({label,status,durationMs})=>({label,status,durationMs}))}))\' "$tmp/result" 2>/dev/null || exit 2',
+    'node -e \'const fs=require("node:fs"), f=process.argv[1]; if(fs.statSync(f).size>16777216) process.exit(2); const {ok,counts,results}=JSON.parse(fs.readFileSync(f,"utf8")); const summary={ok,counts,results:results.map(({label,status,durationMs})=>({label,status,durationMs}))}; try { const path=process.env.SMITHERS_CI_RUN_FILE; if (fs.lstatSync(path).isFile() && fs.statSync(path).size<=524288) {const plan=JSON.parse(fs.readFileSync(path,"utf8").split("\\n",1)[0]).plan.map(({label,needs})=>({label,needs})); if(Buffer.byteLength(JSON.stringify({...summary,plan}))<260000) summary.plan=plan} } catch {} console.log(JSON.stringify(summary))\' "$tmp/result" 2>/dev/null || exit 2',
     'exit "$rc"',
   ].join("\n")
 }
@@ -117,7 +125,8 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
   sql.exec("CREATE INDEX IF NOT EXISTS sh_ci_live ON sh_ci_runs(box,deadline) WHERE receipt IS NULL")
   sql.exec("CREATE INDEX IF NOT EXISTS sh_ci_retention ON sh_ci_runs(expires)")
 
-  return (box: string, requestId: string, actor: string, repo: string,
+  const views = ciViews(sql, now)
+  const check = (box: string, requestId: string, actor: string, repo: string,
     revision: () => Effect.Effect<number, Error>,
     execute: (command: string) => Effect.Effect<SandboxExecResponse, Error>) => Effect.gen(function* () {
     const generation = yield* revision()
@@ -164,9 +173,10 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
       return true
     })
     if (!admitted) return yield* Effect.fail(new Error("CI already running or paid allocation exhausted."))
+    try { views.start(run) } catch { /* Optional observer. */ }
     const hints = classifier.priorities(scope)
     const work = Effect.gen(function* () {
-      const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints)))
+      const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints, run)))
       const response = completed._tag === "Success" ? completed.success : undefined
       const after = yield* Effect.result(revision())
       const rows = response && after._tag === "Success" && after.success === generation &&
@@ -183,6 +193,7 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
         try { classifier.observe(scope, run, rows) } catch { /* Learning cannot change the check outcome. */ }
       }
       sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=?", JSON.stringify(summary), run)
+      try { views.finish(run, rows, rows && response ? JSON.parse(response.output).plan : undefined) } catch { /* Receipt is authoritative. */ }
     })
     background(Effect.runPromise(work).catch(() => {
       // A dropped provider connection must never leave a successful report.
@@ -190,4 +201,5 @@ export function agentCi({ sql, transaction, plans, now, active, background }: Po
     }))
     return pending
   })
+  return Object.assign(check, { views })
 }

@@ -65,7 +65,7 @@ const INK: Readonly<Record<string, string>> = {
   "╝": "M7 0h2v13H0v-2h7zM2 0h2v7H0V5h2z",
 }
 
-const renderWordmark = <Msg>(h: Html.H<Msg>) =>
+export const renderWordmark = <Msg>(h: Html.H<Msg>) =>
   h.svg
     .class("landing-wordmark")
     .attr("aria-hidden", "true")

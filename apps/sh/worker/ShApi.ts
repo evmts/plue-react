@@ -733,6 +733,20 @@ export const shHubObjectLive = ShHubObject.make(
             if (url.pathname.startsWith("/api/billing/") || url.pathname === "/api/cloud") {
               return HttpServerResponse.raw(yield* cloud.route(request))
             }
+            if (url.pathname === "/api/ci/run" && request.method === "GET") {
+              const actor = yield* authenticateRequest(request, auth)
+              const box = url.searchParams.get("sandboxId") ?? ""
+              if (!actor || !paidBox(box) || cloud.active(box)?.owner.id !== actor.id) {
+                return HttpServerResponse.raw(new Response(null, { status: actor ? 403 : 401, headers: { "cache-control": "no-store" } }))
+              }
+              return HttpServerResponse.raw(check.views.read(box, url.searchParams.get("requestId")))
+            }
+            const progressRun = url.pathname.match(/^\/internal\/ci-progress\/([a-f0-9]{64})$/)
+            if (progressRun) {
+              const box = request.headers.get("x-sh-box") ?? ""
+              if (!cloud.active(box)) return HttpServerResponse.raw(new Response(null, { status: 403 }))
+              return HttpServerResponse.raw(yield* Effect.promise(() => check.views.upload(box, progressRun[1]!, request)))
+            }
             if (url.pathname.startsWith("/internal/cache/")) {
               const id = request.headers.get("x-sh-box") ?? ""
               const reservation = cloud.active(id)
@@ -1019,7 +1033,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
 
           if (fromSandbox) {
             const binding = executionFromProps(props ?? {})
-            if (binding && paidBox(binding.sandboxId) && url.pathname.startsWith("/cache/")) {
+            if (binding && paidBox(binding.sandboxId) && (url.pathname.startsWith("/cache/") || /^\/ci-progress\/[a-f0-9]{64}$/.test(url.pathname))) {
               const target = new URL("https://hub/internal" + url.pathname + url.search)
               const headers = new Headers({ "x-sh-box": binding.sandboxId })
               for (const name of ["content-type", "content-length", "content-range"]) {

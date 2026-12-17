@@ -28,6 +28,34 @@ See [billing setup and verification](../mvp/docs/features/compute-billing.md#smi
 
 See [agent CI in paid Cloud forks](AGENT-CI.md) for automatic check requests, team learning, limits and operator setup.
 
+## Watch a CI run
+
+Open **View CI run** in the sidebar of a running paid Cloud fork. The signed-in fork owner can follow the latest [agent CI request](AGENT-CI.md) at `/ci?sandboxId=<fork-id>` or add `&requestId=<uuid>` to follow one request. Opening the viewer only reads progress. Closing it leaves the fork running.
+
+Select a check to see its recorded reason and prerequisites. Choose a prerequisite to inspect it. The arrow keys move between checks, Home and End select the first and last checks, and Escape resumes following the active or failed check. A waiting or skipped check lists unfinished prerequisites when available.
+
+The graph draws only recorded dependencies. It expands as the runner publishes new steps. **Reused** means a prior result was accepted. The duration on that check belongs to this run. The viewer shows the duration of previous work only when a separate measurement is available. Parallel checks can overlap, so that figure does not measure elapsed time saved.
+
+### Run the viewer locally
+
+Build the browser assets once from `apps/sh` with `pnpm run build`. Both commands below print a loopback URL. Open it in your browser and use Ctrl+C in the terminal to close the viewer.
+
+To **start checks** in a trusted workspace, use a project CLI that writes `SMITHERS_CI_RUN_FILE` progress. The command defaults to `//...` and uses the workspace’s `node_modules/.bin/smthrs`. Set `SMITHERS_CLI` to override the executable.
+
+```sh
+node scripts/watch-ci.mjs /path/to/project //web:test
+```
+
+To **follow an existing durable flow**, run the CLI in the project containing the run. Replace `run-1` with the ID from `smthrs runs list`.
+
+```sh
+(cd /path/to/project && smthrs runs logs run-1 --follow --format jsonl) | node --import=vibelang/register scripts/watch-flow.mjs
+```
+
+The flow viewer accepts one ordered journal up to 16 MiB. It reads recorded times and projects the latest state per step with `RunTrace.monitorFromJournal` from the [catalog’s `@smthrs/gateway`](../../docs/libraries.md). It does not execute the flow or send journal payloads to the browser. Older journals may lack a plan, dependency edges or timings. CI progress is best effort and capped at 512 KiB. Use the CLI or final execution receipt to confirm the outcome.
+
+To preview the [`@effect/ui` viewer](src/ui/CiPage.ts) without running a project, start `pnpm run dev` and open `/test/ci/`. The labeled example expands over 11 seconds. Add `?failure` to see a failed check or `?at=7` to pause at seven seconds. The production build excludes this example.
+
 ## How repository files reach a shell
 
 ```mermaid

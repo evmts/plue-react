@@ -1003,6 +1003,9 @@ export const App = Html.component({
               h.a.class("sh-btn").attr("target", "_self")
                 .attr("href", "/cloud?source=" + encodeURIComponent(active.id))
                 .children(active.id.startsWith("cloud-") ? "Cloud usage & credits" : "Start a cloud fork"),
+              active.id.startsWith("cloud-") ? h.a.class("sh-btn").attr("target", "_self")
+                .attr("href", "/ci?sandboxId=" + encodeURIComponent(active.id))
+                .children("View CI run") : null,
             )
           : null,
         model.sidebarOpen

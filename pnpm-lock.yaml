@@ -807,6 +807,9 @@ importers:
       '@smthrs/flow':
         specifier: workspace:*
         version: link:../../packages/smithers/flows/flow
+      '@smthrs/gateway':
+        specifier: workspace:*
+        version: link:../../packages/smithers/gateway
       '@smthrs/integrations':
         specifier: workspace:*
         version: link:../../packages/smithers/agent/integrations

@@ -47,6 +47,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         index: resolve(import.meta.dirname, "index.html"),
+        ci: resolve(import.meta.dirname, "ci.html"),
         pricing: resolve(import.meta.dirname, "pricing.html"),
       },
     },

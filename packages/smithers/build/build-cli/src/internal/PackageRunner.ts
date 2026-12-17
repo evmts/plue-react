@@ -7257,7 +7257,7 @@ const executeWith = (
       verb: options.verb,
       pattern: options.patterns.join(" "),
       jobs,
-      targets: planned.workList.map((node) => ({ label: node.label, target: node.rule }))
+      targets: planned.workList.map((node) => ({ label: node.label, target: node.rule, needs: node.dependencies }))
     })
     const supervisor = yield* ServiceSupervisor.make
     const treeGate = yield* TreeGate.make(jobs)
