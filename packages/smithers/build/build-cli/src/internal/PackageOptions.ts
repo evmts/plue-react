@@ -244,6 +244,8 @@ export interface TargetApprovals {
  * @since 0.1.0
  */
 export interface ExecuteOptions extends Omit<RunOptions, "verb"> {
+  /** Measured runtime in milliseconds by label, for ordering ready work only. */
+  readonly durations?: ReadonlyMap<string, number> | undefined
   readonly verb: PackageVerb | "ci"
 }
 

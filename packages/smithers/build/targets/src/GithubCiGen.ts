@@ -339,13 +339,19 @@ export const Job = Schema.Struct({
    * How many machines split this job's target steps. The job renders once as
    * a matrix over `shard: [0, …, shards - 1]`, and each target step passes
    * `--shard ${{ matrix.shard }}/<shards>`: every machine plans the same
-   * selection and runs the targets whose label hashes to its shard, with
-   * their dependencies. Machines share work only through the remote cache.
-   * Refused beside {@link Job.matrix}.
+   * selection and runs the targets assigned to its shard (by label hash, or
+   * balanced by {@link Job.shardTimings}), with their dependencies. Machines
+   * share work only through the remote cache. Refused beside {@link Job.matrix}.
    */
   shards: Schema.optional(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(2), Schema.isLessThanOrEqualTo(maximumShards))
   ),
+  /**
+   * Workspace-relative timings file passed as `--timings '<path>'` beside
+   * `--shard` on each `ci` step so every shard derives the same deterministic
+   * longest-first split. Requires {@link Job.shards} and `Verb.Ci` steps.
+   */
+  shardTimings: Schema.optional(Schema.NonEmptyString),
   /** What the runner must provide before the first target runs. */
   toolchain: CiToolchain.Toolchain,
   steps: Schema.Array(TargetStep)
@@ -820,7 +826,8 @@ export const stepCommand = (
   attrs: Attrs,
   step: TargetStep,
   nix?: CiToolchain.NixSetup | undefined,
-  shards?: number | undefined
+  shards?: number | undefined,
+  shardTimings?: string | undefined
 ): string => {
   if (step.verb.name === "review") {
     throw new Error("GithubCiGen: model review requires a trusted review host and an explicitly pinned policy")
@@ -832,6 +839,7 @@ export const stepCommand = (
     ...(step.parallelism === undefined ? [] : ["--jobs", String(step.parallelism)]),
     // The matrix supplies a whole number, so the expression renders as one shell word.
     ...(shards === undefined ? [] : ["--shard", `${matrixExpressions.shard}/${shards}`]),
+    ...(shards === undefined || shardTimings === undefined ? [] : ["--timings", shellArgument(shardTimings)]),
     ...(attrs.knownRed === undefined ? [] : ["--known-red", shellArgument(attrs.knownRed)]),
     // GITHUB_ACTION is unique per step within a job, so no two steps share a file.
     ...(attrs.results === true ? ["--results-file", `"$RUNNER_TEMP/${resultsDirectory}/$GITHUB_ACTION.json"`] : []),
@@ -1609,6 +1617,25 @@ const validateJobs = (attrs: Attrs): void => {
         } declares timeout-minutes ${job.timeoutMinutes}; GitHub Actions supports a whole number from ${minimumTimeoutMinutes} to ${maximumTimeoutMinutes}`
       )
     }
+    if (job.shardTimings !== undefined) {
+      if (job.shards === undefined) {
+        throw new Error(`GithubCiGen: job ${JSON.stringify(job.id)} declares shardTimings without shards`)
+      }
+      if (!relativeFilePath(job.shardTimings)) {
+        throw new Error(
+          `GithubCiGen: shardTimings ${
+            JSON.stringify(job.shardTimings)
+          } is not a workspace-relative file path; use letters, digits, ".", "_", "-", and "/" with no ".." segment`
+        )
+      }
+      if (job.steps.some((step) => step.verb.name !== "ci")) {
+        throw new Error(
+          `GithubCiGen: job ${
+            JSON.stringify(job.id)
+          } declares shardTimings for a non-ci step; only ci accepts --timings`
+        )
+      }
+    }
     for (const step of job.steps) {
       const patterns = [step.pattern, ...(step.additionalPatterns ?? [])]
       if (new Set(patterns).size !== patterns.length) {
@@ -1892,7 +1919,7 @@ export const render = (attrs: Attrs): string => {
       rendered.push({
         ...(step.name === undefined ? {} : { name: step.name }),
         condition: independentGate,
-        run: stepCommand(attrs, step, job.toolchain.nix, job.shards),
+        run: stepCommand(attrs, step, job.toolchain.nix, job.shards, job.shardTimings),
         // Result paths read runner environment variables using Bash syntax.
         // Windows otherwise selects PowerShell and expands both names to empty.
         ...(attrs.results === true

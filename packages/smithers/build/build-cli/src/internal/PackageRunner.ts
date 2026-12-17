@@ -6781,6 +6781,7 @@ const executeWith = (
     answered = yield* timed(undefined, "answer", answerTogether())
     const order = hostEnvironment["SMITHERS_CI_PRIORITY"]?.split("\n").slice(0, 100) ?? []
     yield* Executor.scheduleEffect(planned.workList, jobs, runOne, options.signal, {
+      durations: options.durations,
       priority: new Map(order.map((label, index) => [label, order.length - index])),
       stop: () => stoppedBy !== undefined || brokeOn !== undefined
     })

@@ -244,6 +244,20 @@ test("CI command discovery retains diagnostic options and refuses unknown select
       verbose: true
     }
   )
+  assert.deepEqual(
+    targetInvocation(
+      "pnpm exec smthrs ci '//a' '//b' --jobs 2 --shard ${{ matrix.shard }}/9 --timings 'packages/repo-targets/ci/timings.json' --verbose"
+    ),
+    {
+      verb: "ci",
+      pattern: "//a",
+      additionalPatterns: ["//b"],
+      jobs: 2,
+      shards: 9,
+      timings: "packages/repo-targets/ci/timings.json",
+      verbose: true
+    }
+  )
   assert.equal(targetInvocation("node scripts/generate-ci.mjs"), undefined)
   for (
     const options of [
@@ -256,10 +270,23 @@ test("CI command discovery retains diagnostic options and refuses unknown select
       "--known-red list.json",
       "--shard 1/9",
       "--shard ${{ matrix.shard }}/0",
-      "--shard ${{ matrix.os }}/9"
+      "--shard ${{ matrix.os }}/9",
+      "--timings 'packages/repo-targets/ci/timings.json'",
+      "--shard ${{ matrix.shard }}/9 --timings 'packages/repo-targets/ci/timings.json'"
     ]
   ) {
     assert.throws(() => targetInvocation(`pnpm exec smthrs test '//packages/...' ${options}`), /Unrecognized CI target/)
+  }
+  for (
+    const options of [
+      "--timings 'packages/repo-targets/ci/timings.json'",
+      "--shard ${{ matrix.shard }}/9 --timings",
+      "--shard ${{ matrix.shard }}/9 --timings timings.json",
+      "--shard ${{ matrix.shard }}/9 --timings '../timings.json'",
+      "--shard ${{ matrix.shard }}/9 --timings 'a.json' --timings 'b.json'"
+    ]
+  ) {
+    assert.throws(() => targetInvocation(`pnpm exec smthrs ci '//packages/...' ${options}`), /Unrecognized CI target/)
   }
   assert.throws(() => targetInvocation("pnpm exec smthrs test //packages/..."), /Unrecognized CI target/)
 })

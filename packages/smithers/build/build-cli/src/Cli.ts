@@ -153,7 +153,7 @@ const benchCompareOptions = {
 
 const ciOptions = lifecycleOptions.extend({
   timings: z.array(z.string()).optional().describe(
-    "A --results-file of an earlier run whose durations weigh the --remote split or dynamic queue; repeatable, later files win"
+    "A --results-file or { durationMs } timings JSON whose durations weigh --shard, --remote, or dynamic queues; repeatable, later files win"
   ),
   remote: z.string().optional().describe(
     "Run the selection across the machines this S.Remotes entry declares, one part each (or dynamically with --workers), and merge their results"
@@ -1059,8 +1059,8 @@ const runCi = async (
         "which does not hold that file"
     })
   }
-  if (flags.remote === undefined && flags.timings !== undefined) {
-    throw new CommandRefused({ message: "--timings needs --remote" })
+  if (flags.remote === undefined && flags.shard === undefined && flags.timings !== undefined) {
+    throw new CommandRefused({ message: "--timings needs --remote or --shard" })
   }
   if (flags.remote === undefined && flags.workers !== undefined) {
     throw new CommandRefused({ message: "--workers needs --remote" })
@@ -1183,7 +1183,9 @@ const runCi = async (
     if (remote !== undefined) {
       return runRemote(index, knownRed, remote, whole, measured, pattern, flags, config, reporter)
     }
-    const merged = shard === undefined ? whole : Shards.select(whole, shard)
+    const merged = shard === undefined
+      ? whole
+      : Shards.select(whole, shard, flags.timings === undefined ? undefined : measured)
     if (flags.plan) return { verb: "ci", pattern, ...merged, targets: merged.targets.map(plannedTarget) }
     // Services and key-only dependencies are planned but never scheduled.
     // Keep them available to consumers when merging the runnable CI graph.
@@ -1211,6 +1213,7 @@ const runCi = async (
           jobs: flags.jobs,
           readCache: flags.cache,
           signal: config.signal,
+          durations: measured,
           failFast: failFastOf(index, flags, knownRed),
           reporter,
           ...terminalsOf(config),

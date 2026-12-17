@@ -183,10 +183,12 @@ export const shardStep = (index: number) => ({
 
 /**
  * The workspace graph job: one matrix job whose every machine plans all
- * package selections and runs `ci --shard <index>/9`, the targets whose label
- * hashes to its shard and their dependencies.
+ * package selections and runs `ci --shard <index>/9 --timings <path>`,
+ * balancing targets by their committed durations with their dependencies.
  */
 export const workspaceShards = 9
+
+export const workspaceShardTimings = "packages/repo-targets/ci/timings.json"
 
 export const workspaceStep = {
   pattern: packagePatterns[0]!,

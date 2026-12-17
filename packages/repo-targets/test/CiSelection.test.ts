@@ -15,7 +15,12 @@ it("CI runs the package pattern that holds the coverage-enabled test target and 
   const ci = readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8")
   const jobs = Yaml.parse(ci).jobs as Record<string, { steps: Array<{ run?: string }> }>
   // The workspace graph's shards each take their share of the one selection.
-  for (const [id, verb, shard] of [["test", "ci", " --shard ${{ matrix.shard }}/9"], ["packages", "test", ""]]) {
+  for (
+    const [id, verb, shard] of [
+      ["test", "ci", " --shard ${{ matrix.shard }}/9 --timings 'packages/repo-targets/ci/timings.json'"],
+      ["packages", "test", ""]
+    ]
+  ) {
     const matches = Object.entries(jobs).filter(([name]) => name === id || name.startsWith(`${id}-`))
       .flatMap(([, job]) => job.steps).filter((step) => step.run?.startsWith(`pnpm exec smthrs ${verb} `))
       .filter((step) => step.run?.includes("'//packages/repo-targets:*'"))

@@ -507,6 +507,7 @@ describe("the declaration surface", () => {
         "name",
         "publishesToCache",
         "runsOn",
+        "shardTimings",
         "shards",
         "steps",
         "timeoutMinutes",
@@ -2020,6 +2021,7 @@ describe("a platform matrix", () => {
         "name",
         "publishesToCache",
         "runsOn",
+        "shardTimings",
         "shards",
         "steps",
         "timeoutMinutes",
@@ -2081,6 +2083,34 @@ describe("a shard matrix", () => {
 
   it.each([1, 0, 257, 2.5])("refuses %d shards", (shards) => {
     expect(() => withShardedJob({ ...shardedJob, shards })).toThrow()
+  })
+
+  it("renders --timings beside --shard when shardTimings is declared, and omits it otherwise", () => {
+    const withoutTimings = render(withShardedJob(shardedJob))
+    expect(withoutTimings).not.toContain("--timings")
+    const rendered = render(withShardedJob({ ...shardedJob, shardTimings: "packages/repo-targets/ci/timings.json" }))
+    expect(rendered).toContain(
+      "smthrs ci '//packages/...' --jobs 2 --shard ${{ matrix.shard }}/3 --timings 'packages/repo-targets/ci/timings.json' --verbose"
+    )
+    expect(rendered).not.toMatch(otherCondition)
+  })
+
+  it("refuses shardTimings without shards, with an unsafe path, or on a non-ci step", () => {
+    const { shards: _shards, ...unsharded } = shardedJob
+    expect(() => render(withShardedJob({ ...unsharded, shardTimings: "packages/repo-targets/ci/timings.json" })))
+      .toThrow(/declares shardTimings without shards/)
+    for (const badPath of ["/etc/timings.json", "../timings.json", "ci/a b.json", "ci/a'b.json", "ci//timings.json"]) {
+      expect(() => render(withShardedJob({ ...shardedJob, shardTimings: badPath })), badPath).toThrow(
+        /shardTimings .* is not a workspace-relative file path/
+      )
+    }
+    expect(() =>
+      render(withShardedJob({
+        ...shardedJob,
+        shardTimings: "packages/repo-targets/ci/timings.json",
+        steps: [{ name: "Tests", verb: Verb.Test, pattern: "//packages/...", parallelism: 2 }]
+      }))
+    ).toThrow(/declares shardTimings for a non-ci step; only ci accepts --timings/)
   })
 })
 

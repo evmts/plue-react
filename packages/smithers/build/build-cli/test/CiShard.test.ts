@@ -275,13 +275,119 @@ export const Package = S.Package({ targets: { member, suite: S.Suite({ tests: [m
     )
   }, 120_000)
 
-  it.each([
-    [["--timings", "timings.json"], "--timings needs --remote"],
-    [["--shard", "0/2", "--timings", "timings.json"], "--timings needs --remote"]
-  ])("refuses %j", async (flags, message) => {
+  it("balances ci --shard with committed durationMs timings, preserving closure and full coverage", async () => {
     const root = await fixture()
-    const served = await serve(root, ["ci", "//...", ...flags])
-    expect(served.exitCode).toBe(1)
-    expect(served.stderr + served.stdout).toContain(message)
+    await write(
+      root,
+      "timings.json",
+      JSON.stringify({
+        sources: ["ci"],
+        method: "median",
+        durationMs: { "//:a": 1_000, "//:c": 900, "//:b": 200, "//:shared": 10 },
+        unmeasuredTargets: []
+      })
+    )
+    const planTimed = async (shard: string, timingsFlags: ReadonlyArray<string>): Promise<Plan> => {
+      const served = await serve(root, ["ci", "//...", "--shard", shard, ...timingsFlags, "--plan", "--format", "json"])
+      expect(served.exitCode, served.stderr).toBe(0)
+      return JSON.parse(served.stdout) as Plan
+    }
+    // Without --timings, //:a and //:c hash onto shard 0. With timings, they split
+    // across shards 0 and 1, unknown //:d weighs the median (200), and shard 0 owns
+    // //:shared but both machines need it.
+    expect(await planTimed("0/2", ["--timings", "timings.json"])).toMatchObject({
+      roots: ["//:shared", "//:a", "//:d"],
+      targets: [{ label: "//:shared" }, { label: "//:a" }, { label: "//:d" }]
+    })
+    expect(await planTimed("1/2", ["--timings", "timings.json"])).toMatchObject({
+      roots: ["//:b", "//:c"],
+      targets: [{ label: "//:shared" }, { label: "//:b" }, { label: "//:c" }]
+    })
+    // Full disjoint coverage holds across multiple shard counts, including 9 shards.
+    for (const count of [1, 2, 3, 9]) {
+      const owned: Array<string> = []
+      for (let index = 0; index < count; index++) {
+        const part = await planTimed(`${index}/${count}`, ["--timings", "timings.json"])
+        owned.push(...part.roots)
+        const needed = new Set(part.roots)
+        if (part.roots.includes("//:a") || part.roots.includes("//:b")) needed.add("//:shared")
+        expect(part.targets.map((target) => target.label).sort()).toEqual([...needed].sort())
+      }
+      expect(owned.sort()).toEqual([...all].sort())
+    }
+    // Repeatable --timings mixes durationMs and --results-file formats; later files win.
+    await write(
+      root,
+      "override.json",
+      JSON.stringify({
+        version: 1,
+        ok: true,
+        results: [
+          { label: "//:c", status: "ran", durationMs: 5 },
+          { label: "//:b", status: "ran", durationMs: 950 }
+        ]
+      })
+    )
+    expect(await planTimed("0/2", ["--timings", "timings.json", "--timings", "override.json"])).toMatchObject({
+      roots: ["//:shared", "//:a"],
+      targets: [{ label: "//:shared" }, { label: "//:a" }]
+    })
+    expect(await planTimed("1/2", ["--timings", "timings.json", "--timings", "override.json"])).toMatchObject({
+      roots: ["//:b", "//:c", "//:d"]
+    })
+    // Executing both timing-balanced shards runs every target once and records each shard.
+    const out = (name: string) => NodePath.join(root, "out", `${name}.json`)
+    expect(
+      (await serve(root, ["ci", "//...", "--shard", "0/2", "--timings", "timings.json", "--results-file", out("s0")]))
+        .exitCode
+    ).toBe(0)
+    const first = await record(out("s0"))
+    expect(statuses(first)).toEqual(["//:a ran", "//:d ran", "//:shared ran"])
+    expect(first.shard).toEqual({ index: 0, count: 2 })
+    expect(
+      (await serve(root, ["ci", "//...", "--shard", "1/2", "--timings", "timings.json", "--results-file", out("s1")]))
+        .exitCode
+    ).toBe(0)
+    const second = await record(out("s1"))
+    expect(statuses(second)).toEqual(["//:b ran", "//:c ran", "//:shared hit"])
+    expect(second.shard).toEqual({ index: 1, count: 2 })
+  }, 180_000)
+
+  it("refuses bare --timings and unreadable or invalid timings before running any target", async () => {
+    const root = await fixture()
+    const bare = await serve(root, ["ci", "//...", "--timings", "timings.json"])
+    expect(bare.exitCode).toBe(1)
+    expect(bare.stderr + bare.stdout).toContain("--timings needs --remote or --shard")
+
+    const missingResults = NodePath.join(root, "out", "missing.json")
+    const missing = await serve(root, [
+      "ci",
+      "//...",
+      "--shard",
+      "0/2",
+      "--timings",
+      "no-such-timings.json",
+      "--results-file",
+      missingResults
+    ])
+    expect(missing.exitCode).toBe(1)
+    expect(missing.stderr + missing.stdout).toContain("cannot read the timings")
+    expect(await record(missingResults)).toEqual({ results: [], version: 1 })
+
+    await write(root, "bad-timings.json", JSON.stringify({ durationMs: { "//:a": -1 } }))
+    const badResults = NodePath.join(root, "out", "bad.json")
+    const bad = await serve(root, [
+      "ci",
+      "//...",
+      "--shard",
+      "0/2",
+      "--timings",
+      "bad-timings.json",
+      "--results-file",
+      badResults
+    ])
+    expect(bad.exitCode).toBe(1)
+    expect(bad.stderr + bad.stdout).toContain("needs a duration in milliseconds")
+    expect(await record(badResults)).toEqual({ results: [], version: 1 })
   }, 120_000)
 })

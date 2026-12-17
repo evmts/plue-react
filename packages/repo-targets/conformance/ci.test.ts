@@ -415,7 +415,7 @@ describe("ci conformance", () => {
       .flatMap((step) => step.run === undefined || step.run.includes("\n") ? [] : [step.run])
     assert.ok(commands.length > 0)
     const derived = [
-      /^pnpm exec smthrs (?:build|test|lint|docs|review|ci)(?: '\/\/[^']*')+( --jobs \d+)?( --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*)?( --known-red '\.github\/ci-known-red\.json')?( --skip-other-hosts)? --verbose$/,
+      /^pnpm exec smthrs (?:build|test|lint|docs|review|ci)(?: '\/\/[^']*')+( --jobs \d+)?( --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*( --timings '[A-Za-z0-9._\/-]+')?)?( --known-red '\.github\/ci-known-red\.json')?( --skip-other-hosts)? --verbose$/,
       /^pnpm install --frozen-lockfile --ignore-scripts$/,
       /^rustup toolchain install$/,
       /^jj git init --colocate$/
@@ -435,8 +435,9 @@ describe("ci conformance", () => {
       "pnpm exec smthrs test '//packages/...' || true\n",
       "echo setup\npnpm exec smthrs test '//packages/...' --verbose\n",
       "echo setup\npnpm exec smithers-build test '//packages/...' --verbose\n",
-      // Only the generator's matrix expression names a shard.
-      "pnpm exec smthrs ci '//packages/...' --shard 0/9 --verbose"
+      // Only the generator's matrix expression names a shard, and --timings requires --shard.
+      "pnpm exec smthrs ci '//packages/...' --shard 0/9 --verbose",
+      "pnpm exec smthrs ci '//packages/...' --timings 'packages/repo-targets/ci/timings.json' --verbose"
     ]) assert.throws(() => assertCiCommands([setup, { run }]), run)
   })
 

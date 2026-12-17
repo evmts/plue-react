@@ -5,7 +5,15 @@ import { Smithers } from "@smthrs/targets"
 import * as Input from "@smthrs/targets/Input"
 import project from "./apps/site/src/data/project.json" with { type: "json" }
 import { Package as codingFlowsPackage } from "./.smithers/flows/PACKAGE.ts"
-import { packagePatterns, packageShards, shardJobId, shardStep, workspaceShards, workspaceStep } from "./packages/repo-targets/ci/shards.ts"
+import {
+  packagePatterns,
+  packageShards,
+  shardJobId,
+  shardStep,
+  workspaceShards,
+  workspaceShardTimings,
+  workspaceStep
+} from "./packages/repo-targets/ci/shards.ts"
 
 // Workspace selections cross package boundaries as explicit files. Expansion
 // retains the shared ignore, repository, symlink and host-state rules.
@@ -436,13 +444,13 @@ const ci = Smithers.GithubCiGen({
       id: "test",
       name: "workspace graph (coverage gates enforced)",
       runsOn: ubuntu,
-      // Nine machines plan every package and each runs `ci --shard <index>/9`:
-      // the targets whose label hashes to its shard, and their dependencies.
-      // No CI job publishes to the cache, so each shard also runs the
-      // dependencies other shards own. By ci/timings.json over the 2026-11-17
-      // plans, the heaviest shard's closure is 73 target-minutes, about 37
-      // minutes at two slots; leave setup headroom.
+      // Nine machines plan every package and each runs
+      // `ci --shard <index>/9 --timings 'packages/repo-targets/ci/timings.json'`,
+      // placing planned targets longest-first across the nine shards and
+      // running their dependencies. No CI job publishes to the cache, so each
+      // shard also runs dependencies other shards own; leave setup headroom.
       shards: workspaceShards,
+      shardTimings: workspaceShardTimings,
       timeoutMinutes: 60,
       toolchain: Smithers.CiToolchain.Needs({
         cargoBinaries: nativeFilesystem,

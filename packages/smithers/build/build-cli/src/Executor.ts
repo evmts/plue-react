@@ -28,6 +28,7 @@ import * as NodeUtil from "node:util/types"
 import type * as BenchReport from "./BenchReport.ts"
 import { entryLimit, outputDepthLimit, outputMemberLimit } from "./Cache.ts"
 import * as Diagnostic from "./Diagnostic.ts"
+import { remainingChainDurations, selectOrdinaryIndex } from "./internal/ScheduleOrder.ts"
 import { byCodeUnit } from "./internal/Text.ts"
 import type * as Planner from "./Planner.ts"
 
@@ -321,8 +322,17 @@ export const resolveJobs = (jobs?: number | undefined): number => {
   return jobs
 }
 
+type ValidatedWorkList =
+  | { readonly ok: false; readonly reason: string }
+  | {
+    readonly ok: true
+    readonly order: ReadonlyArray<string>
+    readonly dependents: ReadonlyMap<string, ReadonlyArray<string>>
+  }
+
 /**
- * Validates a work list before anything is dispatched.
+ * Validates a work list before anything is dispatched, returning its
+ * topological order and dependency-to-dependents adjacency map when valid.
  *
  * Every one of these was previously either accepted silently or discovered
  * only by the scheduler running out of ready work. A duplicate label makes two
@@ -335,7 +345,7 @@ export const resolveJobs = (jobs?: number | undefined): number => {
  *
  * Diagnostics are deterministic: offenders are listed in code-unit order.
  */
-const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): string | undefined => {
+const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): ValidatedWorkList => {
   const labels = new Set<string>()
   const duplicates = new Set<string>()
   for (const target of targets) {
@@ -343,16 +353,18 @@ const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): string
     labels.add(target.label)
   }
   if (duplicates.size > 0) {
-    return `the work list names ${[...duplicates].sort(byCodeUnit).join(", ")} more than once`
+    return { ok: false, reason: `the work list names ${[...duplicates].sort(byCodeUnit).join(", ")} more than once` }
   }
   for (const target of targets) {
     const seen = new Set<string>()
     for (const dependency of target.dependencies) {
-      if (dependency === target.label) return `${target.label} depends on itself`
-      if (seen.has(dependency)) return `${target.label} lists the dependency ${dependency} more than once`
+      if (dependency === target.label) return { ok: false, reason: `${target.label} depends on itself` }
+      if (seen.has(dependency)) {
+        return { ok: false, reason: `${target.label} lists the dependency ${dependency} more than once` }
+      }
       seen.add(dependency)
       if (!labels.has(dependency)) {
-        return `${target.label} depends on ${dependency}, which is not in the work list`
+        return { ok: false, reason: `${target.label} depends on ${dependency}, which is not in the work list` }
       }
     }
   }
@@ -382,14 +394,28 @@ const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): string
       .filter((target) => remaining.get(target.label)! > 0)
       .map((target) => target.label)
       .sort(byCodeUnit)
-    return `${targets.length - settled} of ${targets.length} targets never became ready ` +
-      `(dependency graph is not satisfiable): ${stalled.join(", ")}`
+    return {
+      ok: false,
+      reason: `${targets.length - settled} of ${targets.length} targets never became ready ` +
+        `(dependency graph is not satisfiable): ${stalled.join(", ")}`
+    }
   }
-  return undefined
+  return { ok: true, order: queue, dependents }
 }
 
 /**
  * Options accepted by {@link scheduleEffect}.
+ *
+ * `priority` ranks runnable ordinary targets explicitly (higher numbers start
+ * first; omitted labels and non-finite scores default to `0`). `durations`
+ * maps target labels to expected execution durations in milliseconds; runnable
+ * ordinary targets that tie on `priority` are ordered by longest
+ * remaining-duration dependency chain (own duration plus the longest chain
+ * among dependents), with stable ready-queue order breaking any remaining tie.
+ * Non-finite or non-positive durations contribute `0`, and when no target in
+ * the work list has finite positive timing data the default ready-queue order
+ * is kept unchanged. Dependencies and exclusive barriers always remain
+ * authoritative.
  *
  * `stop` is read after each target settles. Once it returns true, nothing
  * new is dispatched, every target still running is interrupted and awaited,
@@ -401,12 +427,15 @@ const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): string
  */
 export interface ScheduleOptions {
   readonly priority?: ReadonlyMap<string, number> | undefined
+  readonly durations?: ReadonlyMap<string, number> | undefined
   readonly stop?: (() => boolean) | undefined
 }
 
 /**
- * Runs a dependency frontier with scoped workers. Each worker releases its
- * resources before its completion can make a dependent ready.
+ * Runs a dependency frontier with scoped workers, optionally ordering runnable
+ * ordinary targets by explicit priority and longest remaining-duration
+ * dependency chain. Each worker releases its resources before its completion
+ * can make a dependent ready.
  * @category execution
  * @since 1.0.0
  */
@@ -425,23 +454,19 @@ export const scheduleEffect = <E, R>(
         )
       )
     }
-    const invalid = validateWorkList(targets)
-    if (invalid !== undefined) return yield* Effect.fail(new Error(`scheduler refused the work list: ${invalid}`))
+    const validated = validateWorkList(targets)
+    if (!validated.ok) return yield* Effect.fail(new Error(`scheduler refused the work list: ${validated.reason}`))
     const exclusiveLabels = new Set(
       targets.filter((target) => Target.isExclusive(target.attrs)).map((target) => target.label)
     )
     const remaining = new Map<string, number>()
-    const dependents = new Map<string, Array<string>>()
     const ready: Array<string> = []
     for (const target of targets) {
       remaining.set(target.label, target.dependencies.length)
       if (target.dependencies.length === 0) ready.push(target.label)
-      for (const dependency of target.dependencies) {
-        const entry = dependents.get(dependency)
-        if (entry === undefined) dependents.set(dependency, [target.label])
-        else entry.push(target.label)
-      }
     }
+    const priority = options?.priority
+    const remainingChain = remainingChainDurations(validated.order, validated.dependents, options?.durations)
     const completed = yield* Queue.make<{ readonly label: string; readonly exit: Exit.Exit<void, E> }>({
       capacity: jobs
     })
@@ -453,20 +478,8 @@ export const scheduleEffect = <E, R>(
     while (true) {
       if (signal?.aborted) failure ??= Diagnostic.error(signal.reason, "execution aborted")
       while (failure === undefined && !exclusiveActive && active < jobs && ready.length > 0) {
-        let ordinary = ready.findIndex((label) => !exclusiveLabels.has(label))
         // Only reorder runnable, ordinary targets. Dependencies and exclusive barriers remain authoritative.
-        const priority = options?.priority
-        if (priority && priority.size > 0 && ordinary >= 0) {
-          let best = priority.get(ready[ordinary]!) ?? 0
-          for (let i = ordinary + 1; i < ready.length; i++) {
-            const label = ready[i]!
-            const score = priority.get(label) ?? 0
-            if (score > best && !exclusiveLabels.has(label)) {
-              ordinary = i
-              best = score
-            }
-          }
-        }
+        const ordinary = selectOrdinaryIndex(ready, exclusiveLabels, priority, remainingChain)
         if (ordinary < 0 && active > 0) break
         const label = ready.splice(ordinary < 0 ? 0 : ordinary, 1)[0]!
         exclusiveActive = exclusiveLabels.has(label)
@@ -497,7 +510,7 @@ export const scheduleEffect = <E, R>(
       if (Exit.isFailure(exit)) {
         failure ??= Diagnostic.error(Cause.squash(exit.cause), "scheduled target rejected")
       } else {
-        for (const dependent of dependents.get(label) ?? []) {
+        for (const dependent of validated.dependents.get(label) ?? []) {
           const left = remaining.get(dependent)! - 1
           remaining.set(dependent, left)
           if (left === 0) ready.push(dependent)

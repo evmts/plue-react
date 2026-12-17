@@ -2,7 +2,15 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import * as Yaml from "yaml"
-import { packagePatterns, packageShards, shardJobId, shardStep, workspaceShards, workspaceStep } from "../ci/shards.ts"
+import {
+  packagePatterns,
+  packageShards,
+  shardJobId,
+  shardStep,
+  workspaceShards,
+  workspaceShardTimings,
+  workspaceStep
+} from "../ci/shards.ts"
 import timings from "../ci/timings.json" with { type: "json" }
 
 type Job = {
@@ -123,9 +131,10 @@ const costsOf = (layout: ReadonlyArray<ReadonlyArray<string>>, minutes: Readonly
 
 /**
  * The workspace graph is one job over nine shards. Every shard plans every
- * package selection and runs `ci --shard <index>/9`, so the shards together
- * run each planned target once (`build-cli/test/CiShard.test.ts` proves the
- * split), and no target has to be assigned to a job by hand.
+ * package selection and runs `ci --shard <index>/9 --timings <path>`, so the
+ * shards together run each planned target once (`build-cli/test/CiShard.test.ts`
+ * proves the split) balanced by the committed timings, and no target has to be
+ * assigned to a job by hand.
  */
 it("fans the workspace graph out to nine shards that each plan every package once", () => {
   const jobs = ci().jobs
@@ -140,7 +149,7 @@ it("fans the workspace graph out to nine shards that each plan every package onc
   const command = steps[0]!.run!
   expect(command.startsWith("pnpm exec smthrs ci ")).toBe(true)
   expect(command).toContain(
-    "--jobs 2 --shard ${{ matrix.shard }}/9 --known-red '.github/ci-known-red.json' --results-file"
+    `--jobs 2 --shard \${{ matrix.shard }}/9 --timings '${workspaceShardTimings}' --known-red '.github/ci-known-red.json' --results-file`
   )
   expect(command.endsWith("--verbose")).toBe(true)
   expect(steps[0]!.if).toBe("${{ !cancelled() && steps.setup.conclusion == 'success' }}")
@@ -148,7 +157,53 @@ it("fans the workspace graph out to nine shards that each plan every package onc
   expect([...command.matchAll(/'(\/\/[^']+)'/g)].map((match) => match[1]!)).toEqual(roots)
   expect(packagePatterns).toEqual(roots)
   expect(workspaceShards).toBe(9)
+  expect(workspaceShardTimings).toBe("packages/repo-targets/ci/timings.json")
   expect(workspaceStep).toEqual({ pattern: roots[0], additionalPatterns: roots.slice(1), parallelism: 2 })
+})
+
+it("balances the nine workspace shards materially better with committed timings than by label hash", () => {
+  const measured = new Map<string, number>()
+  for (const [label, durationMs] of Object.entries(timings.durationMs)) {
+    expect(typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0, label).toBe(true)
+    measured.set(label, durationMs)
+  }
+  const candidates = inventory
+    .filter((row) => eligible(row) && !row.exclusive && roots.some((pattern) => owned(pattern, row.label)))
+    .map((row) => row.label)
+  const known = candidates.flatMap((label) => {
+    const duration = measured.get(label)
+    return duration === undefined ? [] : [duration]
+  }).sort((left, right) => left - right)
+  const fallback = known[Math.floor((known.length - 1) / 2)]!
+  const weightOf = (label: string): number => Math.max(1, measured.get(label) ?? fallback)
+  const shardHash = (label: string, count: number): number => {
+    let hash = 0x811c9dc5
+    for (let index = 0; index < label.length; index++) {
+      hash ^= label.charCodeAt(index)
+      hash = Math.imul(hash, 0x01000193) >>> 0
+    }
+    return hash % count
+  }
+  const hashedTotals = Array.from({ length: workspaceShards }, () => 0)
+  for (const label of candidates) hashedTotals[shardHash(label, workspaceShards)]! += weightOf(label)
+  const balancedTotals = Array.from({ length: workspaceShards }, () => 0)
+  const balancedOwned: Array<string> = []
+  const longestFirst = [...candidates].sort((left, right) =>
+    weightOf(right) - weightOf(left) || (left < right ? -1 : left > right ? 1 : 0)
+  )
+  for (const label of longestFirst) {
+    let lightest = 0
+    for (let index = 1; index < workspaceShards; index++) {
+      if (balancedTotals[index]! < balancedTotals[lightest]!) lightest = index
+    }
+    balancedTotals[lightest]! += weightOf(label)
+    balancedOwned.push(label)
+  }
+  expect(balancedOwned.sort()).toEqual([...candidates].sort())
+  const hashedPeak = Math.max(...hashedTotals)
+  const balancedPeak = Math.max(...balancedTotals)
+  expect(balancedPeak).toBeLessThan(hashedPeak)
+  expect(balancedPeak).toBeLessThanOrEqual(45 * 60_000)
 })
 
 it("the package suite lane covers every target once and stays inside the measured balance bounds", () => {

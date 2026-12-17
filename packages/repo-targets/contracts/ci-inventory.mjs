@@ -32,6 +32,7 @@ export function targetInvocation(run) {
   while (/^'\/\/[^']+'$/.test(options[0] ?? "")) additionalPatterns.push(options.shift().slice(1, -1))
   let jobs
   let knownRed
+  let timings
   let verbose = false
   let skipOtherHosts = false
   let resultsFile
@@ -43,6 +44,15 @@ export function targetInvocation(run) {
       jobs = Number(options[++index])
     } else if (option === "--known-red" && knownRed === undefined && /^'[^']+'$/.test(options[index + 1] ?? "")) {
       knownRed = options[++index].slice(1, -1)
+    } else if (
+      option === "--timings" &&
+      verb === "ci" &&
+      sharded !== null &&
+      timings === undefined &&
+      /^'[A-Za-z0-9._/-]+'$/.test(options[index + 1] ?? "") &&
+      !options[index + 1].slice(1, -1).split("/").some((part) => part === "" || part === "..")
+    ) {
+      timings = options[++index].slice(1, -1)
     } else if (option === "--results-file" && resultsFile === undefined && /^"[^"]+"$/.test(options[index + 1] ?? "")) {
       resultsFile = options[++index].slice(1, -1)
     } else throw new Error(`Unrecognized CI target option in: ${run}`)
@@ -53,6 +63,7 @@ export function targetInvocation(run) {
     ...(additionalPatterns.length ? { additionalPatterns } : {}),
     jobs,
     ...(sharded ? { shards: Number(sharded[1]) } : {}),
+    ...(timings === undefined ? {} : { timings }),
     ...(knownRed === undefined ? {} : { knownRed }),
     verbose,
     ...(resultsFile === undefined ? {} : { resultsFile })

@@ -1,17 +1,22 @@
 /**
  * Divides one run across machines.
  *
- * `--shard <index>/<count>` gives a machine the planned targets whose label
- * hashes to `index` among `count` shards: 32-bit FNV-1a over the label's
- * UTF-16 code units, modulo `count`. Every machine plans the same commit, so
- * each derives the same split with no coordinator. A machine runs its own
- * targets and every dependency they need; a dependency another shard owns is
- * replayed when the cache already holds it and run again when it does not.
- * The rule is the one `smithers-ci` declares in its `Shard` contract; both
- * packages test against the same label and shard pairs.
+ * `--shard <index>/<count>` gives a machine one share of the planned targets
+ * and every dependency they need; a dependency another shard owns is replayed
+ * when the cache already holds it and run again when it does not. Without
+ * timings, a target belongs to the shard its label hashes to: 32-bit FNV-1a
+ * over the label's UTF-16 code units, modulo `count`. The rule is the one
+ * `smithers-ci` declares in its `Shard` contract; both packages test against
+ * the same label and shard pairs.
  *
- * `ci --remote` keeps a measured split: {@link split} balances the plan's
- * roots by the durations {@link measure} reads from earlier results files.
+ * When `--timings` supplies measured durations from earlier `--results-file`
+ * records or a committed `{ durationMs }` map, {@link select} assigns
+ * dependency closures longest-first, counting shared prerequisites once
+ * per machine and breaking ties deterministically.
+ * Every machine plans the same commit and reads the same timings, so each
+ * derives the same split with no coordinator.
+ *
+ * `ci --remote` uses the same {@link split} and {@link measure} helpers.
  *
  * @since 1.0.0
  */
@@ -79,11 +84,12 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 /**
  * Reads measured durations, in milliseconds by label, out of one
- * `--results-file` document and into `measured`.
+ * `--results-file` document (`{ results: [...] }`) or committed timings
+ * document (`{ durationMs: { [label]: number } }`) and into `measured`.
  *
- * Only a target that ran counts: a cache hit's duration is the replay, a
- * skipped or cancelled target has none. A label a later document measures
- * again takes the later duration.
+ * In a results document, only a target that ran counts: a cache hit's duration
+ * is the replay, a skipped or cancelled target has none. A label a later
+ * document measures again takes the later duration.
  *
  * @category parsing
  * @since 1.0.0
@@ -95,7 +101,25 @@ export const measure = (source: string, content: string, measured: Map<string, n
   } catch (cause) {
     throw new ShardRefused({ message: `${source}: timings are not JSON (${(cause as Error).message})` })
   }
-  if (!isRecord(document) || !Array.isArray(document["results"])) {
+  if (!isRecord(document)) {
+    throw new ShardRefused({ message: `${source}: timings need a results array, as --results-file writes` })
+  }
+  if (!Object.hasOwn(document, "results") && Object.hasOwn(document, "durationMs")) {
+    const durations = document["durationMs"]
+    if (!isRecord(durations)) {
+      throw new ShardRefused({ message: `${source}: durationMs must be an object mapping labels to milliseconds` })
+    }
+    for (const [label, durationMs] of Object.entries(durations)) {
+      if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) {
+        throw new ShardRefused({
+          message: `${source}: durationMs[${JSON.stringify(label)}] needs a duration in milliseconds`
+        })
+      }
+      measured.set(label, durationMs)
+    }
+    return
+  }
+  if (!Array.isArray(document["results"])) {
     throw new ShardRefused({ message: `${source}: timings need a results array, as --results-file writes` })
   }
   for (const [position, row] of (document["results"] as ReadonlyArray<unknown>).entries()) {
@@ -172,7 +196,7 @@ export const split = (
 ): ReadonlyArray<ReadonlyArray<string>> => {
   const weights = weigh(roots, measured)
   const longestFirst = [...roots].sort((left, right) =>
-    weights.get(right)! - weights.get(left)! || (left < right ? -1 : 1)
+    weights.get(right)! - weights.get(left)! || byCodeUnit(left, right)
   )
   const totals = Array.from({ length: count }, () => 0)
   const part = new Map<string, number>()
@@ -187,13 +211,76 @@ export const split = (
   return totals.map((_, index) => roots.filter((root) => part.get(root) === index))
 }
 
+// Place a consumer with its prerequisites. Otherwise each shard can acquire
+// a second copy of the same expensive toolchain after the split is balanced.
+// Every label has one owner, even if multiple machines need it to run.
+const placeClosures = (
+  dependencies: ReadonlyMap<string, ReadonlyArray<string>>,
+  measured: ReadonlyMap<string, number>,
+  shard: Shard
+): ReadonlyArray<string> => {
+  const labels = [...dependencies.keys()]
+  const required = new Set<string>()
+  for (const deps of dependencies.values()) for (const dep of deps) required.add(dep)
+  const simple = () => split(labels, measured, shard.count)[shard.index]!
+  if (required.size === 0 || !labels.some((label) => measured.has(label))) return simple()
+  const weights = weigh(labels, measured)
+  // Unmeasured internal nodes are typically file groups. Assigning a
+  // full test's median to each would make data-heavy targets dominate.
+  const weight = (label: string) => required.has(label) && !measured.has(label) ? 1 : weights.get(label)!
+  const groups: Array<{ label: string; members: Set<string>; cost: number }> = []
+  // Bound work on unusually dense graphs. A fallback must depend only on
+  // the graph, never on a particular runner's timing or available memory.
+  let budget = 1_000_000
+  for (const label of labels) {
+    if (required.has(label)) continue
+    const members = new Set([label])
+    let cost = 0
+    for (const member of members) {
+      const deps = dependencies.get(member)!
+      budget -= 1 + deps.length
+      if (budget < 0) return simple()
+      cost += weight(member)
+      for (const dep of deps) members.add(dep)
+    }
+    groups.push({ label, members, cost })
+  }
+  groups.sort((a, b) => b.cost - a.cost || byCodeUnit(a.label, b.label))
+  const parts = Array.from({ length: shard.count }, () => ({ cost: 0, covered: new Set<string>() }))
+  const owner = new Map<string, number>()
+  for (const group of groups) {
+    let best = 0
+    let lightest = Infinity
+    for (const [index, part] of parts.entries()) {
+      let cost = part.cost
+      for (const member of group.members) if (!part.covered.has(member)) cost += weight(member)
+      if (cost < lightest) {
+        lightest = cost
+        best = index
+      }
+    }
+    const chosen = parts[best]!
+    chosen.cost = lightest
+    for (const member of group.members) {
+      chosen.covered.add(member)
+      if (!owner.has(member)) owner.set(member, best)
+    }
+  }
+  if (owner.size !== labels.length) return simple()
+  return labels.filter((label) => owner.get(label) === shard.index)
+}
+
 /** The labels `shard` owns, in plan order, and the closure it runs: those labels and every dependency. */
 const closureOf = (
   targets: ReadonlyArray<{ readonly label: string; readonly dependencies: ReadonlyArray<string> }>,
-  shard: Shard
+  shard: Shard,
+  measured?: ReadonlyMap<string, number> | undefined
 ): { readonly owned: ReadonlyArray<string>; readonly closure: ReadonlySet<string> } => {
-  const owned = targets.map(({ label }) => label).filter((label) => shardOf(label, shard.count) === shard.index)
+  const labels = targets.map(({ label }) => label)
   const dependencies = new Map(targets.map((target) => [target.label, target.dependencies]))
+  const owned = measured === undefined
+    ? labels.filter((label) => shardOf(label, shard.count) === shard.index)
+    : placeClosures(dependencies, measured, shard)
   const closure = new Set<string>()
   const pending = [...owned]
   while (pending.length > 0) {
@@ -209,11 +296,19 @@ const closureOf = (
  * The merged plan one shard runs. Its roots are the targets it owns; its
  * targets are those and exactly their dependency closure, in plan order.
  *
+ * Without `measured`, labels are assigned by {@link shardOf}. With `measured`,
+ * labels are placed by {@link placeClosures} so every shard derives the same
+ * timing-balanced partition with no coordinator.
+ *
  * @category planning
  * @since 1.0.0
  */
-export const select = (plan: Executor.MergedPlan, shard: Shard): Executor.MergedPlan => {
-  const { closure, owned } = closureOf(plan.targets, shard)
+export const select = (
+  plan: Executor.MergedPlan,
+  shard: Shard,
+  measured?: ReadonlyMap<string, number> | undefined
+): Executor.MergedPlan => {
+  const { closure, owned } = closureOf(plan.targets, shard, measured)
   return {
     roots: owned,
     targets: plan.targets.filter((target) => closure.has(target.label)),
@@ -229,7 +324,11 @@ export const select = (plan: Executor.MergedPlan, shard: Shard): Executor.Merged
  * @category planning
  * @since 1.0.0
  */
-export const selectPackage = (plan: PackagePlan, shard: Shard): PackagePlan => {
-  const { closure, owned } = closureOf(plan.workList, shard)
+export const selectPackage = (
+  plan: PackagePlan,
+  shard: Shard,
+  measured?: ReadonlyMap<string, number> | undefined
+): PackagePlan => {
+  const { closure, owned } = closureOf(plan.workList, shard, measured)
   return { ...plan, roots: owned, workList: plan.workList.filter((node) => closure.has(node.label)) }
 }

@@ -126,7 +126,7 @@ policy in `.smithers/factory.json`.
 | Option      | Type             | Default | Meaning                                                                                                       |
 | ----------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
 | `--remote`  | name             | none    | Run the parts on the machines an `S.Remotes` entry declares; see [Remote machines](#remote-machines).         |
-| `--timings` | path, repeatable | none    | Earlier `--results-file` files whose durations weigh the `--remote` split or dynamic queue.                   |
+| `--timings` | path, repeatable | none    | Durations for `ci --shard` or `ci --remote` from a results file or a JSON map under `durationMs`.             |
 | `--workers` | integer          | none    | Opt into dynamic work sharing across up to this many machines of `--remote` (`1` to the declared pool count). |
 
 Exclusive targets run alone after ready ordinary work drains, regardless of
@@ -177,11 +177,20 @@ smthrs ci //... --shard 1/2   # second machine
 ```
 
 - `index` counts from 0, and `count` is 1 to 1024.
-- A shard owns the planned targets whose label hashes to `index`: 32-bit
+- By default a shard owns the targets whose label hashes to `index`. The hash is 32-bit
   FNV-1a over the label's UTF-16 code units, modulo `count`. Every machine
   plans the same commit, so they agree on the split without talking to each
   other. `smithers-ci` uses the same rule, and both are tested against
   `packages/ci/test/fixtures/shard-labels.json`.
+- For a timed split, give every machine the same plan and the same timing
+  files. For example, run `smthrs ci //... --shard 0/2 --timings last-run.json`
+  on one machine and use `1/2` on the other. You can also commit a file like
+  `{"durationMs":{"//lib:build":3200,"//app:test":8100}}`.
+  Every machine places the most expensive dependency chains first, counting
+  shared prerequisites once per machine. An unmeasured top-level job gets the
+  median known cost and an unmeasured prerequisite gets a weight of 1 ms.
+  Very dense graphs fall back to balancing individual labels. The scheduler
+  runs longer remaining chains first when explicit priorities tie.
 - A shard runs the targets it owns and their dependencies. A dependency that
   another shard owns is replayed when the cache holds it and runs again when
   it does not, so machines share work only through a
@@ -192,8 +201,8 @@ smthrs ci //... --shard 1/2   # second machine
   prints the shard: its own targets as `roots`, with their dependencies.
 
 A value that is not `<index>/<count>` with `0 <= index < count <= 1024` is
-refused before any declaration loads. So are `--timings` and `--workers`
-without `--remote`.
+refused before any declaration loads. `--timings` requires `ci --shard` or
+`ci --remote`. `--workers` requires `--remote`.
 
 ### Remote machines
 
@@ -684,7 +693,7 @@ state.
 | `info`           |                        | `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                                                                                                  |
 | `explain`        | `<label>`              | `--verb`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                                                                                                        |
 | `affected`       | `<verb> [patterns...]` | `--base`, `--head`, `--files`, `--list`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`, `--lifecycle`, `--shard`, `--compare`, `--fail-on-regression` |
-| `units`          | `<label>`              | `--base`, `--head`, `--files`, `--all`, `--list`, `--closures`, `--compiler`, `--jobs`, `--results-file`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                                      |
+| `units`          | `<label>`              | `--base`, `--head`, `--files`, `--all`, `--list`, `--closures`, `--compiler`, `--jobs`, `--results-file`, `--workspace`, `--cache-dir`, `--workspace-file`                                                                                                                                        |
 | `clean`          | `[patterns...]`        | `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`                                                                                                         |
 | `watch`          | `<verb> [patterns...]` | `--debounce-ms`, `--once`, `--workspace`, `--cache-dir`, `--workspace-file`, `--verbose`, `--plan`, `--jobs`, `--include-exclusive`, `--skip-other-hosts`, `--cache`, `--known-red`, `--fail-fast`, `--results-file`                                                                              |
 

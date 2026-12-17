@@ -553,9 +553,10 @@ const matchesCommand = (step, command) => {
  * per shard and together they run the step's whole selection, so like a
  * known-red list the option changes which machine runs a target, not which
  * targets the job runs; discovery drops it. Only the generated matrix
- * expression is dropped: any other value stays and leaves the step unowned.
+ * expression and the exact committed timing file are dropped. Other values
+ * stay and leave the step unowned.
  */
-const shardOption = / --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*(?= )/
+const shardOption = / --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*(?: --timings 'packages\/repo-targets\/ci\/timings\.json')?(?= )/
 
 /**
  * The results file every CI and release step writes for the check receipts
