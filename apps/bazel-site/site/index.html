@@ -546,8 +546,9 @@ smthrs explain //packages/app:lib
 smthrs ci //packages/...
 smthrs affected test //packages/... --base main
 
-<span class="cm"># Replay real commits on an existing GitHub Actions repo (no file edits)</span>
-bunx smithers-ci --commits 4</code></pre>
+<span class="cm"># Use trusted TypeScript history on Linux with working bubblewrap.
+# Keep 11 first-parent commits for one warmup and ten measurements.</span>
+bunx smithers-ci@1.0.0-rc.23 --commits 10</code></pre>
       </figure>
     </main>
 

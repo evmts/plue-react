@@ -164,9 +164,8 @@ export effect function fetchMissing(
 }
 
 /**
- * Says so when `source`, a copy of a shallow clone, holds fewer commits than
- * `asked`: the replay replays the `held` it has. `warm` is whether the replay
- * also runs the commit before its oldest.
+ * Warns when a shallow clone lacks measured commits or the requested warmup.
+ * `held` counts first-parent commits, including the preceding commit if available.
  *
  * @category history
  * @since 0.1.0
@@ -178,9 +177,19 @@ export effect function sayShallow(
   warm: boolean,
   say: (line: string) => void!!
 ) {
-  if (held >= asked) return
+  const more = asked + (warm ? 1 : 0) - held
+  if (more <= 0) return
   const answer = try git(source, ["rev-parse", "--is-shallow-repository"])
-  if (answer.trim() === "true") try say(shallow(held, asked, asked - held + (warm ? 1 : 0)))
+  if (answer.trim() !== "true") return
+  // A merged side branch can be shallow even when the first-parent chain
+  // ends at a real root. The raw commit still names any parent hidden by Git.
+  const oldest = try git(source, ["cat-file", "commit", `HEAD~${held - 1}`])
+  if (!/^tree [0-9a-f]+\nparent /.test(oldest)) return
+  if (held === asked) {
+    try say("replaying without warmup in this shallow clone. Run `git fetch --deepen=1` before retrying")
+  } else {
+    try say(shallow(held, asked, more))
+  }
 }
 
 /**
@@ -201,8 +210,7 @@ export effect function readyHistory(
   say: (line: string) => void!!
 ) {
   const wanted = lines(try git(source, ["rev-list", "--first-parent", `--max-count=${asked + 1}`, "HEAD"]))
-  const held = Math.min(wanted.length, asked)
-  try sayShallow(source, held, asked, warm, say)
+  try sayShallow(source, wanted.length, asked, warm, say)
   try fetchMissing(root, source, wanted, say)
 }
 

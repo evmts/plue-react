@@ -29,6 +29,14 @@ test("metadata and social tags point to bazel.smithers.sh", () => {
   assert.match(html, /<meta name="twitter:card" content="summary_large_image">/)
 })
 
+test("the CLI copy button measures ten commits after a separate warmup", () => {
+  const commands = /<pre id="cli-code"><code>([\s\S]*?)<\/code>/.exec(html)[1]
+  assert.match(commands, /11 first-parent commits.*warmup/)
+  const intro = readFileSync(join(root, "packages/ci/README.md"), "utf8")
+  const replay = /^bunx smithers-ci@\S+ --commits 10$/m.exec(intro)[0]
+  assert.equal(commands.trim().split("\n").at(-1), replay)
+})
+
 test("prose avoids em dashes, en dashes, and banned filler phrases", () => {
   assert.doesNotMatch(visibleText, /[—–]/, "page text must not contain em or en dashes")
   assert.doesNotMatch(

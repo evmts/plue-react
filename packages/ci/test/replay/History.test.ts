@@ -237,6 +237,38 @@ describe("a replay of a shallow clone", () => {
     ])
   }, 120_000)
 
+  it("asks for one more commit only when a shallow clone lacks just the warmup", async () => {
+    const root = upstream()
+    for (let i = 4; i < 12; i++) git(root, "commit", "--quiet", "--allow-empty", "-m", `change ${i}`)
+    const clone = cloneOf(root, "--depth", "10")
+    const source = sourceOf(clone)
+    expect(await ready(clone, source, 10, false)).toEqual({ said: [], failure: undefined })
+    expect(await ready(clone, source, 10, true)).toEqual({
+      said: ["replaying without warmup in this shallow clone. Run `git fetch --deepen=1` before retrying"],
+      failure: undefined
+    })
+    expect(git(clone, "rev-list", "--count", "--first-parent", "HEAD")).toBe("10")
+    git(clone, "fetch", "--quiet", "--deepen=1")
+    expect(git(clone, "rev-list", "--count", "--first-parent", "HEAD")).toBe("11")
+    expect(git(clone, "rev-parse", "--is-shallow-repository")).toBe("true")
+    expect(await ready(clone, sourceOf(clone), 10, true)).toEqual({ said: [], failure: undefined })
+  }, 120_000)
+
+  it("does not suggest deepening a complete first-parent chain when another branch is shallow", async () => {
+    const root = upstream()
+    const branch = git(root, "branch", "--show-current")
+    git(root, "switch", "-q", "-c", "longer-history")
+    for (let i = 0; i < 6; i++) git(root, "commit", "-q", "--allow-empty", "-m", `extra ${i}`)
+    git(root, "switch", "-q", branch)
+    git(root, "merge", "--no-ff", "-q", "-m", "merge", "longer-history")
+    const clone = cloneOf(root, "--depth", "6")
+    const source = sourceOf(clone)
+    expect(git(source, "rev-parse", "--is-shallow-repository")).toBe("true")
+    expect(git(source, "rev-list", "--first-parent", "--count", "HEAD")).toBe("5")
+    expect(await ready(clone, source, 5, true)).toEqual({ said: [], failure: undefined })
+    expect(await ready(clone, source, 10, true)).toEqual({ said: [], failure: undefined })
+  }, 120_000)
+
   it("says nothing of a full clone that has fewer commits than asked for", async () => {
     const clone = cloneOf(upstream())
     expect(await ready(clone, sourceOf(clone), 10, true)).toEqual({ said: [], failure: undefined })
