@@ -769,10 +769,10 @@ linux.yml:build  changes-machine (runs sudo install, sudo gpg and sudo tee; inst
 | a service manager, to change what runs            | `systemctl`, `service`, `launchctl`                                                                                                                  |
 | an install that writes outside the step's home    | the commands below                                                                                                                                   |
 
-| Command                                                          | What it writes                | Replayed                                                 |
-| ---------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
-| `npm install -g`, `npm link`                                     | npm's directory beside Node   | never                                                    |
-| `corepack enable`                                                | `pnpm` and `yarn` beside Node | never                                                    |
+| Command                      | What it writes                | Replayed |
+| ---------------------------- | ----------------------------- | -------- |
+| `npm install -g`, `npm link` | npm's directory beside Node   | never    |
+| `corepack enable`            | `pnpm` and `yarn` beside Node | never    |
 
 `pnpm add -g`, `bun add -g` and `yarn global add` write under the step's own
 home directory, so they can run without leaving files in your home.

@@ -22,15 +22,15 @@ smaller checks cover the same work.
 
 ## What is split
 
-| The step runs                                                          | It becomes                                                               |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `turbo run <task>` or `turbo <task>`, with or without `--filter`       | One `turbo run <task> --filter=<package>` per package with work          |
-| `pnpm -r run <script>`, `pnpm --filter <selector> run <script>`        | One `pnpm --filter=<package>… run <script>` per package                  |
-| `bun run --filter <pattern> <script>`, `bun run --workspaces`          | One `bun run --filter <package>… <script>` per package                   |
-| `npm run <script> --workspaces`, `--workspace <name>`                  | One `npm run <script> --workspace=<package>…` per package                |
-| A root script that is one of the commands above, as `pnpm test`        | The same, from the root script's own command and the words the step adds |
-| One package's script, as `bun run --cwd packages/core test`            | The same command, with its inputs named                                  |
-| `npm run <script>`, where the script is `npm run a && npm run b`       | One step per script the chain runs, in order                             |
+| The step runs                                                    | It becomes                                                               |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `turbo run <task>` or `turbo <task>`, with or without `--filter` | One `turbo run <task> --filter=<package>` per package with work          |
+| `pnpm -r run <script>`, `pnpm --filter <selector> run <script>`  | One `pnpm --filter=<package>… run <script>` per package                  |
+| `bun run --filter <pattern> <script>`, `bun run --workspaces`    | One `bun run --filter <package>… <script>` per package                   |
+| `npm run <script> --workspaces`, `--workspace <name>`            | One `npm run <script> --workspace=<package>…` per package                |
+| A root script that is one of the commands above, as `pnpm test`  | The same, from the root script's own command and the words the step adds |
+| One package's script, as `bun run --cwd packages/core test`      | The same command, with its inputs named                                  |
+| `npm run <script>`, where the script is `npm run a && npm run b` | One step per script the chain runs, in order                             |
 
 The packages come from the workspace the package manager reads:
 `pnpm-workspace.yaml`, or `workspaces` in the root `package.json` for npm, Yarn

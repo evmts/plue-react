@@ -32,10 +32,10 @@ Smithers scheduler and artifact cache with a Bun runner built for this
 workspace. Each of 100 consecutive merges was checked twice on GitHub-hosted
 Ubuntu 24.04 after warming its first parent.
 
-| Configuration | Mean | Median | p95 |
-| --- | ---: | ---: | ---: |
-| Turbo on x64, serial Web tests | 196.1 s | 158.8 s | 390.6 s |
-| Smithers on Arm64, up to four Web test workers | 37.4 s | 13.2 s | 117.7 s |
+| Configuration                                  |    Mean |  Median |     p95 |
+| ---------------------------------------------- | ------: | ------: | ------: |
+| Turbo on x64, serial Web tests                 | 196.1 s | 158.8 s | 390.6 s |
+| Smithers on Arm64, up to four Web test workers |  37.4 s |  13.2 s | 117.7 s |
 
 All 15,030 Web test-file outcomes agreed. Smithers ran 5,503 files and reused
 9,527. The experiment reran the full Web suite on all 64 merges with reuse
