@@ -1,14 +1,18 @@
 /**
- * Bundles the `smthrs` executable (`src/bin.ts`) into `dist/bundle/bin.js`, the
- * one file a published installation runs.
+ * Bundles the `smthrs` executable (`src/bin.ts`) into `dist/bundle/bin.js` and
+ * the lightweight CI/build executor fast path into `dist/bundle-build/bin.js`
+ * for published installations.
  *
  * A start of the unbundled package resolves, reads and links about 3,000
- * modules before it reads a workspace: 6 to 7 s of CPU. The same program as
- * one file starts in under a third of that. The bundle is laid over the
- * installed package and changes nothing else in it: `dist/esm`, `dist/cjs`,
- * the export map and the dependencies stay what other packages import.
+ * modules before it reads a workspace: 6 to 7 s of CPU. The full program as
+ * one file starts in under a third of that, and build/CI invocations (including
+ * `smithers-ci replay`) start even faster by loading `dist/bundle-build/bin.js`,
+ * which omits the durable control plane, backend catalog, TUI, and agent
+ * harnesses. Both bundles sit beside the installed package and change nothing
+ * else in it: `dist/esm`, `dist/cjs`, the export map and the dependencies stay
+ * what other packages import.
  *
- * Three rules keep the one file behaving as the separate files did.
+ * Four rules keep both bundles behaving as the separate files did.
  *
  * 1. **An inlined module keeps its own address.** `import.meta.url`,
  *    `__dirname` and `__filename` in an inlined module name the file that
@@ -96,6 +100,16 @@ export const ownedPackages = {
 
 /** Owned single modules that are not whole packages. */
 export const ownedModules = { "packages/smithers": ["@smthrs/registry/Prompt/jsx-runtime"] }
+
+/** The packages a declaration module shares with the lightweight build bundle. */
+export const buildOwnedPackages = {
+  "packages/smithers/build/build-cli": ownedPackages["packages/smithers/build/build-cli"]
+}
+
+/** Owned single modules shared with the lightweight build bundle. */
+export const buildOwnedModules = {
+  "packages/smithers": ownedModules["packages/smithers"]
+}
 
 const builtin = (specifier) =>
   specifier.startsWith("node:") || specifier.startsWith("bun:") || builtinModules.includes(specifier)
@@ -249,7 +263,13 @@ const overlay = (externals) => ({
       if (builtin(path) || path.startsWith("smthrs-bundle:")) return undefined
       const name = packageName(path)
       if (!externals.has(name) && !optionalProbes.includes(name)) return undefined
-      if (namespace !== "file" || optionalProbes.includes(name)) return { path, external: true }
+      if (
+        (namespace !== "file" && namespace !== "vibelang") ||
+        optionalProbes.includes(name) ||
+        !existsSync(importer)
+      ) {
+        return { path, external: true }
+      }
       const from = packageOf(importer)
       // The bundle is published inside `@smthrs/cli`, so its own imports resolve as written.
       return keyOf(from) === "@smthrs/cli"
@@ -304,13 +324,14 @@ export const publicSpecifiers = (name, root, exports) => {
   return [...specifiers].sort()
 }
 
-/** The owned specifiers, by the directory they resolve from. */
-const ownedSpecifiers = () => {
+/** The owned specifiers, by the directory they resolve from, paired with ordered owner keys. */
+const ownedSpecifiers = (packages = ownedPackages, modules = ownedModules) => {
+  const owners = [...new Set([...Object.keys(packages), ...Object.keys(modules)])]
   const owned = new Map()
-  for (const [owner, names] of Object.entries(ownedPackages)) {
+  for (const owner of owners) {
     const directory = join(repositoryRoot, owner)
     const specifiers = []
-    for (const name of names) {
+    for (const name of packages[owner] ?? []) {
       let root = directory
       while (!existsSync(join(root, "node_modules", name, "package.json"))) root = dirname(root)
       root = realpathSync(join(root, "node_modules", name))
@@ -322,10 +343,148 @@ const ownedSpecifiers = () => {
         : Object.fromEntries(Object.entries(manifest.exports).filter(([subpath]) => published[subpath] !== null))
       specifiers.push(...publicSpecifiers(name, root, exports))
     }
-    owned.set(directory, [...specifiers, ...(ownedModules[owner] ?? [])])
+    owned.set(directory, [...specifiers, ...(modules[owner] ?? [])])
   }
-  return owned
+  return { owners, owned }
 }
+
+const fullEntrySource = (tables) => [
+  ...tables.map((_, index) => `import { modules as modules${index} } from "smthrs-bundle:owned/${index}"`),
+  `const owned = [${tables.map((_, index) => `...modules${index}`).join(", ")}]`,
+  `globalThis[Symbol.for(${JSON.stringify(bundleKey)})] = {`,
+  `  url: import.meta.url,`,
+  `  modules: new Map(owned.map(([specifier, load]) => [specifier, load])),`,
+  `  addresses: new Map(owned.map(([specifier, , address]) => [specifier, address]))`,
+  `}`,
+  `await import("./src/bin.ts")`
+].join("\n")
+
+const buildEntrySource = (tables) => [
+  ...tables.map((_, index) => `import { modules as modules${index} } from "smthrs-bundle:owned/${index}"`),
+  `import * as Audience from "@smthrs/build-cli/Audience"`,
+  `import * as BuildCli from "@smthrs/build-cli/Cli"`,
+  `import * as Environment from "@smthrs/build-cli/Environment"`,
+  `import * as Reporter from "@smthrs/build-cli/Reporter"`,
+  `import { installEffectResolution } from "@smthrs/build-cli/effect-resolution"`,
+  `import * as Redaction from "@smthrs/journal/Redaction"`,
+  `import * as Argv from "./src/cli/Argv.ts"`,
+  `import * as Failure from "./src/internal/Failure.ts"`,
+  `import { refusal } from "./src/internal/NodeVersion.ts"`,
+  `import { packageVersion } from "./src/Version.ts"`,
+  `const owned = [${tables.map((_, index) => `...modules${index}`).join(", ")}]`,
+  `const bundleTable = {`,
+  `  url: import.meta.url,`,
+  `  modules: new Map(owned.map(([specifier, load]) => [specifier, load])),`,
+  `  addresses: new Map(owned.map(([specifier, , address]) => [specifier, address]))`,
+  `}`,
+  `const cliBinMeta = __smthrsOriginMeta("@smthrs/cli", "dist/esm/bin.js")`,
+  `const defaultApprovalsMeta = __smthrsOriginMeta("@smthrs/cli", "dist/esm/cli/TargetApprovals.js")`,
+  `export const runBuild = async ({ args = process.argv.slice(2), approvalsUrl } = {}) => {`,
+  `  const unsupported = refusal(process.versions.node, process.execPath)`,
+  `  if (unsupported !== undefined) {`,
+  `    process.stderr.write(\`\${unsupported}\\n\`)`,
+  `    process.exitCode = 1`,
+  `    return`,
+  `  }`,
+  `  globalThis[Symbol.for(${JSON.stringify(bundleKey)})] = bundleTable`,
+  `  const cliBinUrl = cliBinMeta.url`,
+  `  installEffectResolution({`,
+  `    "@smthrs/agent": cliBinUrl,`,
+  `    "@smthrs/integrations": cliBinUrl,`,
+  `    "@smthrs/patterns": cliBinUrl,`,
+  `    "@smthrs/registry/Prompt/jsx-runtime": cliBinUrl`,
+  `  })`,
+  `  const exitOnPipeClose = () => {`,
+  `    process.exit(0)`,
+  `  }`,
+  `  Reporter.installEpipeHandler(process.stdout, exitOnPipeClose)`,
+  `  Reporter.installEpipeHandler(process.stderr, exitOnPipeClose)`,
+  `  Environment.anchorSearchPath(process.env, process.cwd())`,
+  `  const explicitCache = Environment.takeCache(process.env)`,
+  `  const login = explicitCache.cacheLogin`,
+  `    ? (await import(new URL("./cli/McpRemote.js", cliBinUrl).href)).cacheFromLogin(process.env, explicitCache.cacheLogin)`,
+  `    : undefined`,
+  `  const cache = login ?? explicitCache`,
+  `  const controller = new AbortController()`,
+  `  let interrupted`,
+  `  let status = 0`,
+  `  const exit = (code) => {`,
+  `    if (code !== 0) status = code`,
+  `    process.exitCode = interrupted ?? status`,
+  `  }`,
+  `  const interrupt = (signal, listener) => {`,
+  `    interrupted = signal === "SIGINT" ? 130 : 143`,
+  `    process.exitCode = interrupted`,
+  `    controller.abort(new Error(\`smthrs interrupted by \${signal}\`))`,
+  `    queueMicrotask(() => process.removeListener(signal, listener))`,
+  `  }`,
+  `  const onSigint = () => interrupt("SIGINT", onSigint)`,
+  `  const onSigterm = () => interrupt("SIGTERM", onSigterm)`,
+  `  process.on("SIGINT", onSigint)`,
+  `  process.on("SIGTERM", onSigterm)`,
+  `  const stdoutTerminal = Reporter.terminalOf(process.stdout)`,
+  `  const stderrTerminal = Reporter.terminalOf(process.stderr)`,
+  `  const approvals = {`,
+  `    granted: async (request) => {`,
+  `      const targetUrl = approvalsUrl ?? defaultApprovalsMeta.url`,
+  `      return (await import(targetUrl)).store.granted(request)`,
+  `    }`,
+  `  }`,
+  `  try {`,
+  `    const presentation = Audience.fromArguments(args, {`,
+  `      env: process.env,`,
+  `      stdout: stdoutTerminal.isTTY,`,
+  `      stderr: stderrTerminal.isTTY,`,
+  `      mcp: false`,
+  `    })`,
+  `    const cli = BuildCli.makeCli({`,
+  `      cliName: "smthrs",`,
+  `      cliVersion: packageVersion,`,
+  `      cliDescription: "Build workspace targets and operate durable agent flows",`,
+  `      ...cache,`,
+  `      signal: controller.signal,`,
+  `      environment: process.env,`,
+  `      stdout: stdoutTerminal,`,
+  `      stderr: stderrTerminal,`,
+  `      presentation,`,
+  `      exit,`,
+  `      approvals`,
+  `    })`,
+  `    const parsed = Argv.parse(args, cli)`,
+  `    Object.assign(`,
+  `      presentation,`,
+  `      Audience.resolve({`,
+  `        env: process.env,`,
+  `        stdout: stdoutTerminal.isTTY,`,
+  `        stderr: stderrTerminal.isTTY,`,
+  `        audience: parsed.audience === "auto" || parsed.audience === "human" || parsed.audience === "agent"`,
+  `          ? parsed.audience`,
+  `          : undefined,`,
+  `        silent: parsed.silent || parsed.quiet,`,
+  `        verbose: parsed.verbose,`,
+  `        formatExplicit: parsed.json || parsed.format !== undefined,`,
+  `        mcp: false`,
+  `      })`,
+  `    )`,
+  `    const jsonOutput = parsed.json || parsed.format === "json" || parsed.format === "jsonl"`,
+  `    await cli.serve(Audience.incurArguments([...parsed.incurArgv], presentation), {`,
+  `      env: process.env,`,
+  `      exit,`,
+  `      stdout: (text) => stdoutTerminal.write(jsonOutput ? Failure.terminalSafeJson(text) : text)`,
+  `    })`,
+  `  } catch (cause) {`,
+  `    if (interrupted === undefined) {`,
+  `      const text = Failure.commandReport(cause, Argv.parse(args).verbose)`,
+  `      stderrTerminal.write(\`\${String(Redaction.redactDiagnostic(text))}\\n\`)`,
+  `      exit(1)`,
+  `    }`,
+  `  } finally {`,
+  `    process.removeListener("SIGINT", onSigint)`,
+  `    process.removeListener("SIGTERM", onSigterm)`,
+  `    process.exitCode = interrupted ?? status`,
+  `  }`,
+  `}`
+].join("\n")
 
 /**
  * The bundle's entry and the tables of shared modules, as modules the bundler
@@ -337,7 +496,7 @@ const ownedSpecifiers = () => {
  * workspace file imports it, and the entry records the file that module is
  * published as.
  */
-const entryModules = (owned) => ({
+const entryModules = (owned, entrySource = fullEntrySource) => ({
   name: "smthrs-bundle-entry",
   setup(context) {
     const tables = [...owned.keys()]
@@ -345,16 +504,7 @@ const entryModules = (owned) => ({
     context.onLoad({ filter: /^entry$/, namespace: "smthrs-bundle" }, () => ({
       resolveDir: packageRoot,
       loader: "js",
-      contents: [
-        ...tables.map((_, index) => `import { modules as modules${index} } from "smthrs-bundle:owned/${index}"`),
-        `const owned = [${tables.map((_, index) => `...modules${index}`).join(", ")}]`,
-        `globalThis[Symbol.for(${JSON.stringify(bundleKey)})] = {`,
-        `  url: import.meta.url,`,
-        `  modules: new Map(owned.map(([specifier, load]) => [specifier, load])),`,
-        `  addresses: new Map(owned.map(([specifier, , address]) => [specifier, address]))`,
-        `}`,
-        `await import("./src/bin.ts")`
-      ].join("\n")
+      contents: entrySource(tables)
     }))
     const asImport = (specifier, resolveDir) =>
       context.resolve(specifier, { kind: "import-statement", resolveDir, importer: join(resolveDir, "package.json"), namespace: "file" })
@@ -380,7 +530,7 @@ const entryModules = (owned) => ({
  * names to resolve in turn, each from the package before it. Shortest chain
  * first, then by name, so two builds of one tree write the same file.
  */
-export const dependencyChains = (metafile, cwd) => {
+export const dependencyChains = (metafile, cwd, owners = Object.keys(ownedPackages)) => {
   const edges = new Map()
   const edge = (from, name, to) => {
     if (from === to) return
@@ -388,7 +538,12 @@ export const dependencyChains = (metafile, cwd) => {
     if (!out.has(name)) out.set(name, to)
     edges.set(from, out)
   }
-  const keyOfInput = (input) => input.includes(":") && !existsSync(resolve(cwd, input)) ? undefined : keyOf(packageOf(resolve(cwd, input)))
+  const keyOfInput = (input) => {
+    const normalized = input.startsWith("vibelang:") ? input.slice("vibelang:".length) : input
+    return normalized.includes(":") && !existsSync(resolve(cwd, normalized))
+      ? undefined
+      : keyOf(packageOf(resolve(cwd, normalized)))
+  }
   for (const [input, { imports }] of Object.entries(metafile.inputs)) {
     for (const { path, original, external } of imports) {
       if (external || original === undefined || !bare(original) || builtin(original)) continue
@@ -397,7 +552,7 @@ export const dependencyChains = (metafile, cwd) => {
       // A table of shared modules resolves from the package that owns them.
       const owner = /^smthrs-bundle:owned\/(\d+)$/.exec(input)
       const from = owner !== null
-        ? keyOf(packageOf(join(repositoryRoot, Object.keys(ownedPackages)[Number(owner[1])], "package.json")))
+        ? keyOf(packageOf(join(repositoryRoot, owners[Number(owner[1])], "package.json")))
         : input === "smthrs-bundle:entry"
         ? "@smthrs/cli"
         : keyOfInput(input)
@@ -453,8 +608,11 @@ export const nodeResolution = { mainFields: ["main"], conditions: ["module-sync"
 /** Warnings that mean an inlined module will look for a file the bundle does not hold. */
 const fatalWarnings = new Set(["require-resolve-not-external", "unsupported-require-call"])
 
-export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packageRoot, "dist/bundle") } = {}) => {
-  const owned = ownedSpecifiers()
+const defaultFullOutdir = resolve(packageRoot, "dist/bundle")
+const defaultBuildOutdir = resolve(packageRoot, "dist/bundle-build")
+
+const emitBundle = async ({ entrySource, packages, modules, outdir, logLevel, label }) => {
+  const { owners, owned } = ownedSpecifiers(packages, modules)
   const result = await build({
     entryPoints: { bin: "smthrs-bundle:entry" },
     outdir,
@@ -469,10 +627,10 @@ export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packa
     write: false,
     logLevel,
     logOverride: Object.fromEntries([...fatalWarnings].map((id) => [id, "error"])),
-    plugins: [entryModules(owned), locating(vibelang({ root: packageRoot })), overlay(new Set(externalPackages))]
+    plugins: [entryModules(owned, entrySource), locating(vibelang({ root: packageRoot })), overlay(new Set(externalPackages))]
   })
-  if (result.errors.length > 0) throw new Error("The CLI bundle failed to build")
-  const chains = dependencyChains(result.metafile, packageRoot)
+  if (result.errors.length > 0) throw new Error(`The ${label} bundle failed to build`)
+  const chains = dependencyChains(result.metafile, packageRoot, owners)
   const chainOf = (key) => {
     const chain = chains.get(key)
     if (chain === undefined) throw new Error(`No dependency chain from @smthrs/cli reaches ${key}`)
@@ -483,7 +641,7 @@ export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packa
   for (const file of result.outputFiles) {
     const used = new Set()
     const text = file.text
-      .replace(/__smthrsOriginMeta\(("(?:[^"\\]|\\.)*"), /g, (call, key) => {
+      .replace(/__smthrsOriginMeta\(("(?:[^"\\]|\\.)*"),\s*/g, (call, key) => {
         used.add(JSON.parse(key))
         return call
       })
@@ -491,7 +649,47 @@ export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packa
     const table = Object.fromEntries([...used].sort().map((key) => [key, chainOf(key)]))
     writeFileSync(file.path, text.replace("__SMTHRS_CHAINS__", () => JSON.stringify(table)))
   }
-  return { metafile: result.metafile, chains }
+  return { metafile: result.metafile, chains, file: resolve(outdir, "bin.js") }
+}
+
+/** Builds the full unified CLI bundle (`dist/bundle/bin.js`). */
+export const buildFullBundle = async ({ logLevel = "warning", outdir = defaultFullOutdir } = {}) =>
+  emitBundle({
+    entrySource: fullEntrySource,
+    packages: ownedPackages,
+    modules: ownedModules,
+    outdir,
+    logLevel,
+    label: "CLI"
+  })
+
+/** Builds the lightweight CI/build executor bundle (`dist/bundle-build/bin.js`). */
+export const buildFastBundle = async ({ logLevel = "warning", outdir = defaultBuildOutdir } = {}) =>
+  emitBundle({
+    entrySource: buildEntrySource,
+    packages: buildOwnedPackages,
+    modules: buildOwnedModules,
+    outdir,
+    logLevel,
+    label: "CLI build fast-path"
+  })
+
+/**
+ * Builds the full CLI bundle and, when building into the default location or
+ * when `buildOutdir` is supplied, also builds the lightweight build fast-path
+ * bundle into its own directory so `Planner.ts` fingerprints each bundle's
+ * actual bytes independently.
+ */
+export const buildBundle = async ({
+  logLevel = "warning",
+  outdir = defaultFullOutdir,
+  buildOutdir = outdir === defaultFullOutdir ? defaultBuildOutdir : undefined
+} = {}) => {
+  const full = await buildFullBundle({ logLevel, outdir })
+  const fast = buildOutdir === undefined ? undefined : await buildFastBundle({ logLevel, outdir: buildOutdir })
+  return fast === undefined
+    ? { metafile: full.metafile, chains: full.chains }
+    : { metafile: full.metafile, chains: full.chains, build: fast }
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await buildBundle()

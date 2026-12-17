@@ -21,5 +21,6 @@ await compileCommonJs(resolve(packageRoot, "src"), resolve(packageRoot, "dist/cj
 
 await buildTui()
 
-// The one file a published installation runs; `dist/esm` stays what other packages import.
+// The precompiled bundles a published installation runs (`dist/bundle/bin.js`
+// and `dist/bundle-build/bin.js`); `dist/esm` stays what other packages import.
 await buildBundle()

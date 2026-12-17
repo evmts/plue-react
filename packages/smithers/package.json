@@ -6,6 +6,7 @@
   "smthrs": {
     "group": "agent",
     "bundle": "./dist/bundle/bin.js",
+    "buildBundle": "./dist/bundle-build/bin.js",
     "privateEffectAdapters": [
       "@effect/platform-bun",
       "@effect/platform-node",

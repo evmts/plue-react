@@ -14,6 +14,9 @@ import vibelang from "vibelang-unplugin/esbuild"
 import { originFile, packageRoot, resolveFrom, resolveHooks } from "../bin/bundle-origin.mjs"
 import {
   buildBundle,
+  buildFastBundle,
+  buildOwnedModules,
+  buildOwnedPackages,
   dependencyChains,
   externalPackages,
   inliningRefusal,
@@ -353,5 +356,136 @@ test("the real program bundles into one file that imports only what its packages
     assert.deepEqual(chains.get("@smthrs/build-cli"), ["@smthrs/build-cli"])
   } finally {
     rmSync(outdir, { recursive: true, force: true })
+  }
+})
+
+test("dependencyChains supports custom owner lists and vibelang-prefixed inputs", () =>
+  withTree({
+    ...installation,
+    "src/Flow.vibe": ""
+  }, (root) => {
+    const metafile = {
+      inputs: {
+        "smthrs-bundle:entry": { imports: [{ path: "vibelang:src/Flow.vibe", original: "./src/Flow.vibe" }] },
+        "vibelang:src/Flow.vibe": {
+          imports: [{ path: "node_modules/outer/index.js", original: "outer" }]
+        },
+        "node_modules/outer/index.js": {
+          imports: [{ path: "node_modules/outer/node_modules/inner/index.js", original: "inner" }]
+        }
+      }
+    }
+    assert.deepEqual([...dependencyChains(metafile, root, ["packages/smithers/build/build-cli"])], [
+      ["@smthrs/cli", []],
+      ["outer@1.2.3", ["outer"]],
+      ["inner@4.5.6", ["outer", "inner"]]
+    ])
+  }))
+
+test("the lightweight build bundle owns every build-cli shared package and omits agent-only owned packages", () => {
+  const owned = new Set([...Object.values(buildOwnedPackages).flat(), ...Object.values(buildOwnedModules).flat()])
+  const resolver = readFileSync(join(cliRoot, "build/build-cli/src/effect-resolution.js"), "utf8")
+  const builtIn = JSON.parse(/const cliOwnedPackages = (\[[^\]]*\])/.exec(resolver)[1])
+  assert.ok(builtIn.length > 0)
+  for (const name of ["effect", ...builtIn, "@smthrs/registry/Prompt/jsx-runtime"]) {
+    assert.ok(owned.has(name), `${name} is required in the lightweight build bundle's shared table`)
+  }
+  for (const omitted of ["@smthrs/agent", "@smthrs/integrations", "@smthrs/patterns", "@smthrs/evals", "@smthrs/scorers"]) {
+    assert.ok(!owned.has(omitted), `${omitted} should stay out of the lightweight build bundle's shared table`)
+  }
+})
+
+test("package.json declares and packs both precompiled bundles", () => {
+  const manifest = JSON.parse(readFileSync(join(cliRoot, "package.json"), "utf8"))
+  assert.equal(manifest.smthrs?.bundle, "./dist/bundle/bin.js")
+  assert.equal(manifest.smthrs?.buildBundle, "./dist/bundle-build/bin.js")
+  assert.ok(manifest.files.includes("bin/**/*.mjs"))
+  assert.ok(manifest.files.includes("dist/**/*.js"))
+})
+
+test("the lightweight build bundle is smaller, deterministic, and omits the unified command tree", { timeout: 600_000 }, async () => {
+  const fullOutdir = mkdtempSync(join(tmpdir(), "smthrs-bundle-full-"))
+  const firstOutdir = mkdtempSync(join(tmpdir(), "smthrs-bundle-build-a-"))
+  const secondOutdir = mkdtempSync(join(tmpdir(), "smthrs-bundle-build-b-"))
+  try {
+    const built = await buildBundle({ outdir: fullOutdir, buildOutdir: firstOutdir, logLevel: "silent" })
+    assert.ok(built.build !== undefined)
+    const second = await buildFastBundle({ outdir: secondOutdir, logLevel: "silent" })
+    assert.deepEqual(readdirSync(firstOutdir), ["bin.js"])
+    assert.deepEqual(readdirSync(secondOutdir), ["bin.js"])
+
+    const fullText = readFileSync(join(fullOutdir, "bin.js"), "utf8")
+    const fastText = readFileSync(join(firstOutdir, "bin.js"), "utf8")
+    const secondText = readFileSync(join(secondOutdir, "bin.js"), "utf8")
+    assert.equal(fastText, secondText, "buildFastBundle output must be deterministic")
+    assert.ok(
+      Buffer.byteLength(fastText) < Buffer.byteLength(fullText),
+      `expected fast build bundle (${Buffer.byteLength(fastText)} B) to be smaller than full bundle (${Buffer.byteLength(fullText)} B)`
+    )
+    assert.doesNotMatch(fastText, /__SMTHRS_CHAINS__/)
+    assert.match(fastText, /export\s*\{[^}]*\brunBuild\b/)
+
+    // Shared declaration packages resolve from the lightweight bundle's table with their published addresses.
+    for (const specifier of ["effect", "effect/Schema", "@smthrs/targets", "@smthrs/plan", "@smthrs/core", "@smthrs/flow", "@smthrs/registry/Prompt/jsx-runtime"]) {
+      assert.ok(fastText.includes(`[${JSON.stringify(specifier)}, () => `), `${specifier} is not in the build bundle's table`)
+    }
+    assert.match(fastText, /\["effect\/Schema", \(\) => [^\n]*__smthrsOriginMeta\("effect@[^"]+", "dist\/Schema\.js"\)\]/)
+    assert.match(fastText, /\["@smthrs\/targets", \(\) => [^\n]*__smthrsOriginMeta\("@smthrs\/targets", "dist\/esm\/[^"]+\.js"\)\]/)
+    const tableEntries = [...fastText.matchAll(/\["([^"]+)", \(\) => [^\n]*__smthrsOriginMeta\(/g)]
+    assert.ok(tableEntries.length > 500, `expected > 500 shared module entries, got ${tableEntries.length}`)
+
+    // Shared targets and journal code import database and control helpers.
+    // The unified entry and its optional command groups must stay out.
+    const inputs = Object.keys(built.build.metafile.inputs).map((entry) => entry.replaceAll("\\", "/"))
+    const forbidden = [
+      "src/Cli.ts",
+      "src/NodeControl.ts",
+      "src/cli/TargetApprovals.ts",
+      "src/internal/backend/catalog.mvp.json",
+      "src/internal/backend/ProductApi.ts",
+      "agent/src/",
+      "agent/evals/src/",
+      "agent/scorers/src/",
+      "gateway/src/",
+      "mcp/src/",
+      "migrate/src/",
+      "flows/patterns/src/"
+    ]
+    for (const pattern of forbidden) {
+      assert.deepEqual(
+        inputs.filter((input) => pattern === "src/Cli.ts" ? input === pattern : input.includes(pattern)),
+        [],
+        `lightweight build bundle unexpectedly pulled in ${pattern}`
+      )
+    }
+
+    // External imports resolve through `bundle-origin.mjs` from `dist/bundle-build/bin.js` cleanly.
+    const installed = pathToFileURL(join(cliRoot, "dist/bundle-build/bin.js")).href
+    const declares = (chain, name) => {
+      const manifest = JSON.parse(readFileSync(join(packageRoot(installed, chain), "package.json"), "utf8"))
+      return [manifest.dependencies, manifest.peerDependencies, manifest.optionalDependencies].some((group) => group?.[name] !== undefined)
+    }
+    const [output] = Object.values(built.build.metafile.outputs)
+    let outside = 0
+    for (const { path, external } of output.imports) {
+      if (!external || path.startsWith("node:") || path.startsWith("bun:") || builtinModules.includes(path)) continue
+      if (path === "../../bin/bundle-origin.mjs" || optionalProbes.includes(packageName(path))) continue
+      outside += 1
+      const from = /^smthrs-from:([^!]*)!(.*)$/.exec(path)
+      const name = packageName(from === null ? path : from[2])
+      assert.ok(externalPackages.includes(name), `${path} is left outside the build bundle and is not an allowed external package`)
+    }
+    assert.ok(outside > 0)
+    for (const [, chain, specifier] of fastText.matchAll(/["']smthrs-from:([^!"']*)!([^"']+)["']/g)) {
+      assert.doesNotMatch(chain, /@\d/)
+      assert.ok(declares(chain.split(","), packageName(specifier)), `${chain} does not declare ${specifier}`)
+    }
+    assert.deepEqual(built.build.chains.get("@smthrs/cli"), [])
+    assert.deepEqual(built.build.chains.get("@smthrs/build-cli"), ["@smthrs/build-cli"])
+    assert.deepEqual(second.chains.get("@smthrs/cli"), [])
+  } finally {
+    rmSync(fullOutdir, { recursive: true, force: true })
+    rmSync(firstOutdir, { recursive: true, force: true })
+    rmSync(secondOutdir, { recursive: true, force: true })
   }
 })

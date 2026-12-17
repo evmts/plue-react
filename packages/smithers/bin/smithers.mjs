@@ -7,22 +7,26 @@
  * unsupported on Bun (the release policy). Bun honours the shebang unless
  * `--bun` is passed, and `--bun` execution of this CLI is unsupported.
  *
- * A published install ships the program twice: `dist/bundle/bin.js`, the whole
- * program as one file, and `dist/esm/bin.js`, the same program as the separate
- * modules other packages import. The shim runs the one file: a start then
- * loads one file where the separate modules are about 3,000, and Node keeps
- * its compiled code between starts (see `keepCompiledCode`). The separate
- * modules run when the installation has no bundle, and on a Node older than
- * the supported one, which is how that Node still gets the line that names
- * the Node it needs. `--version` alone needs neither: the launcher prints the
- * version in the manifest, as `src/bin.ts` does, and loads no program.
+ * A published install ships the program in three forms: `dist/bundle-build/bin.js`
+ * (the lightweight build/CI executor fast path), `dist/bundle/bin.js` (the whole
+ * unified CLI as one file), and `dist/esm/bin.js` (the separate modules other
+ * packages import). Eligible build/CI invocations (including `smithers-ci replay`
+ * runs) load the lightweight bundle so they skip parsing and initializing the
+ * durable control plane, backend catalog, and agent harnesses; every other
+ * command runs the full bundle, and Node keeps compiled code between starts
+ * (see `keepCompiledCode`). The separate modules run when no bundle is present,
+ * when bundles are disabled, or on a Node older than the supported one, which is
+ * how that Node still gets the line that names the Node it needs. `--version`
+ * alone needs neither: the launcher prints the version in the manifest, as
+ * `src/bin.ts` does, and loads no program.
  *
- * A source checkout always runs `src/bin.ts`, even when stale `dist`
- * output is present, through Node's type stripping — the same path the tests use. That
- * is what makes `pnpm exec smthrs` run the working tree during development
- * with no build step, which `packages/smithers/test/support/check-local-smithers.mjs` requires.
- * Its compiled VibeLang is kept in `.cache/vibelang` unless
- * `VIBELANG_CACHE_DIR` names another directory.
+ * A source checkout always runs `src/bin.ts` (or the source build-only path),
+ * even when stale `dist` output is present, through Node's type stripping — the
+ * same path the tests use. That is what makes `pnpm exec smthrs` run the working
+ * tree during development with no build step, which
+ * `packages/smithers/test/support/check-local-smithers.mjs` requires. Its
+ * compiled VibeLang is kept in `.cache/vibelang` unless `VIBELANG_CACHE_DIR`
+ * names another directory.
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import * as Module from "node:module"
@@ -30,6 +34,11 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { danglingWorkspaceLinkHint } from "./dangling-workspace-links.mjs"
+import {
+  isBundleLoadFallbackError,
+  isFastBuildCommand,
+  selectRuntime
+} from "./launcher.mjs"
 
 // A start that holds the shared cache's token and runs targets starts again where they see no other process.
 // A start with no token loads nothing for this.
@@ -43,6 +52,8 @@ if (process.env.SMITHERS_CACHE_TOKEN || process.env.SMITHERS_CACHE_READ_TOKEN ||
 
 const built = new URL("../dist/esm/bin.js", import.meta.url)
 const bundle = new URL("../dist/bundle/bin.js", import.meta.url)
+const buildBundle = new URL("../dist/bundle-build/bin.js", import.meta.url)
+const bundleOrigin = new URL("./bundle-origin.mjs", import.meta.url)
 // A checkout may also have old build output; only registry installations use it.
 const checkout = existsSync(new URL("../../../pnpm-workspace.yaml", import.meta.url))
 
@@ -69,69 +80,6 @@ const start = async (entry) => {
   await load(entry)
 }
 
-/** Build execution verbs that live wholly in `@smthrs/build-cli` and need no durable engine at startup. */
-const buildOnlyVerbs = new Set(["ci", "build", "test", "lint", "docs", "bench", "affected"])
-
-/** Flags that need unified help/discovery, compatibility normalization, or protocol transports. */
-const unifiedOnlyFlags = new Set([
-  "--",
-  "--help",
-  "-h",
-  "--version",
-  "--mcp",
-  "--http",
-  "--llms",
-  "--llms-full",
-  "--schema",
-  "--incur-update-check",
-  "--update",
-  "--root",
-  "--quiet",
-  "--no-quiet",
-  "--no-json",
-  "--no-silent",
-  "--no-verbose",
-  "--backend",
-  "--mcp-config",
-  "--filter-output",
-  "--token-limit",
-  "--token-offset"
-])
-
-const unifiedOnlyPrefixes = [
-  "--root=",
-  "--quiet=",
-  "--json=",
-  "--silent=",
-  "--verbose=",
-  "--mcp=",
-  "--http=",
-  "--backend=",
-  "--mcp-config="
-]
-
-const booleanLiterals = new Set(["true", "false", "1", "0", "yes", "no", "y", "n", "on", "off"])
-
-/**
- * Whether `args` can run directly on `@smthrs/build-cli` without importing the durable engine,
- * control plane, MCP server, or backend command tree. Any ambiguity falls back to the full CLI.
- */
-const isFastBuildCommand = (args) => {
-  if (process.versions.bun !== undefined || typeof Module.registerHooks !== "function") return false
-  if (args.length < 2 || !buildOnlyVerbs.has(args[0])) return false
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]
-    if (unifiedOnlyFlags.has(arg) || unifiedOnlyPrefixes.some((prefix) => arg.startsWith(prefix))) return false
-    if (
-      (arg === "--json" || arg === "--silent" || arg === "--verbose") &&
-      args[index + 1] !== undefined && booleanLiterals.has(args[index + 1])
-    ) {
-      return false
-    }
-  }
-  return true
-}
-
 /**
  * Lighter Node-only build entry that defers durable engine and control-plane initialization
  * while preserving Node version checks, cache-secret stripping, effect resolution hooks,
@@ -155,12 +103,11 @@ const runBuildOnly = async (args, fromSource) => {
     "@smthrs/patterns": binUrl,
     "@smthrs/registry/Prompt/jsx-runtime": binUrl
   })
-  const [Argv, Failure, Audience, BuildCli, Diagnostic, Environment, Reporter, { packageVersion }] = await Promise.all([
+  const [Argv, Failure, Audience, BuildCli, Environment, Reporter, { packageVersion }] = await Promise.all([
     load(new URL(`${base}cli/Argv${ext}`, import.meta.url).href),
     load(new URL(`${base}internal/Failure${ext}`, import.meta.url).href),
     load("@smthrs/build-cli/Audience"),
     load("@smthrs/build-cli/Cli"),
-    load("@smthrs/build-cli/Diagnostic"),
     load("@smthrs/build-cli/Environment"),
     load("@smthrs/build-cli/Reporter"),
     load(new URL(`${base}Version${ext}`, import.meta.url).href)
@@ -220,6 +167,21 @@ const runBuildOnly = async (args, fromSource) => {
       approvals
     })
     const parsed = Argv.parse(args, cli)
+    Object.assign(
+      presentation,
+      Audience.resolve({
+        env: process.env,
+        stdout: stdoutTerminal.isTTY,
+        stderr: stderrTerminal.isTTY,
+        audience: parsed.audience === "auto" || parsed.audience === "human" || parsed.audience === "agent"
+          ? parsed.audience
+          : undefined,
+        silent: parsed.silent || parsed.quiet,
+        verbose: parsed.verbose,
+        formatExplicit: parsed.json || parsed.format !== undefined,
+        mcp: false
+      })
+    )
     const jsonOutput = parsed.json || parsed.format === "json" || parsed.format === "jsonl"
     await cli.serve(Audience.incurArguments([...parsed.incurArgv], presentation), {
       env: process.env,
@@ -228,13 +190,13 @@ const runBuildOnly = async (args, fromSource) => {
     })
   } catch (cause) {
     if (interrupted === undefined) {
-      const raw = Diagnostic.report(cause, { verbose: args.includes("--verbose") })
+      const raw = Failure.commandReport(cause, Argv.parse(args).verbose)
       let text = raw
       try {
         const Redaction = await import("@smthrs/journal/Redaction")
         text = String(Redaction.redactDiagnostic(raw))
       } catch {
-        // Fall back to the diagnostic line if redaction cannot load.
+        // Fall back to the command report if redaction cannot load.
       }
       stderrTerminal.write(`${text}\n`)
       exit(1)
@@ -247,16 +209,60 @@ const runBuildOnly = async (args, fromSource) => {
 }
 
 /**
- * Whether this start runs the one file. The bundle names every Node builtin
- * the program uses when it loads, so it loads only on a supported Node; an
- * older one runs the separate modules, whose entry refuses it by name. Bun,
- * which the CLI does not support, keeps running what it ran before.
+ * Whether this Node release satisfies the installed package's minimum version.
+ * The bundles name every Node builtin the program uses when they load, so they
+ * load only on a supported Node; an older one runs the separate modules, whose
+ * entry refuses it by name.
  */
-const bundled = async () => {
-  if (checkout || process.versions.bun !== undefined || typeof Module.registerHooks !== "function") return false
-  if (!existsSync(fileURLToPath(bundle))) return false
-  const { satisfies } = await import(new URL("../dist/esm/internal/NodeVersion.js", import.meta.url).href)
+const nodeSupported = async () => {
+  if (process.versions.bun !== undefined || typeof Module.registerHooks !== "function") return false
+  const nodeVersion = new URL("../dist/esm/internal/NodeVersion.js", import.meta.url)
+  if (!existsSync(fileURLToPath(nodeVersion))) return false
+  const { satisfies } = await import(nodeVersion.href)
   return satisfies(process.versions.node)
+}
+
+/**
+ * Runs the lightweight precompiled build bundle (`dist/bundle-build/bin.js`).
+ * Returns `false` only when the bundle itself cannot be loaded before execution
+ * starts, allowing a clean fallback without replaying any command work.
+ */
+const runBundledBuild = async (args) => {
+  const { resolveHooks } = await import(bundleOrigin.href)
+  const hooks = Module.registerHooks(resolveHooks(buildBundle.href))
+  let mod
+  try {
+    mod = await import(buildBundle.href).catch((cause) => {
+      if (!isBundleLoadFallbackError(cause, buildBundle.href)) throw cause
+      return undefined
+    })
+  } catch (cause) {
+    hooks.deregister()
+    throw cause
+  }
+  if (typeof mod?.runBuild !== "function") {
+    hooks.deregister()
+    return false
+  }
+  try {
+    await mod.runBuild({
+      args,
+      approvalsUrl: new URL("../dist/esm/cli/TargetApprovals.js", import.meta.url).href
+    })
+    return true
+  } finally {
+    hooks.deregister()
+  }
+}
+
+/**
+ * Runs the full precompiled CLI bundle (`dist/bundle/bin.js`).
+ * Hooks stay registered because `src/bin.ts` invokes `start()` asynchronously.
+ */
+const runFullBundle = async () => {
+  const { resolveHooks } = await import(bundleOrigin.href)
+  Module.registerHooks(resolveHooks(bundle.href))
+  await start(bundle.href)
 }
 
 /** How many files the launcher's own directory of compiled code holds before the launcher empties it. */
@@ -317,7 +323,7 @@ const ownCompiledCode = () => {
  * {@link ownCompiledCode}), which it empties when it grows too large.
  */
 const keepCompiledCode = () => {
-  if (process.env.NODE_DISABLE_COMPILE_CACHE) return
+  if (typeof Module.enableCompileCache !== "function" || process.env.NODE_DISABLE_COMPILE_CACHE) return
   if (process.env.NODE_COMPILE_CACHE) {
     Module.enableCompileCache()
     return
@@ -326,29 +332,7 @@ const keepCompiledCode = () => {
   if (directory !== undefined) Module.enableCompileCache(directory)
 }
 
-// Only opted-in workspaces have a default affected selection. Preserve
-// affected <verb> and all of its flags in the normal build CLI.
-const [, , command, option] = process.argv
-if (command === "affected" && process.argv.length <= 4 &&
-    (option === undefined || option === "--watch") && existsSync(".smithers/affected.json")) {
-  const { run } = await import("./affected/run.mjs")
-  await run(option === "--watch")
-} else if (await bundled()) {
-  if (process.argv.length === 3 && process.argv[2] === "--version") {
-    const { packageVersion } = await import(new URL("../dist/esm/Version.js", import.meta.url).href)
-    process.stdout.write(`${packageVersion}\n`)
-  } else {
-    keepCompiledCode()
-    // The bundle's imports of packages left outside it resolve from the package that imports them.
-    const { resolveHooks } = await import("./bundle-origin.mjs")
-    Module.registerHooks(resolveHooks(bundle.href))
-    await start(bundle.href)
-  }
-} else if (!checkout && existsSync(fileURLToPath(built))) {
-  const original = process.argv.slice(2)
-  if (isFastBuildCommand(original)) await runBuildOnly(original, false)
-  else await start(built.href)
-} else {
+const useCheckoutCache = () => {
   // A checkout compiles its VibeLang sources as they load. VibeLang keeps what
   // it compiled under the temporary directory by default, so a start under a
   // new TMPDIR, as every test makes, compiled every package again (40 compiler
@@ -356,7 +340,68 @@ if (command === "affected" && process.argv.length <= 4 &&
   // an ignored directory beside the package's sources: a test's sandbox mounts
   // `node_modules` read-only, and a replay's jail can still read it there.
   process.env.VIBELANG_CACHE_DIR ??= fileURLToPath(new URL("../.cache/vibelang", import.meta.url))
+}
+
+// Only opted-in workspaces have a default affected selection. Preserve
+// affected <verb> and all of its flags in the normal build CLI.
+const [, , command, option] = process.argv
+if (
+  command === "affected" && process.argv.length <= 4 &&
+  (option === undefined || option === "--watch") && existsSync(".smithers/affected.json")
+) {
+  const { run } = await import("./affected/run.mjs")
+  await run(option === "--watch")
+} else {
   const original = process.argv.slice(2)
-  if (isFastBuildCommand(original)) await runBuildOnly(original, true)
-  else await start(new URL("../src/bin.ts", import.meta.url).href)
+  const hasBuildBundle = !checkout && existsSync(fileURLToPath(buildBundle))
+  const hasFullBundle = !checkout && existsSync(fileURLToPath(bundle))
+  const hasBuiltEntry = !checkout && existsSync(fileURLToPath(built))
+  const hasBundleOrigin = existsSync(fileURLToPath(bundleOrigin))
+  const supported =
+    !checkout && (hasBuildBundle || hasFullBundle || (hasBuiltEntry && isFastBuildCommand(original)))
+      ? await nodeSupported()
+      : false
+  const mode = selectRuntime({
+    args: original,
+    checkout,
+    nodeSupported: supported,
+    hasBuildBundle,
+    hasFullBundle,
+    hasBuiltEntry,
+    hasBundleOrigin,
+    versions: process.versions,
+    registerHooks: Module.registerHooks,
+    env: process.env
+  })
+  if (mode === "version") {
+    const { packageVersion } = await import(new URL("../dist/esm/Version.js", import.meta.url).href)
+    process.stdout.write(`${packageVersion}\n`)
+  } else if (mode === "build-bundle") {
+    keepCompiledCode()
+    const ran = await runBundledBuild(original)
+    if (!ran) {
+      if (hasFullBundle && hasBundleOrigin && process.env.SMITHERS_DISABLE_BUNDLE !== "1") {
+        await runFullBundle()
+      } else if (hasBuiltEntry) {
+        await runBuildOnly(original, false)
+      } else {
+        useCheckoutCache()
+        await runBuildOnly(original, true)
+      }
+    }
+  } else if (mode === "full-bundle") {
+    keepCompiledCode()
+    await runFullBundle()
+  } else if (mode === "built-fast") {
+    keepCompiledCode()
+    await runBuildOnly(original, false)
+  } else if (mode === "built") {
+    await start(built.href)
+  } else if (mode === "source-fast") {
+    useCheckoutCache()
+    await runBuildOnly(original, true)
+  } else {
+    useCheckoutCache()
+    await start(new URL("../src/bin.ts", import.meta.url).href)
+  }
 }
