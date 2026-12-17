@@ -295,3 +295,57 @@ test("a failed save is actionable without a receipt and digest counts exclude th
   const digest = stream.get("heartbeat").lastReport.detail
   assert.match(digest, /inquiry HTTP 503 responses 3\nmeasurement HTTP 503 responses 1\n/)
 })
+
+test("one internal check holds alerts until receipt confirmation and preserves human requests", async (t) => {
+  const { db, env, stream, tick, keys, emails } = fixture(t)
+  const start = performance.now()
+  const phase = tick(now, async () => "unconfigured")
+  keys.push({ name: "inquiry:" + "d".repeat(64) })
+  await phase.intake()
+  const insert = db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,?,?)")
+  for (const kind of ["incident","recovery","npm"]) insert.run(kind, now, kind, "history")
+  await phase.delivery()
+  env.ALERT_EMAIL_MODE = "live:alpha-01"
+  await tick(now + minute).delivery()
+  assert.equal(emails.size, 0)
+  env.ALERT_EMAIL_MODE = "verify:alpha-01"
+  await tick(now + 2 * minute).delivery()
+  await tick(now + 3 * minute).delivery()
+  assert.deepEqual([...emails.keys()], ["ci/check/alpha-01"])
+  assert.doesNotMatch([...emails.values()][0].text, /history|inquiry:/)
+  assert.equal(stream.get("heartbeat").mailMode, "accepted")
+  assert.equal(stream.get("heartbeat").queued, 4)
+  delete env.ALERT_EMAIL_MODE
+  await tick(now + 6 * minute).delivery()
+  assert.equal(stream.get("heartbeat").mailMode, "held")
+  env.ALERT_EMAIL_MODE = "live:alpha-02"
+  await tick(now + 7 * minute).delivery()
+  assert.equal(emails.size, 1)
+  env.ALERT_EMAIL_MODE = "live:alpha-01"
+  await tick(now + 8 * minute).delivery()
+  assert.equal(emails.size, 3)
+  assert.ok(emails.has("ci/npm") && emails.has("ci/" + keys[0].name))
+  assert.equal(stream.get("heartbeat").review, 2)
+  insert.run("later", now + 9 * minute, "incident", "new failure")
+  await tick(now + 10 * minute).delivery()
+  assert.ok(emails.has("ci/later"))
+  assert.ok(performance.now() - start < 2000)
+})
+
+test("a lost test response requires reconciliation even after a day", async (t) => {
+  const { env, stream, tick } = fixture(t)
+  env.ALERT_EMAIL_MODE = "verify:alpha-01"
+  await tick(now, async () => "unconfigured").delivery()
+  let attempts = 0
+  for (const at of [now + minute,now + 2 * minute, now + 2 * day]) {
+    await tick(at, async () => {
+      attempts++
+      throw Error("response lost")
+    }).delivery()
+    assert.equal(stream.get("heartbeat").mailMode, "review")
+  }
+  assert.equal(attempts, 1)
+  env.ALERT_EMAIL_MODE = "live:alpha-01"
+  await tick(now + 3 * day).delivery()
+  assert.equal(stream.get("heartbeat").mailMode, "held")
+})

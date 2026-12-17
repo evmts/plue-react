@@ -33,6 +33,7 @@ export default Stack(
         EXTRA_PACKAGES_2: more,
         ...(mail
           ? {
+              ALERT_EMAIL_MODE: Config.Redacted("ALERT_EMAIL_MODE"),
               ALERT_EMAIL_TO: Config.Redacted("ALERT_EMAIL_TO"),
               ALERT_EMAIL_FROM: Config.Redacted("ALERT_EMAIL_FROM"),
               ALERT_EMAIL_API_KEY: Config.Redacted("ALERT_EMAIL_API_KEY")

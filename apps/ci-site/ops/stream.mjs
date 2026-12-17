@@ -7,6 +7,7 @@ export function render(data, now = Date.now()) {
   const stale = data.at > now + 60000 || now - data.at >= 300000
   const lines = [
     "Smithers CI  |  " + new Date(data.at).toISOString() + (stale ? "  STALE — check the scheduled Worker" : ""),
+    "Sender gate  " + (data.mailMode ?? "standard"),
     "Mail batches pending " + data.queued + ", including " + data.review + " needing manual reconciliation",
     "Mail states  " + (data.statuses.map((s) => s.status + " " + s.n).join(", ") || "No deliveries yet"),
     "Registry  " + data.packages + " packages, " + data.scan.unavailable + " unavailable in last slice",

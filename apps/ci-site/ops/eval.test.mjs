@@ -4,7 +4,15 @@ import test from "node:test"
 import { bundle } from "./build.mjs"
 const { Miniflare } = createRequire(new URL("../../sh/package.json", import.meta.url))("miniflare")
 
-test("the production Smithers flow records one private event after a duplicate cron tick", { timeout: 90000 }, async (t) => {
+test("the production Smithers flow records one private event after a duplicate cron tick", { timeout: 90000 }, (t) =>
+  runObserver(t, false)
+)
+
+test("sender verification sends only the synthetic check through the real adapter", { timeout: 90000 }, (t) =>
+  runObserver(t, true)
+)
+
+async function runObserver(t, verify) {
   const messages = []
   // The real notification adapter talks only to this test transport.
   const worker = new Miniflare({
@@ -42,6 +50,7 @@ test("the production Smithers flow records one private event after a duplicate c
             modules: { "worker.js": { type: "esm", contents: await bundle("harness.ts") } }
           },
           env: {
+            ...(verify ? { ALERT_EMAIL_MODE: { type: "text", value: "verify:alpha-01" } } : {}),
             ALERT_EMAIL_TO: { type: "text", value: "oncall@example.com" },
             ALERT_EMAIL_FROM: { type: "text", value: "observer@example.com" },
             ALERT_EMAIL_API_KEY: { type: "text", value: "fixture" },
@@ -81,6 +90,19 @@ test("the production Smithers flow records one private event after a duplicate c
   assert.equal(health.checks.length, 9)
   assert.doesNotMatch(JSON.stringify(health), /inbox|inquiry:|@example|must-not-appear|queued|recent/)
   assert.equal(heartbeat.at, at)
+  if (verify) {
+    await worker.dispatchFetch("https://observe/" + (at + 60000))
+    assert.equal(heartbeat.queued, 1)
+    assert.equal(heartbeat.mailMode, "accepted")
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].id, "ci/check/alpha-01")
+    assert.deepEqual(messages[0].body.to, ["oncall@example.com"])
+    assert.doesNotMatch(JSON.stringify(messages[0]), /inquiry:|must-not-appear/)
+    assert.doesNotMatch(JSON.stringify(health), /mailMode|alpha-01|oncall/)
+    t.diagnostic("One synthetic request in " + (Date.now() - started) + " ms")
+    assert.ok(Date.now() - started < 5000)
+    return
+  }
   assert.equal(heartbeat.queued, 0)
   assert.equal(heartbeat.scan.unavailable, 0)
   assert.ok(
@@ -118,4 +140,4 @@ test("the production Smithers flow records one private event after a duplicate c
   const failureMs = Date.now() - beforeFailure
   t.diagnostic("Failed inquiry to one intercepted incident across retries in " + failureMs + " ms")
   assert.ok(failureMs < 5000)
-})
+}

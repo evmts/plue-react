@@ -21,6 +21,7 @@ export interface Sources extends FunnelStorage {
   BUGS: Input
   CI_STATUS: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   STREAM: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  ALERT_EMAIL_MODE?: string
   EXTRA_PACKAGES?: string
   EXTRA_PACKAGES_2?: string
 }
@@ -290,6 +291,44 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     return stats ? "ok" : "partial"
   }
 
+  // A verification request pauses the normal outbox. Even a lost response
+  // must not trigger another test email. The operator reconciles that case.
+  async function mailGate() {
+    const mode = env.ALERT_EMAIL_MODE
+    if (mode === undefined && !read("mail-gated")) return "standard"
+    save("mail-gated", "yes")
+    const match = /^(verify|live):([a-z0-9-]{8,64})$/.exec(mode ?? "")
+    if (!match) return "held"
+    const [, action, id] = match
+    const key = "mail-test:" + id
+    const previous = read(key)
+    if (action === "verify") {
+      if (previous) return previous
+      save(key, "review")
+      const result = await send({
+        id: "ci/check/" + id,
+        subject: "Smithers CI · delivery check " + id,
+        text: "One internal delivery check. Normal alerts remain paused until the operator confirms receipt."
+      }).catch(() => "review")
+      if (result === "unconfigured") sql.exec("DELETE FROM ci_state WHERE k=?", key)
+      else save(key, result)
+      return result
+    }
+    if (previous !== "accepted") return "held"
+    if (!read("mail-live:" + id)) {
+      // Keep pre-activation incidents in the stream for review. Never
+      // suppress human receipts, releases, digests or ambiguous attempts.
+      sql.exec(
+        `UPDATE ci_mail SET status='review'
+        WHERE started=0 AND status IN ('pending','unconfigured')
+        AND id IN (SELECT batch FROM ci_events WHERE kind IN ('incident','recovery') AND at<?)`,
+        now
+      )
+      save("mail-live:" + id, "yes")
+    }
+    return "live"
+  }
+
   async function delivery() {
     const rows = sql
       .exec<EventRow>("SELECT id,at,kind,detail FROM ci_events WHERE mirrored=0 ORDER BY at,id LIMIT 40")
@@ -325,10 +364,13 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       sql.exec("INSERT OR IGNORE INTO ci_mail(id,subject,body,status) VALUES(?,?,?,'pending')", id, subject, text)
       for (const row of pending) sql.exec("UPDATE ci_events SET batch=? WHERE id=?", id, row.id)
     }
+    const mailMode = await mailGate()
+    const enabled = mailMode === "standard" || mailMode === "live"
     const due = sql
       .exec<{ id: string; subject: string; body: string; started: number; attempts: number }>(
-        "SELECT id,subject,body,started,attempts FROM ci_mail WHERE status NOT IN ('accepted','review') AND due<=? ORDER BY due,rowid LIMIT 3",
-        now
+        "SELECT id,subject,body,started,attempts FROM ci_mail WHERE status NOT IN ('accepted','review') AND due<=? ORDER BY due,rowid LIMIT ?",
+        now,
+        enabled ? 3 : 0
       )
       .toArray()
     for (const row of due) {
@@ -357,6 +399,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const heartbeat = {
       at: now,
       since: start,
+      mailMode,
       queued,
       review,
       failed,

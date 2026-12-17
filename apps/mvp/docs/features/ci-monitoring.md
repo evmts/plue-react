@@ -101,3 +101,22 @@ commands at the same version. Both wrappers must depend on that exact
 cannot prove that the commands run. Before promoting a release, install
 the published packages in a clean environment and run the documented
 commands. Keep the verified pin in place until the intended path works.
+
+## Verify the internal sender
+
+Set `ALERT_EMAIL_MODE` to `verify:<run-id>` alongside the three mail
+bindings. Choose a fresh, nonsecret run ID of 8–64 lowercase letters,
+digits or hyphens. The scheduled flow sends one synthetic message to the
+configured operator. The normal outbox waits while intake, probes and the
+private stream continue. The stream shows the sender gate. An accepted
+check proves provider acceptance only. Check the recipient inbox for the
+same run ID. Reconcile a lost response with the provider before doing
+anything else. Repeating the ID cannot resend the check.
+
+After confirming receipt, set `ALERT_EMAIL_MODE` to `live:<run-id>` with the
+same ID. A missing mode after verification, a different ID or a failed
+check holds delivery. Review pre-activation incidents and recoveries in
+the private stream. Those never attempted are held for review to prevent
+an old alert burst. Human receipts, package notices and digests stay queued
+for delivery. Use a fresh verification ID when changing the sender or
+recipient. Use `held` to pause mail without interrupting monitoring.
