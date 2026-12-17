@@ -51,6 +51,7 @@ test.each(["SIGKILL", "SIGTERM"] as const)(
     const [agent] = lanes.agentPids()
     first.child.kill(signal)
     await Lanes.until(() => first.child.exitCode !== null || first.child.signalCode !== null, 30_000, "daemon stopped")
+    if (signal === "SIGTERM" && process.platform !== "win32") expect(first.child.exitCode).toBe(143)
     await Lanes.until(() => !Lanes.alive(agent!), 30_000, "agent gone")
     const second = lanes.daemon()
     await Lanes.until(

@@ -916,6 +916,7 @@ const raceRuns = Number(process.env["SMTHRS_RACE_RUNS"] ?? 3)
 
 /** Why a race case may store nothing: what its calls did cannot be known, and the run says so. */
 const unknowable = [
+  /^a program started while its executable was being replaced$/,
   /was made and removed by calls of the run at the same moment, so which call did what cannot be known$/,
   /^a thread changed its process's working directory while another thread named a path from it/,
   /^a program it connected to started while it connected/

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 264" role="img" aria-labelledby="ins-title ins-desc">
   <title id="ins-title">Smithers installation paths: CLI now versus planned Mac host</title>
-  <desc id="ins-desc">Top: Available now via npm install -g @smthrs/cli on Node.js 22.19.0 or later with jj and jq. Bottom: Planned Mac host via Homebrew followed by the five-step setup card in order: Address, GitHub App, Owner sign-in, Repository, Model access.</desc>
+  <desc id="ins-desc">Top: Available now via npm install -g @smthrs/cli@1.0.0-rc.23 on Node.js 22.19.0 or later with jj and jq. Bottom: Planned Mac host via Homebrew followed by the five-step setup card in order: Address, GitHub App, Owner sign-in, Repository, Model access.</desc>
   <defs>
     <marker id="ins-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--sl-color-gray-4, #6f6e85)" />
@@ -17,7 +17,7 @@
   <text x="48" y="86" font-size="11.5" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">Node 22.19+ &amp; jj, jq</text>
   <line x1="216" y1="82" x2="246" y2="82" stroke="var(--sl-color-green, #207770)" stroke-width="1.75" marker-end="url(#ins-arrow-green)" />
   <rect x="250" y="64" width="248" height="36" rx="6" fill="var(--sl-color-black, #fbfbfb)" stroke="var(--sl-color-green, #207770)" />
-  <text x="266" y="86" font-size="11.5" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">npm install -g @smthrs/cli</text>
+  <text x="266" y="86" font-size="11.5" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">npm install -g @smthrs/cli@1.0.0-rc.23</text>
   <line x1="498" y1="82" x2="528" y2="82" stroke="var(--sl-color-green, #207770)" stroke-width="1.75" marker-end="url(#ins-arrow-green)" />
   <rect x="532" y="64" width="216" height="36" rx="6" fill="var(--sl-color-black, #fbfbfb)" stroke="var(--sl-color-gray-5, #cfcfd6)" />
   <text x="548" y="86" font-size="11.5" font-family="var(--sl-font-mono, monospace)" fill="var(--sl-color-white, #211f30)">smthrs --version &amp; doctor</text>

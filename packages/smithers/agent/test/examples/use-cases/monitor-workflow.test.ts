@@ -111,9 +111,8 @@ it("keeps the 0.x rule table: no rule for healthy, heal ownerless stalled and we
   ])
 })
 
-// `it.live` throughout: a beat after the first sleeps on a durable timer and
-// the engine re-drives the parked round on a schedule, and a test clock nobody
-// advances would leave both asleep forever.
+// Positive intervals exercise real durable timer wakes. The longer sequences
+// use zero pacing to isolate the routing and history assertions from timer replays.
 it.live("heals what the table routes, keeps watching a healthy run, and stops when it finishes", () =>
   Effect.gen(function*() {
     const { answer, handled, samples } = script([
@@ -127,7 +126,7 @@ it.live("heals what the table routes, keeps watching a healthy run, and stops wh
     const last = yield* Kit.run(MonitorWorkflow, {
       watchRunId: "run-7",
       watchWorkflowPath: "/repo/flows/build.ts",
-      intervalMs: 1
+      intervalMs: 0
     }, {
       filename: join(directory, "heal.sqlite"),
       executionId: "monitor-heal",
@@ -305,7 +304,7 @@ it.live("counts only misses in a row: a sample between them resets the count", (
       "broken",
       health("healthy", "finished")
     ])
-    const last = yield* Kit.run(MonitorWorkflow, { watchRunId: "run-7", intervalMs: 1 }, {
+    const last = yield* Kit.run(MonitorWorkflow, { watchRunId: "run-7", intervalMs: 0 }, {
       filename: join(directory, "reset.sqlite"),
       executionId: "monitor-reset",
       script: answer,
@@ -359,7 +358,7 @@ it.live("resets healing evidence after a missed heartbeat or a different target"
       health("wedged-node", "running", "second", false),
       health("healthy", "finished")
     ])
-    yield* Kit.run(MonitorWorkflow, { watchRunId: "run-7", intervalMs: 1 }, {
+    yield* Kit.run(MonitorWorkflow, { watchRunId: "run-7", intervalMs: 0 }, {
       filename: join(directory, "heartbeat-reset.sqlite"),
       executionId: "monitor-history-reset",
       script: answer,

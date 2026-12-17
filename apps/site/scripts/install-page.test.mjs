@@ -194,7 +194,7 @@ test("the public installation entry gives the current npm path before planned ho
   const canonical = read("packages/smithers/docs/installation.md")
   const requiredNode = JSON.parse(read("packages/smithers/package.json")).engines.node.replace(">=", "")
   assert.ok(cli.includes(`Node.js ${requiredNode} or later`), "Node requirement must match the published CLI")
-  for (const command of ["brew install jj jq", "npm install -g @smthrs/cli", "smthrs --version"]) {
+  for (const command of ["brew install jj jq", "npm install -g @smthrs/cli@1.0.0-rc.23", "smthrs --version"]) {
     assert.ok(cli.includes(command), `missing prerequisite or install command: ${command}`)
     assert.ok(canonical.includes(command), `command differs from canonical installation: ${command}`)
   }

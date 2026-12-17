@@ -36,7 +36,6 @@ export const COPY = "apps/site/public/docs/reference/cli.md"
 
 const TITLE = "CLI reference"
 const DESCRIPTION = "Install discovery and additional local commands, with usage, arguments, options and defaults from the CLI's own help."
-const INSTALL = "npm install -g @smthrs/cli"
 const COLUMNS = ["Type", "Default", "Required", "Description"]
 
 /** The schema keywords `typeOf` renders; any other keyword throws. */
@@ -257,7 +256,7 @@ export function renderBody({ manifest, help, additional = [], notes = {}, integr
   return [
     `Install discovery for ${code("smthrs")} ${top.version}, plus additional local commands, as their ${code("--help")} describes them.`,
     "Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).",
-    "```bash\n" + INSTALL + (top.version.split("+")[0].includes("-") ? "@next" : "") + "\n```",
+    "For the published preview and its prerequisites, see [Install Smithers](/docs/installation/).",
     "## Commands",
     table(["Command", "Description"], [...groups.keys()].map((group) => [`[${code(group)}](#${anchor(group)})`, prose(capture(group).description)])),
     "## Global options",

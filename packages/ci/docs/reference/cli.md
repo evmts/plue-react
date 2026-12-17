@@ -8,6 +8,9 @@ on your PATH. For a one-off run, use the [quickstart](../getting-started/quickst
 Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
 package has no executable.
 
+From the source checkout, `node packages/ci/bin/smithers-ci.mjs --version` prints
+the package version. The published RC23 launcher lacks this flag.
+
 Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
 Smithers finds the repository root and works on the whole project.
 

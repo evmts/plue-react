@@ -6,11 +6,11 @@
  * Workspace `@smthrs/*` sources and pure JavaScript dependencies are inlined:
  * the checkout's TypeScript and VibeLang sources do not run on plain Node, and
  * vibelang-unplugin compiles each `.vibe` module with its package's project.
- * Every package the CLI declares as a dependency stays external so the
- * installed copy is the one that loads (effect and react must be single instances, and
- * `@opentui/core` carries native libraries). The build fails when the bundle
- * imports a package the CLI does not declare. Code splitting keeps Bun-only
- * modules that load through a dynamic `import()` out of the entry chunk.
+ * Every package the CLI declares as a dependency stays external. Effect and
+ * React share their installed instances, and OpenTUI and zembed load their
+ * native libraries and WASM alongside the installed package code. The build
+ * rejects undeclared external packages. Code splitting keeps Bun-only
+ * modules loaded by dynamic `import()` out of the entry chunk.
  *
  * Only changed files are written, so `smthrs tui` can rebuild before every
  * checkout launch under Node without disturbing a TUI already running from

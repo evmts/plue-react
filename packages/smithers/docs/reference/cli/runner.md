@@ -307,7 +307,8 @@ smthrs runner serve --config runner.json
   next probe, its open job is cancelled: the runner stops the agent's whole
   process tree at its next heartbeat and removes the checkout. A standing
   lane ends only this way, or when a round fails.
-- **Restart.** A daemon killed or stopped mid-job resumes the lane with no
+- **Restart.** Stop the daemon with Ctrl+C or SIGTERM. A daemon killed or
+  stopped mid-job resumes the lane with no
   `runs resume`: the control host takes the run back, the store hands the
   claim back `reclaimed`, and the session resumes from its checkpoint. The
   job is done once.

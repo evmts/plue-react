@@ -360,7 +360,7 @@ export const renderStatus = (workstreams: ReadonlyArray<Workstreams.Workstream>)
  * @category constructors
  * @since 1.0.0
  */
-export const createRunnerCli = (_config: Bridge.Runtime = {}) =>
+export const createRunnerCli = (config: Bridge.Runtime = {}) =>
   Cli.create("runner", { description: "Run a host's external agent jobs on this machine" })
     .command("token", {
       description: "Make this runner's token and print its SHA-256 for an admin to register",
@@ -388,7 +388,8 @@ export const createRunnerCli = (_config: Bridge.Runtime = {}) =>
       options: z.object({
         config: z.string().describe("Path to runner.json")
       }),
-      run: (context) => Presentation.guard(context, () => Effect.runPromise(serve(context.options.config)))
+      run: (context) =>
+        Presentation.guard(context, () => Presentation.runBoundary(serve(context.options.config), config.signal))
     })
     .command("start", {
       description: "Queue a lane for this runner's own host (a runner.json with no origin)",

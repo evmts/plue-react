@@ -99,7 +99,7 @@ const host = NodeRuntime.layerHost({ filename: \`\${workspaceRoot}/.flows/engine
 const result = await Effect.runPromise(Fix.execute(input).pipe(Effect.provide(host), Effect.provideService(References.MinimumLogLevel, "Warning"), Effect.scoped))
 console.log(\`result    \${result}\`)
 console.log(\`\${ran} of \${planned.length} steps ran\`)`,
-    note: "First two steps of the canonical fix.ts walkthrough (Node 22.19+). Install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1, add workspace/math.test.mjs, then follow the guide to append WriteReport (1 of 3 steps ran) and verify red invalidation.",
+    note: "First two steps of the canonical fix.ts walkthrough (Node 22.19+). Install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1, add workspace/math.test.mjs, then follow the guide to append WriteReport (1 of 3 steps ran) and verify red invalidation.",
     href: "https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md"
   },
   ci: {

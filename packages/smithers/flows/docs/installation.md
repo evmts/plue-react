@@ -8,12 +8,8 @@ sidebar:
 ## Install the package
 
 ```bash
-npm install @smthrs/platform-node @smthrs/flows effect
+npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 ```
-
-Before `1.0.0` is promoted to `latest` on npm, install the release candidate
-cohort with `@next`:
-`npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1`.
 
 `@smthrs/flows` is the engine and imports no platform code. A program that runs
 flows also installs the host for its runtime, `@smthrs/platform-node` on Node.
@@ -25,15 +21,13 @@ ordinary dependency, and `SandboxedFlow` bundles without the script.
 With pnpm 11, approve `esbuild`'s install script after adding the packages:
 
 ```bash
-pnpm add @smthrs/platform-node @smthrs/flows effect
+pnpm add @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 pnpm approve-builds esbuild
 ```
 
 pnpm 11 holds versions published within 24 hours behind `minimumReleaseAge`.
-When installing the current release candidate on the day it ships, pin the
-exact version instead of `@next`:
-`pnpm add @smthrs/platform-node@1.0.0-rc.24 @smthrs/flows@1.0.0-rc.24 effect@4.1.1`
-(pnpm records it under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`).
+An exact version records an exception under `minimumReleaseAgeExclude` in
+`pnpm-workspace.yaml` when needed.
 pnpm 11 also exits with `ERR_PNPM_IGNORED_BUILDS` until you allow or deny
 `esbuild`'s install script; `approve-builds` records the choice in
 `pnpm-workspace.yaml`.
@@ -141,8 +135,7 @@ usually wants the narrower dependency: depend on
 one dependency saves you twenty.
 
 Install an individual package the same way, for example
-`npm install @smthrs/flow effect` (or with `@next` before `1.0.0` reaches
-`latest`).
+`npm install @smthrs/flow@1.0.0-rc.23 effect@4.1.1`.
 
 ## Use PostgreSQL
 
@@ -150,7 +143,7 @@ SQLite is the default. To keep the durable stores in PostgreSQL instead,
 install the optional adapter:
 
 ```bash
-npm install @effect/sql-pg
+npm install @effect/sql-pg@4.1.1
 ```
 
 Then set `SMITHERS_POSTGRES_URL` to a `postgres://` connection string, or pass
@@ -167,11 +160,8 @@ Stand a durable runtime up and run a flow on it in the
 ## Bun durable execution
 
 ```bash
-bun add @smthrs/flows @smthrs/platform-bun effect
+bun add @smthrs/flows@1.0.0-rc.23 @smthrs/platform-bun@1.0.0-rc.23 effect@4.1.1
 ```
-
-Before `1.0.0` reaches `latest`, add `@next` to the `@smthrs/*` packages and pin
-`effect@4.1.1`.
 
 `@smthrs/platform-bun` carries its own copy of the Effect Bun and Node platform
 adapters, and the Bun database opens `bun:sqlite` itself, so a Bun program adds

@@ -78,12 +78,12 @@ Smithers runs coding-agent backpressure as a typed **flow** on [Effect 4](https:
 
 ## Change a flow and keep the work
 
-Zero build step on Node.js 22.19+ (for the current release candidate before 1.0.0 promotes to \`latest\`, pin \`@next\` and \`effect@4.1.1\`):
+Zero build step on Node.js 22.19+ (using the published release candidate and its Effect peer):
 
 \`\`\`bash
 mkdir fix && cd fix
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 \`\`\`
 
 Copy \`fix.ts\` and the real \`workspace/math.test.mjs\` test file from [Change a flow and keep the work](./packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md):

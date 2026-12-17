@@ -1337,6 +1337,50 @@ describe("the temporary directory of a machine as /tmp", () => {
     ])
   })
 
+  it("mounts just the hidden recorder, read-only, with the same path for validation", async () => {
+    const file = "/tmp/installer/native/smthrs-observe"
+    const sight = ["/tmp/install"]
+    expect(Machine.tmpBinds(machine, sight, file)).toEqual([
+      ...Machine.tmpBinds(machine, sight),
+      "--ro-bind",
+      file,
+      file
+    ])
+    expect(Machine.mountsOf(machine.tmp, sight, file)).toEqual([
+      ["/tmp/install", "/tmp/install"],
+      [file, file],
+      ["/tmp", machine.tmp]
+    ])
+    for (const visible of ["/usr/bin/smthrs-observe", "/tmp/install/observe", "/tmp/install"]) {
+      expect(Machine.tmpBinds(machine, sight, visible)).toEqual(Machine.tmpBinds(machine, sight))
+    }
+    if (process.platform !== "linux") return
+    const base = await directory("private-tmp")
+    const host = await Machine.mounting(process.env, base)
+    if (!("bwrap" in host)) return
+    const install = await Fs.mkdtemp("/tmp/smthrs-recorder-")
+    temporary.push(install)
+    await write(install, "observe", "#!/bin/sh\nexit 0\n", 0o755)
+    await write(install, "sibling", "private")
+    const job = Machine.named(base, "/work/repo", "job")
+    await Fs.mkdir(job.tmp, { recursive: true })
+    const [command, ...args] = Machine.withOwnTmp(
+      host.bwrap,
+      job,
+      [
+        "/bin/sh",
+        "-c",
+        "\"$1\" && test ! -w \"$1\" && test ! -e \"$2\"",
+        "sh",
+        Path.join(install, "observe"),
+        Path.join(install, "sibling")
+      ],
+      [],
+      Path.join(install, "observe")
+    )
+    execFileSync(command, args)
+  })
+
   it("names the variable that forbids two machines one /tmp, and says why a target cannot run", () => {
     expect(Machine.ownTmpVariable).toBe("SMTHRS_MACHINE_OWN_TMP")
     expect(Machine.sharedRefusal("test", "lint", "bwrap is not on PATH")).toBe(
@@ -1453,7 +1497,8 @@ describe("the temporary directory of a machine as /tmp", () => {
             beforeStart.directory,
             process.execPath,
             ...path.split(":")
-          ])
+          ]),
+          ObservedReads.supervisorPath(process.platform, process.arch, {})
         )
       )
       await Machine.discard(prepared, () => {})
@@ -1464,16 +1509,18 @@ describe("the temporary directory of a machine as /tmp", () => {
         process.execPath,
         ...path.split(":")
       ])
+      const recorder = ObservedReads.supervisorPath(process.platform, process.arch, {})
+      const mounts = Machine.mountsOf(machine.tmp, sight, recorder)
+      const names = Machine.inSight(mounts.map(([path]) => path)).map((entry) => Path.basename(entry)).sort()
       if ("bwrap" in host) {
-        const [command, ...args] = Machine.withOwnTmp(host.bwrap, machine, ["/bin/ls", "-A", "/tmp"], sight)
-        expect(execFileSync(command, args, { encoding: "utf8" }).trim().split("\n").sort())
-          .toEqual(sight.map((entry) => Path.basename(entry)).sort())
+        const [command, ...args] = Machine.withOwnTmp(host.bwrap, machine, ["/bin/ls", "-A", "/tmp"], sight, recorder)
+        expect(execFileSync(command, args, { encoding: "utf8" }).trim().split("\n").sort()).toEqual(names)
       } else {
-        for (const entry of sight) await Fs.mkdir(Path.join(machine.tmp, Path.basename(entry)))
+        for (const name of names) await Fs.mkdir(Path.join(machine.tmp, name))
       }
       const observed = ObservedReads.observe(
         ObservedReads.read(() => ["100 getdents64(3</tmp>, 0x55 /* entries */, 32768) = 80"], machine.tree),
-        { root: machine.tree, ignore: [], startedMs: Date.now() + 60_000, mounts: Machine.mountsOf(machine.tmp, sight) }
+        { root: machine.tree, ignore: [], startedMs: Date.now() + 60_000, mounts }
       )
       if ("refusal" in observed) throw new Error(observed.refusal)
       const { record } = Machine.recorded(observed, machine)

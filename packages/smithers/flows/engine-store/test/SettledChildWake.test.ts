@@ -378,10 +378,19 @@ describe("a settled child wakes its parked parent (#4774)", () => {
       const test = yield* fixture
       const state = yield* DurableEngineState.DurableEngineState
       const outcomes: Array<DurableEngineState.CompleteDeferredOutcome["_tag"]> = []
-      const survivor = yield* test.makeDriver(
-        "survivor",
-        recordingWakes((record) => record.pipe(Effect.tap((outcome) => Effect.sync(() => outcomes.push(outcome._tag)))))
-      )
+      let repairReady = false
+      const survivor = yield* test.makeDriver("survivor", (state) => ({
+        ...recordingWakes((record) =>
+          record.pipe(Effect.tap((outcome) => Effect.sync(() => outcomes.push(outcome._tag))))
+        )(state),
+        waitingRunsPage: (filter) =>
+          // The ready-event sweep also sees the committed completion. Hide that
+          // page so the test exercises the settled-child repair specifically.
+          (filter?.reason === "event" && filter.hasCompletion === true) ||
+            (filter?.hasChildren === true && !repairReady)
+            ? Effect.succeed({ rows: [] })
+            : state.waitingRunsPage(filter)
+      }))
       const dying = yield* test.makeDriver(
         "dying",
         recordingWakes(() => Effect.die(new Error("process died before the parent wake")))
@@ -400,6 +409,7 @@ describe("a settled child wakes its parked parent (#4774)", () => {
       yield* dying.close
       assert.strictEqual(yield* test.status("child"), "completed")
       assert.isTrue(yield* test.parentWakeDue)
+      repairReady = true
 
       // No driver starts and nothing polls: the survivor's heartbeat announces
       // the recorded wake, and the parent goes on through its second child.
@@ -407,6 +417,7 @@ describe("a settled child wakes its parked parent (#4774)", () => {
       yield* test.until("parent", "completed")
       yield* survivor.drained
       // The first child's wake was recorded once, by the worker that died.
+      assert.include(outcomes, "Existing")
       assert.deepStrictEqual(outcomes.filter((tag) => tag === "Completed"), ["Completed"])
       yield* survivor.close
     })))

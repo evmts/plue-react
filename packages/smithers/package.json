@@ -892,7 +892,8 @@
     "@types/ws": "8.18.2",
     "ws": "8.22.0",
     "@effect/sql-sqlite-node": "4.1.1",
-    "@effect/sql-pg": "4.1.1"
+    "@effect/sql-pg": "4.1.1",
+    "zembed": "0.6.0"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

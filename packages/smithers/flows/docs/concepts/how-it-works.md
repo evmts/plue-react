@@ -186,7 +186,7 @@ The refusal names the exact capability the step asked for. Grant that and nothin
 ## Try it
 
 ```bash
-npm install @smthrs/platform-node @smthrs/flows effect
+npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 ```
 
-Before `1.0.0` reaches `latest`, install the release candidate cohort with `@next` (`npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1`). You need Node.js 22.19 or later, and jj on your `PATH` for compensable steps. Start with the [quickstart](../quickstart.md). [Change a flow and keep the work](../guides/change-a-flow-and-keep-the-work.md) builds a flow like this one and runs the add-a-step, edit-a-step, failing-test, and change-the-input cases.
+You need Node.js 22.19 or later, and jj on your `PATH` for compensable steps. Start with the [quickstart](../quickstart.md). [Change a flow and keep the work](../guides/change-a-flow-and-keep-the-work.md) builds a flow like this one and runs the add-a-step, edit-a-step, failing-test, and change-the-input cases.

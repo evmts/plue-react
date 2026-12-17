@@ -5,7 +5,7 @@
 // and whether the system lets a program gain a privilege. It prints names and booleans, never a value it was given.
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync, readlinkSync } from "node:fs"
 import { receive, startApart, tokenName } from "../../bin/apart.mjs"
 
 const ended = await startApart()
@@ -30,6 +30,7 @@ const held = tokenName in process.env
 delete process.env[tokenName]
 console.log(JSON.stringify({
   processes: numbered.length,
+  pidNamespace: readlinkSync("/proc/self/ns/pid"),
   startedWith,
   tokenDigest: createHash("sha256").update(token ?? "").digest("hex"),
   held,

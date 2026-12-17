@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { type ContainerTerminal, SandboxObject } from "../src/index.ts"
 import * as MemoryContainer from "./fixtures/MemoryContainer.ts"
+import * as ProcessContainer from "./fixtures/ProcessContainer.ts"
 import * as Telemetry from "./fixtures/Telemetry.ts"
 
 const intercepts = [
@@ -374,6 +375,17 @@ describe("SandboxObject.runWithStderr", () => {
       })
       expect(yield* SandboxObject.runWithStderr(makeBox([new Uint8Array(0)], 0), ["git"], { maxStderrBytes: 0 }))
         .toEqual({ exitCode: 0, stderr: "", truncated: false })
+    }))
+
+  it.live("omits the separator when the retained stderr tail decodes to empty text", () =>
+    Effect.gen(function*() {
+      const { container } = ProcessContainer.make()
+      const command = [process.execPath, "-e", "process.stderr.write('abcd\\uFEFF'); process.exitCode = 75"]
+      expect(yield* SandboxObject.runWithStderr(container, command, { maxStderrBytes: 6 })).toEqual({
+        exitCode: 75,
+        stderr: "abc",
+        truncated: true
+      })
     }))
 
   it.live("handles missing stderr, preserves partial stderr on stream error, propagates exit failure, and rejects invalid limits", () =>

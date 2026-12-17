@@ -172,6 +172,27 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         }
         return !!pkg.bin?.["smithers-ci"]
       }),
+      test("npm preview executables", async () => {
+        const preview = async (name: string, command: string) => {
+          const url = "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/next"
+          const pkg = await (await get(url)).json() as {
+            name?: string
+            version?: string
+            bin?: Record<string, string>
+            dependencies?: Record<string, string>
+          }
+          if (pkg.name !== name || !pkg.version || !pkg.bin?.[command]) throw Error("invalid npm preview")
+          return pkg
+        }
+        const [cli, alias, ci] = await Promise.all([
+          preview("@smthrs/cli", "smthrs"),
+          preview("smthrs", "smthrs"),
+          preview("smithers-ci", "smithers-ci")
+        ])
+        return [alias, ci].every((pkg) =>
+          pkg.version === cli.version && pkg.dependencies?.["@smthrs/cli"] === cli.version
+        )
+      }),
       test("quickstart", () => probe("/docs/getting-started/quickstart", "smithers-ci@")),
       test("contact form", () => probe("/contact", "/api/inquiries")),
       test("inquiry validation", async () =>
@@ -359,6 +380,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       [
         "homepage and pinned CLI",
         "default npm executable",
+        "npm preview executables",
         "quickstart",
         "contact form",
         "inquiry validation",

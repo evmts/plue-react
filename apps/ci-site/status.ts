@@ -3,7 +3,7 @@ import { renderStatus } from "../../packages/ci/scripts/site/status.ts"
 export type StatusBinding = { get(key: string, type: "json"): Promise<unknown> }
 
 const probes = [
-  "homepage and pinned CLI", "default npm executable", "quickstart", "contact form",
+  "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart", "contact form",
   "inquiry validation", "bug intake", "measurement", "registry scan"
 ] as const
 const freshness = 5 * 60_000

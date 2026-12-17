@@ -73,8 +73,15 @@ const alive = (pid: number) => {
   } catch {
     return false
   }
-  const stat = `/proc/${pid}/stat`
-  return !existsSync(stat) || readFileSync(stat, "utf8").replace(/^.*\) /s, "")[0] !== "Z"
+  if (!existsSync("/proc/self/stat")) return true
+  try {
+    return readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /s, "")[0] !== "Z"
+  } catch (error) {
+    // Linux can reap the task after the signal probe and during this read.
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === "ENOENT" || code === "ESRCH") return false
+    throw error
+  }
 }
 
 /** What the scripts record as process `pid`'s identity: its start time from `/proc` where there is one, else `-`. */

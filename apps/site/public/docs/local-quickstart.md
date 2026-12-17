@@ -32,10 +32,10 @@ _The local coding loop: smthrs runs the coding agent durably through SQLite and 
 
 ## Step 1. Install `@smthrs/cli` and verify the machine
 
-Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary; while 1.0 release candidates sit on `@next`, pass `@smthrs/cli@next`) and run `smthrs doctor` before touching any code:
+Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 smthrs --version
 smthrs doctor
 ```

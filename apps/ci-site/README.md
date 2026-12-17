@@ -32,7 +32,11 @@ The monitor writes a UTC millisecond `at` and a `checks` array of
 are public. An HTTP 200 means the reader responded. Use `overall` to
 distinguish `passing`, `degraded` and `unknown` results.
 
-All eight probes must pass in a snapshot less than five minutes old
+The preview check requires the same version on `smithers-ci@next`, `smthrs@next`
+and `@smthrs/cli@next`, their executable entries and both exact CLI dependencies.
+The homepage pin and default npm executable are checked separately.
+
+All nine probes must pass in a snapshot less than five minutes old
 to show a passing result. A fresh failure takes precedence over missing
 data. An absent snapshot, stale sample or unreadable store means unknown.
 These checks cover site availability and preflight requests. They cannot

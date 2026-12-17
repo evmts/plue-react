@@ -2992,6 +2992,27 @@ describe("a per-day cap across runs", () => {
     })))
   })
 
+  it("keeps a pending ledger write charged to the day the cost was incurred", async () => {
+    const writing = Latch.makeUnsafe(), release = Latch.makeUnsafe()
+    const base = Budget.memoryLedger()
+    const ledger: Budget.Ledger = {
+      ...base,
+      record: (entry) => writing.open.pipe(Effect.andThen(release.await), Effect.andThen(base.record(entry)))
+    }
+    await Effect.runPromise(
+      Effect.scoped(Effect.gen(function*() {
+        const budget = yield* Budget.make({ daily: { max: 100 } }, { ledger })
+        const writer = yield* Effect.forkChild(inRun("previous-day", budget.record("paid", { totalTokens: 100 })))
+        yield* writing.await
+        expect((yield* inRun("same-day", budget.admitReading("read")))._tag).toBe("refuse")
+        yield* TestClock.adjust("1 day")
+        expect((yield* inRun("next-day", budget.admitReading("read")))._tag).toBe("proceed")
+        yield* release.open
+        yield* Fiber.join(writer)
+      })).pipe(Effect.provide(TestClock.layer()))
+    )
+  })
+
   it("stops new calls once every run's spend for the UTC day reaches the cap", async () => {
     const ledger = Budget.memoryLedger()
     const verdicts = await Effect.runPromise(

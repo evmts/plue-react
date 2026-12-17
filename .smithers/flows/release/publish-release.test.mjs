@@ -16,7 +16,13 @@ const fixture = async (body, names = ["a", "b"]) => {
     await writeFile(join(directory, "manifest.json"), JSON.stringify(packages))
     await writeFile(join(directory, "release-manifest.json"), JSON.stringify(candidate))
     await recordSmokeSuccess(directory, candidate)
-    const options = { sourceSha: "tested-sha", releaseTag: "v1.0.0-rc.0", readName: async (name) => name, readTag: async () => undefined, promote: async () => {}, verifyVersion: async () => true }
+    const tags = new Map()
+    const options = {
+      sourceSha: "tested-sha", releaseTag: "v1.0.0-rc.0", readName: async (name) => name,
+      readTag: async (entry, tag) => tags.get(`${entry.name}:${tag}`),
+      promote: async (entry, tag) => { tags.set(`${entry.name}:${tag}`, entry.version) },
+      verifyVersion: async () => true
+    }
     await body(directory, candidate, options)
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
@@ -592,7 +598,7 @@ for (const eventuallyServed of [true, false]) {
       publish: async (_path, entry) => registry.set(`${entry.name}@${entry.version}`, entry.integrity),
       verifyVersion: async () => { reads++; return eventuallyServed && reads > 3 },
       pause: async (seconds) => pauses.push(seconds),
-      promote: async (entry) => promotions.push(entry.name)
+      promote: async (entry, tag) => { await options.promote(entry, tag); promotions.push(entry.name) }
     })
     if (eventuallyServed) {
       await publish()
@@ -638,8 +644,8 @@ test("a prerelease leaves the existing default CLI version alone", () => fixture
     readRegistry: async (spec) => registry.get(spec),
     publish: async (_path, entry) => registry.set(`${entry.name}@${entry.version}`, entry.integrity),
     verifyVersion: async () => true,
-    readTag: async (entry, tag) => entry.name === "smithers-ci" && tag === "latest" ? "1.0.0-rc.1" : undefined,
-    promote: async (entry, tag) => promotions.push(`${entry.name}:${tag}`)
+    readTag: async (entry, tag) => entry.name === "smithers-ci" && tag === "latest" ? "1.0.0-rc.1" : options.readTag(entry, tag),
+    promote: async (entry, tag) => { await options.promote(entry, tag); promotions.push(`${entry.name}:${tag}`) }
   })
   assert.deepEqual(promotions, ["a:next", "smithers-ci:next"])
   assert.deepEqual(JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8")).promoted, ["a", "smithers-ci"])
@@ -660,6 +666,7 @@ for (const [version, tag, newer] of [["1.0.0", "latest", "2.0.0"], ["1.0.0-rc.2"
     const writes = []
     const adapter = registryPublisher({ pause: () => {}, run: (command, args) => {
       assert.ok(command === "npm" || args[0] === "view")
+      if (args[0] === "view" && args[2] === "dist-tags.latest" && tag !== "latest") return ""
       if (args[0] === "view" && args[2] === `dist-tags.${tag}`) return tags.has(`${args[1]}:${tag}`) ? JSON.stringify(tags.get(`${args[1]}:${tag}`)) : ""
       if (args[0] === "view") {
         const entry = candidate.packages.find((entry) => `${entry.name}@${version}` === args[1])
@@ -708,3 +715,31 @@ test("unreadable consumer tags fail closed before promotion", () => fixture(asyn
     promote: () => assert.fail("unreadable tag must not be replaced")
   }), /tag read failed/)
 }))
+
+test("a lost tag write stops before the alias and is absent from the receipt", () => fixture(async (directory, candidate, options) => {
+  const promotions = [], pauses = []
+  const published = new Map(candidate.packages.map(entry => [`${entry.name}@${entry.version}`, entry.integrity]))
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    readRegistry: async spec => published.get(spec),
+    pause: async seconds => pauses.push(seconds),
+    promote: async entry => promotions.push(entry.name)
+  }), /Unverified npm tag: smithers-ci@next/)
+  assert.deepEqual(promotions, ["smithers-ci"])
+  assert.deepEqual(pauses, [10, 30, 60])
+  assert.deepEqual(JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8")).promoted, [])
+}, ["smthrs", "smithers-ci"]))
+
+test("delayed tag visibility needs one write and the original default must survive", () => fixture(async (directory, candidate, options) => {
+  const writes = []
+  let visible = false
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    readRegistry: async () => candidate.packages[0].integrity,
+    readTag: async (entry, tag) => tag === "latest"
+      ? (writes.length ? "1.0.0-rc.0" : "0.0.0")
+      : visible ? options.readTag(entry, tag) : undefined,
+    pause: async () => { visible = true },
+    promote: async (entry, tag) => { writes.push(tag); await options.promote(entry, tag) }
+  }), /Unexpected change to smithers-ci@latest/)
+  assert.deepEqual(writes, ["next"])
+  assert.equal(visible, true)
+}, ["smithers-ci"]))

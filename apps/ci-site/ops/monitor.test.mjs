@@ -105,13 +105,19 @@ test("pagination, late visibility, malformed keys and incident transitions", asy
     await run.delivery()
   }
   assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='inquiry'").get().n, 1)
-  assert.equal(stream.get("heartbeat").failed.length, 6)
+  assert.equal(stream.get("heartbeat").failed.length, 7)
   const ok = async (url) =>
     url.endsWith("/api/inquiries")
       ? new Response(null, { status: 400 })
-      : Response.json({ bin: { "smithers-ci": "bin" }, page: "smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries" })
+      : Response.json({
+        name: decodeURIComponent(new URL(url).pathname.slice(1)).replace(/\/next$/, ""),
+        version: "1.0.0-rc.23",
+        dependencies: { "@smthrs/cli": "1.0.0-rc.23" },
+        bin: { "smithers-ci": "bin", smthrs: "bin" },
+        page: "smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries"
+      })
   await tick(now + 4 * minute, undefined, ok).health()
-  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 6)
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 7)
 })
 
 test("new versions trigger one grouped notice, excluding historic, invalid and repeated registry records", async (t) => {
@@ -227,12 +233,40 @@ test("the built homepage probes the executable from the actual ten-commit comman
   const run = tick(now, undefined, request)
   await run.health()
   await run.delivery()
-  assert.deepEqual(lookups.sort(), [pin, "latest"].sort())
+  assert.deepEqual(lookups.sort(), [pin, "latest", "next"].sort())
   const { checks } = stream.get("heartbeat")
   assert.deepEqual(
     checks.filter((c) => !c.ok).map((c) => c.name),
-    ["default npm executable"]
+    ["default npm executable", "npm preview executables"]
   )
+})
+
+test("preview needs all three next executables and matching CLI pins independently of latest", async (t) => {
+  const version = "1.0.0-rc.24"
+  for (const [change, expected] of [
+    [() => {}, 1],
+    [(packages) => delete packages["smithers-ci"], 0],
+    [(packages) => delete packages["@smthrs/cli"].bin.smthrs, 0],
+    [(packages) => { packages.smthrs.version = "1.0.0-rc.16" }, 0],
+    [(packages) => { packages["smithers-ci"].dependencies["@smthrs/cli"] = "next" }, 0]
+  ]) {
+    const packages = Object.fromEntries(["smithers-ci", "@smthrs/cli", "smthrs"].map(name => [name, {
+      name, version, bin: { [name === "smithers-ci" ? name : "smthrs"]: "bin" },
+      dependencies: { "@smthrs/cli": version }
+    }]))
+    change(packages)
+    const { tick, stream } = fixture(t)
+    const run = tick(now, undefined, async url => {
+      if (!url.endsWith("/next")) return Response.json(packages.smthrs)
+      const pkg = packages[decodeURIComponent(new URL(url).pathname.slice(1, -5))]
+      return pkg ? Response.json(pkg) : new Response(null, { status: 404 })
+    })
+    await run.health()
+    await run.delivery()
+    const checks = stream.get("heartbeat").checks
+    assert.equal(checks.find(row => row.name === "npm preview executables").ok, expected)
+    assert.equal(checks.find(row => row.name === "default npm executable").ok, 0)
+  }
 })
 
 test("a failed save is actionable without a receipt and digest counts exclude the next UTC day", async (t) => {

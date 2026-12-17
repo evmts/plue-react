@@ -28,7 +28,7 @@ Flow control, run management, and approvals work against a remote gateway with `
 ## Install
 
 ```bash
-npm install -g smthrs@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 ```
 
 Requires Node.js 22.19.0 or later. See [Installation](./installation.md) for subscription logins, TUI setup, and workspace target installs.

@@ -7,7 +7,7 @@ sidebar:
 
 ## Install the CLI
 
-Install the `@smthrs/cli` npm package to get the `smthrs` command (while 1.0 release candidates sit on `@next`, pass `@smthrs/cli@next`).
+Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command.
 
 **Prerequisites:**
 - **Node.js 22.19.0 or later.** Download from [nodejs.org](https://nodejs.org/en/download) (on Apple Silicon Macs, choose macOS ARM64), open a new terminal, and verify with `node --version`.
@@ -22,7 +22,7 @@ brew install jj jq
 Install `@smthrs/cli` globally and check the `smthrs` binary version:
 
 ```bash
-npm install -g @smthrs/cli@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 smthrs --version
 ```
 
@@ -42,7 +42,7 @@ To check for newer releases or upgrade:
 
 ```bash
 smthrs update                  # read-only check against npm next/latest tags (prefers next)
-npm install -g @smthrs/cli@next     # update to the newest release candidate
+npm install -g @smthrs/cli@1.0.0-rc.23  # install the documented preview
 ```
 
 ### Runtime dependencies
@@ -95,7 +95,7 @@ Target commands (`smthrs targets`, `build`, `test`, `lint`, `ci`) evaluate `WORK
 Install locally in the workspace:
 
 ```bash
-npm install --save-dev @smthrs/cli@next @smthrs/targets@next
+npm install --save-dev @smthrs/cli@1.0.0-rc.23 @smthrs/targets@1.0.0-rc.23
 npx smthrs init hello
 npx smthrs targets
 ```

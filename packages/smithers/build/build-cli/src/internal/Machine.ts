@@ -1257,17 +1257,25 @@ export const withOwnTmp = (
   bwrap: string,
   machine: Machine,
   argv: ReadonlyArray<string>,
-  sight: ReadonlyArray<string> = []
+  sight: ReadonlyArray<string> = [],
+  recorder?: string
 ): [string, ...Array<string>] => [
   bwrap,
   "--dev-bind",
   "/",
   "/",
-  ...tmpBinds(machine, sight),
+  ...tmpBinds(machine, sight, recorder),
   "--die-with-parent",
   "--",
   ...argv
 ]
+
+// An absolute CLI installation under /tmp need not be on PATH. Keep its
+// recorder executable without exposing any other file in the installation.
+const hiddenRecorder = (sight: ReadonlyArray<string>, recorder?: string): ReadonlyArray<string> =>
+  recorder?.startsWith(`${sharedTmp}/`) && !sight.some((root) => recorder === root || recorder.startsWith(`${root}/`))
+    ? [recorder]
+    : []
 
 /**
  * The bubblewrap mounts that give a command the machine's temporary
@@ -1277,11 +1285,16 @@ export const withOwnTmp = (
  * @category rendering
  * @since 1.0.0
  */
-export const tmpBinds = (machine: Machine, sight: ReadonlyArray<string> = []): ReadonlyArray<string> => [
+export const tmpBinds = (
+  machine: Machine,
+  sight: ReadonlyArray<string> = [],
+  recorder?: string
+): ReadonlyArray<string> => [
   "--bind",
   machine.tmp,
   sharedTmp,
-  ...sight.flatMap((entry) => ["--bind", entry, entry])
+  ...sight.flatMap((entry) => ["--bind", entry, entry]),
+  ...hiddenRecorder(sight, recorder).flatMap((file) => ["--ro-bind", file, file])
 ]
 
 /**
@@ -1346,9 +1359,10 @@ export const listening = async (
  */
 export const mountsOf = (
   tmp: string,
-  sight: ReadonlyArray<string>
+  sight: ReadonlyArray<string>,
+  recorder?: string
 ): ReadonlyArray<readonly [at: string, from: string]> => [
-  ...sight.map((entry) => [entry, entry] as const),
+  ...[...sight, ...hiddenRecorder(sight, recorder)].map((entry) => [entry, entry] as const),
   [sharedTmp, tmp]
 ]
 
@@ -1541,7 +1555,7 @@ export const through = (
       process.execPath,
       ...view.path.split(NodePath.delimiter)
     ])
-    return mountsOf(`${anchor}/tmp`, sight)
+    return mountsOf(`${anchor}/tmp`, sight, ObservedReads.supervisorPath(process.platform, process.arch, {}))
   },
   lstat: (path) => io.lstat(place(path)),
   readlink: (path) => io.readlink(place(path)),

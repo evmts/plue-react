@@ -201,13 +201,13 @@ export const attemptPath = (root: string, cacheDirectory: string, identity: stri
  * @category attempts
  * @since 1.0.0
  */
-export const attemptFailedAt = async (
+export const failedAttempt = async (
   root: string,
   cacheDirectory: string,
   identity: string,
   writer: Writer,
   now: number = Date.now()
-): Promise<number | undefined> => {
+): Promise<{ readonly at: number; readonly missingGuard: boolean } | undefined> => {
   let parsed: unknown
   try {
     parsed = JSON.parse(await Fs.readFile(attemptPath(root, cacheDirectory, identity), "utf8"))
@@ -220,12 +220,27 @@ export const attemptFailedAt = async (
     readonly at?: unknown
     readonly build?: unknown
     readonly recorder?: unknown
+    readonly missingGuard?: unknown
   }
   return record.format === format && typeof record.at === "number" && now >= record.at &&
       now - record.at < attemptMemoryMs && record.build === writer.build && record.recorder === writer.recorder
-    ? record.at
+    ? { at: record.at, missingGuard: record.missingGuard === true }
     : undefined
 }
+
+/**
+ * Time of a failed attempt by this writer within the retry window.
+ *
+ * @category attempts
+ * @since 1.0.0
+ */
+export const attemptFailedAt = async (
+  root: string,
+  cacheDirectory: string,
+  identity: string,
+  writer: Writer,
+  now: number = Date.now()
+): Promise<number | undefined> => (await failedAttempt(root, cacheDirectory, identity, writer, now))?.at
 
 /**
  * Whether an attempt of this declaration made by `writer` failed within
@@ -260,6 +275,7 @@ export const rememberFailedAttempt = async (
   record: {
     readonly label: string
     readonly denied: ReadonlyArray<string>
+    readonly missingGuard?: boolean
     readonly output: ReadonlyArray<string>
   },
   now: number = Date.now()

@@ -478,6 +478,12 @@ const runUnbundled = async (args, environment) => {
 
 const run = async () => {
   const args = process.argv.slice(2)
+  if (args.length === 1 && (args[0] === "--version" || args[0] === "-v")) {
+    const version = readPackageManifest(packageJsonUrl)?.version
+    if (typeof version !== "string" || version.trim() === "") throw new Error("missing smithers-ci package version")
+    process.stdout.write(`${version}\n`)
+    return 0
+  }
   if (!checkout) {
     const nativeBinary = resolveNativeBinary({ args, checkout, cwd: process.cwd(), env: process.env })
     if (nativeBinary !== undefined) {

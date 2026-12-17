@@ -27,7 +27,7 @@ Create a project and a small test file under `workspace/`:
 ```bash
 mkdir fix && cd fix
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node @smthrs/flows effect
+npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 mkdir -p workspace
 cat <<'EOF' > workspace/math.test.mjs
 import assert from "node:assert/strict"
@@ -38,10 +38,6 @@ test("adds two numbers", () => {
 })
 EOF
 ```
-
-Smithers 1.0 declares `effect` as a `^4.1.1` peer dependency. Before `1.0.0` is
-promoted to `latest` on npm, install the release candidate cohort instead:
-`npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1`.
 
 ## Write the flow
 

@@ -22,10 +22,12 @@ test("the production Smithers flow records one private event after a duplicate c
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
               if (url.hostname === "registry.npmjs.org")
                 return Response.json({
-                  name: decodeURIComponent(url.pathname.slice(1)),
+                  name: decodeURIComponent(url.pathname.slice(1)).replace(/\/next$/, ""),
+                  version: "1.0.0-rc.23",
+                  dependencies: { "@smthrs/cli": "1.0.0-rc.23" },
                   versions: {},
                   time: {},
-                  bin: { "smithers-ci": "bin" }
+                  bin: { "smithers-ci": "bin", smthrs: "bin" }
                 })
               return new Response("smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries")
             }
@@ -76,7 +78,7 @@ test("the production Smithers flow records one private event after a duplicate c
   assert.doesNotMatch(await output.get(events[0].name), /must-not-appear/)
   const heartbeat = await output.get("heartbeat", "json")
   const health = await (await worker.getKVNamespace("CI_STATUS")).get("health", "json")
-  assert.equal(health.checks.length, 8)
+  assert.equal(health.checks.length, 9)
   assert.doesNotMatch(JSON.stringify(health), /inbox|inquiry:|@example|must-not-appear|queued|recent/)
   assert.equal(heartbeat.at, at)
   assert.equal(heartbeat.queued, 0)

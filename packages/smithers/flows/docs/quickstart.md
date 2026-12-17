@@ -35,7 +35,7 @@ compensable steps or time-travel forks.
 ```bash
 mkdir flows-quickstart && cd flows-quickstart
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node@next @smthrs/flows@next effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 mkdir -p workspace && echo "the note" > workspace/note.txt
 ```
 
@@ -45,12 +45,10 @@ Why these three packages?
   no `node:*` code).
 - `@smthrs/platform-node`: the Node host (`NodeRuntime`) and SQLite driver.
 - `effect`: imported directly by your code. Smithers 1.0 declares peer
-  `effect@^4.1.1` (while prereleases sit on `@next`, pin `effect@4.1.1` to match
-  the release candidate cohort; once `1.0.0` reaches `latest`, run
-  `npm install @smthrs/platform-node @smthrs/flows effect`).
+  `effect@4.1.1` in this release candidate.
 
 > **Using pnpm 11?** Replace `npm install` with
-> `pnpm add @smthrs/platform-node@1.0.0-rc.24 @smthrs/flows@1.0.0-rc.24 effect@4.1.1`
+> `pnpm add @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1`
 > (pnpm 11 holds dist-tags behind a 24-hour maturity window) and run
 > `pnpm approve-builds esbuild`. See [Installation](./installation.md).
 

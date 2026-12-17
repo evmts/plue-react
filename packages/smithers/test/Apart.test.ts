@@ -4,7 +4,7 @@
  */
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs"
+import { closeSync, mkdtempSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -42,6 +42,7 @@ const digest = createHash("sha256").update(canary).digest("hex")
 
 interface Seen {
   readonly processes: number
+  readonly pidNamespace: string
   readonly startedWith: boolean
   readonly tokenDigest: string
   readonly held: boolean
@@ -205,6 +206,7 @@ describe.skipIf(!holds)("smthrs started with the token to run targets", () => {
     const seen = JSON.parse(ran.stdout) as Seen
     // bubblewrap, the program and what it started: nothing of the machine's.
     expect(seen.processes).toBeLessThan(6)
+    expect(seen.pidNamespace).not.toBe(readlinkSync("/proc/self/ns/pid"))
     expect(seen.startedWith).toBe(false)
     expect([seen.tokenDigest, seen.held, seen.afterRemoval]).toEqual([digest, true, null])
     // Every other variable is there as it was, and a program it starts inherits it, never the token.
@@ -237,7 +239,8 @@ describe.skipIf(!linux)("smthrs started with the token for a command that runs n
     const ran = started(["cache"])
     expect(ran.status, ran.stderr).toBe(0)
     const seen = JSON.parse(ran.stdout) as Seen
-    expect(seen.processes).toBeGreaterThan(5)
-    expect([seen.tokenDigest, seen.startedWith, seen.noNewPrivileges]).toEqual([digest, true, false])
+    expect(seen.pidNamespace).toBe(readlinkSync("/proc/self/ns/pid"))
+    expect(seen.noNewPrivileges).toBe(/^NoNewPrivs:\s*1$/m.test(readFileSync("/proc/self/status", "utf8")))
+    expect([seen.tokenDigest, seen.startedWith]).toEqual([digest, true])
   })
 })

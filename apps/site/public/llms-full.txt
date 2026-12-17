@@ -7,7 +7,7 @@ Smithers maintains your codebase. It turns issues into tested changes for you to
 
 ```text
 [AVAILABLE NOW] CLI from npm (1.0):
-  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli --> smthrs --version & smthrs doctor
+  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.23 --> smthrs --version & smthrs doctor
 
 [PLANNED] Mac Host via Homebrew (setup order):
   1. Address -> 2. GitHub App -> 3. Owner sign-in -> 4. Repository -> 5. Model access
@@ -17,13 +17,13 @@ _Install the smthrs CLI from npm today; the Homebrew Mac host ships next and fol
 
 ## Install the CLI
 
-Install the `@smthrs/cli` npm package to get the `smthrs` command (while 1.0 release candidates ship on `@next`, pass `@smthrs/cli@next`). Require **Node.js 22.19.0 or later**, Jujutsu (`jj`), and `jq`.
+Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command. Require **Node.js 22.19.0 or later**, Jujutsu (`jj`), and `jq`.
 
 On macOS with Homebrew:
 
 ```bash
 brew install jj jq
-npm install -g @smthrs/cli@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 smthrs --version
 ```
 
@@ -94,10 +94,10 @@ Run a coding agent locally on your own subscription, inspect every changed line,
 
 ## 1. Install `@smthrs/cli`
 
-Require Node.js 22.19.0 or later and Jujutsu (`jj`); see [Installation](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/installation.md) for platform instructions. Install the `@smthrs/cli` npm package to get the `smthrs` binary (use `@smthrs/cli@next` while 1.0 release candidates ship on `@next`):
+Require Node.js 22.19.0 or later and Jujutsu (`jj`); see [Installation](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/installation.md) for platform instructions. Install the `@smthrs/cli` npm package to get the `smthrs` binary:
 
 ```bash
-npm install -g @smthrs/cli@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 smthrs --version
 ```
 
@@ -451,10 +451,10 @@ _The local coding loop: smthrs runs the coding agent durably through SQLite and 
 
 ## Step 1. Install `@smthrs/cli` and verify the machine
 
-Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary; while 1.0 release candidates sit on `@next`, pass `@smthrs/cli@next`) and run `smthrs doctor` before touching any code:
+Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 smthrs --version
 smthrs doctor
 ```
@@ -1245,13 +1245,13 @@ Packages marked **workspace-private** link to contributor references and cannot 
 
 ## Install
 
-Install the full 1.0 release-candidate engine barrel from npm under `@next`:
+Install the full 1.0 release-candidate engine barrel from npm at the pinned preview version:
 
 ```bash
-npm install @smthrs/flows@next effect
+npm install @smthrs/flows@1.0.0-rc.23 effect@4.1.1
 ```
 
-Install any individual published package the same way (`npm install @smthrs/<name>@next effect`).
+Install any individual published package the same way (`npm install @smthrs/<name>@1.0.0-rc.23 effect@4.1.1`).
 
 ## Reading these pages
 
@@ -51545,9 +51545,7 @@ Install discovery for `smthrs` 1.0.0-rc.24, plus additional local commands, as t
 
 Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).
 
-```bash
-npm install -g @smthrs/cli@next
-```
+For the published preview and its prerequisites, see [Install Smithers](/docs/installation/).
 
 ## Commands
 

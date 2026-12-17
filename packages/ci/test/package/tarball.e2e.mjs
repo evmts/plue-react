@@ -317,6 +317,10 @@ for (const way of ways) {
     })
     after(() => rmSync(root, { recursive: true, force: true }))
 
+    it("prints its packed version", async () => {
+      assert.equal((await smithersCi("--version")).trim(), packed.version)
+    })
+
     it("prints its help", async () => {
       assert.match(await smithersCi("--help"), /smithers-ci <subcommand>/)
     })
@@ -360,6 +364,24 @@ for (const way of ways) {
       }
 
       if (supportedLinux) {
+        it("records reads when the install is under /tmp and outside PATH", async () => {
+          const install = mkdtempSync("/tmp/smithers-ci-install-")
+          try {
+            const installed = await run("npm", [
+              "install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", install, tarball
+            ], { cwd: install, env: environment })
+            assert.equal(installed.status, 0, installed.stderr)
+            const entry = join(install, "node_modules/smithers-ci/bin/smithers-ci.mjs")
+            const result = await run(process.execPath, [entry, "replay", "--commits", "3", "--json"], {
+              cwd: repository, env: environment
+            })
+            assert.equal(result.status, 0, result.stderr)
+            checkReuse(JSON.parse(result.stdout), repository)
+          } finally {
+            rmSync(install, { recursive: true, force: true })
+          }
+        })
+
         it("replays the same history with the installed CLI on Node 22.19.0", async () => {
           const [command, ...start] = way.start
           const result = await run(command, [...start, "replay", "--commits", "3", "--json"], {

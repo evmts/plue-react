@@ -1109,6 +1109,21 @@ describe("reading a trace", () => {
     expect(paths(trace.made)).toEqual(["/w/again", "/w/before", "/w/linked", "/w/made", "/w/moved", "/w/raced"])
   })
 
+  it("refuses a program racing its replacement in either completion order", () => {
+    const start = "101 execve(\"/w/p\", [\"/w/p\"], 0x0 /* 0 vars */"
+    const move = "100 rename(\"/w/.p0\", \"/w/p\""
+    for (
+      const calls of [
+        [`${start} <unfinished ...>`, `${move}) = 0`, "101 <... execve resumed>) = 0"],
+        [`${move} <unfinished ...>`, `${start}) = 0`, "100 <... rename resumed>) = 0"]
+      ]
+    ) {
+      const trace = read([...calls, "100 unlink(\"/w/p\") = 0"].join("\n"))
+      expect(trace.refusals).toEqual(["a program started while its executable was being replaced"])
+    }
+    expect(read([`${move}) = 0`, `${start}) = 0`, `${move}) = 0`].join("\n")).refusals).toEqual([])
+  })
+
   it("counts a name the run found missing and then opened to write as one it made", () => {
     const trace = read([
       "100 openat(AT_FDCWD</w>, \"index\", O_RDONLY) = -1 ENOENT (No such file or directory)",

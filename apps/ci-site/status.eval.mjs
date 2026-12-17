@@ -5,7 +5,7 @@ import { site, start } from "./site.fixture.mjs"
 import { snapshot } from "./status.ts"
 
 const names = [
-  "homepage and pinned CLI", "default npm executable", "quickstart", "contact form",
+  "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart", "contact form",
   "inquiry validation", "bug intake", "measurement", "registry scan"
 ]
 const checks = names.map((name, i) => ({ name, ok: 1, ms: i * 10 }))

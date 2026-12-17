@@ -1119,6 +1119,8 @@ const executeWith = (
         )
         return undefined
       })
+    // Even strace runs under the packaged guard. It may live outside the job's PATH.
+    const recorderFile = ObservedReads.supervisorPath(process.platform, process.arch, {})
     /**
      * What a target of `machine` still finds under `/tmp` beside the machine's temporary directory: the entries
      * that hold the workspace, the cache directory, the machine, the tools on its `PATH` and this Node.
@@ -1173,7 +1175,7 @@ const executeWith = (
         await Fs.mkdir(directory, { recursive: true })
         const argv = JobKeeper.namespaced(
           bwrap,
-          Machine.tmpBinds(machine, sightOf(machine, hostEnvironment["PATH"])),
+          Machine.tmpBinds(machine, sightOf(machine, hostEnvironment["PATH"]), recorderFile),
           JobKeeper.keeper(process.execPath)
         )
         // Its input stays open while this process lives: however this process ends, the job ends with it.
@@ -1734,7 +1736,8 @@ const executeWith = (
               bwrap,
               machine!,
               plain,
-              sightOf(machine!, resolved.env["PATH"] ?? hostEnvironment["PATH"])
+              sightOf(machine!, resolved.env["PATH"] ?? hostEnvironment["PATH"]),
+              recorderFile
             ),
           env: ownsGoBuild
             ? GoCache.spawnEnvironment(resolved.env, workspaceRoot, cacheDirectory, cacheEnvironment)
@@ -3582,6 +3585,7 @@ const executeWith = (
         }).pipe(Effect.ignore)
     )
     const stateOf = ObservedReads.remembering(ObservedReads.defaultIo, Date.now, digests)
+    const guardFailure = "smthrs-observe was not found when starting the strace guard"
     const failedObserved = "it passed, but failed while its reads were recorded"
     /**
      * Why a step another waits for runs with no record, after a recorded run of it failed at `at` and the plain
@@ -4199,7 +4203,11 @@ const executeWith = (
         // What it wrote is the answered run's again: a step after it reads those files as that run's.
         const id = runningBy.get(producer.label)!.id!
         const startedMs = (yield* joined(() => Fs.stat(traceFile))).ctimeMs
-        const mounts = Machine.mountsOf(NodeFs.realpathSync(machine.tmp), sightOf(machine, hostEnvironment["PATH"]))
+        const mounts = Machine.mountsOf(
+          NodeFs.realpathSync(machine.tmp),
+          sightOf(machine, hostEnvironment["PATH"]),
+          recorderFile
+        )
         const seen = yield* joined(async () =>
           ObservedReads.observe(
             ObservedReads.read(
@@ -4578,12 +4586,13 @@ const executeWith = (
         // A declaration whose run started a program that asks for rights runs as a runner runs it, every time.
         const asking = yield* joined(() => CacheEvidence.rightsNeeded(root, cacheDirectory, observed.key, recordedBy))
         if (asking !== undefined) return yield* withRights(node, asking)
-        const failedAt = yield* joined(() =>
-          CacheEvidence.attemptFailedAt(root, cacheDirectory, observed.key, recordedBy)
+        const previous = yield* joined(() =>
+          CacheEvidence.failedAttempt(root, cacheDirectory, observed.key, recordedBy)
         )
-        if (failedAt !== undefined) {
+        if (previous !== undefined) {
+          const detail = previous.missingGuard ? `${guardFailure}. ` : ""
           log(
-            `${node.label}  its reads are not recorded: ${failedObserved}, on an earlier run; ` +
+            `${node.label}  its reads are not recorded: ${detail}${failedObserved}, on an earlier run; ` +
               "they are recorded again a day after that run, or by another build of Smithers build or another " +
               `recorder. That run's output is in ${attemptPath}`
           )
@@ -4593,7 +4602,7 @@ const executeWith = (
             const plain = yield* timed(node.label, "step", spawnConsumer(node))
             if (!plain.ok) return fail(plain.error)
             wroteHere.delete(node.label)
-            unstored(node, unrecordedUntil(failedAt))
+            unstored(node, detail + unrecordedUntil(previous.at))
             return green("ran")
           }
           return undefined
@@ -4707,6 +4716,10 @@ const executeWith = (
           if (!attempt.ok) {
             // smthrs-observe stops a run whose signals come faster than a recorded call completes, which would never
             // end recorded: the step runs again without the recording, as one that failed recorded does.
+            // A guard missing inside the job is a launch failure. Keep only the
+            // stage and reason in diagnostics, never the install path or argv.
+            const missingGuard = host.guard !== undefined && attempt.error.includes(`${host.guard}: not found`)
+            const detail = missingGuard ? `, ${guardFailure}` : ""
             const storm = Exit.isSuccess(parsed) && parsed.value.refusals.includes(ObservedReads.signalStorm)
             // No recorded run gets an io_uring: a step that asked for one may have failed for want of it.
             const ring = Exit.isSuccess(parsed) && parsed.value.ringAsked === true
@@ -4715,7 +4728,7 @@ const executeWith = (
             log(
               storm
                 ? `${node.label}  its recording was ended: ${ObservedReads.signalStorm}; it runs again without it`
-                : `${node.label}  failed while its reads were recorded${ring}; it runs again without the recording`
+                : `${node.label}  failed while its reads were recorded${detail}${ring}; it runs again without the recording`
             )
             // What the failed run left running would stand in the way of what the plain run starts.
             if (job !== undefined && left.length > 0) {
@@ -4728,11 +4741,18 @@ const executeWith = (
               CacheEvidence.rememberFailedAttempt(root, cacheDirectory, observed.key, recordedBy, {
                 label: node.label,
                 denied: [],
-                output: [storm ? ObservedReads.signalStorm : attempt.error.slice(-attemptOutputCharacters)]
+                ...(missingGuard ? { missingGuard: true } : {}),
+                output: [
+                  missingGuard
+                    ? guardFailure
+                    : storm
+                    ? ObservedReads.signalStorm
+                    : attempt.error.slice(-attemptOutputCharacters)
+                ]
               }).catch(() => undefined)
             )
             if (storm) unstored(node, `${ObservedReads.signalStorm}, so it ran without the recording`)
-            else unstored(node, `${failedObserved}${ring}`, `; the failed run's output is in ${attemptPath}`)
+            else unstored(node, `${failedObserved}${detail}${ring}`, `; the failed run's output is in ${attemptPath}`)
             return green("ran")
           }
           // A step that takes a signal every few tens of microseconds ends recorded, many times slower: say why.
@@ -4748,7 +4768,11 @@ const executeWith = (
           const mounts: ReadonlyArray<readonly [string, string]> =
             machine === undefined || (yield* joined(ownTmp)) === undefined
               ? []
-              : Machine.mountsOf(NodeFs.realpathSync(machine.tmp), sightOf(machine, hostEnvironment["PATH"]))
+              : Machine.mountsOf(
+                NodeFs.realpathSync(machine.tmp),
+                sightOf(machine, hostEnvironment["PATH"]),
+                recorderFile
+              )
           const read = Exit.isFailure(parsed) ? Exit.failCause(parsed.cause) : yield* timed(
             node.label,
             "reads",

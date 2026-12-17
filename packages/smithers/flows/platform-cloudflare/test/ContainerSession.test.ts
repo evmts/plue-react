@@ -197,6 +197,19 @@ describe("ContainerSession", () => {
       expect(yield* session.readFile(path)).toEqual(new Uint8Array([1, 2, 3]))
     }))
 
+  it.effect("reads a file at the byte limit across multiple pipe chunks", () =>
+    Effect.gen(function*() {
+      const bytes = Uint8Array.from({ length: 512 * 1024 }, (_, i) => i % 251)
+      const path = join(root, "large.bin")
+      writeFileSync(path, bytes)
+      const session = yield* ContainerSession.make(ProcessContainer.make().container, {
+        id: "large",
+        workdir: root,
+        maxFileBytes: bytes.length
+      })
+      expect(yield* session.readFile(path)).toEqual(bytes)
+    }))
+
   it.effect("carries SandboxTools: a command at most once, a file, the status and the diff", () =>
     Effect.gen(function*() {
       const workdir = join(root, "repo")

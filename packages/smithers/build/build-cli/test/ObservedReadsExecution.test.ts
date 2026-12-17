@@ -1685,6 +1685,19 @@ describe("a job of observed steps", () => {
     expect(await waited.kept()).toHaveLength(2)
   })
 
+  tracedIt("names a missing strace guard on the plain retry and on later runs without echoing its path", async () => {
+    if (!("tracer" in host)) throw new Error("the test needs strace")
+    const { root, run, unstored } = await job()
+    const guard = Path.join(root, "private-install", "smthrs-observe")
+    const services = { ...executionServicesLive, observer: () => ({ tracer: host.tracer, guard }) }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await run(["test"], services)).toEqual(all("ran"))
+      expect(unstored["install"]).toContain("smthrs-observe was not found when starting the strace guard")
+      expect(unstored["install"]).not.toContain("private-install")
+    }
+    expect(unstored["install"]).toContain("runs unrecorded until")
+  })
+
   // The fourth ship review's xid replay: the recorded run of a step failed once, the plain run passed, and for a
   // day every row of the step read as on a host that cannot record a run.
   tracedIt("says that its recorded run failed where a step another waits for runs unrecorded", async () => {

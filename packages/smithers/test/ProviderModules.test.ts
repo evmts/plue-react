@@ -1,6 +1,8 @@
 /** Optional SDK resolution fails through an Effect service, never a module mock. */
 import * as Evaluator from "@smthrs/model/Evaluator"
 import * as RequestExecutor from "@smthrs/model/RequestExecutor"
+import { NodeHost } from "@smthrs/platform-node"
+import { RealCliDriver } from "@smthrs/testing"
 import { Context, Deferred, Effect, Fiber, Layer, Logger, Metric, Stream } from "effect"
 import { execFile } from "node:child_process"
 import { EventEmitter } from "node:events"
@@ -9,7 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import ts from "typescript"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFailed } from "vitest"
 import { makeCli } from "../src/Cli.ts"
 import * as Bridge from "../src/cli/ControlBridge.ts"
 import { type Host, mainEffect } from "../src/cli/Entry.ts"
@@ -18,6 +20,7 @@ import { ModuleLoader } from "../src/internal/ProviderModules.ts"
 import * as NodeControl from "../src/NodeControl.ts"
 import { packageVersion } from "../src/Version.ts"
 import { isolatedCli } from "./support/isolated-cli.ts"
+import { childEnvironment } from "./support/node-child.ts"
 
 const packageName = "@anthropic-ai/claude-agent-sdk"
 const unavailable =
@@ -83,6 +86,9 @@ const invoke = (argv: Array<string>, cwd: string, env?: Host["env"]) =>
 
 describe("provider SDK isolation", () => {
   it("runs version and non-provider commands when the package is absent from the installation", async () => {
+    const started = Date.now()
+    let stage = "copy runtime packages"
+    onTestFailed(() => console.error("Provider isolation progress", { stage, elapsedMs: Date.now() - started }))
     const directory = await mkdtemp(join(tmpdir(), "cli-absent-sdk-"))
     const install = join(directory, "cli")
     const project = join(directory, "project")
@@ -91,7 +97,7 @@ describe("provider SDK isolation", () => {
       await mkdir(project)
       // The whole graph is copied: every dependency link stays inside it.
       const packages = await isolatedCli(install, packageName)
-      const env = {
+      const env = childEnvironment({
         ...process.env,
         HOME: directory,
         NODE_PATH: "",
@@ -99,8 +105,9 @@ describe("provider SDK isolation", () => {
         NODE_OPTIONS: process.env.NODE_OPTIONS?.includes("--no-experimental-webstorage")
           ? "--no-experimental-webstorage" :
           ""
-      }
+      })
       await writeFile(join(install, "sdk-roots.json"), JSON.stringify(packages))
+      stage = "check omitted package resolution"
       const probe = await run(process.execPath, [
         "--input-type=module",
         "-e",
@@ -125,17 +132,35 @@ describe("provider SDK isolation", () => {
         env,
         timeout: 60_000
       })).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("ERR_MODULE_NOT_FOUND") })
-      const command = (args: Array<string>) =>
-        run(process.execPath, [
-          "--no-warnings",
-          join(install, "bin/smithers.mjs"),
-          ...args
-        ], { cwd: project, env, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 })
+      const commandEnv = Object.fromEntries(
+        Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      )
+      const command = async (args: Array<string>, timeoutMs = 60_000) => {
+        const result = await Effect.runPromise(
+          RealCliDriver.execute({
+            executable: process.execPath,
+            args: ["--no-warnings", join(install, "bin/smithers.mjs"), ...args],
+            cwd: project,
+            env: commandEnv,
+            timeoutMs,
+            maxBytes: 4 * 1024 * 1024
+          }).pipe(Effect.provide(NodeHost.layer))
+        )
+        expect(result.code, stage).toBe(0)
+        return result
+      }
+      stage = "check version"
       expect((await command(["--version"])).stdout.trim()).toBe(packageVersion)
-      expect((await command(["--help"])).stdout).toContain("flow")
+      stage = "check top-level help"
+      // This is the first full CLI load in the copied source graph. Its
+      // VibeLang cache is cold even though --version has already run.
+      expect((await command(["--help"], 120_000)).stdout).toContain("flow")
+      stage = "check flow help"
       expect((await command(["flow", "--help"])).stdout).toContain("start")
+      stage = "initialize project"
       const initialized = await command(["init", "absent-sdk", "--root", project, "--json"])
       expect(JSON.parse(initialized.stdout).flow.name).toBe("absent-sdk")
+      stage = "check provider refusal"
       const selected = await run(process.execPath, [
         "--no-warnings",
         "--input-type=module",
@@ -155,9 +180,9 @@ describe("provider SDK isolation", () => {
       expect(selected.stderr).toContain("ERR_MODULE_NOT_FOUND")
       expect(selected.stderr).not.toContain(install)
     } finally {
-      await rm(directory, { recursive: true, force: true })
+      await rm(directory, { recursive: true, force: true, maxRetries: 5 })
     }
-  }, 180_000)
+  }, 660_000) // Includes graph setup plus separate bounds for each real subprocess.
 
   it("keeps the SDK out of Claude Code's static runtime imports", async () => {
     const source = await readFile(new URL("../src/internal/ClaudeCode.ts", import.meta.url), "utf8")

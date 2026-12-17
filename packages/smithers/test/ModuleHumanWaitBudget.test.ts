@@ -24,8 +24,7 @@ import * as GrantStore from "@smthrs/kernel/GrantStore"
 import * as RequestExecutor from "@smthrs/model/RequestExecutor"
 import { Node } from "@smthrs/plan"
 import * as Executable from "@smthrs/registry/Executable"
-import { Ownership } from "@smthrs/run-store"
-import { Duration, Effect, Layer, Schedule, Schema, Stream } from "effect"
+import { Effect, Layer, Schedule, Schema, Stream } from "effect"
 import * as Clock from "effect/Clock"
 import * as HttpClient from "effect/http/HttpClient"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
@@ -233,19 +232,14 @@ describe("a module run's native human wait", () => {
             idempotencyKey: `signal:${parked.runId}`
           })
           mark("answer committed")
-          // The old composition has closed. The new host adopts its unanswered
-          // delegation only after the public ownership grace, and the host can
-          // record a newer delegation before it does. That grace is still parked
-          // time, but nothing advances the controlled clock while parked: age
-          // every pending delegation past the grace, until none is left.
-          yield* Effect.forkScoped(
-            Effect.gen(function*() {
-              const pending = (yield* runtime.pendingResumes).find((entry) => entry.runId === parked.runId)
-              if (pending !== undefined) {
-                now = Math.max(now, pending.requestedAtMs + Duration.toMillis(Ownership.heartbeatStaleAfter))
-              }
-            }).pipe(Effect.repeat(Schedule.spaced("50 millis")))
-          )
+          // Both compositions run in this process. The production liveness
+          // probe cannot declare the old PID dead, so claim the parked run
+          // explicitly while retaining its journal and elapsed budget.
+          const resumed = yield* control.resume({
+            runId: parked.runId,
+            idempotencyKey: `adopt:${parked.runId}`
+          })
+          expect(resumed._tag).toBe("Accepted")
           const events = yield* control.watch({ runId: parked.runId, follow: true }).pipe(
             Stream.filter((event) => terminal.has(event.kind)),
             Stream.take(1),

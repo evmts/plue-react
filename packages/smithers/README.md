@@ -19,7 +19,7 @@ The public parser is **Incur**, with **Zod** argument and option schemas. **Effe
 ## Install
 
 ```bash
-npm install -g smthrs@next
+npm install -g @smthrs/cli@1.0.0-rc.23
 ```
 
 Run `smthrs config set api_origin https://your-api-host` and `smthrs auth login` once for backend commands. Existing Smithers keyring and origin-bound auth-file logins are reused.

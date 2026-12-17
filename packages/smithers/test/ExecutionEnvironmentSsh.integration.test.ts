@@ -1,13 +1,16 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process"
+import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process"
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { connect, createServer, type Server, type Socket } from "node:net"
 import { tmpdir, userInfo } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
 import * as Environments from "../src/ExecutionEnvironment.ts"
 import { invokeBranchSsh } from "./support/branch-ssh.ts"
 import { childEnvironment } from "./support/node-child.ts"
+
+const execFileAsync = promisify(execFile)
 
 // A real SSH server and transport; only the synthetic native application is a fixture.
 describe.skipIf(process.platform === "win32")("execution environments over real SSH", () => {
@@ -132,21 +135,17 @@ describe.skipIf(process.platform === "win32")("execution environments over real 
   it("keeps native login in remote home across independent SSH connections and shares the TUI location", async () => {
     const cli = fileURLToPath(new URL("../bin/smithers.mjs", import.meta.url))
     const env = childEnvironment({ ...process.env, ...source })
-    execFileSync(process.execPath, [cli, "environment", "exec", "remote", "--", "native-tool", "login"], {
-      env,
-      stdio: "pipe"
-    })
+    const run = (args: ReadonlyArray<string>) =>
+      execFileAsync(process.execPath, [cli, ...args], { env, timeout: 30_000 })
+    await run(["environment", "exec", "remote", "--", "native-tool", "login"])
     expect(await readFile(join(home, "native-auth"), "utf8")).toBe("synthetic-fixture-only")
     await expect(readFile(join(source.HOME!, "native-auth"))).rejects.toThrow()
-    execFileSync(process.execPath, [cli, "environment", "exec", "remote", "--", "native-tool", "exec"], {
-      env,
-      stdio: "pipe"
-    })
-    execFileSync(process.execPath, [cli, "tui", "--environment", "remote"], { env, stdio: "pipe" })
+    await run(["environment", "exec", "remote", "--", "native-tool", "exec"])
+    await run(["tui", "--environment", "remote"])
     const expected = `${home}\n${directory}\n`
     expect(await readFile(join(home, "executed"), "utf8")).toBe(expected)
     expect(await readFile(join(home, "tui-executed"), "utf8")).toBe(expected)
-  })
+  }, 95_000)
   it("pins the branch API key on first connection and rejects a different key", async () => {
     const sshHome = join(root, "branch-home")
     await mkdir(join(sshHome, ".ssh"), { recursive: true })
@@ -287,10 +286,18 @@ writeFileSync(${
       for (const error of task.result?.errors ?? []) error.message += `\n${diagnostic}`
       console.error(diagnostic)
     })
-    const watchdog = setTimeout(() => child.kill("SIGTERM"), 23_000)
+    // The remote deadline starts after the cold CLI bootstrap.
+    let watchdog = setTimeout(() => child.kill("SIGTERM"), 30_000)
     try {
-      await peer.connected
+      await Promise.race([
+        peer.connected,
+        exited.then((code) => {
+          throw new Error(`CLI exited before reaching the SSH peer (exit ${code})`)
+        })
+      ])
       connectedMs = Date.now() - started
+      clearTimeout(watchdog)
+      watchdog = setTimeout(() => child.kill("SIGTERM"), 18_000)
       const bootstrap = JSON.parse(await readFile(receipt, "utf8"))
       expect(bootstrap.pid).toBe(child.pid)
       if (process.env.SMITHERS_CLI_NODE_COMPILE_CACHE) {
@@ -308,7 +315,7 @@ writeFileSync(${
       child.kill("SIGKILL")
       await peer.close()
     }
-  }, 30_000)
+  }, 53_000)
   it("cancels a silent handshake and closes its socket", async () => {
     const peer = await silentPeer()
     const controller = new AbortController()

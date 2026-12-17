@@ -5,6 +5,7 @@ import { Effect, FileSystem } from "effect"
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { describe, expect, it } from "vitest"
+import { childEnvironment } from "../support/node-child.ts"
 
 const binary = resolve(import.meta.dirname, "../../src/bin.ts")
 const artifactRoot = process.env.SMITHERS_TERMINAL_ARTIFACTS ??
@@ -14,10 +15,19 @@ const environment = {
   SMITHERS_API_ORIGIN: "https://smithers.sh",
   VIBELANG_CACHE_DIR: process.env.VIBELANG_CACHE_DIR ?? resolve(import.meta.dirname, "../../.cache/vibelang")
 }
+const driverEnvironment = (base: Readonly<Record<string, string>>): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(childEnvironment(base)).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+
+// Each process retains the driver's 30s limit. A journey crosses multiple
+// processes and can also render evidence, so give the serial steps separate budgets.
+const journeyTimeout = (processes: number) => processes * 30_000 + 5_000
+
 const make = Driver.make({
   executable: process.execPath,
   args: ["--no-warnings", "--import", import.meta.resolve("vibelang/register"), binary],
-  env: environment
+  env: driverEnvironment(environment)
 })
 const decode = (result: Driver.Result) => {
   expect(result.stderr).toBe("")
@@ -52,7 +62,7 @@ describe("real CLI terminal journeys", () => {
         console.info(`Terminal evidence: ${evidence.manifest}`)
       })).pipe(Effect.provide(NodeHost.layer))
     )
-  })
+  }, journeyTimeout(3))
   it("opens a fresh jj checkout at the current repository page and dot alias", async () => {
     mkdirSync(artifactRoot, { recursive: true })
     const directory = join(mkdtempSync(join(artifactRoot, "repo-open-")), "recording")
@@ -86,7 +96,7 @@ describe("real CLI terminal journeys", () => {
         yield* recording.write(directory)
       })).pipe(Effect.provide(NodeHost.layer))
     )
-  })
+  }, journeyTimeout(5))
 
   it("keeps a second journey signed out and reports an unconfigured origin honestly", async () => {
     await Effect.runPromise(
@@ -100,12 +110,12 @@ describe("real CLI terminal journeys", () => {
         const unconfigured = yield* Driver.make({
           executable: process.execPath,
           args: ["--no-warnings", "--import", import.meta.resolve("vibelang/register"), binary],
-          env: { PATH: environment.PATH, VIBELANG_CACHE_DIR: environment.VIBELANG_CACHE_DIR }
+          env: driverEnvironment({ PATH: environment.PATH, VIBELANG_CACHE_DIR: environment.VIBELANG_CACHE_DIR })
         })
         const missing = yield* unconfigured.run(["auth", "status", "--json"])
         expect(missing.code).toBe(1)
         expect(decode(missing)).toMatchObject({ code: "not_configured" })
       })).pipe(Effect.provide(NodeHost.layer))
     )
-  })
+  }, journeyTimeout(2))
 })

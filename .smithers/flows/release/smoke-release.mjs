@@ -345,7 +345,17 @@ try {
     }
   }
 
-  for (const [binary, name] of [["smthrs", "@smthrs/cli"], ["smithers-build", "@smthrs/build-cli"]]) {
+  // Separate processes cannot detect Yjs loading a second set of constructors.
+  await run(process.execPath, ["--input-type=module", "--eval", `
+    import assert from "node:assert/strict"
+    import { createRequire } from "node:module"
+    import { SharedText } from "@smthrs/sync"
+    const required = createRequire(import.meta.url)("@smthrs/sync").SharedText
+    assert.equal(required.make, SharedText.make)
+    assert.deepEqual(required.merge([SharedText.seed("mixed")]), SharedText.seed("mixed"))
+  `], smokeRoot)
+
+  for (const [binary, name] of [["smthrs", "@smthrs/cli"], ["smithers-build", "@smthrs/build-cli"], ["smithers-ci", "smithers-ci"]]) {
     const version = packManifest.find((entry) => entry.name === name).version
     const result = await runQuietly(join(smokeRoot, "node_modules/.bin", binary), ["--version"], smokeRoot)
     if (!result.ok || !result.output.includes(version)) throw new Error(`${binary} --version failed: ${result.output}`)

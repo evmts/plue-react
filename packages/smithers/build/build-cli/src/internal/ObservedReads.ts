@@ -1556,6 +1556,11 @@ const readTrace = (
   const changed = new Set<string>()
   const meta = new Set<string>()
   const started = new Map<string, number>()
+  // A rename can replace a pre-existing executable. If exec and rename
+  // overlap, neither the original nor the new bytes are a proven input.
+  const execEnds = new Map<string, number>()
+  const renameEnds = new Map<string, number>()
+  const racingExec = "a program started while its executable was being replaced"
   const refusals = new Set<string>()
   const outside = new Set<string>()
   /** Refuses a run that reached outside itself. */
@@ -2277,6 +2282,8 @@ const readTrace = (
           refusals.add(`the tracer lost its place when a thread started ${path ?? "a program"}`)
         }
         if (path !== undefined && !failed) {
+          if ((renameEnds.get(path) ?? -1) > entered) refusals.add(racingExec)
+          execEnds.set(path, at)
           if (!hushed.has(pid)) first(started, path, entered)
           programs.set(pid, path.slice(path.lastIndexOf("/") + 1))
           // A process that goes on to run another program is that program from here on.
@@ -2336,6 +2343,10 @@ const readTrace = (
         const flags = name === "renameat2" ? (args[4] ?? "0").split("|").map((flag) => flag.trim()) : []
         const linking = row.kind === "link"
         const linkSource = from !== undefined && symlinks.has(from)
+        if (!linking && ok && to !== undefined && from !== to) {
+          if ((execEnds.get(to) ?? -1) > entered) refusals.add(racingExec)
+          renameEnds.set(to, at)
+        }
         looked(from)
         if (flags.includes("RENAME_EXCHANGE")) {
           // Each name now holds what the other held: both were read, both are written, and neither is gone.
@@ -2529,6 +2540,8 @@ const readTrace = (
             required,
             emptied,
             started,
+            execEnds,
+            renameEnds,
             meta,
             unlinked,
             fetched,

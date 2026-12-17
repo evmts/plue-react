@@ -196,6 +196,11 @@ export const preflight = async (directory, candidate, { sourceSha, releaseTag, r
 
 export const publishCandidate = async (directory, candidate, options) => {
   const pending = await preflight(directory, candidate, options)
+  // A staging upload must not move the default, even for a new name.
+  const defaults = new Map()
+  for (const entry of candidate.packages) {
+    if (!consumerTags(entry).includes("latest")) defaults.set(entry.name, await options.readTag(entry, "latest"))
+  }
   const published = []
   const awaiting = []
   const promoted = []
@@ -254,8 +259,24 @@ export const publishCandidate = async (directory, candidate, options) => {
       const { gt } = await import("semver")
       if (current !== undefined && gt(current, entry.version)) continue
       await options.promote(entry, tag)
+      // npm can acknowledge a write before the registry serves it. Recheck
+      // the read only. A resume can safely retry the write after a failure.
+      let observed = await options.readTag(entry, tag)
+      for (const delay of retryDelays) {
+        if (observed === entry.version) break
+        await options.pause?.(delay)
+        observed = await options.readTag(entry, tag)
+      }
+      if (observed !== entry.version) {
+        throw new Error(`Unverified npm tag: ${entry.name}@${tag} did not resolve to ${entry.version}`)
+      }
       if (!promoted.includes(entry.name)) promoted.push(entry.name)
       await record()
+    }
+  }
+  for (const entry of candidate.packages) {
+    if (defaults.has(entry.name) && await options.readTag(entry, "latest") !== defaults.get(entry.name)) {
+      throw new Error(`Unexpected change to ${entry.name}@latest during prerelease. Check registry history before resuming.`)
     }
   }
   return published

@@ -1320,6 +1320,8 @@ runs:
         setup.replace("!= ''", "== ''"),
         setup.replace("!= ''", "!= '' || always()"),
         setup.replace("inputs.deno-version != ''", "true"),
+        setup.replace("deno-version: ${{ inputs.deno-version }}", "deno-version: v${{ inputs.deno-version }}"),
+        setup.replace("deno-version: ${{ inputs.deno-version }}", "deno-version: ${{ matrix.deno + 1 }}"),
         setup.replace("deno-version: ${{", "cache: true\n        deno-version: ${{"),
         setup.replace("deno-version: ${{", "deno-version-file: deno.txt\n        deno-version: ${{")
       ]

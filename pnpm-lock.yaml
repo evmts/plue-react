@@ -2088,6 +2088,9 @@ importers:
       yaml:
         specifier: 2.9.0
         version: 2.9.0
+      zembed:
+        specifier: 0.6.0
+        version: 0.6.0
     devDependencies:
       '@effect/language-service':
         specifier: 0.87.2

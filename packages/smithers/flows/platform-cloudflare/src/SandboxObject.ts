@@ -388,21 +388,17 @@ const makeStderrCollector = (maxBytes: number) => {
   let head = new Uint8Array(0)
   let tail = new Uint8Array(0)
   let tailPos = 0
-  let tailLen = 0
 
   const pushTail = (bytes: Uint8Array) => {
-    if (tailCap === 0 || bytes.length === 0) return
     if (bytes.length >= tailCap) {
       tail.set(bytes.subarray(bytes.length - tailCap), 0)
       tailPos = 0
-      tailLen = tailCap
       return
     }
     const first = Math.min(bytes.length, tailCap - tailPos)
     tail.set(bytes.subarray(0, first), tailPos)
     if (first < bytes.length) tail.set(bytes.subarray(first), 0)
     tailPos = (tailPos + bytes.length) % tailCap
-    tailLen = Math.min(tailCap, tailLen + bytes.length)
   }
 
   const push = (chunk: Uint8Array) => {
@@ -449,15 +445,12 @@ const makeStderrCollector = (maxBytes: number) => {
     }
     const headText = headCap > 0 ? decoder.decode(head) : ""
     let tailText = ""
-    if (tailLen > 0) {
-      if (tailLen < tailCap) {
-        tailText = decoder.decode(tail.subarray(0, tailLen))
-      } else {
-        const ordered = new Uint8Array(tailCap)
-        ordered.set(tail.subarray(tailPos), 0)
-        ordered.set(tail.subarray(0, tailPos), tailCap - tailPos)
-        tailText = decoder.decode(ordered)
-      }
+    if (tailCap > 0) {
+      // Crossing maxBytes fills the tail with every byte after the saved head.
+      const ordered = new Uint8Array(tailCap)
+      ordered.set(tail.subarray(tailPos), 0)
+      ordered.set(tail.subarray(0, tailPos), tailCap - tailPos)
+      tailText = decoder.decode(ordered)
     }
     return {
       stderr: headText === "" ? tailText : tailText === "" ? headText : `${headText}\n${tailText}`,

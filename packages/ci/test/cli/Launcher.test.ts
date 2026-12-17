@@ -725,6 +725,19 @@ describe("native standalone binary discovery, trust boundaries and fallback", ()
 })
 
 describe("installed launcher subprocess behavior and parity", () => {
+  it("prints the installed package version outside a repository without loading the bundle", () => {
+    const cwd = tempDir("smithers-ci-version-")
+    const synth = stageSyntheticInstall({ version: "1.0.0-test", withBundle: false })
+    for (const flag of ["--version", "-v"]) {
+      const result = spawnSync(process.execPath, [synth.bin, flag], { cwd, encoding: "utf8" })
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stdout).toBe("1.0.0-test\n")
+    }
+    const missing = spawnSync(process.execPath, [stageSyntheticInstall().bin, "--version"], { cwd, encoding: "utf8" })
+    expect(missing.status).toBe(4)
+    expect(missing.stderr).toContain("missing smithers-ci package version")
+  })
+
   it("runs bundle with compile cache, keeps restart/help/saved/bench, and falls back safely", () => {
     const repo = makeGitFixture()
     const cacheDir = tempDir("smithers-ci-node-cc-")

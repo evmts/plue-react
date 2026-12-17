@@ -67,12 +67,14 @@ function fixture() {
   return { manifest, help: (path) => help.get(path), map: help }
 }
 
-test("install instructions select the CLI release channel from the captured version", () => {
-  const stable = fixture()
-  assert.ok(renderBody(stable).includes("\nnpm install -g @smthrs/cli\n"))
+test("the captured CLI version does not select a package to install", () => {
   const preview = fixture()
   preview.map.set("", preview.map.get("").replace("smthrs@1.2.3", "smthrs@1.2.3-rc.1"))
-  assert.ok(renderBody(preview).includes("\nnpm install -g @smthrs/cli@next\n"))
+  for (const input of [fixture(), preview]) {
+    const body = renderBody(input)
+    assert.match(body, /Install Smithers.*docs\/installation/)
+    assert.doesNotMatch(body, /npm install/)
+  }
 })
 
 test("one section per command: usage from the help, tables from the schema, globals once at the top", () => {

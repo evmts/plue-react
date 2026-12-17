@@ -1,6 +1,23 @@
 # Prerelease status
 
-## 1.0.0-rc.12 — 2026-10-16
+## 1.0.0-rc.23 — status as of 2026-12-17
+
+Install the verified preview with its exact version.
+
+```sh
+npm install -g @smthrs/cli@1.0.0-rc.23
+smthrs --version
+```
+
+For CI replay, use `npx --yes smithers-ci@1.0.0-rc.23` and follow the
+[CI quickstart](packages/ci/docs/getting-started/quickstart.md) for prerequisites.
+At the audit, `smithers-ci@latest` resolved to the 0.0.0 bootstrap and
+`smthrs@next` resolved to rc.16. Release candidates use the preview channel.
+RC24 was tested from packed artifacts and remained unpublished.
+
+## Historical release evidence
+
+### 1.0.0-rc.12 — 2026-10-16
 
 Published all 49 packages under npm `next` from clean-mini cut
 `67e7ec9c5f49f57930d98571b8662ace8e6e1681`.
@@ -312,7 +329,6 @@ npm view smthrs dist-tags                   # expect next = 1.0.0-rc.2, latest =
 Try it, on a Mac with 44 GiB free. Use a macOS account with no Smithers state. Have GitHub repository admin access, a provider key and an AI Gateway key ready.
 
 ```sh
-npm install -g smthrs@next                     # after the tag run publishes
 RUN=<the tag's Release run id>                # today: 37934773000, dry run #11's bundle of the same commit
 gh run download "$RUN" --repo smithersai/smithers -n server-bundle-darwin-arm64 -D ~/smithers-bundle/download
 mkdir -p ~/smithers-bundle/1.0.0-rc.1
