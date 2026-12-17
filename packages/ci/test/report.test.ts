@@ -83,6 +83,39 @@ const hostile: ReplayReport = {
   ]
 }
 
+describe("replayed target counts", () => {
+  it("counts each recorded mode across replayed commits, including failures, independently of timing eligibility", () => {
+    const { fast: _fast, ...second } = red
+    const report = {
+      ...example,
+      appliedMs: 1234,
+      commits: [green, { ...second, normal: { ...second.normal, counts: { hit: 1, ran: 3, failed: 1, skipped: 5 } } }]
+    }
+    const lines = [
+      "baseline targets · 2 commits · 0 cache hits · 79 ran · 1 failed · 0 skipped",
+      "normal targets · 2 commits · 34 cache hits · 10 ran · 1 failed · 5 skipped",
+      "fast targets · 1 commit · 33 cache hits · 3 ran · 0 failed · 4 skipped"
+    ]
+    for (const line of lines) {
+      expect(text(report).split("\n")).toContain(line)
+      expect(body(html(report))).toContain(`<p class="summary">${line}</p>`)
+    }
+  })
+
+  it("distinguishes one recorded hit from a skipped target and an unmeasured mode", () => {
+    const report = normalOnly()
+    const pair = report.commits[0]!
+    const normal = { ...pair.normal, counts: { hit: 1, ran: 0, failed: 0, skipped: 1 } }
+    for (const render of [text, html]) {
+      const result = render({ ...report, commits: [{ ...pair, normal }] })
+      expect(result).toContain("normal targets · 1 commit · 1 cache hit · 0 ran · 0 failed · 1 skipped")
+      expect(result).not.toContain("fast targets")
+      expect(result).not.toContain("×")
+      expect(render(empty)).not.toContain("cache hits")
+    }
+  })
+})
+
 describe("text", () => {
   it("leads with the mismatch, gives raw timings and lists every mismatch", () => {
     expect(text(example)).toBe([
@@ -110,6 +143,10 @@ describe("text", () => {
       "selection rate  42%  5 of 12 targets",
       "the model answered 9 questions in 33.0s, which is in fast mode's times",
       "over the commits these times cover, fast mode's runs took 2m 51s less than normal mode's and asking the model took 21.0s",
+      "",
+      "baseline targets · 2 commits · 0 cache hits · 79 ran · 1 failed · 0 skipped",
+      "normal targets · 2 commits · 68 cache hits · 11 ran · 1 failed · 0 skipped",
+      "fast targets · 2 commits · 68 cache hits · 5 ran · 0 failed · 7 skipped",
       "",
       "commit   files  baseline      normal       fast",
       "0000000      3  pass 22m 00s  pass 4m 00s  pass 1m 30s",
@@ -198,6 +235,9 @@ describe("text", () => {
       "normal    ████▍                      4m 00s  5.5×",
       "",
       "1 commit · 0 mismatches",
+      "",
+      "baseline targets · 1 commit · 0 cache hits · 40 ran · 0 failed · 0 skipped",
+      "normal targets · 1 commit · 33 cache hits · 7 ran · 0 failed · 0 skipped",
       "",
       "commit   files  baseline      normal       baseline    normal",
       "a1b2c3d      3  pass 22m 00s  pass 4m 00s  ██████████  █▉"

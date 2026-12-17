@@ -68,3 +68,41 @@ export const timingOf = (report: ReplayReport) => {
   }
   return { sample, speed, modes, limits: sample === null ? limited(report, observed) : [] }
 }
+
+/**
+ * Tally the target statuses of each recorded mode. Include failed commits,
+ * even when the timing comparison only covers passing pairs.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const targetCounts = (report: ReplayReport): ReadonlyArray<string> => {
+  const lines: Array<string> = []
+  for (const mode of ["baseline", "normal", "fast"] as const) {
+    let commits = 0
+    let hits = 0
+    let ran = 0
+    let failed = 0
+    let skipped = 0
+    for (const commit of report.commits) {
+      const run = commit[mode]
+      if (run === undefined) continue
+      commits++
+      hits += run.counts.hit
+      ran += run.counts.ran
+      failed += run.counts.failed
+      skipped += run.counts.skipped
+    }
+    if (commits > 0) {
+      lines.push([
+        `${mode} targets`,
+        count(commits, "commit"),
+        count(hits, "cache hit"),
+        `${ran} ran`,
+        `${failed} failed`,
+        `${skipped} skipped`
+      ].join(" · "))
+    }
+  }
+  return lines
+}

@@ -2,9 +2,13 @@
 title: Local CI worktrees and agent access
 status: draft
 area: ci
-updated: 2026-12-13
+updated: 2026-12-16
 links: [../work/ci-local-views.md]
 ---
+
+## Read a replay report
+
+The terminal and HTML reports show target counts for each mode. A cache hit means Smithers reused a previous result. The `ran` count includes targets that executed and passed. Failures have a separate count. A skipped target never ran. A dependency may have failed, or fast mode may have predicted that the target was safe to skip. The counts include failed commits and exclude warmup, the apply check and failure retries. Each mode lists how many commits it covered. A single workflow step can produce several targets.
 
 ## Run two agents against one commit
 

@@ -69,7 +69,7 @@ import {
   unreadText,
   verdict
 } from "./Format.vibe"
-import { type Mode, timingOf } from "./Timing.ts"
+import { type Mode, targetCounts, timingOf } from "./Timing.ts"
 
 const entities: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -387,6 +387,7 @@ export const html: RenderReport = (report) => {
     if (report.reruns !== undefined) body.push(`<p class="summary">${rerunTime(report.reruns)}</p>`)
     if (report.diskHeldBytes !== undefined) body.push(`<p class="summary">${diskHeld(report.diskHeldBytes)}</p>`)
     if (report.selection !== undefined) body.push(selection(report))
+    for (const line of targetCounts(report)) body.push(`<p class="summary">${escape(line)}</p>`)
     body.push(commitTable(report.commits, sample !== null))
     const again = notReused(report)
     if (again.length > 0) body.push(notReusedTable(again, report.commits.length))

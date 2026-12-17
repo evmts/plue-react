@@ -91,7 +91,7 @@ import {
   unreadText,
   verdict
 } from "./Format.vibe"
-import { timingOf } from "./Timing.ts"
+import { targetCounts, timingOf } from "./Timing.ts"
 
 const width = 24
 
@@ -222,6 +222,7 @@ export const text: RenderReport = (report) => {
       ...(cost === undefined ? [] : [cost])
     ])
   }
+  sections.push([...targetCounts(report)])
   sections.push([...commitLines(report.commits, sample !== null)])
   const failed = report.commits.flatMap((commit) => failedSteps(commit).map((entry) => ({ ...entry, commit })))
   if (failed.length > 0) {
