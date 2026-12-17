@@ -32,7 +32,7 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   )
 }
 
-const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents."
+const lead = "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions."
 
 function feature(h, id, label, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).children(
@@ -85,14 +85,14 @@ const targets = repo + "/blob/main/packages/smithers/build/targets/docs/"
 const recipes = targets + "reference/cheat-sheet.md#"
 const typescript = recipes + "typescript-testing-linting-and-documentation"
 const integrations = [
-  ["TypeScript", "S.TsBuild", "Build JavaScript and declarations as separate targets. Run type checks without emitting files.", typescript],
+  ["TypeScript", "S.TsBuild", "Compile TypeScript and emit declarations as separate targets. Run type checks without emitting files.", typescript],
   ["Vite and Vitest", "S.Vitest", "Follow Vite’s import graph to rerun affected tests in the WhatsABI example.", repo + "/tree/main/nix/whatsabi#check-an-edit"],
-  ["ESLint, Biome and dprint", "S.EsLint", "Give each linter its own inputs so a formatting change can leave other checks cached.", typescript],
+  ["ESLint", "S.EsLint", "Run lint checks with the source files and rules they depend on.", typescript],
+  ["Biome", "S.BiomeCheck", "Check formatting and lint rules together for a TypeScript package.", typescript],
+  ["dprint", "S.Dprint", "Keep formatting separate so changing a style rule can leave tests cached.", typescript],
   ["pnpm", "S.Pnpm.Install", "Install from the lockfile and use the same dependencies to build, test and pack a library.", targets + "guides/nix.md#export-native-packages-and-checks"],
   ["Bun workspaces", "smithers-bun init", "Preview the build and lint plan from your workspace manifests before writing a config.", repo + "/tree/main/packages/smithers/build/build-cli/bun"],
   ["GitHub Actions", "S.Github.CiGen", "Generate workflows from your targets and keep the YAML you maintain by hand.", recipes + "git-github-repositories-publishing-and-memory"],
-  ["Rust", "S.Cargo.Test", "Choose Cargo features and test binaries, or run a workspace with nextest.", targets + "reference/targets.md#smitherscargo"],
-  ["Go", "S.Go.Test", "Select packages from a Go module and pin the toolchain that builds and tests them.", targets + "guides/go.md"],
   ["Docker", "S.Docker.Serve", "Start a service for a test and wait for its readiness check before running the suite.", targets + "reference/targets.md#smithersdocker"]
 ]
 
@@ -156,7 +156,7 @@ function landing(h) {
     h.section.class("results").attr("id", "results").children(
       h.div.children(
         h.h2.children("Inside the benchmarks"),
-        h.p.class("lead").children("Compare a cache replay, a simulated failure and the early signals that held up."),
+        h.p.class("lead").children("Compare warm TypeScript checks, a simulated failure and the early signals that held up."),
         h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data →")
       ),
       heroTrace(h)
@@ -297,7 +297,7 @@ export function indexes(pages) {
   }
   return {
     "llms.txt": [
-      "# Smithers CI", "", "> Compare CI times on past commits. Reuse unchanged checks. Predictive ordering is an opt-in preview.",
+      "# Smithers CI", "", "> Smithers CI supports TypeScript projects only. Compare CI times on past commits. Reuse unchanged checks. Predictive ordering is an opt-in preview.",
       "", "## Documentation", "", ...links, ""
     ].join("\n"),
     "sitemap.xml": [

@@ -7,24 +7,13 @@ description: "Compare the wait for a failure, the time to finish CI and the time
 
 - **Time to the first failure.** We simulated different orders for the same
   checks. [See how we measured the wait](../predictive-benchmark.md).
-- **Time to finish CI.** We ran real commands across several commits. Look
-  for a repository like yours in the table below.
+- **Time to finish CI.** We ran real commands across several commits. Compare the
+  [SDK integration](#tinycloud-sdk) with your own runner and checks.
 - **Time to check the next edit.** The WhatsABI experiment kept a worker
   running between edits. It excludes startup and online tests.
 
 [Measure your own repository](../getting-started/quickstart.md) before using
 these numbers to estimate your savings.
-
-## Verified repository replays
-
-These runs used packed versions of `smithers-ci` against real repositories. Short jobs can take longer when recording costs more than reuse saves.
-
-| Repository              | Stack                         | Environment                                  | Baseline → Normal                | Speedup   | Mismatches | Notes                                                                                                                                                                           |
-| ----------------------- | ----------------------------- | -------------------------------------------- | -------------------------------- | --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tj/commander.js`       | JavaScript / Jest / ESLint    | 4 vCPU Cloudflare Sandbox (`smthrs-observe`) | 434 s → 250 s (4 commits)        | **1.74×** | **0**      | 18 of 25 steps reused on one-file commits; 1.61× to 1.83× on bare metal                                                                                                         |
-| `smithersai/needlefish` | Zig 0.17.1 (3,180 unit tests) | Shared Linux (`just ci`, 4 commits)          | 128.8 min → 99.8 min (4 commits) | **1.29×** | **0**      | Docs commit dropped from 35.1 min to 4 s; separate 4-core native Zig build-graph benchmark: 590 s to 299 s cold (1.97×), 1.8 s warm leaf, 56% of 600 commits under 30 s locally |
-| `smithersai/vibelang`   | TypeScript / Go               | Linux x86_64 (`smthrs-observe`)              | Native Smithers build replay     | **1.3×**  | **0**      | Content-addressed workspace targets                                                                                                                                             |
-| `pallets/click`         | Python / pytest / tox         | Linux x86_64 (`smthrs-observe`)              | Short CI dominated by startup    | **0.84×** | **0**      | Reported plainly as slower when reuse cannot offset startup cost                                                                                                                |
 
 ## When two cache hits save little time
 
@@ -36,7 +25,7 @@ in total without caching and 4.33 s with caching. A compression test took
 the time saved on the two hits. These small examples show why it helps to
 compare total time alongside the cache hit count.
 
-## TinyCloud JavaScript SDK
+## TinyCloud SDK
 
 The [SDK integration](https://github.com/roninjin10/js-sdk/pull/2) uses the
 Smithers scheduler and artifact cache with a Bun runner built for this

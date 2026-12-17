@@ -154,8 +154,7 @@ its run.
 
 Two things are outside what the replay controls:
 
-- **Caches outside the checkout.** A package manager's store, Go's build
-  cache and the like serve both modes. The baseline runs first at each commit,
+- **Caches outside the checkout.** Both modes can use the same package manager store. The baseline runs first at each commit,
   so it pays for whatever they lack: a dependency a commit adds is downloaded
   in the baseline's time and linked in normal mode's. This raises the speedup.
 - **The machine's load.** The two modes of a commit run one after the other.
@@ -223,7 +222,7 @@ installed says nothing of the targets, so they run once at the newest commit ins
 When no target passes, there is nothing to measure: `smithers-ci` exits 3 with
 the first failure.
 That is what a missing tool looks like, for example a workspace that names
-`go` as a host program on a machine without it, and what an install that never
+`bun` as a host program on a machine without it, and what an install that never
 works or patterns that name no package look like. A repository whose install brings no
 `node_modules/.bin/smthrs` gets this exit with a line that says it must depend
 on `@smthrs/cli`.

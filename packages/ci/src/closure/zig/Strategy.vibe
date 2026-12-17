@@ -6,7 +6,6 @@
  * `zig build --print-configuration`, the files a compile step read come from
  * the cache manifest the compiler wrote for it, and the files a bare entry
  * file reads come from the compiler's own report over `--listen=-`.
- * `docs/strategies/zig.md` has the design and its sources.
  *
  * @since 0.1.0
  */

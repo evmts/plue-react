@@ -30,8 +30,7 @@ these files.
 | `package-json`   | `package.json` scripts   |
 | `turbo`          | Turborepo's `turbo.json` |
 
-Each source becomes the same shape, so a Zig repository driven by a Justfile
-and a TypeScript monorepo driven by GitHub Actions and Turborepo look alike:
+Smithers describes each source in the same terms.
 
 - A **job** is a list of steps that run in order on one machine. It records the
   file it came from, the jobs it needs first, what triggers it, and its matrix:
@@ -40,7 +39,7 @@ and a TypeScript monorepo driven by GitHub Actions and Turborepo look alike:
   environment values. A secret the step uses appears by name only, never by
   value. A value under `env:` that is a URL with a path of 20 or more
   characters is withheld the same way: a webhook's path is its credential.
-- A **toolchain** is a tool the repository uses, such as Zig or Bun, with the
+- A **toolchain** is a tool the repository uses, such as Node or Bun, with the
   file that names it, its version when the file gives one, and the job that
   installs it. The version may be a matrix value.
 
@@ -60,54 +59,18 @@ tool. A replay looks for the tool on your machine:
 | there at another version | runs, and the report gives the version asked for and the one found |
 | not there                | is not replayed, and the report names the tool to install          |
 
-Versions are compared by number: `22` and `22.x` are any 22, `^1.22` is any 1
-from 1.22 on. A name such as `latest`, and a version read from a file such as
+Versions are compared by number: `22` and `22.x` are any 22, `^22.14` is any 22
+from 22.14 on. A name such as `latest`, and a version read from a file such as
 `.nvmrc`, are not compared.
 
-An action is read as a setup action by its name: the last part of its path,
-with a closing `-action` left off.
+For example, `actions/setup-node` names Node, `oven-sh/setup-bun` names Bun
+and `pnpm/action-setup` names pnpm. Smithers looks for the executable on
+`PATH` and reads the requested version for each matrix variant.
+When `pnpm/action-setup` specifies `run_install: true`, it runs `pnpm install`.
 
-| Name               | Example                                   | Tool     |
-| ------------------ | ----------------------------------------- | -------- |
-| `setup-<tool>`     | `actions/setup-node`, `ruby/setup-ruby`   | `<tool>` |
-| `<tool>-setup`     | `bufbuild/buf-setup-action`               | `<tool>` |
-| `install-<tool>`   | `snok/install-poetry`                     | `<tool>` |
-| `<tool>-installer` | `DeterminateSystems/nix-installer-action` | `<tool>` |
-| `<tool>-toolchain` | `dtolnay/rust-toolchain`                  | `<tool>` |
-
-When `<tool>` names nothing, as `action` and `cli` do, the tool is the owner of
-the action: `pnpm/action-setup` means pnpm. Four actions set a tool up under
-another name: `actions-rs/toolchain` (Rust), `jdx/mise-action` (mise),
-`subosito/flutter-action` (Flutter) and `taiki-e/install-action` (the tools its
-`tool` input lists).
-
-The version is the step's `<tool>-version`, `<tool>_version`, `version` or
-`toolchain` input; `dtolnay/rust-toolchain@1.85.0` names it in its release. A
-version written with a matrix value is filled in for each variant.
-
-An action with such a name is still not a setup action when what it names is
-no tool: a server, a cluster or an environment it starts, as `setup-minikube`,
-`setup-postgres` and `setup-miniconda` do, or the job's own preparation, as
-`setup-env` does. A setup action that receives a secret, or that changes what
-the steps after it see (`astral-sh/setup-uv` with `activate-environment`,
-`actions-rust-lang/setup-rust-toolchain` and its `RUSTFLAGS`), does more than a
-tool on your machine stands for. The job of any of these is not run.
-
-The following Deno support is on the main branch. The published CLI at
-`1.0.0-rc.23` can still exclude these jobs. Check the inventory from the
-version you are running.
-
-For `denoland/setup-deno`, Smithers CI looks for `deno` on the machine when the
-action specifies only a numeric `deno-version` or series such as `v1.x` or
-`2.9.5`. The action can also set `cache: false`. Jobs using a default or
-computed version, version file, binary alias, cache or other option stay out.
-
-Two setup actions also run a command when asked, and the job runs it too:
-`ruby/setup-ruby` with `bundler-cache: true` installs the gems into the
-checkout, and `pnpm/action-setup` with `run_install: true` runs `pnpm install`.
-
-A tool counts as on your machine when its program is a file on `PATH`. Python
-is `python3` or `python`, and Rust is `cargo`.
+A setup action that uses a secret or changes the environment for later
+steps can do more than a locally installed tool. Smithers leaves out jobs
+when it cannot reproduce their setup.
 
 ### What has no command
 
@@ -141,7 +104,7 @@ every change: more often than its CI runs it, never less.
 
 One kind of secret does not stop a job: the credentials of a remote build
 cache, in `TURBO_TOKEN`, `TURBO_TEAM`, `NX_CLOUD_ACCESS_TOKEN`,
-`GRADLE_ENTERPRISE_ACCESS_KEY`, `DEVELOCITY_ACCESS_KEY` or
+or
 `CACHIX_AUTH_TOKEN`. GitHub gives a pull request from a fork no secret, so
 there the variable is empty and the job runs without that cache. Smithers CI
 reads the job as that run: the variable is empty and no secret is passed. The
@@ -192,7 +155,7 @@ makes one job for each variant, so each variant has a machine of its own.
 ### A program a step leaves running
 
 On GitHub a program a step starts and does not wait for, such as
-`python3 -m http.server 8000 &`, `npm start &` or
+`node server.js &`, `npm start &` or
 `redis-server --daemonize yes`, runs until the job's last step has ended, and
 the runner ends it then. A later step of the job talks to it on its port or
 its socket.
@@ -240,7 +203,7 @@ never waits for it, or starts one with a flag that keeps it running on its own
 report names the step:
 
 ```text
-ci.yml:e2e  leaves a program running for its later steps, which this machine cannot keep until the job ends: "Start the server" leaves python3 running; the job stays in your CI as it is
+ci.yml:e2e  leaves a program running for its later steps, which this machine cannot keep until the job ends: "Start the server" leaves node running; the job stays in your CI as it is
 ```
 
 The workflow `apply` writes keeps such a job of a macOS runner out of its
@@ -262,8 +225,8 @@ reused steps left is put back there, and the step runs.
 
 Each job runs its own steps, and each step is told its own job. Two jobs that
 both start with `npm ci` each install, as they do in your CI, and each keeps
-its install for its own later steps. A tool that keeps a cache under its user's home, as Zig, Go, npm and
-Cargo do, fills it again in every job that runs, as it does on a new CI
+its install for its own later steps. A tool such as npm that caches files in
+the user's home fills its cache again in each job, as it does on a new CI
 machine. What your CI keeps from one run to the next it keeps through
 `actions/cache`, and so does a replay: see [Caches](github-actions.md#caches).
 
@@ -285,8 +248,7 @@ and any number of such steps run together. Two such jobs that run the same
 step run it once.
 
 What a target reads comes from its dependency closure: every file its entry
-files reach. Each language has its own strategy for finding them, and every
-strategy returns the same shape. A strategy never guesses. When it meets an
+files reach. Smithers follows TypeScript imports. When it meets an
 import it cannot follow, the closure counts as affected by every change, so
 the target always runs.
 
@@ -341,10 +303,8 @@ asked for io_uring, which a recorded step does not get, and it runs unrecorded
 for a day.
 
 A step that asks git about the commit, as `git describe` and `pre-commit` do,
-read `.git`, which every commit changes, so it runs at every commit. `cargo
-build`, `cargo test` and `cargo doc` open `.git` only to list a package's
-files, so what cargo itself reads there is not counted; a build script or a
-test that reads `.git` is counted as any step is. pnpm 11.20 to 11.25 writes
+reads `.git`, which changes with every commit, so it runs at every commit.
+pnpm 11.20 to 11.25 writes
 the time it last checked `node_modules` into
 `node_modules/.pnpm-workspace-state-v1.json` before a script that installs
 first, and reads that note only to skip the check; what pnpm itself reads
@@ -382,13 +342,9 @@ after such a run the step runs without the recording, which costs time and
 would store nothing. An install
 that fetches exactly what a lockfile pins is the exception, because the
 lockfile it read fixes what it fetches: `npm ci`, `pnpm install
---frozen-lockfile`, `yarn install --immutable`, `bun install
---frozen-lockfile`, `uv sync --locked`, `uv run --locked`, `pip install --require-hashes`, `go mod
-download` and `cargo fetch --locked` are stored like any other step. So is a
-`cargo` or `go` build or test that downloads what `Cargo.lock` or `go.sum`
-pins and leaves that file as it was. `npm install`, `pip install -r
-requirements.txt`, and `cargo build` in a repository with no `Cargo.lock`
-pick a version when they run, so they run every time. A step that restores or saves a cache, such as
+--frozen-lockfile`, `yarn install --immutable` and `bun install --frozen-lockfile`
+can be stored like any other step. An unpinned `npm install` can pick a new
+version each time, so it runs again. A step that restores or saves a cache, such as
 `actions/cache`, also runs every time: what it keeps lives from one run to the
 next, and the record of a run does not hold it. Recording
 needs Linux: on x86_64 and aarch64 with Linux 5.19 or newer Smithers CI records
@@ -602,7 +558,7 @@ Every job of every commit starts with a checkout, a home and a temporary
 directory nothing wrote to, in the baseline and in each mode: see
 [A job is a machine](#a-job-is-a-machine). The baseline makes them for every
 job. A mode makes them for the jobs it runs. A tool that keeps a cache in its
-user's home, as Zig, Go, npm and Cargo do, so fills it again in every job
+user's home, as npm does, fills it again in every job
 that runs, at every commit, as it does in your CI. The speedup never compares
 a baseline that filled a cache with a mode that found it full: neither finds
 one.
@@ -685,10 +641,10 @@ so a push to a repository on the same disk fails.
 
 Your home directory is empty for it. What a step finds there is what it has a
 use for, each read-only: the tools on your `PATH` that are installed under it,
-such as Node under nvm or Rust under rustup; the files `smithers-ci` itself
+such as Node under nvm; the files `smithers-ci` itself
 runs from; and your repository. Nothing else is there: no directory of
 settings, no shell history, no file a program keeps a token in, whatever its
-name. A tool that looks for its versions under `HOME`, as rustup, asdf and
+name. A tool that looks for its versions under `HOME`, as asdf and
 mise do, finds them under the step's own. So does corepack: the pnpm and Yarn
 releases it keeps are there, read-only, and a release it does not keep is
 downloaded into the step's home, never into yours. A program on your `PATH` that starts
@@ -764,7 +720,7 @@ printed:
 
 A target runs the tools your CI runs. Every program on your `PATH` is there by
 name, wherever it is installed: Node under nvm, fnm, Volta, asdf or mise, Bun
-under `~/.bun`, Zig unpacked in your home directory. A target reads those
+under `~/.bun`. A target reads those
 tools and nothing else of your home directory, and it runs again when a tool
 its step names changes. A step whose tool is not installed fails with one
 line that names the tool.
@@ -787,7 +743,7 @@ Five things are left out and listed in the report:
 A matrix over `ubuntu-latest`, `macos-latest` and `windows-latest` is replayed
 on Linux for its Ubuntu variants. The other variants are listed; the job is
 not dropped. A missing tool is listed with what to install, as in
-`needs ruby 3.4.6, which this machine does not have`. The command reference
+`needs node 22.14.0, which this machine does not have`. The command reference
 lists [every reason and its sentence](../reference/cli.md#why-a-job-is-not-replayed).
 
 When every CI job runs on another operating system, nothing can be measured
@@ -817,14 +773,9 @@ linux.yml:build  changes-machine (runs sudo install, sudo gpg and sudo tee; inst
 | ---------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
 | `npm install -g`, `npm link`                                     | npm's directory beside Node   | never                                                    |
 | `corepack enable`                                                | `pnpm` and `yarn` beside Node | never                                                    |
-| `gem install`                                                    | Ruby's own directory of gems  | with `--user-install`, `--install-dir` or `GEM_HOME` set |
-| `pip install --break-system-packages`, `uv pip install --system` | the system's Python           | never                                                    |
 
-`cargo install`, `go install`, `pnpm add -g`, `bun add -g`, `deno install -g`
-and `yarn global add` write under the home directory, which is the step's own,
-so they are replayed and leave nothing behind. A plain `pip install` is replayed
-too. It writes where the `python` on your `PATH` keeps its packages, so start
-the replay with a virtual environment active when that Python matters to you.
+`pnpm add -g`, `bun add -g` and `yarn global add` write under the step's own
+home directory, so they can run without leaving files in your home.
 
 **Packages you already have.** A step that does nothing but install named
 packages does not stop its job when every one of them is on your machine. The
@@ -1017,9 +968,8 @@ step that ran for one reason are one line:
 
 ```text
 steps not reused
-2 of 2 commits  ci.yml:test:1 (4 variants)  cargo build --verbose  never reused: it opened a network connection (cargo to 8.8.8.8 port 53), with no Cargo.lock to say what it fetches; commit Cargo.lock and this step and the 2 after it can be reused
-1 of 2 commits  ci.yml:test:2 (4 variants)  cargo doc --verbose  src/lib.rs changed
-1 of 2 commits  ci.yml:rustfmt: Check formatting  cargo fmt --all -- --check  src/lib.rs changed
+2 of 2 commits  ci.yml:test:1  npm run build  src/index.ts changed
+1 of 2 commits  ci.yml:test:2  npm test  test/cart.test.ts changed
 ```
 
 A reason that names a file is a file the step read, changed by those commits.
@@ -1027,9 +977,7 @@ A reason that names a file is a file the step read, changed by those commits.
 every commit, and the line says what it did. When what it lacks is a lockfile,
 the line ends with what to do: which file to commit, and how many steps after
 it in its job can then be reused with it. For `npm install` it says to commit
-`package-lock.json` and install with `npm ci`. When `uv` opened the connection,
-as `uvx` and `uv run` without `--locked` do, it says to commit `uv.lock` and
-run the step with `uv run --locked`.
+`package-lock.json` and install with `npm ci`.
 
 A program whose file asks for rights, as `ping` does with a file capability
 or any program with a set-user-id bit, gets none while a step is recorded: the

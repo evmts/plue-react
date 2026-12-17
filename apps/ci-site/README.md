@@ -24,7 +24,7 @@ The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-f
 
 The home page and benchmark reference share the same comparisons. See
 [`measurements.mjs`](../../packages/ci/scripts/site/measurements.mjs). The
-Commander.js times come from the four-commit replay in the reference table.
+WhatsABI chart uses [paired clean and warm runs](../../nix/whatsabi/results.jsonl).
 The predictive charts use the all-checks series from the [full historical
 report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
 Generate `confidence.json` with the adjacent `confidence.mjs` against the same full run.

@@ -77,8 +77,8 @@ export function instrument(h, evidence, reuse, chart) {
       )
     ),
     h.div.class("display reuse").children(
-      h.a.class("chart-link").attr("href", "/docs/about/benchmarks#verified-repository-replays").children(
-        chart(h, reuse, "Commander.js · " + reuse.commits + " commits ↗", "Same results with and without caching.", "reuse")
+      h.a.class("chart-link").attr("href", "/docs/about/benchmarks#warm-local-checks-on-whatsabi").children(
+        chart(h, reuse, "WhatsABI · " + reuse.pairs + " pairs ↗", "Mean build and offline test time. Excludes warmup.", "reuse")
       )
     )
   )

@@ -24,9 +24,7 @@ When a later step needs to run, Smithers restores files the earlier step left
 in the checkout and home directory. It never restores a step's own outputs
 before running that step. The last step has no downstream files to restore.
 
-These files can take space. Even in a Go module with no dependencies, running
-`go vet` before `go test` can leave about 42 MB of compiled standard library
-files for the test step.
+The installed dependencies and build outputs saved between steps can take substantial disk space.
 
 **What stays out of the result cache?**
 

@@ -233,17 +233,9 @@ leaves its job out: no runner gives it.
 
 ### Software a runner comes with
 
-A GitHub runner has the Android SDK, several Java versions, browser drivers,
-Conda and vcpkg installed, and its variables say where they are. Steps use them
-without a workflow naming them. When your machine sets one of these variables,
-a step is given its value, in the baseline and in your new CI:
-
-| Software        | Variables                                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Android         | `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_NDK`, `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_NDK_LATEST_HOME` |
-| Java            | `JAVA_HOME`, `JAVA_HOME_8_X64`, `JAVA_HOME_11_X64`, `JAVA_HOME_17_X64`, `JAVA_HOME_21_X64`, `JAVA_HOME_25_X64`       |
-| Browser drivers | `CHROMEWEBDRIVER`, `EDGEWEBDRIVER`, `GECKOWEBDRIVER`, `SELENIUM_JAR_PATH`                                            |
-| Packages        | `CONDA`, `VCPKG_INSTALLATION_ROOT`                                                                                   |
+GitHub runners provide paths to installed software. For browser tests, examples
+include `CHROMEWEBDRIVER`, `EDGEWEBDRIVER` and `GECKOWEBDRIVER`. When set on
+your machine, these values reach the baseline and the generated targets.
 
 A step that sets one of them itself keeps its own value. Smithers CI installs
 none of this software. A job that needs what your machine lacks fails in the
@@ -262,10 +254,8 @@ the software and set its variable, then run again.
 | A local workflow, `./.github/workflows/x.yml`, called by a job               | Its jobs, with its `inputs`. The calling job waits for all of them. A matrix of calls is not read, and its job is left out.                                            |
 | Any other action, `actions/download-artifact` included                       | Nothing: the job is left out.                                                                                                                                          |
 
-A setup action also sets variables for the steps after it, such as `GOROOT`.
-Smithers CI sets none of them, so a job with a step that reads one is left out.
-`JAVA_HOME` is the exception: a runner has one anyway, so a step gets your
-machine's, as [above](#software-a-runner-comes-with).
+Some setup actions define additional variables for later steps. If a step
+depends on a value Smithers cannot reproduce, it leaves the job out.
 
 ## Results a job sends out
 
@@ -353,16 +343,11 @@ one whose `key` or `path` cannot be worked out on your machine, such as one
 that reads a secret. Its job is replayed all the same.
 
 A setup action that keeps its package manager's cache is read the same way,
-with the same store. `actions/setup-node` with `cache: npm`, `pnpm` or `yarn`,
-`actions/setup-go` from version 4 on, and `actions/setup-python` with
-`cache: pip` restore the cache when the step starts and save it after the job.
-The directory is asked of the tool, as the action asks it (`npm config get
-cache`, `go env GOMODCACHE`, `pip cache dir`), and the key holds the hash of
-the lockfile, or of the files `cache-dependency-path` names: `go.sum` for
-`setup-go`, or `go.mod` from version 6.3 on, and for `setup-python` also
-`pyproject.toml`. With no lockfile the step does what the action does:
-`setup-node` and `setup-python` stop, and `setup-go` goes on without a cache.
-Their `cache-hit` is `true` or `false`. A tool that cannot say where its cache
+with the same store. With `cache: npm`, `pnpm` or `yarn`, `actions/setup-node`
+restores the cache before the step and saves it after the job. Smithers asks
+the tool for its cache directory and hashes the lockfile or the files in
+`cache-dependency-path`. Without a matching file, setup stops. The
+`cache-hit` output is `true` or `false`. A tool that cannot say where its cache
 is gives no cache, and the job goes on. Any other output of a setup action is
 unknown, so what reads one leaves the job out.
 

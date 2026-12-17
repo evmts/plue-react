@@ -30,8 +30,6 @@ smaller checks cover the same work.
 | `npm run <script> --workspaces`, `--workspace <name>`                  | One `npm run <script> --workspace=<package>…` per package                |
 | A root script that is one of the commands above, as `pnpm test`        | The same, from the root script's own command and the words the step adds |
 | One package's script, as `bun run --cwd packages/core test`            | The same command, with its inputs named                                  |
-| A command that starts `zig`                                            | The same command, run in the open with what it reads recorded            |
-| `zig build <step>` alone, where the build step only groups named steps | One `zig build <name>` per named step, with the step's report flags      |
 | `npm run <script>`, where the script is `npm run a && npm run b`       | One step per script the chain runs, in order                             |
 
 The packages come from the workspace the package manager reads:
@@ -304,71 +302,6 @@ step held to its inputs needs none. Recipes of one Justfile run one
 after another in one working tree, in the order `just ci` runs them: each
 recipe follows the one before it, and a recipe that fails skips the rest.
 
-## A step that runs Zig
-
-A step that runs `zig build` names no inputs, so it is never held to a list
-of files. Zig's tests write where they start: `std.testing.tmpDir` makes
-`.zig-cache/tmp` beside `build.zig` and stops the test when it cannot. The
-step runs in the open and what it reads is recorded: it runs again only when
-one of those files changes. For a build those are the files the compiler
-read, Zig's own among them, so another Zig release runs it again.
-
-```text
-just ci        tidy     etc/scripts/tidy.sh     runs again when a file it read changed
-               test     zig build test          runs again when a file it read changed
-```
-
-When the step is nothing but `zig build <step>` and that build step only
-groups named steps, it becomes one step per named step. Each has a record of
-its own, so a change runs again only the steps whose own run read it. Zig ran
-those named steps at the same time, and the steps still run at the same time.
-
-Finding what a build step groups means asking Zig, and Zig answers by running
-`build.zig`. A replay asks, in its own copy of each commit. `inventory`,
-`apply` and `apply --check` never ask: they start no program of the
-repository. So the files `apply` writes keep such a step whole, and are the
-same on a machine with Zig as on one without.
-
-A flag that only changes how the run is reported or how much runs at once is
-given to each of them: `zig build test --summary all` becomes
-`zig build test-core --summary all` and the others. Those flags are
-`--summary`, `--color`, `--error-style`, `--multiline-errors`, `--verbose`,
-`--test-timeout`, `--seed`, `-j<N>` and `-freference-trace`. Any other flag
-keeps the step whole: `-Doptimize=ReleaseSafe` changes what is built, and a
-build can name other steps for it.
-
-Zig keeps two caches: `.zig-cache` beside `build.zig`, and one in the home
-directory. A Zig step is told nothing about them. Both are where Zig puts
-them, in the step's own job: empty when the job starts and gone when it ends,
-as on a runner. A step that runs so compiles and tests everything it names.
-
-Smithers CI keeps neither cache for a later run, because Zig would answer
-from it. Zig runs a test binary again only when the binary changed, and does
-not see what a test reads when it runs. With the cache of an earlier run, a
-test whose data file changed would pass without running.
-
-What a step's own run wrote in the two caches is not among the files it read.
-A fresh checkout has neither cache, and the step is still reused there while
-the files it read are unchanged:
-
-```text
-zig build test --summary all            a flag
-zig test src/main.zig                   another Zig command
-make deps && zig build test             beside another program
-working-directory: tools/gen            a project in a directory under the root
-```
-
-The named steps of one `zig build` run at the same time and write both caches
-at the same time. What each of them reads and writes there is left out of its
-record: a step beside it changes those files while it runs. The source files
-stay in it. A step that finds a library in the cache, compiled by the step
-beside it, still opened the library's source, because Zig checks a cached
-result against every file it was built from. A change to that source runs
-both steps again.
-
-A Zig step that a later step follows keeps its command as it is: the later
-step may read what it built.
-
 ## One cost
 
 Every mention of a package counts, used or not, unless it is an alias. A
@@ -413,8 +346,7 @@ Where Smithers CI differs, it reads more:
 - Turborepo, [Configuration](https://turborepo.dev/docs/reference/configuration)
   and [Package configurations](https://turborepo.dev/docs/reference/package-configurations):
   `inputs`, `$TURBO_ROOT$`, `globalDependencies`, `$TURBO_EXTENDS$`.
-- Turborepo source, `crates/turborepo-task-hash/src/lib.rs` (`TaskHashable`)
-  and `crates/turborepo-engine/src/builder.rs`, at commit `9e884b49f67f`.
+- [Turborepo task hashing and dependency resolution](https://github.com/vercel/turborepo/tree/9e884b49f67f).
 - Nx, [Inputs and named inputs](https://nx.dev/docs/reference/inputs): "By
   default, Nx will use all files in a project as well as all files in the
   project's dependencies".

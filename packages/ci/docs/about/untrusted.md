@@ -19,11 +19,11 @@ node .smithers/flows/release/pack-release.mjs replay-packs --built
 
 ## Replay four commits
 
-This example fetches Commander.js inside the container and saves the reports
+This example fetches the WhatsABI TypeScript project inside the container and saves the reports
 under `replay-results` on your machine.
 
 ```sh
-node packages/ci/scripts/box-replay.mjs https://github.com/tj/commander.js a5a7dc0 \
+node packages/ci/scripts/box-replay.mjs https://github.com/shazow/whatsabi 2918184 \
   --packs replay-packs --commits 4 --out replay-results
 ```
 

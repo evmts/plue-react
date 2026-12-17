@@ -36,13 +36,16 @@ const time = seconds => {
   return min ? min + "m " + String(seconds % 60).padStart(2, "0") + "s" : seconds + "s"
 }
 const seconds = ms => Math.round(ms / 1000)
-// The existing replay evidence lives in the public reference table.
-// Fail closed if its units, outcomes or format change.
-const reference = readFileSync(new URL("../../docs/about/benchmarks.md", import.meta.url), "utf8")
-const commander = reference.split("\n").find(line => line.startsWith("| `tj/commander.js`"))
-const measured = commander?.match(/\| (\d+) s → (\d+) s \((\d+) commits\)\s*\|[^|]+\| \*\*0\*\*\s*\|/)
-if (!measured || !measured.slice(1).every(value => Number(value) > 0)) throw new Error("Verify Commander.js replay data")
-const reuse = { before: Number(measured[1]), after: Number(measured[2]), commits: Number(measured[3]) }
+// Average the same paired runs as the benchmark reference. Keep milliseconds
+// for this chart so the warm result does not round down to zero seconds.
+const pairs = readFileSync(new URL("../../../../nix/whatsabi/results.jsonl", import.meta.url), "utf8")
+  .trim().split("\n").map(line => JSON.parse(line))
+if (pairs.length !== 15 || new Set(pairs.map(row => row.revision)).size !== 5 ||
+  pairs.some(row => ![row.baselineMs, row.warmMs].every(value => Number.isFinite(value) && value > 0))) {
+  throw new Error("Verify WhatsABI timing pairs")
+}
+const mean = key => pairs.reduce((total, row) => total + row[key], 0) / pairs.length
+const reuse = { before: mean("baselineMs"), after: mean("warmMs"), pairs: pairs.length }
 const timing = (row, field) => ({
   before: seconds(row.control[field]),
   after: seconds(row.prioritized[field]),
@@ -57,20 +60,21 @@ function elapsed(seconds) {
 function chart(h, values, title, extra, kind) {
   const { before, after } = values
   const delta = values.difference ?? (before - after)
+  const format = kind === "reuse" ? ms => Math.round(ms).toLocaleString("en-US") + " ms" : time
   const lane = (label, duration) => h.div.class("timing-lane").children(
     h.span.children(label),
     h.div.class("timing-rail").attr("aria-hidden", "true").children(
       h.span.class("timing-bar").attr("style", "width:" + (100 * duration / Math.max(before, after)).toFixed(4) + "%")
         .children(h.i.children(kind === "reuse" ? "✓" : "×"))
     ),
-    h.b.children(time(duration))
+    h.b.children(format(duration))
   )
   const gain = delta > 0 ? (kind === "reuse" ? "saved" : "sooner") : "later"
   return h.figure.class("timing " + kind + (delta < 0 ? " slower" : "")).attr("aria-label", title).children(
     h.figcaption.children(title),
-    h.div.class("difference").children(delta === 0 ? "No change" : elapsed(Math.abs(delta)),
+    h.div.class("difference").children(delta === 0 ? "No change" : kind === "reuse" ? format(Math.abs(delta)) : elapsed(Math.abs(delta)),
       delta === 0 ? "" : h.span.children(" " + gain)),
-    h.div.class("timing-bars").children(lane(kind === "reuse" ? "Full run" : "Usual order", before), lane("Smithers", after)),
+    h.div.class("timing-bars").children(lane(kind === "reuse" ? "Clean" : "Usual order", before), lane(kind === "reuse" ? "Warm" : "Smithers", after)),
     h.p.class("context").children(...(Array.isArray(extra) ? extra : [extra]))
   )
 }
@@ -152,10 +156,10 @@ export function comparisons(h) {
     h.a.class("action-link").attr("href", "/docs/predictive-ci").children("Set up Predictive CI ↗"),
     h.div.class("reuse-section").attr("id", "reuse-work").children(
       h.div.class("section-heading").children(h.h2.children("Reuse work"), h.span.children("Measured")),
-      h.p.class("explain").children("How long did all four commits take? We ran the same commands with and without caching."),
-      chart(h, reuse, "Commander.js", [
-        "Total time · " + reuse.commits + " commits · Same outcomes · ",
-        h.a.attr("href", "#verified-repository-replays").children("Replay data")
+      h.p.class("explain").children("How much time does a warm worker save on a TypeScript build and offline Vitest run?"),
+      chart(h, reuse, "WhatsABI", [
+        "Mean of " + reuse.pairs + " pairs · Excludes warmup · ",
+        h.a.attr("href", "#warm-local-checks-on-whatsabi").children("Timing data")
       ], "reuse"),
       h.a.class("action-link").attr("href", "/docs/getting-started/quickstart").children("Benchmark your repo ↗")
     )

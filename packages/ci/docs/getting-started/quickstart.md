@@ -5,7 +5,7 @@ description: "Compare your current CI with caching, check that the results agree
 
 You can measure the time caching saves before changing CI. Smithers runs your
 repository’s commands in temporary copies and leaves your checkout unchanged.
-Use a repository you trust. For other code, follow the
+Smithers CI supports TypeScript projects only. Use a repository you trust. For code you don’t trust, follow the
 [Cloudflare Container guide](../about/untrusted.md).
 
 ## Start with your agent
@@ -215,7 +215,7 @@ time. Under them it lists:
   with the reason;
 - every step that failed, with its commit, the ways it failed in, its exit code
   and the line of its output that says what failed, or
-  `` `golangci-lint` is not installed on this machine `` when its program is
+  `` `eslint` is not installed on this machine `` when its program is
   missing. A value shaped like a credential is withheld;
 - every step normal mode ran and did not reuse, with its command, the reason,
   and how many commits it ran at for that reason. A reason is a file the step
@@ -225,8 +225,8 @@ time. Under them it lists:
 
   ```text
   steps not reused
-  2 of 2 commits  ci.yml:test:1 (4 variants)  cargo build --verbose  never reused: it opened a network connection (cargo to 8.8.8.8 port 53), with no Cargo.lock to say what it fetches; commit Cargo.lock and this step and the 2 after it can be reused
-  1 of 2 commits  ci.yml:rustfmt: Check formatting  cargo fmt --all -- --check  src/lib.rs changed
+  2 of 2 commits  ci.yml:test:1  npm install  never reused: it opened a network connection (npm to 104.16.4.34 port 443). Commit package-lock.json and install with npm ci.
+  1 of 2 commits  ci.yml:lint  npm run lint  src/index.ts changed
   ```
 
 - every mismatch: a target whose pass or fail in normal mode differs from the
@@ -357,9 +357,9 @@ command, its exit code and the line of its output that says what failed:
 smithers-ci: replay: this repository's CI does not pass on this machine, so there is no speedup to measure. No job passed at adbc881.
 First failure at adbc881:
   step     test.yml:lint:1
-  command  golangci-lint run ./...
+  command  eslint .
   exit     127
-  error    `golangci-lint` is not installed on this machine
+  error    `eslint` is not installed on this machine
 ```
 
 Install what is missing and run it again.

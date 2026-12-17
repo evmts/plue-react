@@ -20,11 +20,6 @@ For local models, shadow verification and simulated selection, see
 Read the missed failures alongside elapsed time, including model latency.
 Skipping half the targets may save very little if the expensive ones still run.
 
-In the [VibeLang evaluation](#measured-on-vibelangs-merge-queue), the setting
-that caught all 94 failing changes selected 86.7% of targets.
-That sample cannot establish 99.9% change recall. The result measures target
-selection, not a reduction in compute bills or time to green.
-
 A target fast mode skips is reported as `skipped` with the reason
 `predicted-safe`. It is never a pass and never a cache entry.
 
@@ -223,50 +218,4 @@ SMITHERS_CI_EVAL_DIR=<directory> pnpm exec vitest run --config evals/vitest.conf
 
 With `SMITHERS_CI_EVAL_DIR` unset the eval is skipped. A run that stops is run
 again with the same command: the journal answers every request it already
-answered. `evals/merge-queue-history.ts` derives `rows.jsonl` from the VibeLang
-merge queue's run records.
-
-## Measured on VibeLang's merge queue
-
-Run on 2026-11-18 on the build server. The history is the VibeLang merge
-queue's 159 trains from 2026-11-07 to 2026-11-14, each one change: 458,062
-entries. The test week is its newest seven days.
-
-| What          | Count                                                                               |
-| ------------- | ----------------------------------------------------------------------------------- |
-| Test set      | 443,007 entries in 152 changes                                                      |
-| Failures      | 687, in 94 changes                                                                  |
-| Flaky entries | 41, not counted as failures                                                         |
-| Model         | GPT-6 Luna, through a subscription. The build server holds no `AI_GATEWAY_API_KEY`. |
-| Requests      | 481, in 17 minutes. A second run replayed every one from the journal, in 2 minutes. |
-
-| Settings                                    | Test recall        | Change recall    | Selection rate             |
-| ------------------------------------------- | ------------------ | ---------------- | -------------------------- |
-| Score at least 0.05, top 5 (historical)     | 0.531 (365 of 687) | 0.915 (86 of 94) | 0.011 (4,875 of 443,007)   |
-| Score at least 0.1                          | 0.376 (258 of 687) | 0.872 (82 of 94) | 0.005 (2,249 of 443,007)   |
-| Score at least 0.02                         | 0.674 (463 of 687) | 0.957 (90 of 94) | 0.091 (40,298 of 443,007)  |
-| Score at least 0.01 (calibrated to the bar) | 0.985 (677 of 687) | 1.000 (94 of 94) | 0.867 (384,083 of 443,007) |
-| Top 100 only                                | 0.667 (458 of 687) | 0.957 (90 of 94) | 0.029 (12,935 of 443,007)  |
-
-What the numbers say:
-
-- **The weekly check does not pass.** A test recall of 0.9 needs a selection
-  rate of 0.867, and the paper requires one below 0.3. On this history fast
-  mode stays off.
-- At the calibrated cutoff, fast mode would have skipped 13% of targets.
-- Skipping 91% of the targets misses a third of the failures, and every
-  failure of 4 of the 94 failed changes.
-- 94 failed changes, all caught, support a change recall above 0.972 at 95%
-  confidence. They cannot show 0.999.
-
-Why the scores separate so little here:
-
-- 240 of the 687 failures were at targets with no recorded failure. Their
-  entries read like the passing entries around them, and 224 failures had a
-  score below 0.02, where 400,000 passing entries also sit.
-- The queue kept no dependency graph per train, so the distance says only
-  whether a target is in a changed file's project.
-- 684 of the 687 failures ran once. The queue reran few failures, so some are
-  flaky failures that the paper's ten attempts would have removed.
-- Only 15,055 entries, eight hours of them, precede the test week. A target's
-  failure rate is built from the test week's own earlier changes.
+answered. Use the run records from your own merge queue to evaluate the model.

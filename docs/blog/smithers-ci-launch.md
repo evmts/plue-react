@@ -1,11 +1,10 @@
 ---
-title: "Smithers CI for coding agents"
+title: "Smithers CI for TypeScript projects"
 description: "Compare the last three commits of your project with and without caching, before changing any workflow."
 ---
 
-On four Commander.js commits, 18 of 25 CI steps could reuse a passing
-result. That cut the total wait from 7 minutes 14 seconds to 4 minutes
-10 seconds. Would it help on your project?
+Smithers CI supports TypeScript projects only. When you edit one test, how
+much time does your CI spend rebuilding packages that haven’t changed?
 
 You can measure the difference on your own commits before changing a workflow.
 If you mostly wait for the first failure, you can also
@@ -23,15 +22,15 @@ This published version replays your existing commands in temporary copies, once 
 
 ## Where the time goes
 
-The Commander.js replay took 42% less time. We saw no disagreements between
-the two runs. On Click's short Python checks, recording took more time than
-reuse saved. Look at your slowest steps first. How often do their inputs change?
-
-A different experiment measured the next edit in an already running development session. Across five WhatsABI pull requests, warm TypeScript builds and offline tests averaged 230 ms against 2,883 ms clean. That 12.56× result excludes setup, warmup and online tests. See the [measurements and limits](https://ci.smithers.sh/docs/about/benchmarks).
+Across five WhatsABI pull requests, a clean TypeScript build and offline Vitest
+run averaged 2,883 ms. A worker warmed on each change’s parent averaged 230 ms.
+That 12.56× result excludes startup, warmup and online tests. Short checks can
+take longer when recording costs more than reuse saves.
+See the [measurements and limits](https://ci.smithers.sh/docs/about/benchmarks).
 
 ## A team that tuned its own CI
 
-The [TinyCloud JavaScript SDK experiment](https://ci.smithers.sh/docs/about/benchmarks#tinycloud-javascript-sdk)
+The [TinyCloud SDK experiment](https://ci.smithers.sh/docs/about/benchmarks#tinycloud-sdk)
 compared 100 merges. With warm caches, the mean check time fell from 196.1
 seconds to 37.4 seconds. The SDK team changed the runner architecture,
 compiler settings and test parallelism along with caching. The three-commit

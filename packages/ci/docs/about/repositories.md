@@ -3,7 +3,7 @@ title: "Will Smithers run my CI?"
 description: "Find out which workflow files Smithers reads and which jobs it can replay."
 ---
 
-Start with `smithers-ci inventory` in your repository. Look for the commands
+Smithers CI supports TypeScript projects only. Start with `smithers-ci inventory` in your repository. Look for the commands
 you normally run on a pull request. Then [run a replay](../getting-started/quickstart.md)
 and check the report for jobs Smithers left out. A successful replay only
 covers the jobs that ran.
@@ -20,25 +20,14 @@ covers the jobs that ran.
 
 Any other CI system, such as Jenkins, CircleCI or GitLab CI, is not read.
 
-## Languages
+## TypeScript imports
 
-Smithers can replay shell commands in many languages. To decide which
-checks an edit affects, it can also follow imports in TypeScript and
-[trace Zig builds](../strategies/zig.md).
+Smithers follows imports to find checks affected by an edit. A change to a
+shared TypeScript module can affect tests in several packages. If Smithers
+cannot resolve an import, it treats the check as affected by every change.
 
-For example, editing a shared TypeScript module can affect tests in several
-packages. If Smithers can't follow an import, it treats the check that uses
-it as affected by every change.
-
-## The repositories it is built on
-
-| Repository              | Language   | CI driven by                          |
-| ----------------------- | ---------- | ------------------------------------- |
-| Smithers                | TypeScript | GitHub Actions running Smithers build |
-| VibeLang                | TypeScript | Smithers build                        |
-| `smithersai/needlefish` | Zig        | A Justfile; no GitHub workflows       |
-| `tj/commander.js`       | JavaScript | GitHub Actions, Jest, ESLint          |
-| `pallets/click`         | Python     | GitHub Actions, pytest, tox           |
+See [the WhatsABI example](benchmarks.md#warm-local-checks-on-whatsabi)
+for a TypeScript build and offline Vitest run.
 
 ## What it does not run
 

@@ -1,9 +1,9 @@
 ---
 title: "Smithers CI"
-description: "Measure the cost of your CI, reuse passing results and run likely failures first."
+description: "Measure CI for your TypeScript project, reuse passing results and run likely failures first."
 ---
 
-Smithers CI helps you spend less time waiting for checks. Start by measuring your
+Smithers CI supports TypeScript projects only. Start by measuring your
 own repository. You can compare results before changing a workflow.
 
 ## Benchmark three commits
@@ -34,7 +34,7 @@ If you use a coding agent, give it this prompt instead.
 
 - [Run affected checks after an edit](getting-started/affected.md) with your coding agent.
 - [Run your first benchmark](getting-started/quickstart.md) and read the report.
-- [Check which workflows and languages Smithers supports](about/repositories.md).
+- [Check which workflows Smithers can replay](about/repositories.md).
 - [Replay a repository you don’t trust](about/untrusted.md) in a Cloudflare Container.
 - [Benchmark an existing Smithers workspace](concepts/own-targets.md).
 - [Look up a command, flag or exit code](reference/cli.md).
@@ -63,7 +63,6 @@ The live `check --fast` command changes the order and keeps all required checks.
 - [How Smithers interprets GitHub Actions](concepts/github-actions.md)
 - [When a command can run separately for each package](concepts/splitting.md)
 - [What the cache stores and how to share it](concepts/cache.md)
-- [How Smithers finds the inputs to Zig builds](strategies/zig.md)
 - [How to report a problem](getting-started/quickstart.md#report-a-smithers-ci-bug)
 
 ## Where the parts live

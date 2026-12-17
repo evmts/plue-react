@@ -1,6 +1,6 @@
 # smithers-ci
 
-A fast cache that ever gives you a stale pass is worse than no cache at all.
+Smithers CI supports TypeScript projects only.
 Measure how much syscall-verified step caching speeds up your existing GitHub
 Actions, Makefile, Justfile, or `package.json` CI before changing a single file.
 
@@ -27,7 +27,7 @@ inputs and static imports. Compare its recommendations with your own CI history
 using the [paired replay guide](docs/predictive-ci.md).
 
 The commands above describe this source revision. Check the installed CLI's help before
-using them with a published package. The replay timings below measure caching alone.
+using them with a published package. The benchmarks below describe specific development setups.
 
 ## Platform requirements
 
@@ -46,51 +46,14 @@ using them with a published package. The replay timings below measure caching al
   Cloudflare Sandbox instead of your local machine. See
   [A repository you do not trust](docs/about/untrusted.md).
 
-## Measured replays
+## Measuring a TypeScript project
 
-Every benchmark below comes from packed-tarball runs against real repositories
-with zero mocked commands ([Benchmarks](docs/about/benchmarks.md)):
+On WhatsABI, a clean TypeScript build and offline Vitest run averaged 2,883 ms.
+With a worker warmed on each change’s parent, the same checks averaged 230 ms.
+This experiment excludes startup, warmup and online tests. The published
+replay command measures your existing workflow separately.
 
-| Repository              | Stack                         | Environment                                  | Baseline to Normal                                   |   Speedup | Mismatches |
-| ----------------------- | ----------------------------- | -------------------------------------------- | ---------------------------------------------------- | --------: | ---------: |
-| `tj/commander.js`       | JavaScript / Jest / ESLint    | 4 vCPU Cloudflare Sandbox (`smthrs-observe`) | 434 s to 250 s (4 commits)                           | **1.74x** |      **0** |
-| `smithersai/needlefish` | Zig 0.17.1 (3,180 unit tests) | Shared Linux (`just ci`, 4 commits)          | 128.8 min to 99.8 min (docs commit: 35.1 min to 4 s) | **1.29x** |      **0** |
-| `smithersai/vibelang`   | TypeScript / Go               | Linux x86_64 (`smthrs-observe`)              | Native Smithers targets                              |  **1.3x** |      **0** |
-| `pallets/click`         | Python / pytest / tox         | Linux x86_64 (`smthrs-observe`)              | Short CI dominated by startup                        | **0.84x** |      **0** |
-
-0 mismatches were observed across all measured replays (in a separate 4-core
-Linux native Zig build-graph benchmark on `smithersai/needlefish`, cold suite
-time fell from 590 s to 299 s, or 1.97x, with 1.8 s warm leaf runs). Soundness
-is backed by 6 Lean 4 specifications (387+ theorems, 0 `sorry`), ~55,685
-differential fuzz queries, and 7 independent ship reviews; every doubt leaves a
-step whole, falling back to running more work instead of skipping a step with
-unverified inputs. When a repository's CI is too short for step reuse to offset
-startup cost (as on `pallets/click`), `smithers-ci` prints the slowdown plainly
-so you know to keep your current CI.
-
-## Sample output
-
-A clean replay prints the speedup, wall-time bars, commit count, mismatch count,
-and per-commit table (shown here for a four-commit `tj/commander.js` replay):
-
-```text
-1.74× faster over 4 commits
-
-baseline  ████████████████████████  7m 14s
-normal    ██████████████            4m 10s  1.74×
-
-4 commits · 0 mismatches
-
-commit   files  baseline      normal
-16f4e45      1  pass 1m 16s   pass 10s
-8519088      1  pass 1m 15s   pass 8s
-3431f07      1  pass 1m 15s   pass 8s
-a5a7dc0      2  pass 3m 27s   pass 3m 44s
-```
-
-Pass `--out report.html` to save an HTML report or `--json` for structured
-output. When the numbers justify switching, run `bunx smithers-ci@1.0.0-rc.23 apply` to
-write `.github/workflows/smithers-ci.yml` and `.smithers/WORKSPACE.smithers`.
+[Compare the measurements and their limits](docs/about/benchmarks.md).
 
 ## Documentation
 

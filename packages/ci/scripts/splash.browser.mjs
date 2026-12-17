@@ -67,7 +67,18 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(text.includes((total("baselineMs") / total("warmMs")).toFixed(2) + "×"))
     assert.match(text, /offline/)
   }
-  assert.match(page, /Commander.js · 4 commits/)
+  assert.match(page, /WhatsABI · 15 pairs/)
+  for (const key of ["baselineMs", "warmMs"]) {
+    assert.ok(page.includes(Math.round(total(key) / timings.length).toLocaleString("en-US") + " ms"))
+  }
+  for (const doc of [index["llms.txt"], pages.get("docs.html"), pages.get("docs/about/repositories.html"), launch]) {
+    assert.match(doc, /supports TypeScript projects only/)
+  }
+  for (const [name, html] of pages) {
+    const text = html.replace(/<(style|script)\b[^>]*>[^]*?<\/\1>/g, "").replace(/<[^>]*>/g, " ")
+    assert.doesNotMatch(text, /\b(?:Rust|rustup|Deno|Cargo|Go|Zig|Python|pyenv|Ruby|JavaScript|Java|pytest|golangci-lint)\b/, name)
+  }
+  assert.doesNotMatch(index["sitemap.xml"] + index["llms.txt"], /strategies\/zig/)
   assert.match(pages.get("docs/about/benchmarks.html"), /first new failure/)
   const study = pages.get("docs/predictive-benchmark.html")
   const { ranked } = JSON.parse(await readFile(new URL("../benchmarks/results/2026-12-15/confidence.json", import.meta.url), "utf8"))
@@ -135,7 +146,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as a human", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
-    "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.")
+    "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions.")
   const example = page.locator(".circuit")
   const plan = example.locator(".plan:visible")
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
@@ -195,9 +206,9 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const story = await trace.locator(".confidence").innerText()
   for (const phrase of ["wait for the riskiest checks to pass", "while CI finishes", "342 simulated runs", "339 passed", "3 failed later", "99.1%"]) assert.ok(story.includes(phrase), story)
   await trace.getByRole("radio", { name: "Reuse work" }).check()
-  assert.deepEqual(await trace.locator(".timing-lane b").allTextContents(), ["7m 14s", "4m 10s"])
+  assert.deepEqual(await trace.locator(".timing-lane b").allTextContents(), ["2,883 ms", "230 ms"])
   for (const [selector, target] of [
-    [".reuse a", "/docs/about/benchmarks#verified-repository-replays"],
+    [".reuse a", "/docs/about/benchmarks#warm-local-checks-on-whatsabi"],
     [".confidence a", "/docs/predictive-benchmark#early-confidence"],
     [".failure a", "/docs/about/benchmarks#fail-fast"]
   ]) assert.equal(await trace.locator(selector).getAttribute("href"), target)
@@ -307,12 +318,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(plain.url().endsWith("/docs/predictive-benchmark#early-confidence"))
   await plain.goto(origin)
   await plain.locator(".timing-bars").click()
-  assert.ok(plain.url().endsWith("/docs/about/benchmarks#verified-repository-replays"))
+  assert.ok(plain.url().endsWith("/docs/about/benchmarks#warm-local-checks-on-whatsabi"))
   await plain.goto(origin)
   await plain.getByRole("radio", { name: "Fail fast" }).check()
   await plain.locator(".failure a").click()
   assert.ok(plain.url().endsWith("/docs/about/benchmarks#fail-fast"))
-  assert.equal(await plain.locator("#reuse-work a").first().getAttribute("href"), "#verified-repository-replays")
+  assert.equal(await plain.locator("#reuse-work a").first().getAttribute("href"), "#warm-local-checks-on-whatsabi")
   const charts = plain.locator(".worker-result:visible")
   const validate = async (workers, numbers, deltas) => {
     assert.equal(await plain.locator(".choice input:checked").inputValue(), String(workers))

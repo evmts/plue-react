@@ -99,8 +99,7 @@ for that connection. The report can suggest individual test files. The live
 command sends check labels to the runner and leaves test partitioning to the
 build system.
 
-The analyzer uses a lightweight syntax scanner for TypeScript, JavaScript
-and VibeLang. It estimates whether an edit affects comments, types, exported
+The analyzer uses a lightweight syntax scanner for TypeScript. It estimates whether an edit affects comments, types, exported
 signatures or runtime code. It follows imports up to eight edges, with a
 default budget of 2,500 files. This is a heuristic. It does not run the
 TypeScript type checker or Vite plugins. Aliases, generated modules, runtime

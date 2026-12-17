@@ -108,7 +108,7 @@ was safe (`sci-rough-edges`).
 **Twentieth round, 2026-11-19.** A tool kept under the home runs in a step (`sci-exit-13`). Two optional fields.
 
 - **A step's home has its links with no jail too** (`Jail.Probe`, `Confine.confine`): on macOS, and on Linux
-  without bubblewrap, a step's home got no link at all, so no shim of rustup, asdf, mise or pyenv found its
+  without bubblewrap, a step's home got no link at all, so no shim of asdf or mise found its
   versions there. A machine that cannot jail a step now says which links a step's home needs (`homes`, optional,
   beside `refusal`).
 - **A tool's own directory is known by its paths** (`ProcessSandbox.toolchain` in `@smthrs/platform-node`, which
@@ -128,7 +128,7 @@ was safe (`sci-rough-edges`).
 **Nineteenth round, 2026-11-19.** A tool of a job keeps no cache that outlives the run of its job (`sci-tool-cache`).
 
 - **`Step.shares`** (added, optional, 2026-11-19): the directories the steps split from one command write at the same
-  time, as the named steps of one `zig build` write Zig's two caches. A generated target leaves them out of what its
+  time. A generated target leaves them out of what its
   run is seen to read. `Inventory.toolCache` is removed in the same round (fourteenth round, below).
 
 **Nineteenth round, 2026-11-19.** A replay always ends with a listed exit code and a line (`sci-exit-13`). No
@@ -136,7 +136,7 @@ contract changed.
 
 - **A replay removes its directory whatever a step left in it** (`Confine.confine`): Smithers build sets a run's
   machines aside and removes them with a command nobody waits for, and the replay's jail ends that command with the
-  build. What it had not removed held Go's read-only module cache, the replay made only its homes and temporary
+  build. What it had not removed held a read-only module cache, the replay made only its homes and temporary
   directories writable, and removing its directory failed. Everything in the directory is made writable now, but
   the clone of the repository (`Confine.sourceDirectory`): git links its objects to the repository's own files.
 - **The program never ends with an exit code of Node's, and never without a line** (`cli/main.vibe`,
@@ -182,9 +182,8 @@ changed.
   commit, and `startMs`, the time Smithers build takes to start and to decide what to run for a commit, each a mean
   over the commits the wall times cover. It is present when the start is more than a twentieth of the CI's time for
   a commit and normal mode took longer than the baseline (`Summary.startCostOf`): a CI that came out faster has
-  nothing to account for. google/go-cmp is 0.54 times as fast with nothing reused (74.9 s against 137.8 s, four
-  commits, 2026-11-19, `sci-tool-cache`) and gets the line; the 1.5 times faster it read before was Go's cache,
-  which a replay kept between commits for normal mode alone. The text report and the page say it on one line; no
+  nothing to account for. An earlier replay kept a tool cache between commits for normal mode
+  alone. Both modes now start with the same cache conditions. The text report and the page say it on one line; no
   number changes.
 - The comments on `TargetMap` and `TargetMap.Entry` say what the generator writes: `maxJobs` 1 only when two targets
   that are not ordered could write the same files, and one target for two steps that do the same work at the same
@@ -223,7 +222,7 @@ changed.
   ran where an earlier result was not used, with the reason. `kept: false` marks a step whose result is never kept,
   so it runs at every commit. The text report lists them under `steps not reused` with the number of commits.
 - `StepNotReused.fix`, `command` and `variantOf` (optional): what a person does about a step that is never kept for
-  want of a lockfile (`commit Cargo.lock and this step and the 2 after it can be reused`), the first line of the
+  want of a lockfile (`commit package-lock.json and this step and the 2 after it can be reused`), the first line of the
   step's command, and the step's name without its matrix variant, by which the report puts the variants of one
   step on one line.
   Tests: `test/contract.test.ts`, `test/replay/Summary.test.ts`, `test/report.test.ts`, `test/cli/notReused.test.ts`.
@@ -330,8 +329,7 @@ changed.
   `normalCpuMs` and `fastCpuMs` (optional) add it up over the commits the wall times cover. The report prints one
   line. A step's CPU time is not handed up to the replay (a jail keeps it), so the replay reads the machine's
   processes while a step runs; a machine whose processes cannot be read has no CPU time in its report.
-- **An install under the step's own home is not a machine change** (`sci-replay-robust`): `go install`,
-  `cargo install`, `pip install --user` and the like, on a host where steps run in the jail. `changes-machine` stays
+- **An install under the step's own home is not a machine change** on a host where steps run in the jail. `changes-machine` stays
   for what needs root or writes outside the checkout and the home, and on a host with no jail.
 
 **Eleventh round, 2026-11-18 (open).** Decisions from the ship review. Each is built by the lane named.
@@ -339,7 +337,7 @@ changed.
 - **No speedup over a commit whose results differ** (`sci-fail-reason`). A commit enters the speedup only when the
   baseline passed and the mode's result equals the baseline's for every step. The report says how many commits the
   number covers, and prints no speedup when it covers none. `ReplayReport.speedup` becomes optional. Measured cause:
-  on refcell/needlefish the baseline passed at five commits, normal mode failed at all five in 20 seconds, and the
+  the baseline passed at five commits, normal mode failed at all five in 20 seconds, and the
   report said `speedup 130`.
 - **A failure has a name and a reason** (`sci-fail-reason`): step, exit code and first error line in every report;
   a baseline that never passes prints no speedup and exits 3.
@@ -403,14 +401,11 @@ replay lane):
 - Not a contract, and changed with it: the generated workflow runs `smithers-ci apply --check` right after the
   checkout and Node, so a commit that adds a package or a test file the generated files do not list fails there.
 
-**2026-11-18, fourteenth round** (the needlefish lane: steps one build ran at the same time still do):
+**2026-11-18, fourteenth round**
 
-- `Step.atOnce` (optional): a step split from a command that ran its parts at the same time in one working tree, as
-  `zig build test` runs the named steps it groups. The generator lets targets of one such command (same `from`, job
-  and variant) run at once; every other pair of targets that can write the tree still makes the run one at a time
-  (`TargetMap.maxJobs` 1). Before, ten steps split from one `zig build test` ran one after another where Zig ran
-  ten test binaries at once. Tests: `test/generate.test.ts` "runs at once the steps split from a command that ran
-  them at once", `test/decompose/zig.smthrs.test.vibe`.
+- `Step.atOnce` (optional) marks steps that originally ran together. The
+  generator can run those steps concurrently in one working tree when
+  they share the same `from`, job and variant. Other writers run in sequence.
 
 **2026-11-18, thirteenth round** (optional additions by the generated-files lane, so a repository's own tools never read
 a generated file as one of theirs):
@@ -497,8 +492,7 @@ and none removes):
   steps or without. Such a step runs on a copy of what the steps before it left and leaves nothing; nothing may
   read its `outputs` or `outcome`. Any other code that removes a step from a job breaks the job: a step's runner
   text knows its place.
-- `Inventory.runnerSoftware`: the variables by which a GitHub runner tells a step where its Android SDK, Java versions,
-  browser drivers, Conda and vcpkg are. A step with runner text is given those the machine sets, in the baseline and
+- `Inventory.runnerSoftware` identifies runner paths such as browser driver locations. A step inherits them in the baseline and
   as a target, unless it sets one itself.
 - `Inventory.stateVariable` (`SMITHERS_CI_STATE`): the variable a baseline step is told by where files are kept
   from one run to the next, as a cache step keeps them. The replay sets it to a directory of its own, outside every
@@ -507,13 +501,6 @@ and none removes):
 - A `command` may hold a `${{ }}` that is not a matrix value, such as `${{ steps.diff.outputs.base }}`: the runner
   text replaces it when the step runs. The generator writes only matrix values into a step that has runner text,
   and passes it no runner variable of the machine: the runner text sets them all.
-
-**2026-11-18, eleventh round** (the needlefish lane, for a step that runs `zig build`):
-
-- `Step.tools` and `Step.sealed`, added earlier the same day, are gone. They held a Zig build to its closure; Zig's
-  tests write where they start, so a Zig step names no inputs and is observed.
-- `Parts.Decompose` no longer takes the Zig closures: `splitWith({ zigGroups })` reads only the named steps a build
-  step groups (`Zig.groups` of `src/closure/zig`).
 
 **2026-11-18, tenth round** (the independent review's 31 findings, fixed by the replay, apply and generate lanes):
 
@@ -605,7 +592,7 @@ and none removes):
 - Fast mode's ledger and the evaluator's flow steps stay in memory for one run. The default command writes nothing
   outside its temporary copies.
 
-**2026-11-17, fourth round** (found by the lead running the parts together on needlefish and a large TypeScript monorepo):
+**2026-11-17, fourth round** (found by the lead running the parts together on a large TypeScript monorepo):
 
 - **What is CI.** An inventory lists everything a repository can run; one large monorepo holds 1,897 jobs, among them
   `db:cloud:migrate` and `ios:device:deploy`. `Inventory.ci(inventory)` is the only thing the baseline, the generator
@@ -617,9 +604,9 @@ and none removes):
 - The generator declares `Step.inputs` as a target's inputs when present, and writes one target map entry per split
   step, naming `Step.from`. The replay compares a step with `RunRecord.combine` of `TargetMap.labelsOf`.
 
-**2026-11-17, third round** (asked for by the Zig, fast-mode and generator lanes):
+**2026-11-17, third round** (requested for fast mode and generation):
 
-- Every pure function in a contract is marked `@throws {never}`, so VibeLang code calls it directly.
+- Every pure function in a contract is marked `@throws {never}`, so callers can invoke it directly.
 - `Closure.directories` (optional): directories read whole; `isAffectedBy` counts any file under one. An entry may
   be a build step's name. A cache key built from a closure includes `packages`.
 - `Parts.CloseEntries`: what a language's closure strategy exports as `close`. `Failure.part` gains `closure`.
