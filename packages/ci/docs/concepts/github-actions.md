@@ -381,6 +381,22 @@ package. A self-hosted runner that runs jobs in a Docker container needs
 there, the run says which recorder it used and why, and a step that names no
 inputs runs on every change.
 
+## Skip a runner for a portable check
+
+A documentation edit should leave an offline check of unchanged sources alone. To let the generated workflow decide before starting a matrix runner, mark the check in the original workflow and regenerate with `smithers-ci apply`.
+
+```yaml
+- run: node --test src/check.test.mjs
+  env:
+    SMITHERS_COBUILD_OFFLINE: "true"
+    SMITHERS_CI_PORTABLE: "true"
+    SMITHERS_CI_INPUTS: "src/**,package.json"
+```
+
+For a single imported command, list every input as a comma-separated, repository-relative path or glob. The generated target enforces that scope. Checks which already declare inputs keep those declarations. Use this only for deterministic checks with declared inputs, no side effects and no need for the current commit, clock, event, mutable services or inherited settings. Confirm that the generated target actually declares those inputs and runs with the network closed. Set the repository variable `SMITHERS_CI_PLATFORM` to an immutable identifier for your runner images, tools, configuration and environment. Change it whenever any of them changes. Leave it empty if you cannot guarantee that contract. Trust cache writers on your default branch just as you trust the checks they run.
+
+On every event a single `ubuntu-latest` planner runs `apply --check` for the workflow. On a default branch push it fingerprints each eligible matrix entry. Every step in that entry must qualify, including setup. Symlinks or submodules prevent reuse. Workflows with more than 48 entries or oversized planning data use the ordinary matrix. On default-branch pushes an exact GitHub cache lookup can confirm an earlier success without downloading that job's artifacts. Only a successful check saves a receipt. The planner always retains ordinary checks and uncertain results. A changed file under the fixed directory prefix of a declared glob can cause an extra run. Pull requests run every entry. Unset the platform variable to stop accepting receipts, or change it to start with a cold cache.
+
 ## Cooperative builds and runner archive cache
 
 These options require code added after `1.0.0-rc.23`. Use matching builds of
@@ -404,7 +420,7 @@ mark a deterministic check in your original workflow that needs no network,
 credentials or side effects. In this example, package `b` runs offline tests.
 
 ```yaml
-- run: npm run test --workspace=b --if-present
+- run: node --test src/check.test.mjs
   env:
     SMITHERS_COBUILD_OFFLINE: "true"
 ```

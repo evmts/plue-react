@@ -94,6 +94,8 @@ export interface StepTarget {
   readonly label: string
   readonly rule: "setup" | "check"
   readonly script: string
+  /** The original command before the GitHub runner wrapper was added. */
+  readonly portableCommand?: string
   readonly env: Readonly<Record<string, string>>
   readonly inheritEnv: ReadonlyArray<string>
   /**
@@ -265,6 +267,20 @@ const sorted = (values: Iterable<string>): ReadonlyArray<string> => [...new Set(
 // The input that names every file: a step with it reads the whole repository.
 const everything = "**"
 
+// An unsplit imported step has no inferred scope. Narrow it only on an
+// explicit, offline declaration of checkout-relative inputs. Every glob
+// becomes an enforced sandbox input, as for decomposed steps.
+const inputsOf = (step: Step): ReadonlyArray<string> | undefined => {
+  if (step.inputs !== undefined) return step.inputs
+  if (step.env["SMITHERS_CI_PORTABLE"] !== "true" || step.env["SMITHERS_COBUILD_OFFLINE"] !== "true") return undefined
+  const inputs = step.env["SMITHERS_CI_INPUTS"]?.split(",").map((input) => input.trim())
+  if (inputs === undefined || inputs.some((input) =>
+    !/^[a-zA-Z0-9_./*+-]+$/.test(input) ||
+    input.split("/").some((part) => part === "" || part === "." || part === "..")
+  )) return undefined
+  return inputs
+}
+
 // A job's steps in order, with the steps split from one step kept together. Steps split from a command that ran
 // its parts in order (`Step.inOrder`) stay apart: each follows the one before it, and does not run when that failed.
 const groupsOf = (steps: ReadonlyArray<Step>): ReadonlyArray<ReadonlyArray<Step>> => {
@@ -315,7 +331,8 @@ const heldThroughout = (job: Job): boolean => {
     for (const step of group) {
       const free = step.runner === undefined || (first && !readsCommit(step))
       const scoped = first || known
-      if (!free || !scoped || step.inputs === undefined || step.inputs.includes(everything)) return false
+      const inputs = inputsOf(step)
+      if (!free || !scoped || inputs === undefined || inputs.includes(everything)) return false
     }
     known = group.every((step) => outputsOf(step) !== undefined)
     first = false
@@ -557,8 +574,9 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     // Smithers build keys it on them only when its text or one of its inputs names one (`runEnv`).
     const free = step.runner === undefined || (alone && !readsCommit(step))
     // Kept only for a step whose reads its inputs can stand for: see `scoped` where the steps are walked.
-    const files = free && scoped && step.inputs !== undefined && !step.inputs.includes(everything)
-      ? { inputs: sorted(step.inputs), outputs: outputsOf(step) }
+    const inputs = inputsOf(step)
+    const files = free && scoped && inputs !== undefined && !inputs.includes(everything)
+      ? { inputs: sorted(inputs), outputs: outputsOf(step) }
       : { inputs: undefined, outputs: undefined }
     // Steps under different tool versions, or of jobs that run apart, are different work, whatever their text.
     const work = JSON.stringify([host, command, directory, env, inheritEnv, runEnv, dependencies, files, versions])
@@ -569,6 +587,7 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     }
     const draft: Draft = {
       label: uniqueLabel(step, variant),
+      ...(env["SMITHERS_CI_PORTABLE"] === "true" ? { portableCommand: step.command } : {}),
       env,
       inheritEnv,
       runEnv,

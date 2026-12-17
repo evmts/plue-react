@@ -11,6 +11,7 @@ import type { Failure, GeneratedFile, GenerateOptions } from "../contract/Parts.
 import { reasonsSentence } from "../contract/Reasons.vibe"
 import { path as targetMapPath, type TargetMap } from "../contract/TargetMap.vibe"
 import { keepValue, keepVariable, keptNotes, type KeptRun, keptRuns, keptSteps } from "./Kept.vibe"
+import { portablePlan } from "./PortablePlan.ts"
 import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
 import { type Leg, repositoryLabel, type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
 import * as Yaml from "./Yaml.vibe"
@@ -781,7 +782,8 @@ const renderWorkflow = (
   schedule: SchedulePlan,
   allowDocker: boolean,
   refs: ReadonlyMap<string, string>,
-  results: ReadonlyArray<KeptRun>
+  results: ReadonlyArray<KeptRun>,
+  portable: boolean
 ): string => {
   // The jobs that run on a machine of their own: each has a checkout, a home and a temporary directory.
   const machines = new Set(plan.targets.flatMap((target) => target.machine === undefined ? [] : [target.machine]))
@@ -809,6 +811,34 @@ const renderWorkflow = (
   const matrix = apart
     ? Yaml.entry("include", Yaml.sequence(plan.legs.map((leg) => renderLeg(leg, varying))))
     : Yaml.entry("os", Yaml.list(plan.runners.map(runnerValue)))
+  const setup = [
+    // The job's token is not left in the checkout's `.git/config`, where every later step could read it.
+    step([
+      Yaml.entry("uses", pinned(checkoutAction, refs)),
+      Yaml.entry("with", Yaml.mapping([Yaml.entry("persist-credentials", false)]))
+    ]),
+    // smithers-ci runs on this Node. A repository that sets up its own Node gets its version in the next
+    // steps.
+    step([
+      Yaml.entry("uses", pinned("actions/setup-node@v4", refs)),
+      Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 26)]))
+    ]),
+    upToDate(cache, allowDocker)
+  ]
+  const runner = (name: string) => name.includes(",") ? name.split(",") : name
+  const rows = apart
+    ? plan.legs.map((leg) => ({
+      os: runner(leg.runner),
+      leg: githubText(leg.id),
+      ...(leg.name === "" ? {} : { tools: leg.name }),
+      ...Object.fromEntries(
+        leg.toolchains.filter((tool) => varying.has(tool.name)).map((
+          tool
+        ) => [versionKey(tool.name), githubText(tool.version as string)])
+      )
+    }))
+    : plan.runners.map((name) => ({ os: runner(name) }))
+  const preflight = portable && results.length === 0 ? portablePlan(plan, rows, setup, pinned(cacheAction, refs), workspacePath) : undefined
   return Yaml.document(
     Yaml.mapping([
       Yaml.entry("name", "Smithers CI", keepAsWritten),
@@ -816,94 +846,97 @@ const renderWorkflow = (
       Yaml.entry("permissions", Yaml.mapping([Yaml.entry("contents", "read")]), keepAsWritten),
       Yaml.entry(
         "jobs",
-        Yaml.mapping([Yaml.entry(
-          "ci",
-          Yaml.mapping([
-            Yaml.entry(
-              "strategy",
-              Yaml.mapping([Yaml.entry("fail-fast", false), Yaml.entry("matrix", Yaml.mapping([matrix]))])
-            ),
-            Yaml.entry("runs-on", "${{ matrix.os }}"),
-            Yaml.entry(
-              "steps",
-              steps([
-                // The job's token is not left in the checkout's `.git/config`, where every later step could read it.
-                step([
-                  Yaml.entry("uses", pinned(checkoutAction, refs)),
-                  Yaml.entry("with", Yaml.mapping([Yaml.entry("persist-credentials", false)]))
-                ]),
-                // smithers-ci runs on this Node. A repository that sets up its own Node gets its version in the next
-                // steps.
-                step([
-                  Yaml.entry("uses", pinned("actions/setup-node@v4", refs)),
-                  Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 26)]))
-                ]),
-                upToDate(cache, allowDocker),
-                ...plan.toolchains.map((toolchain) => renderSetup(toolchain, varying, refs)),
-                // The read sandbox's step installs what keeps the token from a step, and what gives a job its own
-                // `/tmp`, too. So does the step for a job's own `/tmp`: bubblewrap is set up once, by one step.
-                ...(confined ? sandboxSetup : machines.size > 0 ? ownTmpSetup : tokenSetup(cache)),
-                step(
-                  [
-                    Yaml.entry("if", actionsCacheCondition(cache)),
-                    Yaml.entry("uses", pinned(cacheAction, refs)),
-                    Yaml.entry(
-                      "with",
-                      Yaml.mapping([
-                        Yaml.entry("path", script(kept)),
-                        Yaml.entry("key", `${cacheKey}\${{ github.sha }}`),
-                        Yaml.entry("restore-keys", cacheKey)
-                      ])
-                    )
-                  ],
-                  [
-                    "Unconfined results never reach a remote cache, so the runner keeps its own. It also keeps " +
-                    "what each step left, so a later step runs without the steps before it, and the compiled " +
-                    "code of smthrs, so the next run starts sooner. All of it is kept outside the checkout: a " +
-                    "step that lists its files finds only the repository's. Set " +
-                    `${skipActionsCacheVariable}=true to skip this archive on a self-hosted runner with a shared ` +
-                    "cache, for pushes to the default branch: those runs then start with no local state."
-                  ]
-                ),
-                ...(cache !== undefined ? [] : [
-                  step([
-                    Yaml.entry("name", "Shared cache"),
-                    Yaml.entry("if", "${{ vars.SMITHERS_CACHE_URL == '' }}"),
-                    Yaml.entry("run", `echo ${JSON.stringify(noSharedCache)}`)
-                  ])
-                ]),
-                step(
-                  [
-                    Yaml.entry(
-                      "run",
-                      `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
-                        scheduleFlags === "" ? "" : ` ${scheduleFlags}`
-                      } --cache-dir "${stateDirectory}"`
-                    ),
-                    Yaml.entry(
-                      "env",
-                      Yaml.mapping([
-                        Yaml.entry("NODE_COMPILE_CACHE", `${stateDirectory}/${compiledCode}`),
-                        // Two jobs on one runner: neither finds what the other left in `/tmp`.
-                        ...(machines.size > 1 ? [Yaml.entry(ownTmpVariable, "required")] : []),
-                        ...(machines.size > 0 ? [Yaml.entry("SMTHRS_MACHINES", machinesDirectory)] : []),
-                        // The machines of the jobs whose steps send results out are left for those steps.
-                        ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
-                        Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
-                        Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
-                        Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
-                        Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache))
-                      ])
-                    )
-                  ],
-                  scheduleComment(schedule.mode)
-                ),
-                // Each step that sends a job's results out, as the repository wrote it, after the job's own steps.
-                ...results.flatMap((run, order) => keptSteps(run.step, run.place, run.index, order))
-              ])
-            )
-          ])
-        )]),
+        Yaml.mapping([
+          ...(preflight === undefined ? [] : [preflight.job]),
+          Yaml.entry(
+            "ci",
+            Yaml.mapping([
+              ...(preflight === undefined ? [] : [
+                Yaml.entry("needs", "plan"),
+                Yaml.entry("if", "${{ needs.plan.outputs.run != 'false' }}")
+              ]),
+              Yaml.entry(
+                "strategy",
+                Yaml.mapping([
+                  Yaml.entry("fail-fast", false),
+                  Yaml.entry(
+                    "matrix",
+                    preflight === undefined ? Yaml.mapping([matrix]) : "${{ fromJSON(needs.plan.outputs.matrix) }}"
+                  )
+                ])
+              ),
+              Yaml.entry("runs-on", "${{ matrix.os }}"),
+              Yaml.entry(
+                "steps",
+                steps([
+                  ...(preflight === undefined ? setup : setup.slice(0, 2)),
+                  ...plan.toolchains.map((toolchain) => renderSetup(toolchain, varying, refs)),
+                  // The read sandbox's step installs what keeps the token from a step, and what gives a job its own
+                  // `/tmp`, too. So does the step for a job's own `/tmp`: bubblewrap is set up once, by one step.
+                  ...(confined ? sandboxSetup : machines.size > 0 ? ownTmpSetup : tokenSetup(cache)),
+                  step(
+                    [
+                      Yaml.entry("if", actionsCacheCondition(cache)),
+                      Yaml.entry("uses", pinned(cacheAction, refs)),
+                      Yaml.entry(
+                        "with",
+                        Yaml.mapping([
+                          Yaml.entry("path", script(kept)),
+                          Yaml.entry("key", `${cacheKey}\${{ github.sha }}`),
+                          Yaml.entry("restore-keys", cacheKey)
+                        ])
+                      )
+                    ],
+                    [
+                      "Unconfined results never reach a remote cache, so the runner keeps its own. It also keeps " +
+                      "what each step left, so a later step runs without the steps before it, and the compiled " +
+                      "code of smthrs, so the next run starts sooner. All of it is kept outside the checkout: a " +
+                      "step that lists its files finds only the repository's. Set " +
+                      `${skipActionsCacheVariable}=true to skip this archive on a self-hosted runner with a shared ` +
+                      "cache, for pushes to the default branch: those runs then start with no local state."
+                    ]
+                  ),
+                  ...(cache !== undefined ? [] : [
+                    step([
+                      Yaml.entry("name", "Shared cache"),
+                      Yaml.entry("if", "${{ vars.SMITHERS_CACHE_URL == '' }}"),
+                      Yaml.entry("run", `echo ${JSON.stringify(noSharedCache)}`)
+                    ])
+                  ]),
+                  step(
+                    [
+                      Yaml.entry(
+                        "run",
+                        `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
+                          scheduleFlags === "" ? "" : ` ${scheduleFlags}`
+                        } --cache-dir "${stateDirectory}"`
+                      ),
+                      Yaml.entry(
+                        "env",
+                        Yaml.mapping([
+                          Yaml.entry("NODE_COMPILE_CACHE", `${stateDirectory}/${compiledCode}`),
+                          // Two jobs on one runner: neither finds what the other left in `/tmp`.
+                          ...(machines.size > 1 ? [Yaml.entry(ownTmpVariable, "required")] : []),
+                          ...(machines.size > 0 ? [Yaml.entry("SMTHRS_MACHINES", machinesDirectory)] : []),
+                          // The machines of the jobs whose steps send results out are left for those steps.
+                          ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
+                          Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
+                          Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
+                          Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
+                          Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache))
+                        ])
+                      )
+                    ],
+                    scheduleComment(schedule.mode)
+                  ),
+                  ...(preflight === undefined ? [] : [preflight.save]),
+                  // Each step that sends a job's results out, as the repository wrote it, after the job's own steps.
+                  ...results.flatMap((run, order) => keptSteps(run.step, run.place, run.index, order))
+                ])
+              )
+            ])
+          )
+        ]),
         keepAsWritten
       )
     ]),
@@ -1024,7 +1057,8 @@ const filesOfPlan = (
         schedule,
         options?.allowDocker === true,
         actionRefs(inventory.toolchains),
-        keptRuns(inventory.jobs, plan)
+        keptRuns(inventory.jobs, plan),
+        held && (options?.inheritEnv?.length ?? 0) === 0
       )
     },
     { path: workspacePath, content: targets },
