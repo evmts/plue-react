@@ -450,7 +450,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .mechanism, .results { border-top: 1px solid var(--line); padding: clamp(30px,4.2vw,62px) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
-#early, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+#early, #ci-as-code, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+.package-example { margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 12px }
+.package-example figcaption { padding: 12px 20px; border-bottom: 1px solid var(--line); font: 500 13px var(--mono); color: var(--muted) }
+.package-example pre { margin: 0; padding: 20px }
+.package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
+.package-example span { color: var(--green); font-weight: 550 }
 .integrations { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
 .integrations a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: clamp(24px,3.2vw,42px);
   border-top: 1px solid var(--line); transition: background .18s }
@@ -466,7 +471,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
 .hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
 .mechanism .lead, .results .lead { font-size: 16px; max-width: 46ch }
-.mechanism code { font-family: var(--mono); white-space: nowrap }
+.mechanism .lead code { font-family: var(--mono); white-space: nowrap }
 .mechanism .lead + a, .results .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 540 }
 .mechanism .lead + a:hover, .results .more:hover { color: var(--green) }
 .diagram { display: block; width: 100%; max-width: 520px; margin-inline: auto; font-weight: 540 }
@@ -533,6 +538,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .modes label span { font-size: 14px; font-weight: 520 }
 .home .chart-link, .home .chart-title { color: var(--green) }
 .home .chart-link:focus-visible { outline-offset: 1px }
+@media(max-width:1023px) {
+  #ci-as-code { grid-template-columns: minmax(0,1fr); gap: 12px }
+}
 @media(max-width:960px) {
   .home { width: calc(100% - 48px) }
   .results { grid-template-columns: 1fr; gap: 25px }
@@ -587,6 +595,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .circuit { margin-block: 18px 94px }
   .mechanism, .results { padding: 32px 20px }
   .mechanism { gap: 8px }
+  .package-example figcaption { padding-inline: 12px }
+  .package-example pre { padding: 14px 12px }
+  .package-example code { font-size: 12px }
   .integrations { grid-template-columns: 1fr }
   .integrations a:nth-child(n) { border-left: none; padding: 22px 20px; gap: 7px }
   .integrations code { margin-top: 3px }
@@ -770,7 +781,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <text x="14" y="138" fill="var(--ink)">Early signal at 62% of runtime</text>
     <text x="14" y="163" font-weight="400" font-size="15" fill="var(--muted)">Median in simulation</text>
   </g>
-</svg></a></section><section class="integrations" aria-label="Build and test integrations"><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>TypeScript<span aria-hidden="true">↗</span></h2><p>Build JavaScript and declarations as separate targets. Run type checks without emitting files.</p><code>S.TsBuild</code></a><a href="https://github.com/smithersai/smithers/tree/main/nix/whatsabi#check-an-edit"><h2>Vite and Vitest<span aria-hidden="true">↗</span></h2><p>Follow Vite’s import graph to rerun affected tests in the WhatsABI example.</p><code>S.Vitest</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>ESLint, Biome and dprint<span aria-hidden="true">↗</span></h2><p>Give each linter its own inputs so a formatting change can leave other checks cached.</p><code>S.EsLint</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md#export-native-packages-and-checks"><h2>pnpm<span aria-hidden="true">↗</span></h2><p>Install from the lockfile and use the same dependencies to build, test and pack a library.</p><code>S.Pnpm.Install</code></a><a href="https://github.com/smithersai/smithers/tree/main/packages/smithers/build/build-cli/bun"><h2>Bun workspaces<span aria-hidden="true">↗</span></h2><p>Preview the build and lint plan from your workspace manifests before writing a config.</p><code>smithers-bun init</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#git-github-repositories-publishing-and-memory"><h2>GitHub Actions<span aria-hidden="true">↗</span></h2><p>Generate workflows from your targets and keep the YAML you maintain by hand.</p><code>S.Github.CiGen</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smitherscargo"><h2>Rust<span aria-hidden="true">↗</span></h2><p>Choose Cargo features and test binaries, or run a workspace with nextest.</p><code>S.Cargo.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/go.md"><h2>Go<span aria-hidden="true">↗</span></h2><p>Select packages from a Go module and pin the toolchain that builds and tests them.</p><code>S.Go.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smithersdocker"><h2>Docker<span aria-hidden="true">↗</span></h2><p>Start a service for a test and wait for its readiness check before running the suite.</p><code>S.Docker.Serve</code></a></section><section class="mechanism" id="nix"><div><span class="kicker">Optional integration</span><h2>Bring your own Nix flake</h2><p class="lead">Pin tools with your dev shell or export supported checks to <code>nix flake check</code>.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md">Set up Nix →</a></div><a class="diagram" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="nix-title">
+</svg></a></section><section class="integrations" aria-label="Build and test integrations"><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>TypeScript<span aria-hidden="true">↗</span></h2><p>Build JavaScript and declarations as separate targets. Run type checks without emitting files.</p><code>S.TsBuild</code></a><a href="https://github.com/smithersai/smithers/tree/main/nix/whatsabi#check-an-edit"><h2>Vite and Vitest<span aria-hidden="true">↗</span></h2><p>Follow Vite’s import graph to rerun affected tests in the WhatsABI example.</p><code>S.Vitest</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><h2>ESLint, Biome and dprint<span aria-hidden="true">↗</span></h2><p>Give each linter its own inputs so a formatting change can leave other checks cached.</p><code>S.EsLint</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md#export-native-packages-and-checks"><h2>pnpm<span aria-hidden="true">↗</span></h2><p>Install from the lockfile and use the same dependencies to build, test and pack a library.</p><code>S.Pnpm.Install</code></a><a href="https://github.com/smithersai/smithers/tree/main/packages/smithers/build/build-cli/bun"><h2>Bun workspaces<span aria-hidden="true">↗</span></h2><p>Preview the build and lint plan from your workspace manifests before writing a config.</p><code>smithers-bun init</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#git-github-repositories-publishing-and-memory"><h2>GitHub Actions<span aria-hidden="true">↗</span></h2><p>Generate workflows from your targets and keep the YAML you maintain by hand.</p><code>S.Github.CiGen</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smitherscargo"><h2>Rust<span aria-hidden="true">↗</span></h2><p>Choose Cargo features and test binaries, or run a workspace with nextest.</p><code>S.Cargo.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/go.md"><h2>Go<span aria-hidden="true">↗</span></h2><p>Select packages from a Go module and pin the toolchain that builds and tests them.</p><code>S.Go.Test</code></a><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/targets.md#smithersdocker"><h2>Docker<span aria-hidden="true">↗</span></h2><p>Start a service for a test and wait for its readiness check before running the suite.</p><code>S.Docker.Serve</code></a></section><section class="mechanism" id="ci-as-code"><div><span class="kicker">TypeScript</span><h2>Configure your CI as code</h2><p class="lead">Use the same checks locally and in CI. This example runs Vitest after pnpm installs your dependencies.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/reference/targets/vitest.md">Configure Vitest →</a></div><figure class="package-example"><figcaption>PACKAGE.ts</figcaption><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
+
+<span>const</span> install = S.Pnpm.Install()
+<span>const</span> test = S.Vitest({ deps: [install] })
+
+<span>export const</span> Package = S.Package({
+  targets: { install, test }
+})</code></pre></figure></section><section class="mechanism" id="nix"><div><span class="kicker">Optional integration</span><h2>Bring your own Nix flake</h2><p class="lead">Pin tools with your dev shell or export supported checks to <code>nix flake check</code>.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md">Set up Nix →</a></div><a class="diagram" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 214" role="img" aria-labelledby="nix-title">
   <title id="nix-title">Nix supplies pinned tools to Smithers through a dev shell. Smithers can also export supported checks for nix flake check.</title>
   <g stroke="var(--line)" fill="var(--surface)">
     <rect x="1" y="37" width="116" height="140" rx="7"/>

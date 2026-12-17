@@ -123,8 +123,16 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.ok(await card.locator("code").innerText())
   }
   const sections = page.locator(".mechanism")
-  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["classifier", "affected", "early", "nix"])
-  for (const section of await sections.all()) {
+  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["classifier", "affected", "early", "ci-as-code", "nix"])
+  const config = page.locator("#ci-as-code")
+  assert.equal(await config.locator("h2").innerText(), "Configure your CI as code")
+  assert.equal(await config.locator("figcaption").innerText(), "PACKAGE.ts")
+  const sample = config.locator("pre code")
+  assert.match(await sample.textContent(), /import .* from "@smthrs\/targets"/)
+  assert.ok((await sample.textContent()).includes("const install = S.Pnpm.Install()\nconst test = S.Vitest({ deps: [install] })"))
+  assert.match(await sample.textContent(), /targets: \{ install, test \}/)
+  assert.match(await config.locator(".lead + a").getAttribute("href"), /reference\/targets\/vitest.md$/)
+  for (const section of await page.locator(".mechanism:not(#ci-as-code)").all()) {
     const diagram = section.getByRole("img")
     assert.ok(await diagram.isVisible())
     assert.ok(await diagram.getAttribute("aria-labelledby"))
@@ -186,6 +194,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         await trace.getByRole("radio", { name }).check()
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
       }
+      assert.ok(await config.locator("pre").evaluate(el => el.scrollWidth <= el.clientWidth), "Code overflows at " + width)
+      const heading = await config.locator("h2").boundingBox()
+      const code = await sample.boundingBox()
+      assert.ok(width >= 1024 ? heading.x + heading.width <= code.x : heading.y + heading.height < code.y)
       assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth))
       assert.ok(await example.evaluate(el => {
         const left = el.querySelector(".edits").getBoundingClientRect()

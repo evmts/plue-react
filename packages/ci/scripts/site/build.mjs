@@ -34,7 +34,7 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
 
 const lead = "Run the same checks locally, in your sandboxes, or on GitHub Actions without slowing down agents."
 
-function feature(h, id, label, title, copy, href, action) {
+function feature(h, id, label, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).children(
     h.div.children(
       h.span.class("kicker").children(label),
@@ -42,7 +42,7 @@ function feature(h, id, label, title, copy, href, action) {
       h.p.class("lead").children(...(Array.isArray(copy) ? copy : [copy])),
       h.a.attr("href", href).children(action + " →")
     ),
-    h.a.class("diagram").attr("href", href).children("{{" + id + "}}")
+    example ?? h.a.class("diagram").attr("href", href).children("{{" + id + "}}")
   )
 }
 
@@ -107,6 +107,21 @@ function integrationCards(h) {
   )
 }
 
+function packageExample(h) {
+  const keyword = word => h.span.children(word)
+  return h.figure.class("package-example").children(
+    h.figcaption.children("PACKAGE.ts"),
+    h.pre.children(h.code.children(
+      keyword("import"), ' { Smithers as S } from "@smthrs/targets"\n\n',
+      keyword("const"), " install = S.Pnpm.Install()\n",
+      keyword("const"), " test = S.Vitest({ deps: [install] })\n\n",
+      keyword("export const"), " Package = S.Package({\n",
+      "  targets: { install, test }\n",
+      "})"
+    ))
+  )
+}
+
 function landing(h) {
   return h.main.class("hero").attr("id", "main").children(
     h.div.class("intro").children(
@@ -131,6 +146,9 @@ function landing(h) {
         "Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
       integrationCards(h),
+      feature(h, "ci-as-code", "TypeScript", "Configure your CI as code",
+        "Use the same checks locally and in CI. This example runs Vitest after pnpm installs your dependencies.",
+        repo + "/blob/main/packages/smithers/build/docs/reference/targets/vitest.md", "Configure Vitest", packageExample(h)),
       feature(h, "nix", "Optional integration", "Bring your own Nix flake",
         ["Pin tools with your dev shell or export supported checks to ", h.code.children("nix flake check"), "."],
         targets + "guides/nix.md", "Set up Nix")

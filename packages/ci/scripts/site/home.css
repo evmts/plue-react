@@ -115,7 +115,12 @@
 .mechanism, .results { border-top: 1px solid var(--line); padding: clamp(30px,4.2vw,62px) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
-#early, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+#early, #ci-as-code, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+.package-example { margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 12px }
+.package-example figcaption { padding: 12px 20px; border-bottom: 1px solid var(--line); font: 500 13px var(--mono); color: var(--muted) }
+.package-example pre { margin: 0; padding: 20px }
+.package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
+.package-example span { color: var(--green); font-weight: 550 }
 .integrations { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
 .integrations a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: clamp(24px,3.2vw,42px);
   border-top: 1px solid var(--line); transition: background .18s }
@@ -131,7 +136,7 @@
 .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--soft) }
 .hero h2 { font-weight: 590; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.055em; line-height: 1.15; margin: 12px 0 }
 .mechanism .lead, .results .lead { font-size: 16px; max-width: 46ch }
-.mechanism code { font-family: var(--mono); white-space: nowrap }
+.mechanism .lead code { font-family: var(--mono); white-space: nowrap }
 .mechanism .lead + a, .results .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 14px; font-weight: 540 }
 .mechanism .lead + a:hover, .results .more:hover { color: var(--green) }
 .diagram { display: block; width: 100%; max-width: 520px; margin-inline: auto; font-weight: 540 }
@@ -198,6 +203,9 @@
 .modes label span { font-size: 14px; font-weight: 520 }
 .home .chart-link, .home .chart-title { color: var(--green) }
 .home .chart-link:focus-visible { outline-offset: 1px }
+@media(max-width:1023px) {
+  #ci-as-code { grid-template-columns: minmax(0,1fr); gap: 12px }
+}
 @media(max-width:960px) {
   .home { width: calc(100% - 48px) }
   .results { grid-template-columns: 1fr; gap: 25px }
@@ -252,6 +260,9 @@
   .circuit { margin-block: 18px 94px }
   .mechanism, .results { padding: 32px 20px }
   .mechanism { gap: 8px }
+  .package-example figcaption { padding-inline: 12px }
+  .package-example pre { padding: 14px 12px }
+  .package-example code { font-size: 12px }
   .integrations { grid-template-columns: 1fr }
   .integrations a:nth-child(n) { border-left: none; padding: 22px 20px; gap: 7px }
   .integrations code { margin-top: 3px }
