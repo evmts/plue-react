@@ -8992,7 +8992,7 @@
       },
       "declarations": {
         "CloudflareHost.d.ts": "ef40b4722c94fec3b73a7bf764a7b281da9974fd19680e80b87e166aa8d22a39",
-        "CloudflareRuntime.d.ts": "013a78703727f9f78c6f3cebb1e84f426e2bf8716623ce076b8c4540fddecc2f",
+        "CloudflareRuntime.d.ts": "b2eb093d948ba072aaf6a974f4a6344fa02d67ca1a22e6fa069ad2d2c06fc5cd",
         "ContainerSession.d.ts": "eecb84a275c03b13d83ea4757262493c8e34c32ffd380c0458ae98da68f809a1",
         "ContainerTerminal.d.ts": "1f9229ff9c2ac882c99370c8c57fa1f966aa105ce5da79e55bb8087633557168",
         "DoSqliteShard.d.ts": "811da575428bdff0b8727153de9cadb5fefff0a501cc9da1d2107a032af5ad19",
