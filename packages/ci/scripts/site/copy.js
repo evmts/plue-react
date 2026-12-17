@@ -1,15 +1,21 @@
 for (const button of document.querySelectorAll(".prompt button")) {
   const prompt = document.getElementById(button.getAttribute("data-copy-target"))
-  const status = button.querySelector("span")
+  const status = button.querySelector("[aria-live]")
   const label = status.textContent
   let reset
   button.hidden = false
   const preview = prompt.parentElement.closest(".prompt > details")
+  const hint = preview?.querySelector("summary")
+  const excerpt = hint && matchMedia("(hover: hover)").matches
+    ? "“ " + prompt.textContent.split(". ", 1)[0] + "… ”"
+    : "Preview prompt"
   if (preview) {
+    hint.classList.add("hint")
+    hint.textContent = excerpt
     button.parentElement.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !preview.open) return
       preview.open = false
-      preview.querySelector("summary").focus()
+      hint.focus()
     })
   }
   button.addEventListener("click", async () => {
@@ -17,14 +23,29 @@ for (const button of document.querySelectorAll(".prompt button")) {
     try {
       await navigator.clipboard.writeText(prompt.textContent)
       status.textContent = "Copied"
+      if (hint) {
+        button.classList.remove("manual")
+        hint.textContent = "✓ Paste into your coding agent"
+        hint.classList.add("copied")
+      }
     } catch {
-      if (preview) preview.open = true
+      if (preview) {
+        hint.classList.remove("copied")
+        hint.textContent = "Preview prompt"
+        preview.open = true
+        button.classList.add("manual")
+      }
       const selection = window.getSelection()
       selection.selectAllChildren(prompt)
       status.textContent = "Selected · copy manually"
     }
     reset = setTimeout(() => {
       status.textContent = label
+      if (hint) {
+        button.classList.remove("manual")
+        hint.classList.remove("copied")
+        hint.textContent = excerpt
+      }
     }, 2500)
   })
 }

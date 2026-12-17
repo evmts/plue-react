@@ -22,15 +22,30 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
+function toolIcon(h, file) {
+  const types = { svg: "svg+xml", png: "png", ico: "x-icon", jpg: "jpeg" }
+  const data = readFileSync(join(import.meta.dirname, "tools", file)).toString("base64")
+  return h.img.attr("alt", "").attr("src", "data:image/" + types[file.split(".").pop()] + ";base64," + data)
+}
+
 function copyPrompt(h, id, message, preview = false) {
-  const label = id === "benchmark" ? "Copy benchmark prompt" : id === "t3code" ? "Copy T3 dry-run prompt" : "Copy prompt"
+  // The agent icons and hover preview on the homepage are inspired by Flue, https://flueframework.com/
+  const icon = preview
+    ? h.span.class("agents").attr("aria-hidden", "true").children(
+      ...["claude-code", "openai", "pi", "opencode"].map(name => toolIcon(h, name + ".svg"))
+    )
+    : "{{copy}}"
+  const label = preview ? "Copy Prompt"
+    : id === "benchmark" ? "Copy benchmark prompt"
+    : id === "t3code" ? "Copy T3 dry-run prompt"
+    : "Copy prompt"
   const text = h.p.attr("id", "prompt-" + id).children(message)
   const button = h.button.attr("type", "button").attr("data-copy-target", "prompt-" + id).attr("hidden", "")
-    .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
+    .children(icon, h.span.attr("aria-live", "polite").children(label))
   if (!preview) return h.div.class("prompt").children(text, button)
   return h.div.class("prompt").children(
     button,
-    h.details.children(h.summary.attr("title", "Preview prompt").children("{{preview}}", "Preview prompt"), text)
+    h.details.children(h.summary.attr("aria-label", "Preview prompt").children("Preview prompt"), text)
   )
 }
 
@@ -102,15 +117,12 @@ function ecosystem(h) {
     ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"], ["Nix", "nix.svg"],
     ["Changesets", "changesets.svg"], ["JSR", "jsr.svg"], ["Claude Code", "claude-code.svg"], ["Codex", "codex.svg"]
   ]
-  const types = { svg: "svg+xml", png: "png", ico: "x-icon", jpg: "jpeg" }
   return h.section.class("ecosystem").attr("aria-labelledby", "tool-heading").children(
     h.h2.attr("id", "tool-heading").children("Works across the TypeScript ecosystem"),
     h.div.children(...tools.map(([name, file]) => {
       const link = h.a.attr("href", toolGuide + "#" + slugify(name))
       if (!file) return link.children(h.strong.children(name))
-      const data = readFileSync(join(import.meta.dirname, "tools", file)).toString("base64")
-      const type = types[file.split(".").pop()]
-      return link.children(h.img.attr("alt", "").attr("src", "data:image/" + type + ";base64," + data), name)
+      return link.children(toolIcon(h, file), name)
     }))
   )
 }
@@ -172,7 +184,7 @@ function landing(h) {
         h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
           copyPrompt(h, "benchmark", benchmark, true),
-          h.a.class("preview-link").attr("href", "/docs").children("Read docs")
+          h.a.class("preview-link").attr("href", "/docs").children("Read docs as human")
         )
       )
     ),
@@ -229,7 +241,7 @@ async function render(title, description, path, content) {
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     ))
-  const body = html.replace(/{{(mark|copy|preview|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
+  const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   const scripts = []
   if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"), asset("circuit.js"))

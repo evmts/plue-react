@@ -6,6 +6,9 @@ From https://github.com/gilbarbara/logos/tree/main/logos (same file names)
   eslint.svg, github-actions.svg, nodejs-icon.svg, npm-icon.svg, pnpm.svg,
   typescript-icon.svg, vite-icon.svg, vitest.svg, yarn.svg
 
+From https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons
+  openai.svg, pi.svg, opencode.svg (MIT, see LOBEHUB-LICENSE.txt)
+
 Project assets
   attw.png       https://arethetypeswrong.github.io/icons/apple-touch-icon.png
   changesets.svg https://changesets-docs.vercel.app/ (butterfly emoji favicon)

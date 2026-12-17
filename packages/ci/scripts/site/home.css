@@ -23,6 +23,7 @@
 .home .skip { position: absolute; left: 12px; top: -100px; padding: 12px; z-index: 4; background: var(--paper) }
 .home .skip:focus-visible { top: 12px }
 .home header, .home footer { padding: 12px 32px; border-color: var(--line); min-height: 72px }
+.home header:has(+ .hero) { border-bottom: 0 }
 .home footer .mobile { display: none }
 .home .logo { gap: 13px; min-height: 44px }
 .home .logo svg { width: 122px }
@@ -33,13 +34,6 @@
 .home nav a:last-child { color: var(--ink); font-weight: 550 }
 .home footer { font-size: 14px; color: var(--muted); padding-block: 24px }
 .home footer a:first-child { font-weight: 650; color: var(--ink) }
-.hero { border: 1px solid var(--line); border-top: 0 }
-.intro, .features, .summary { position: relative }
-.hero > :is(.intro, .features, .summary)::before, .hero > :is(.intro, .features, .summary)::after {
-  position: absolute; content: ""; width: 13px; height: 13px; top: -7px; left: -7px; pointer-events: none;
-  background: linear-gradient(var(--rule) 0 0) center/1px 100% no-repeat, linear-gradient(var(--rule) 0 0) center/100% 1px no-repeat
-}
-.hero > :is(.intro, .features, .summary)::after { left: auto; right: -7px }
 .pitch { padding: clamp(64px, 8.2vh, 108px) 28px 0; text-align: center }
 .hero h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.056em; word-spacing: .035em }
 .hero h1 em, .hero h1 span { display: inline-block; white-space: nowrap }
@@ -54,26 +48,43 @@
 .home .lead { font-size: 18px; line-height: 1.6; color: var(--lead); text-wrap: pretty }
 .pitch .lead { margin: auto; max-width: 27em; text-wrap: balance }
 .dock { display: flex; justify-content: center; gap: 12px; align-items: start; margin: 28px auto 0; position: relative }
-.home .prompt { display: flex; align-items: start; padding: 0; gap: 0; margin: 0; color: var(--ink); background: none; position: relative }
+.home .prompt { display: flex; gap: 0; padding: 0; margin: 0; color: var(--ink); background: none }
 .home .prompt details { margin: 0 }
-.home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
-  font: 550 14px/1 Geist, sans-serif; border: 1px solid var(--line); border-radius: var(--r-full); padding: 0 20px;
-  height: 46px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center
-}
-.home .prompt summary, .home .prompt button { background: var(--ink); color: var(--paper) }
-.home .prompt button:not([hidden]) { min-width: 232px; border-radius: var(--r-full) 0 0 var(--r-full); border-color: var(--ink) }
 .home .prompt summary::-webkit-details-marker { display: none }
-.home .prompt:has(button:not([hidden])) summary { width: 44px; padding: 0; border-radius: 0 var(--r-full) var(--r-full) 0; border-color: var(--ink); border-left-color: var(--muted); font-size: 0 }
-.home .prompt summary svg { display: none }
-.home .prompt:has(button:not([hidden])) summary svg { display: block }
-.home .prompt details[open] summary { background: color-mix(in srgb,var(--ink) 84%, var(--paper)) }
-.home .prompt :is(summary, button):focus-visible { position: relative; z-index: 3 }
-.home .prompt p { position: absolute; z-index: 2; top: 56px; left: 0; width: min(440px, 76vw); max-height: 220px; overflow: auto;
-  background: var(--surface); color: var(--lead); border: 1px solid var(--rule); padding: 16px;
-  border-radius: var(--r-3); box-shadow: 0 6px 26px #0002; text-align: left; font: 13px/1.6 var(--mono); user-select: text; overscroll-behavior: contain }
-.home .preview-link { border-color: var(--rule); background: var(--paper) }
-.home .preview-link:hover { background: var(--ink); color: var(--paper) }
-.home .prompt button:hover, .home .prompt summary:hover { background: color-mix(in srgb,var(--ink) 84%, var(--paper)) }
+.home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
+  font: 520 14px/20px Geist, sans-serif; border: 1px solid var(--rule); border-radius: 14px; padding: 0 20px;
+  height: 46px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px #0001, 0 1px 2px -1px #0002
+}
+.home .prompt button:not([hidden]) { background: var(--ink); color: var(--paper); border-color: var(--ink); gap: 14px; min-width: 232px }
+.home .prompt button:hover { background: color-mix(in srgb,var(--ink) 88%, var(--paper)) }
+.agents { display: inline-flex; gap: 4px; align-items: center }
+.agents img { width: 20px; height: 20px; object-fit: contain; filter: brightness(0) invert(1) }
+@media (prefers-color-scheme: dark) { .agents img { filter: brightness(0) } }
+.agents img:nth-child(3) { width: 16px }
+.agents img:last-child { width: 18px }
+.manual .agents { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .agents img { transition: transform .2s ease-out }
+  .agents img:first-child { transform: rotate(-7deg) }
+  .agents img:last-child { transform: rotate(6deg) }
+  .prompt button:is(:hover, :focus-visible) .agents img:nth-child(odd) { transform: rotate(-12deg) translateY(1px) }
+  .prompt button:is(:hover, :focus-visible) .agents img:nth-child(even) { transform: rotate(10deg) translateY(-1px) }
+}
+.home .prompt summary.hint {
+  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: 92vw; height: 32px;
+  display: block; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; font: 12px/16px var(--mono);
+  border: 0; border-radius: 0; box-shadow: none; color: var(--muted)
+}
+.home .prompt summary.copied { color: var(--green) }
+@media (hover: hover) {
+  .prompt:not(:hover, :focus-within) details:not([open]) .hint:not(.copied) { visibility: hidden }
+}
+.home .prompt p { position: absolute; z-index: 2; top: calc(100% + 32px); left: 50%; transform: translateX(-50%);
+  width: min(480px, 88vw); max-height: 220px; overflow: auto; background: var(--surface); color: var(--lead);
+  border: 1px solid var(--rule); padding: 16px; border-radius: var(--r-3); box-shadow: 0 6px 26px #0002;
+  text-align: left; font: 13px/1.6 var(--mono); user-select: text; overscroll-behavior: contain }
+.home .preview-link:hover { background: var(--wash); border-color: var(--muted) }
 /* The file and test rows share a centerline with the three traces on the chip. */
 .circuit { margin: 24px auto 56px; position: relative; isolation: isolate; min-width: 0; display: grid;
   grid-template-columns: auto auto; justify-content: space-between; padding-inline: 8%; align-items: center; min-height: clamp(272px,25vw,310px) }
@@ -243,6 +254,7 @@
   .edits span::before { display: none }
   .decisions { width: min(350px,100%); padding: 12px }
   .home .prompt p { width: min(380px,86vw) }
+  .dock { margin-bottom: 44px }
 }
 @media(max-width:650px) {
   .home nav a:nth-child(2), .home nav a:nth-child(3) { display: none }
@@ -260,9 +272,7 @@
   .pitch .lead { font-size: 16px; max-width: 34ch }
   .dock { flex-wrap: wrap; gap: 8px; margin-top: 24px }
   .home .prompt button:not([hidden]), .home .preview-link { padding-inline: 12px; font-size: 13px }
-  .home .prompt button:not([hidden]) { min-width: 204px }
-  .dock .prompt { position: static }
-  .dock .prompt p { top: calc(100% + 10px); left: 50%; transform: translateX(-50%) }
+  .home .prompt button:not([hidden]) { min-width: 204px; gap: 10px }
   .mechanism, .summary { padding-block: 32px }
   .mechanism { gap: 16px }
   .package-example { grid-template-columns: repeat(4,1fr) }

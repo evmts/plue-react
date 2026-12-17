@@ -152,19 +152,30 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator(":target .circuit").isVisible(), true)
   assert.equal(await page.locator(".intro button:visible").count(), 1)
   const preview = page.locator("#prompt-benchmark")
-  const cta = page.getByRole("button", { name: "Copy benchmark prompt", exact: true })
-  assert.deepEqual(await page.locator("#benchmark button span, #benchmark a").allTextContents(), [
-    "Copy benchmark prompt",
-    "Read docs"
+  const cta = page.getByRole("button", { name: "Copy Prompt", exact: true })
+  assert.ok(await page.locator(".hero").evaluate(hero =>
+    getComputedStyle(hero).borderWidth === "0px" && getComputedStyle(document.querySelector("header")).borderBottomWidth === "0px"
+    && [...hero.children].every(el => ["::before", "::after"].every(side => getComputedStyle(el, side).content === "none"))
+  ))
+  assert.equal(await cta.locator(".agents img").count(), 4)
+  assert.deepEqual(await page.locator("#benchmark button [aria-live], #benchmark a").allTextContents(), [
+    "Copy Prompt",
+    "Read docs as human"
   ])
-  const toggle = page.locator("#benchmark").getByText("Preview prompt", { exact: true })
+  const toggle = page.locator("#benchmark summary")
+  await cta.hover()
+  assert.ok(await toggle.isVisible())
+  assert.match(await toggle.innerText(), /“ Benchmark .*Smithers CI/)
+  await cta.focus()
+  await page.keyboard.press("Tab")
+  assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await preview.isVisible(), false)
-  await toggle.click()
+  await page.keyboard.press("Enter")
   assert.equal(await preview.isVisible(), true)
   await page.keyboard.press("Escape")
   assert.equal(await preview.isVisible(), false)
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
-  assert.equal(await page.getByRole("link", { name: "Read docs", exact: true }).getAttribute("href"), "/docs")
+  assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
     "Run the same TypeScript checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.")
   const example = page.locator("#demo .circuit")
@@ -295,6 +306,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     [".confidence a", "/docs/predictive-benchmark#early-confidence"],
     [".failure a", "/docs/about/benchmarks#fail-fast"]
   ]) assert.equal(await trace.locator(selector).getAttribute("href"), target)
+  await cta.focus()
   await toggle.click()
   assert.match(await preview.innerText(), /--commits 3/)
   assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
@@ -378,6 +390,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
           return bounds.left >= frame.left - 1 && bounds.right <= frame.right + 1
         })
       )), "Diagram text clips at " + width)
+      await cta.focus()
       await toggle.click()
       const box = await preview.boundingBox()
       await toggle.click()
@@ -391,6 +404,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.keyboard.press("Enter")
   await page.getByRole("button", { name: "Copied", exact: true }).waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), instructions)
+  assert.match(await toggle.innerText(), /Paste into your coding agent/)
   await page.setViewportSize({ width: 320, height: 860 })
   for (const path of pages.keys()) {
     if (path === "index.html" || !path.endsWith(".html")) continue
@@ -426,7 +440,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.locator(".docs details:has(#prompt-worktree) summary").click()
   assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")
-  await page.getByRole("button", { name: "Copy benchmark prompt", exact: true }).click()
+  await cta.click()
   await page.getByText("Selected · copy manually").waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => window.getSelection().toString()), await page.locator("#prompt-benchmark").innerText())
   assert.deepEqual(errors, [])
