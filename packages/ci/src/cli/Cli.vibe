@@ -663,6 +663,7 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
         try Console.error(clock.line(try Clock.currentTimeMillis))
       })
       return try provideService(parts.run(requestOf(root, input), replayParts), Progress, {
+        activity: clock.activity,
         say: effect (line: string) => {
           clock.observe(line, try Clock.currentTimeMillis)
           try original.say(line)

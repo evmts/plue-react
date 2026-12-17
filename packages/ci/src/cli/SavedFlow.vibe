@@ -34,7 +34,7 @@ export effect function execute(
       run: (request, services) => effect {
         const progress = try Progress
         provide Progress = {
-          say: progress.say,
+          ...progress,
           completed: (pair: ReplayCommit) => sync(() => checkpoint(pair))
         } {
           return try parts.run(request, services)

@@ -5,6 +5,7 @@
  * @since 0.1.0
  */
 
+import { baselineActivity } from "../replay/Activity.ts"
 import { errorLine, exitCodes, name } from "../contract/Command.vibe"
 
 /**
@@ -135,12 +136,14 @@ export const stoppedCode: number = exitCodes.failed
  * @since 1.0.0
  */
 export const replayClock = (start: number) => {
+  const activity = baselineActivity()
   let phase = "preparing replay"
   let first: number | undefined
   let index = 0
   let total = 0
   let expected: number | undefined
   return {
+    activity,
     observe(line: string, now: number) {
       const stage = stageOf(line)
       if (stage !== undefined) phase = line
@@ -164,7 +167,9 @@ export const replayClock = (start: number) => {
       const left = expected !== undefined && expected > now
         ? `about ${Math.ceil((expected - now) / 1000)}s left at this pace`
         : "time remaining unknown"
-      return `${name}: ${elapsed}s elapsed · ${phase} · ${left} · next update in 10s`
+      const jobs = activity.line(now)
+      const detail = jobs === "" ? "" : ` · ${jobs}`
+      return `${name}: ${elapsed}s elapsed · ${phase}${detail} · ${left} · next update in 10s`
     }
   }
 }

@@ -51,6 +51,7 @@ import { type Parts, type Recorder, RunRecord, type TargetResult } from "../cont
 import { defaultSettings, type Row } from "../contract/Selection.vibe"
 import { path as targetMapPath, TargetMap } from "../contract/TargetMap.vibe"
 import { check } from "../apply/index.vibe"
+import type { BaselineActivity } from "./Activity.ts"
 import { toReplay } from "./Asked.vibe"
 import { refusal as ownWorkspace } from "../native/Workspace.vibe"
 import { withReasons } from "../native/Results.vibe"
@@ -285,6 +286,7 @@ export service Options {
  * @since 0.1.0
  */
 export service Progress {
+  readonly activity?: BaselineActivity
   readonly completed?: (pair: ReplayCommit) => void!!
   readonly say: (line: string) => void!!
   static readonly defaultValue = () => ({
@@ -1178,6 +1180,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     effect function runSequence(
       sequence: ReadonlyArray<Unit>,
       name: string,
+      ordinal: number,
       commit: string,
       wanted: ReadonlySet<string> | undefined,
       way: Confined,
@@ -1246,6 +1249,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
             continue
           }
           const start = try Clock.currentTimeMillis
+          progress.activity?.at(ordinal, results.length + 1, start)
           // The job's temporary directory is its `/tmp` and, by its own path, its `TMPDIR`. The directory that holds
           // the checkout is the job's own and writable, as a runner's is: a step that makes a directory beside its
           // checkout, and a committed link that leads there, work as on the runner and as on a job's machine.
@@ -1298,6 +1302,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           })
           failed = step.label
         }
+        if (progress.activity !== undefined) progress.activity.at(ordinal, "cleanup", try Clock.currentTimeMillis)
         // The job has ended: every program its steps left running ends with it.
         try Scope.close(keeping, Exit.void)
         return wanted === undefined ? results : results.filter((result) => wanted.has(result.label))
@@ -1327,13 +1332,18 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       const plan: Array<Station & { readonly gate: Deferred.Deferred<ReadonlyArray<string>> }> = []
       for (const station of chosen) plan.push({ ...station, gate: try Deferred.make<ReadonlyArray<string>>() })
       const runs = plan.flatMap((station) => station.runs)
-      const names = new Map(runNames(runs).map((name, index) => [runs[index] as ReadonlyArray<Unit>, name]))
+      const activity = progress.activity
+      if (activity !== undefined) {
+        try addFinalizer(() => sync(activity.end))
+        activity.begin(runs.length)
+      }
+      const names = new Map(runNames(runs).map((name, index) => [runs[index] as ReadonlyArray<Unit>, { name, ordinal: index + 1 }]))
       // The jobs of a run start together in CI, each on its own machine, and a cache is saved when its job ends. So
       // no job restores what a job beside it saves in the same run: each restores from, and saves into, a view of
       // the store that holds what earlier runs saved and what the jobs it waited for saved (`Kept.vibe`).
       const views = try orFail(fs.makeTempDirectory({ directory: work, prefix: "kept-run-" }), "could not make a directory")
       try addFinalizer(() => ignore(fs.remove(views, { recursive: true, force: true })))
-      const viewAt = (sequence: ReadonlyArray<Unit>): string => path.join(views, names.get(sequence) as string)
+      const viewAt = (sequence: ReadonlyArray<Unit>): string => path.join(views, names.get(sequence)!.name)
       const collected: Array<TargetResult> = []
       for concurrent (const station of plan) {
         const blockers = new Set<string>()
@@ -1344,6 +1354,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         const waitedFor = needed.flatMap((need) => need.runs.map(viewAt))
         const results: Array<TargetResult> = []
         for concurrent (const sequence of station.runs) {
+          const { name, ordinal } = names.get(sequence)!
           if (blockers.size === 0) {
             const view = viewAt(sequence)
             results.push(...(try limit.withPermits(1)(effect {
@@ -1351,9 +1362,10 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
               try disk.admit(removing(later ?? []))
               return try ensuring(
                 effect {
+                  if (activity !== undefined) activity.at(ordinal, "setup", try Clock.currentTimeMillis)
                   try orFail(viewOf(store, waitedFor, view), "could not show a job what earlier runs kept")
                   return try.race [
-                    runSequence(sequence, names.get(sequence) as string, commit, wanted, place, view, given, later),
+                    runSequence(sequence, name, ordinal, commit, wanted, place, view, given, later),
                     disk.ended
                   ]
                 },
@@ -1364,6 +1376,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
             const waiting = sequence.flatMap((unit) => labelsOf(unit, wanted))
             results.push(...waiting.map((label) => blocked(label, [...blockers].join(", "))))
           }
+          activity?.settle(ordinal)
         }
         collected.push(...results)
         for (const result of results) {

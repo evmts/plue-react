@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import { failsHere, stateVariable } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { baselineActivity } from "../../src/replay/Activity.ts"
 import { Options, Progress, run } from "../../src/replay/index.vibe"
 import { noCiBefore, noCommitBefore } from "../../src/replay/Summary.vibe"
 import { text } from "../../src/report/index.vibe"
@@ -32,7 +33,18 @@ afterAll(() => {
 const base = parts("none") as unknown as ReplayParts<never>
 
 const said: Array<string> = []
-const listening = Layer.succeed(Progress, { say: (line: string) => Effect.sync(() => void said.push(line)) })
+const activity = baselineActivity()
+const starts: Array<number> = []
+const listening = Layer.succeed(Progress, {
+  activity: {
+    ...activity,
+    at(job, step, since) {
+      activity.at(job, step, since)
+      if (step === 1) starts.push(job)
+    }
+  },
+  say: (line: string) => Effect.sync(() => void said.push(line))
+})
 
 const start = (
   root: string,
@@ -79,6 +91,7 @@ const threeCommits = () => {
 describe("a replay that starts warm", () => {
   it("counts no commit from an empty cache: each reruns what changed and reuses the rest", async () => {
     const { root, first } = threeCommits()
+    starts.length = 0
     const report = await start(root, 2, { trial: true })
     expect(report.commits.map((entry) => entry.normal.counts)).toEqual([
       { hit: 1, ran: 1, failed: 0, skipped: 0 },
@@ -95,6 +108,9 @@ describe("a replay that starts warm", () => {
     expect(report.cold).toBeUndefined()
     // The baseline's first run is the one that finds what passes here: there is no other.
     expect(report.trialMs).toBeUndefined()
+    // Two jobs in warmup and both measured baselines. Normal mode contributes no jobs here.
+    expect(starts.toSorted()).toEqual([1, 1, 1, 2, 2, 2])
+    expect(activity.line(0)).toBe("")
     expect(text(report)).toMatch(
       /^the first run, with an empty cache, took .+ as the baseline and .+ in normal mode; it happens once and is in none of these times$/m
     )

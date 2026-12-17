@@ -141,6 +141,21 @@ describe("replay updates", () => {
     expect(clock.line(101000)).toContain("time remaining unknown")
   })
 
+  it("includes current baseline work in the existing timed update, clearing it after the pass", () => {
+    const clock = replayClock(0)
+    clock.observe("first run adbc881 baseline", 500)
+    clock.activity.begin(6)
+    clock.activity.at(2, 1, 1000)
+    clock.observe("fails here: private", 2000)
+    const line = clock.line(480000)
+    expect(line).toBe(
+      "smithers-ci: 480s elapsed · first run adbc881 baseline · 0/6 jobs finished · 1 active · job 2 step 1 for 479s · time remaining unknown · next update in 10s"
+    )
+    clock.activity.end()
+    clock.observe("first run adbc881 normal", 481000)
+    expect(clock.line(490000)).toContain("first run adbc881 normal · time remaining unknown")
+  })
+
   it("drops projections on skipped or repeated stages, never repeating arbitrary output", () => {
     const clock = replayClock(0)
     clock.observe("1/3 adbc881 baseline", 10)
