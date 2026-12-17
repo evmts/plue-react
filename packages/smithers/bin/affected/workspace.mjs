@@ -207,9 +207,9 @@ export function affectedFiles(files, tests, changed, root, base, shared = []) {
   const expansions = new Map()
   const expand = (from, pattern) => {
     const [head, ...rest] = Array.isArray(pattern) ? pattern : [pattern]
-    const base = head.startsWith("/") ? join(root, head) : join(dirname(from), head)
-    // join drops a trailing slash that separates a directory from the next part.
-    const full = [base + (head.endsWith("/") && !base.endsWith("/") ? "/" : ""), ...rest]
+    // Vite reads a leading slash as the project root.
+    const start = head.startsWith("/") ? join(root, head) : join(dirname(from), head)
+    const full = [start + (head.endsWith("/") && !start.endsWith("/") ? "/" : ""), ...rest]
     const key = JSON.stringify(full)
     if (!expansions.has(key)) {
       const test = matcher(Array.isArray(pattern) ? full : full[0])
@@ -235,7 +235,7 @@ export function affectedFiles(files, tests, changed, root, base, shared = []) {
       const key = named ? file + "#" + names.join(",") : file
       if (seen.has(key) || !source.test(file)) continue
       seen.add(key)
-      const { edges, open, cause, globs = [], refs = [] } = cache.get(file)
+      const { edges, open, cause, globs = [], refs = [], hints = [] } = cache.get(file)
       if (open) unresolved(key, cause ?? "reads files the import graph cannot see")
       for (const [spec, imported, exported] of edges) {
         if (named && exported && !names.includes(exported)) continue
@@ -257,6 +257,13 @@ export function affectedFiles(files, tests, changed, root, base, shared = []) {
         const deps = files.has(path) ? [path] : tracked.filter(f => f.startsWith(path + "/"))
         if (!deps.length) unresolved(key, "names " + ref + ", which is not a tracked file or directory")
         else for (const dep of deps) link(key, dep)
+      }
+      // A helper may open a plain path string from the module, from the
+      // project root or from the checkout. Only a data file can match.
+      for (const hint of hints) {
+        for (const path of new Set([join(dirname(file), hint), join(root, hint), join(hint)])) {
+          if (files.has(path) && !source.test(path)) link(key, path)
+        }
       }
     }
   }
@@ -280,8 +287,8 @@ export function affectedFiles(files, tests, changed, root, base, shared = []) {
     if (source.test(file)) return input
     const consumers = [...reverse.get(file) ?? []]
     return { ...input, consumers: consumers.slice(0, 5), why: consumers.length
-      ? "Named by an import, glob or file URL in " + consumers.length + " module" + (consumers.length > 1 ? "s" : "")
-      : "No import, glob or file URL in the tests, their setup or the configuration names this " +
+      ? "Named by an import, glob, file URL or path string in " + consumers.length + " module" + (consumers.length > 1 ? "s" : "")
+      : "No import, glob, file URL or path string in the tests, their setup or the configuration names this " +
         lookup.owner(file).name + " file. Tests with untraced reads still run" }
   })
   const global = inputs.find(input => input.root)

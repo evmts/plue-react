@@ -1,6 +1,6 @@
-// Syntax facts for one module: the imports, globs and file URLs it names, and
-// whether it can read files that the import graph cannot see. Paths stay
-// module-relative so the caller resolves them against the current checkout.
+// Syntax facts for one module: the imports, globs, file URLs and path strings
+// it names, and whether it can read files that the import graph cannot see.
+// Paths stay as written so the caller resolves them against the checkout.
 import { createRequire } from "node:module"
 import { declarations } from "./symbols.mjs"
 
@@ -13,6 +13,8 @@ const platformHost = /^(?:Node|Bun)(?:FileSystem|Services|Context|ChildProcessSp
 // These fs calls create or remove files. They cannot observe a tracked input.
 const writes = /^(?:mkdir|mkdtemp|writeFile|appendFile|rm|rmdir|unlink|chmod|chown|utimes|symlink|truncate|createWriteStream)(?:Sync)?$/
 const scheme = /^[a-z][a-z\d+.-]*:/i
+// A string such as "fixtures/de.json" that a helper could open as a file.
+const pathLike = /^(?:(?:\.\.?\/)+|[\w@+-][\w@.+-]*\/)(?:[\w@.+-]+\/)*[\w@.+-]+\.[A-Za-z\d]+$/
 const externalGlob = text => /^(?:\.\.\/)+node_modules\/[^.]/.test(text) && !text.split("node_modules/")[1].includes("..")
 
 function hostImport(spec, names) {
@@ -30,6 +32,7 @@ export function syntax(path, text, symbols = false) {
   const dynamic = []
   const globs = []
   const refs = []
+  const hints = new Set()
   let cause = file.parseDiagnostics.length > 0 ? "does not parse" : undefined
   const open = why => { cause ??= why }
   const literal = n => n && ts.isStringLiteralLike(n)
@@ -168,6 +171,14 @@ export function syntax(path, text, symbols = false) {
       }
     }
     if (!symbols) {
+      // import fs = require("node:fs") loads a module without a call.
+      if (ts.isImportEqualsDeclaration(n) && !n.isTypeOnly && ts.isExternalModuleReference(n.moduleReference) && literal(n.moduleReference.expression)) {
+        const spec = n.moduleReference.expression.text
+        edges.push([spec])
+        if (hostImport(spec) || fsModule.test(spec)) open("loads " + spec + " at run time")
+      }
+      if (ts.isMetaProperty(n) && !(ts.isPropertyAccessExpression(parent) && parent.expression === n)) open("passes import.meta to code the graph cannot follow")
+      if (literal(n) && pathLike.test(n.text)) hints.add(n.text)
       if (fileUrl(n)) {
         used.add(n.arguments[1])
         const target = located(n.arguments[0])
@@ -189,5 +200,5 @@ export function syntax(path, text, symbols = false) {
   visit(file, file)
   return symbols
     ? { edges, open: Boolean(cause), dynamic, symbols: declarations(ts, file) }
-    : { edges, open: Boolean(cause), cause, globs, refs }
+    : { edges, open: Boolean(cause), cause, globs, refs, hints: [...hints] }
 }

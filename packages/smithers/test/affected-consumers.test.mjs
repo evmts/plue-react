@@ -118,7 +118,7 @@ test("merges 57448 and 57460 trace every changed file instead of running every w
     for (const input of result.inputs.filter(input => input.file.startsWith("apps/mobile/"))) {
       assert.equal(input.tests, 0)
       assert.deepEqual(input.consumers, [])
-      assert.match(input.why, /^No import, glob or file URL .* names this @t3tools\/mobile file\. Tests with untraced reads still run$/)
+      assert.equal(input.why, "No import, glob, file URL or path string in the tests, their setup or the configuration names this @t3tools/mobile file. Tests with untraced reads still run")
     }
     for (const input of result.inputs.filter(input => /^apps\/web\/.*\.json$/.test(input.file))) {
       assert.equal(input.tests, 1)
@@ -162,22 +162,24 @@ test("positive controls: every way a web test reads a translation selects it", t
     "package.test.ts": 'import de from "@t3tools/mobile/translations/de.json"\n',
     "template.test.ts": "export const load = (locale: string) => import(`../../mobile/src/i18n/translations/${locale}.json`)\n",
     "nested.test.ts": "export const load = (locale: string) => new URL(`../../mobile/src/i18n/${locale}`, import.meta.url)\n",
+    // A helper outside the graph can open a plain path from the project root or the checkout.
+    "strings.test.ts": 'import { loadCatalog } from "catalog-fixtures"\nloadCatalog("src/i18n/translations/de.json")\nloadCatalog("apps/mobile/src/i18n/translations/de.json")\n',
     // A computed path could be any file, so the test runs on every change.
     "computed.test.ts": 'import { readFileSync } from "node:fs"\nexport const load = (file: string) => readFileSync(file, "utf8")\n'
   }
   write("apps/mobile/package.json", JSON.stringify({ name: "@t3tools/mobile", exports: { "./*": "./src/i18n/*" } }))
   for (const [name, text] of Object.entries(controls)) write(web(name), text)
   const always = ["computed.test.ts", "themeCssHooks.test.ts"]
-  assert.deepEqual(select(de), ["computed.test.ts", "directory.test.ts", "glob.test.ts", "literal.test.ts", "main.test.ts", "snapshot.test.ts", "themeCssHooks.test.ts", "wrapped.test.ts"])
-  assert.deepEqual(select(mobile), ["computed.test.ts", "nested.test.ts", "package.test.ts", "relative.test.ts", "template.test.ts", "themeCssHooks.test.ts"])
+  assert.deepEqual(select(de), ["computed.test.ts", "directory.test.ts", "glob.test.ts", "literal.test.ts", "main.test.ts", "snapshot.test.ts", "strings.test.ts", "themeCssHooks.test.ts", "wrapped.test.ts"])
+  assert.deepEqual(select(mobile), ["computed.test.ts", "nested.test.ts", "package.test.ts", "relative.test.ts", "strings.test.ts", "template.test.ts", "themeCssHooks.test.ts"])
   // Another locale reaches the patterns but not the literal names.
   assert.deepEqual(select(web("i18n/translations/fr.json")), ["computed.test.ts", "directory.test.ts", "glob.test.ts", "main.test.ts", "themeCssHooks.test.ts"])
   assert.deepEqual(select("apps/mobile/src/i18n/translations/fr.json"), ["computed.test.ts", "nested.test.ts", "template.test.ts", "themeCssHooks.test.ts"])
   assert.deepEqual(select("apps/server/src/mcp/OrchestratorMcpService.ts"), always)
   const { inputs: [input], untraced } = plan([mobile])
-  assert.equal(input.tests, 4)
-  // The four tests, and the mobile module that the nested pattern pulls in.
-  assert.equal(input.why, "Named by an import, glob or file URL in 5 modules")
+  assert.equal(input.tests, 5)
+  // The five tests, and the mobile module that the nested pattern pulls in.
+  assert.equal(input.why, "Named by an import, glob, file URL or path string in 6 modules")
   assert.deepEqual(untraced.modules.map(entry => entry.cause), ["reads a path the graph cannot resolve through node:fs readFileSync",
     "reads a path the graph cannot resolve through node:fs readdirSync"])
 })
@@ -272,6 +274,8 @@ test("syntax names what a module can read and why it stays open", () => {
   assert.deepEqual(facts("new URL(`../${file}`, import.meta.url)").globs, [["../", ""]])
   assert.deepEqual(facts('import.meta.resolve("react")').edges, [["react"]])
   assert.equal(facts('new URL("https://t3.codes/docs", import.meta.url)').open, false)
+  // Only a string shaped like a relative file path is a candidate.
+  assert.deepEqual(facts('load("fixtures/de.json", "./en.json", "de.json", "https://t3.codes/a.json", "Settings/General", "/locales/de.json")').hints, ["fixtures/de.json", "./en.json"])
   for (const text of [
     'import * as NodeFS from "node:fs"; NodeFS.mkdtempSync("t3-"); NodeFS.writeFileSync(file, text); NodeFS.rmSync(dir)',
     'import type { Plugin } from "vite"; import { type ChildProcess } from "node:child_process"',
@@ -295,6 +299,8 @@ test("syntax names what a module can read and why it stays open", () => {
     'import { NodeFileSystem } from "@effect/platform-node"': "imports @effect/platform-node",
     'const load = () => import("node:child_process")': "loads node:child_process at run time",
     'const fs = require("node:fs")': "loads node:fs at run time",
+    'import fs = require("node:fs")': "loads node:fs at run time",
+    "describe(import.meta)": "passes import.meta to code the graph cannot follow",
     'export * from "node:fs"': "re-exports node:fs",
     'import * as NodeFS from "node:fs"; NodeFS.readdirSync(dir)': "reads a path the graph cannot resolve through node:fs readdirSync",
     'import { promises as fsp } from "node:fs"; fsp.copyFile(from, to)': "reads a path the graph cannot resolve through node:fs copyFile",
