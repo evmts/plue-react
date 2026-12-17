@@ -80,3 +80,46 @@ test("unsupported and unpinned projects cannot rewrite the manifest or run prepa
   assert.equal(readFileSync("package.json", "utf8"), manifest)
   assert.match(execFileSync(process.execPath, [cli, "--help"], { encoding: "utf8" }), /affected/)
 })
+
+test("Effect traces changed declarations through helpers, aliases, barrels, namespace uses and re-exports", t => {
+  const { write, files } = checkout(t)
+  const root = "packages/effect"
+  const src = root + "/src/"
+  write(root + "/package.json", JSON.stringify({ name: "effect", exports: { ".": "./src/index.ts", "./*": "./src/*.ts" } }))
+  const initial = "const helper = () => 1; export const read = () => helper(); export const save = () => 0"
+  write(src + "store.ts", initial)
+  write(src + "index.ts", 'export * as Store from "./store"')
+  write(src + "api.ts", 'export {read as get} from "./store"')
+  const inputs = {
+    direct: 'import {read as get} from "effect/store"; get()',
+    barrel: 'import {Store as S} from "effect"; S.read()',
+    other: 'import {Store} from "effect"; Store.save()',
+    reexport: 'import {get} from "effect/api"; get()',
+    namespace: 'import * as api from "effect/store"; api["read"]()',
+    computed: 'import * as api from "effect/store"; api[name]()',
+    dynamic: 'import("effect/store")',
+    side: 'import "effect/store"',
+    types: 'import type {Store} from "effect"',
+    opaque: 'import(x)'
+  }
+  const tests = Object.entries(inputs).map(([name, code]) => {
+    const file = root + "/test/" + name + ".test.ts"
+    write(file, code)
+    return file
+  })
+  execFileSync("git", ["init", "-q"])
+  execFileSync("git", ["add", "."])
+  const base = execFileSync("git", ["write-tree"], { encoding: "utf8" }).trim()
+  function plan(text) {
+    write(src + "store.ts", text)
+    return affectedFiles(files, tests, [src + "store.ts"], root, base).selected.map(f => f.split("/").pop().split(".")[0])
+  }
+  assert.deepEqual(plan(initial.replace("=> 1", "=> 2")), ["direct", "barrel", "reexport", "namespace", "computed", "dynamic", "side", "opaque"])
+  assert.deepEqual(plan(initial.replace("=> 0", "=> 2")), ["other", "computed", "dynamic", "side", "opaque"])
+  assert.deepEqual(plan(initial.replace("const save", "let save")), ["other", "computed", "dynamic", "side", "opaque"])
+  assert.deepEqual(plan(initial + "; import './setup'"), Object.keys(inputs).filter(k => k !== "types"))
+  assert.deepEqual(plan(initial + "; throw Error()"), Object.keys(inputs).filter(k => k !== "types"))
+  assert.deepEqual(plan(initial + "\n// docs"), ["opaque"])
+  assert.deepEqual(plan(initial + "\nconst broken ="), Object.keys(inputs).filter(k => k !== "types"))
+  assert.deepEqual(affectedFiles(files, tests, ["tsconfig.json"], root, base).selected, tests)
+})

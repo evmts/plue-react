@@ -15,7 +15,8 @@ const examples = {
     config: "vitest.config.ts",
     hash: "216a139493fb77cb25960bb493cf3fa240b02f814aeec66c3162de17415a1957",
     root: "packages/effect", tests: "packages/effect/test", bin: "vitest",
-    args: ["run", "--project", "effect", "--project", "effect-isolated"]
+    // Avoid running several GC-heavy cases on the same event loop.
+    args: ["run", "--project", "effect", "--project", "effect-isolated", "--maxConcurrency=1"]
   },
   "t3code": {
     label: "T3 Code Web unit tests with Vite+",
@@ -40,7 +41,8 @@ function discover(pkg) {
   throw Error("No supported pnpm example matches this workspace. Leave required CI in place.")
 }
 
-function init(pkg, id, pin) {
+function configured(before, id, pin) {
+  const pkg = JSON.parse(before)
   if (pkg.smithers !== undefined || pkg.scripts.smithers !== undefined || existsSync(".smithers/affected.json"))
     throw Error("Smithers is already configured. Review the existing setup.")
   if (typeof pin !== "string" || !/^[\da-f]{40}$/.test(pin)) throw Error("Expected a pinned preview commit.")
@@ -58,7 +60,6 @@ function init(pkg, id, pin) {
   }
   const script = "pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/" + pin + " dlx smithers"
   // Preserve indentation, unrelated ordering and even multi-line string arrays.
-  const before = readFileSync(manifest, "utf8")
   const indent = before.match(/\n([ \t]+)"scripts": *\{/u)?.[1]
   if (!indent || !Object.keys(pkg.scripts).length) throw Error("Expected a formatted scripts object.")
   const addition = JSON.stringify(settings, null, indent).replaceAll("\n", "\n" + indent)
@@ -66,7 +67,7 @@ function init(pkg, id, pin) {
     '"smithers": ' + addition + ',\n' + indent + '"scripts": {\n' + indent.repeat(2) + '"smithers": "' + script + '",')
   if (!isDeepStrictEqual(JSON.parse(next), { ...pkg, smithers: settings, scripts: { ...pkg.scripts, smithers: script } }))
     throw Error("Unable to preserve the original manifest.")
-  writeFileSync(manifest, next)
+  return next
 }
 
 async function main() {
@@ -86,7 +87,11 @@ async function main() {
     throw Error("Review the changed WhatsABI offline setup before using this example.")
   if (verb === "init") {
     if (!matched) throw Error("Review the changed test configuration before using this example.")
-    if (values.write) init(pkg, id, values.pin)
+    if (values.write) {
+      const before = readFileSync(manifest, "utf8")
+      const next = configured(before, id, values.pin)
+      writeFileSync(manifest, next)
+    }
     console.log(example.label + ". " + (values.write ? "Configured package.json." : "Preview only.") +
       " No scripts ran. CI and pnpm-lock.yaml are unchanged. Install with pnpm install --frozen-lockfile, then run pnpm smithers affected.")
     return
@@ -98,7 +103,15 @@ async function main() {
     return (await import("./run.mjs")).run(values.watch)
   }
   if (values.watch) throw Error("This Vitest project supports one-shot selection. Use its own test script for watch mode.")
-  await workspace({ ...example, id }, { ...values, full: verb === "check" || !matched })
+  // On the very first edit the user hasn't committed the setup yet.
+  // Only discard that exact, reproducible change to the manifest.
+  const setupOnly = before => {
+    const pin = pkg.scripts?.smithers?.match(/tar\.gz\/([a-f0-9]{40}) dlx smithers$/)?.[1]
+    const base = JSON.parse(before)
+    if (!pin || base.smithers !== undefined || !base.scripts || base.scripts.smithers !== undefined) return false
+    return configured(before, id, pin) === readFileSync(manifest, "utf8")
+  }
+  await workspace({ ...example, id, setupOnly }, { ...values, full: verb === "check" || !matched })
 }
 
 main().catch(error => {

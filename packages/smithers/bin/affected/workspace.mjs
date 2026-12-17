@@ -1,5 +1,6 @@
 // Advisory, file-level selection for the two reviewed Vitest project layouts.
 // Only cache syntax. Always resolve imports against the current checkout.
+import { declarations, selectSymbols } from "./symbols.mjs"
 import { createHash } from "node:crypto"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
@@ -13,10 +14,11 @@ const git = args => execFileSync("git", args, { encoding: "utf8", maxBuffer: 32 
 const paths = args => git(args).split("\0").filter(Boolean)
 const read = path => JSON.parse(readFileSync(path, "utf8"))
 
-export function syntax(path, text) {
+export function syntax(path, text, symbols = false) {
   const ts = require("typescript")
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false)
   const edges = []
+  const dynamic = []
   let open = file.parseDiagnostics.length > 0
   const literal = n => n && ts.isStringLiteralLike(n)
   const fs = new Set()
@@ -40,6 +42,7 @@ export function syntax(path, text) {
     if (ts.isImportDeclaration(n) && literal(n.moduleSpecifier)) {
       const clause = n.importClause
       if (clause?.isTypeOnly) return
+      if (!clause) dynamic.push(n.moduleSpecifier.text)
       const named = clause?.namedBindings
       const symbols = !clause?.name && named && ts.isNamedImports(named)
         ? named.elements.filter(e => !e.isTypeOnly).map(e => (e.propertyName ?? e.name).text) : undefined
@@ -59,7 +62,7 @@ export function syntax(path, text) {
       if (n.expression.kind === ts.SyntaxKind.ImportKeyword || /^(require|require.resolve|vi\.(mock|doMock|importActual))$/.test(op)) {
         let arg = n.arguments[0]
         while (arg && (ts.isAsExpression(arg) || ts.isParenthesizedExpression(arg))) arg = arg.expression
-        if (literal(arg)) edges.push([arg.text])
+        if (literal(arg)) { edges.push([arg.text]); dynamic.push(arg.text) }
         // Non-code changes, including translation files, invalidate the
         // whole suite. ?url inputs already have an edge above.
         else if (!(arg && (ts.isIdentifier(arg) && assets.has(arg.text) ||
@@ -72,11 +75,11 @@ export function syntax(path, text) {
     ts.forEachChild(n, visit)
   }
   visit(file)
-  return { edges, open }
+  return symbols ? { edges, open, dynamic, symbols: declarations(ts, file) } : { edges, open }
 }
 
-function cachedSyntax() {
-  const version = hash(readFileSync(new URL(import.meta.url)))
+function cachedSyntax(symbols) {
+  const version = hash(readFileSync(new URL(import.meta.url))) + (symbols ? hash(readFileSync(new URL("./symbols.mjs", import.meta.url))) : "")
   const dir = "node_modules/.cache/smithers"
   const path = join(dir, "syntax.json")
   let prev = {}
@@ -98,7 +101,7 @@ function cachedSyntax() {
       const digest = hash(text)
       if (prev[file]?.digest === digest) return next[file] = prev[file]
       parsed++
-      return next[file] = { digest, ...syntax(file, text) }
+      return next[file] = { digest, ...syntax(file, text, symbols) }
     },
     save() {
       if (parsed) {
@@ -125,7 +128,7 @@ function resolver(files, root) {
     if (spec.startsWith("#")) {
       const pkg = [...packages.values()].find(p => from.startsWith(p.dir + "/"))
       const entry = pkg?.imports?.[spec]
-      return entry?.default && !process.env.NODE_OPTIONS ? join(pkg.dir, entry.default) : undefined
+      return entry?.default && !/--(?:conditions|require|import|loader|experimental-loader)|(?:^| )-C/.test(process.env.NODE_OPTIONS ?? "") ? join(pkg.dir, entry.default) : undefined
     }
     if (spec.startsWith(".")) return join(dirname(from), spec)
     if (spec.startsWith("~/")) return join(root, "src", spec.slice(2))
@@ -150,18 +153,33 @@ function resolver(files, root) {
   }
 }
 
-export function affectedFiles(files, tests, changed, root) {
+export function affectedFiles(files, tests, changed, root, base) {
   const all = reason => ({ selected: tests, reason })
-  const relevant = changed.filter(f => !/^(\.changeset\/|docs\/|ai-docs\/)|(^|\/)(README|CONTRIBUTING)\.md$/.test(f))
+  const symbols = root === "packages/effect" && Boolean(base)
+  const relevant = changed.filter(f => {
+    if (/^(\.changeset\/|docs\/|ai-docs\/)|(^|\/)(README|CONTRIBUTING)\.md$/.test(f)) return false
+    // Migration prose and performance fixtures live outside both Vitest projects.
+    return !symbols || !/^(?:migration\/.*\.(?:md|yaml)$|packages\/effect\/(?:runtimeperf|typetest)\/)/.test(f)
+  })
   if (!relevant.length) return { selected: [], reason: "No changes to test inputs" }
   for (const f of relevant) {
     if (!files.has(f) || !source.test(f) || /\.d\.ts$|\.config\.|\.setup\.|^packages\/shared\/src\/testing\/|^scripts\//.test(f))
       return all("Shared, deleted or unknown input " + f)
-    if (!/^(packages|apps)\//.test(f))
+    if (!/^(packages|apps)\//.test(f) && !(symbols && f.startsWith("examples/")))
       return all("Outside the source graph " + f)
   }
-  const cache = cachedSyntax()
+  const cache = cachedSyntax(symbols)
   const lookup = resolver(files, root)
+  if (symbols) {
+    const existing = new Set(paths(["ls-tree", "-r", "-z", "--name-only", base, "--", root + "/src"]))
+    const loadBase = f => {
+      if (!existing.has(f)) return
+      const text = git(["cat-file", "blob", base + ":" + f])
+      const old = syntax(f, text, true)
+      if (!old.open) return old.symbols
+    }
+    return selectSymbols({ tests, relevant, cache, lookup, loadBase, source, root })
+  }
   const reverse = new Map()
   const todo = tests.map(t => [t])
   const seen = new Set()
@@ -204,7 +222,11 @@ export async function workspace(example, options) {
     !/(\.browser|\.integration)\.test\.|\/test\/(utils|cluster-integration)\//.test(f)).sort()
   if (!tests.length) throw Error("No tests found for " + example.label)
   const changed = [...new Set([...paths(["diff", "--no-renames", "--name-only", "-z", base, "--"]), ...untracked])]
-  const plan = options.full ? { selected: tests, reason: "Full project" } : affectedFiles(files, tests, changed, root)
+  if (id === "effect" && !options.full && changed.includes("package.json") && example.setupOnly &&
+    !untracked.includes("package.json") && example.setupOnly(git(["cat-file", "blob", base + ":package.json"]))) {
+    changed.splice(changed.indexOf("package.json"), 1)
+  }
+  const plan = options.full ? { selected: tests, reason: "Full project" } : affectedFiles(files, tests, changed, root, base)
   const { selected } = plan
   const summary = { project: id, ...plan, total: tests.length, changed }
   if (options["dry-run"]) return console.log(JSON.stringify(summary))
