@@ -1,8 +1,9 @@
 // Opt-in diagnostic for an empty Cloudflare sandbox. No checkout or environment from the host.
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 const job = "smithers-wevm.yml:diagnostic"
 const workflow = ".github/workflows/smithers-wevm.yml"
@@ -149,7 +150,7 @@ const complete = (entry, fallback) => {
 export function summarize(report, ids, exit = 0) {
   requireThat(
     report?.version === 1 && report.asked?.jobs?.length === 1 && report.asked.jobs[0] === job &&
-      report.asked.needed?.length === 0 && complete(report) && !report.withheld?.length,
+      report.asked.needed?.length === 0 && complete(report),
     "Unexpected job selection"
   )
   requireThat(
@@ -181,8 +182,15 @@ export function summarize(report, ids, exit = 0) {
     return pair
   })
   requireThat(mismatches === report.mismatches, "Inconsistent mismatch counts")
-  const passed = exit === 0 && rows.every((r) => r.baseline.ok && r.normal.ok) && report.mismatches === 0 &&
-    !report.flaky
+  const size = (value) => {
+    requireThat(value === undefined || Array.isArray(value), "Invalid warning list")
+    return value?.length ?? 0
+  }
+  const toolDifferences = size(report.toolVersions)
+  const unread = Math.max(size(report.notRead), ...report.commits.map((row) => size(row.notRead)))
+  const withheld = size(report.withheld)
+  const passed = toolDifferences === 0 && unread === 0 && withheld === 0 && exit === 0 &&
+    rows.every((r) => r.baseline.ok && r.normal.ok) && report.mismatches === 0 && !report.flaky
   return {
     passed,
     exit,
@@ -190,8 +198,9 @@ export function summarize(report, ids, exit = 0) {
     mismatches: report.mismatches,
     flaky: report.flaky ?? 0,
     warmupMs: { baseline: report.firstRun.baselineMs, normal: report.firstRun.normalMs },
-    toolDifferences: report.toolVersions?.length ?? 0,
-    unread: report.notRead?.length ?? 0
+    toolDifferences,
+    unread,
+    withheld
   }
 }
 
@@ -283,4 +292,7 @@ function main([name, cli, size = "1", ...extra]) {
   }
 }
 
-if (import.meta.main) main(process.argv.slice(2))
+// Node 20 has no import.meta.main. Direct invocations must still reach the version check.
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))) {
+  main(process.argv.slice(2))
+}

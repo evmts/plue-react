@@ -53,6 +53,9 @@ When an install failure blocks a check, the reported run has one failed
 step and one skipped step. If no baseline step passes, the CLI can refuse
 the replay with exit 3 and no timing data. The launcher then reports
 `passed: false` with reason `unsupported`.
+The launcher keeps measured pairs but sets `passed` to false when it sees
+tool differences, unread inputs or withheld cache credentials. The counts
+do not reveal credential names. A zero child exit alone cannot certify the run.
 Treat an incomplete result as missing evidence. Never extrapolate the
 numbers to omitted jobs.
 

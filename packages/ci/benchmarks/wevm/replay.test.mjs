@@ -234,7 +234,7 @@ test("reports only verified scoped pairs, rejects omissions, and preserves failu
   for (
     const override of [
       { firstRun: { commit: "d0", baselineMs: 20 } },
-      { withheld: ["token"] },
+      { withheld: "not an array" },
       { mismatches: 1 },
       { commits: [{ ...row, mismatches: [{ mode: "normal" }] }] },
       { commits: [{ ...row, mismatches: undefined }] },
@@ -258,5 +258,21 @@ test("reports only verified scoped pairs, rejects omissions, and preserves failu
     }]
   ) {
     assert.equal(summarize({ ...report, ...override }, ids).passed, false)
+  }
+})
+
+test("retains evidence but refuses a pass for tool, inventory or cache differences", () => {
+  const { ids, row, report } = replayFixture()
+  for (const [key, changes] of [
+    ["toolDifferences", { toolVersions: [{ job: "smithers-wevm.yml:diagnostic", tool: "node", asked: "22", found: "24" }] }],
+    ["unread", { notRead: [{}] }],
+    ["unread", { commits: [{ ...row, notRead: [{}] }] }],
+    ["withheld", { withheld: ["private-name"] }]
+  ]) {
+    const result = outcomeOf({ status: 0, stdout: JSON.stringify({ ...report, ...changes }) }, ids)
+    assert.equal(result.passed, false)
+    assert.equal(result[key], 1)
+    assert.equal(result.rows.length, 1)
+    assert.equal(JSON.stringify(result).includes("private-name"), false)
   }
 })
