@@ -3,15 +3,15 @@
   const button = form.querySelector("button")
   const error = form.querySelector("[role=alert]")
   const confirmation = document.querySelector("#contact .confirmation")
-  const fields = [...form.elements].filter(field => field.name)
+  const fields = [...form.elements].filter((field) => field.name)
   const label = button.textContent
   // Reuse the receipt key if the response was lost.
   let submissionId
-  form.addEventListener("input", event => {
+  form.addEventListener("input", (event) => {
     event.target.setCustomValidity("")
     error.textContent = ""
   })
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", async (event) => {
     if (!window.fetch || !crypto.randomUUID || !window.AbortSignal?.timeout) return
     event.preventDefault()
     if (button.disabled || form.hidden) return
@@ -31,7 +31,9 @@
     for (const field of fields) field.disabled = true
     try {
       const response = await fetch(form.action, {
-        method: "POST", body: data, headers: { Accept: "application/json" },
+        method: "POST",
+        body: data,
+        headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(20000)
       })
       if (response.status === 429) {
