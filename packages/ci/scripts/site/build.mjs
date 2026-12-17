@@ -22,7 +22,8 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
+function copyPrompt(h, id, message, preview = false) {
+  const label = id === "benchmark" ? "Copy benchmark prompt" : "Copy prompt"
   const text = h.p.attr("id", "prompt-" + id).children(message)
   const button = h.button.attr("type", "button").attr("data-copy-target", "prompt-" + id).attr("hidden", "")
     .children("{{copy}}", h.span.attr("aria-live", "polite").children(label))
@@ -33,7 +34,7 @@ function copyPrompt(h, id, message, label = "Copy prompt", preview = false) {
   )
 }
 
-const lead = "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions."
+const lead = "Have your agent compare CI on your last three commits before you change your workflow."
 
 function feature(h, id, title, copy, href, action, example) {
   const preview = id === "classifier" || id === "early"
@@ -42,7 +43,7 @@ function feature(h, id, title, copy, href, action, example) {
     h.div.children(
       h.div.class("feature-title").children(
         h.h2.attr("id", id + "-heading").children(title),
-        ...(preview ? [h.span.attr("id", id + "-preview").children("Preview")] : [])
+        ...(preview ? [h.span.attr("id", id + "-preview").children("Opt-in preview")] : [])
       ),
       h.p.class("lead").children(...(Array.isArray(copy) ? copy : [copy])),
       h.a.attr("href", href).children(action)
@@ -55,33 +56,54 @@ function feature(h, id, title, copy, href, action, example) {
 // reads the compiler config. Radio controls keep the example usable without JS.
 function editExample(h) {
   const tests = ["cart", "checkout", "profile"]
+  const reuse = test => [test, "Reused", "Inputs match a previous pass"]
   const examples = [
-    ["cart.ts", ["cart", "checkout"], "Past failures put cart tests first. Checkout depends on the cart."],
-    ["profile.ts", ["profile"], "Only the profile tests need to run. Smithers reuses the other two results."],
-    ["tsconfig.json", tests, "All three suites use this configuration, so all three run."]
+    ["cart.ts", [
+      ["cart", "Run first", "Tests cart.ts"],
+      ["checkout", "Run", "Imports cart.ts"],
+      reuse("profile")
+    ], "With optional predictive ordering, cart runs first because it failed on similar edits."],
+    ["profile.ts", [
+      ["profile", "Run", "Tests profile.ts"],
+      reuse("cart"),
+      reuse("checkout")
+    ], "Only the profile suite depends on profile.ts."],
+    ["tsconfig.json", tests.map(test => [test, "Run", "Uses tsconfig.json"]),
+      "All three suites depend on this configuration, so all three run."]
   ]
   return h.div.class("circuit").attr("role", "group").attr("aria-label", "Example of affected checks").children(
     h.div.class("wires").attr("aria-hidden", "true").children("{{circuit}}"),
-    h.div.class("edits").children(
-      h.p.children("Try a file change"),
+    h.div.class("edits").attr("role", "radiogroup").attr("aria-labelledby", "edit-heading").children(
+      h.p.attr("id", "edit-heading").children("Choose a file to change"),
       ...examples.map(([file], i) => {
         const choice = h.input.attr("type", "radio").attr("name", "edit").attr("value", file)
         return h.label.children(i === 0 ? choice.attr("checked", "") : choice, h.span.children(file))
       })
     ),
-    h.div.class("decisions").attr("aria-live", "polite").children(
-      h.p.children("Test plan"),
-      ...examples.map(([file, affected, reason]) => {
-        const reused = tests.filter(test => !affected.includes(test))
-        return h.div.class("plan").attr("data-edit", file).children(
-          ...[...affected, ...reused].map((test, index) =>
-            h.div.class(index < affected.length ? "run" : "reuse").children(
-              h.code.children(test + ".test.ts"),
-              h.span.children(index === 0 && affected.length > 1 ? "First" : index < affected.length ? "Run" : "Reused")
-            )),
-          h.small.children(reason)
-        )
-      })
+    h.div.class("decisions").attr("role", "region").attr("aria-labelledby", "plan-heading")
+      .attr("aria-live", "polite").attr("aria-atomic", "true").children(
+        h.p.attr("id", "plan-heading").children("What runs and why"),
+        ...examples.map(([file, rows, reason]) => h.div.class("plan").attr("data-edit", file).children(
+          ...rows.map(([test, status, why]) => h.div.class(status === "Reused" ? "reuse" : "run").children(
+            h.code.children(test + ".test.ts"), h.span.children(status), h.small.children(why)
+          )),
+          h.p.class("reason").children(reason)
+        ))
+      )
+  )
+}
+
+function t3code(h) {
+  return h.section.class("case-study").attr("id", "t3code").attr("aria-labelledby", "t3code-heading").children(
+    h.div.children(
+      h.h2.attr("id", "t3code-heading").children("T3 Code web unit tests"),
+      h.p.class("metric").children("149 s ", h.span.children("→ 16 s")),
+      h.p.children("Median across 30 merges · full suite vs. affected tests")
+    ),
+    h.div.children(
+      h.strong.children("0 mismatches · 2 slower runs"),
+      h.p.children("The preview ran 2,401 of 11,280 test files across all merges. The comparison used parent results for the rest. Times exclude queueing, installation and warmup."),
+      h.a.attr("href", "https://github.com/smithersai/t3code/pull/4").children("See the method and all 30 results ↗")
     )
   )
 }
@@ -135,10 +157,10 @@ function landing(h) {
       h.div.class("pipeline").children("{{pipeline}}"),
       h.div.class("pitch").children(
         h.h1.children("Smithers CI"),
-        h.p.class("tagline").children(h.em.children("Fail fast"), h.span.class("visually-hidden").children(","), " ", h.span.children("Reuse work")),
+        h.p.class("tagline").children(h.em.children("Run less CI"), " after each ", h.span.children("TypeScript edit.")),
         h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
-          copyPrompt(h, "benchmark", benchmark, "Copy agent prompt", true),
+          copyPrompt(h, "benchmark", benchmark, true),
           h.a.class("preview-link").attr("href", "/docs").children("Read docs")
         )
       )
@@ -147,15 +169,16 @@ function landing(h) {
       h.h2.children("How it works"),
       editExample(h)
     ),
+    t3code(h),
     h.div.class("features").children(
-      feature(h, "classifier", "Fail fast",
-        "A local classifier learns from your own pull requests to run likely failures first.",
-        "/docs/predictive-ci", "How it works"),
-      feature(h, "affected", "Succeed fast",
-        "Smithers runs only affected checks and reuses results for unchanged inputs.",
+      feature(h, "affected", "Reuse passing checks",
+        "Smithers traces which checks depend on your edit. It reuses a pass only when the inputs match.",
         "/docs/getting-started/affected", "Run affected checks"),
-      feature(h, "early", "Move on before CI finishes",
-        "Let agents wait for the riskiest checks to pass, then start the next task while CI finishes every required check.",
+      feature(h, "classifier", "Find likely failures sooner",
+        "Smithers learns from your past pull requests to order ready checks by risk. A prediction cannot pass a check.",
+        "/docs/predictive-ci", "How it works"),
+      feature(h, "early", "Start drafting while CI runs",
+        "A likely pass lets your agent start a draft while CI is still running. Wait for every required check to pass before merging.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
       integrationList(h),
       feature(h, "ci-as-code", "Configure your CI as code",
@@ -292,7 +315,7 @@ function article(file, md) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("index.html", await render("Fail fast, reuse work", lead, "/", landing))
+  pages.set("index.html", await render("Run less CI after each TypeScript edit", lead, "/", landing))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }

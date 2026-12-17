@@ -129,7 +129,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   })
   await page.goto(origin)
   assert.equal(await page.locator("h1").innerText(), "Smithers CI")
-  assert.equal(await page.locator(".tagline").textContent(), "Fail fast, Reuse work")
+  assert.equal(await page.locator(".tagline").textContent(), "Run less CI after each TypeScript edit.")
   assert.equal(await page.locator(".tagline em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
   assert.ok(await page.locator(".pipeline svg[aria-hidden=true]").isVisible())
   await page.getByRole("navigation").getByRole("link", { name: "How it works" }).click()
@@ -138,9 +138,9 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("button:visible").count(), 2)
   assert.equal(await page.locator(".instrument legend").evaluate(el => getComputedStyle(el).position), "absolute")
   const preview = page.locator("#prompt-benchmark")
-  const cta = page.getByRole("button", { name: "Copy agent prompt", exact: true })
+  const cta = page.getByRole("button", { name: "Copy benchmark prompt", exact: true })
   assert.deepEqual(await page.locator("#benchmark button span, #benchmark a").allTextContents(), [
-    "Copy agent prompt",
+    "Copy benchmark prompt",
     "Read docs"
   ])
   const toggle = page.locator("#benchmark").getByText("Preview prompt", { exact: true })
@@ -152,19 +152,37 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
-    "Run the same TypeScript checks locally, in sandboxes and on GitHub Actions.")
+    "Have your agent compare CI on your last three commits before you change your workflow.")
   const example = page.locator("#demo .circuit")
+  assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
+  assert.ok(await example.getByRole("region", { name: "What runs and why" }).isVisible())
   const plan = example.locator(".plan:visible")
+  assert.deepEqual(await plan.locator(".run span").allTextContents(), ["Run first", "Run"])
+  assert.deepEqual(await plan.locator(".run small").allTextContents(), ["Tests cart.ts", "Imports cart.ts"])
+  assert.equal(await plan.locator(".reuse code").innerText(), "profile.test.ts")
+  assert.equal(await plan.locator(".reuse small").innerText(), "Inputs match a previous pass")
+  assert.match(await plan.locator(".reason").innerText(), /optional predictive ordering.*cart runs first.*failed on similar edits/i)
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
   await example.getByRole("radio", { name: "cart.ts" }).focus()
   await page.keyboard.press("ArrowRight")
   assert.deepEqual(await plan.locator(".run code").allTextContents(), ["profile.test.ts"])
-  assert.equal(await plan.locator(".reuse").count(), 2)
+  assert.deepEqual(await plan.locator(".reuse code").allTextContents(), ["cart.test.ts", "checkout.test.ts"])
+  assert.deepEqual(await plan.locator(".reuse small").allTextContents(), Array(2).fill("Inputs match a previous pass"))
+  assert.equal(await plan.locator(".run small").innerText(), "Tests profile.ts")
   assert.equal(await plan.locator(".run span").innerText(), "Run")
   await page.keyboard.press("ArrowRight")
-  assert.equal(await plan.locator(".run").count(), 3)
+  assert.deepEqual(await plan.locator(".run code").allTextContents(), ["cart.test.ts", "checkout.test.ts", "profile.test.ts"])
+  assert.deepEqual(await plan.locator(".run span").allTextContents(), Array(3).fill("Run"))
+  assert.deepEqual(await plan.locator(".run small").allTextContents(), Array(3).fill("Uses tsconfig.json"))
+  assert.match(await plan.locator(".reason").innerText(), /all three suites/i)
   assert.equal(await plan.locator(".reuse").count(), 0)
-  assert.equal(await page.locator("#affected h2").innerText(), "Succeed fast")
+  const result = page.getByRole("region", { name: "T3 Code web unit tests" })
+  const summary = await result.innerText()
+  for (const fact of ["149 s", "16 s", "Median", "30 merges", "full suite", "affected tests", "2,401 of 11,280", "parent", "0 mismatches", "2 slower", "warmup"]) {
+    assert.ok(summary.includes(fact), fact)
+  }
+  assert.equal(await result.getByRole("link").getAttribute("href"), "https://github.com/smithersai/t3code/pull/4")
+  assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
   assert.equal(await page.locator(".features > :last-child").getAttribute("id"), "nix")
   assert.equal(await page.locator(".integrations h2").innerText(), "Integrations")
   const cards = page.locator(".integrations a")
@@ -175,7 +193,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.ok(await card.locator("strong").innerText())
   }
   const sections = page.locator(".mechanism")
-  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["classifier", "affected", "early", "ci-as-code", "nix"])
+  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "ci-as-code", "nix"])
   const config = page.locator("#ci-as-code")
   assert.equal(await config.locator("h2").innerText(), "Configure your CI as code")
   assert.equal(await config.locator("figcaption").innerText(), "PACKAGE.ts")
@@ -190,11 +208,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.ok(await diagram.getAttribute("aria-labelledby"))
     assert.equal(await section.locator(".diagram").getAttribute("href"), await section.locator(".lead + a").getAttribute("href"))
   }
-  assert.ok(await page.getByRole("region", { name: "Fail fast Preview" }).isVisible())
-  assert.equal(await page.locator("#classifier h2").innerText(), "Fail fast")
-  assert.match(await page.locator("#classifier .lead").innerText(), /local classifier.*your own pull requests/)
-  assert.match(await page.locator("#affected .lead").innerText(), /reuses/)
-  assert.match(await page.locator("#early .lead").innerText(), /agents wait for the riskiest checks to pass.*every required check/)
+  assert.ok(await page.getByRole("region", { name: "Find likely failures sooner Opt-in preview" }).isVisible())
+  assert.equal(await page.locator("#classifier h2").innerText(), "Find likely failures sooner")
+  assert.match(await page.locator("#classifier .lead").innerText(), /past pull requests.*order.*cannot pass a check/i)
+  assert.match(await page.locator("#affected .lead").innerText(), /reuses a pass only when.*inputs match/)
+  assert.match(await page.locator("#early .lead").innerText(), /still running.*every required check/i)
+  assert.match(await page.locator("#early svg").textContent(), /still running/i)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
   assert.match(await page.locator("#nix .diagram").getAttribute("href"), /guides\/nix.md$/)
   const trace = page.locator(".instrument")
@@ -210,11 +229,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await trace.locator(".job").first().focus()
   assert.equal(await trace.locator(".selected").count(), 2)
   await trace.getByRole("radio", { name: "Will it pass?" }).check()
-  assert.match(await trace.locator(".confidence h2").innerText(), /likely to pass/)
+  assert.match(await trace.locator(".confidence h2").innerText(), /likely to pass/i)
   assert.equal(await trace.locator(".clean:visible").count(), 339)
   assert.equal(await trace.locator(".late:visible").count(), 3)
   const story = await trace.locator(".confidence").innerText()
-  for (const phrase of ["wait for the riskiest checks to pass", "while CI finishes", "342 simulated runs", "339 passed", "3 failed later", "99.1%"]) assert.ok(story.includes(phrase), story)
+  for (const phrase of ["still running", "342 simulated runs", "339 passed", "3 failed later", "99.1%"]) assert.ok(story.includes(phrase), story)
   await trace.getByRole("radio", { name: "Reuse work" }).check()
   assert.deepEqual(await trace.locator(".timing-lane b").allTextContents(), ["2,883 ms", "230 ms"])
   for (const [selector, target] of [
@@ -269,6 +288,15 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       const code = await sample.boundingBox()
       assert.ok(width >= 1024 ? heading.x + heading.width <= code.x : heading.y + heading.height < code.y)
       assert.ok(await example.evaluate(el => el.scrollWidth <= el.clientWidth))
+      for (const file of ["cart.ts", "profile.ts", "tsconfig.json"]) {
+        await example.getByRole("radio", { name: file }).check()
+        assert.ok(await plan.evaluate(el => {
+          const reason = el.querySelector(".reason").getBoundingClientRect()
+          const result = document.querySelector("#t3code").getBoundingClientRect()
+          return reason.bottom < result.top && [...el.querySelectorAll("div, span, small")].every(row =>
+            row.scrollWidth <= row.clientWidth)
+        }), file + " plan overflows at " + width)
+      }
       if (width <= 760) {
         const sizes = await example.locator(".edits input").evaluateAll(inputs =>
           inputs.map(input => [input.clientWidth, input.clientHeight]))
@@ -311,7 +339,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.deepEqual(await page.locator(".docs h2[id]").evaluateAll(nodes =>
       nodes.filter(node => !document.querySelector('.jump a[href="#' + node.id + '"]')).map(node => node.id)), [], path)
     if (path === "docs.html" || path === "docs/getting-started/quickstart.html") {
-      await page.getByRole("button", { name: "Copy prompt" }).click()
+      await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
       await page.getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
     }
@@ -326,7 +354,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.locator(".docs details:has(#prompt-worktree) summary").click()
   assert.equal(await page.locator("button:visible").count(), 2)
   await page.goto(origin + "/manual")
-  await page.getByRole("button", { name: "Copy agent prompt", exact: true }).click()
+  await page.getByRole("button", { name: "Copy benchmark prompt", exact: true }).click()
   await page.getByText("Selected · copy manually").waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => window.getSelection().toString()), await page.locator("#prompt-benchmark").innerText())
   assert.deepEqual(errors, [])

@@ -63,8 +63,8 @@ export function instrument(h, evidence, reuse, chart) {
       )
     ),
     h.div.class("display confidence").children(
-      h.h2.children("Move on when CI is likely to pass"),
-      h.p.children("Your agent can wait for the riskiest checks to pass, then start its next task while CI finishes."),
+      h.h2.children("Likely to pass"),
+      h.p.children("CI is still running. In this simulation, the riskiest checks had passed, but some runs failed later."),
       h.a.class("chart-link").attr("href", "/docs/predictive-benchmark#early-confidence").children(
         h.div.class("cohort").children(
           h.div.class("samples").attr("aria-hidden", "true").children(...matrix),

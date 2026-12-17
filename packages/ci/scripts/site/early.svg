@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" role="img" aria-labelledby="early-title">
-  <title id="early-title">Example passing run. The agent starts its next task at the early signal, a median of {{elapsed}}% through simulated runtime. CI confirms success when every required check passes.</title>
+  <title id="early-title">Example passing run. CI is still running at the early signal, a median of {{elapsed}}% through simulated runtime. CI confirms success when every required check passes.</title>
   <g font-size="17" fill="var(--ink)">
     <text x="4" y="34">CI starts</text>
     <text x="{{elapsed}}%" y="34" text-anchor="middle" fill="var(--green)">Likely to pass</text>
@@ -13,7 +13,7 @@
     <circle cx="{{elapsed}}%" cy="60" r="4" fill="var(--green)"/>
     <circle cx="404" cy="60" r="12" fill="var(--green)"/>
     <path d="M398 60l4 4 8-9" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-    <text x="{{elapsed}}%" y="115" text-anchor="middle" fill="var(--green)">Next task starts</text>
+    <text x="{{elapsed}}%" y="115" text-anchor="middle" fill="var(--green)">CI still running</text>
     <text x="{{elapsed}}%" y="138" text-anchor="middle" fill="var(--muted)" font-size="15">{{elapsed}}% of runtime (simulation median)</text>
   </g>
 </svg>
