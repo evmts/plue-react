@@ -16,13 +16,41 @@ import { join, resolve, sep } from "node:path"
 import { gitArguments } from "../replay/GitArguments.ts"
 import type { PredictiveObservation } from "./Contract.ts"
 import {
+  type CachedResolvedModuleEdges,
+  computeResolutionFingerprint,
+  contentFingerprint,
+  loadLiveDependencyCache,
+  pruneLiveDependencyCache,
+  resolveDefaultLiveCachePath,
+  saveLiveDependencyCache
+} from "./DependencyCache.ts"
+import {
   analyzeSnapshotImpact,
+  type LiveDependencyCacheStatus,
+  type ModuleDependencySyntax,
   type ModuleSyntax,
   parseTargetGraph,
+  type SnapshotDependencyCache,
   type SnapshotImpactResult,
   type WorkspacePackageEntry
 } from "./Impact.ts"
 import { compareText } from "./Rules.ts"
+
+export {
+  type CachedResolvedModuleEdges,
+  computeResolutionFingerprint,
+  contentFingerprint,
+  LIVE_DEPENDENCY_ANALYZER_VERSION,
+  LIVE_DEPENDENCY_CACHE_FILENAME,
+  LIVE_DEPENDENCY_CACHE_SCHEMA_VERSION,
+  type LiveDependencyCacheData,
+  type LiveDependencyCacheLoadResult,
+  loadLiveDependencyCache,
+  pruneLiveDependencyCache,
+  resolveDefaultLiveCachePath,
+  saveLiveDependencyCache,
+  validateLiveDependencyCache
+} from "./DependencyCache.ts"
 
 const MAX_GIT_BUFFER = 64 * 1024 * 1024
 const MAX_READ_BYTES = 1024 * 1024
@@ -176,30 +204,47 @@ export const parseWorkspacePackageManifest = (
   }
 }
 
+interface BuildWorkspacePackagesResult {
+  readonly packages: ReadonlyMap<string, WorkspacePackageEntry>
+  readonly hits: number
+  readonly parses: number
+  readonly activeKeys: ReadonlySet<string>
+}
+
 const buildWorkspacePackages = (
   allFiles: ReadonlyArray<string>,
   readText: (path: string) => string | undefined,
-  manifestCache?: Map<string, WorkspacePackageEntry | undefined>,
-  blobKey?: (path: string) => string
-): ReadonlyMap<string, WorkspacePackageEntry> => {
-  const out = new Map<string, WorkspacePackageEntry>()
+  manifestCache: Map<string, WorkspacePackageEntry | undefined>,
+  fingerprintOf: (path: string) => string | undefined
+): BuildWorkspacePackagesResult => {
+  const packages = new Map<string, WorkspacePackageEntry>()
+  const activeKeys = new Set<string>()
+  let hits = 0
+  let parses = 0
   for (const file of allFiles) {
     if (file !== "package.json" && !file.endsWith("/package.json")) continue
     // A fixture may be a complete example package, even with the same name
     // as a workspace member. It must never redirect a real package import.
     if (/(?:^|\/)(?:node_modules|fixtures|__fixtures__|test)\//.test(file)) continue
-    const cacheKey = blobKey !== undefined ? `${file}\u0000${blobKey(file)}` : undefined
+    const fp = fingerprintOf(file)
+    if (fp === undefined) continue
+    const cacheKey = `${file}\u0000${fp}`
     let entry: WorkspacePackageEntry | undefined
-    if (cacheKey !== undefined && manifestCache?.has(cacheKey)) {
+    if (manifestCache.has(cacheKey)) {
+      hits += 1
+      activeKeys.add(cacheKey)
       entry = manifestCache.get(cacheKey)
     } else {
       const raw = readText(file)
-      entry = raw === undefined ? undefined : parseWorkspacePackageManifest(file, raw)
-      if (cacheKey !== undefined && manifestCache !== undefined) manifestCache.set(cacheKey, entry)
+      if (raw === undefined) continue
+      parses += 1
+      entry = parseWorkspacePackageManifest(file, raw)
+      manifestCache.set(cacheKey, entry)
+      activeKeys.add(cacheKey)
     }
-    if (entry !== undefined) out.set(entry.name, entry)
+    if (entry !== undefined) packages.set(entry.name, entry)
   }
-  return out
+  return { packages, hits, parses, activeKeys }
 }
 
 const parseJsonSafe = (raw: string | undefined): unknown => {
@@ -211,9 +256,17 @@ const parseJsonSafe = (raw: string | undefined): unknown => {
   }
 }
 
-const readContainedFile = (root: string, relPath: string): string | undefined => {
+const canonicalRootOf = (root: string): string | undefined => {
   try {
-    const canonicalRoot = realpathSync(root)
+    return realpathSync(root)
+  } catch {
+    return undefined
+  }
+}
+
+const readContainedFile = (canonicalRoot: string | undefined, relPath: string): string | undefined => {
+  if (canonicalRoot === undefined) return undefined
+  try {
     const full = realpathSync(resolve(canonicalRoot, relPath))
     if (!full.startsWith(canonicalRoot + sep)) return undefined
     const info = statSync(full)
@@ -236,6 +289,7 @@ export interface SnapshotCaches {
   readonly syntaxByBlob: Map<string, ModuleSyntax>
   readonly manifestByBlob: Map<string, WorkspacePackageEntry | undefined>
   readonly graphByKey: Map<string, ReturnType<typeof parseTargetGraph>>
+  readonly edgesByResolution?: Map<string, Map<string, CachedResolvedModuleEdges>> | undefined
 }
 
 /**
@@ -248,7 +302,8 @@ export interface SnapshotCaches {
 export const createSnapshotCaches = (): SnapshotCaches => ({
   syntaxByBlob: new Map(),
   manifestByBlob: new Map(),
-  graphByKey: new Map()
+  graphByKey: new Map(),
+  edgesByResolution: new Map()
 })
 
 /**
@@ -379,12 +434,35 @@ export const extractSnapshotFromGit = (options: HistoricalSnapshotOptions): Hist
   const readBefore = (path: string): string | undefined =>
     resolvedBase === undefined ? undefined : git(options.repoRoot, ["show", `${resolvedBase}:./${path}`])
 
-  const workspacePackages = buildWorkspacePackages(
+  const builtPackages = buildWorkspacePackages(
     allFiles,
     readAfter,
     caches.manifestByBlob,
-    (path) => treeBlobs.get(path)!
+    (path) => treeBlobs.get(path)
   )
+  const workspacePackages = builtPackages.packages
+
+  const fileSet = new Set([...allFiles, ...changedFiles])
+  const resolutionFp = computeResolutionFingerprint(fileSet, workspacePackages)
+  let edgeMap = caches.edgesByResolution?.get(resolutionFp)
+  if (edgeMap === undefined && caches.edgesByResolution !== undefined) {
+    edgeMap = new Map()
+    caches.edgesByResolution.set(resolutionFp, edgeMap)
+  }
+  const historicalDepCache: SnapshotDependencyCache | undefined = edgeMap === undefined
+    ? undefined
+    : {
+      getResolvedEdges: (path) => {
+        const sha = treeBlobs.get(path)!
+        const entry = edgeMap.get(path)
+        return entry !== undefined && entry.fingerprint === sha ? entry.resolved : undefined
+      },
+      setResolvedEdges: (path, resolved) => {
+        edgeMap.set(path, { fingerprint: treeBlobs.get(path)!, resolved })
+      },
+      getSyntax: () => undefined,
+      setSyntax: () => {}
+    }
 
   // Pre-seed path cache for any blob already parsed in earlier commits
   const commitSyntaxCache = new Map<string, ModuleSyntax>()
@@ -403,6 +481,7 @@ export const extractSnapshotFromGit = (options: HistoricalSnapshotOptions): Hist
     readAfter,
     changedLinesByFile: numstat.linesByFile,
     syntaxCache: commitSyntaxCache,
+    dependencyCache: historicalDepCache,
     maxFilesToParse: options.maxFilesToParse
   })
 
@@ -443,6 +522,7 @@ export interface LiveSnapshotOptions {
   readonly candidateLabels: ReadonlyArray<string>
   readonly planDocuments?: ReadonlyArray<unknown> | undefined
   readonly maxFilesToParse?: number | undefined
+  readonly cachePath?: string | false | undefined
   readonly git?: GitRunner | undefined
 }
 
@@ -451,7 +531,10 @@ export interface LiveSnapshotOptions {
  * test-file impact evidence on a live checkout before check execution.
  *
  * Uses the exact same `analyzeSnapshotImpact` engine as historical snapshots so
- * live serving, live recording and historical replay share identical features.
+ * live serving, live recording and historical replay share identical features,
+ * while persisting content-fingerprinted syntax, resolved import edges and
+ * package manifest entries inside `<gitDir>/smithers-ci/predictive/` across
+ * CLI invocations.
  *
  * @category impact
  * @since 1.0.0
@@ -479,14 +562,16 @@ export const extractLiveSnapshot = (options: LiveSnapshotOptions): SnapshotImpac
   const beforeBlobs = parseLsTreeZ(tree ?? "")
   const numstat = parseNumstatZ(raw ?? "")
   const allFiles = [...new Set(listed.split("\0").filter((entry) => entry !== ""))].sort(compareText)
+  const fileSet = new Set([...allFiles, ...options.changedFiles])
 
-  const targetIndexDoc = parseJsonSafe(readContainedFile(options.repoRoot, ".smithers/target-index.json"))
+  const canonicalRoot = canonicalRootOf(options.repoRoot)
+  const targetIndexDoc = parseJsonSafe(readContainedFile(canonicalRoot, ".smithers/target-index.json"))
   const graph = parseTargetGraph(targetIndexDoc, ...(options.planDocuments ?? []))
 
   const afterCache = new Map<string, string | undefined>()
   const readAfter = (path: string): string | undefined => {
     if (afterCache.has(path)) return afterCache.get(path)
-    const text = readContainedFile(options.repoRoot, path)
+    const text = readContainedFile(canonicalRoot, path)
     afterCache.set(path, text)
     return text
   }
@@ -499,19 +584,131 @@ export const extractLiveSnapshot = (options: LiveSnapshotOptions): SnapshotImpac
     return text
   }
 
-  const workspacePackages = buildWorkspacePackages(allFiles, readAfter)
+  const cachePath = options.cachePath === false
+    ? undefined
+    : options.cachePath ?? resolveDefaultLiveCachePath(options.repoRoot, git)
+  const loaded = cachePath === undefined ? undefined : loadLiveDependencyCache(cachePath)
+  const loadedData = loaded?.status === "hit" ? loaded.data : undefined
+  const cacheStatus: LiveDependencyCacheStatus = options.cachePath === false
+    ? "disabled"
+    : loaded === undefined
+    ? "unavailable"
+    : loaded.status
 
-  return analyzeSnapshotImpact({
+  // Live bytes can differ from the index even on a clean-looking checkout
+  // (filters, skip-worktree or assume-unchanged). Hash exactly what we parse.
+  const fileFingerprints = new Map<string, string | undefined>()
+  const fingerprintOf = (path: string): string | undefined => {
+    if (fileFingerprints.has(path)) return fileFingerprints.get(path)
+    const text = readAfter(path)
+    const fp = text === undefined ? undefined : contentFingerprint(text)
+    fileFingerprints.set(path, fp)
+    return fp
+  }
+
+  const syntaxMap = loadedData !== undefined
+    ? new Map(loadedData.syntaxByFingerprint)
+    : new Map<string, ModuleDependencySyntax>()
+  const manifestCache = loadedData !== undefined
+    ? new Map(loadedData.manifestsByKey)
+    : new Map<string, WorkspacePackageEntry | undefined>()
+
+  let cacheDirty = false
+  const builtPackages = buildWorkspacePackages(allFiles, readAfter, manifestCache, fingerprintOf)
+  if (builtPackages.parses > 0) cacheDirty = true
+
+  const resolutionFingerprint = computeResolutionFingerprint(fileSet, builtPackages.packages)
+  const reusableEdges = loadedData !== undefined && loadedData.resolutionFingerprint === resolutionFingerprint
+    ? loadedData.edgesByPath
+    : undefined
+  const edgeEpochReused = reusableEdges !== undefined
+  const edgesMap = reusableEdges !== undefined
+    ? new Map(reusableEdges)
+    : new Map<string, CachedResolvedModuleEdges>()
+  if (loadedData !== undefined && !edgeEpochReused) cacheDirty = true
+
+  const usedFingerprints = new Set<string>()
+  const dependencyCache: SnapshotDependencyCache | undefined = cachePath === undefined
+    ? undefined
+    : {
+      getResolvedEdges: (path) => {
+        const fp = fingerprintOf(path)
+        if (fp === undefined) return undefined
+        usedFingerprints.add(fp)
+        const entry = edgesMap.get(path)
+        return entry !== undefined && entry.fingerprint === fp ? entry.resolved : undefined
+      },
+      setResolvedEdges: (path, resolved) => {
+        const fp = fingerprintOf(path)!
+        usedFingerprints.add(fp)
+        edgesMap.set(path, { fingerprint: fp, resolved })
+        cacheDirty = true
+      },
+      getSyntax: (path) => {
+        const fp = fingerprintOf(path)
+        if (fp === undefined) return undefined
+        usedFingerprints.add(fp)
+        return syntaxMap.get(fp)
+      },
+      setSyntax: (path, syntax) => {
+        const fp = fingerprintOf(path)!
+        usedFingerprints.add(fp)
+        if (!syntaxMap.has(fp)) {
+          syntaxMap.set(fp, syntax)
+          cacheDirty = true
+        }
+      }
+    }
+
+  const impact = analyzeSnapshotImpact({
     changedFiles: options.changedFiles,
     candidateLabels: options.candidateLabels,
     graph,
     allFiles,
-    workspacePackages,
+    workspacePackages: builtPackages.packages,
     readBefore,
     readAfter,
     changedLinesByFile: numstat.linesByFile,
+    dependencyCache,
     maxFilesToParse: options.maxFilesToParse
   })
+
+  let persisted = false
+  let wroteCache = false
+  if (cachePath !== undefined) {
+    const { data: prunedData, pruned } = pruneLiveDependencyCache({
+      resolutionFingerprint,
+      fileSet,
+      fileFingerprints,
+      usedFingerprints,
+      activeManifestKeys: builtPackages.activeKeys,
+      syntaxByFingerprint: syntaxMap,
+      manifestsByKey: manifestCache,
+      edgesByPath: edgesMap
+    })
+    if (cacheStatus !== "hit" || cacheDirty || pruned) {
+      wroteCache = saveLiveDependencyCache(cachePath, prunedData)
+      persisted = wroteCache
+    } else {
+      persisted = true
+    }
+  }
+
+  return {
+    ...impact,
+    liveCache: {
+      status: cacheStatus,
+      edgeEpochReused,
+      manifestHits: builtPackages.hits,
+      manifestParses: builtPackages.parses,
+      syntaxHits: impact.syntaxCacheHits,
+      filesParsed: impact.parsedFilesCount,
+      edgeHits: impact.edgeCacheHits,
+      edgeComputations: impact.edgeComputations,
+      persisted,
+      wroteCache
+    }
+  }
 }
 
 /**

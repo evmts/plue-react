@@ -136,7 +136,10 @@ const matchSegments = (patSegs: ReadonlyArray<string>, pathSegs: ReadonlyArray<s
       starPi = pi
       starSi = si
       pi += 1
-    } else if (pi < patSegs.length && matchesPattern(patSegs[pi]!, pathSegs[si]!)) {
+    } else if (
+      pi < patSegs.length &&
+      (patSegs[pi] === pathSegs[si] || (patSegs[pi]!.includes("*") && matchesPattern(patSegs[pi]!, pathSegs[si]!)))
+    ) {
       pi += 1
       si += 1
     } else if (starPi !== -1) {
@@ -167,11 +170,33 @@ export const matchesGlob = (pattern: string, path: string): boolean => {
   return false
 }
 
-const matchesGraphInput = (input: GraphInput, path: string): boolean => {
+// A project can have hundreds of targets matching the same tests against
+// the same globs. Compile and split once per analysis, never across checkouts.
+const snapshotMatcher = () => {
+  const patterns = new Map<string, ReadonlyArray<ReadonlyArray<string>>>()
+  const paths = new Map<string, ReadonlyArray<string>>()
+  const match = (pattern: string, path: string): boolean => {
+    let alternatives = patterns.get(pattern)
+    if (alternatives === undefined) {
+      alternatives = expandGlobBraces(pattern).map((expanded) => expanded.split("/"))
+      patterns.set(pattern, alternatives)
+    }
+    let parts = paths.get(path)
+    if (parts === undefined) {
+      parts = path.split("/")
+      paths.set(path, parts)
+    }
+    for (const segments of alternatives) if (matchSegments(segments, parts)) return true
+    return false
+  }
+  return (input: GraphInput, path: string) => matchesGraphInput(input, path, match)
+}
+
+const matchesGraphInput = (input: GraphInput, path: string, match = matchesGlob): boolean => {
   if (input.kind === "file") return input.path === path
   if (input.pattern === undefined) return false
-  if (!matchesGlob(input.pattern, path)) return false
-  if (input.exclude !== undefined && input.exclude.some((ex) => matchesGlob(ex, path))) return false
+  if (!match(input.pattern, path)) return false
+  if (input.exclude !== undefined && input.exclude.some((ex) => match(ex, path))) return false
   return true
 }
 
@@ -784,6 +809,18 @@ export interface ModuleSyntax {
   readonly hasOpenImport: boolean
 }
 
+/**
+ * Compact source-free dependency summary of one module containing only its
+ * import/reference directives and open-import flag.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ModuleDependencySyntax {
+  readonly imports: ReadonlyArray<SyntaxImport>
+  readonly hasOpenImport: boolean
+}
+
 const skipBalanced = (tokens: ReadonlyArray<SyntaxToken>, start: number, open: string, close: string): number => {
   let depth = 0
   let i = start
@@ -1366,20 +1403,12 @@ export const countChangedLines = (beforeText: string | undefined, afterText: str
   return (midA - unchanged) + (midB - unchanged)
 }
 
-/**
- * Diff one file's `beforeText` and `afterText` into structured AST/syntax
- * change semantics.
- *
- * @category impact
- * @since 1.0.0
- * @throws {never}
- */
-export const diffModuleSyntax = (
+const diffModuleSyntaxInternal = (
   path: string,
   beforeText: string | undefined,
   afterText: string | undefined,
   explicitChangedLines?: number
-): FileSemanticDiff => {
+): { readonly diff: FileSemanticDiff; readonly afterSyntax?: ModuleDependencySyntax | undefined } => {
   const changedLines = explicitChangedLines ?? countChangedLines(beforeText, afterText)
   const isCode = isAnalyzableCodeFile(path)
   const isDocs = isDocsFile(path)
@@ -1387,16 +1416,18 @@ export const diffModuleSyntax = (
 
   if (!isCode) {
     return {
-      path,
-      changedLines,
-      commentOrFormatOnly: false,
-      typeOnlyChange: false,
-      exportedSignatureChanged: false,
-      runtimeBodyChanged: !isDocs,
-      changedExportNames: [],
-      isCode: false,
-      isDocs,
-      isConfig
+      diff: {
+        path,
+        changedLines,
+        commentOrFormatOnly: false,
+        typeOnlyChange: false,
+        exportedSignatureChanged: false,
+        runtimeBodyChanged: !isDocs,
+        changedExportNames: [],
+        isCode: false,
+        isDocs,
+        isConfig
+      }
     }
   }
 
@@ -1405,16 +1436,19 @@ export const diffModuleSyntax = (
 
   if (before !== undefined && after !== undefined && before.normalizedCode === after.normalizedCode) {
     return {
-      path,
-      changedLines,
-      commentOrFormatOnly: true,
-      typeOnlyChange: false,
-      exportedSignatureChanged: false,
-      runtimeBodyChanged: false,
-      changedExportNames: [],
-      isCode: true,
-      isDocs: false,
-      isConfig
+      diff: {
+        path,
+        changedLines,
+        commentOrFormatOnly: true,
+        typeOnlyChange: false,
+        exportedSignatureChanged: false,
+        runtimeBodyChanged: false,
+        changedExportNames: [],
+        isCode: true,
+        isDocs: false,
+        isConfig
+      },
+      afterSyntax: { imports: after.imports, hasOpenImport: after.hasOpenImport }
     }
   }
 
@@ -1445,18 +1479,36 @@ export const diffModuleSyntax = (
   const runtimeBodyChanged = !typeOnlyChange
 
   return {
-    path,
-    changedLines,
-    commentOrFormatOnly: false,
-    typeOnlyChange,
-    exportedSignatureChanged,
-    runtimeBodyChanged,
-    changedExportNames: [...changedExports].sort(compareText),
-    isCode: true,
-    isDocs: false,
-    isConfig
+    diff: {
+      path,
+      changedLines,
+      commentOrFormatOnly: false,
+      typeOnlyChange,
+      exportedSignatureChanged,
+      runtimeBodyChanged,
+      changedExportNames: [...changedExports].sort(compareText),
+      isCode: true,
+      isDocs: false,
+      isConfig
+    },
+    ...(after === undefined ? {} : { afterSyntax: { imports: after.imports, hasOpenImport: after.hasOpenImport } })
   }
 }
+
+/**
+ * Diff one file's `beforeText` and `afterText` into structured AST/syntax
+ * change semantics.
+ *
+ * @category impact
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const diffModuleSyntax = (
+  path: string,
+  beforeText: string | undefined,
+  afterText: string | undefined,
+  explicitChangedLines?: number
+): FileSemanticDiff => diffModuleSyntaxInternal(path, beforeText, afterText, explicitChangedLines).diff
 
 // ---------------------------------------------------------------------------
 // Workspace import resolution & per-test-file closure impact analysis
@@ -1559,6 +1611,159 @@ export const resolveImportSpecifier = (
 }
 
 /**
+ * One resolved static module or file reference edge from a source file.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ResolvedImportEdge {
+  readonly target: string
+  readonly anyExport: boolean
+  readonly names: ReadonlyArray<string>
+}
+
+/**
+ * Pre-resolved outgoing import and file-reference edges for one module under
+ * a specific workspace file set and package manifest map.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ResolvedModuleEdges {
+  readonly hasOpenImport: boolean
+  readonly edges: ReadonlyArray<ResolvedImportEdge>
+  readonly directoryRefs: ReadonlyArray<string>
+  readonly cwdRefs: ReadonlyArray<string>
+}
+
+/**
+ * Resolve a module's parsed imports and file references into concrete edges,
+ * directory references, working-directory references and open-import status.
+ *
+ * @category impact
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const resolveModuleEdges = (
+  file: string,
+  syntax: ModuleDependencySyntax,
+  fileSet: ReadonlySet<string>,
+  workspacePackages: ReadonlyMap<string, WorkspacePackageEntry>
+): ResolvedModuleEdges => {
+  let hasOpenImport = syntax.hasOpenImport
+  const edgeByTarget = new Map<string, { anyExport: boolean; readonly names: Set<string> }>()
+  const directoryRefs = new Set<string>()
+  const cwdRefs = new Set<string>()
+
+  for (const imp of syntax.imports) {
+    if (imp.dynamic) {
+      hasOpenImport = true
+      continue
+    }
+    let resolved: string | undefined
+    if (imp.form === "reference") {
+      if (!imp.specifier.startsWith("./") && !imp.specifier.startsWith("../")) {
+        cwdRefs.add(imp.specifier)
+        continue
+      }
+      resolved = normalizePosix(posixDirname(file) + "/" + imp.specifier)
+      if (resolved === undefined) {
+        hasOpenImport = true
+        continue
+      }
+      if (!fileSet.has(resolved)) {
+        directoryRefs.add(resolved)
+        continue
+      }
+    } else {
+      const specifier = imp.specifier.split(/[?#]/, 1)[0]!
+      resolved = resolveImportSpecifier(file, specifier, fileSet, workspacePackages)
+      if (resolved === undefined) {
+        if (specifier.startsWith(".") || imp.specifier.startsWith("#")) hasOpenImport = true
+        continue
+      }
+    }
+    const anyExport = imp.namespaceOrDefault && imp.names.length === 0
+    const existing = edgeByTarget.get(resolved)
+    if (existing === undefined) {
+      edgeByTarget.set(resolved, {
+        anyExport,
+        names: new Set(anyExport ? [] : imp.names)
+      })
+    } else if (anyExport) {
+      existing.anyExport = true
+      existing.names.clear()
+    } else if (!existing.anyExport) {
+      for (const name of imp.names) existing.names.add(name)
+    }
+  }
+
+  const edges: Array<ResolvedImportEdge> = []
+  for (const [target, info] of edgeByTarget) {
+    edges.push({
+      target,
+      anyExport: info.anyExport,
+      names: [...info.names].sort(compareText)
+    })
+  }
+
+  return {
+    hasOpenImport,
+    edges,
+    directoryRefs: [...directoryRefs].sort(compareText),
+    cwdRefs: [...cwdRefs].sort(compareText)
+  }
+}
+
+/**
+ * Incremental cache callbacks for reusing parsed module dependency syntax and
+ * resolved import edges across snapshots.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface SnapshotDependencyCache {
+  readonly getResolvedEdges: (path: string) => ResolvedModuleEdges | undefined
+  readonly setResolvedEdges: (path: string, edges: ResolvedModuleEdges) => void
+  readonly getSyntax: (path: string) => ModuleDependencySyntax | undefined
+  readonly setSyntax: (path: string, syntax: ModuleDependencySyntax) => void
+}
+
+/**
+ * Load status of the persistent live dependency cache for one snapshot.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type LiveDependencyCacheStatus =
+  | "hit"
+  | "miss"
+  | "stale-schema"
+  | "corrupt"
+  | "disabled"
+  | "unavailable"
+
+/**
+ * Incremental reuse counts and persistence status for a live dependency
+ * snapshot invocation.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface LiveDependencyCacheStats {
+  readonly status: LiveDependencyCacheStatus
+  readonly edgeEpochReused: boolean
+  readonly manifestHits: number
+  readonly manifestParses: number
+  readonly syntaxHits: number
+  readonly filesParsed: number
+  readonly edgeHits: number
+  readonly edgeComputations: number
+  readonly persisted: boolean
+  readonly wroteCache: boolean
+}
+
+/**
  * Input snapshot passed to `analyzeSnapshotImpact` for both live checkouts and
  * historical git revisions.
  *
@@ -1575,6 +1780,7 @@ export interface SnapshotInput {
   readonly readAfter: (path: string) => string | undefined
   readonly changedLinesByFile?: ReadonlyMap<string, number> | undefined
   readonly syntaxCache?: Map<string, ModuleSyntax> | undefined
+  readonly dependencyCache?: SnapshotDependencyCache | undefined
   readonly maxFilesToParse?: number | undefined
 }
 
@@ -1593,6 +1799,10 @@ export interface SnapshotImpactResult {
   readonly candidates: ReadonlyArray<CandidateTarget>
   readonly graphSignals: ReadonlyMap<string, TargetGraphSignal>
   readonly parsedFilesCount: number
+  readonly syntaxCacheHits: number
+  readonly edgeCacheHits: number
+  readonly edgeComputations: number
+  readonly liveCache?: LiveDependencyCacheStats | undefined
 }
 
 const isTestSourceFile = (path: string): boolean => isAnalyzableCodeFile(path) && TEST_PATH_PATTERN.test(path)
@@ -1615,6 +1825,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
   const fileSet = new Set([...input.allFiles, ...changedFiles])
   const workspacePackages = input.workspacePackages ?? new Map<string, WorkspacePackageEntry>()
   const syntaxCache = input.syntaxCache ?? new Map<string, ModuleSyntax>()
+  const depCache = input.dependencyCache
   const maxFilesToParse = input.maxFilesToParse ?? 2500
 
   // 1. Semantic diff of each changed file
@@ -1625,12 +1836,13 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
     // Git already counted changed lines. A binary or private fixture's contents
     // are unnecessary for following a file reference.
     const inspect = isAnalyzableCodeFile(file) || !input.changedLinesByFile?.has(file)
-    const diff = diffModuleSyntax(
+    const { afterSyntax, diff } = diffModuleSyntaxInternal(
       file,
       inspect ? input.readBefore(file) : undefined,
       inspect ? input.readAfter(file) : undefined,
       input.changedLinesByFile?.get(file)
     )
+    if (afterSyntax !== undefined && depCache !== undefined) depCache.setSyntax(file, afterSyntax)
     fileDiffs.push(diff)
     diffByPath.set(file, diff)
     totalChangedLines += diff.changedLines
@@ -1638,23 +1850,53 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
   const allChangedCommentOnly = fileDiffs.length > 0 && fileDiffs.every((d) => d.commentOrFormatOnly)
 
   // 2. Target-graph BFS distances, fan-out and direct input causes
+  const matchesInput = snapshotMatcher()
   const graphSignals = analyzeGraphImpact(input.graph, changedFiles, input.candidateLabels)
 
-  // 3. Cached syntax reader with bounded parse budget
+  // 3. Cached syntax and resolved-edge reader with bounded parse budget
   let parsedFilesCount = 0
+  let syntaxCacheHits = 0
+  let edgeCacheHits = 0
+  let edgeComputations = 0
   const consulted = new Set<string>()
-  const syntaxOf = (path: string): ModuleSyntax | undefined => {
+  const localEdges = new Map<string, ResolvedModuleEdges>()
+  const resolvedEdgesOf = (path: string): ResolvedModuleEdges | undefined => {
     if (!fileSet.has(path) || !isAnalyzableCodeFile(path)) return undefined
+    const memo = localEdges.get(path)
+    if (memo !== undefined) return memo
     if (!consulted.has(path) && consulted.size >= maxFilesToParse) return undefined
     consulted.add(path)
-    const cached = syntaxCache.get(path)
-    if (cached !== undefined) return cached
-    const text = input.readAfter(path)
-    if (text === undefined) return undefined
-    parsedFilesCount += 1
-    const parsed = analyzeModuleSyntax(text)
-    syntaxCache.set(path, parsed)
-    return parsed
+
+    const cachedEdges = depCache?.getResolvedEdges(path)
+    if (cachedEdges !== undefined) {
+      edgeCacheHits += 1
+      localEdges.set(path, cachedEdges)
+      return cachedEdges
+    }
+
+    let syn: ModuleDependencySyntax | undefined = syntaxCache.get(path)
+    if (syn !== undefined) {
+      syntaxCacheHits += 1
+    } else {
+      syn = depCache?.getSyntax(path)
+      if (syn !== undefined) {
+        syntaxCacheHits += 1
+      } else {
+        const text = input.readAfter(path)
+        if (text === undefined) return undefined
+        parsedFilesCount += 1
+        const parsed = analyzeModuleSyntax(text)
+        syntaxCache.set(path, parsed)
+        syn = { imports: parsed.imports, hasOpenImport: parsed.hasOpenImport }
+        depCache?.setSyntax(path, syn)
+      }
+    }
+
+    edgeComputations += 1
+    const edges = resolveModuleEdges(path, syn, fileSet, workspacePackages)
+    localEdges.set(path, edges)
+    depCache?.setResolvedEdges(path, edges)
+    return edges
   }
 
   // 4. Identify test files belonging to each candidate package/target
@@ -1719,62 +1961,40 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
     if (depth >= 8) {
       return { distance: -1, open: true, reachedChanged: new Set(), matchedExports: new Set() }
     }
-    const syn = syntaxOf(file)
+    const resolved = resolvedEdgesOf(file)
     let bestDist = -1
-    let open = syn?.hasOpenImport ?? true
+    let open = resolved?.hasOpenImport ?? true
     const reachedChanged = new Set<string>()
     const matchedExports = new Set<string>()
 
-    if (syn !== undefined) {
-      for (const imp of syn.imports) {
-        if (imp.dynamic) {
-          open = true
-          continue
-        }
-        let resolved: string | undefined
-        if (imp.form === "reference") {
-          if (!imp.specifier.startsWith("./") && !imp.specifier.startsWith("../")) {
-            // A working-directory-relative read is possible, not a proven import.
-            if (changedFiles.some((path) => ("/" + path + "/").includes("/" + imp.specifier + "/"))) open = true
-            continue
-          }
-          resolved = normalizePosix(posixDirname(file) + "/" + imp.specifier)
-          if (resolved === undefined) {
-            open = true
-            continue
-          }
-          if (!fileSet.has(resolved)) {
-            // A directory reference covers every changed path below it.
-            for (const changed of changedFiles) {
-              if (resolved === "" || changed.startsWith(resolved + "/")) {
-                bestDist = 1
-                reachedChanged.add(changed)
-              }
-            }
-            continue
-          }
-          // A referenced script can itself read files or load further modules.
-        } else {
-          const specifier = imp.specifier.split(/[?#]/, 1)[0]!
-          resolved = resolveImportSpecifier(file, specifier, fileSet, workspacePackages)
-          if (resolved === undefined) {
-            if (specifier.startsWith(".") || imp.specifier.startsWith("#")) open = true
-            continue
+    if (resolved !== undefined) {
+      for (const cwdRef of resolved.cwdRefs) {
+        // A working-directory-relative read is possible, not a proven import.
+        if (changedFiles.some((path) => ("/" + path + "/").includes("/" + cwdRef + "/"))) open = true
+      }
+      for (const dirRef of resolved.directoryRefs) {
+        // A directory reference covers every changed path below it.
+        for (const changed of changedFiles) {
+          if (dirRef === "" || changed.startsWith(dirRef + "/")) {
+            bestDist = 1
+            reachedChanged.add(changed)
           }
         }
-        if (changedSet.has(resolved)) {
+      }
+      for (const edge of resolved.edges) {
+        if (changedSet.has(edge.target)) {
           bestDist = 1
-          reachedChanged.add(resolved)
-          const diff = diffByPath.get(resolved)!
+          reachedChanged.add(edge.target)
+          const diff = diffByPath.get(edge.target)!
           for (const exp of diff.changedExportNames) {
-            if ((imp.namespaceOrDefault && imp.names.length === 0) || imp.names.includes(exp) || exp.startsWith("*:")) {
-              matchedExports.add(`${resolved}:${exp}`)
+            if (edge.anyExport || edge.names.includes(exp) || exp.startsWith("*:")) {
+              matchedExports.add(`${edge.target}:${exp}`)
             }
           }
           continue
         }
-        if (!isAnalyzableCodeFile(resolved)) continue
-        const child = reachOf(resolved, depth + 1)
+        if (!isAnalyzableCodeFile(edge.target)) continue
+        const child = reachOf(edge.target, depth + 1)
         if (child.open) open = true
         if (child.distance >= 0) {
           const d = child.distance + 1
@@ -1807,7 +2027,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
       targetTests = [unit.file]
     } else if (node !== undefined && node.inputs.length > 0) {
       const projectTests = testsByProject.get(project) ?? []
-      const matched = projectTests.filter((file) => node.inputs.some((inp) => matchesGraphInput(inp, file)))
+      const matched = projectTests.filter((file) => node.inputs.some((inp) => matchesInput(inp, file)))
       targetTests = matched.length > 0 ? matched : projectTests
     } else {
       targetTests = testsByProject.get(project) ?? []
@@ -1851,7 +2071,7 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
       : sameProjectChanged
       ? fileDiffs.filter((d) => (project === "." ? belongsToRoot(d.path) : d.path.startsWith(`${project}/`)))
       : signal.directInputMatch && node !== undefined && node.inputs.length > 0
-      ? fileDiffs.filter((d) => node.inputs.some((inp) => matchesGraphInput(inp, d.path)))
+      ? fileDiffs.filter((d) => node.inputs.some((inp) => matchesInput(inp, d.path)))
       : []
 
     const exportedSignatureChange = relevantDiffs.some((d) => d.exportedSignatureChanged)
@@ -1907,6 +2127,9 @@ export const analyzeSnapshotImpact = (input: SnapshotInput): SnapshotImpactResul
     fileDiffs,
     candidates,
     graphSignals,
-    parsedFilesCount
+    parsedFilesCount,
+    syntaxCacheHits,
+    edgeCacheHits,
+    edgeComputations
   }
 }
