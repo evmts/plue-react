@@ -921,6 +921,14 @@ describe("write", () => {
       }
     })
 
+    it("leaves a checkout file named -- alone during Python setup and state cleanup", () => {
+      const file = join(at.repo, "--")
+      writeFileSync(file, "unchanged", { mode: 0o444 })
+      const before = statSync(file).mode
+      pass({ alone: true, python: true }, "test -x \"$RUNNER_TOOL_CACHE/python/bin/pip\"")
+      expect(statSync(file).mode).toBe(before)
+    })
+
     // `go mod download` leaves directories nothing can be written into.
     it("empties RUNNER_TEMP when a step left a read-only directory in it", () => {
       const cache =
@@ -1634,10 +1642,11 @@ describe("a step with a time limit", () => {
     pass({ first: true }, "true")
     const pids = join(at.home, "pids")
     const began = Date.now()
-    const ran = run({ limit: 1 }, `(trap '' TERM; echo $BASHPID > ${quote(pids)}; sleep 300) & sleep 300`)
+    // Bash 3.2 has no BASHPID. The parent knows the PID, and exec keeps it when starting sleep.
+    const ran = run({ limit: 1 }, `(trap '' TERM; exec sleep 300) & echo $! > ${quote(pids)}; sleep 300`)
     expect(ran.status).toBe(124)
     expect(Date.now() - began).toBeGreaterThanOrEqual(11_000)
-    expect(alive(Number(readFileSync(pids, "utf8")))).toBe(false)
+    expect(await gone(Number(readFileSync(pids, "utf8")))).toBe(true)
   })
 
   it("stops the step at its limit when it cannot write down that the limit ran out", () => {

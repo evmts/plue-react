@@ -863,9 +863,15 @@ const python = (fail: (why: string) => string): ReadonlyArray<string> => [
   `__py=$RUNNER_TOOL_CACHE/python/bin`,
   `if [ ! -x "$__py/pip3" ]; then`,
   `  __p=$(command -v python3 || command -v python) || ${fail("this job sets up Python, and this machine has none")}`,
-  `  mkdir -p -- "$__py" && ln -sf -- "$__p" "$__py/python" && ln -sf -- "$__p" "$__py/python3" &&`,
-  `    printf '#!/usr/bin/env bash\\nexec %q -m pip "$@"\\n' "$__p" > "$__py/pip" && chmod +x -- "$__py/pip" &&`,
-  `    cp -- "$__py/pip" "$__py/pip3" || exit 1`,
+  // Apple's python3 dispatches by the name it is invoked with. A link named python asks for a different tool.
+  // Write fresh launchers so a link already in the tool directory cannot redirect a write.
+  `  mkdir -p -- "$__py" && __new=$(mktemp -d "$__py/.setup.XXXXXX") &&`,
+  `    printf '#!/usr/bin/env bash\\nexec %q "$@"\\n' "$__p" > "$__new/python" &&`,
+  `    printf '#!/usr/bin/env bash\\nexec %q -m pip "$@"\\n' "$__p" > "$__new/pip" &&`,
+  // BSD chmod treats -- after the mode as a file in the checkout. Put it before the mode here and in __ci_gone.
+  `    chmod -- +x "$__new/python" "$__new/pip" &&`,
+  `    cp -- "$__new/python" "$__new/python3" && cp -- "$__new/pip" "$__new/pip3" &&`,
+  `    mv -- "$__new/"* "$__py/" && rmdir -- "$__new" || exit 1`,
   `fi`,
   `export PATH="$__py:$PATH"`
 ]
@@ -1026,7 +1032,7 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
       // there.
       `__ci_gone() {`,
       `  [ -e "$1" ] || [ -L "$1" ] || return 0`,
-      `  [ -L "$1" ] || chmod -R u+w -- "$1" 2>/dev/null`,
+      `  [ -L "$1" ] || chmod -R -- u+w "$1" 2>/dev/null`,
       `  rm -rf -- "$1" 2>/dev/null`,
       `  [ ! -e "$1" ] && [ ! -L "$1" ]`,
       `}`,

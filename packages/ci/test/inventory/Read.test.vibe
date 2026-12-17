@@ -306,13 +306,13 @@ jobs:
         ".github/workflows/ci.yml": 'on: push\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - "uses": "./local tool"\n',
         "local tool/action.yml": "runs: { using: composite, steps: [{ run: echo local, shell: bash }] }",
         "pnpm-workspace.yaml": "packages: [",
-        "Justfile": "a:\n  echo one\n", "justfile": "a:\n  echo two\n"
+        "Justfile": "a:\n  echo one\n", ".justfile": "a:\n  echo two\n"
       })
       const result = try read(root)
       try Effect.try(() => {
         expect(result.jobs[0]?.steps[0]?.command).toBe("echo local")
         expect(result.jobs.filter((job) => job.id === "justfile:a")).toHaveLength(0)
-        expect(result.unsupported?.[0]?.detail).toContain("Justfile, justfile")
+        expect(result.unsupported?.[0]?.detail).toContain(".justfile, Justfile")
         expect(result.unsupported?.map((entry) => entry.feature)).toEqual(["unreadable-file", "malformed-file"])
       })
     })
@@ -373,6 +373,8 @@ jobs:
         ".ruby-version": "3"
       })
       const real = try FileSystem.FileSystem
+      // Keep the fallback root comparable with real paths even when the temporary directory is a symlink.
+      const canonical = try real.realPath(root)
       const faulty: FileSystem.FileSystem = {
         ...real,
         realPath: (file) => file.endsWith("/.") || file.endsWith(".nvmrc") ? fail(denied("realPath")) : real.realPath(file),
@@ -381,7 +383,7 @@ jobs:
         readFileString: (file) => file.endsWith(".ruby-version") ? fail(denied("readFileString")) : real.readFileString(file)
       }
       provide FileSystem.FileSystem = faulty {
-        const inventory = try read(`${root}/.`)
+        const inventory = try read(`${canonical}/.`)
         try Effect.try(() => {
           const details = inventory.unsupported?.map((entry) => entry.detail)
           expect(details).toEqual(expect.arrayContaining([

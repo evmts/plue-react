@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { type Job, script, shell, withVariant } from "../../src/contract/Inventory.vibe"
@@ -28,7 +28,8 @@ const git = (root: string, ...args: ReadonlyArray<string>): string => {
  * commit under replay has a parent as a merged pull request has.
  */
 export const repository = (files: Readonly<Record<string, string>>): Repository => {
-  const root = mkdtempSync(join(tmpdir(), "smithers-ci-workflow-"))
+  // A step starts with the physical working directory, even when TMPDIR goes through a symlink.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-ci-workflow-")))
   const temp = mkdtempSync(join(tmpdir(), "smithers-ci-state-"))
   git(root, "init", "--quiet", "--initial-branch=main")
   git(root, "commit", "--quiet", "--allow-empty", "-m", "first")

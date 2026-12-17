@@ -3,7 +3,16 @@
  * runner, on a machine that has only `python3`. Real workflows, run as the baseline and a target run them.
  */
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs"
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -80,7 +89,9 @@ describe("a job that sets Python up", () => {
       - run: |
           for p in python python3 pip pip3; do printf '%s ' "$(command -v $p)"; done
           printf '%s' "$RUNNER_TOOL_CACHE"
-      - run: python -c 'import sys; print(sys.version_info[0])'
+      - run: |
+          python -c 'import sys; print(sys.version_info[0])'
+          for p in python python3; do "$p" -c 'import os, sys; print(os.path.realpath(sys.executable))'; done
       - run: pip --version 2>&1 || true
       - run: python3 -m pip --version 2>&1 || true
 `)
@@ -96,13 +107,32 @@ describe("a job that sets Python up", () => {
     for (const program of [pythonAt, python3At, pipAt, pip3At]) {
       expect(program.startsWith(`${tools}/`), program).toBe(true)
     }
-    expect(realpathSync(pythonAt)).toBe(python3())
-    expect(realpathSync(python3At)).toBe(python3())
-    expect(version).toBe("3")
+    // On macOS /usr/bin/python3 is a launcher. Check the interpreter it actually starts for both names.
+    const interpreter = spawnSync(python3(), ["-c", "import os, sys; print(os.path.realpath(sys.executable))"], {
+      encoding: "utf8"
+    })
+    expect(interpreter.status, interpreter.stderr).toBe(0)
+    expect(version).toBe(`3\n${interpreter.stdout.trim()}\n${interpreter.stdout.trim()}`)
     // pip is the machine's Python's own pip, whether that has one or not; each names the program it was run as.
     const named = (text: string | undefined): string => (text ?? "").replace(/\S*\/(?=python)/g, "")
     expect(named(pip)).toBe(named(same))
     expect(named(pip)).toMatch(/python ?3/)
+  })
+
+  it("invokes a launcher by its original name and preserves arguments under each alias", () => {
+    const repo = repository({
+      [file]: workflow(`
+      - uses: actions/setup-python@v5
+      - run: python 'one two'; python3 three; pip four; pip3 five
+`)
+    })
+    repositories.push(repo)
+    const bin = mkdtempSync(join(repo.temp, "machine with spaces-"))
+    writeFileSync(join(bin, "python3"), `#!/bin/sh\nprintf '<%s>' "\${0##*/}" "$@"\n`, { mode: 0o755 })
+    const ran = runJob(repo, jobOf(repo), {}, `${bin}:${process.env.PATH}`)
+    expect(ran.at(-1)?.output).toBe(
+      "<python3><one two><python3><three><python3><-m><pip><four><python3><-m><pip><five>"
+    )
   })
 
   it("gives the steps of a job that sets no Python up nothing", () => {
