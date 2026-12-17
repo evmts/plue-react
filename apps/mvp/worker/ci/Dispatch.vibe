@@ -53,11 +53,25 @@ export type DispatchRequest = typeof DispatchRequest.Type
  */
 export const enabled = Config.Boolean("REPO_FLOWS").pipe(Config.withDefault(false))
 
+const parseRepositories = (value: string) =>
+  new Set(value.split(",").map((name) => name.trim().toLowerCase()).filter((name) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)))
+
 /** Comma-separated owner/name allowlist; unset or blank allows no repositories. */
 const repositorySet = (key: string) => Config.String(key).pipe(
   Config.withDefault(""),
-  Config.map((value) => new Set(value.split(",").map((name) => name.trim().toLowerCase()).filter((name) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)))),
+  Config.map(parseRepositories),
 )
+
+/** Keep the global quota at zero during a limited rollout so older hosts also deny admission. */
+export const hostedSettings = Effect.gen(function* () {
+  const scoped = yield* Hosted.scopedPerHour
+  const global = yield* Hosted.perHour
+  const scope = yield* repositorySet("REPO_FLOWS_HOSTED_CI_REPOSITORIES")
+  return {
+    perHour: scoped > 0 ? scoped : global,
+    mayAct: (id: string) => scoped === 0 || (id.startsWith("github/") && scope.has(id.slice("github/".length).toLowerCase())),
+  }
+})
 
 export const hostedPerHour = Hosted.perHour
 export const repositories = repositorySet("REPO_FLOWS_REPOSITORIES")

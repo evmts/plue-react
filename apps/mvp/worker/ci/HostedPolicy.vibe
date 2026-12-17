@@ -6,10 +6,13 @@ import * as Store from "../github/Store.vibe"
 // Webhook admission for the generated ci workflow. Deployment policy, installation,
 // capacity, and the reviewed default-branch source are independent requirements.
 // It grants no authority for manual, scheduled, post-merge or named-machine jobs.
-export const perHour = Config.schema(
+const quota = (key: string) => Config.schema(
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60 })),
-  "REPO_FLOWS_HOSTED_CI_PER_HOUR",
+  key,
 ).pipe(Config.withDefault(0))
+
+export const perHour = quota("REPO_FLOWS_HOSTED_CI_PER_HOUR")
+export const scopedPerHour = quota("REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR")
 
 export interface Policy {
   readonly perHour: number

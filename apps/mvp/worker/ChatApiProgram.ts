@@ -221,13 +221,13 @@ export interface Door {
 export const program = (options: ProgramOptions = {}) =>
   Effect.gen(function*() {
     const repoFlows = yield* Dispatch.enabled
-    const hostedPerHour = yield* Dispatch.hostedPerHour
+    const { perHour: hostedPerHour, mayAct: hostedRepositoryAllowed } = yield* Dispatch.hostedSettings
     const repositories = yield* Dispatch.repositories
     const manualRepositories = yield* Dispatch.manualRepositories
     const homeRepository = yield* Conversations.configuredHomeRepositoryNames
     // The job machines the deployment declared beside the default one (docs/features/ci.md#machines).
     const machines = yield* JobMachines.declared.pipe(Effect.orDie)
-    return yield* configuredProgram(options, { repoFlows, hostedPerHour, repositories, manualRepositories, homeRepository, machines })
+    return yield* configuredProgram(options, { repoFlows, hostedPerHour, hostedRepositoryAllowed, repositories, manualRepositories, homeRepository, machines })
   })
 
 /** All deployment choices below are already captured before Alchemy builds the handlers. */
@@ -237,9 +237,10 @@ const socketChecks = (options: ProgramOptions): SocketChecks.Options => ({
   ...(options.localRoles === undefined ? {} : { localRoles: options.localRoles })
 })
 
-const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, repositories, manualRepositories, homeRepository, machines }: {
+const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, hostedRepositoryAllowed, repositories, manualRepositories, homeRepository, machines }: {
   readonly repoFlows: boolean
   readonly hostedPerHour: number
+  readonly hostedRepositoryAllowed: (id: string) => boolean
   readonly repositories: ReadonlySet<string>
   readonly manualRepositories: ReadonlySet<string>
   readonly homeRepository: { readonly owner: string; readonly name: string }
@@ -1049,6 +1050,7 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, 
       repositories,
       repoFlows,
       hostedPerHour,
+      hostedRepositoryAllowed,
       manualRepositories,
       homeRepository,
       ...(options.dev === true ? { dev: true } : {}),

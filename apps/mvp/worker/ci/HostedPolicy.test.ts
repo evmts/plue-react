@@ -67,6 +67,28 @@ test("deployment capacity defaults to zero and only accepts a bounded integer", 
   for (const value of ["-1", "61", "1.5"]) await expect(read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: value })).rejects.toBeDefined()
 })
 
+test("an explicit hosted scope limits admission without granting custom dispatch", async () => {
+  const read = (config: Record<string, string>) => Effect.runPromise(Dispatch.hostedSettings.pipe(
+    Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(config)),
+  ))
+  const global = await read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: "2" })
+  expect(global.perHour).toBe(2)
+  expect(global.mayAct("github/acme/widgets")).toBe(true)
+  const scoped = { REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "5" }
+  expect((await read(scoped)).mayAct("github/acme/widgets")).toBe(false)
+  await expect(read({ REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "61" })).rejects.toBeDefined()
+  for (const value of ["", "  ", "acme/*,invalid", "other/widgets"]) {
+    const policy = await read({ ...scoped, REPO_FLOWS_HOSTED_CI_REPOSITORIES: value })
+    expect(policy.mayAct("github/acme/widgets")).toBe(false)
+  }
+  const policy = await read({ ...scoped, REPO_FLOWS_HOSTED_CI_PER_HOUR: "2", REPO_FLOWS_HOSTED_CI_REPOSITORIES: " Acme/Widgets, other/Repo " })
+  expect(policy.perHour).toBe(5)
+  expect(policy.mayAct("github/acme/widgets")).toBe(true)
+  expect(policy.mayAct("github/other/repo")).toBe(true)
+  expect(policy.mayAct("github/acme/widgets-extra")).toBe(false)
+  expect(policy.mayAct("gitlab/acme/widgets")).toBe(false)
+})
+
 test("requires the signed installation, deployment policy and trust before reading GitHub", async () => {
   const { request, settings, impl, github, remember } = await fixture()
   expect(request.installationId).toBe(INSTALLATION_ID)

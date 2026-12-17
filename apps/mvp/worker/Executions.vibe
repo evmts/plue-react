@@ -160,6 +160,7 @@ interface ProgramOptions {
   /** `REPO_FLOWS`: whether repositories' flows run, their schedules' ticks included (docs/features/ci.md#schedules). */
   readonly repoFlows?: boolean
   readonly hostedPerHour?: number
+  readonly hostedRepositoryAllowed?: (id: string) => boolean
   readonly manualRepositories?: ReadonlySet<string>
 }
 
@@ -621,7 +622,8 @@ const object = <E, R>(
           options.repoFlows === true && options.hostedPerHour !== undefined && options.hostedPerHour > 0
             ? { hosted: {
               perHour: options.hostedPerHour,
-              mayAct: (id: string) => ready.mayAct(id) && !options.manualRepositories?.has(id.slice("github/".length)),
+              mayAct: (id: string) => ready.mayAct(id) && options.hostedRepositoryAllowed?.(id) !== false &&
+                !options.manualRepositories?.has(id.slice("github/".length)),
             } }
             : {}
         const dispatchServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>

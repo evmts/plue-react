@@ -324,6 +324,9 @@ A local `.env` that raises a limit for development, such as `MODEL_DAILY_TOKEN_B
 | `CHATAPI_PLACEMENT_REGION` | no | ChatApi (the stack) | the cloud region ChatApi's requests run beside, such as `aws:us-east-1` with the database; unset, near whoever sent each request ([Placement](#placement)) |
 | `REPO_FLOWS` | no | ChatApi | `true` lets GitHub's pushes and pull requests start repositories' own flows, each job on its own machine ([ci.md](features/ci.md#triggers)); off unless set |
 | `REPO_FLOWS_REPOSITORIES` | no | ChatApi | Comma-separated repository names admitted for manual runs, GitHub dispatch and schedules. Defaults empty. |
+| `REPO_FLOWS_HOSTED_CI_PER_HOUR` | no | ChatApi | Generated CI runs per repository and installation per hour. Zero disables it by default. Maximum 60. |
+| `REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR` | no | ChatApi | A positive value up to 60 overrides the global quota and requires the hosted repository list. Defaults to zero. |
+| `REPO_FLOWS_HOSTED_CI_REPOSITORIES` | no | ChatApi | Comma-separated owner/repository names for scoped generated CI only. A missing or empty list admits none in scoped mode. |
 | `REPO_FLOWS_MANUAL_REPOSITORIES` | no | ChatApi | Additional comma-separated repository names admitted for manual runs only. Defaults empty. |
 | `TODO_RUNS` | no | ChatApi | `false` switches the coding factory's `todo` run off, so every TODO stays Queued; on otherwise, with the GitHub App ([todos.md](features/todos.md#the-run)) |
 | `SANDBOX_SECRETS` | no | ChatApi, SandboxObject | `true` routes branch sandbox requests through repository-secret egress; off by default. Enabling requires the authorized deployment decision and the real proof in [secrets.md](features/secrets.md#tests). It does not relax the deployment-repository write fence. |
