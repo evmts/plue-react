@@ -226,10 +226,11 @@ export const bundleOnce = (options: {
   readonly external?: ReadonlyArray<string>
   readonly keyedOn?: ReadonlyArray<string>
 }): string => {
+  const builder = fixture("bundle.ts")
   const recorded = bundleInputs(options.directory)
   if (recorded.length > 0) {
     // Complete older source-only records before trusting a cached bundle.
-    const inputs = [...new Set([...recorded, ...bundleManifests(recorded)])]
+    const inputs = [...new Set([builder, ...recorded, ...bundleManifests(recorded)])]
     const cached = join(options.directory, `bundle-${keyOf(inputs)}.mjs`)
     if (existsSync(cached)) return cached
   }
@@ -252,12 +253,13 @@ export const bundleOnce = (options: {
     // none until one is made.
     banner: { js: "import { createRequire as ___cr } from 'node:module'; const require = ___cr(import.meta.url);" }
   }
-  const built = spawnSync(process.execPath, [fixture("bundle.ts"), JSON.stringify(esbuildOptions)], {
+  const built = spawnSync(process.execPath, [builder, JSON.stringify(esbuildOptions)], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024
   })
   if (built.status !== 0) throw new Error(`esbuild failed for ${options.entryPoint}:\n${built.stderr}`)
   const sources = [
+    builder,
     ...(JSON.parse(built.stdout) as ReadonlyArray<string>).map((input) => resolve(workingDirectory, input)),
     ...options.keyedOn ?? []
   ]

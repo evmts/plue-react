@@ -14,7 +14,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -22,7 +22,8 @@ import { buildBin, bundleInputs, bundleOnce } from "./fixtures/helpers.ts"
 
 /** An entry that reaches a module outside its own directory, as `bin.ts` does. */
 const project = (): { readonly entryPoint: string; readonly dependency: string; readonly directory: string } => {
-  const root = mkdtempSync(join(tmpdir(), "migrate-bundle-"))
+  // esbuild records physical paths, including under the macOS /var symlink.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "migrate-bundle-")))
   mkdirSync(join(root, "entry"))
   mkdirSync(join(root, "dependency"))
   const dependency = join(root, "dependency", "greeting.ts")
@@ -162,5 +163,6 @@ describe("buildBin", () => {
     // part the old mtime rule never looked at.
     expect(inputs.filter((input) => !input.startsWith(root)).length).toBeGreaterThan(inputs.length / 2)
     expect(inputs).toContain(join(root, "package.json"))
+    expect(inputs).toContain(join(root, "test", "fixtures", "bundle.ts"))
   })
 })
