@@ -113,7 +113,7 @@ export const validToolName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9.
 const modeled = new Set([
   ...otherNames.keys(),
   "actions/setup-node", "actions/setup-python", "actions/setup-go", "actions/setup-java", "actions/setup-dotnet",
-  "ruby/setup-ruby", "astral-sh/setup-uv", "oven-sh/setup-bun", "pnpm/action-setup", "extractions/setup-just",
+  "ruby/setup-ruby", "astral-sh/setup-uv", "denoland/setup-deno", "oven-sh/setup-bun", "pnpm/action-setup", "extractions/setup-just",
   "docker/setup-buildx-action", "docker/setup-compose-action", "bufbuild/buf-setup-action", "snok/install-poetry",
   "determinatesystems/nix-installer-action", "dtolnay/rust-toolchain", "r-lib/actions/setup-r", "supabase/setup-cli",
   "actions-rust-lang/setup-rust-toolchain", "homebrew/actions/setup-homebrew", "hashicorp/setup-terraform",
@@ -183,6 +183,17 @@ const isOff = (value: unknown): boolean => value === undefined || value === null
  * too, or something the steps after it see that was not read, which keeps the job from being run.
  */
 const alsoDoes = (action: string, inputs: Record<string, unknown>): Pick<Setup, "command" | "problem"> => {
+  if (action === "denoland/setup-deno") {
+    // v1 and v2 have different defaults. Accept only explicit versions the machine check can compare.
+    const version = input(inputs, "deno-version")
+    if (version === undefined || !/^v?\d+(?:\.\d+)?(?:\.(?:\d+|x))?$/.test(version)) {
+      return { problem: "needs an explicit numeric Deno version or version series" }
+    }
+    // A cache hash implies a cache even without cache: true. A version file overrides deno-version.
+    if (!isOff(inputs["cache"]) || Object.keys(inputs).some((key) => key !== "deno-version" && key !== "cache")) {
+      return { problem: "uses Deno setup options beyond the version" }
+    }
+  }
   if (action === "ruby/setup-ruby" && !isOff(inputs["bundler-cache"])) {
     // The action installs the gems into the checkout, never into the machine's own gem directory.
     return isOn(inputs["bundler-cache"]) && inputs["working-directory"] === undefined

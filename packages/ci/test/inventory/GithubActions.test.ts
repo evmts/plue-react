@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-import type { Job } from "../../src/contract/Inventory.vibe"
+import { ci, type Job, notReplayed } from "../../src/contract/Inventory.vibe"
 import { assemble } from "../../src/inventory/Draft.vibe"
 import { readWorkflow } from "../../src/inventory/GithubActions.vibe"
+import { neededTools, onMachine } from "../../src/inventory/Tools.ts"
 
 const file = ".github/workflows/ci.yml"
 const read = (text: string) => readWorkflow(file, text)
@@ -784,6 +785,58 @@ jobs:
 })
 
 describe("readWorkflow toolchains", () => {
+  it("keeps the independent Deno check while excluding jobs that need credentials or write access", () => {
+    const inventory = assemble("r", "c", [read(`
+on: [push, pull_request]
+jobs:
+  deno:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: ./ }
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with: { deno-version: v1.x }
+      - run: deno test
+  browser:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/example/test
+      credentials: { username: example, password: "\${{ secrets.GITHUB_TOKEN }}" }
+    steps:
+      - run: npm test
+  publish:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - run: npm publish
+  provider:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+        env: { PROVIDER: "\${{ secrets.PROVIDER }}" }
+  dependent:
+    runs-on: ubuntu-latest
+    needs: browser
+    steps:
+      - run: npm test
+`)])
+    expect(ci(inventory).jobs.map((job) => job.id)).toEqual(["ci.yml:deno"])
+    expect(notReplayed(inventory).map((job) => [job.job, job.reasons.map((reason) => reason.feature)])).toEqual([
+      ["ci.yml:browser", ["container"]],
+      ["ci.yml:publish", ["write-permission"]],
+      ["ci.yml:provider", ["secret"]],
+      ["ci.yml:dependent", ["needs"]]
+    ])
+    expect(neededTools(inventory, "linux")).toEqual(["deno"])
+    expect(ci(onMachine(inventory, "linux", new Map())).jobs).toEqual([])
+    const installed = (version: string) =>
+      onMachine(inventory, "linux", new Map([["deno", { program: "deno", version }]]))
+    expect(installed("2.0.0").toolVersions).toEqual([
+      { job: "ci.yml:deno", tool: "deno", asked: "v1.x", found: "2.0.0" }
+    ])
+    expect(installed("1.45.0").toolVersions).toBeUndefined()
+  })
+
   it("records the tools setup actions stand for, with their job, and their version when it is known", () => {
     const { jobs, toolchains } = read(`
 on: push

@@ -78,7 +78,9 @@ export const checkoutProblems = (
   }
   const other = given("repository")
   if (other !== "" && (other !== repository || repository === undefined)) problems.push("checks out another repository")
-  if (given("path") !== "") problems.push("checks the repository out into another directory")
+  // actions/checkout resolves the path relative to GITHUB_WORKSPACE.
+  const path = given("path")
+  if (path !== "" && path !== "." && path !== "./") problems.push("checks the repository out into another directory")
   const ref = given("ref")
   if (ref === undefined || (typeof ref === "string" ? ref !== "" : !isCommit(ref))) {
     problems.push("checks out a commit that may not be the one under replay")

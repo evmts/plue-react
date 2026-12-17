@@ -70,6 +70,17 @@ describe("checkoutProblems", () => {
   })
 
   // actions/checkout inputs: path is relative to $GITHUB_WORKSPACE.
+  it("accepts the root written explicitly and still checks the rest of the inputs", () => {
+    expect(checkoutProblems({ path: "." }, repository, text)).toEqual([])
+    expect(checkoutProblems({ path: "./" }, repository, text)).toEqual([])
+    expect(checkoutProblems({ path: "./", submodules: "recursive" }, repository, text)).toEqual([
+      "checks out submodules"
+    ])
+    for (const path of ["./nested", "../", ["."]]) {
+      expect(checkoutProblems({ path }, repository, text)).toEqual(["checks the repository out into another directory"])
+    }
+  })
+
   it("refuses another directory", () => {
     expect(checkoutProblems({ path: "eliza" }, repository, text)).toEqual([
       "checks the repository out into another directory"

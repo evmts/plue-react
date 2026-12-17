@@ -35,6 +35,17 @@ const matched = (pattern: RegExp) => (detail: string): string | undefined => pat
 
 const systems: Readonly<Record<string, string>> = { darwin: "macOS", linux: "Linux", win32: "Windows" }
 
+// Saved inventories prefix each problem with a job and step. Recognize only the
+// reader's fixed suffixes. Never echo the repository's own checkout inputs.
+const checkoutInputs: ReadonlyArray<readonly [string, string]> = [
+  ["checks out another repository", "another repository"],
+  ["checks the repository out into another directory", "another directory"],
+  ["checks out a commit that may not be the one under replay", "a potentially different ref"],
+  ["checks out submodules", "submodules"],
+  ["checks out large files", "Git LFS files"],
+  ["checks out part of the repository", "a partial checkout"]
+]
+
 const whole = (detail: string): string => detail
 
 /**
@@ -66,7 +77,12 @@ export const reasons: Readonly<Record<string, Reason>> = {
     none: "it installs or starts something outside the checkout",
     subject: whole
   },
-  checkout: { sentence: "checks out something other than the commit being replayed" },
+  checkout: {
+    sentence: "requests {} from actions/checkout, which this replay cannot reproduce",
+    slot: "WHAT",
+    none: "a different checkout",
+    subject: (detail) => checkoutInputs.find(([problem]) => detail === problem || detail.endsWith(` ${problem}`))?.[1]
+  },
   "computed-name": { sentence: "sets a Make variable whose name is computed" },
   condition: { sentence: "runs only when a condition holds that a replay cannot check" },
   "condition-false": { sentence: "does not run on this kind of change" },
@@ -201,6 +217,7 @@ export const reasons: Readonly<Record<string, Reason>> = {
 
 const nextFor = (feature: string, reason: Reason, subjects: ReadonlyArray<string>): string | undefined => {
   if (feature !== "other-system") return reason.next
+  if (subjects.length > 1 && subjects.includes("Windows")) return "smithers-ci runs on Linux and macOS"
   if (subjects.includes("macOS")) return "run smithers-ci on a Mac"
   if (subjects.includes("Linux")) return "run smithers-ci on Linux"
   return subjects.length === 0 ? reason.next : "smithers-ci runs on Linux and macOS"
@@ -226,7 +243,11 @@ export const reasonsSentence = (
     if (reason === undefined) return `uses something Smithers CI cannot run (${feature})`
     const found = group.map((entry) => reason.subject?.(entry.detail))
     const subjects = [...new Set(found.filter((subject) => subject !== undefined))]
-    const text = reason.sentence.replace("{}", () => subjects.length > 0 ? subjects.join(", ") : reason.none as string)
+    // A matrix can also have variants on this machine. Only the omitted ones are listed here.
+    const sentence = feature === "other-system" && group.some((entry) => entry.detail.includes(") runs on "))
+      ? "has unreplayed variants for {}"
+      : reason.sentence
+    const text = sentence.replace("{}", () => subjects.length > 0 ? subjects.join(", ") : reason.none as string)
     const next = nextFor(feature, reason, subjects)
     return next === undefined ? text : `${text}; ${next}`
   }).join("; ")

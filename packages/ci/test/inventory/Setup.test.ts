@@ -17,6 +17,30 @@ describe("readSetup", () => {
     expect(readSetup("PNPM/action-setup@v4", { RUN_INSTALL: true })?.command).toBe("pnpm install")
   })
 
+  it("uses an installed Deno only for a plain, versioned setup", () => {
+    const uses = "denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed"
+    for (const version of ["v1.x", "2.x", "2", "2.5", "2.5.x", "v1.39.0", "2.9.5"]) {
+      expect(readSetup(uses, { "deno-version": version, cache: false })).toEqual({
+        tools: [{ name: "deno", version }]
+      })
+    }
+    for (
+      const option of [
+        { "deno-version": "" },
+        { "deno-version": "${{ steps.resolve.outputs.version }}" },
+        { "deno-version": "canary" },
+        { "deno-binary-name": "deno_custom" },
+        { "deno-version-file": ".tool-versions" },
+        { cache: true },
+        { "cache-hash": "key" }
+      ]
+    ) {
+      expect(readSetup(uses, { "deno-version": "2.x", ...option })?.problem).toBeDefined()
+    }
+    expect(readSetup(uses, undefined)?.problem).toBeDefined()
+    expect(readSetup("another/setup-deno@v2", { "deno-version": "2.x" })?.problem).toBeDefined()
+  })
+
   it("reads the tool from each form of a setup action's name", () => {
     const tools = (uses: string) => toolOf(uses)?.map((tool) => tool.name)
     expect(tools("actions/setup-node@v4")).toEqual(["node"])

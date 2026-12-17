@@ -516,7 +516,7 @@ what the job names.
 | `automatic-variable`   | uses a variable only Make can fill in                                                                                                    |
 | `build-refused`        | is refused by Smithers build: WHY; the job stays in your CI as it is                                                                     |
 | `changes-machine`      | changes the machine it runs on: WHAT                                                                                                     |
-| `checkout`             | checks out something other than the commit being replayed                                                                                |
+| `checkout`             | requests WHAT from actions/checkout, which this replay cannot reproduce                                                                  |
 | `computed-name`        | sets a Make variable whose name is computed                                                                                              |
 | `condition`            | runs only when a condition holds that a replay cannot check                                                                              |
 | `condition-false`      | does not run on this kind of change                                                                                                      |

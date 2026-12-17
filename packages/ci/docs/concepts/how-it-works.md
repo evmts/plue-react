@@ -93,6 +93,11 @@ the steps after it see (`astral-sh/setup-uv` with `activate-environment`,
 `actions-rust-lang/setup-rust-toolchain` and its `RUSTFLAGS`), does more than a
 tool on your machine stands for. The job of any of these is not run.
 
+For `denoland/setup-deno`, Smithers CI looks for `deno` on the machine when the
+action specifies only a numeric `deno-version` or series such as `v1.x` or
+`2.9.5`. The action can also set `cache: false`. Jobs using a default or
+computed version, version file, binary alias, cache or other option stay out.
+
 Two setup actions also run a command when asked, and the job runs it too:
 `ruby/setup-ruby` with `bundler-cache: true` installs the gems into the
 checkout, and `pnpm/action-setup` with `run_install: true` runs `pnpm install`.

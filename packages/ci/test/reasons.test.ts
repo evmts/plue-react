@@ -98,6 +98,35 @@ describe("reasonsSentence", () => {
     )
   })
 
+  it("names the unsupported checkout inputs once without printing workflow text", () => {
+    expect(sentence(
+      "checkout",
+      "ci.yml: step 1 checks out another repository",
+      "ci.yml: step 1 checks the repository out into another directory",
+      "ci.yml: step 1 checks out a commit that may not be the one under replay",
+      "ci.yml: step 2 checks out submodules",
+      "ci.yml: step 3 checks out large files",
+      "ci.yml: step 3 checks out part of the repository",
+      "checks out submodules"
+    )).toBe(
+      "requests another repository, another directory, a potentially different ref, submodules, Git LFS files, a partial checkout from actions/checkout, which this replay cannot reproduce"
+    )
+    expect(sentence("checkout", "private value")).toBe(
+      "requests a different checkout from actions/checkout, which this replay cannot reproduce"
+    )
+  })
+
+  it("names the missing matrix systems without claiming that the entire job is excluded", () => {
+    expect(sentence(
+      "other-system",
+      "test (os=windows-latest) runs on win32; this machine is linux",
+      "test (os=macos-latest) runs on darwin; this machine is linux"
+    )).toBe("has unreplayed variants for Windows, macOS; smithers-ci runs on Linux and macOS")
+    expect(sentence("other-system", "test (os=macos-latest) runs on darwin; this machine is linux")).toBe(
+      "has unreplayed variants for macOS; run smithers-ci on a Mac"
+    )
+  })
+
   it("says where to run a job for another system", () => {
     expect(sentence("other-system", "ci.yml: t runs on macOS; this machine is Linux")).toBe(
       "runs only on macOS; run smithers-ci on a Mac"

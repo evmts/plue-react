@@ -58,6 +58,27 @@ describe.concurrent("a first run that cannot measure anything", () => {
     )
   })
 
+  it("distinguishes a recursive checkout from a different ref before setup", async () => {
+    const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
+    const cases = [
+      ["submodules: recursive", "submodules"],
+      ["ref: private-ref", "a potentially different ref"]
+    ] as const
+    for (const [input, problem] of cases) {
+      const root = repository(tests(runner, `        with: { ${input} }`))
+      const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check"], root)
+      expect(outcome).toEqual({
+        code: 3,
+        stdout: "",
+        stderr: [
+          "smithers-ci: inventory: 0 of 1 CI job can be reproduced on this machine",
+          `  main.yml:test  requests ${problem} from actions/checkout, which this replay cannot reproduce`,
+          ""
+        ].join("\n")
+      })
+    }
+  })
+
   it("names the tool to install when the one job needs a tool this machine lacks, and exits 3", async () => {
     const setup = "      - uses: taiki-e/install-action@v2\n        with: { tool: no-such-tool-of-smithers-ci@9.1 }"
     const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"

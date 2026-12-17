@@ -408,10 +408,13 @@ every job left out with the matching
 | `expression`      | has a step whose `${{ }}` reads what only GitHub knows, or what another job gave    |
 | `secret`          | has a step that receives a secret                                                   |
 | `uses`            | uses an action that is none of those above                                          |
-| `checkout`        | checks out something other than the commit under replay                             |
+| `checkout`        | needs another repository, directory or ref, submodules, LFS or a partial checkout   |
 | `runner-variable` | has a script that names a runner variable no runner gives, or one only GitHub knows |
 | `services`        | starts service containers                                                           |
 | `needs`           | needs a job that is left out                                                        |
+
+For a matrix that spans systems, the report lists the variants left out.
+A run on macOS can cover Mac variants. Windows variants stay in GitHub Actions.
 
 A job left out is not run in the baseline either, so the times compare the same
 work on both sides.
