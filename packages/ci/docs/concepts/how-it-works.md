@@ -357,17 +357,22 @@ date. One thing is lost: the gaps between a long step's files are not kept.
 | The lint configuration     | hit      | runs           | hit        |
 | `package-lock.json`        | runs     | runs           | runs       |
 
-A step that reached the network, or a program outside its own run, stores
-nothing and runs every time: what those answered is on no list. A step reaches
-one when it connects to it or sends to its address, a UDP datagram included,
-so a step that looks up a name through a resolver runs every time too. A
-program the step started itself, listening on a local port or a socket path, is
-part of its run. The kernel's own answers about the machine's network, such as
-its list of interfaces, are the machine's state, as `/proc` is. A step that is
-a server and only listens is stored like any other: nothing it hears is on its
-list, and on a CI runner nothing outside the job sends to it. For a day
-after such a run the step runs without the recording, which costs time and
-would store nothing.
+Smithers normally stores no result when a step contacts the network or a
+program outside the run. A connection, a UDP datagram or a DNS lookup can
+depend on an answer that Smithers cannot check on the next commit.
+
+For 24 hours after that run, Smithers still checks for an earlier result
+whose recorded inputs match. This lookup requires a working recorder.
+On a miss, the step runs without tracing its reads or storing a result.
+After 24 hours, Smithers records the next miss. If that run reaches
+outside again, the 24 hours start over.
+
+A server the step starts itself belongs to the run. The step can connect
+to it over a local port or socket path. Listening alone allows reuse,
+but the recorder cannot track incoming requests. Use an isolated runner
+where nothing outside the job sends them. The kernel's answers about the
+machine's network, such as its list of interfaces, count as machine state,
+like `/proc`.
 
 An install that fetches exactly what a lockfile pins is an exception.
 Examples include `npm ci`, `pnpm install --frozen-lockfile`,

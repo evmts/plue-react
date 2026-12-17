@@ -472,8 +472,9 @@ below follows `smithers-ci`.
    in this checkout. Reports describe the saved revision. Compare its hash
    with your current checkout before drawing conclusions. A mismatch keeps
    its report and returns exit code 1.
-4. Use `stop ID` to request cancellation. If cleanup is still in progress
-   after 15 seconds, check status again. Stopping twice is safe. Use
+4. Use `stop ID` to request cancellation. It polls for up to about
+   a minute. If the run is still active, the command exits with code 4.
+   Check `status ID` again. Stopping twice is safe. Use
    `resume ID` after a stop or interruption. Smithers verifies the revision,
    commit count, runner code, platform, Node version, search path and
    confinement choice. Changes require a new run. Each attempt keeps its
