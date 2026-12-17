@@ -417,7 +417,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .edits > p, .decisions > p { font: 540 14px/1.25 Geist,sans-serif; color: var(--lead); margin: 0; padding: 18px 10px 12px }
 .edits { width: 226px }
 .edits label { position: relative; display: grid }
-.edits input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.edits input, .package-example input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
 .edits span, .plan div { min-height: 46px; padding: 0 10px; align-items: center; border-radius: 7px }
 .edits span { display: flex; gap: 10px }
 .edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--rule); border-radius: 50% }
@@ -461,11 +461,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 26px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
 #early, #ci-as-code, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
-.package-example { margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 14px }
-.package-example figcaption { padding: 12px 20px; border-bottom: 1px solid var(--line); font: 500 13px var(--mono); color: var(--muted) }
-.package-example pre { margin: 0; padding: 20px }
+.package-example {
+  display: grid; grid-template-columns: minmax(0,1fr) repeat(5,auto); align-items: center;
+  margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: 14px;
+  color: var(--muted); font: 500 13px var(--mono)
+}
+.package-example figcaption { grid-area: 1 / 1; padding-left: 20px }
+.package-example button { grid-area: 1 / 6; justify-self: end; justify-content: center; width: 44px; padding: 0; color: inherit; background: transparent }
+.package-example button::before { content: ""; height: 12px; border-left: 9px double }
+.package-example button.paused::before { height: 0; border: 6px solid transparent; border-right: 0; border-left: 10px solid currentColor }
+.package-example label { grid-row: 1; position: relative; text-align: center }
+.package-example label span { display: block; padding: 0 9px; line-height: 44px }
+.package-example button:hover, .package-example label:hover { color: var(--ink) }
+.package-example :checked + span { color: var(--green); box-shadow: inset 0 -2px }
+.package-example :focus-visible + span { outline: 2px solid var(--focus) }
+.package-example pre { grid-area: 2 / 1 / 3 / -1; visibility: hidden; margin: 0; padding: 20px; color: var(--ink); align-self: stretch; border-top: 1px solid var(--line) }
+.package-example label:has(:checked) + pre { visibility: visible }
+@media (prefers-reduced-motion: no-preference) {
+  .package-example label:has(:checked) + pre { animation: reveal-plan .3s ease-out }
+}
 .package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
-.package-example span { color: var(--green); font-weight: 550 }
+.package-example code span { color: var(--green); font-weight: 550 }
 .ecosystem, .nix { grid-column: 1 / -1; border-top: 1px solid var(--line) }
 .ecosystem { display: flex; justify-content: center; align-items: center; gap: 14px;
   padding: 20px; font-size: clamp(16px, 1.6vw, 20px); font-weight: 500; letter-spacing: -.025em; text-wrap: balance }
@@ -553,8 +569,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .dock .prompt p { top: calc(100% + 10px); left: 50%; transform: translateX(-50%) }
   .mechanism, .summary { padding: 32px 18px }
   .mechanism { gap: 16px }
-  .package-example figcaption { padding-inline: 12px }
-  .package-example pre { padding: 14px 12px }
+  .package-example { grid-template-columns: repeat(4,1fr) }
+  .package-example figcaption { grid-column: 1 / 4; padding-left: 12px }
+  .package-example button { grid-column: 4 }
+  .package-example label { grid-row: 2 }
+  .package-example pre { grid-row: 3; padding: 14px 12px }
   .package-example code { font-size: 12px }
   .mechanism .lead { font-size: 15px }
   .summary .metric { font-size: min(9vw, 40px) }
@@ -738,13 +757,55 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <text x="62%" y="115" text-anchor="middle" fill="var(--green)">CI still running</text>
     <text x="62%" y="138" text-anchor="middle" fill="var(--muted)" font-size="15">62% of runtime (simulation median)</text>
   </g>
-</svg></a></section><a class="ecosystem" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><span aria-hidden="true">TS</span>Works across the TypeScript ecosystem ↗</a><section class="mechanism" id="ci-as-code" aria-labelledby="ci-as-code-heading"><div><h2 id="ci-as-code-heading">Configure your CI as code</h2><p class="lead">Use the same checks locally and in CI. This example runs Vitest after pnpm installs your dependencies.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/reference/targets/vitest.md">Configure Vitest</a></div><figure class="package-example"><figcaption>PACKAGE.ts</figcaption><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
+</svg></a></section><a class="ecosystem" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/reference/cheat-sheet.md#typescript-testing-linting-and-documentation"><span aria-hidden="true">TS</span>Works across the TypeScript ecosystem ↗</a><section class="mechanism" id="ci-as-code" aria-labelledby="ci-as-code-heading"><div><h2 id="ci-as-code-heading">Configure your CI as code</h2><p class="lead">Define your checks in TypeScript. Run the same tests, type checks, lint rules, and builds locally and in CI.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/reference/targets/README.md">Browse all targets</a></div><figure class="package-example"><figcaption>PACKAGE.ts</figcaption><button type="button" hidden aria-label="Pause examples"></button><label><input type="radio" name="package" value="test" checked><span>Test</span></label><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
 
 <span>const</span> install = S.Pnpm.Install()
-<span>const</span> test = S.Vitest({ deps: [install] })
+<span>const</span> test = S.Vitest({
+  tests: [S.glob("test/**/*.test.ts")],
+  units: "file",
+  deps: [install]
+})
 
 <span>export const</span> Package = S.Package({
   targets: { install, test }
+})</code></pre><label><input type="radio" name="package" value="types"><span>Types</span></label><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
+
+<span>const</span> install = S.Pnpm.Install()
+<span>const</span> types = S.Typecheck({
+  srcs: [S.glob("src/**/*.ts")],
+  tsconfig: S.file("tsconfig.json"),
+  buildMode: false, incremental: false,
+  deps: [install]
+})
+
+<span>export const</span> Package = S.Package({
+  targets: { install, types }
+})</code></pre><label><input type="radio" name="package" value="lint"><span>Lint</span></label><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
+
+<span>const</span> install = S.Pnpm.Install()
+<span>const</span> lint = S.EsLint({
+  sources: [S.glob("src/**/*.ts")],
+  configs: [S.file("eslint.config.js")],
+  maxWarnings: 0, fix: false,
+  deps: [install]
+})
+
+<span>export const</span> Package = S.Package({
+  targets: { install, lint }
+})</code></pre><label><input type="radio" name="package" value="build"><span>Build</span></label><pre><code><span>import</span> { Smithers as S } from "@smthrs/targets"
+
+<span>const</span> install = S.Pnpm.Install()
+<span>const</span> build = S.TsBuild({
+  srcs: [S.glob("src/**/*.ts")],
+  entries: [S.file("src/index.ts")],
+  tsconfig: S.file("tsconfig.json"),
+  tool: { name: "tsc" },
+  format: "esm", outDir: "dist",
+  deps: [install]
+})
+
+<span>export const</span> Package = S.Package({
+  targets: { install, build }
 })</code></pre></figure></section><details class="nix"><summary>Do you use Nix?</summary><section class="mechanism" id="nix" aria-labelledby="nix-heading"><div><h2 id="nix-heading">First-class Nix support</h2><p class="lead">Bring your own flake. Pin tools with your dev shell or export checks to <code>nix flake check</code>.</p><a href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md">Set up Nix</a></div><a class="diagram" href="https://github.com/smithersai/smithers/blob/main/packages/smithers/build/targets/docs/guides/nix.md"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 26 500 156" role="img" aria-labelledby="nix-title">
   <title id="nix-title">Nix supplies pinned tools to Smithers through a dev shell. Smithers can also export supported checks for nix flake check.</title>
   <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
@@ -767,6 +828,50 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 </svg></a></section></details></div></main><footer><a href="https://smithers.sh">Smithers</a><a class="mobile" href="/blog/launch">Launch</a><a class="mobile" href="/docs/about/benchmarks">Benchmarks</a><a href="#top">Back to top ↑</a></footer></div><!--]/SmithersCI-->
 <script>
 if (location.hash === "#contact") location.replace("/contact")
+for (const panel of document.querySelectorAll(".package-example")) {
+  const choices = Array.from(panel.querySelectorAll("input"))
+  const toggle = panel.querySelector("button")
+  const motion = matchMedia("(prefers-reduced-motion: reduce)")
+  let visible = false
+  let playing = !motion.matches
+  let timer
+
+  function schedule() {
+    clearInterval(timer)
+    if (!playing || !visible || document.hidden) return
+    timer = setInterval(() => {
+      const current = choices.findIndex(input => input.checked)
+      choices[(current + 1) % choices.length].checked = true
+    }, 8000)
+  }
+
+  function setPlaying(value) {
+    playing = value
+    toggle.title = playing ? "Pause examples" : "Play examples"
+    toggle.setAttribute("aria-label", toggle.title)
+    toggle.classList.toggle("paused", !playing)
+    schedule()
+  }
+
+  toggle.hidden = false
+  setPlaying(playing)
+  toggle.addEventListener("click", () => setPlaying(!playing))
+  panel.addEventListener("change", () => setPlaying(false))
+  panel.addEventListener("focusin", event => {
+    if (event.target.matches("input")) setPlaying(false)
+  })
+  panel.addEventListener("pointerdown", event => {
+    if (event.target.closest("pre, label")) setPlaying(false)
+  })
+  motion.addEventListener("change", () => {
+    if (motion.matches) setPlaying(false)
+  })
+  document.addEventListener("visibilitychange", schedule)
+  new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= 0.25
+    schedule()
+  }, { threshold: 0.25 }).observe(panel)
+}
 for (const button of document.querySelectorAll(".prompt button")) {
   const prompt = document.getElementById(button.getAttribute("data-copy-target"))
   const status = button.querySelector("span")

@@ -91,17 +91,51 @@ function editExample(h) {
 const targets = repo + "/blob/main/packages/smithers/build/targets/docs/"
 
 function packageExample(h) {
+  const examples = [
+    ["Test", "test", `S.Vitest({
+  tests: [S.glob("test/**/*.test.ts")],
+  units: "file",
+  deps: [install]
+})`],
+    ["Types", "types", `S.Typecheck({
+  srcs: [S.glob("src/**/*.ts")],
+  tsconfig: S.file("tsconfig.json"),
+  buildMode: false, incremental: false,
+  deps: [install]
+})`],
+    ["Lint", "lint", `S.EsLint({
+  sources: [S.glob("src/**/*.ts")],
+  configs: [S.file("eslint.config.js")],
+  maxWarnings: 0, fix: false,
+  deps: [install]
+})`],
+    ["Build", "build", `S.TsBuild({
+  srcs: [S.glob("src/**/*.ts")],
+  entries: [S.file("src/index.ts")],
+  tsconfig: S.file("tsconfig.json"),
+  tool: { name: "tsc" },
+  format: "esm", outDir: "dist",
+  deps: [install]
+})`]
+  ]
   const keyword = word => h.span.children(word)
   return h.figure.class("package-example").children(
     h.figcaption.children("PACKAGE.ts"),
-    h.pre.children(h.code.children(
-      keyword("import"), ' { Smithers as S } from "@smthrs/targets"\n\n',
-      keyword("const"), " install = S.Pnpm.Install()\n",
-      keyword("const"), " test = S.Vitest({ deps: [install] })\n\n",
-      keyword("export const"), " Package = S.Package({\n",
-      "  targets: { install, test }\n",
-      "})"
-    ))
+    h.button.attr("type", "button").attr("hidden", "").attr("aria-label", "Pause examples").children(),
+    ...examples.flatMap(([label, name, target], i) => {
+      const input = h.input.attr("type", "radio").attr("name", "package").attr("value", name)
+      return [
+        h.label.children(i === 0 ? input.attr("checked", "") : input, h.span.children(label)),
+        h.pre.children(h.code.children(
+          keyword("import"), ' { Smithers as S } from "@smthrs/targets"\n\n',
+          keyword("const"), " install = S.Pnpm.Install()\n",
+          keyword("const"), " " + name + " = " + target + "\n\n",
+          keyword("export const"), " Package = S.Package({\n",
+          "  targets: { install, " + name + " }\n",
+          "})"
+        ))
+      ]
+    })
   )
 }
 
@@ -134,8 +168,8 @@ function landing(h) {
         "Works across the TypeScript ecosystem ↗"
       ),
       feature(h, "ci-as-code", "Configure your CI as code",
-        "Use the same checks locally and in CI. This example runs Vitest after pnpm installs your dependencies.",
-        repo + "/blob/main/packages/smithers/build/docs/reference/targets/vitest.md", "Configure Vitest", packageExample(h)),
+        "Define your checks in TypeScript. Run the same tests, type checks, lint rules, and builds locally and in CI.",
+        repo + "/blob/main/packages/smithers/build/docs/reference/targets/README.md", "Browse all targets", packageExample(h)),
       h.details.class("nix").children(
         h.summary.children("Do you use Nix?"),
         feature(h, "nix", "First-class Nix support",
@@ -176,7 +210,7 @@ async function render(title, description, path, content) {
   const body = html.replace(/{{(mark|copy|preview|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   const scripts = []
-  if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")')
+  if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"))
   if (body.includes('class="prompt"')) scripts.push(asset("copy.js"))
   if (benchmarks) scripts.push(asset("inspect.js"))
   if (path === "/contact") scripts.push(asset("inquiry.js"))
