@@ -11,7 +11,6 @@ const tests = Smithers.glob("//.smithers/flows/review/tests/**/*.ts")
 const check = Smithers.Typecheck({
   // tsconfig.json extends .smithers/flows/tsconfig.json.
   srcs: [...sources, Smithers.file("//.smithers/flows/tsconfig.json")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -20,7 +19,6 @@ const check = Smithers.Typecheck({
 const checkTests = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json, which extends .smithers/flows/tsconfig.json.
   srcs: [...sources, tests, Smithers.file("tsconfig.json"), Smithers.file("//.smithers/flows/tsconfig.json")],
-  deps: [],
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
@@ -32,7 +30,6 @@ const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["tests"]),
   srcs: [...sources, tests, Smithers.file("//.smithers/flows/review/tests/github/fixtures/fake-gh")],
-  deps: [],
   cwd
 })
 // Keep the retained code's security ownership local after deleting the service.
@@ -90,7 +87,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })

@@ -52,7 +52,6 @@ const suite = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.entrypoint(Smithers.file("//.smithers/flows/review/seeded-bugs/run.ts")),
   srcs: sources,
-  deps: [],
   cwd
 })
 
@@ -76,9 +75,8 @@ const test = Smithers.NodeTest({
     "security-reproduction.test.ts"
   ]),
   srcs: sources,
-  deps: reads,
   cwd
-})
+}).provide(...reads)
 
 /**
  * Checks the suite's own sources, including its `bun:test` files, against
@@ -90,12 +88,11 @@ const test = Smithers.NodeTest({
 const check = Smithers.Typecheck({
   // tsconfig.json extends the root base.
   srcs: [...sources, Smithers.file("//tsconfig.base.json")],
-  deps: reads,
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-})
+}).provide(...reads)
 
 /**
  * Security review of the suite's harness and corpus: `security` reviews the
@@ -180,7 +177,6 @@ const bench = Smithers.NodeBench({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   entry: Smithers.file("bench/run.ts"),
   srcs: [...sources, Smithers.file("bench/run.ts")],
-  deps: [],
   cache: true,
   cwd
 })
