@@ -908,6 +908,10 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     return recordOf(outputs === undefined ? { kind: "problem", why: "" } : ran, outputs ?? notRun, undefined)
   }
   // A command before setup could have changed the version file, so only read a fresh checkout.
+  // Restores and downloads may replace a version file even without a shell step.
+  if (action === "actions/cache" || action === "actions/cache/restore" || action === "actions/download-artifact") {
+    state.checkedOut = false
+  }
   const setup = readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
   if (setup !== undefined) {
     // The inventory lists the version as the workflow's own files give it. A replay looks for the tool on the

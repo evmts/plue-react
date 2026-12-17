@@ -179,6 +179,23 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version-file: .nvmrc }
       - run: npm test
+  restored:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: .nvmrc, key: version }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc }
+      - run: npm test
+  downloaded:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc }
+      - run: npm test
   absent:
     runs-on: ubuntu-latest
     steps:
@@ -195,7 +212,9 @@ jobs:
           { name: "node", version: "24", action: "actions/setup-node@v6" }
         ])
         const blocked = inventory.jobs.filter((job) => job.unsupported.some((entry) => entry.feature === "uses"))
-        expect(blocked.map((job) => job.id)).toEqual(["ci.yml:changed", "ci.yml:absent"])
+        expect(blocked.map((job) => job.id)).toEqual([
+          "ci.yml:changed", "ci.yml:restored", "ci.yml:downloaded", "ci.yml:absent"
+        ])
       })
     })
 

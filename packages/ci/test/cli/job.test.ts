@@ -119,6 +119,7 @@ describe("--variant", () => {
     ) {
       const outcome = await runIn(flags)
       expect(outcome.code, flags.join(" ")).toBe(exitCodes.usage)
+      if (flags.includes("--mode")) expect(outcome.stderr).toContain("--job is not measured with fast mode")
       expect(requestOf(outcome.stderr)).toBeNull()
     }
   })

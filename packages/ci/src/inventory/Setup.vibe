@@ -253,6 +253,8 @@ const fileVersion = (
     if (line.trim() === "") continue
     const match = /^([a-z][a-z0-9_-]*) +([\d.]+)$/.exec(line)
     if (match === null || (node && match[1] === "node")) return undefined
+    // setup-bun reads the first line starting with "bun", even a preceding "bundler".
+    if (bun && found === undefined && line.startsWith("bun") && match[1] !== tool) return undefined
     if (match[1] !== tool) continue
     const version = match[2] as string
     if (found !== undefined || !numeric.test(version)) return undefined

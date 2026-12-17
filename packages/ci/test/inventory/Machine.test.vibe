@@ -163,6 +163,32 @@ jobs:
       })
     })
 
+  it.effect("strictly checks the requested runtime only when readHere receives a row selector", () =>
+    effect {
+      const root = try repository({
+        ".github/workflows/ci.yml": `
+on: push
+jobs:
+  tool:
+    runs-on: \${{ matrix.os }}
+    strategy: { matrix: { os: [ubuntu-latest, macos-latest] } }
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "99999.x" }
+      - run: node --version
+`
+      })
+      const ordinary = try readHere(root)
+      const strict = try readHere(root, (inventory) => inventory)
+      try Effect.try(() => {
+        expect(ordinary.toolVersions).toContainEqual(expect.objectContaining({ tool: "node", asked: "99999.x" }))
+        expect(strict.jobs[0]?.unsupported).toContainEqual({
+          feature: missingTool,
+          detail: expect.stringContaining("node 99999.x (PATH has")
+        })
+      })
+    })
+
   it.effect("runs the job when the machine cannot be asked, and gives no version it did not read", () =>
     effect {
       const inventory = try read(try repository({ ".github/workflows/ci.yml": workflow }))

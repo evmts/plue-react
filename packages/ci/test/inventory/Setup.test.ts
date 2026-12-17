@@ -148,6 +148,13 @@ describe("readSetup", () => {
     }
   })
 
+  it("declines a bun prefix collision before the first matching asdf entry", () => {
+    const read = (text: string) =>
+      readSetup("oven-sh/setup-bun@v2", { "bun-version-file": ".tool-versions" }, () => text)
+    expect(read("bundler 2.5.0\nbun 1.2.19")?.problem).toContain("bun-version-file")
+    expect(read("bun 1.2.19\nbundler 2.5.0")).toEqual({ tools: [{ name: "bun", version: "1.2.19" }] })
+  })
+
   it("marks file versions that the setup reader cannot resolve", () => {
     for (const name of ["node", "python", "ruby", "go"]) {
       const owner = name === "ruby" ? "ruby" : "actions"

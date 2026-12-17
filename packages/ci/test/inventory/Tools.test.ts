@@ -302,10 +302,23 @@ describe("Node probes for a selected row", () => {
   const requested = (value?: string) =>
     inventory([job("test", { matrix: [{ n: "22" }] })], [tool("node", "test", value)])
   it("accepts a known matching Node and refuses mismatches, missing versions and unresolved ranges", () => {
-    for (const value of ["22", "22.x", "22.19.0", "${{ matrix.n }}"]) {
+    for (const value of ["22", "22.x", "22.X", "22.*", "v22", "22.19.0", "${{ matrix.n }}"]) {
       expect(onMachine(requested(value), "linux", found, true).jobs[0]?.unsupported).toEqual([])
     }
-    for (const value of ["24", ">=22", "22.19.0.x", "lts/*", "${{ matrix.unknown }}", undefined]) {
+    for (
+      const value of [
+        "24",
+        "24.*",
+        "24.X",
+        "v24",
+        "22.1",
+        ">=22",
+        "22.19.0.x",
+        "lts/*",
+        "${{ matrix.unknown }}",
+        undefined
+      ]
+    ) {
       expect(onMachine(requested(value), "linux", found, true).jobs[0]?.unsupported[0]?.feature).toBe(missingTool)
     }
     expect(onMachine(requested("22"), "linux", have({ node: undefined }), true).jobs[0]?.unsupported).toHaveLength(1)
