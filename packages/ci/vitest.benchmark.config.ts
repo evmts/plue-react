@@ -3,7 +3,7 @@ import vibelang from "vibelang-vite"
 import { defineConfig } from "vitest/config"
 
 /**
- * The wall-time benchmarks, `test/**\/*.benchmark.test.ts`: `pnpm exec smthrs test "//packages/ci:bench"` from the
+ * The wall-time benchmarks, `test/**\/*.benchmark.test.ts`: `pnpm exec smthrs test "//packages/ci:benchHeavy"` from the
  * repository root, or `pnpm run benchmark` in this package.
  *
  * They are no part of the suite (`vitest.config.ts` leaves them out). Each holds a time against another time

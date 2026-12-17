@@ -75,7 +75,7 @@ export const suite = (part: {
       testTimeout: 120_000,
       hookTimeout: 120_000,
       include: [...(part.include ?? [...configDefaults.include, "test/**/*.test.vibe"])],
-      // The wall-time benchmarks run on their own (`//packages/ci:bench`, vitest.benchmark.config.ts): a bound on a time
+      // The wall-time benchmarks run on their own (`//packages/ci:benchHeavy`, vitest.benchmark.config.ts): a bound on a time
       // fails with the machine's load, not with the code, and the suite must not.
       exclude: [...configDefaults.exclude, "test/**/*.benchmark.test.ts", ...(part.exclude ?? [])],
       coverage: {

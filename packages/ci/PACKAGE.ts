@@ -99,6 +99,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
     "scripts/box-replay.mjs",
     "scripts/box-replay.sh",
     "scripts/npm-readme.md",
+    "spec/lean/lifecycle/*",
     "test/**/*.mjs",
     "test/fixtures/*.json",
     "test/fixtures/closure-zig/**",
@@ -127,6 +128,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       tests: [Smithers.glob("test/{cli,apply}/**/*.test.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] })],
       testSources: [
         Smithers.glob("test/{cli,apply}/**/*.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] }),
+        Smithers.file("test/fixtures/lifecycle.ts"),
         sharedTestHelpers
       ],
       testData: [
@@ -145,6 +147,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       tests: [Smithers.glob("test/replay/**/*.test.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] })],
       testSources: [
         Smithers.glob("test/replay/**/*.{ts,vibe}", { exclude: ["test/**/*.benchmark.test.ts"] }),
+        Smithers.file("test/fixtures/lifecycle.ts"),
         sharedTestHelpers
       ],
       testData: [
@@ -153,6 +156,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
         "test/replay/*.py",
         "test/replay/*.sh",
         "test/replay/*.mjs",
+        "test/fixtures/lifecycle.json",
         "test/fixtures/failed-steps.json",
         "test/fixtures/replay-report.example.json",
         "scripts/box-replay.mjs"
@@ -197,6 +201,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-*.config.ts",
+        "spec/lean/lifecycle/*",
         "benchmarks/predictive-repos.json",
         "benchmarks/gh-runs/*.jsonl.gz",
         "docs/**/*.md",

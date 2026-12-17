@@ -60963,8 +60963,10 @@
       }
     ],
     "outputs": [
+      "packages/ci/dist/bundle",
       "packages/ci/dist/cjs",
-      "packages/ci/dist/esm"
+      "packages/ci/dist/esm",
+      "packages/ci/dist/vendor"
     ],
     "dependencies": [
       "//packages/ci:cacheModule",
@@ -62700,6 +62702,10 @@
         ]
       },
       {
+        "kind": "file",
+        "path": "packages/ci/test/fixtures/lifecycle.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/ci/test/{cli,native,replay}/**/*.{ts,vibe}",
         "exclude": [
@@ -63035,6 +63041,10 @@
         ]
       },
       {
+        "kind": "file",
+        "path": "packages/ci/test/fixtures/lifecycle.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/ci/test/{cli,native,replay}/**/*.{ts,vibe}",
         "exclude": [
@@ -63111,6 +63121,11 @@
       {
         "kind": "glob",
         "pattern": "packages/ci/test/replay/*.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/test/fixtures/lifecycle.json",
         "exclude": []
       },
       {
@@ -63286,6 +63301,11 @@
       {
         "kind": "glob",
         "pattern": "packages/ci/vitest.part-*.config.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/spec/lean/lifecycle/*",
         "exclude": []
       },
       {
@@ -150489,8 +150509,12 @@
       }
     ],
     "outputs": [
+      "packages/smithers/dist/bundle",
+      "packages/smithers/dist/bundle-build",
       "packages/smithers/dist/cjs",
-      "packages/smithers/dist/esm"
+      "packages/smithers/dist/esm",
+      "packages/smithers/dist/tui",
+      "packages/smithers/dist/vendor"
     ],
     "dependencies": [
       "//packages/smithers:sources-packages-errors",

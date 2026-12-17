@@ -303,6 +303,14 @@ it("releases the leases after low space or an unclassified volume probe failure"
   expect(local.create("worker", "HEAD").removable).toBe(true)
 })
 
+it("refuses unsupported hosts before publishing and releases the name for a retry", () => {
+  const local = workspace(root)
+  onPlatform("freebsd", () => expect(() => local.create("worker", "HEAD")).toThrow(/reflink-capable Linux/))
+  expect(local.list()).toEqual([])
+  expect(fs.readdirSync(join(state, "bases"))).toEqual([])
+  expect(local.create("worker", "HEAD").removable).toBe(true)
+})
+
 it("rejects a non-APFS volume on macOS and never publishes a failed clone", () => {
   const local = workspace(root)
   const volume = fs.statfsSync(root)

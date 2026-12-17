@@ -218,6 +218,19 @@ effect function dispatch(frame: string, allowRun: boolean) {
   }
 }
 
+/**
+ * Consume a segment of decoded text between newlines. An undefined pending
+ * value discards the rest of an oversized frame. At LF, dispatch an empty
+ * frame for a parse error and start clean on the next line.
+ *
+ * @category transport
+ * @since 1.0.0
+ */
+export function frameSegment(pending: string | undefined, part: string, newline: boolean) {
+  const next = pending !== undefined && pending.length + part.length <= 65536 ? pending + part : undefined
+  return newline ? { pending: "", frame: next ?? "" } : { pending: next, frame: undefined }
+}
+
 effect function serveFrames(args: ReadonlyArray<string>) {
   const io = try Stdio.Stdio
   const allowRun = args.length === 1 && args[0] === "--allow-run"
@@ -225,21 +238,18 @@ effect function serveFrames(args: ReadonlyArray<string>) {
     try Stream.run(Stream.make("Usage: smithers-ci mcp [--allow-run]\n"), io.stderr())
     return args[0] === "--help" ? 0 : 2
   }
-  let pending = ""
-  let overflow = false
+  let pending: string | undefined = ""
   for try (const chunk of Stream.decodeText(io.stdin)) {
     const parts = chunk.split("\n")
     for (const [index, part] of parts.entries()) {
-      overflow ||= pending.length + part.length > 65536
-      if (!overflow) pending += part
-      if (index === parts.length - 1) break
-      const result = try dispatch(overflow ? "" : pending, allowRun)
+      const next = frameSegment(pending, part, index < parts.length - 1)
+      pending = next.pending
+      if (next.frame === undefined) break
+      const result = try dispatch(next.frame, allowRun)
       if (result) {
         const json = try Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(result)
         try Stream.run(Stream.make(json + "\n"), io.stdout())
       }
-      pending = ""
-      overflow = false
     }
   }
   return 0

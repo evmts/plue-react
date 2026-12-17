@@ -1,0 +1,11 @@
+name = "ci_lifecycle"
+version = "0.1.0"
+defaultTargets = ["ci-lifecycle"]
+
+[[lean_lib]]
+name = "Lifecycle"
+roots = ["Activity", "Framing", "Live", "Mcp", "Policy", "Progress", "Recovery", "Retries", "Stall", "Worktree"]
+
+[[lean_exe]]
+name = "ci-lifecycle"
+root = "Main"

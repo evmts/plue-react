@@ -143,3 +143,18 @@ export async function generated(
     )
   )
 }
+
+/** Interrupt just one publication or cleanup operation, keeping the planner's scratch files writable. */
+export const deniedChange = (operation: "rename" | "remove", target: string) =>
+  Layer.effect(FileSystem.FileSystem, effect {
+    const fs = try FileSystem.FileSystem
+    const denied = Effect.fail(PlatformError.systemError({
+      _tag: "PermissionDenied", module: "FileSystem", method: operation, pathOrDescriptor: target
+    }))
+    const faulty: FileSystem.FileSystem = {
+      ...fs,
+      rename: (from, to) => operation === "rename" && to === target ? denied : fs.rename(from, to),
+      remove: (path, options) => operation === "remove" && path === target ? denied : fs.remove(path, options)
+    }
+    return faulty
+  })

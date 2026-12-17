@@ -83,6 +83,23 @@ const lease = (path: string) => {
 }
 
 /**
+ * The removal check after validating the view's identity. Read the more
+ * expensive Git evidence only if nothing earlier protects the view.
+ *
+ * @category worktrees
+ * @since 1.0.0
+ */
+export const canRemove = (
+  view: Pick<View, "started" | "edits" | "ignoredFiles" | "base"> & {
+    readonly head: string
+    readonly index: ReadonlyArray<string>
+    readonly status: string
+  }
+): boolean =>
+  !view.started && !view.edits && !view.ignoredFiles && view.head === view.base &&
+  !view.index.some((entry) => /^[a-zS] /.test(entry)) && !view.status
+
+/**
  * Open the calling checkout without creating state until the first write.
  * @category adapters
  * @since 1.0.0
@@ -127,18 +144,32 @@ export const openRepository = (cwd: string) => {
     ])
     const ignored = files(path, "--others", "--ignored", "--exclude-standard")
     const started = existsSync(session(name))
-    const removable = !started && !changed.size && !ignored.length && query(path, "rev-parse", "HEAD") === base &&
-      !files(path, "-v").some((entry) => /^[a-zS] /.test(entry)) &&
-      !query(path, "status", "--porcelain", "--untracked-files=all", "--ignored")
+    const edits = changed.size
+    const ignoredFiles = ignored.length
+    const removable = canRemove({
+      started,
+      edits,
+      ignoredFiles,
+      base,
+      get head() {
+        return query(path, "rev-parse", "HEAD")
+      },
+      get index() {
+        return files(path, "-v")
+      },
+      get status() {
+        return query(path, "status", "--porcelain", "--untracked-files=all", "--ignored")
+      }
+    })
     return {
       name,
       path,
       base,
       started,
-      edits: changed.size,
+      edits,
       changedBytes: size(path, changed),
       ignoredBytes: size(path, ignored),
-      ignoredFiles: ignored.length,
+      ignoredFiles,
       sharedSourceBytes: Number(readFileSync(join(bases, base, "bytes"), "utf8")),
       removable
     }

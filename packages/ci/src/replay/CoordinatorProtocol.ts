@@ -151,23 +151,31 @@ export const createLineSplitter = (
   onLine: (line: string) => void,
   limit: number = maxFrameBytes
 ): { readonly push: (chunk: string) => boolean; readonly flush: () => void } => {
-  let buffered = ""
+  // Rejection is terminal. The reader still calls flush on exit, even after rejecting a chunk.
+  let buffered: string | undefined = ""
+  const reject = () => {
+    buffered = undefined
+    return false
+  }
+  const payload = (raw: string) => raw.endsWith("\r") ? raw.slice(0, -1) : raw
   return {
     push: (chunk: string): boolean => {
+      if (buffered === undefined) return false
       buffered += chunk
       while (true) {
         const newline = buffered.indexOf("\n")
-        if (newline < 0) return Buffer.byteLength(buffered, "utf8") <= limit
+        // A final CR may be the first half of CRLF. If followed by data, count it on the next push.
+        if (newline < 0) return Buffer.byteLength(payload(buffered), "utf8") <= limit || reject()
         const raw = buffered.slice(0, newline)
         buffered = buffered.slice(newline + 1)
-        const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw
-        if (Buffer.byteLength(line, "utf8") > limit) return false
+        const line = payload(raw)
+        if (Buffer.byteLength(line, "utf8") > limit) return reject()
         onLine(line)
       }
     },
     flush: (): void => {
-      if (buffered !== "") {
-        const line = buffered.endsWith("\r") ? buffered.slice(0, -1) : buffered
+      if (buffered) {
+        const line = payload(buffered)
         buffered = ""
         onLine(line)
       }

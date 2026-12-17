@@ -91,6 +91,50 @@ effect function latest(dir: string) {
   return entries.reduce((max, item) => /^[1-9]\d{0,7}$/.test(item) ? Math.max(max, Number(item)) : max, 0)
 }
 
+/**
+ * Before an owner file exists the worker has 30 seconds to claim its attempt.
+ * An owner known to have exited gets no grace period.
+ *
+ * @category recovery
+ * @since 1.0.0
+ */
+export const workerState = (live: boolean | undefined, elapsedMs: number): "starting" | "running" | "interrupted" =>
+  live === undefined ? elapsedMs < 30000 ? "starting" : interrupted : live ? "running" : interrupted
+
+/**
+ * A receipt takes precedence over liveness, cancellation and heartbeat age.
+ *
+ * @category recovery
+ * @since 1.0.0
+ */
+export const recoveredState = (
+  receipt: Outcome["state"] | undefined,
+  worker: ReturnType<typeof workerState>,
+  stopping: boolean,
+  silenceMs: number
+) =>
+  receipt !== undefined ? receipt
+    : worker === interrupted ? interrupted
+    : stopping ? "stopping"
+    : silenceMs > 30000 ? "unknown"
+    : worker
+
+/**
+ * Eligibility before the controller checks the pinned plan and takes the lease.
+ *
+ * @category recovery
+ * @since 1.0.0
+ */
+export const canResume = (state: string) => state === "stopped" || state === interrupted || state === "unknown"
+
+/**
+ * Eligibility before the controller checks the report checksum and schema.
+ *
+ * @category recovery
+ * @since 1.0.0
+ */
+export const canReport = (state: string) => state === "complete" || state === "mismatch"
+
 effect function inspect(base: string, id: string) {
   const path = try Path.Path
   const dir = try io((host) => host.privateDir(path.join(base, id)))
@@ -111,13 +155,11 @@ effect function inspect(base: string, id: string) {
   const now = try Clock.currentTimeMillis
   const last = (try exists(pulse)) ? try io((host) => host.modified(pulse)) : started
   const end = (try exists(done)) ? try outcome(done) : undefined
-  const missing = !(try exists(owner))
-  const running = missing ? now - started < 30000 : try io((host) => host.live(Number(host.read(owner))))
-  const state = end !== undefined ? end.state
-    : !running ? interrupted
-    : (try exists(path.join(folder, "stop"))) ? "stopping"
-    : now - last > 30000 ? "unknown"
-    : missing ? "starting" : "running"
+  const live = (try exists(owner)) ? try io((host) => host.live(Number(host.read(owner)))) : undefined
+  const worker = workerState(live, now - started)
+  const running = worker !== interrupted
+  const stopping = end === undefined && running && (try exists(path.join(folder, "stop")))
+  const state = recoveredState(end?.state, worker, stopping, now - last)
   const log = path.join(folder, "progress")
   const lines = (try exists(log)) ? (try io((host) => host.read(log, true))).split("\n") : []
   const progress = lines.reverse().find((line) =>
@@ -257,7 +299,7 @@ effect function show(record: Status, json: boolean) {
     if (record.progress && active.has(record.state)) try Console.log(record.progress)
     if (record.reason) try Console.log(record.reason)
     if (active.has(record.state)) try Console.log("Check back with smithers-ci status " + record.id)
-    if (record.state === "complete" || record.state === "mismatch") try Console.log("smithers-ci report " + record.id)
+    if (canReport(record.state)) try Console.log("smithers-ci report " + record.id)
   }
 }
 
@@ -307,7 +349,7 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
   let record = try inspect(base, id)
   const folder = path.join(dir, String(record.attempt))
   if (verb === "resume") {
-    if (record.state !== "stopped" && record.state !== interrupted && record.state !== "unknown") {
+    if (!canResume(record.state)) {
       throw refuse("Only stopped or interrupted runs can resume.")
     }
     const saved = try planOf(dir)
@@ -322,7 +364,7 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
       record = try inspect(base, id)
     }
   } else if (verb === "report") {
-    if (record.state !== "complete" && record.state !== "mismatch") throw refuse("No complete report. Run status " + id)
+    if (!canReport(record.state)) throw refuse("No complete report. Run status " + id)
     const bytes = try read(path.join(folder, "report.json"))
     const receipt = try outcome(path.join(folder, "done.json"))
     if ((try io((host) => host.digest(bytes))) !== receipt.checksum) throw refuse("Saved report changed.")

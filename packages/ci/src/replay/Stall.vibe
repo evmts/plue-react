@@ -220,29 +220,41 @@ export const touching = <E, R>(stream: Stream.Stream<Uint8Array, E, R>, watch: W
     try Ref.set(watch.touched, try Clock.currentTimeMillis)
   })
 
+interface Silence {
+  readonly since: number
+  readonly spent: number | undefined
+}
+
+/**
+ * Advance the quiet window by one process-tree reading. An unknown CPU
+ * total resets the window. Only a measured stall returns `undefined`.
+ *
+ * @category monitoring
+ * @since 1.0.0
+ */
+export function stallSample(window: Silence, limitMs: number, now: number, touched: number, cpuMs: number | undefined): Silence | undefined {
+  if (cpuMs === undefined) return { since: now, spent: undefined }
+  // A child that ended takes its time with it: the sum can fall.
+  const spent = Math.min(window.spent ?? cpuMs, cpuMs)
+  const elapsed = now - window.since
+  if (touched > window.since || cpuMs - spent >= workOver(elapsed)) return { since: now, spent: cpuMs }
+  return elapsed >= limitMs ? undefined : { since: window.since, spent }
+}
+
 /** Ends when the tree under `root` has used no CPU and printed nothing for `limitMs`. Else it runs on. */
 effect function untilStalled(root: number, limitMs: number, watch: Watch) {
   const tick = Duration.millis(Math.min(Math.max(limitMs / 20, 100), 30_000))
-  let since = try Clock.currentTimeMillis
-  let spent: number | undefined = undefined
+  let window: Silence = { since: try Clock.currentTimeMillis, spent: undefined }
   while (true) {
     try sleep(tick)
     const now = try Clock.currentTimeMillis
     const entries = (try (watch.table.under?.(root) ?? succeed(undefined))) ?? (try watch.table.read)
     const tree = entries === undefined ? undefined : treeOf(entries, root)
-    // What cannot be measured is never called a stall.
-    if (tree === undefined || tree.pids.length === 0) {
-      since = now
-      spent = undefined
-      continue
-    }
-    if (spent === undefined) spent = tree.cpuMs
-    // A child that ended takes its time with it: the sum can fall.
-    spent = Math.min(spent, tree.cpuMs)
-    if ((try Ref.get(watch.touched)) > since || tree.cpuMs - spent >= workOver(now - since)) {
-      since = now
-      spent = tree.cpuMs
-    } else if (now - since >= limitMs) return
+    const cpuMs = tree === undefined || tree.pids.length === 0 ? undefined : tree.cpuMs
+    const touched = cpuMs === undefined ? now : try Ref.get(watch.touched)
+    const next = stallSample(window, limitMs, now, touched, cpuMs)
+    if (next === undefined) return
+    window = next
   }
 }
 
