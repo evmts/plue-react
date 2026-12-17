@@ -61,4 +61,6 @@ workerd and SQLite. It checks opt-out, consent, concurrent delivery,
 failed storage, one-answer semantics and redaction. Seed 1217 generates
 256 requests at concurrency eight. The local latency budgets are 500 ms
 at p95 for that workload and two seconds from clicking Share to an
-acknowledgement in the browser. They exclude hosted network latency.
+acknowledgement in the browser. A separate three-second budget covers
+navigating to the quickstart and copying a prompt while requests to the
+collector are held open. These budgets exclude hosted network latency.

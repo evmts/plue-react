@@ -13,10 +13,10 @@ measurement are separate opt-ins. A SQLite-backed Durable Object stores
 counts. The site Worker and daily Smithers workflow must bind the collector
 and report reader at deployment.
 
-The five local workerd and browser evaluations passed alongside the six
+The six local workerd and browser evaluations passed alongside the six
 inquiry and splash tests. Seed 1217 with 256 events at concurrency eight
-measured 8.8 ms p95 for local writes. Clicking to share a voluntary answer
-took 54.3 ms to confirm locally. Neither number describes a deployed service.
-TypeScript passed in strict mode. The docs projection and 54 tarball checks
-passed directly. The docs-sync flow launcher could not locate the native
-smithers-jj-export helper in the test workspace.
+measured 10.4 ms p95 for local writes. Sharing a voluntary answer took
+56.8 ms to confirm. With measurement requests held open, navigating to
+the quickstart and copying its prompt took 109.9 ms. These are local
+observations. TypeScript passed in strict mode. Both Smithers docs-sync
+flows passed with the configured native helper, including 54 tarball checks.

@@ -186,10 +186,10 @@ the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
 "$NODE26" "$CLI" replay --job ci.yml:test --variant node=22 --variant os=ubuntu-latest --no-apply-check
 ```
 
-For a job that sets up Deno only when a version axis is nonempty, include that
-axis even on rows that skip setup (for example, `--variant deno=`). Smithers
-recognizes `denoland/setup-deno` when the version and the `!= ''` guard use the
-same string axis, including through a local composite input. Every row must
+If a TypeScript job uses `denoland/setup-deno` only when its version is
+nonempty, include the version axis even on rows that skip setup (for
+example, `--variant deno=`). The version and the `!= ''` guard must use
+the same string axis, including through a local composite input. Every row must
 supply an empty string or a supported numeric version such as `v2.9.6` or
 `2.x`. Use only the `deno-version` input. The generated GitHub workflow leaves
 out jobs that require this conditional setup.

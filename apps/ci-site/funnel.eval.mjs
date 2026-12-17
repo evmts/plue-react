@@ -247,3 +247,37 @@ test("the quickstart shares one voluntary outcome only after confirmation, even 
   await status.getByText(/already received/).waitFor()
   assert.equal((await counts()).stages.partial.events, 0)
 })
+
+test("opening docs and copying a prompt stay responsive while measurement requests are stalled", async t => {
+  const { origin, endpoint, counts } = await start(t, { browser: true })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] })
+  page.setDefaultTimeout(4000)
+  // Hold real requests until after the copy, then release them to the actual worker.
+  const blocked = Promise.withResolvers()
+  await page.route(endpoint, async route => {
+    await blocked.promise
+    await route.continue()
+  })
+  const received = stage => page.waitForResponse(response =>
+    response.url() === endpoint && response.request().postDataJSON().stage === stage)
+  const delivery = Promise.all([received("quickstart"), received("benchmark_copy")])
+  try {
+    const start = performance.now()
+    await page.goto(origin + "/docs/getting-started/quickstart")
+    await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
+    await page.getByText("Copied", { exact: true }).waitFor()
+    const elapsed = performance.now() - start
+    t.diagnostic("quickstart to copy with stalled measurement " + elapsed.toFixed(1) + "ms")
+    assert.ok(elapsed < 3000, "local navigation and copy exceeded 3 seconds")
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
+    assert.equal((await counts()).visitors, 0)
+  } finally {
+    blocked.resolve()
+  }
+  assert.deepEqual((await delivery).map(response => response.status()), [204, 204])
+  const report = await counts()
+  assert.equal(report.visitors, 1)
+  assert.deepEqual(report.stages.benchmark_copy, { visitors: 1, events: 1 })
+})
