@@ -1,3 +1,4 @@
+import { CLOUD_FORK_INSTANCE } from "../../mvp/src/features/billing/contract.ts"
 import { agentCi } from "./cloud/AgentCi.ts"
 import { cloudSessions, paidBox } from "./cloud/Cloud.ts"
 import { digest, workspaceCache } from "./cloud/Cache.ts"
@@ -307,7 +308,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
                   box.interceptOutboundHttps(host, fetcher),
               },
               {
-                instance: paidBox(sandboxId) ? "standard-1" : "basic",
+                instance: paidBox(sandboxId) ? CLOUD_FORK_INSTANCE : "basic",
                 ...(paidBox(sandboxId) ? { inactivityTimeoutMs: 61 * 60_000 } : {}),
                 intercepts: [
                   { host: HUB_INTERCEPT_ADDR, fetcher: ownFor(binding) },

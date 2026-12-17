@@ -1,4 +1,4 @@
-import { chargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
+import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
 import { isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
 import "./cloud.css"
@@ -35,9 +35,10 @@ export async function mountCloud(root: HTMLElement) {
   link(main, "← Smithers", "/")
   node(main, "h1", "Smithers Cloud")
   node(main, "p", "Fork a workspace, run your build, and reuse matching results. Local workflows stay free.")
-  const plan = section("Standard 1")
-  node(plan, "strong", money(chargeMicroUsd("standard-1", 3600)) + " / hour")
-  node(plan, "p", "½ vCPU · 4 GiB memory · 8 GB disk · build cache included")
+  const plan = section("Cloud fork")
+  node(plan, "strong", money(CLOUD_FORK_HOURLY_MICRO_USD) + " / hour")
+  const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
+  node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
   node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")
   const message = node(main, "p", "Checking your account…")
   message.setAttribute("role", "status")
@@ -109,14 +110,16 @@ export async function mountCloud(root: HTMLElement) {
       node(launch, "p", "Choose a time limit. Save changes with sfs commit before the session ends.")
       const attempt = crypto.randomUUID()
       for (const seconds of [900, 3600]) {
-        const maximum = chargeMicroUsd("standard-1", seconds)
+        const maximum = cloudForkChargeMicroUsd(seconds)
         button(launch, "Start " + seconds / 60 + " min · " + money(maximum) + " max", async () => {
           message.textContent = "Starting your cloud fork…"
           const res = await fetch("/api/cloud", { method: "POST", headers: {
+            [CLOUD_FORK_RATE_HEADER]: String(CLOUD_FORK_HOURLY_MICRO_USD),
             "idempotency-key": attempt, "x-smithers-seconds": String(seconds), "x-smithers-source": selected.id,
           } })
           if (!res.ok) {
-            message.textContent = res.status === 402 ? "Add credit to start." : res.status === 429 ?
+            message.textContent = res.status === 409 ? "Refresh to review the current rate and session status." :
+              res.status === 402 ? "Add credit to start." : res.status === 429 ?
               "Workspace limit reached. Stop an existing sandbox or check your daily fork limit." :
               "Could not start this fork. Refresh to check your balance and sessions."
             return

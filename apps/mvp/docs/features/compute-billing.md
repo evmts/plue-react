@@ -2,7 +2,7 @@
 
 Third-party contributors can either bring their own agent for free over MCP ([0173](../decisions/0173-byoa-only-mcp-attach-and-jev-config.md)) or purchase prepaid compute credits to run Cloudflare branch sandboxes, terminals, sandbox tools, TODO runs, and CI jobs on repositories and forks where they hold Member+ permission ([0175](../decisions/0175-third-party-contributors-paid-compute-and-forks.md)).
 
-## Pricing & Metering
+## Deployment branch pricing and metering
 
 - **Rate:** `2×` Cloudflare Containers pricing (`COMPUTE_PRICE_MULTIPLIER`, default `2`). For `standard-1` (0.5 vCPU, 4 GiB, 8 GB disk), this is `41.12 micro-USD/sec` (~`\$0.148/hr`).
 - **Free tier:** `\$0` free cloud sandbox credit. Deployment Members of `GITHUB_REPOSITORY` continue using deployment-funded machines (`billing_mode = 'deployment'`).
@@ -11,7 +11,7 @@ Third-party contributors can either bring their own agent for free over MCP ([01
 
 ## smithers.sh cloud forks
 
-The public Cloud page uses the same Postgres balance as ChatApi. Preview access is independent. An explicit same-origin `POST /api/cloud` reserves 900 or 3600 seconds with a per-person idempotency key. The fixed Standard 1 price uses the default 2× rate in the shared contract, independent of the deployment multiplier for other products. The Hub starts the clock after the fork is ready and maintains an alarm for timeout, shutdown and settlement retries. A confirmed early stop returns the unused part of the hold. Startup failure costs zero. The ledger has one hold and one settlement for each funded lease.
+The public Cloud page uses the same Postgres balance as ChatApi. Preview access is independent. An explicit same-origin `POST /api/cloud` reserves 900 or 3600 seconds with a per-person idempotency key. The [launch rate](../decisions/0175-third-party-contributors-paid-compute-and-forks.md#public-cloud-forks) is $0.30 per hour, independent of the deployment multiplier. A 15-minute hold requires $0.075 and a 60-minute hold requires $0.30. The browser sends the quoted hourly price in `x-smithers-hourly-micro-usd`. Both services reject mismatched quotes for new reservations. Settlement prorates the original hold and rounds the total up once to the next micro-dollar. The Hub starts the clock after the fork is ready and maintains an alarm for timeout, shutdown and settlement retries. A confirmed early stop returns the unused part of the hold. Startup failure costs zero. The ledger has one hold and one settlement for each funded lease.
 
 For activation, configure the following in the deployment environments.
 

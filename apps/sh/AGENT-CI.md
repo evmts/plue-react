@@ -88,7 +88,7 @@ when its overhead is unknown or the provider limits are missing.
 
 The existing checkout reserves the fork separately. Each automated run
 also reserves plan capacity before execution. The ledger keeps 20% of
-net revenue unallocated and reserves 21 micro-USD per second for Standard 1
+net revenue unallocated and reserves 67 micro-USD per second for the paid fork
 rounded up from the [Cloudflare rate](https://developers.cloudflare.com/containers/pricing/),
 plus 180 seconds of headroom and the operator's overhead allowance. No
 free-tier usage is assumed. Execution stops at 15 minutes or sooner near
@@ -98,9 +98,21 @@ retain the reservation. The reserve is an internal spending limit and
 does not trigger another wallet debit.
 
 For example, 900 seconds plus headroom and 3,000 micro-USD of overhead
-reserve 25,680 micro-USD. A one-dollar net allocation admits at most 31
+reserve 75,360 micro-USD. A one-dollar net allocation admits at most 10
 such runs. This example demonstrates the arithmetic. Measure the real
 overhead before enabling a customer. Reconcile `sh_ci_budget.reserved`
 and `sh_ci_runs` against provider invoices and actual collected revenue
 each period. Pause allocations if the assumptions no longer hold. The
 ledger cannot cap unmetered third-party costs or guarantee a profit.
+
+## Measuring performance
+
+A paid fork runs up to two independent CI jobs in parallel. The container has
+2.25 vCPUs, 8 GiB of memory and 16 GB of disk. To compare against GitHub
+Actions, run the same required checks at the same commit with the same
+toolchain on a private two-core Linux x64 runner. Record queue, setup,
+execution, time to first failure, cache hits and total billable time.
+Compare cold runs and repeat runs separately, reporting median and p95
+end-to-end times. Include the whole fork lifetime in the bill, including
+idle time, and round each GitHub job to a whole minute. A faster check
+only reduces the charge if the session also ends earlier.

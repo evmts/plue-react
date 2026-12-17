@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql"
 import {
   type BillingAccountState,
   chargeMicroUsd,
+  cloudForkChargeMicroUsd,
   COMPUTE_PACKS,
   type ComputeAccessMode,
   type ComputeLedgerEntry,
@@ -357,12 +358,14 @@ export const cloudLease = effect (personId: string, lease: string, seconds: numb
       SELECT idempotency_key AS k, amount_micro_usd::text AS amount FROM compute_ledger
       WHERE person_id = ${personId}::uuid AND idempotency_key IN (${key}, ${closed})`
     if (rows.some(row => row.k === closed)) return used === null ? 409 : 200
-    const reserved = chargeMicroUsd("standard-1", seconds)
     const held = rows.find(row => row.k === key)
-    if (held && Number(held.amount) !== -reserved) return 409
+    const maximum = cloudForkChargeMicroUsd(seconds)
+    // Keep the original quote for outstanding Standard 1 holds across the rollout.
+    const reserved = held ? -Number(held.amount) : maximum
+    if (reserved !== maximum && reserved !== (seconds === 900 ? 37_008 : 148_032)) return 409
     if (used === null && held) return 200
     if (used === null && account.balance < Math.max(reserved, MIN_ADMIT_MICRO_USD)) return 402
-    const delta = used === null ? -reserved : held ? reserved - chargeMicroUsd("standard-1", used) : 0
+    const delta = used === null ? -reserved : held ? reserved - Math.ceil(reserved * used / seconds) : 0
     const balance = account.balance + delta
     try sql`UPDATE compute_accounts SET balance_micro_usd = ${balance}::bigint,
       lifetime_spent_micro_usd = lifetime_spent_micro_usd - ${delta}::bigint, updated_at = now()

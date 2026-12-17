@@ -487,7 +487,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           const hold = BillingStore.cloudLease(personId, lease, 3600, null)
           expect(yield* hold).toBe(200)
           expect(yield* hold).toBe(200)
-          expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000 - 148032)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000 - 300_000)
           expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
           expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
           expect(yield* hold).toBe(409)
@@ -598,7 +598,18 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           expect(yield* BillingStore.cloudLease(personId, partial, 900, null)).toBe(200)
           expect(yield* BillingStore.cloudLease(personId, partial, 900, 60)).toBe(200)
           expect(yield* BillingStore.cloudLease(personId, partial, 900, 60)).toBe(200)
-          expect(yield* BillingStore.balanceOf(personId)).toBe(before - 2468)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(before - 5000)
+
+          const legacy = crypto.randomUUID()
+          const legacyKey = "cloud:" + personId + ":" + legacy
+          yield* sql`INSERT INTO compute_ledger
+            (person_id, kind, amount_micro_usd, balance_after_micro_usd, idempotency_key, description)
+            VALUES (${personId}::uuid, 'sandbox_usage', -37008, ${before - 5000 - 37008}, ${legacyKey}, 'Prior 900s reservation')`
+          yield* sql`UPDATE compute_accounts SET balance_micro_usd = balance_micro_usd - 37008,
+            lifetime_spent_micro_usd = lifetime_spent_micro_usd + 37008 WHERE person_id = ${personId}::uuid`
+          expect(yield* BillingStore.cloudLease(personId, legacy, 3600, 60)).toBe(409)
+          expect(yield* BillingStore.cloudLease(personId, legacy, 900, 60)).toBe(200)
+          expect(yield* BillingStore.balanceOf(personId)).toBe(before - 5000 - 2468)
 
           // 5. Exhaustion clamps balance at 0 and flags exhausted: true
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 100 WHERE person_id = ${personId}::uuid`
@@ -734,11 +745,12 @@ describe("BillingApi routes", () => {
           expect(BillingApi.handles("/api/other")).toBe(false)
 
           const lease = crypto.randomUUID()
-          const leaseRequest = (key: string, used: number | null) => new Request("https://smithers.sh/api/billing/cloud-lease", {
-            method: "POST", headers: { "x-smithers-lease": key, "content-type": "application/json" },
+          const leaseRequest = (key: string, used: number | null, rate = "300000") => new Request("https://smithers.sh/api/billing/cloud-lease", {
+            method: "POST", headers: { "x-smithers-lease": key, "x-smithers-hourly-micro-usd": rate, "content-type": "application/json" },
             body: JSON.stringify({ personId, lease, seconds: 900, used }),
           })
           expect((yield* call(adminActor, leaseRequest("wrong", null))).status).toBe(403)
+          expect((yield* call(undefined, leaseRequest(leaseKey, null, "148032"))).status).toBe(409)
           expect((yield* call(undefined, leaseRequest(leaseKey, 901))).status).toBe(400)
           expect((yield* call(undefined, leaseRequest(leaseKey, null))).status).toBe(402)
           expect((yield* call(undefined, leaseRequest(leaseKey, 0))).status).toBe(200)
@@ -763,6 +775,19 @@ describe("BillingApi routes", () => {
               })
             ).status,
           ).toBe(503)
+
+          // The old branch admission threshold cannot fund even the shortest public fork.
+          yield* sql`UPDATE compute_accounts SET balance_micro_usd = 74999 WHERE person_id = ${personId}::uuid`
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(402)
+          const cloud = yield* call(contribActor, new Request("https://smithers.sh/api/billing/account", {
+            headers: { "x-smithers-cloud": "1" },
+          }))
+          expect(yield* Effect.promise(() => cloud.json())).toMatchObject({
+            balanceMicroUsd: 74999, computeAccess: "none", minAdmitMicroUsd: 75000, defaultInstance: "cloud-fork",
+            rates: [{ vcpu: 2.25, memoryGib: 8, hourlyUsd: 0.30 }],
+          })
+
+          yield* sql`UPDATE compute_accounts SET balance_micro_usd = 0 WHERE person_id = ${personId}::uuid`
 
           // Checkout: 405, 401, 403 agent, 503 disabled provider, 413 too large, 400 bad body, 502 upstream, 200 ok (origin, host+http, fallback)
           expect((yield* call(contribActor, new Request(`https://smithers.sh${BILLING_CHECKOUT_ROUTE}`))).status).toBe(

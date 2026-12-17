@@ -6,7 +6,7 @@ test("shows the cap before spending, retains the start key on retry and rejects 
     const req = route.request()
     switch (new URL(req.url()).pathname) {
       case "/api/billing/account":
-        return route.fulfill({ json: { balanceMicroUsd: 10_000_000, minAdmitMicroUsd: 50_000,
+        return route.fulfill({ json: { balanceMicroUsd: 10_000_000, minAdmitMicroUsd: 75_000,
           packs: [{ id: "pack_10", label: "$10" }], stripeConfigured: true, ledger: [] } })
       case "/api/billing/checkout":
         return route.fulfill({ json: { url: "https://checkout.stripe.com.example.org" } })
@@ -14,6 +14,7 @@ test("shows the cap before spending, retains the start key on retry and rejects 
         if (req.method() === "GET") return route.fulfill({ json: { sessions: [] } })
         expect(req.headers()["x-smithers-source"]).toBe("sb-1")
         expect(req.headers()["x-smithers-seconds"]).toBe("900")
+        expect(req.headers()["x-smithers-hourly-micro-usd"]).toBe("300000")
         attempts.push(req.headers()["idempotency-key"]!)
         return route.fulfill({ status: 402, json: {} })
       case "/api/sandboxes":
@@ -22,9 +23,11 @@ test("shows the cap before spending, retains the start key on retry and rejects 
     }
   })
   await page.goto("/cloud?source=sb-1")
-  await expect(page.getByText("$0.148032 / hour")).toBeVisible()
+  await expect(page.getByText("$0.30 / hour")).toBeVisible()
   await expect(page.getByText("$10.00")).toBeVisible()
-  const start = page.getByRole("button", { name: "Start 15 min · $0.037008 max" })
+  const start = page.getByRole("button", { name: "Start 15 min · $0.075 max" })
+  await expect(page.getByText(/2.25 vCPUs · 8 GiB memory · 16 GB disk/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Start 60 min · $0.30 max" })).toBeEnabled()
   await expect(start).toBeEnabled()
   expect(attempts).toHaveLength(0)
   await start.click()

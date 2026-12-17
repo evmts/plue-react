@@ -30,6 +30,7 @@ async function setup({ failBoot = false, hold = 200, failSettlement = false } = 
         const req = input as Request
         if (req.url.endsWith("/api/auth/session")) return Response.json({ ...user, signedIn: true })
         expect(req.url).toBe("https://smithers.sh/api/billing/cloud-lease")
+        expect(req.headers.get("x-smithers-hourly-micro-usd")).toBe("300000")
         expect(req.headers.get("x-smithers-lease")).toBe(secret)
         const body = await req.json() as { used: number | null; personId: string }
         expect(body.personId).toBe(personId)
@@ -49,7 +50,7 @@ async function setup({ failBoot = false, hold = 200, failSettlement = false } = 
   const key = crypto.randomUUID()
   const start = (headers: Record<string, string> = {}) => Effect.runPromise(cloud.route(new Request("https://smithers.sh/api/cloud", {
     method: "POST", headers: { cookie: "chat=yes", origin: "https://smithers.sh", "idempotency-key": key,
-      "x-smithers-source": source.id, "x-smithers-seconds": "900", ...headers },
+      "x-smithers-source": source.id, "x-smithers-seconds": "900", "x-smithers-hourly-micro-usd": "300000", ...headers },
   })))
   return { start, cloud, restart, calls, stops, alarms, advance: (ms: number) => { time += ms } }
 }
@@ -59,6 +60,8 @@ it("denies cross-origin and delegated starts, rejects invalid limits and never s
   expect((await t.start({ origin: "https://other.test" })).status).toBe(401)
   expect((await t.start({ authorization: "Bearer delegated" })).status).toBe(403)
   expect((await t.start({ "x-smithers-seconds": "999" })).status).toBe(400)
+  expect((await t.start({ "x-smithers-hourly-micro-usd": "148032" })).status).toBe(409)
+  expect(t.calls).toEqual([])
   expect((await t.start()).status).toBe(402)
   expect(t.calls).toEqual([null])
   expect(t.stops).toEqual([])

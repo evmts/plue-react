@@ -59,3 +59,15 @@ All five machine gates (`Terminals`, `SandboxCalls`, `SocketChecks`, `stack/Api`
 
 - Counters: `smithers_compute_billing_requests`, `smithers_compute_credits_micro_usd`, `smithers_compute_debits_micro_usd`, `smithers_compute_exhausted_sleeps`, `smithers_repo_forks`.
 - Structured logs & spans (`billing.checkout`, `billing.webhook`, `billing.charge`, `billing.grant`, `repo.fork`, `repo.sync_upstream`) carry only outcomes, pack ids, micro-USD amounts, and durations — never Stripe secrets, GitHub tokens, or user payloads.
+
+## Public cloud forks
+
+On December 16, 2026 Will set the launch price for smithers.sh cloud forks
+at $0.30 per hour to test the value of caching and faster builds. This
+supersedes the 2× multiplier for public prepaid forks only. Deployment
+branch metering and the free preview keep their existing policies.
+
+The initial configuration uses 2.25 vCPUs, 8 GiB of memory and 16 GB of
+disk. Compare completed workflows with the paid two-core Linux x64 runner
+using [GitHub's rate card](https://docs.github.com/en/billing/reference/actions-runner-pricing).
+Measure both cold and warm builds before making a speed claim.

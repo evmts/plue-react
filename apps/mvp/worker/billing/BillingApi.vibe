@@ -7,6 +7,10 @@ import {
   BILLING_CHECKOUT_ROUTE,
   BILLING_ROUTE,
   BILLING_WEBHOOK_ROUTE,
+  CLOUD_FORK_HOURLY_MICRO_USD,
+  CLOUD_FORK_INSTANCE,
+  CLOUD_FORK_RATE_HEADER,
+  cloudForkChargeMicroUsd,
   COMPUTE_PACK_IDS,
   MAX_BILLING_BODY_BYTES,
   MAX_WEBHOOK_BODY_BYTES,
@@ -108,6 +112,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       if (Option.isNone(decoded)) return json(400, { code: "invalid" })
       const { personId, lease, seconds, used } = decoded.value
       if (used !== null && (used < 0 || used > seconds)) return json(400, { code: "invalid" })
+      if (used === null && request.headers[CLOUD_FORK_RATE_HEADER] !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
+        return json(409, { code: "rate_changed" })
+      }
       const status = try BillingStore.cloudLease(personId, lease, seconds, used).pipe(
         Effect.provide(database), Effect.catchCause(() => Effect.succeed(503)),
       )
@@ -205,6 +212,19 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(503, { code: "unavailable" })
       }
       try record("account", "ok", startedAt)
+      if (request.headers["x-smithers-cloud"] === "1") {
+        const minAdmitMicroUsd = cloudForkChargeMicroUsd(900)
+        return json(200, {
+          ...state.success,
+          defaultInstance: "cloud-fork",
+          minAdmitMicroUsd,
+          computeAccess: state.success.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
+          rates: [{
+            instance: "cloud-fork", vcpu: CLOUD_FORK_INSTANCE.vcpu, memoryGib: CLOUD_FORK_INSTANCE.memoryMib / 1024,
+            hourlyUsd: CLOUD_FORK_HOURLY_MICRO_USD / MICRO_USD_PER_USD,
+          }],
+        })
+      }
       return json(200, state.success)
     }
 

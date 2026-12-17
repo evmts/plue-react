@@ -21,7 +21,7 @@ Local workflows are free. The hosted sandbox preview has usage limits. Opening a
 
 Where available, you can buy $10, $25 or $50 in compute credit through Stripe. Each purchase is one-time. Model usage is separate.
 
-Starting a Standard 1 cloud fork reserves the maximum cost of the time limit you choose. The rate is $0.148032 per hour, including build caching. A 15-minute session costs at most $0.037008 and a 60-minute session costs at most $0.148032. You need at least $0.05 in available credit and enough to cover the reservation.
+A cloud fork costs $0.30 per hour, including build caching. Starting a fork reserves the maximum cost of the time limit you choose. You need $0.075 in available credit for 15 minutes or $0.30 for 60 minutes.
 
 Time runs from terminal readiness until confirmed stop or the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
 

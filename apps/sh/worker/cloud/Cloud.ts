@@ -1,3 +1,4 @@
+import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
 import { authenticatePersonMergeRequest, authenticateRequest, type AuthConfig } from "../Auth.ts"
 import type { HubCore } from "../HubCore.ts"
@@ -53,7 +54,7 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
     try: async () => {
       if (!enabled) return 503
       const result = await auth.chatApi!.fetch(new Request("https://smithers.sh/api/billing/cloud-lease", {
-        method: "POST", headers: { "x-smithers-lease": secret, "content-type": "application/json" },
+        method: "POST", headers: { "x-smithers-lease": secret, [CLOUD_FORK_RATE_HEADER]: String(CLOUD_FORK_HOURLY_MICRO_USD), "content-type": "application/json" },
         body: JSON.stringify({ personId: r.owner.personId, lease: r.lease, seconds: r.seconds, used }),
       }))
       if (result.status === 402 || result.status === 403) return result.status
@@ -136,6 +137,11 @@ export function cloudSessions<R>({ sql, auth, secret, hub, now, schedule, prepar
         !/^[A-Za-z0-9._-]{1,128}$/.test(source) || (seconds !== 900 && seconds !== 3600)) return response(400)
     const existing = decode(sql.exec("SELECT record FROM sh_cloud WHERE owner=? AND attempt=?", person.id, attempt).toArray()[0])
     if (existing) return response(existing.source === source && existing.seconds === seconds ? 200 : 409, status(existing))
+    // Require a matching displayed quote before reserving credit. A stale tab
+    // can still retrieve an existing attempt and stop its running sessions.
+    if (request.headers.get(CLOUD_FORK_RATE_HEADER) !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
+      return response(409, { code: "rate_changed" })
+    }
     const r: Reservation = { owner: person, source, seconds, created: now(), lease: crypto.randomUUID(), phase: "pending" }
     const id = boxId(r)
     if (sql.exec("SELECT id FROM sh_cloud WHERE owner=? AND due IS NOT NULL", person.id).toArray().length >= 2) return response(429)

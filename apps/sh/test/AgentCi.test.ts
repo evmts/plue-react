@@ -5,7 +5,7 @@ import { agentCi, checkCommand } from "../worker/cloud/AgentCi.ts"
 import type { SandboxExecResponse } from "../src/protocol/Schemas.ts"
 
 const repo = "acme/app"
-const grant = { team: "a", repo, members: ["a", "b"], fundingId: "invoice-1", expiresAt: 4000000, netMicroUsd: 100000, overheadMicroUsd: 3000 }
+const grant = { team: "a", repo, members: ["a", "b"], fundingId: "invoice-1", expiresAt: 4000000, netMicroUsd: 300000, overheadMicroUsd: 3000 }
 const record = (fail = false): SandboxExecResponse => ({
   durationMs: 2000, exitCode: fail ? 1 : 0,
   output: JSON.stringify({
@@ -63,7 +63,7 @@ it("offloads once, polls across Hub restarts and shares only ordering within a p
   await run("b", crypto.randomUUID())
   await t.settle()
   expect(t.commands[1]).toContain("SMITHERS_CI_PRIORITY='//web:test'")
-  expect(t.commands[1]).toContain("ci //... --jobs 1 --results-file")
+  expect(t.commands[1]).toContain("ci //... --jobs 2 --results-file")
   await t.run([{ ...grant, team: "other", fundingId: "invoice-2" }])("b", crypto.randomUUID())
   await t.run([{ ...grant, repo: "acme/lib", fundingId: "invoice-3" }])("a", crypto.randomUUID(), record(), "acme/lib")
   await t.settle()
@@ -89,13 +89,13 @@ it("refuses absent, expired, ambiguous or unpriced allocations and never wakes a
 
 it("prevents concurrent overspend and never refunds a failed or ambiguous attempt to the allocation", async () => {
   const t = fixture()
-  const plans = [{ ...grant, netMicroUsd: 33000 }]
+  const plans = [{ ...grant, netMicroUsd: 94200 }]
   const run = t.run(plans)
   const keys = [crypto.randomUUID(), crypto.randomUUID()]
   const results = await Promise.allSettled(keys.map((key, i) => run(i ? "b" : "a", key, record(true))))
   expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1)
   await t.settle()
-  expect(t.db.prepare("SELECT reserved FROM sh_ci_budget").get()?.reserved).toBe(25680)
+  expect(t.db.prepare("SELECT reserved FROM sh_ci_budget").get()?.reserved).toBe(75360)
   await expect(t.run(plans)("a", crypto.randomUUID())).rejects.toThrow()
   await expect(t.run()("b", crypto.randomUUID())).rejects.toThrow()
   expect(t.commands).toHaveLength(1)
@@ -161,5 +161,5 @@ it("holds a single reservation across concurrent polls and withholds old receipt
   const switched = t.run([{ ...grant, team: "other", fundingId: "invoice-2" }])
   expect((await switched("a", key)).exitCode).toBe(2)
   expect(t.commands).toHaveLength(1)
-  expect(t.db.prepare("SELECT reserved FROM sh_ci_budget").get()?.reserved).toBe(25680)
+  expect(t.db.prepare("SELECT reserved FROM sh_ci_budget").get()?.reserved).toBe(75360)
 })

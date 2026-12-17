@@ -10,6 +10,7 @@ import {
   BILLING_ADMIN_GRANT_ROUTE,
   BILLING_CHECKOUT_ROUTE,
   chargeMicroUsd,
+  cloudForkChargeMicroUsd,
   COMPUTE_PACKS,
   formatUsd,
   hourlyUsd,
@@ -41,6 +42,9 @@ const sampleAccount = {
 }
 
 describe("billing contract, pricing, and browserNav", () => {
+  test("charges cloud forks at exactly 30 cents per hour with a single rounding step", () => {
+    expect([0, 1, 3, 60, 900, 3600].map(cloudForkChargeMicroUsd)).toEqual([0, 84, 250, 5000, 75000, 300000])
+  })
   test("computes 2x Cloudflare Container rates, unknown instance fallback, and formats micro-USD cleanly", () => {
     const raw = rawUsdPerSecond("standard-1")
     expect(raw).toBeCloseTo(0.00002056, 8)

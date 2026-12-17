@@ -43,7 +43,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await expect(page.locator("a", { hasText: "Explore live repo" })).toHaveCount(0)
 
     const preview = page.getByRole("region", { name: "Hosted Sandbox Preview" })
-    await expect(preview).toContainText("Free preview. Optional cloud forks cost about $0.15/hour")
+    await expect(preview).toContainText("Free preview. Optional cloud forks cost $0.30/hour")
     await expect(preview.getByRole("link", { name: "Cloud pricing" })).toHaveAttribute("href", "/cloud")
     expect(raw).toContain('href="/cloud"')
 

@@ -7,6 +7,16 @@ export const MICRO_USD_PER_USD = 1_000_000
 /** 1 USD cent in micro-dollars. */
 export const MICRO_USD_PER_CENT = 10_000
 
+/** Public smithers.sh forks have a fixed retail price independent of branch metering. */
+export const CLOUD_FORK_HOURLY_MICRO_USD = 300_000
+export const CLOUD_FORK_INSTANCE = { vcpu: 2.25, memoryMib: 8192, diskMb: 16000 } as const
+export const CLOUD_FORK_RATE_HEADER = "x-smithers-hourly-micro-usd"
+
+/** Round once per session. Rounding the per-second price would overcharge a full hour. */
+/** @throws {never} */
+export const cloudForkChargeMicroUsd = (seconds: number): number =>
+  Number.isFinite(seconds) && seconds > 0 ? Math.ceil(CLOUD_FORK_HOURLY_MICRO_USD * seconds / 3600) : 0
+
 /** Default multiplier over Cloudflare Containers raw pricing (~2x = ~$0.15/hr on standard-1). */
 export const DEFAULT_PRICE_MULTIPLIER = 2
 
