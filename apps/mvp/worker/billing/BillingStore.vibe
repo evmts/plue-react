@@ -394,23 +394,21 @@ export const cloudLease = effect (personId: string, lease: string, seconds: numb
     if (rows.some(row => row.k === closed)) return used === null ? 409 : 200
     const held = rows.find(row => row.k === key)
     const maximum = cloudForkChargeMicroUsd(seconds)
-    // A zero-dollar hold pins sponsorship and price across retries and configuration changes.
-    // Paid reservations already in flight retain their original refund terms.
+    // Validate the duration against the original quote, including prior Standard 1 and $0.30/hour holds.
+    const reserved = !held ? maximum : held.quoted != null ? Number(held.quoted) : -Number(held.amount)
+    const previous = seconds === 900 ? [37_008, 75_000] : [148_032, 300_000]
+    if (reserved !== maximum && !previous.includes(reserved)) return 409
+    if (used === null && held) return 200
+    // A zero-dollar hold pins sponsorship across configuration changes.
     if (held?.quoted != null || (!held && (try meteredOwner(personId, ownerGithubId)))) {
-      if (held && Number(held.quoted) !== maximum) return 409
-      if (used === null && held) return 200
-      const cost = used === null || !held ? 0 : Math.ceil(maximum * used / seconds)
+      const cost = used === null || !held ? 0 : Math.ceil(reserved * used / seconds)
       try sql`INSERT INTO compute_ledger
         (person_id, kind, amount_micro_usd, balance_after_micro_usd, idempotency_key, description, metadata)
         VALUES (${personId}::uuid, 'sandbox_usage', 0, ${account.balance}::bigint, ${used === null ? key : closed},
           ${used === null ? "Sponsored cloud reservation" : "Sponsored cloud fork (" + used + "s)"},
-          jsonb_build_object('sponsoredQuote', ${maximum}::bigint, 'listMicroUsd', ${cost}::bigint))`
+          jsonb_build_object('sponsoredQuote', ${reserved}::bigint, 'listMicroUsd', ${cost}::bigint))`
       return 200
     }
-    // Keep the original quote for outstanding Standard 1 holds across the rollout.
-    const reserved = held ? -Number(held.amount) : maximum
-    if (reserved !== maximum && reserved !== (seconds === 900 ? 37_008 : 148_032)) return 409
-    if (used === null && held) return 200
     if (used === null && account.balance < Math.max(reserved, MIN_ADMIT_MICRO_USD)) return 402
     const delta = used === null ? -reserved : held ? reserved - Math.ceil(reserved * used / seconds) : 0
     const balance = account.balance + delta

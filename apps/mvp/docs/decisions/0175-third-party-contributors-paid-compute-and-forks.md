@@ -67,6 +67,11 @@ at $0.30 per hour to test the value of caching and faster builds. This
 supersedes the 2× multiplier for public prepaid forks only. Deployment
 branch metering and the free preview keep their existing policies.
 
+On December 17, 2026 the price for new public forks increased to $0.36
+per hour to match GitHub Actions at $0.006 per minute for paid two-core
+Linux x64 runners. Smithers bills by the second. Existing reservations
+retain their original quotes, including sponsored usage at list price.
+
 The initial configuration uses 2.25 vCPUs, 8 GiB of memory and 16 GB of
 disk. Compare completed workflows with the paid two-core Linux x64 runner
 using [GitHub's rate card](https://docs.github.com/en/billing/reference/actions-runner-pricing).

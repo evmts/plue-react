@@ -63,7 +63,7 @@ it.skipIf(process.env.SH_CLOUD_CONTAINER_TEST !== "1")("paid fork reaches the wo
     }
     const source = (await post("/api/sandboxes/open", { kind: "empty" })).sandbox
     const session = await post("/api/cloud", {}, {
-      "idempotency-key": randomUUID(), "x-smithers-seconds": "900", "x-smithers-hourly-micro-usd": "300000", "x-smithers-source": source.id,
+      "idempotency-key": randomUUID(), "x-smithers-seconds": "900", "x-smithers-hourly-micro-usd": "360000", "x-smithers-source": source.id,
     })
     expect(session.phase).toBe("running")
     expect(charges).toEqual([null])

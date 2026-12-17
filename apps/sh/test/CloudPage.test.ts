@@ -16,7 +16,7 @@ it.each([true, false])("shows the quote and applies credit gates for sponsored=%
     ] })
     if (path !== "/api/billing/account") throw Error(path)
     return Response.json({
-      balanceMicroUsd: 0, minAdmitMicroUsd: sponsored ? 0 : 75000, packs: [{ id: "ten", label: "$10" }],
+      balanceMicroUsd: 0, minAdmitMicroUsd: sponsored ? 0 : 90000, packs: [{ id: "ten", label: "$10" }],
       ledger: [], sponsored, sponsoredUsageMicroUsd: 125000, stripeConfigured: true,
     })
   })
@@ -25,7 +25,7 @@ it.each([true, false])("shows the quote and applies credit gates for sponsored=%
   const buttons = Array.from(root.querySelectorAll("button"))
   const start = buttons.find(button => button.textContent?.includes("Start 15 min"))
   expect(start?.disabled).toBe(!sponsored)
-  expect(start?.textContent).toContain(sponsored ? "$0 ($0.075 list)" : "$0.075 max")
+  expect(start?.textContent).toContain(sponsored ? "$0 ($0.09 list)" : "$0.09 max")
   expect(buttons.some(button => button.textContent === "Add $10")).toBe(!sponsored)
   expect(root.textContent?.includes("Usage at list price $0.125 · Charged $0")).toBe(sponsored)
 })

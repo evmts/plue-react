@@ -42,8 +42,8 @@ const sampleAccount = {
 }
 
 describe("billing contract, pricing, and browserNav", () => {
-  test("charges cloud forks at exactly 30 cents per hour with a single rounding step", () => {
-    expect([0, 1, 3, 60, 900, 3600].map(cloudForkChargeMicroUsd)).toEqual([0, 84, 250, 5000, 75000, 300000])
+  test("charges cloud forks at exactly 36 cents per hour with a single rounding step", () => {
+    expect([0, 1, 3, 60, 900, 3600].map(cloudForkChargeMicroUsd)).toEqual([0, 100, 300, 6000, 90000, 360000])
   })
   test("computes 2x Cloudflare Container rates, unknown instance fallback, and formats micro-USD cleanly", () => {
     const raw = rawUsdPerSecond("standard-1")
