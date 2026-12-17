@@ -1,12 +1,17 @@
 # Smithers Factory
 
-The page shows how to turn a brief into a Smithers workflow. Its diagram compares
+The page shows how to build software from editable prompts. Its diagram compares
 [recorded Apron authoring runs](https://github.com/smithersai/apron-client-factory/blob/c5ea0859e6a79747bf8cd3bc4fbcc0657829b8d1/factory/authoring.json).
 Selecting a change reads the bundled comparison. Only the local terminal example
 builds an app, using the verified Swift records available today.
 
-The static build uses the CI site's Effect UI renderer, circuit illustration and
-embedded Geist fonts with their OFL license. From a clean checkout with workspace
+Each punched card in `plates.mjs` represents one recorded file. The run data
+in `build.mjs` drives the highlighting and the text equivalent. The static page
+shares the Effect UI renderer, copy helper and Geist type with other Smithers sites.
+The reading face is Newsreader from `@fontsource-variable/newsreader` 5.3.1
+(Latin, optical size and weight). Both OFL licenses ship in the HTML.
+
+From a clean checkout with workspace
 dependencies, Node 24, Bun 1.4 and Playwright Chromium installed, run
 
 ```sh

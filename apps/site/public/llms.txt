@@ -24,7 +24,7 @@
 ## Flows
 
 - [How durable flows work](https://smithers.sh/docs/durable-flows.md): Why Smithers plans a flow before running it, identifies steps by their inputs, and enforces capabilities at the host boundary.
-- [Smithers Factory](https://smithers.sh/docs/factory.md): Change a product requirement, reuse the code that still fits, and replay a verified version without calling a model.
+- [Smithers Factory](https://smithers.sh/docs/factory.md): Replay a native chat app from saved prompts and files, then change one inbox rule and see which files need new code.
 - [Flows reference](https://smithers.sh/docs/flows.md): Create, edit, and run personal flows in the Smithers web app, or author file flows for the CLI and SDK.
 - [Chat commands](https://smithers.sh/docs/commands.md): Slash commands, arguments and minimum roles.
 
