@@ -36,7 +36,7 @@ type Host = "linux" | "darwin" | "win32"
  * unrelated parts are not invalidated by each other's private tests or data.
  *
  * @category models
- * @since 1.0.0
+ * @since 0.1.0
  */
 export interface TestPartOptions {
   readonly config: Input.File

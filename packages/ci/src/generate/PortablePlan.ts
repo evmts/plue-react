@@ -81,7 +81,7 @@ const probe = (workspacePath: string) =>
     "    if (!volatile) outputs.push(\"k\"+index+\"=smthrs-proof-v1-\"+digest(JSON.stringify([env.GITHUB_REPOSITORY,env.PLATFORM,index,data])))",
     "  }",
     "  fs.appendFileSync(env.GITHUB_OUTPUT, outputs.join(\"\\n\")+\"\\n\")",
-    "} catch { console.log(\"Input proof unavailable. Running all checks.\") }",
+    "} catch { process.stdout.write(\"Input proof unavailable. Running all checks.\\n\") }",
     "SMITHERS_INPUTS"
   ].join("\n") + "\n"
 

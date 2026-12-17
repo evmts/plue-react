@@ -147,7 +147,8 @@ describe("WorkspaceSources", () => {
         exports: {
           ".": { types: "./src/index.ts", default: "./dist/esm/index.js" },
           "./fixtures/*": { types: "./test/fixtures/*.ts", default: "./test/fixtures/*.ts" },
-          "./wasm": "./wasm/runtime.wasm",
+          // A bare target in the fallback list never names a local workspace input.
+          "./wasm": ["./wasm/runtime.wasm", "other-package", { default: "./wasm/fallback.js" }],
           "./missing": "./missing/gone.js",
           "./package.json": "./package.json"
         }
@@ -157,12 +158,14 @@ describe("WorkspaceSources", () => {
     writeFileSync(join(root, "packages/runtime/test/fixtures/Home.ts"), "\n")
     mkdirSync(join(root, "packages/runtime/wasm"), { recursive: true })
     writeFileSync(join(root, "packages/runtime/wasm/runtime.wasm"), "\n")
+    writeFileSync(join(root, "packages/runtime/wasm/fallback.js"), "\n")
     expect(sourcesOf(WorkspaceSources({ cwd: "packages/own", root })["sources-packages-runtime"]!)).toEqual([
       { base: "", source: Input.glob("packages/runtime/src/**") },
       { base: "", source: Input.glob("packages/runtime/bin/**") },
       { base: "", source: Input.file("packages/runtime/package.json") },
       { base: "", source: Input.glob("packages/runtime/{tsconfig,jsconfig,vibe.config}.json") },
       { base: "", source: Input.glob("packages/runtime/test/fixtures/*.ts") },
+      { base: "", source: Input.file("packages/runtime/wasm/fallback.js") },
       { base: "", source: Input.file("packages/runtime/wasm/runtime.wasm") }
     ])
   })
