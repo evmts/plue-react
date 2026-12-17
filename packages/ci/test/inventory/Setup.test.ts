@@ -123,6 +123,20 @@ describe("readSetup", () => {
       .toEqual({ tools: [{ name: "node", version: "22" }] })
   })
 
+  it("normalizes an exact v-prefixed Node pin in .nvmrc only", () => {
+    const node = "actions/setup-node@v4"
+    const input = { "node-version-file": "./.nvmrc" }
+    const pin = () => "v24.22.1\r\n"
+    expect(readSetup(node, input, pin)).toEqual({ tools: [{ name: "node", version: "24.22.1" }] })
+    for (const version of ["v24", "v24.22", "v024.22.1", "v24.22.1-rc.1", "v24.22.1\nv22.0.0", "v24.22.1 # pin"]) {
+      expect(readSetup(node, input, () => version)?.problem).toContain("node-version-file")
+    }
+    expect(readSetup(node, { ...input, cache: "npm" }, pin)?.problem).toContain("node-version-file")
+    expect(readSetup(node, { "node-version-file": ".node-version" }, pin)?.problem).toContain("node-version-file")
+    expect(readSetup("oven-sh/setup-bun@v2", { "bun-version-file": ".bun-version" }, pin)?.problem)
+      .toContain("bun-version-file")
+  })
+
   it("leaves unknown, dynamic or ambiguous version files unread", () => {
     const node = "actions/setup-node@v6"
     const key = "node-version-file"

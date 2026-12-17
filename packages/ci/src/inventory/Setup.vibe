@@ -245,7 +245,11 @@ const fileVersion = (
   const text = read(file)
   if (text === undefined) return undefined
   const numeric = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){0,2}$/
-  if (file !== ".tool-versions") return numeric.test(text.trim()) ? text.trim() : undefined
+  if (file !== ".tool-versions") {
+    const value = text.trim()
+    const version = file === ".nvmrc" ? value.replace(/^v(\d+\.\d+\.\d+)$/, "$1") : value
+    return numeric.test(version) ? version : undefined
+  }
   // asdf permits multiple versions and aliases. Do not guess which one the action would use.
   const tool = node ? "nodejs" : "bun"
   let found: string | undefined

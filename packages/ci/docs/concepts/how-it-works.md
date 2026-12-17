@@ -67,8 +67,10 @@ can give its version file as its only input. Smithers reads a single numeric
 version from `.nvmrc` or `.node-version` for `actions/setup-node`, or from
 `.bun-version` for `oven-sh/setup-bun`. Both can use `.tool-versions` with
 one numeric version per tool and a single matching `nodejs` or `bun` entry.
-The file must be in the repository root. If the step depends on a version
-file Smithers cannot resolve, the job stays out of the replay.
+The file must be in the repository root. In `.nvmrc`, an exact version like
+`v24.22.1` selects the same Node version as `24.22.1`. A partial version
+with a `v` prefix, such as `v24`, stays unresolved. If the step depends on
+a version file Smithers cannot resolve, the job stays out of the replay.
 
 For example, `actions/setup-node` names Node, `oven-sh/setup-bun` names Bun
 and `pnpm/action-setup` names pnpm. Smithers looks for the executable on
