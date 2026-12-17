@@ -61,6 +61,29 @@ for (const [name, check] of [["incur", "pnpm run test --bail=1 --coverage"], ["v
   })
 }
 
+test("replays ten first-parent commits after a separate warmup across reviewed workflow versions", (t) => {
+  const { ctx, git, revision, files, parent, add } = fixture(t)
+  let tip = revision
+  const expected = [parent, revision]
+  git("read-tree", tip)
+  const current = reviewed.map((path) => add(path, "updated " + path))
+  for (let i = 0; i < 9; i++) {
+    add("source.txt", String(i))
+    tip = git("commit-tree", git("write-tree"), "-p", tip, "-m", "change " + i)
+    expected.push(tip)
+  }
+  git("read-tree", "--empty")
+  const { ids } = history(ctx, { ...cases.viem, revision: tip, files: current, earlierFiles: files }, 10)
+  assert.deepEqual(ids.map(({ source }) => source), expected)
+  assert.equal(git("rev-parse", "HEAD~10"), ids[0].scratch)
+})
+
+test("rejects unreviewed combinations of individually reviewed workflow files", (t) => {
+  const { ctx, git, revision, files } = fixture(t, { [reviewed[0]]: "updated" })
+  const mixed = [git("rev-parse", revision + ":" + reviewed[0]), files[0], files[2]]
+  assert.throws(() => history(ctx, { ...cases.viem, revision, files: mixed, earlierFiles: files }, 1), /Workflow drift/)
+})
+
 test("rejects a short history, changed workflow or arbitrary collision before replay", (t) => {
   for (
     const [changes, count, error] of [
@@ -77,7 +100,7 @@ test("rejects a short history, changed workflow or arbitrary collision before re
 test("rejects unknown projects, relative launchers, counts and extra arguments before setup", () => {
   const file = fileURLToPath(new URL("./replay.mjs", import.meta.url))
   for (
-    const args of [["owner/repo", "/cli"], ["incur", "cli"], ["incur", "/cli", "0"], [
+    const args of [["owner/repo", "/cli"], ["incur", "cli"], ["incur", "/cli", "0"], ["viem", "/cli", "11"], [
       "viem",
       "/cli",
       "1",
@@ -263,16 +286,46 @@ test("reports only verified scoped pairs, rejects omissions, and preserves failu
 
 test("retains evidence but refuses a pass for tool, inventory or cache differences", () => {
   const { ids, row, report } = replayFixture()
-  for (const [key, changes] of [
-    ["toolDifferences", { toolVersions: [{ job: "smithers-wevm.yml:diagnostic", tool: "node", asked: "22", found: "24" }] }],
-    ["unread", { notRead: [{}] }],
-    ["unread", { commits: [{ ...row, notRead: [{}] }] }],
-    ["withheld", { withheld: ["private-name"] }]
-  ]) {
+  for (
+    const [key, changes] of [
+      ["toolDifferences", {
+        toolVersions: [{ job: "smithers-wevm.yml:diagnostic", tool: "node", asked: "22", found: "24" }]
+      }],
+      ["unread", { notRead: [{}] }],
+      ["unread", { commits: [{ ...row, notRead: [{}] }] }],
+      ["withheld", { withheld: ["private-name"] }]
+    ]
+  ) {
     const result = outcomeOf({ status: 0, stdout: JSON.stringify({ ...report, ...changes }) }, ids)
     assert.equal(result.passed, false)
     assert.equal(result[key], 1)
     assert.equal(result.rows.length, 1)
     assert.equal(JSON.stringify(result).includes("private-name"), false)
   }
+})
+
+test("reports cache decisions with fixed labels and no raw CLI text", () => {
+  const { ids, row, report, run } = replayFixture()
+  const network = {
+    step: "smithers-wevm.yml:diagnostic:1",
+    kept: false,
+    command: "private",
+    reason: "it opened a network connection (pnpm to private port 53)"
+  }
+  const other = { step: "smithers-wevm.yml:diagnostic:2", kept: true, reason: "/private/file changed" }
+  row.normal = { ...run, notReused: [network, other] }
+  const result = summarize(report, ids)
+  assert.deepEqual(result.rows[0].normal.notReused, [
+    { step: "install", kept: false, reason: "network-port-53" },
+    { step: "check", kept: true, reason: "other" }
+  ])
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+  row.normal.notReused = [{ ...network, reason: network.reason.replace("53", "530") }, {
+    step: "private",
+    kept: "private"
+  }, null]
+  assert.deepEqual(summarize(report, ids).rows[0].normal.notReused, [
+    { step: "install", kept: false, reason: "network" },
+    { step: "unknown", kept: null, reason: "other" }
+  ])
 })

@@ -27,18 +27,18 @@ only in `~/.profile` will be missing during completion tests.
 For Viem, include Foundry v1.8.7. Use the actual absolute paths for your image.
 
 ```sh
-/opt/node26/bin/node /work/replay.mjs incur /opt/ci/node_modules/smithers-ci/bin/smithers-ci.mjs 1
+/opt/node26/bin/node /work/replay.mjs incur /opt/ci/node_modules/smithers-ci/bin/smithers-ci.mjs 10
 ```
 
 Run Viem in its own sandbox.
 
 ```sh
-/opt/node26/bin/node /work/replay.mjs viem /opt/ci/node_modules/smithers-ci/bin/smithers-ci.mjs 1
+/opt/node26/bin/node /work/replay.mjs viem /opt/ci/node_modules/smithers-ci/bin/smithers-ci.mjs 10
 ```
 
-The last argument counts measured commits. Start with one, or use `3` for
-the full reviewed range. Each run also warms both modes at the preceding
-first-parent commit. The launcher fetches public GitHub objects inside a
+The last argument counts measured commits. Use `10` for the reviewed range,
+`3` for the shorter comparison or `1` for a smoke test (the default).
+Each run also warms both modes at the preceding first-parent commit. The launcher fetches public GitHub objects inside a
 temporary repository, verifies reviewed workflow and install action blobs
 for every revision, and constructs a linear history there. Each synthetic
 commit adds one job and expands any pinned submodule trees into regular
@@ -48,6 +48,11 @@ behavior, runner setup and cache state can differ from GitHub Actions.
 The launcher invokes `smithers-ci replay --job smithers-wevm.yml:diagnostic`
 with JSON output. It emits the upstream and scratch commit IDs, the selected
 command and the paired baseline and normal wall times in milliseconds.
+When the CLI explains reruns, `normal.notReused` records up to two step
+decisions. A `kept` value of `false` means the new result was not stored.
+The reason labels distinguish a network connection on port 53
+(`network-port-53`), other network connections (`network`) and remaining
+reasons (`other`). Raw messages and destinations stay out of the report.
 A nonzero exit means the diagnostic failed or could not be verified.
 When an install failure blocks a check, the reported run has one failed
 step and one skipped step. If no baseline step passes, the CLI can refuse

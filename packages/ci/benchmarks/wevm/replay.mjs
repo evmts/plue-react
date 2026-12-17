@@ -36,6 +36,12 @@ export const cases = {
       ["9370a1859f7f82e17f9bca132220a157e41d3fe8", "8ca424723f1b26ac5bcbddd8f11811099c157559"],
       "014641f6a5af52877bbe098f425445e8c0f44e63"
     ],
+    // The earlier action pins changed together. Do not allow mixed workflow versions.
+    earlierFiles: [
+      "b822f09bd6cfa44f22e89915a4971e9c30dc22d1",
+      "5b0c938748492d58712be35cdb86d9d48e35ef21",
+      "b1ced0ea327e2f1b104f58e3131a4e0f4b568844"
+    ],
     check: "pnpm vectors",
     source: "verify.yml:vectors"
   }
@@ -118,12 +124,13 @@ jobs:
   const pins = new Set()
   const ids = []
   for (const source of sources) {
-    for (const [i, path] of reviewed.entries()) {
-      requireThat(
-        [spec.files[i]].flat().includes(git(ctx, ["rev-parse", source + ":" + path])),
-        "Workflow drift at " + source + " in " + path
-      )
-    }
+    const blobs = reviewed.map((path) => git(ctx, ["rev-parse", source + ":" + path]))
+    requireThat(
+      [spec.files, spec.earlierFiles].some((files) =>
+        files && blobs.every((blob, i) => [files[i]].flat().includes(blob))
+      ),
+      "Workflow drift at " + source
+    )
     requireThat(!git(ctx, ["ls-tree", source, "--", workflow]), "Diagnostic workflow already exists")
     git(ctx, ["read-tree", source])
     expand(ctx, source, "", 0, pins)
@@ -145,6 +152,17 @@ const complete = (entry, fallback) => {
   const jobs = entry.jobs === undefined ? fallback : entry.jobs
   return jobs?.replayed === 1 && jobs.total === 1 &&
     !entry.notReplayed?.length && !entry.runnerSteps?.length && !entry.stepsLeftOut?.length
+}
+
+// Raw reasons may contain commands, paths and network destinations. Only emit fixed labels.
+function reuseDetails(entries) {
+  return entries.slice(0, 2).map((entry) => {
+    const step = entry?.step === job + ":1" ? "install" : entry?.step === job + ":2" ? "check" : "unknown"
+    const kept = typeof entry?.kept === "boolean" ? entry.kept : null
+    const reason = typeof entry?.reason === "string" ? entry.reason : ""
+    if (!reason.startsWith("it opened a network connection")) return { step, kept, reason: "other" }
+    return { step, kept, reason: /[ (]port 53\)/.test(reason) ? "network-port-53" : "network" }
+  })
 }
 
 export function summarize(report, ids, exit = 0) {
@@ -178,6 +196,9 @@ export function summarize(report, ids, exit = 0) {
         "Incomplete check"
       )
       pair[mode] = { ok: run.ok, ms: run.wallMs, ran, hit, failed, skipped }
+      if (mode === "normal" && Array.isArray(run.notReused)) {
+        pair.normal.notReused = reuseDetails(run.notReused)
+      }
     }
     return pair
   })
@@ -242,8 +263,8 @@ export function outcomeOf({ status, stdout }, ids) {
 
 function main([name, cli, size = "1", ...extra]) {
   requireThat(
-    Object.hasOwn(cases, name) && cli && isAbsolute(cli) && ["1", "3"].includes(size) && !extra.length,
-    "Usage: node replay.mjs <incur|viem> /absolute/path/to/smithers-ci.mjs [1|3]"
+    Object.hasOwn(cases, name) && cli && isAbsolute(cli) && ["1", "3", "10"].includes(size) && !extra.length,
+    "Usage: node replay.mjs <incur|viem> /absolute/path/to/smithers-ci.mjs [1|3|10]"
   )
   requireThat(process.platform === "linux" && process.getuid() !== 0, "Use a disposable unprivileged Linux sandbox")
   requireThat(process.versions.node.startsWith("26."), "Use Node 26 for the launcher")
@@ -293,6 +314,9 @@ function main([name, cli, size = "1", ...extra]) {
 }
 
 // Node 20 has no import.meta.main. Direct invocations must still reach the version check.
-if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))) {
+if (
+  import.meta.main ??
+    (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+) {
   main(process.argv.slice(2))
 }
