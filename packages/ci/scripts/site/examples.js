@@ -10,7 +10,7 @@ for (const panel of document.querySelectorAll(".package-example")) {
     clearInterval(timer)
     if (!playing || !visible || document.hidden) return
     timer = setInterval(() => {
-      const current = choices.findIndex(input => input.checked)
+      const current = choices.findIndex((input) => input.checked)
       choices[(current + 1) % choices.length].checked = true
     }, 8000)
   }
@@ -27,10 +27,10 @@ for (const panel of document.querySelectorAll(".package-example")) {
   setPlaying(playing)
   toggle.addEventListener("click", () => setPlaying(!playing))
   panel.addEventListener("change", () => setPlaying(false))
-  panel.addEventListener("focusin", event => {
+  panel.addEventListener("focusin", (event) => {
     if (event.target.matches("input")) setPlaying(false)
   })
-  panel.addEventListener("pointerdown", event => {
+  panel.addEventListener("pointerdown", (event) => {
     if (event.target.closest("pre, label")) setPlaying(false)
   })
   motion.addEventListener("change", () => {
