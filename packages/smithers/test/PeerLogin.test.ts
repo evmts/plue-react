@@ -12,8 +12,12 @@ it.skipIf(process.platform === "win32")("uses only a private, valid, issuer- and
     const file = tokenStorePath(env)
     const discover = () => cacheFromLogin({ ...env })
     const entry = {
-      origin: "https://smithers.sh", repo, token: "sma_" + "e".repeat(64),
-      scope: "mcp:read mcp:write", expiresAt: null, updatedAt: new Date().toISOString()
+      origin: "https://smithers.sh",
+      repo,
+      token: "sma_" + "e".repeat(64),
+      scope: "mcp:read mcp:write",
+      expiresAt: null,
+      updatedAt: new Date().toISOString()
     }
     expect(discover()).toBeUndefined()
     writeStoredToken(file, { ...entry, origin: "https://elsewhere.example" })
