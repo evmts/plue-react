@@ -166,28 +166,29 @@
 .package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
 .package-example code span { color: var(--green); font-weight: 550 }
 .ecosystem, .nix { grid-column: 1 / -1; border-top: 1px solid var(--line) }
-.ecosystem { padding: clamp(44px,4.5vw,68px) var(--gutter); text-align: center }
-.hero .ecosystem h2 { margin: 0 auto 32px; text-wrap: balance }
-.ecosystem > div { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 8px 4px }
-.ecosystem a { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; border-radius: var(--r-1);
-  min-height: 94px; padding: 14px 4px 6px; font-size: 15px; font-weight: 530; line-height: 1.2; text-wrap: balance }
-.ecosystem img { width: 32px; height: 32px; object-fit: contain; flex: none }
-.ecosystem strong { margin-block: auto; font: 650 22px/1 var(--mono); letter-spacing: -.06em }
-.ecosystem [href$="#sort-package-json"] strong { font-size: 15px; line-height: 1.2; max-width: 12ch }
+.ecosystem {
+  display: grid; grid-template-columns: repeat(14, minmax(0,64px)); justify-content: center;
+  padding: 24px 8px; row-gap: 4px
+}
+.ecosystem a { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-1); outline-offset: -2px }
+.ecosystem img { width: 28px; height: 28px; object-fit: contain }
+.ecosystem strong { text-align: center; font: 700 14px/1 var(--mono); letter-spacing: -.06em }
+.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 Geist, sans-serif; letter-spacing: -.075em; max-width: 4em }
 .ecosystem a:is(:hover, :focus-visible) { color: var(--green); background: var(--soft) }
 @media (prefers-color-scheme: dark) {
   .ecosystem :is([href$="#mise"], [href$="#codex"]) img { filter: invert(1) }
-  .ecosystem [href$="#vite"] img { filter: drop-shadow(0 0 1px #fff) }
+  .ecosystem [href$="#vite"] img { filter: invert(1) hue-rotate(180deg) }
 }
-@media(max-width:1023px) {
-  .ecosystem > div { grid-template-columns: repeat(4, minmax(0,1fr)) }
-  .ecosystem a { font-size: 14px }
+@media(max-width:840px) {
+  .ecosystem { grid-template-columns: repeat(7, minmax(0,64px)); padding-block: 16px; row-gap: 0 }
 }
-@media(max-width:650px) {
-  .ecosystem > div { grid-template-columns: repeat(3, minmax(0,1fr)) }
-  .ecosystem a { padding: 8px 2px; font-size: 13px }
-  .ecosystem strong { font-size: 19px }
-  .ecosystem a:last-child { grid-column: 2 }
+@media(max-width:440px) {
+  .ecosystem a { min-height: 44px }
+  .ecosystem img { width: 24px; height: 24px }
+  .ecosystem strong { font-size: 12px }
+}
+@media(max-width:348px) {
+  .ecosystem { margin-inline: -6px; padding-inline: 0 }
 }
 .home .nix summary:hover { color: var(--green) }
 .nix { margin: 0 }

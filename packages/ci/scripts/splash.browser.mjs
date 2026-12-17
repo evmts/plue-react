@@ -238,10 +238,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await result.getByRole("link").getAttribute("href"), "/docs/about/benchmarks#fail-fast")
   assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
   const ecosystem = page.locator(".ecosystem")
-  assert.match(await ecosystem.innerText(), /across the TypeScript ecosystem/)
+  assert.ok(await page.getByRole("region", { name: "Works across the TypeScript ecosystem" }).isVisible())
   const tools = await ecosystem.getByRole("link").evaluateAll(links => links.map(link => {
     const icon = link.querySelector("img")
-    return [link.getAttribute("href"), link.textContent, icon ? icon.naturalWidth > 0 : !!link.querySelector("strong")]
+    const name = link.getAttribute("aria-label")
+    const mark = icon ? icon.naturalWidth > 0 && !link.textContent : link.querySelector("strong")?.textContent === name
+    return [link.getAttribute("href"), name, mark && link.title === name]
   }))
   const guide = "/docs/reference/typescript-tools"
   const headings = [...pages.get(guide.slice(1) + ".html").matchAll(/<h3 id="([^"]+)">([^<]+)<\/h3>/g)]
@@ -381,8 +383,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         const chip = el.querySelector("use[href='#tile']").getBoundingClientRect()
         return left.bottom < chip.top && chip.bottom < right.top || left.right < chip.left && chip.right < right.left
       }), "Example overlaps at " + width)
+      const logoRows = await ecosystem.locator("a").evaluateAll(links => new Set(links.map(link => link.offsetTop)).size)
+      assert.equal(logoRows, width <= 840 ? 4 : 2, "Logo rows at " + width)
       assert.ok(await ecosystem.locator("a").evaluateAll(links => links.every(link =>
-        link.scrollWidth <= link.clientWidth && link.clientHeight >= 44)), "Tool links at " + width)
+        link.scrollWidth <= link.clientWidth && link.clientWidth >= 44 && link.clientHeight >= 44)), "Tool links at " + width)
       assert.ok(await page.locator(".diagram svg").evaluateAll(images => images.every(image =>
         [...image.querySelectorAll("text")].every(label => {
           const bounds = label.getBoundingClientRect()
