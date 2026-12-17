@@ -34,8 +34,10 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(prompt, /Report any shortfall in history/)
   assert.match(pages.get("blog/launch.html"), /11 commits of history/)
   assert.match(pages.get("docs/reference/cli.html"), /bench --background --commits 10/)
-  assert.match(prompt, /Report cache hits and explain why steps ran again/)
-  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 10\b/)
+  assert.match(prompt, /Report cache hits.*baseline\.counts.*normal\.counts.*warmup/)
+  assert.match(prompt, /missing counts as unknown.*zero/)
+  assert.match(prompt, /Keep the raw JSON outside the checkout/)
+  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 10 --json\b/)
   assert.ok(replay)
   const inventory = "npx --yes " + replay[1] + " inventory"
   const stages = ["If tests require secrets, stop before setup", inventory, "Install only", replay[0]]
@@ -57,7 +59,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(prompt, /job’s Node first on PATH if one version fits all selected jobs/)
   assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install + ')'))
   assert.ok(quickstart.includes("cli=" + bin))
-  for (const args of ["inventory", "--commits 10"]) {
+  for (const args of ["inventory", "--commits 10 --json"]) {
     assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
   }
   assert.ok(quickstart.includes("published " + replay[1].split("@")[1] + " CLI can still print a speedup for a partial run"))
@@ -66,13 +68,15 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(prompt, /optional cache or coverage/)
   assert.match(prompt, /If no job can run.*stop/)
   assert.match(prompt, /coverage first.*missing jobs and matrix variants/)
-  assert.match(prompt, /Label inferred hits as estimates/)
+  assert.match(prompt, /Never infer hits from timing/)
+  assert.match(prompt, /smthrs-observe stops early.*SMTHRS_OBSERVE_WITH=strace.*keep attempts separate/)
   assert.ok(prompt.includes("Verify floating versions like lts/* against the original CI logs"))
   assert.match(prompt, /partial.*warmup is missing.*versions differ or are unverified.*no ratio or speedup.*quote/)
   const index = indexes(pages)
   const launch = pages.get("blog/launch.html")
   assert.match(launch, /Linux with working bubblewrap/)
-  assert.ok(launch.includes(replay[0]))
+  // The launch article shows the terminal form. The agent requests the same sample as JSON.
+  assert.ok(launch.includes("npx --yes " + replay[1] + " --commits 10"))
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
