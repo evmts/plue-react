@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-416 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+449 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -212,6 +212,39 @@ the release notes at
 
 ### 📦 Other changes
 
+- Run observed tests with declared outputs and their dependent checks without ordinary cache reuse ([e8aecc736e](https://github.com/smithersai/smithers/commit/e8aecc736e1f86784533ae344f1b9d578b857872))
+- Clarify when CI can reuse a result during cooldown and how long stop waits ([d7825a8539](https://github.com/smithersai/smithers/commit/d7825a85394090468d00536d4ba384139368d73f))
+- Exercise saved CI benchmarks from worker startup through recovery and replay ([40e59ec01d](https://github.com/smithersai/smithers/commit/40e59ec01d036f42fad332e69559916f76e5b274))
+- Read the exact Deno pin from a fresh .tool-versions for local CI replay ([4a12f39c64](https://github.com/smithersai/smithers/commit/4a12f39c6434740d5da59757639ef4aa9528dca4))
+- Document observed cache requirements and exercise recorder cooldown behavior ([6b791ce3da](https://github.com/smithersai/smithers/commit/6b791ce3da695f1461026a6cb1facaf85d9146ba))
+- Pin shipped Flows guides to the candidate and preserve public install versions ([31f55289f3](https://github.com/smithersai/smithers/commit/31f55289f38d9beebb240a3eb1b0cd0ca537d40f))
+- Record the reviewed runner CLI parameter rename in the declaration baseline ([9013c3e9b5](https://github.com/smithersai/smithers/commit/9013c3e9b57624877cf43469d99612742964e977))
+- Check workspace namespace exports and run POSIX daemon fixtures on supported hosts ([cd72b98f8d](https://github.com/smithersai/smithers/commit/cd72b98f8d361c045717534e9e133c398dd78615))
+- Sponsor one team's Cloud forks and automated CI for 30 days with a single-use gift ([1475499bd8](https://github.com/smithersai/smithers/commit/1475499bd8901c46af9c7d8ca0e14c0e939e5a1c))
+- Use a valid manifest put in the Cloud fork isolation test ([2aedaae1c4](https://github.com/smithersai/smithers/commit/2aedaae1c4b389175a866cfe34866b5857da239f))
+- Verify one internal CI email before releasing operator alerts ([4d8e4f3400](https://github.com/smithersai/smithers/commit/4d8e4f340035ab554c4636d899335818241cf5d5))
+- Require recorder evidence for observed CI reuse and add opt-in private SFS workspaces ([ea73c0c699](https://github.com/smithersai/smithers/commit/ea73c0c6995c517b84c743620e864eb37515c9f3))
+- Format the CI invitation measurement listener and regenerate the landing page ([ce85f9fd98](https://github.com/smithersai/smithers/commit/ce85f9fd98f5c5ff68b57679687230a439b731ca))
+- Open Smithers Cloud invite requests and explain the local CI benchmark ([7833920ab6](https://github.com/smithersai/smithers/commit/7833920ab6bdc07cce936b88eab3dcb14f6c773b))
+- Invalidate both CI cache paths for nested environment reads and assigned aliases ([8c3b31b096](https://github.com/smithersai/smithers/commit/8c3b31b09650a629a9babb88a33bf93821d127ee))
+- Document each Smithers CI install check and preview alignment ([44a3dd1f50](https://github.com/smithersai/smithers/commit/44a3dd1f508777bfa1813473e47cec1acf990c2d))
+- Avoid cache backups for a standalone single-job CI replay ([b48d751c62](https://github.com/smithersai/smithers/commit/b48d751c624769eded1bdf25f6a429f5d81648e4))
+- Keep CI environment and matrix guidance within the TypeScript quickstart ([9e22f6c284](https://github.com/smithersai/smithers/commit/9e22f6c284d469f4fa625d7e6151096246bfa19c))
+- Check CI matrix setup decisions and expose missing graph verdicts ([4bd9dc905f](https://github.com/smithersai/smithers/commit/4bd9dc905f76ffa310815b24e8d97bbf07920b4a))
+- Show planned and live CI dependencies, reuse and failures in the local and Cloud run viewer ([0def01e3a9](https://github.com/smithersai/smithers/commit/0def01e3a9099ce48e3f8c551336a1d831b2fe16))
+- Repair CI recording, packaged CLI startup and preview release verification ([6e89a8afdf](https://github.com/smithersai/smithers/commit/6e89a8afdf301d919fd7b06db4a0b6f61a6c2eb9))
+- Check required artifact files in Ubuntu CI replays ([863cc03098](https://github.com/smithersai/smithers/commit/863cc030989e44bbde4a88f821ce43858b9fd7d4))
+- Include the CI environment reader in the documentation review index ([fd9fc89378](https://github.com/smithersai/smithers/commit/fd9fc89378fff320b219bc5a79adfb1b2e05c762))
+- Cover replay host selection, coordinator recovery and matrix decisions ([80add1957f](https://github.com/smithersai/smithers/commit/80add1957fa6ed1549429e87131aa291b0b6212b))
+- Verify CI inventory consumers and record reviewed release declarations ([acbe10d1ab](https://github.com/smithersai/smithers/commit/acbe10d1ab3a2f120446fa4e0db6ca97762c03d6))
+- Read exact project Node pins in CI after a fresh checkout ([7ebf7dae14](https://github.com/smithersai/smithers/commit/7ebf7dae1414f75b93992f6e13138b5621f4fa6f))
+- Track CI environment dependencies per step and let individual checks run fresh ([1188eb2a7a](https://github.com/smithersai/smithers/commit/1188eb2a7a5bf8f48fed9d0360f96a699dfd53fe))
+- Surface failed CI inquiries and measurement writes without exposing form data ([69d5825c17](https://github.com/smithersai/smithers/commit/69d5825c17299291eeaeb6eee36bbd9f5b8408b1))
+- Probe the exact pinned command from the rendered CI homepage ([24ea04d194](https://github.com/smithersai/smithers/commit/24ea04d1942dd01920599cd6a92bfa888dbc9304))
+- Explain CI replay prerequisites and scope before copying the benchmark prompt ([e781c91332](https://github.com/smithersai/smithers/commit/e781c91332216f9116ebefc99afcd2bdf210d3f5))
+- Explain the Smithers CI version pin and recover from an npm bootstrap install ([f16f88197f](https://github.com/smithersai/smithers/commit/f16f88197f163ef0d5d20338805b4ca1381ec083))
+- Count confirmed repeat use in complete pilot follow-up windows ([dc804ccddc](https://github.com/smithersai/smithers/commit/dc804ccddcabfc450e6069d632ffe3417262e972))
+- Replay Markdown lint with the pinned annotation step explicitly omitted ([40cfb67e96](https://github.com/smithersai/smithers/commit/40cfb67e96111a0085e786472110b6f4afbe3148))
 - Keep confined macOS inventory reads independent of host Git system configuration ([7b68c3276c](https://github.com/smithersai/smithers/commit/7b68c3276c7d63f2baea9a790f095a02f107022a))
 - Run Smithers CI monitoring, receipt reconciliation and daily reporting as a durable flow ([b5bfc320c8](https://github.com/smithersai/smithers/commit/b5bfc320c8224900795386083a6ecdebde42d099))
 - Exercise workspace replay on the host runner and resolve fixture paths ([e24da0e7ea](https://github.com/smithersai/smithers/commit/e24da0e7ea305e2debecd1f5a2363a3ad723c33b))
