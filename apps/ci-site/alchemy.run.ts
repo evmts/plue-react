@@ -3,8 +3,14 @@ import { Cloudflare, Stack } from "../site/infra/Alchemy.ts"
 import { optionalHost, physicalName } from "../site/infra/Deployment.ts"
 
 export const deployment = Effect.gen(function*() {
+  const name = yield* physicalName("CI_SITE_WORKER_NAME", "smithers-ci-site")
   return {
-    name: yield* physicalName("CI_SITE_WORKER_NAME", "smithers-ci-site"),
+    name,
+    main: "worker.ts",
+    env: {
+      INQUIRIES: Cloudflare.KV.Namespace("ci-inquiries", { title: name + "-inquiries" }),
+      INQUIRY_LIMIT: Cloudflare.RateLimit("INQUIRY_LIMIT", { namespaceId: 71007, simple: { limit: 5, period: 60 } })
+    },
     domain: yield* optionalHost("CI_SITE_DOMAIN"),
     assets: { directory: "dist" },
     compatibility: { date: "2026-11-01" },

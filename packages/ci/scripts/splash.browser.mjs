@@ -135,7 +135,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.getByRole("navigation").getByRole("link", { name: "How it works" }).click()
   assert.equal(new URL(page.url()).hash, "#demo")
   assert.equal(await page.locator(":target h2").innerText(), "How it works")
-  assert.equal(await page.locator("button:visible").count(), 1)
+  assert.equal(await page.locator("button:visible").count(), 2)
   assert.equal(await page.locator(".instrument legend").evaluate(el => getComputedStyle(el).position), "absolute")
   const preview = page.locator("#prompt-benchmark")
   const cta = page.getByRole("button", { name: "Copy agent prompt", exact: true })
@@ -335,7 +335,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.goto(origin)
   await plain.emulateMedia({ reducedMotion: "reduce" })
   assert.equal(await plain.locator(".circuit").evaluate(el => el.getAnimations({ subtree: true }).length), 0)
-  assert.equal(await plain.locator("button:visible").count(), 0)
+  assert.equal(await plain.locator("button:visible").count(), 1)
   await plain.getByRole("radio", { name: "profile.ts" }).check()
   assert.equal(await plain.locator(".plan:visible .run code").innerText(), "profile.test.ts")
   for (const id of ["affected", "early"]) {

@@ -10,7 +10,7 @@ Run from the repository root with workspace dependencies installed.
 
 ```sh
 node packages/ci/scripts/site/build.mjs
-node --test packages/ci/scripts/splash.browser.mjs apps/site/scripts/deployment.test.mjs
+node --test packages/ci/scripts/splash.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs
 ```
 
 The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
@@ -19,6 +19,20 @@ Playwright Chromium or a local browser set via `CHROMIUM_EXECUTABLE_PATH`.
 Release from a clean checkout to avoid stale assets.
 
 The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
+
+## Consulting inquiries
+
+The homepage form at `/#contact` posts to `/api/inquiries` with or without
+scripts. The Worker validates the fields and writes to its private `INQUIRIES`
+KV namespace. Open the Worker's **Bindings** in Cloudflare, select
+**INQUIRIES**, then open a key beginning with `inquiry:` to read the message.
+The namespace name is the Worker name followed by `-inquiries`. Entries
+expire after 90 days. There is no public read endpoint or email notification.
+
+Deploy the Worker with the assets and both bindings on **every release**.
+An assets-only upload removes the form handler. Smoke-test the route without
+writing a record by posting an empty URL-encoded form and checking for HTTP 400.
+The browser tests use local workerd and temporary KV for real submissions.
 
 ## Updating benchmark results
 

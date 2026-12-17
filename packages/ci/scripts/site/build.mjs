@@ -2,6 +2,7 @@ import { Markdown, MarkdownParser } from "@effect/ui/html"
 import { asset, renderView, typography } from "./shell.mjs"
 import { globSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
+import { inquiry } from "./inquiry.mjs"
 import { comparisons, earlyPercent, heroTrace } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
@@ -171,7 +172,8 @@ function landing(h) {
         h.a.class("more").attr("href", "/docs/about/benchmarks").children("Explore the data")
       ),
       heroTrace(h)
-    )
+    ),
+    inquiry(h)
   )
 }
 
@@ -190,6 +192,7 @@ async function render(title, description, path, content) {
           h.a.attr("href", "/blog/launch").children("Launch"),
           h.a.attr("href", "/docs/about/benchmarks").children("Benchmarks"),
           h.a.attr("href", "/docs").children("Docs"),
+          path === "/" ? h.a.attr("href", "#contact").children("Work with us") : "",
           h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗")
         )
       ),
@@ -197,6 +200,7 @@ async function render(title, description, path, content) {
       path === "/" ? h.footer.children(
         h.a.attr("href", "https://smithers.sh").children("Smithers"),
         h.a.class("mobile").attr("href", "/blog/launch").children("Launch"),
+        h.a.class("mobile").attr("href", "/docs/about/benchmarks").children("Benchmarks"),
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(h.a.attr("href", "https://smithers.sh").children("Smithers"), h.span.children("Local CI is open source."))
     ))
@@ -223,7 +227,7 @@ ${path === "/" ? typography() + "\n" + asset("home.css") : asset("guide.css")}
 </head>
 <body id="top"${path === "/" ? ' class="home"' : ' class="guide"'}>
 ${body}
-${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + (path === "/" ? "\n" + asset("inspect.js") : "") + "\n</script>" : ""}
+${body.includes('class="prompt"') ? "<script>\n" + asset("copy.js") + (path === "/" ? "\n" + asset("inspect.js") + "\n" + asset("inquiry.js") : "") + "\n</script>" : ""}
 </body>
 </html>
 `

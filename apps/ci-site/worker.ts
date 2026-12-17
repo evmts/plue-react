@@ -1,0 +1,78 @@
+import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
+
+interface Bindings {
+  INQUIRIES: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  INQUIRY_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
+}
+
+const maxBytes = 24 * 1024 // Includes percent encoding for a 2,000-character message.
+const retention = 90 * 24 * 60 * 60
+
+function parse(body: string) {
+  const fields = new URLSearchParams(body)
+  const name = fields.get("name")?.trim()
+  const email = fields.get("email")?.trim()
+  const service = fields.get("service")
+  const message = fields.get("message")?.trim()
+  const submissionId = fields.get("submissionId") ?? crypto.randomUUID()
+  if (!name || name.length > 100 || /[\r\n]/.test(name) ||
+      !email || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
+      (service !== "consulting" && service !== "embedded") ||
+      !message || message.length > 2000 || !/^[a-f0-9-]{36}$/.test(submissionId)) return
+  return { submissionId, entry: { name, email, service, message } }
+}
+
+async function receive(request: Request, env: Bindings) {
+  if (request.method !== "POST") return 405
+  const origin = request.headers.get("Origin")
+  if (origin && origin !== new URL(request.url).origin) return 403
+  if (request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded") return 415
+  if (Number(request.headers.get("Content-Length")) > maxBytes) return 413
+  const body = await readBodyBounded(request, maxBytes)
+  if (body === null) return 413
+  const inquiry = parse(body)
+  if (!inquiry) return 400
+
+  const key = request.headers.get("CF-Connecting-IP") ?? "unknown"
+  if (!(await env.INQUIRY_LIMIT.limit({ key })).success) return 429
+
+  // Bind the retry key to the submitted fields. Changed content cannot replace a different inquiry.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(inquiry)))
+  const id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
+  await env.INQUIRIES.put("inquiry:" + id, JSON.stringify({
+    ...inquiry.entry, receivedAt: new Date().toISOString()
+  }), { expirationTtl: retention })
+  return 201
+}
+
+const feedback = {
+  201: "Thanks for reaching out. We’ll follow up by email.",
+  400: "Check your name, email, service and project details, then try again.",
+  403: "Please use the form on the Smithers CI site.",
+  405: "Please use the form on the Smithers CI site.",
+  413: "Please shorten your message and try again.",
+  415: "Please use the form on the Smithers CI site.",
+  429: "Too many requests. Please try again in a minute.",
+  503: "We couldn’t confirm delivery. Please try again."
+}
+
+export default {
+  async fetch(request: Request, env: Bindings) {
+    if (new URL(request.url).pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
+    const status = await receive(request, env).catch(() => 503 as const)
+    const headers = new Headers({ "Cache-Control": "no-store" })
+    if (status === 405) headers.set("Allow", "POST")
+    if (status === 429) headers.set("Retry-After", "60")
+    console.info("ci.inquiry", { status })
+    if (request.headers.get("Accept") === "application/json") {
+      return Response.json({ received: status === 201 }, { status, headers })
+    }
+    headers.set("Content-Type", "text/html; charset=utf-8")
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smithers CI · Work with us</title>
+<style>body{background:#030811;color:white;max-width:32em;margin:15vh auto;padding:24px;font:18px/1.5 system-ui}a{color:#67baff}</style>
+<main><h1>Smithers CI</h1><p>${feedback[status]}</p><a href="/#contact">Back to Smithers CI</a></main></html>`,
+      { status, headers })
+  }
+}
