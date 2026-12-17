@@ -49,7 +49,7 @@ function copyPrompt(h, id, message, preview = false) {
   )
 }
 
-const lead = "Replay recent commits to see which TypeScript checks Smithers can reuse and how that changes your CI time."
+const lead = "Your agent inventories CI jobs first. After one warmup commit, it runs supported checks on 10 commits with and without reuse to compare times and flag mismatches."
 
 function feature(h, id, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", id + "-heading").children(
@@ -176,6 +176,7 @@ function landing(h) {
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
+        h.p.class("requirements").children("Use a trusted TypeScript repo on Linux with working bubblewrap."),
         h.div.class("dock").attr("id", "benchmark").children(
           copyPrompt(h, "benchmark", benchmark, true),
           h.a.class("preview-link").attr("href", "/docs").children("Read docs as human")

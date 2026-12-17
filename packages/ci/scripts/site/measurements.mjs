@@ -88,11 +88,11 @@ export function benchmarkSummary(h) {
     h.div.children(
       h.h2.attr("id", "results-heading").children("Time to first failure"),
       h.p.class("metric").children(time(before), " → ", h.span.children(time(after))),
-      h.p.children("Median · Usual order vs. Smithers")
+      h.p.children("Median · Job order simulation")
     ),
     h.div.children(
       h.strong.children(data.repositoriesEvaluated + " repositories · " + data.totalEvaluatedHoldoutRuns + " changes"),
-      h.p.children("We simulated both orders with " + primary.workers + " workers and measured the wait on the " +
+      h.p.children("We simulated the usual job order and Smithers’ order with " + primary.workers + " workers and measured the wait on the " +
         signals + " changes with new failures."),
       h.a.attr("href", "/docs/about/benchmarks#fail-fast").children("Explore the benchmarks →")
     )
