@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -73,6 +74,67 @@ const contract = {
   exitCodes: Command.exitCodes,
   environment: Command.environment
 }
+
+describe("quickstart report", () => {
+  const guide = read("docs/getting-started/quickstart.md")
+  const example = /node --input-type=commonjs -e '([\s\S]+?)' < "\$report"/.exec(guide)![1]!
+  const run = (input: string) =>
+    spawnSync(process.execPath, ["--input-type=commonjs", "-e", example], { input, encoding: "utf8" })
+  const baseline = { counts: { hit: 0, ran: 4, failed: 0, skipped: 0 } }
+  const normal = { counts: { hit: 1, ran: 3, failed: 0, skipped: 0 } }
+  // Counts from a ten-commit js-yaml replay with rc.23. Only the run reported jobs.
+  const commits = [1, 1, 1, 0, 1, 1, 0, 1, 1, 1].map((hit, i) => ({
+    commit: String(i),
+    baseline,
+    normal: hit ? normal : baseline
+  }))
+  const report = {
+    jobs: { total: 1, replayed: 1 },
+    firstRun: { commit: "warmup", baseline, normal },
+    mismatches: 0,
+    commits
+  }
+
+  it("saves each launcher's output privately and counts only the ten measured pairs", () => {
+    expect(guide.match(/report=\$\(mktemp \/tmp\/smithers-ci\.XXXXXXXX\) &&\n  .+ --commits 10 --json > "\$report"/g))
+      .toHaveLength(3)
+    const result = run(JSON.stringify(report))
+    expect(result.status).toBe(0)
+    expect(result.stdout).not.toContain("INCOMPLETE")
+    expect(result.stdout).toContain("measured: 10")
+    expect(result.stdout).toContain("baseline { hit: 0, ran: 40, failed: 0, skipped: 0 }")
+    expect(result.stdout).toContain("normal { hit: 8, ran: 32, failed: 0, skipped: 0 }")
+  })
+
+  it("keeps missing counts unknown and flags partial results", () => {
+    const partial = [{ commit: "0", normal: { counts: { ran: 3, failed: 1, skipped: 2 } } }, ...commits.slice(1)]
+    const result = run(JSON.stringify({ ...report, commits: partial, jobs: { total: 2, replayed: 1 } }))
+    expect(result.stdout).toContain("INCOMPLETE")
+    expect(result.stdout).toContain("normal { hit: 'unknown', ran: 32, failed: 1, skipped: 2 }")
+    for (
+      const change of [
+        { commits: [] },
+        { commits: commits.slice(1) },
+        { commits: [{ commit: "0", baseline }, ...commits.slice(1)] },
+        { jobs: { total: 2, replayed: 1 } },
+        { firstRun: null },
+        { firstRun: { commit: "0" } },
+        { mismatches: 1 },
+        { stopped: true }
+      ]
+    ) {
+      expect(run(JSON.stringify({ ...report, ...change })).stdout).toContain("INCOMPLETE")
+    }
+  })
+
+  it("handles failed attempts without printing the input", () => {
+    for (const input of ["", "private output", "{}"]) {
+      const result = run(input)
+      expect(result.status).toBe(1)
+      expect(result.stderr.trim()).toBe("No usable report")
+    }
+  })
+})
 
 describe("command reference", () => {
   const reference = read("docs/reference/cli.md")

@@ -91,25 +91,40 @@ installing a missing tool cannot resolve. Report the reasons.
 
 When a check can run, install any missing prerequisites in the isolated
 environment. Avoid duplicating dependency setup already run by the workflow.
-Choose one command below with the same launcher you used for inventory.
-The JSON report includes exact target counts. It can contain failure output,
-commands and paths. Keep it private and outside the checkout. For a terminal
-summary, omit `--json` before running the command.
+Choose **one** of the following commands, using the same launcher as for
+inventory. Each saves a private report outside the checkout. It can contain
+failure output, commands and paths. Keep this shell open to read the result.
+For a terminal summary instead, omit the first line and end the command at
+`--commits 10`.
+
+**npm**
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.23 --commits 10 --json
+report=$(mktemp /tmp/smithers-ci.XXXXXXXX) &&
+  npx --yes smithers-ci@1.0.0-rc.23 --commits 10 --json > "$report"
 ```
+
+**pnpm**
 
 ```sh
-pnpm dlx smithers-ci@1.0.0-rc.23 --commits 10 --json
+report=$(mktemp /tmp/smithers-ci.XXXXXXXX) &&
+  pnpm dlx smithers-ci@1.0.0-rc.23 --commits 10 --json > "$report"
 ```
 
-For the separate installation, keep the same shell and run this from the
-checkout. Remove the temporary tool directory when finished.
+**Separate installation**
+
+Use the launcher saved above.
 
 ```sh
-"$launcher" "$cli" --commits 10 --json
+report=$(mktemp /tmp/smithers-ci.XXXXXXXX) &&
+  "$launcher" "$cli" --commits 10 --json > "$report"
 ```
+
+If the command fails, check the [exit code](../reference/cli.md#exit-codes)
+before retrying. A failed attempt can leave an empty or partial report.
+Keep each attempt separate. Remove its file with `rm -- "$report"` when
+you finish inspecting it, even on failure. On success, [read the counts](#read-the-counts)
+before comparing times.
 
 Smithers reads your CI configuration and turns each command into a build
 target in memory. It then runs each commit twice. The baseline runs
@@ -186,6 +201,53 @@ and below half of it, it ends what runs. When no space comes back, it stops
 with one line that says how much it held and where, prints the report of the
 commits it replayed before, and exits with code 4. Every report says the most
 disk the replay held at once; a smaller `--jobs` holds less.
+
+## Read the counts
+
+The published CLI reports `jobs.replayed` and `jobs.total` for the run.
+Individual commits can omit `jobs`. Check exclusions and matrix variants
+separately. For a full ten-commit run, look for ten measured entries and
+a distinct preceding commit in `firstRun`.
+
+Run this in the same shell. It sums targets across measured commits only.
+A missing count makes that total unknown. **INCOMPLETE** means you can
+inspect the available counts but should report raw times only. Even without
+a warning, verify the commit order, workflows and tool versions separately.
+
+```sh
+node --input-type=commonjs -e '
+let report
+try { report = JSON.parse(require("node:fs").readFileSync(0, "utf8")) } catch {}
+if (!Array.isArray(report?.commits)) {
+  console.error("No usable report")
+  process.exit(1)
+}
+const { jobs, commits, firstRun, mismatches } = report
+const warmup = firstRun?.commit
+const history = [warmup, ...commits.map(c => c?.commit)]
+console.log({ jobs, measured: commits.length, warmup, mismatches })
+if (history.length !== 11 || !history.every(Boolean) || new Set(history).size !== 11 ||
+    commits.some(c => !c?.baseline || !c?.normal) ||
+    !jobs?.total || jobs.replayed !== jobs.total || mismatches !== 0 || report.stopped) {
+  console.log("INCOMPLETE")
+}
+for (const mode of ["baseline", "normal"]) {
+  const totals = {}
+  for (const key of ["hit", "ran", "failed", "skipped"]) {
+    const values = commits.map(c => c?.[mode]?.counts?.[key])
+    totals[key] = values.length && values.every(n => Number.isSafeInteger(n) && n >= 0)
+      ? values.reduce((a, b) => a + b)
+      : "unknown"
+  }
+  console.log(mode, totals)
+}
+' < "$report"
+```
+
+Zero hits means no target result was reused in that mode. Look at
+`commits[].normal.notReused` for the reasons. A faster run alone cannot
+tell you whether a target was reused. After reviewing the results, remove
+the report with `rm -- "$report"` and clean up any separate tool installation.
 
 ## What it prints
 
