@@ -114,7 +114,14 @@ another `PACKAGE.ts` file's `Package` map. Pass the selected target to
 import { Smithers as S } from "@smthrs/targets"
 import { Package as plan } from "../plan/PACKAGE.ts"
 
-const lib = S.TsBuild({ /* ... */ }).provide(plan.lib)
+const lib = S.TsBuild({
+  srcs: [S.glob("src/**/*.ts")],
+  entries: [S.file("src/index.ts")],
+  tsconfig: S.file("tsconfig.json"),
+  tool: { name: "tsc" },
+  format: "esm",
+  outDir: "dist"
+}).provide(plan.lib)
 export const Package = S.Package({ targets: { lib } })
 ```
 

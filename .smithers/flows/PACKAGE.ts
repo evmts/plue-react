@@ -1000,7 +1000,8 @@ const apiBaseline = Smithers.NodeBinary({
 const releasePack = Smithers.NodeBinary({
   entry: Smithers.file("//.smithers/flows/release/pack-release.mjs"),
   args: [packDirectory, "--built"],
-  srcs: releaseSources,
+  srcs: releaseSources
+}).provide(
   // Most packages use workspace default-target synthesis and therefore have
   // no PACKAGE.ts export this file can import. --built reuses these completed
   // graph builds; standalone packing still rebuilds. The selector is a real
@@ -1009,7 +1010,6 @@ const releasePack = Smithers.NodeBinary({
   // `dist/esm` and `dist/cjs`, which is what `assertBuilt` in the packing
   // program requires; nothing here depends on a prior `pnpm run build`.
   // `smthrs-observe` is built by build-cli's `observe`, not its `lib`; packing refuses a build-cli without it.
-}).provide(
   apiBaseline,
   Smithers.Target.subtree("//packages/...", "lib"),
   Smithers.Target.subtree("//packages/smithers/build/build-cli/...", "observe")
@@ -1521,12 +1521,12 @@ const issueClaim = Smithers.NodeTest({
  * @category test
  */
 const evidenceBindings = Smithers.NodeTest({
+  // Bindings name argv files relative to the checkout root, so the suite runs there.
   runner: Smithers.testRunner([Smithers.file("//.smithers/flows/evidence/check-bindings.test.mjs")]),
   srcs: [
     Smithers.glob("//.smithers/flows/evidence/*.mjs"),
     Smithers.file("//.smithers/flows/evidence/check-commands.json")
-  ],
-  // Bindings name argv files relative to the checkout root, so the suite runs there.
+  ]
 }).provide(repoTargetsPackage.repositoryInputs)
 
 /**
