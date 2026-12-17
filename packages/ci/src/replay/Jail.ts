@@ -332,17 +332,20 @@ export const probe = (
 ): Probe => answer(facts, refuses, process.env, scoped)
 
 /**
- * Asks this machine, for a person whose variables are `environment`.
+ * Asks the given machine, by default this one, for a person whose variables are `environment`.
  *
  * @throws {never}
  * @category resolution
  * @since 0.1.0
  */
-export const probeWith = (environment: Readonly<Record<string, string | undefined>>): Probe =>
-  process.platform === "darwin" && environment["SMITHERS_CI_REQUIRE_JAIL"] !== "1" &&
+export const probeWith = (
+  environment: Readonly<Record<string, string | undefined>>,
+  facts?: ExecSandbox.Host
+): Probe =>
+  (facts?.platform ?? process.platform) === "darwin" && environment["SMITHERS_CI_REQUIRE_JAIL"] !== "1" &&
     environment["SMITHERS_CI_ALLOW_UNCONFINED"] !== "1"
     ? { refusal: "Linux namespaces unavailable", mac: true }
-    : answer(ExecSandbox.host(), ExecSandbox.writeProtectionRefusal, environment, scopes)
+    : answer(facts ?? ExecSandbox.host(), ExecSandbox.writeProtectionRefusal, environment, scopes)
 
 /**
  * A path a jailed step finds empty: the person's home, a credential a link
@@ -642,9 +645,18 @@ export function pnpmTool(search: string | undefined): string | undefined {
 /**
  * macOS temporary roots plus the planner's lease path can exceed the
  * platform socket length. Keep the random, private replay root short.
+ * @throws {never}
  * @category resolution
  * @since 1.0.0
  */
-export const replayRoot = process.platform === "darwin"
-  ? { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
-  : { prefix: "smithers-ci-replay-" }
+export const replayRootFor = (platform: NodeJS.Platform) =>
+  platform === "darwin"
+    ? { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
+    : { prefix: "smithers-ci-replay-" }
+
+/**
+ * Where this machine can fit the replay's sockets.
+ * @category constants
+ * @since 1.0.0
+ */
+export const replayRoot = replayRootFor(process.platform)

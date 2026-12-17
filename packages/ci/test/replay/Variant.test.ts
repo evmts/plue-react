@@ -41,6 +41,26 @@ describe("a single matrix row", () => {
     expect(all.jobs[1]?.matrix).toHaveLength(2)
   })
 
+  it("keeps tool version differences only for the selected job and its dependencies", () => {
+    const node = { job: "test", tool: "node", asked: "22", found: "24.0.0" }
+    const python = { job: "setup", tool: "python", asked: "3.11", found: "3.12.0" }
+    const toolVersions = [node, { ...node, job: "unrelated" }, python]
+    const chosen = toReplay({ ...all, toolVersions }, ["test"], variant)
+    if ("refusal" in chosen) throw new Error(chosen.refusal)
+    expect(chosen.inventory.toolVersions).toEqual([node, python])
+  })
+
+  it("names only API key aliases when a dependency maps several secrets", () => {
+    const dependency = all.jobs[0]!
+    const secretEnv = { REGISTRY_TOKEN: "REGISTRY_ACCESS", SERVICE_API_KEY: "RPC_PROVIDER" }
+    const step = { ...dependency.steps[0]!, secrets: Object.values(secretEnv), secretEnv }
+    const jobs = [{ ...dependency, steps: [step] }, all.jobs[1]!]
+    const chosen = toReplay({ ...all, jobs }, ["test"], variant)
+    if (!("refusal" in chosen)) throw new Error("Expected the dependency's API key to block replay")
+    expect(chosen.refusal).toContain("RPC_PROVIDER")
+    expect(chosen.refusal).not.toContain("REGISTRY_ACCESS")
+  })
+
   it("does not broaden a partial, missing, or duplicated row and does not skip the credential gate", () => {
     const changed = (matrix: ReadonlyArray<typeof variant>) => ({
       ...all,

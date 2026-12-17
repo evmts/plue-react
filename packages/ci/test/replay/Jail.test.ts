@@ -40,7 +40,10 @@ import {
   confine,
   type Confined,
   held,
+  installMacGit,
+  jobHomes,
   machine as jobPlace,
+  type Places,
   plannerRuntime,
   reading
 } from "../../src/replay/Confine.vibe"
@@ -60,9 +63,11 @@ import {
   installOf,
   jailed,
   keyringFilter,
+  pnpmTool,
   type Probe,
   probe,
   probeWith,
+  replayRootFor,
   scopeProgram,
   scopes,
   temporaryOf,
@@ -563,10 +568,148 @@ describe("git a part starts in a copy a step wrote", () => {
   })
 })
 
-describe("confine", () => {
-  const scoped = <A>(work: Effect.Effect<A, unknown, unknown>) =>
-    Effect.runPromise(Effect.scoped(work).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<A>)
+const scoped = <A>(work: Effect.Effect<A, unknown, unknown>) =>
+  Effect.runPromise(Effect.scoped(work).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<A>)
 
+describe("macOS replay", () => {
+  const mac = { ...ExecSandbox.host(), platform: "darwin" as const }
+  const probeMac = (env: Readonly<Record<string, string | undefined>>) => probeWith(env, mac)
+
+  const file = (path: string): string => {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, "")
+    return path
+  }
+
+  const standalone = (base: string, extension = "cjs") => {
+    const bin = join(base, "bin")
+    const install = join(base, "node_modules", "pnpm")
+    const executable = file(join(install, "bin", `pnpm.${extension}`))
+    mkdirSync(bin)
+    symlinkSync(executable, join(bin, "pnpm"))
+    return { bin, install, executable }
+  }
+
+  it("uses the offline profile by default and keeps socket paths short only on macOS", async () => {
+    expect(probeMac({})).toMatchObject({ mac: true })
+    expect(probeMac({ SMITHERS_CI_REQUIRE_JAIL: "1" })).not.toHaveProperty("mac")
+    expect(probeMac({ SMITHERS_CI_ALLOW_UNCONFINED: "1" })).not.toHaveProperty("mac")
+    expect(replayRootFor("darwin")).toEqual({ directory: "/private/tmp", prefix: "smithers-ci-replay-" })
+    expect(replayRootFor("linux")).toEqual({ prefix: "smithers-ci-replay-" })
+    await expect(scoped(confine(directory("offline"), probeMac, () => Effect.void, [], true, {})))
+      .rejects.toThrow("macOS replay is offline and cannot grant access to a container daemon")
+  })
+
+  it("uses the selected developer Git for shell steps and leaves PATH alone without one", async () => {
+    const guard = directory("guard")
+    const launcher = join(guard, "git")
+    await scoped(installMacGit(guard, "git"))
+    expect(existsSync(launcher)).toBe(false)
+    const copy = directory("git-copy")
+    git(copy, "init", "--quiet")
+    git(copy, "commit", "--quiet", "--allow-empty", "-m", "one")
+    const expected = git(copy, "rev-parse", "HEAD")
+    const selected = join(directory("developer"), "Git's $tools")
+    const binary = mac.executable("git")
+    if (binary === undefined) throw new Error("Git must be available to replay a repository")
+    symlinkSync(binary, selected)
+    await scoped(installMacGit(guard, selected))
+    expect(execFileSync(launcher, ["-C", copy, "rev-parse", "HEAD"], { encoding: "utf8" }).trim()).toBe(expected)
+  })
+
+  it("finds standalone pnpm on PATH and stops at a different installation that takes precedence", () => {
+    const missing = directory("missing")
+    const other = directory("other")
+    file(join(other, "pnpm"))
+    expect(pnpmTool(undefined)).toBeUndefined()
+    expect(pnpmTool(`.:relative:${missing}`)).toBeUndefined()
+    for (const extension of ["cjs", "mjs"]) {
+      const { bin, executable } = standalone(directory("tools"), extension)
+      expect(pnpmTool(`relative:${missing}:${bin}`)).toBe(executable)
+      expect(pnpmTool(`${other}:${bin}`)).toBeUndefined()
+    }
+  })
+
+  it("isolates each planner's scratch directory and keeps planner dependencies out of steps", async () => {
+    const tools = standalone(directory("tools"))
+    const root = directory("cli")
+    const source = file(join(root, "packages/smithers/bin/smithers.mjs"))
+    const installed = directory("installed")
+    const entry = file(join(installed, "node_modules/@smthrs/cli/bin/smithers.mjs"))
+    const programs = ["relative/bin/smithers.mjs", process.execPath, source, entry]
+    const dependencies = [
+      join(root, "packages"),
+      join(root, "node_modules"),
+      join(root, "pnpm-workspace.yaml"),
+      join(root, "package.json"),
+      join(installed, "node_modules")
+    ]
+    const temporary = await scoped(Effect.gen(function*() {
+      const work = directory("work")
+      const places: Places = yield* confine(work, probeMac, () => Effect.void, programs, false, {
+        PATH: tools.bin
+      })
+      const job = yield* jobPlace(places.baseline, join(work, "job-home"), join(work, "job-tmp"), true)
+      expect(job.mac).toEqual(places.baseline.mac)
+      expect(job.macPlanner).toBeUndefined()
+      expect(jobHomes(job)).toEqual({ SMTHRS_MACHINE_HOME: places.baseline.template })
+      const paths = []
+      for (const place of [places.normal, places.fast, places.trial]) {
+        expect(place.mac).toContain(tools.install)
+        expect(readlinkSync(join(place.guard, "pnpm"))).toBe(tools.executable)
+        const planner = place.macPlanner!
+        expect(planner.paths).toEqual(dependencies)
+        expect(existsSync(planner.tmp)).toBe(true)
+        paths.push(planner.tmp)
+        const run = held(place, [], [process.execPath, source, "ci"])
+        const step = held(place, [], ["/bin/sh", "-c", "true"])
+        expect(run).toContain(`SOCKET=${planner.tmp}`)
+        expect(step).not.toContain(`SOCKET=${planner.tmp}`)
+        for (const path of dependencies) {
+          expect(run.some((arg) => arg.endsWith(`=${path}`))).toBe(true)
+          expect(step.some((arg) => arg.endsWith(`=${path}`))).toBe(false)
+        }
+      }
+      return paths
+    }))
+    expect(new Set(temporary).size).toBe(3)
+    for (const path of temporary) expect(existsSync(path)).toBe(false)
+  })
+
+  it("excludes pnpm and planner paths overlapping the repository in either direction", async () => {
+    const root = directory("repository")
+    const tools = standalone(root)
+    const launcher = file(join(root, "packages/smithers/bin/smithers.mjs"))
+    const deps = join(root, "node_modules")
+    const installed = file(join(deps, "@smthrs/cli/bin/smithers.mjs"))
+    const run = (checkout: string): Promise<Places> =>
+      scoped(confine(
+        directory("work"),
+        probeMac,
+        () => Effect.void,
+        [launcher, installed],
+        false,
+        { PATH: tools.bin },
+        checkout
+      ))
+    const local = await run(root)
+    expect(existsSync(join(local.normal.guard, "pnpm"))).toBe(false)
+    expect(local.normal.mac).not.toContain(tools.install)
+    expect(local.normal.macPlanner?.paths).toEqual([])
+    for (const checkout of [deps, join(deps, "@smthrs")]) {
+      const selected = await run(checkout)
+      expect(selected.normal.macPlanner?.paths).toEqual([
+        join(root, "packages"),
+        join(root, "pnpm-workspace.yaml"),
+        join(root, "package.json")
+      ])
+    }
+    const external = await run(directory("checkout"))
+    expect(external.normal.mac).toContain(tools.install)
+  })
+})
+
+describe("confine", () => {
   it("requires a working jail unless the operator explicitly trusts the repository", async () => {
     const probe = () => ({ refusal: "unavailable" })
     await expect(scoped(confine(directory("default-jail"), probe, () => Effect.void, [], false, {}))).rejects.toThrow(

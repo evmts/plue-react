@@ -9,6 +9,7 @@
 
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
+import { shellQuote } from "../inventory/Values.vibe"
 import { macProgram, macReplay } from "../worktree/Sandbox.ts"
 import { gitArguments } from "./Git.vibe"
 import {
@@ -35,6 +36,7 @@ import {
   type Mask,
   pnpmTool,
   type Probe,
+  replayRoot,
   temporaryOf,
   temporaryRoots,
   unjailed
@@ -166,6 +168,21 @@ effect function furnish(home: string, links: Confined["links"], hooks: string) {
 }
 
 /**
+ * Put the developer Git selected by the host in front of the Apple launcher.
+ * Leave PATH alone when there is no separate developer tool.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export effect function installMacGit(guard: string, git: string) {
+  if (git === "git") return
+  const fs = try FileSystem.FileSystem
+  const launcher = (try Path.Path).join(guard, "git")
+  try fs.writeFileString(launcher, `#!/bin/sh\nexec ${shellQuote(git)} "$@"\n`)
+  try fs.chmod(launcher, 0o755)
+}
+
+/**
  * Makes a home and a temporary directory for each way under `work`, writes
  * the stand-ins beside them, where a jailed step can run them and not change
  * them, and asks the machine for a jail. Each home starts with its Git configuration and tool links. A job never runs in a way's own home for long: a baseline job
@@ -289,12 +306,7 @@ export effect function confine(
       const repository = checkout === undefined ? undefined : try fs.realPath(checkout)
       // Shell steps use the same developer tool as inventory. The Apple launcher
       // cannot discover a developer directory in the offline replay profile.
-      const git = macProgram("git")
-      if (git !== "git") {
-        const launcher = path.join(guard, "git")
-        try fs.writeFileString(launcher, `#!/bin/sh\nexec "${git}" "$@"\n`)
-        try fs.chmod(launcher, 0o755)
-      }
+      try installMacGit(guard, macProgram("git"))
       const pnpm = pnpmTool(environment["PATH"])
       if (pnpm !== undefined && (repository === undefined || !pnpm.startsWith(repository + "/"))) {
         mac.push(path.dirname(path.dirname(pnpm)))
@@ -315,7 +327,7 @@ export effect function confine(
         }
       }
       effect function planner() {
-        const tmp = try fs.makeTempDirectoryScoped({ directory: "/private/tmp", prefix: "smithers-ci-" })
+        const tmp = try fs.makeTempDirectoryScoped({ ...replayRoot, prefix: "smithers-ci-" })
         return { paths: pathsForPlanner, tmp }
       }
       return {

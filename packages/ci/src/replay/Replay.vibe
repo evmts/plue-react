@@ -135,7 +135,7 @@ import { backTo, keep, snapshot, viewOf } from "./Kept.vibe"
 import { endLeftIn, keeperIn, keepsPrograms, processesBefore, reapedBy, reaperIn } from "./Job.vibe"
 import { client } from "@smthrs/targets/JobKeeper"
 import { printsNotes, readsListener, recorderStopped } from "./Reads.vibe"
-import { defaultStallMinutes, type StallLimit, type Table, tableFor, watchFor } from "./Stall.vibe"
+import { defaultStallMinutes, type StallLimit, type Table, tableFor, type Watch, watchFor } from "./Stall.vibe"
 import {
   addRerun,
   blocked,
@@ -228,6 +228,28 @@ export const compiledCaches = (cache: string, jailed: boolean): Readonly<Record<
   NODE_COMPILE_CACHE: `${cache}/${compiledCode}`,
   ...(jailed ? { VIBELANG_CACHE_DIR: `${cache}/${compiledSource}` } : {})
 })
+
+/**
+ * Bubblewrap mounts the planner's tree at the regular machines path. The
+ * macOS sandbox has no such mount, so the planner names its own tree directly.
+ *
+ * @category internals
+ * @since 1.0.0
+ */
+export const plannerDirectory = (place: Pick<Confined, "mac">, machines: string, plannerMachines: string): string =>
+  place.mac === undefined ? machines : plannerMachines
+
+/**
+ * A coordinator may exit while stopped targets are being collected. Once
+ * the watch has declared a stall, a cold retry would run those targets twice.
+ *
+ * @category internals
+ * @since 1.0.0
+ */
+export effect function afterCoordinatorLoss<A, E, R>(watch: Watch, retry: A!E!R) {
+  if (try Ref.get(watch.stalled)) return { exitCode: 124, text: "" }
+  return try retry
+}
 
 /**
  * The host services a replay uses.
@@ -1026,7 +1048,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     const startEnv = (site: Site) => ({
       ...stepEnvironment({ ...software, ...site.place.daemon }, site.place),
       ...jobHomes(site.place),
-      [machinesVariable]: site.place.mac === undefined ? machines : plannerMachines,
+      [machinesVariable]: plannerDirectory(site.place, machines, plannerMachines),
       // What a step leaves where nothing keeps it ends with the step, as in the baseline.
       [leftEndsVariable]: "step",
       // The recorder the person chose, which Smithers build reads itself.
@@ -1145,6 +1167,12 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       // Smithers build runs the mode's jobs: they start only where the disk has room, and end when it would fill.
       try disk.admit(Effect.void)
       const timing: { warm?: { readonly dispatchMs: number; readonly durationMs: number } } = {}
+      const cold = effect {
+        return try.race [
+          exec(command, args, site.copy, environment, printedLimitOf(selected.length), undefined, true, heard, watch, handed, count),
+          disk.ended
+        ]
+      }
       const output = try ensuring(
         effect {
           if (coord !== undefined) {
@@ -1176,13 +1204,12 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
               timing.warm = { dispatchMs: ran.dispatchMs, durationMs: ran.durationMs }
               return { exitCode: ran.exitCode, text: ran.text }
             }
-            if (try Ref.get(watch.stalled)) return { exitCode: 124, text: "" }
-            watch = try watchFor(stall.minutes, stall.table)
+            return try afterCoordinatorLoss(watch, effect {
+              watch = try watchFor(stall.minutes, stall.table)
+              return try cold
+            })
           }
-          return try.race [
-            exec(command, args, site.copy, environment, printedLimitOf(selected.length), undefined, true, heard, watch, handed, count),
-            disk.ended
-          ]
+          return try cold
         },
         disk.release
       )
