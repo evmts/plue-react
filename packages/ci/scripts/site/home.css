@@ -149,7 +149,7 @@
 .summary .metric span { color: var(--green) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
-#early, #ci-as-code, #nix { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+#early, #ci-as-code { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
 .package-example {
   display: grid; grid-template-columns: minmax(0,1fr) repeat(5,auto); align-items: center;
   margin: 0; min-width: 0; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-3);
@@ -171,7 +171,7 @@
 }
 .package-example code { display: block; white-space: pre-wrap; font: clamp(13px, 1.27vw, 14px)/1.65 var(--mono); letter-spacing: -.025em }
 .package-example code span { color: var(--green); font-weight: 550 }
-.ecosystem, .nix { grid-column: 1 / -1; border-top: 1px solid var(--line) }
+.ecosystem { grid-column: 1 / -1; border-top: 1px solid var(--line) }
 .ecosystem {
   display: grid; grid-template-columns: repeat(14, minmax(0,64px)); justify-content: center;
   padding: 24px 8px; row-gap: 4px
@@ -200,15 +200,6 @@
 @media(max-width:348px) {
   .ecosystem { margin-inline: -6px; padding-inline: 0 }
 }
-.home .nix summary:hover { color: var(--green) }
-.nix { margin: 0 }
-.nix summary { list-style: none; display: flex; justify-content: space-between; align-items: center;
-  padding: 24px var(--gutter); font-size: 20px; font-weight: 510; letter-spacing: -.03em }
-.nix summary::-webkit-details-marker { display: none }
-.nix summary::after { content: ""; width: 9px; height: 9px; border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0; transform: translateY(-3px) rotate(45deg) }
-.nix[open] summary::after { transform: translateY(3px) rotate(225deg) }
-.nix #nix { border: 0; padding-top: 12px }
 .hero h2 { font-weight: 490; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.037em; line-height: 1.13; margin: 0 }
 .mechanism .lead { margin-top: 12px; font-size: 16px; max-width: 46ch }
 .mechanism .lead code { font-family: var(--mono); white-space: nowrap }
@@ -245,7 +236,7 @@
   .home .logo b { padding-left: 8px; font-size: 13px }
   .features { grid-template-columns: 1fr }
   .mechanism:nth-child(2) { border-left: 0 }
-  #early, #nix, .summary { grid-template-columns: 1fr; gap: 18px }
+  #early, .summary { grid-template-columns: 1fr; gap: 18px }
   .circuit { grid-template-columns: 100%; gap: 136px; margin: 32px 12px 80px; padding-inline: 0 }
   .circuit .routes { display: none }
   .vertical { display: block }

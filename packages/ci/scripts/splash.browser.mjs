@@ -117,7 +117,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   }
   for (const [name, html] of pages) {
     const text = html.replace(/<(style|script)\b[^>]*>[^]*?<\/\1>/g, "").replace(/<[^>]*>/g, " ")
-    assert.doesNotMatch(text, /\b(?:Rust|rustup|Deno|Cargo|Go|Zig|Python|pyenv|Ruby|JavaScript|Java|pytest|golangci-lint)\b/, name)
+    assert.doesNotMatch(text, /\b(?:Nix|Rust|rustup|Deno|Cargo|Go|Zig|Python|pyenv|Ruby|JavaScript|Java|pytest|golangci-lint)\b/, name)
   }
   assert.doesNotMatch(index["sitemap.xml"] + index["llms.txt"], /strategies\/zig/)
   assert.match(pages.get("docs/about/benchmarks.html"), /first new failure/)
@@ -272,11 +272,13 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const summary = await result.innerText()
   const report = JSON.parse(await readFile(new URL("../benchmarks/results/2026-12-15/report.json", import.meta.url)))
   const { totalEvaluatedHoldoutRuns, totalAttributedRegressionChanges } = report.aggregate
+  const { control, prioritized } = report.aggregate.allChecks.find(row => row.workers === report.workers)
+  const reduction = (100 * (1 - prioritized.meanMs / control.meanMs)).toFixed(1)
   for (const fact of [report.repos.length + " repositories", totalEvaluatedHoldoutRuns + " changes",
-    totalAttributedRegressionChanges + " changes with new failures", "3m 47s", "1m 49s", "Median", "simulated"]) {
+    totalAttributedRegressionChanges + " changes with new failures", reduction + "%", "simulated"]) {
     assert.ok(summary.includes(fact), fact)
   }
-  assert.match(summary, /Median.*job order simulation/i)
+  assert.match(summary, /Average.*job order simulation/i)
   assert.equal(await result.getByRole("link").getAttribute("href"), "/docs/about/benchmarks#fail-fast")
   assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
   const toolHeading = "Works across the TypeScript ecosystem"
@@ -290,16 +292,11 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }))
   const guide = "/docs/reference/typescript-tools"
   const headings = [...pages.get(guide.slice(1) + ".html").matchAll(/<h3 id="([^"]+)">([^<]+)<\/h3>/g)]
-  assert.equal(tools.length, 28)
+  assert.equal(tools.length, 27)
   assert.deepEqual(tools.sort(), headings.map(([, id, name]) => [guide + "#" + id, name, true]).sort())
-  const nix = page.locator(".nix summary")
-  assert.equal(await nix.innerText(), "Do you use Nix?")
-  assert.equal(await page.locator("#nix").isVisible(), false)
-  await nix.focus()
-  await page.keyboard.press("Enter")
-  assert.equal(await page.locator("#nix h2").innerText(), "First-class Nix support")
+  assert.equal(await page.locator("#nix, [href$='#nix']").count(), 0)
   const sections = page.locator(".mechanism")
-  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "ci-as-code", "nix"])
+  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "ci-as-code"])
   const config = page.locator("#ci-as-code")
   assert.match(await config.locator(".lead").innerText(), /\.provide\(\) examples require the Smithers rc\.24 preview or a build of main/)
   assert.equal(await config.locator("h2").innerText(), "Configure your CI as code")
@@ -322,7 +319,6 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(await page.locator("#early .lead").innerText(), /still running.*every required check/i)
   assert.match(await page.locator("#early svg").textContent(), /still running/i)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
-  assert.equal(await page.locator("#nix .diagram").getAttribute("href"), guide + "#nix")
   const benchmarkPage = await browser.newPage()
   benchmarkPage.on("pageerror", error => errors.push(error.message))
   await benchmarkPage.goto(origin + "/docs/about/benchmarks")
@@ -571,8 +567,6 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await plain.goto(origin)
   await plain.locator("#benchmark summary").click()
   assert.equal(await plain.locator("#prompt-benchmark").isVisible(), true)
-  await plain.locator(".nix summary").click()
-  assert.ok(await plain.locator("#nix .diagram").isVisible())
   await plain.locator("#results a").click()
   assert.ok(plain.url().endsWith("/docs/about/benchmarks#fail-fast"))
   await plain.getByRole("radio", { name: "Will it pass?" }).check()
@@ -605,6 +599,33 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     })))
   }
   await validate(4, ["3m 47s", "1m 49s", "24m 00s", "23m 32s"], ["1m 58s sooner", "28s sooner"])
+  const repository = plain.getByRole("combobox", { name: "Repository" })
+  const mean = plain.locator(".mean-result:visible")
+  assert.deepEqual(await repository.locator("option").allTextContents(),
+    ["All 18 repositories", ...report.repos.map(row => row.repo)])
+  assert.equal(await mean.locator(".difference").innerText(), "21.6% sooner")
+  for (const { repo, sampleCounts } of report.repos) {
+    await repository.selectOption({ label: repo })
+    assert.equal(await charts.count(), 0)
+    const selected = plain.locator(".repository-result:visible")
+    assert.ok((await selected.innerText()).includes(sampleCounts.evaluatedRuns + " changes"))
+    if (!sampleCounts.attributedRegressionChanges) {
+      assert.match(await selected.innerText(), /No new failures/)
+      assert.equal(await mean.count(), 0)
+    } else {
+      assert.equal(await mean.locator(".timing-bar").count(), 2)
+    }
+  }
+  await repository.selectOption({ label: "Effect-TS/effect" })
+  assert.equal(await mean.locator(".slower .difference").innerText(), "286.2% later")
+  await repository.selectOption({ label: "evmts/tevm" })
+  assert.equal(await mean.locator(".difference").innerText(), "No change")
+  await repository.selectOption({ label: "smithersai/smithers" })
+  assert.match(await mean.innerText(), /1 sooner · 7 tied · 0 later/)
+  await plain.getByRole("radio", { name: "16 workers" }).check()
+  assert.match(await mean.innerText(), /0 sooner · 8 tied · 0 later/)
+  await repository.selectOption("all")
+  await plain.getByRole("radio", { name: "4 workers" }).check()
   await plain.getByRole("radio", { name: "4 workers" }).focus()
   await plain.keyboard.press("ArrowRight")
   await validate(16, ["2m 06s", "1m 31s", "23m 32s", "23m 32s"], ["35s sooner", "Under 1s later"])

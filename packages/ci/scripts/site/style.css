@@ -159,7 +159,19 @@
     background: color-mix(in srgb,var(--green) 9%,transparent); padding: 4px 8px; border-radius: 4px }
   .evidence .explain { margin: 6px 0 24px; color: var(--lead) }
   .compare { border: 0; padding: 0; margin: 0; min-width: 0 }
-  .compare legend { float: left; font-size: 17px; font-weight: 600; line-height: 42px; padding: 0 }
+  .filters, .repository-picker { display: flex; align-items: center; gap: 12px }
+  .filters { justify-content: space-between; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line) }
+  .repository-picker { font-size: 14px; color: var(--muted); flex-wrap: wrap }
+  .repository-picker select {
+    max-width: 100%; font-weight: 500; font-family: inherit; font-size: 15px;
+    height: 42px; color: var(--ink); background: var(--paper); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 5px; padding: 0 10px
+  }
+  .repository-result, .mean-result { display: none }
+  .evidence:has(.repository-picker option:not([value="all"]):checked) .pooled { display: none }
+  .mean-result, .repository-result > p { padding: 20px 0 4px }
+  .repository-result .outcomes { margin: 6px 0 0; font-size: 15px; font-variant-numeric: tabular-nums }
+  .reuse-section .instrument { margin-bottom: 0 }
   .choice { display: flex; justify-content: end; align-items: center; font-size: 14px; color: var(--muted) }
   .choice > span { margin-right: 12px }
   .choice label { position: relative; cursor: pointer }
@@ -178,8 +190,8 @@
   .evidence:has(input[value="4"]:checked) .estimates.result-4,
   .evidence:has(input[value="16"]:checked) .estimates.result-16 { display: block }
   @supports not selector(:has(input:checked)) {
-    .choice { display: none }
-    .worker-result.result-4 { display: grid }
+    .filters { display: none }
+    .mean-result.result-4, .worker-result.result-4 { display: grid }
     .estimates.result-4 { display: block }
   }
   .evidence .source-note { padding-top: 18px; border-top: 1px solid var(--line);
@@ -209,7 +221,8 @@
     .difference { margin: 4px 0 18px }
   }
   @media (max-width: 510px) {
-    .compare legend { float: none; line-height: 1.5; margin: 0 0 10px }
+    .repository-picker { gap: 6px; width: 100% }
+    .repository-picker select { width: 100% }
     .choice { justify-content: start }
           header nav { gap: 14px; font-size: 14px }
     header .logo svg { width: 92px }

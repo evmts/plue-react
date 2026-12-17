@@ -79,6 +79,12 @@ The home page summarizes the full historical replay. The benchmark reference inc
 WhatsABI chart uses [paired clean and warm runs](../../nix/whatsabi/results.jsonl).
 The predictive charts use the all-checks series from the [full historical
 report](../../packages/ci/benchmarks/results/2026-12-15/report.json).
+Run `node packages/ci/benchmarks/results/2026-12-15/failure-times.mjs` from the
+root to regenerate the repository breakdown from the pinned job archives.
+Each pair records seconds to the first new failure in the usual and Smithers
+orders. The homepage compares the pooled mean waits from the full report,
+giving each change with a new failure equal weight. A repository with no
+such changes has no timing estimate.
 Generate `confidence.json` with the adjacent `confidence.mjs` against the same full run.
 The Vite example uses recorded durations and two simulated orders for the same jobs.
 The controller in `inspect.js` highlights pairs. Native radio buttons work even with scripts disabled.

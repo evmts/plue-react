@@ -16,7 +16,6 @@ Project assets
   jsr.svg        https://jsr.io/logo-square.svg
   knip.svg       https://knip.dev/favicon.svg
   mise.png       https://mise.jdx.dev/favicon-32x32.png
-  nix.svg        https://github.com/NixOS/nixos-artwork/blob/master/logo/nix-snowflake-colours.svg
   publint.png    https://publint.dev/favicon.png
   rspack.png     https://assets.rspack.rs/rspack/favicon-128x128.png
   typedoc.ico    https://typedoc.org/assets/favicon.ico

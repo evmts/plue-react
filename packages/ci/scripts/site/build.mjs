@@ -3,7 +3,7 @@ import { asset, renderView, typography } from "./shell.mjs"
 import { globSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
 import { inquiry, invitation } from "./inquiry.mjs"
-import { benchmarkSummary, comparisons, earlyPercent, explorer } from "./measurements.mjs"
+import { benchmarkSummary, comparisons, earlyPercent, examples, repositoryStyles } from "./measurements.mjs"
 
 const root = join(import.meta.dirname, "../..")
 const read = path => readFileSync(join(root, path), "utf8")
@@ -114,7 +114,7 @@ function ecosystem(h) {
     ["depcheck", "depcheck.jpg"], ["dprint"], ["publint", "publint.png"], ["Are the types wrong?", "attw.png"],
     ["Node.js", "nodejs-icon.svg"], ["Bun", "bun.svg"], ["pnpm", "pnpm.svg"], ["npm", "npm-icon.svg"], ["Yarn", "yarn.svg"],
     ["sort-package-json"], ["mise", "mise.png"],
-    ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"], ["Nix", "nix.svg"],
+    ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"],
     ["Changesets", "changesets.svg"], ["JSR", "jsr.svg"], ["Claude Code", "claude-code.svg"], ["Codex", "codex.svg"]
   ]
   return h.section.class("ecosystem").attr("aria-labelledby", "tool-heading").children(
@@ -205,13 +205,7 @@ function landing(h) {
       ecosystem(h),
       feature(h, "ci-as-code", "Configure your CI as code",
         ["Define checks in TypeScript and run them locally or in CI. The ", h.code.children(".provide()"), " examples require the Smithers rc.24 preview or a build of main."],
-        "https://smithers.sh/docs/reference/api/targets/", "Browse all targets", packageExample(h)),
-      h.details.class("nix").children(
-        h.summary.children("Do you use Nix?"),
-        feature(h, "nix", "First-class Nix support",
-          ["Bring your own flake. Pin tools with your dev shell or export checks to ", h.code.children("nix flake check"), "."],
-          toolGuide + "#nix", "Set up Nix")
-      )
+        "https://smithers.sh/docs/reference/api/targets/", "Browse all targets", packageExample(h))
     )
   )
 }
@@ -290,7 +284,7 @@ async function render(title, description, path, content) {
       ),
       measurement(h, path)
     ))
-  const body = html.replace(/{{(mark|copy|classifier|affected|early|nix|circuit)}}/g, (_, name) =>
+  const body = html.replace(/{{(mark|copy|classifier|affected|early|circuit)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
   const scripts = [asset("funnel.js")]
   if (path === "/") scripts.push('if (location.hash === "#contact") location.replace("/contact")', asset("examples.js"), asset("circuit.js"))
@@ -315,7 +309,7 @@ ${generated}
 <style>
 ${asset("style.css")}
 ${branded ? typography() + "\n" + asset("home.css") : asset("guide.css")}
-${benchmarks ? asset("instrument.css") : ""}
+${benchmarks ? asset("instrument.css") + repositoryStyles : ""}
 </style>
 </head>
 <body id="top"${branded ? ' class="home"' : ' class="guide"'}>
@@ -363,7 +357,7 @@ function article(file, md) {
   })
   const sections = headings.filter(heading => heading.level === 2)
   if (file === "docs/about/benchmarks.md") {
-    sections.unshift({ label: "Fail fast", id: "fail-fast" }, { label: "Reuse work", id: "reuse-work" })
+    sections.unshift({ label: "Fail fast", id: "fail-fast" }, { label: "More examples", id: "reuse-work" })
   }
   if (file === "docs/getting-started/quickstart.md") sections.push({ label: "More agent prompts", id: "prompts" })
   const links = h => sections.map(({ label, id }) => h.a.attr("href", "#" + id).children(label))
@@ -372,7 +366,7 @@ function article(file, md) {
       h.h1.children(title),
       reportIssue(h, route(file)),
       h.details.class("jump").children(h.summary.children("On this page"), ...links(h)),
-      ...(file === "docs/about/benchmarks.md" ? [explorer(h), comparisons(h)] : []),
+      ...(file === "docs/about/benchmarks.md" ? [comparisons(h), examples(h)] : []),
       Markdown.view(h, document, { views: {
         Blockquote: (h, quote, children) => {
           const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("")

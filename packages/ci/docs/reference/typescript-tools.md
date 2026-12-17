@@ -160,12 +160,6 @@ Use `S.Docker.Serve` for a container that needs to be ready before the
 tests start. Declare the image, ports and readiness check in the
 [Docker target](https://smithers.sh/docs/reference/api/targets/#smithersdocker).
 
-### Nix
-
-Pass your flake and lockfile to `S.Nix.Environment`. Choose a development
-shell with `S.Nix.DevShell` or use `S.CiToolchain.Nix` for a whole CI job.
-See [the Nix toolchain example](https://smithers.sh/docs/reference/api/cheat-sheet/#ci-toolchains-and-workflow-generation).
-
 ### Changesets
 
 Use `S.Changesets.Version` with your configuration, changesets, manifests
