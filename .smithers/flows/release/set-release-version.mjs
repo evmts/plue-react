@@ -25,6 +25,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { valid } from "semver"
 import { isMain, repoRoot, workspacePackages } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
 const dependencyFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
@@ -110,29 +111,19 @@ export const versionedSources = [
       pattern: /(is not a Smithers 1\.0 database \()(\S+)( does not load a 0\.x smithers\.db\))/
     }
   ]),
-  // pnpm 11 installs only versions at least 24 hours old, so `@smthrs/flows@next`
-  // can resolve to a candidate more than one release back. The Flows pages give
-  // pnpm the exact versions of the Node runtime and the engine instead, and the
-  // bump keeps both current.
-  ...[
-    "packages/smithers/flows/README.md",
-    "packages/smithers/flows/docs/README.md",
-    "packages/smithers/flows/docs/installation.md",
-    "packages/smithers/flows/docs/quickstart.md"
-  ].flatMap((path) => [
-    {
-      path,
-      package: "packages/smithers/flows/platform-node",
-      declaration: "the platform-node pin on the pnpm install line",
-      pattern: /(pnpm add\s+@smthrs\/platform-node@)(\S+)(\s+@smthrs\/flows@)/
-    },
-    {
-      path,
-      package: "packages/smithers/flows",
-      declaration: "the pnpm install line",
-      pattern: /(pnpm add\s+@smthrs\/platform-node@\S+\s+@smthrs\/flows@)(\S+)(\s+effect)/
-    }
-  ]),
+  // The package README follows the candidate. The public guides follow the verified install below.
+  {
+    path: "packages/smithers/flows/README.md",
+    package: "packages/smithers/flows/platform-node",
+    declaration: "the platform-node pin on the pnpm install line",
+    pattern: /(pnpm add\s+@smthrs\/platform-node@)(\S+)(\s+@smthrs\/flows@)/
+  },
+  {
+    path: "packages/smithers/flows/README.md",
+    package: "packages/smithers/flows",
+    declaration: "the pnpm install line",
+    pattern: /(pnpm add\s+@smthrs\/platform-node@\S+\s+@smthrs\/flows@)(\S+)(\s+effect)/
+  },
   // The Bun host pages install the exact candidate their package is at.
   ...[
     "packages/smithers/flows/platform-bun/README.md",
@@ -176,13 +167,6 @@ export const versionedSources = [
       pattern: /("@smthrs\/targets": ")([^"]+)(")/
     }
   ]),
-  // The registry is not in the barrel, and it must match the barrel's version.
-  {
-    path: "packages/smithers/flows/docs/guides/discover-flows-from-a-registry.md",
-    package: "packages/smithers/flows",
-    declaration: "the registry install line",
-    pattern: /(npm install\s+@smthrs\/registry@)(\S+)()/
-  },
   // Pages the Flows docs link to install packages the barrel depends on but does
   // not re-export, at the barrel's version. A rewrite replaces only the first
   // match, so each page names each package once.
@@ -228,18 +212,51 @@ export const versionedSources = [
     pattern: /(npm install\s+@smthrs\/plan@\S+\s+@smthrs\/flow@)(\S+)()/
   },
   {
-    path: "packages/smithers/flows/docs/guides/run-a-child-flow-in-a-sandbox.md",
-    package: "packages/smithers/flows",
-    declaration: "the platform-node install line",
-    pattern: /(npm install\s+@smthrs\/platform-node@)(\S+)()/
-  },
-  {
     path: "packages/smithers/flows/database/docs/troubleshooting.md",
     package: "packages/smithers/flows/database",
     declaration: "the unsupported_database_file heading",
     pattern: /(is not a Smithers 1\.0 database \()(\S+)( does not load a 0\.x smithers\.db\))/
   }
 ]
+
+// The CLI and Flows ship together. Check the public guides against the same
+// pin the website uses, independently of the candidate version being cut.
+export const publicInstallVersion = (root = repoRoot) => {
+  const project = JSON.parse(readFileSync(join(root, "apps/site/src/data/project.json"), "utf8"))
+  const version = /^npm install -g @smthrs\/cli@(\S+)$/.exec(project.install?.cli)?.[1]
+  if (!version || valid(version) !== version) throw new Error("project.json must pin an exact published CLI version")
+  return version
+}
+
+const npmFlows = "npm install @smthrs/platform-node @smthrs/flows effect"
+const pnpmFlows = "pnpm add @smthrs/platform-node @smthrs/flows effect"
+const publicCommands = {
+  "README.md": [npmFlows, pnpmFlows],
+  "installation.md": [npmFlows, pnpmFlows, "npm install @smthrs/flow effect", "bun add @smthrs/flows @smthrs/platform-bun effect"],
+  "quickstart.md": [npmFlows, pnpmFlows],
+  "concepts/how-it-works.md": [npmFlows],
+  "guides/change-a-flow-and-keep-the-work.md": [npmFlows],
+  "guides/discover-flows-from-a-registry.md": ["npm install @smthrs/registry"],
+  "guides/run-a-child-flow-in-a-sandbox.md": ["npm install @smthrs/platform-node"]
+}
+const guidePath = (page) => "packages/smithers/flows/docs/" + page
+export const publicGuidePaths = Object.keys(publicCommands).map(guidePath)
+
+export const publicGuideMismatches = (root = repoRoot) => {
+  const version = publicInstallVersion(root)
+  const found = []
+  for (const [page, commands] of Object.entries(publicCommands)) {
+    const path = guidePath(page)
+    const text = readFileSync(join(root, path), "utf8")
+    const installs = /(?:^|`)((?:npm install|pnpm add|bun add)(?: @smthrs\/[^\s`]+)+(?: effect(?=@|[\s`]|$))?)/gm
+    const actual = [...text.matchAll(installs)].map(([, line]) => line).sort()
+    const expected = commands.map((line) => line.replace(/@smthrs\/\S+/g, (name) => name + "@" + version)).sort()
+    if (actual.length !== expected.length || expected.some((line, i) => line !== actual[i])) {
+      found.push(path + ": expected published install commands " + expected.join(", "))
+    }
+  }
+  return found
+}
 
 /**
  * Package changelogs that must carry a `## [<version>]` section for the
@@ -400,10 +417,10 @@ export const main = (argv) => {
   }
   const entries = readVersionedManifests()
   if (check) {
-    const drift = [...mismatches(entries, version), ...sourceMismatches(version), ...changelogMismatches(version)]
+    const drift = [...mismatches(entries, version), ...sourceMismatches(version), ...changelogMismatches(version), ...publicGuideMismatches()]
     for (const line of drift) console.error(line)
     if (drift.length > 0) {
-      console.error(`\n${drift.length} entries disagree with ${version}.`)
+      console.error(`\n${drift.length} release entries disagree with their expected versions.`)
       process.exitCode = 1
       return
     }

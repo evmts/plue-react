@@ -19,6 +19,7 @@ import {
 import { assertEffectFamilyAccepts, assertEffectFamilyInstalled, mcpInitialize } from "./release-mcp-handshake.mjs"
 import { captureProcess, consumerEnv, redactCredentials } from "./release-process.mjs"
 import { releaseRegistry } from "./release-registry.mjs"
+import { pinFlowsQuickstart } from "./pack-release.mjs"
 import { isMain, repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
 // The Effect release the repository is tested on, and what every pinned profile
@@ -669,10 +670,9 @@ export const readCandidateQuickstart = (directory, entries, root = repoRoot) => 
   assert.ok(flows, "candidate has no @smthrs/flows tarball")
   const page = readFileSync(join(root, "packages/smithers/flows/docs/quickstart.md"))
   const packed = execFileSync("tar", ["-xOf", join(directory, flows.filename), "package/docs/quickstart.md"])
-  assert.ok(page.equals(packed), "candidate quickstart differs from the reviewed source guide")
-  const guide = parseQuickstart(packed.toString("utf8"))
   const version = candidateVersion(entries)
-  const channel = version.includes("-") ? "next" : "latest"
+  assert.ok(pinFlowsQuickstart(page, version).equals(packed), "candidate quickstart differs from the reviewed source guide")
+  const guide = parseQuickstart(packed.toString("utf8"))
   for (const packages of [guide.packages, guide.pnpmPackages]) {
     const firstParty = packages.filter((spec) => specName(spec).startsWith("@smthrs/"))
     assert.ok(firstParty.length > 0, "candidate quickstart has no first-party dependency")
@@ -680,7 +680,7 @@ export const readCandidateQuickstart = (directory, entries, root = repoRoot) => 
       const name = specName(spec)
       assert.ok(entries.some((entry) => entry.name === name), "candidate roster lacks " + name)
       assert.ok(
-        spec === name + "@" + version || spec === name + "@" + channel || (channel === "latest" && spec === name),
+        spec === name + "@" + version,
         "quickstart dependency cannot select the candidate: " + spec
       )
     }

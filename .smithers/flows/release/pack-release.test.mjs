@@ -27,6 +27,7 @@ import {
   esmOnlyModules,
   packArguments,
   packResultFilename,
+  pinFlowsQuickstart,
   publicationManifest,
   stagePackage,
   publishedPackages,
@@ -40,6 +41,7 @@ import {
 } from "./pack-release.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { publishPlan } from "./publish-release.mjs"
+import { publicInstallVersion } from "./set-release-version.mjs"
 import { linuxHelperElfProblem, maxLinuxGlibcVersion, verifyPackagedNativeHelpers } from "./release-native-helpers.mjs"
 
 // `workspaces` reads and validates a workspace tree, so this suite reads the
@@ -228,6 +230,91 @@ test("stagePackage ships the README a package names for npm", async () => {
       assert.equal(readFileSync(join(staged, "README.md"), "utf8"), expected)
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("packing Flows changes current install commands and preserves unrelated text and releases", async () => {
+  const root = await mkdtemp(join(tmpdir(), "smithers-flows-guide-"))
+  try {
+    const source = join(root, "source")
+    const guide = "docs/quickstart.md"
+    const original = "1.0.0-rc.23"
+    const pins = (version) => "@smthrs/platform-node@" + version + " @smthrs/flows@" + version
+    const page = (version) => [
+      "npm install " + pins(version) + " effect@" + EXPECTED_EFFECT_VERSION,
+      "> `pnpm add " + pins(version) + " effect@" + EXPECTED_EFFECT_VERSION + "`",
+      "Previously installed " + pins(original),
+      "npm install @example/flows@" + original,
+      "npm install @smthrs/flows@0.7.0",
+      "npm install @smthrs/not-in-the-train@" + original,
+      "npm install @smthrs/flow@" + original + "-other",
+      "Learn about `@smthrs/flows@next`",
+      "Install `npm install --save-dev @smthrs/testing@" + version + "`.",
+      "bun add @smthrs/flows@" + version + " @smthrs/platform-bun@" + version + " effect@" + EXPECTED_EFFECT_VERSION,
+      "const example = '" + pins(original) + "'",
+      ""
+    ].join("\n")
+    await mkdir(join(source, "docs"), { recursive: true })
+    for (const name of [guide, "README.md"]) await writeFile(join(source, name), page(original))
+    for (const version of ["1.0.0-rc.24", "1.0.0"]) {
+      const stage = join(root, version)
+      await stagePackage(source, stage, { name: "@smthrs/flows", version, publishConfig: { exports: {} } })
+      assert.equal(readFileSync(join(stage, guide), "utf8"), page(version))
+      assert.equal(readFileSync(join(stage, "README.md"), "utf8"), page(version))
+      assert.equal(readFileSync(join(source, guide), "utf8"), page(original))
+    }
+    for (const invalid of ["next", "^1.0.0", null]) {
+      assert.throws(() => pinFlowsQuickstart(Buffer.from(page(original)), invalid), /exact candidate version/)
+    }
+    for (const malformed of [
+      page(original).replaceAll(original, "latest"),
+      page(original).replace(pins(original), pins("1.0.0-rc.17")),
+      page(original).replace("npm install ", "npm install other "),
+      page(original).replace("pnpm add ", "pnpm add other "),
+      page(original) + page(original)
+    ]) {
+      assert.throws(() => pinFlowsQuickstart(Buffer.from(malformed), "1.0.0"), /matching exact|exactly one (?:npm install|pnpm add)|npm and pnpm pins must match/)
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("the Flows archive selects this candidate in every shipped install example", async () => {
+  const root = await mkdtemp(join(tmpdir(), "smithers-flows-archive-"))
+  try {
+    const source = join(root, "source")
+    const stage = join(root, "package")
+    const workspace = join(repoRoot, "packages/smithers/flows")
+    const archive = join(root, "flows.tgz")
+    for (const file of ["README.md", "docs"]) {
+      await cp(join(workspace, file), join(source, file), { recursive: true })
+    }
+    await stagePackage(source, stage, JSON.parse(readFileSync(join(workspace, "package.json"), "utf8")))
+    execFileSync("tar", ["-czf", archive, "-C", root, "package"])
+    const installed = []
+    const files = ["README.md", ...readdirSync(join(source, "docs"), { recursive: true })
+      .filter((name) => name.endsWith(".md")).map((name) => "docs/" + name)]
+    for (const file of files) {
+      const page = readFileSync(join(workspace, file), "utf8")
+      assert.equal(readFileSync(join(source, file), "utf8"), page)
+      const packed = execFileSync("tar", ["-xOf", archive, "package/" + file], { encoding: "utf8" })
+      const commands = [...packed.matchAll(/(?:^|`)((?:npm install|pnpm add|bun add) [^\n`]+)/gm)]
+      const specs = commands.flatMap(([, line]) => line.split(" ").filter((word) => word.startsWith("@smthrs/")))
+      if (specs.length > 0) installed.push([file, specs.length])
+      for (const spec of specs) assert.ok(spec.endsWith("@" + releaseVersion), file + " still requests " + spec)
+      assert.deepEqual(packed.match(/\beffect@[^\s`]+/g), page.match(/\beffect@[^\s`]+/g), file)
+      if (file === "docs/troubleshooting.md") assert.ok(packed.includes("`@smthrs/flows@next`"))
+    }
+    assert.deepEqual(installed.sort(), [
+      ["README.md", 6],
+      ["docs/README.md", 4],
+      ["docs/concepts/how-it-works.md", 2],
+      ["docs/guides/change-a-flow-and-keep-the-work.md", 2],
+      ["docs/guides/discover-flows-from-a-registry.md", 1],
+      ["docs/guides/run-a-child-flow-in-a-sandbox.md", 1],
+      ["docs/installation.md", 7],
+      ["docs/quickstart.md", 4],
+      ["docs/troubleshooting.md", 2]
+    ])
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test("the packed smithers-ci quickstart selects its own version and leaves source pins alone", async () => {
@@ -837,8 +924,8 @@ test("every published package packs the VibeLang sources beside the TypeScript i
 test("the CLI install line uses the published package", () => {
   const source = readFileSync(join(repoRoot, "README.md"), "utf8")
   const project = JSON.parse(readFileSync(join(repoRoot, "apps/site/src/data/project.json"), "utf8"))
-  assert.equal(project.install.cli, "npm install -g @smthrs/cli")
-  assert.match(source, /^npm install -g @smthrs\/cli$/m)
+  assert.equal(project.install.cli, "npm install -g @smthrs/cli@" + publicInstallVersion())
+  assert.ok(source.split("\n").includes(project.install.cli))
   assert.doesNotMatch(source, /source checkout|unpublished/)
   assert.doesNotMatch(source, /\boverrides\b/, "README must not require dependency overrides")
 })

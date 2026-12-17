@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import test from "node:test"
-import { changelogMismatches, mismatches, readManifests, readVersionedManifests, releaseChangelog, retarget, retargetSource, sourceMismatches, versionedChangelogs, versionedSources, versionedTemplates } from "./set-release-version.mjs"
+import { changelogMismatches, mismatches, publicGuideMismatches, publicGuidePaths, publicInstallVersion, readManifests, readVersionedManifests, releaseChangelog, retarget, retargetSource, sourceMismatches, versionedChangelogs, versionedSources, versionedTemplates } from "./set-release-version.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
 const workspaceNames = new Set(["@smthrs/kernel", "@smthrs/flows"])
@@ -267,13 +267,13 @@ test("every Flows page that follows the release names the version the bump write
   )
 })
 
-test("a real release bump updates the Flows quickstart pnpm pins alongside the other Flows pages", () => {
+test("a release bump preserves and verifies the public guides separately from the candidate README", () => {
   const root = mkdtempSync(join(tmpdir(), "smithers-version-guide-"))
   const guide = "packages/smithers/flows/docs/quickstart.md"
   const writer = ".smithers/flows/release/set-release-version.mjs"
   try {
     const inputs = new Set([
-      "package.json", "pnpm-workspace.yaml", guide, writer,
+      "package.json", "pnpm-workspace.yaml", "apps/site/src/data/project.json", ...publicGuidePaths, writer,
       "packages/repo-targets/scripts/workspace-packages.mjs",
       ...readVersionedManifests().map(({ path }) => relative(repoRoot, path)),
       ...versionedSources.map(({ path }) => path),
@@ -288,7 +288,24 @@ test("a real release bump updates the Flows quickstart pnpm pins alongside the o
     execFileSync(process.execPath, [join(root, writer), "--check", "1.0.0-rc.99"], { cwd: root, encoding: "utf8", timeout: 30_000 })
     assert.equal(JSON.parse(readFileSync(join(root, "packages/smithers/flows/package.json"), "utf8")).version, "1.0.0-rc.99")
     assert.match(readFileSync(join(root, "packages/smithers/flows/README.md"), "utf8"), /pnpm add @smthrs\/platform-node@1\.0\.0-rc\.99 @smthrs\/flows@1\.0\.0-rc\.99/)
-    assert.match(readFileSync(join(root, guide), "utf8"), /pnpm add @smthrs\/platform-node@1\.0\.0-rc\.99 @smthrs\/flows@1\.0\.0-rc\.99/)
+    assert.deepEqual(publicGuideMismatches(root), [])
+    const published = publicInstallVersion(root)
+    for (const path of publicGuidePaths) {
+      const page = readFileSync(join(repoRoot, path), "utf8")
+      assert.equal(readFileSync(join(root, path), "utf8"), page, path)
+      writeFileSync(join(root, path), page.replaceAll("@" + published, "@1.0.0-rc.99"))
+      const mismatches = publicGuideMismatches(root)
+      assert.equal(mismatches.length, 1)
+      assert.ok(mismatches[0].startsWith(path + ":"))
+      writeFileSync(join(root, path), page)
+    }
+    const source = readFileSync(join(root, guide), "utf8")
+    writeFileSync(join(root, guide), source.replace("pnpm add ", "pnpm add extra "))
+    assert.throws(() => execFileSync(process.execPath, [join(root, writer), "--check", "1.0.0-rc.99"], {
+      cwd: root, stdio: "pipe"
+    }), (error) => error.status === 1 && String(error.stderr).includes(guide))
+    writeFileSync(join(root, "apps/site/src/data/project.json"), JSON.stringify({ install: { cli: "npm install -g @smthrs/cli@next" } }))
+    assert.throws(() => publicGuideMismatches(root), /exact published CLI version/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

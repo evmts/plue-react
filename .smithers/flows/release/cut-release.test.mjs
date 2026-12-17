@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import test from "node:test"
 import { dirtyPaths, nextCommands, npmOverrides, parseArguments, releaseMessage, releaseTag, steps } from "./cut-release.mjs"
 import { releaseGates } from "./release-gates.mjs"
-import { versionedChangelogs, versionedSources, versionedTemplates } from "./set-release-version.mjs"
+import { publicGuidePaths, versionedChangelogs, versionedSources, versionedTemplates } from "./set-release-version.mjs"
 
 const scriptsDirectory = resolve(import.meta.dirname)
 
@@ -76,12 +76,8 @@ const seededSources = {
     "### `<path> is not a Smithers 1.0 database (0.1.0 does not load a 0.x smithers.db)`",
     ""
   ].join("\n"),
-  // The Flows pages pin pnpm to the release, and the pages they link install
-  // the packages the barrel does not re-export at the barrel's version.
+  // The package README pins pnpm to the release. Public guides are copied separately.
   "packages/smithers/flows/README.md": "pnpm add @smthrs/platform-node@0.1.0 @smthrs/flows@0.1.0 effect\n",
-  "packages/smithers/flows/docs/README.md": "pnpm add @smthrs/platform-node@0.1.0 @smthrs/flows@0.1.0 effect\n",
-  "packages/smithers/flows/docs/installation.md": "pnpm add @smthrs/platform-node@0.1.0 @smthrs/flows@0.1.0 effect\n",
-  "packages/smithers/flows/docs/quickstart.md": "pnpm add @smthrs/platform-node@0.1.0 @smthrs/flows@0.1.0 effect\n",
   "packages/smithers/flows/platform-bun/README.md": "bun add @smthrs/platform-bun@0.1.0 effect\n",
   "packages/smithers/flows/platform-bun/docs/README.md": "bun add @smthrs/platform-bun@0.1.0 effect\n",
   "packages/smithers/flows/platform-bun/docs/installation.md": "bun add @smthrs/platform-bun@0.1.0 effect @smthrs/kernel@0.1.0\n",
@@ -94,8 +90,6 @@ const seededSources = {
       "packages/smithers/build/targets/docs/reference/targets.md"
     ].map((path) => [path, '"@smthrs/build-cli": "0.1.0",\n"@smthrs/targets": "0.1.0"\n'])
   ),
-  "packages/smithers/flows/docs/guides/discover-flows-from-a-registry.md": "npm install @smthrs/registry@0.1.0\n",
-  "packages/smithers/flows/docs/guides/run-a-child-flow-in-a-sandbox.md": "npm install @smthrs/platform-node@0.1.0\n",
   "packages/smithers/flows/time-travel/docs/README.md": "npm install @smthrs/time-travel@0.1.0 effect\n",
   "packages/smithers/flows/time-travel/docs/installation.md": "npm install @smthrs/time-travel@0.1.0 effect\n",
   "packages/smithers/flows/time-travel/docs/quickstart.md": "npm install @smthrs/time-travel@0.1.0\n",
@@ -123,7 +117,7 @@ const seed = () => {
   }
   // Membership is a dependency-backed operation even in this isolated release.
   mkdirSync(join(root, "node_modules"))
-  for (const dependency of ["tinyglobby", "yaml"]) {
+  for (const dependency of ["tinyglobby", "yaml", "semver"]) {
     symlinkSync(realpathSync(join(scriptsDirectory, "../../../node_modules", dependency)), join(root, "node_modules", dependency), "junction")
   }
   write(root, "node_modules/.bin/smthrs", `#!${process.execPath}\nprocess.exit(0)\n`)
@@ -154,6 +148,9 @@ const seed = () => {
       devDependencies: { "@smthrs/cli": "workspace:*" } }))
   }
   for (const [path, text] of Object.entries(seededSources)) write(root, path, text)
+  for (const path of ["apps/site/src/data/project.json", ...publicGuidePaths]) {
+    write(root, path, readFileSync(join(scriptsDirectory, "../../..", path)))
+  }
   for (const path of versionedChangelogs) write(root, path, seededChangelog)
   write(root, "CHANGELOG.md", "# smthrs\n\nPreamble.\n\n## 0.1.0 (2020-01-01)\n\nThe first release.\n")
   execFileSync("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], { cwd: root, stdio: "ignore" })
@@ -287,6 +284,9 @@ test("a cut bumps every manifest, retargets internal ranges, and writes the sect
     }
     for (const [path, text] of Object.entries(seededSources)) {
       assert.equal(readFileSync(join(root, path), "utf8"), text.replaceAll("0.1.0", "0.2.0"), `${path} changes only its version`)
+    }
+    for (const path of publicGuidePaths) {
+      assert.deepEqual(readFileSync(join(root, path)), readFileSync(join(scriptsDirectory, "../../..", path)))
     }
     for (const path of versionedChangelogs) {
       assert.match(

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
@@ -34,6 +35,8 @@ import {
   specName,
 } from "./release-consumers.mjs"
 import { releaseRegistry } from "./release-registry.mjs"
+import { stagePackage } from "./pack-release.mjs"
+import { publicInstallVersion } from "./set-release-version.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
 // Synthetic credentials a release job could hold. No real credential is read (#5185).
@@ -641,37 +644,63 @@ const flowsPages = () => {
     .map((page) => [page, readFileSync(join(directory, page), "utf8")])
 }
 
-test("the staged guide must match the reviewed page and request versions the roster serves", () => {
+const publicVersion = publicInstallVersion()
+const quickstartPackages = (version) => [
+  "@smthrs/platform-node@" + version, "@smthrs/flows@" + version, "effect@" + EXPECTED_EFFECT_VERSION
+]
+
+test("the staged guide must match the reviewed page and request versions the roster serves", async () => {
   const directory = mkdtempSync(join(tmpdir(), "smthrs-candidate-guide-test-"))
   try {
-    const sourceDir = join(directory, "packages/smithers/flows/docs")
-    const packDir = join(directory, "package/docs")
-    mkdirSync(sourceDir, { recursive: true })
-    mkdirSync(packDir, { recursive: true })
-    const source = join(sourceDir, "quickstart.md")
-    const archivePage = join(packDir, "quickstart.md")
+    const sourceDir = join(directory, "packages/smithers/flows")
+    const stage = join(directory, "package")
+    mkdirSync(join(sourceDir, "docs"), { recursive: true })
+    const source = join(sourceDir, "docs/quickstart.md")
+    const archivePage = join(stage, "docs/quickstart.md")
     const filename = "candidate.tgz"
     const pack = () => execFileSync("tar", ["-czf", join(directory, filename), "-C", directory, "package"])
-    const version = JSON.parse(readFileSync(join(repoRoot, "packages/smithers/flows/package.json"), "utf8")).version
-    const entries = [{ name: "@smthrs/flows", version, filename }, { name: "@smthrs/platform-node", version }]
     const page = readFileSync(join(repoRoot, "packages/smithers/flows/docs/quickstart.md"), "utf8")
     writeFileSync(source, page)
-    writeFileSync(archivePage, page)
+    const version = inc(publicVersion, "prerelease", "rc")
+    const entries = [{ name: "@smthrs/flows", version, filename }, { name: "@smthrs/platform-node", version }]
+    await stagePackage(sourceDir, stage, { name: "@smthrs/flows", version, publishConfig: { exports: {} } })
     pack()
     const candidate = readCandidateQuickstart(directory, entries, directory)
-    assert.deepEqual(candidate.guide, readQuickstart())
+    const expected = quickstartPackages(version)
+    const install = "npm install " + expected.join(" ")
+    const published = readQuickstart()
+    assert.deepEqual(candidate.guide, {
+      ...published,
+      commands: published.commands.map((command) => command === published.install ? install : command),
+      install, packages: expected, pnpmPackages: expected
+    })
     assert.equal(candidate.version, version)
-    assert.match(candidate.guideSha256, /^[a-f0-9]{64}$/)
+    const staged = readFileSync(archivePage, "utf8")
+    assert.equal(candidate.guideSha256, createHash("sha256").update(staged).digest("hex"))
+    assert.equal(readFileSync(source, "utf8"), page)
     assert.throws(() => readCandidateQuickstart(directory, entries.slice(0, 1), directory), /candidate roster lacks/)
     assert.throws(() => readCandidateQuickstart(directory, entries.slice(1), directory), /no @smthrs\/flows tarball/)
     writeFileSync(source, page + "\n")
     assert.throws(() => readCandidateQuickstart(directory, entries, directory), /differs from the reviewed/)
-    const outdated = page.replaceAll("@smthrs/flows@" + version, "@smthrs/flows@0.0.1")
+    writeFileSync(source, page)
+    for (const altered of [
+      page,
+      staged.replace("@smthrs/flows@" + version, "@smthrs/flows@next"),
+      staged.replace("effect@" + EXPECTED_EFFECT_VERSION, "effect@latest"),
+      staged.replace("pnpm add", "pnpm add extra"),
+      staged + "\n"
+    ]) {
+      assert.notEqual(altered, staged)
+      writeFileSync(archivePage, altered)
+      pack()
+      assert.throws(() => readCandidateQuickstart(directory, entries, directory), /differs from the reviewed/)
+    }
+    const outdated = page.replaceAll("@smthrs/flows@" + publicVersion, "@smthrs/flows@0.0.1")
     assert.notEqual(outdated, page)
     writeFileSync(source, outdated)
     writeFileSync(archivePage, outdated)
     pack()
-    assert.throws(() => readCandidateQuickstart(directory, entries, directory), /cannot select the candidate/)
+    assert.throws(() => readCandidateQuickstart(directory, entries, directory), /matching exact Flows quickstart pins/)
     rmSync(archivePage)
     pack()
     assert.throws(() => readCandidateQuickstart(directory, entries, directory), /quickstart.md/)
@@ -680,26 +709,22 @@ test("the staged guide must match the reviewed page and request versions the ros
   }
 })
 
-test("the published quickstart installs the current runtime and every package it imports", () => {
+test("the published quickstart installs the verified runtime and every package it imports", () => {
   const quickstart = readQuickstart()
-  const releaseVersion = JSON.parse(readFileSync(join(repoRoot, "packages/smithers/flows/package.json"), "utf8")).version
-  const npmPackages = ["@smthrs/platform-node@next", "@smthrs/flows@next", `effect@${EXPECTED_EFFECT_VERSION}`]
-  const pnpmPackages = [`@smthrs/platform-node@${releaseVersion}`, `@smthrs/flows@${releaseVersion}`, `effect@${EXPECTED_EFFECT_VERSION}`]
-  assert.deepEqual(quickstart.packages, npmPackages)
-  assert.deepEqual(quickstart.pnpmPackages, pnpmPackages)
+  const packages = quickstartPackages(publicVersion)
+  assert.deepEqual(quickstart.packages, packages)
+  assert.deepEqual(quickstart.pnpmPackages, packages)
   assert.deepEqual(importedPackages(quickstart.program), ["@smthrs/flows", "@smthrs/platform-node", "effect"])
   assert.ok(quickstart.program.includes('from "@smthrs/platform-node"'))
   assert.deepEqual(quickstart.run, ["node", "quickstart.ts"])
   assert.equal(quickstart.printed, "the note")
   // pnpm 11 ends `pnpm add` with ERR_PNPM_IGNORED_BUILDS for esbuild's install script.
   assert.deepEqual(quickstart.approveBuilds, ["esbuild"])
-  // Every page names the current tested prerelease install line. A bare `effect` is in the
-  // supported range too, and the candidate flow gate runs that install.
-  const install = `npm install @smthrs/platform-node@next @smthrs/flows@next effect@${EXPECTED_EFFECT_VERSION}`
   const pages = new Map(flowsPages())
-  for (const page of ["README.md", "docs/README.md", "docs/installation.md"]) {
-    assert.ok(pages.get(page).includes(install),
-      page + " must install the current runtime and its dependencies: " + install)
+  const readme = "npm install @smthrs/platform-node@next @smthrs/flows@next effect@" + EXPECTED_EFFECT_VERSION
+  assert.ok(pages.get("README.md").includes(readme))
+  for (const page of ["docs/README.md", "docs/installation.md"]) {
+    assert.ok(pages.get(page).includes(quickstart.install), page + " must use the public quickstart install")
   }
 })
 

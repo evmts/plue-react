@@ -8,6 +8,7 @@
  * copy whose exports are rewritten to the already-built ESM/CJS artifacts.
  */
 import { createHash } from "node:crypto"
+import { valid } from "semver"
 import { integrity } from "./publish-release.mjs"
 import { publishedPackages } from "./published-packages.mjs"
 import { execFileSync, spawn } from "node:child_process"
@@ -496,6 +497,44 @@ export const copyFilter = (packageRoot, manifest) => (source) => {
   return tail.length === 0 || (tail.length === 1 && ["WORKSPACE.ts", "agents.ts", "sandbox.ts"].includes(tail[0]))
 }
 
+const decodeGuide = (source) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(source)
+
+// The public quickstart anchors the version in the other Flows install examples.
+// Validate both package managers before replacing anything in the staged copy.
+const quickstartVersion = (page) => {
+  const commands = [
+    ["npm install", /^npm install @smthrs\/platform-node@(\S+) @smthrs\/flows@(\S+) effect@[^\s`]+$/gm],
+    ["pnpm add", /^> `pnpm add @smthrs\/platform-node@(\S+) @smthrs\/flows@(\S+) effect@[^\s`]+`$/gm]
+  ]
+  let version
+  for (const [name, command] of commands) {
+    const matches = [...page.matchAll(command)]
+    if (matches.length !== 1) {
+      throw new Error("Flows quickstart must give exactly one " + name + " command with platform-node, flows and effect")
+    }
+    const [, node, flows] = matches[0]
+    if (valid(node) !== node || node !== flows) throw new Error(name + " requires matching exact Flows quickstart pins")
+    if (version !== undefined && version !== node) throw new Error("Flows quickstart npm and pnpm pins must match")
+    version = node
+  }
+  return version
+}
+
+// Only install commands for packages in this train change. Historical versions,
+// bare tag references in prose and third-party dependencies retain their bytes.
+const pinFlowsGuide = (page, published, version) => {
+  const install = /(?:^|`)(?:npm install(?: --save-dev)?|pnpm add|bun add)(?: @smthrs\/[^\s`]+)+/gm
+  return page.replace(install, (command) =>
+    command.replace(/ (@smthrs\/[\w-]+)@(\S+)/g, (spec, name, pin) =>
+      publishedPackages.includes(name) && (pin === published || pin === "next") ? " " + name + "@" + version : spec))
+}
+
+export const pinFlowsQuickstart = (source, version) => {
+  if (typeof version !== "string" || valid(version) !== version) throw new Error("the Flows quickstart needs an exact candidate version")
+  const page = decodeGuide(source)
+  return Buffer.from(pinFlowsGuide(page, quickstartVersion(page), version))
+}
+
 /** Stages the exact publication tree; exported for tarball-level regression fixtures. */
 export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeHelpersRoot = process.env.SMITHERS_NATIVE_HELPERS_DIR) => {
   await cp(packageRoot, stagedPackage, { recursive: true, filter: copyFilter(packageRoot, manifest) })
@@ -521,6 +560,21 @@ export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeH
   if (manifest.smthrs?.npmReadme !== undefined) {
     const source = await readFile(join(packageRoot, manifest.smthrs.npmReadme), "utf8")
     await writeFile(join(stagedPackage, "README.md"), source)
+  }
+  if (manifest.name === "@smthrs/flows") {
+    const docs = join(stagedPackage, "docs")
+    const quickstart = join(docs, "quickstart.md")
+    const page = await readFile(quickstart)
+    const pinned = pinFlowsQuickstart(page, manifest.version)
+    const published = quickstartVersion(decodeGuide(page))
+    await writeFile(quickstart, pinned)
+    const guides = (await readdir(docs, { recursive: true })).filter((name) => name.endsWith(".md"))
+    for (const file of [join(stagedPackage, "README.md"), ...guides.map((name) => join(docs, name))]) {
+      if (file === quickstart || !existsSync(file)) continue
+      const source = decodeGuide(await readFile(file))
+      const updated = pinFlowsGuide(source, published, manifest.version)
+      if (source !== updated) await writeFile(file, updated)
+    }
   }
   if (manifest.name === "smithers-ci") {
     // The site and repository keep the public pin until promotion. The staged
