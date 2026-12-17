@@ -1259,7 +1259,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         // A named machine owns only this job's checkout, home and temp. Mount its fresh directory once
         // so rename(2) from the checkout to TMPDIR works as it does in normal mode. Separate binds
         // would return EXDEV. Remove the whole directory, including any files beside those three.
-        const rootOfJob = at === undefined || way.jail === undefined
+        const rootOfJob = at === undefined
           ? undefined
           : try orFail(fresh(at.directory, work), "could not make the directory of a job")
         const place = try orFail(machine(way, home, tmp, at !== undefined), "could not make the home of a job")
@@ -1279,7 +1279,8 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         }
         const copy = path.join(directory, path.basename(root))
         try cloneAt(copy, commit, place)
-        const writable = rootOfJob === undefined ? [directory, store, place.tmp] : [rootOfJob, store]
+        // Clear the whole job between commits on every host, even where no mounts are needed.
+        const writable = rootOfJob === undefined || way.jail === undefined ? [directory, store, place.tmp] : [rootOfJob, store]
         // The job's steps run in one namespace: what a step leaves running lives until the last step has ended.
         // Its processes are counted from the keeper's tree, once for the whole job: a program counts once however
         // many steps it outlives.

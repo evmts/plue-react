@@ -115,20 +115,27 @@ describe("a baseline job", () => {
     expect(report.commits.map((commit) => commit.baseline.counts)).toEqual([counts, counts])
   }, 600_000)
 
-  it.skipIf(!jailable)("allows atomic moves between the job checkout and TMPDIR in both modes", async () => {
-    // A separate bind mount for each directory returns EXDEV even on one disk.
-    const move = `node -e 'const fs = require("node:fs"); const path = process.env.TMPDIR + "/moved";
+  for (
+    const { where, asked, runs } of [
+      { where: "in the jail", asked: jailed, runs: jailable },
+      { where: "without the jail", asked: unconfined, runs: true }
+    ]
+  ) {
+    it.skipIf(!runs)(`allows atomic moves and clears the job directory between commits ${where}`, async () => {
+      // A separate bind mount for each directory returns EXDEV even on one disk.
+      const move = `node -e 'const fs = require("node:fs"); const path = process.env.TMPDIR + "/moved";
       fs.writeFileSync(process.env.TMPDIR + "/../this-run", "ok", {flag: "wx"});
       fs.writeFileSync("source", "ok"); fs.renameSync("source", path); fs.renameSync(path, "source")'`
-    const root = repository([job("moves", move)], two)
-    const report = await replay(root, 2, jailed, ["normal"], generating)
-    expect(report.commits).toHaveLength(2)
-    for (const commit of report.commits) {
-      expect(commit.baseline.failures ?? []).toEqual([])
-      expect(commit.normal.failures ?? []).toEqual([])
-      expect(commit.baseline.ok && commit.normal.ok).toBe(true)
-    }
-  }, 600_000)
+      const root = repository([job("moves", move)], two)
+      const report = await replay(root, 2, asked, ["normal"], generating)
+      expect(report.commits).toHaveLength(2)
+      for (const commit of report.commits) {
+        expect(commit.baseline.failures ?? []).toEqual([])
+        expect(commit.normal.failures ?? []).toEqual([])
+        expect(commit.baseline.ok && commit.normal.ok).toBe(true)
+      }
+    }, 600_000)
+  }
 
   it.skipIf(!jailable)("starts with a temporary directory of its own too, in the jail", async () => {
     const root = repository([

@@ -215,6 +215,12 @@ jobs:
         expect(blocked.map((job) => job.id)).toEqual([
           "ci.yml:changed", "ci.yml:restored", "ci.yml:downloaded", "ci.yml:absent"
         ])
+        for (const job of blocked) {
+          expect(job.unsupported).toContainEqual({
+            feature: "uses",
+            detail: expect.stringContaining("actions/setup-node@v6 reads its tool version from a file (node-version-file)")
+          })
+        }
       })
     })
 
