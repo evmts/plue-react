@@ -955,39 +955,60 @@ const refusalCorpus = [
 
 describe("generate and apply against the Lean 4 reference specification", () => {
   it.skipIf(!oracleReady)(
-    "gives only a default branch outside a PR the write token, also when either secret is empty",
+    "gives a writer only to a separately enabled publisher on a default-branch push",
     async () => {
       const ci = ciOf({
         jobs: [{ source: "github-actions", matrix: [], steps: [{ pool: "check", any: "", which: 0, echo: 0 }] }]
       })
-      const workflow = Effect.runSync(files(ci)).find((entry) => entry.path === workflowPath)!
-      const steps = parseDocument(workflow.content).toJS().jobs.ci.steps as Array<
-        { env?: { SMITHERS_CACHE_TOKEN?: string } }
-      >
-      const expression = whole(steps.find((step) => step.env?.SMITHERS_CACHE_TOKEN)?.env?.SMITHERS_CACHE_TOKEN ?? "")
-      expect(expression).toBeDefined()
-      for (const event of ["pull_request", "push", "workflow_dispatch"]) {
-        for (const refType of ["branch", "tag"]) {
-          for (const name of ["main", "topic"]) {
-            for (const read of ["", "read"]) {
-              for (const write of ["", "write"]) {
+      const input = {
+        ...ci,
+        jobs: ci.jobs.map((job) => ({
+          ...job,
+          steps: job.steps.map((step) => ({ ...step, inputs: ["src/**"] }))
+        }))
+      } as Ci
+      const workflow = Effect.runSync(files(input)).find((entry) => entry.path === workflowPath)!
+      const jobs = parseDocument(workflow.content).toJS().jobs as Record<string, {
+        if?: string
+        steps: Array<{ env?: { SMITHERS_CACHE_TOKEN?: string } }>
+      }>
+      for (const publisher of [false, true]) {
+        const job = jobs[publisher ? "cache-publish" : "ci"]!
+        const token = whole(job.steps.find((step) => step.env?.SMITHERS_CACHE_TOKEN)?.env?.SMITHERS_CACHE_TOKEN ?? "")
+        expect(token).toBeDefined()
+        if (publisher) expect(job.if).toBeDefined()
+        const expression = job.if === undefined ? token! : `(${whole(job.if)}) && ${token} || ''`
+        for (const enabled of [false, true]) {
+          const vars = value({ SMITHERS_CACHE_PUBLISH: enabled ? "org/repo" : "", SMITHERS_CACHE_URL: "https://cache" })
+          for (const event of ["pull_request", "push", "workflow_dispatch"]) {
+            for (const refType of ["branch", "tag"]) {
+              for (const name of ["main", "topic"]) {
                 const github = value({
+                  repository: "org/repo",
                   event_name: event,
                   ref_type: refType,
                   ref_name: name,
                   event: { repository: { default_branch: "main" } }
                 })
-                const secrets = value({ SMITHERS_CACHE_READ_TOKEN: read, SMITHERS_CACHE_TOKEN: write })
-                const observed = evaluate(expression!, { context: (context) => ({ github, secrets })[context] })
-                const expected = await ask({
-                  op: "cacheToken",
-                  pullRequest: event === "pull_request",
-                  branch: refType === "branch",
-                  defaultName: name === "main",
-                  read,
-                  write
-                })
-                expect(observed).toEqual({ kind: "ok", residual: { kind: "literal", value: expected } })
+                for (const read of ["", "read"]) {
+                  for (const write of ["", "write"]) {
+                    const secrets = value({ SMITHERS_CACHE_READ_TOKEN: read, SMITHERS_CACHE_WRITE_TOKEN: write })
+                    const observed = evaluate(expression, {
+                      context: (context) => ({ github, vars, secrets })[context]
+                    })
+                    const expected = await ask({
+                      op: "cacheToken",
+                      publisher,
+                      enabled,
+                      push: event === "push",
+                      branch: refType === "branch",
+                      defaultName: name === "main",
+                      read,
+                      write
+                    })
+                    expect(observed).toEqual({ kind: "ok", residual: { kind: "literal", value: expected } })
+                  }
+                }
               }
             }
           }

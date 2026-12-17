@@ -136,6 +136,10 @@ const loadRuntime = async () => {
     importPkg("@smthrs/build-cli/Environment"),
     importCli("Version")
   ])
+  // Match a cold CLI launch. Tool discovery also reads the worker's own
+  // PATH, which pnpm exec can start with a relative node_modules/.bin.
+  // Resolve it once in the site's checkout before the first idle chdir.
+  Environment.anchorSearchPath(process.env, process.cwd())
   const approvalsUrl = pathToFileURL(join(baseDir, "cli/TargetApprovals" + ext)).href
   const approvals = {
     granted: async (request) => (await import(approvalsUrl)).store.granted(request)

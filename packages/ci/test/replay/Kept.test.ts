@@ -3,11 +3,13 @@
  * copies, and the real `smithers-ci` on a repository whose jobs fail when they restore what a job beside them saved.
  */
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as Arbitrary from "effect/Arbitrary"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import type * as Path from "effect/Path"
+import * as Schema from "effect/Schema"
 import {
   existsSync,
   linkSync,
@@ -86,6 +88,58 @@ describe("what a way keeps, for a commit that runs again", () => {
 })
 
 describe("what a job sees of the store", () => {
+  it("agrees with a first-writer model across generated dependency graphs", async () => {
+    const key = Arbitrary.schema(Schema.Literals(["a", "b", "c"]))
+    const job = Arbitrary.all({
+      waits: Arbitrary.array(Arbitrary.schema(Schema.Boolean), { maxLength: 5 }),
+      saves: Arbitrary.array(key, { maxLength: 3 }),
+      partial: key
+    })
+    const graphs = Arbitrary.array(job, { minLength: 2, maxLength: 6 })
+    const result = await Effect.runPromise(Arbitrary.checkEffect(graphs, (graph) =>
+      Effect.tryPromise(async () => {
+        const root = scratch()
+        const store = join(root, "store")
+        entry(store, "path", "a", "a")
+        const prior = new Map([["a", "files of a"]])
+        const jobs: Array<{ view: string; saved: Map<string, string> }> = []
+        const merged = (parents: typeof jobs) => {
+          const visible = new Map(prior)
+          for (const parent of parents) {
+            for (const [key, bytes] of parent.saved) if (!visible.has(key)) visible.set(key, bytes)
+          }
+          return visible
+        }
+        const verify = (path: string, visible: Map<string, string>) => {
+          expect(entriesOf(path)).toEqual([...visible.keys()].map((key) => "path/" + key).sort())
+          for (const [key, bytes] of visible) {
+            const dir = join(path, "actions-cache", "path", key)
+            expect(readFileSync(join(dir, "key"), "utf8")).toBe(key)
+            expect(readFileSync(join(dir, "work.tar"), "utf8")).toBe(bytes)
+          }
+        }
+        for (const [i, spec] of graph.entries()) {
+          const parents = jobs.filter((_, j) => spec.waits[j])
+          const saved = merged(parents)
+          const view = join(root, "job-" + i)
+          await run(viewOf(store, parents.map((parent) => parent.view), view))
+          verify(view, saved)
+          for (const key of spec.saves) {
+            if (saved.has(key)) continue
+            const bytes = `job ${i} produced ${key}`
+            writeFileSync(join(entry(view, "path", key, key), "work.tar"), bytes)
+            saved.set(key, bytes)
+          }
+          if (!saved.has(spec.partial)) entry(view, "path", spec.partial, undefined)
+          jobs.push({ view, saved })
+        }
+        await run(keep(jobs.map((job) => job.view), store))
+        verify(store, merged(jobs))
+        return true
+      }), { seed: 8119, runs: 40 }))
+    if (result._tag !== "Passed") expect.fail(Arbitrary.formatCheckFailure(result))
+  }, 60_000)
+
   it("is every finished entry the store holds, as independent copies that keep the entry's time", async () => {
     const root = scratch()
     const store = join(root, "store")

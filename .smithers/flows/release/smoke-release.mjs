@@ -62,7 +62,7 @@ import {
 import { verifyPackagedNativeHelpers } from "./release-native-helpers.mjs"
 import { assertNodeSupport } from "./release-node-support.mjs"
 import { assertSmokeNpmSupport } from "./release-npm-support.mjs"
-import { peerRangesOf } from "./release-peer-ranges.mjs"
+import { peerRangesOf, smokeVibePeers } from "./release-peer-ranges.mjs"
 import { captureProcess, consumerEnv } from "./release-process.mjs"
 import { releaseRegistry } from "./release-registry.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
@@ -227,7 +227,8 @@ try {
   // peer range admits. The consumer matrix runs the registry's latest Effect.
   const tested = (name, range) =>
     (name === "effect" || name.startsWith("@effect/")) && satisfies(EXPECTED_EFFECT_VERSION, range)
-  const peers = [...peerRangesOf(installed)]
+  const workspace = JSON.parse(await readFile(join(repoRoot, "package.json"), "utf8"))
+  const peers = [...smokeVibePeers(peerRangesOf(installed), workspace.devDependencies)]
     .filter(([name]) => installed.every((manifest) => manifest.name !== name))
     .map(([name, range]) => `${name}@${tested(name, range) ? EXPECTED_EFFECT_VERSION : range}`)
   if (peers.length > 0) {

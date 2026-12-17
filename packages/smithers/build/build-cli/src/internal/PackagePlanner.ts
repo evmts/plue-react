@@ -2444,7 +2444,7 @@ const visit = async (
         ...(shellAttrs.inheritEnv ?? []),
         ...Shell.observedEnv((shellAttrs as { readonly observe?: unknown }).observe),
         ...given.env
-      ])
+      ], context.environment)
     }
     if (
       given.env.length > 0 &&

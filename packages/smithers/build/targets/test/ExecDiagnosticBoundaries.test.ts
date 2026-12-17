@@ -70,6 +70,16 @@ describe("exec diagnostics and environment boundaries", () => {
     expect(Object.hasOwn(inherited, names[1]!)).toBe(false)
   })
 
+  it("reads inherited names only from the supplied request environment", () => {
+    const names = ["PATH", "GITHUB_SHA"]
+    expect(Exec.inheritedValues(names, { GITHUB_SHA: "first" })).toEqual({ GITHUB_SHA: "first" })
+    expect(Exec.inheritedValues(names, { GITHUB_SHA: "", PATH: "/second" })).toEqual({
+      GITHUB_SHA: "",
+      PATH: "/second"
+    })
+    expect(Exec.inheritedValues(names, {})).toEqual({})
+  })
+
   it("uses the host lookup environment when a Windows spawn shape omits env", () => {
     expect(Exec.spawnShape(["boundary-executable-without-extension"], { platform: "win32" })).toEqual({
       file: "boundary-executable-without-extension",

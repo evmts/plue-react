@@ -98,8 +98,8 @@ def answer (request : Json) : Except String Json := do
   | "cacheToken" =>
     let flag (name : String) := request.getObjVal? name >>= Json.getBool?
     let secret (name : String) := request.getObjVal? name >>= Json.getStr?
-    return toJson (Cache.token (← flag "pullRequest") (← flag "branch") (← flag "defaultName")
-      (← secret "read") (← secret "write"))
+    return toJson (Cache.token (← flag "publisher") (← flag "enabled") (← flag "push")
+      (← flag "branch") (← flag "defaultName") (← secret "read") (← secret "write"))
   | "labels" =>
     let batch ← (← (← request.getObjVal? "batch").getArr?).toList.mapM fun step => do
       return (← unitsOf (← step.getObjVal? "id"), ← variantOf (← step.getObjVal? "variant"))

@@ -847,15 +847,19 @@ const hostValue = (name: string): string | undefined => ExecEnvironment.hostValu
 /**
  * Reads the host values of the environment names a target inherits
  * (`inheritEnv`). An unset name is left out, so its absence keys apart from
- * every value.
+ * every value. A persistent host supplies the environment of this request
+ * so an omitted name cannot fall through to the process that started it.
  *
  * @category environment
  * @since 1.0.0
  */
-export const inheritedValues = (names: ReadonlyArray<string>): Record<string, string> => {
+export const inheritedValues = (
+  names: ReadonlyArray<string>,
+  environment: Readonly<Record<string, string | undefined>> = process.env
+): Record<string, string> => {
   const values = Object.create(null) as Record<string, string>
   for (const name of names) {
-    const value = hostValue(name)
+    const value = ExecEnvironment.hostValue(name, environment, process.platform)
     if (value !== undefined) values[name] = value
   }
   return values

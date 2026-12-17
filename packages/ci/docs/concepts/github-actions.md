@@ -34,9 +34,20 @@ the next event in the table.
 | Push         | `github.ref` is the default branch, `github.event.before` is the commit's first parent, and `github.event.after` is the commit.                                  |
 | Merge group  | Its head is the commit and its base is the commit's first parent.                                                                                                |
 
-A pull request's number, title and branch name exist only on GitHub. So do
-`github.ref` and `github.head_ref` of a pull request. A step or a job that reads
-one of them is left out.
+These values approximate past events. The first parent can differ from a
+pull request’s base and from the start of a multi-commit push. A replay
+cannot reconstruct all GitHub payload fields. Jobs that need unsupported
+values stay in the original workflow.
+
+### Generated workflows
+
+For supported step expressions, `apply` uses the actual event at run time.
+A pull request’s head SHA identifies its branch tip. The checkout SHA can
+identify a merge commit. Push comparisons use the event’s `before` and
+`after` revisions. Check both pull requests and pushes, including pushes
+with several commits. If a job condition or payload field cannot be
+reproduced, review `.smithers/ci/NOT-REPRODUCED.txt`. Keep the original
+checks required until coverage and results agree.
 
 ## Expressions
 
@@ -60,8 +71,8 @@ The functions are `contains`, `startsWith`, `endsWith`, `format`, `join`,
 `toJSON`, `fromJSON`, `hashFiles` of files named without a wildcard, and the
 status functions `success()`, `always()`, `failure()` and `cancelled()`.
 
-What is known when the workflow is read, such as `github.event_name`, is
-filled in then. What is known only while the job runs, such as
+During replay, Smithers fills in `github.event_name` when it reads the
+workflow. What is known only while the job runs, such as
 `steps.diff.outputs.base` or `github.sha`, is filled in by the step when it
 starts, before its shell reads the script, as a runner does. A variable such as
 `env.NODE_VERSION` is read from the file for a job's first step, and when the
@@ -136,10 +147,10 @@ or a matrix value, leaves the job out: no limit is guessed.
 
 ## What a step is given
 
-Every step is given every
-[default variable of a GitHub runner](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables),
-whatever it runs. A test that reads `process.env.GITHUB_SHA` from its own code
-finds the commit, as it does on GitHub.
+The table lists the
+[GitHub runner variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
+Smithers sets during a local replay. A test that reads `process.env.GITHUB_SHA`
+finds the commit being replayed.
 
 | Variable                                                                                                                         | Value                                                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -186,11 +197,10 @@ set. `GITHUB_ACTION_REPOSITORY` and `RUNNER_DEBUG` are not set either, as a
 runner leaves them for a script with debug logging off. `GITHUB_ACTION_PATH` is
 set inside an action.
 
-A pull request's number and branch, and the numbers GitHub gives an account and
-a repository, exist only on GitHub. A step still finds a value under each name:
-a replayed commit stands for pull request `1` from the branch `smithers-ci`. A
-script of yours that names one of them leaves its job out, as an expression
-that reads one does: it would act on a value that is not GitHub's.
+A local replay uses placeholders for values it cannot recover. For example,
+a replayed commit stands for pull request `1` from the branch `smithers-ci`.
+If a script or expression explicitly needs a value that only GitHub knows,
+Smithers omits the job from the replay.
 
 A step that writes `NAME=value`, or `NAME<<MARK` with the value on the lines up
 to `MARK`, to `GITHUB_ENV` sets that variable for every later step of its job.
@@ -209,9 +219,11 @@ reused at the next commit while the files it read are unchanged. A step that
 used one runs again: its result is that commit's. See
 [when a step used a runner's variable](how-it-works.md#a-runners-variables).
 
-In the workflow `smithers-ci apply` writes, GitHub's own runner gives each step
-the commit, the run's id, number and attempt, and the event file. Every other
-value in the table is the same there as in a replay.
+In [generated workflows](#generated-workflows), GitHub supplies the commit,
+run ID, run number, attempt and event file. The event name, refs, actor and
+repository also come from GitHub. For example, `GITHUB_HEAD_REF` on a pull
+request names the actual source branch. Smithers includes the event fields
+used by supported expressions in the cache key.
 
 Each job runs its own steps, in a checkout, a home and a temporary directory of
 its own: see [A job is a machine](how-it-works.md#a-job-is-a-machine). Two
@@ -367,6 +379,12 @@ has the rules.
 
 ## On a self-hosted runner
 
+If your runner pool mixes operating systems, specify the OS in the original
+workflow before running `apply`. For example, use `runs-on: [self-hosted, linux]`
+for a Linux job. Smithers preserves those labels. With `self-hosted` alone,
+GitHub can send a generated shell script to a Windows runner. Keep Windows
+checks in the original workflow.
+
 The workflow `apply` writes installs bubblewrap, and lifts Ubuntu's
 restriction on the namespaces bubblewrap makes
 (`kernel.apparmor_restrict_unprivileged_userns`), only on a runner GitHub
@@ -411,12 +429,24 @@ These options require code added after `1.0.0-rc.23`. Use matching builds of
 the shared cache service also needs the [lease migration](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/infra/README.md).
 An older server can still serve ordinary cache hits.
 
-Both repository variables are optional. Leave them unset to keep existing behavior.
+The generated verification job uses the read-only credential
+`SMITHERS_CACHE_READ_TOKEN`. For publication, follow the
+[protected cache setup](cache.md#point-ci-at-the-cache). Restrict the
+`cache-publish` environment to the trusted default branch and keep
+`SMITHERS_CACHE_WRITE_TOKEN` only in that environment. Set the repository
+variable `SMITHERS_CACHE_PUBLISH` to the full repository name, such as
+`owner/repo`, only after configuring those protections.
 
-| Variable                      | Value  | Effect when set                                                                                                      |
-| ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
-| `SMITHERS_COBUILD`            | `true` | Passes `SMITHERS_COBUILD_CONTEXT` across parallel matrix legs on trusted default-branch pushes with a shared cache.  |
-| `SMITHERS_SKIP_ACTIONS_CACHE` | `true` | Skips `actions/cache` archive transfers on self-hosted runners with a shared cache on trusted default-branch pushes. |
+A separate `cache-publish` job can rerun eligible standalone, confined Linux
+checks after verification succeeds on a default-branch push. It needs a
+shared cache URL. Look for this job in the generated workflow before enabling
+cooperative builds. Verification remains read-only.
+
+| Optional variable             | Value     | Effect                                                        |
+| ----------------------------- | --------- | ------------------------------------------------------------- |
+| `SMITHERS_COBUILD`            | `true`    | Share eligible checks within a publication attempt.           |
+| `SMITHERS_COBUILD`            | `commits` | Share eligible checks across pushes to the default branch.    |
+| `SMITHERS_SKIP_ACTIONS_CACHE` | `true`    | Skip GitHub archive transfers on qualifying self-hosted runs. |
 
 ### Share work across commits
 
@@ -426,10 +456,9 @@ Use `true` instead to share within one attempt. Leave the variable unset to disa
 
 ### Cooperative builds
 
-When parallel matrix legs start against a cold [shared cache](cache.md#point-ci-at-the-cache),
-each leg can start the same check before another finishes. To share the work,
-mark a deterministic check in your original workflow that needs no network,
-credentials or side effects. In this example, package `b` runs offline tests.
+To share work between eligible publishing jobs, mark a deterministic
+check in your original workflow that needs no network, credentials or
+side effects.
 
 ```yaml
 - run: node --test src/check.test.mjs
@@ -457,21 +486,12 @@ cache keys, set the repository variable with this command.
 gh variable set SMITHERS_COBUILD --body true
 ```
 
-The workflow sets `SMITHERS_COBUILD_CONTEXT` to
-`github:<repository>:<run_id>:<run_attempt>` (for example,
-`github:owner/repo:123456789:1`) when all four conditions hold.
-
-- `vars.SMITHERS_COBUILD` is `true` (GitHub compares workflow expressions without case).
-- A shared cache is configured (`vars.SMITHERS_CACHE_URL` or `apply --cache`), and `secrets.SMITHERS_CACHE_TOKEN` is set.
-- The run is a `push` event on a branch (`github.ref_type == 'branch'`) whose name matches a non-empty `github.event.repository.default_branch`.
-
-Every parallel matrix leg in the same workflow run attempt receives the same
-`SMITHERS_COBUILD_CONTEXT`. A workflow rerun gets a new `github.run_attempt`
-and a fresh context. Pull requests, tags, non-default branches, manual
-dispatches, schedules and runs without a configured shared cache receive an
-empty `SMITHERS_COBUILD_CONTEXT`. Pull requests stay read-only and never
-receive the write token, and no secret value is placed in
-`SMITHERS_COBUILD_CONTEXT` or printed by the workflow.
+With `SMITHERS_COBUILD=true`, eligible publishers share a
+`SMITHERS_COBUILD_CONTEXT` of `github:<repository>:<run_id>:<run_attempt>`.
+A rerun gets a fresh context. With `commits`, publishers use
+`SMITHERS_COBUILD_DOMAIN` across commits. These identifiers contain no
+secrets. Pull requests, tags, non-default branches, manual dispatches
+and schedules cannot publish to the shared cache.
 
 If the context is malformed, the runner warns you and runs without cooperation.
 
@@ -481,7 +501,7 @@ with a new context, so the target runs again.
 
 ### Skipping GitHub Actions archive transfers
 
-By default, every job runs `actions/cache` to restore and save Smithers build's
+By default, verification uses `actions/cache` to restore and save Smithers build's
 local state (`cache`, `cas`, `kept` and `node-compile-cache`) under
 `${{ runner.temp }}/smithers-ci`. On self-hosted runners with a remote shared
 cache, downloading and re-uploading that GitHub Actions archive on every run
@@ -520,7 +540,7 @@ Skipping the archive has three costs, so compare them with the transfer time fir
 - A skipped run saves no archive either. Pull requests restore the archive the
   default branch saved, so they start from their own branch's archive alone.
 - A step condition cannot read a secret, so the step is skipped where the URL
-  is set and `SMITHERS_CACHE_TOKEN` is not. Set both.
+  is set even if `SMITHERS_CACHE_READ_TOKEN` is missing. Check the reader credential first.
 
 ## What leaves a job out
 

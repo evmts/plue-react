@@ -30,6 +30,7 @@
  * @since 0.1.0
  */
 
+import { hostedEventInputs, hostedMarker } from "../apply/Events.vibe"
 import * as Contract from "../contract/Inventory.vibe"
 import {
   commitNote,
@@ -74,6 +75,8 @@ export interface JobFacts {
   readonly event: string
   /** The event the job's workflow is replayed as: a replay's event file for the job is named after it. */
   readonly eventName?: string | undefined
+  /** Only for apply. Another workflow may add its own triggers to the same generated file. */
+  readonly triggers?: ReadonlyArray<string> | undefined
 }
 
 /**
@@ -621,6 +624,7 @@ export const variableKinds: ReadonlyArray<string> = [
 
 interface Emitter {
   readonly lines: Array<string>
+  readonly eventInputs: Set<string>
   readonly variants: ReadonlyArray<Readonly<Record<string, string>>>
   readonly matrixKeys: ReadonlyArray<string>
   readonly typedVariants?: JobFacts["typedVariants"]
@@ -810,7 +814,13 @@ const compileInShell = (node: Residual, emitter: Emitter): number => {
     }
     emitter.lines.push(assignment(n, held))
   } else if (node.kind === "variable") {
-    emitter.lines.push(`${loadOf(node.variable)}; ${set("$__v", "$__t")}`)
+    const { id, name } = node.variable
+    const event = id.startsWith("process:") && name.startsWith("github.") ? id.slice("process:".length) : undefined
+    if (event !== undefined) emitter.eventInputs.add(event)
+    const load = event !== undefined && hostedEventInputs.has(event)
+      ? `__v=$__${event}; __t=s`
+      : loadOf(node.variable)
+    emitter.lines.push(`${load}; ${set("$__v", "$__t")}`)
   } else if (node.kind === "not") {
     const operand = compile(tested(node.operand, false, emitter), emitter)
     emitter.lines.push(decide(`! __ci_true ${pair(operand)}`))
@@ -906,6 +916,7 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
   }
   const emitter: Emitter = {
     lines: [],
+    eventInputs: new Set(),
     count: 0,
     matrixKeys: job.matrixKeys,
     variants: job.variants ?? [],
@@ -1013,6 +1024,15 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
   const textOf = (alone: boolean): string =>
     [
       `${runnerEntry}() {`,
+      ...(job.triggers === undefined ? [] : [
+        [hostedMarker, ...emitter.eventInputs].join(" "),
+        // A local invocation has no event. On Actions each job runs only for its source workflow's events.
+        `case \${GITHUB_EVENT_NAME-} in ${["", ...job.triggers].map(quote).join("|")}) ;; *) exit 0 ;; esac`,
+        // Keep the payload outside a step's environment. GITHUB_ENV must not change what the event says.
+        ...[...emitter.eventInputs].filter((name) => hostedEventInputs.has(name)).map((name) =>
+          `__${name}=\${${name}-}; unset ${name}`
+        )
+      ]),
       ...(commit ? [commitNote] : []),
       `set +e`,
       // Smithers build puts its cache directory where the line between the two marks is, before it starts a

@@ -2,7 +2,9 @@
 
 > What Smithers is, how it layers on GitHub, and where to start.
 
-Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](https://smithers.sh/docs/local-quickstart/)). You can also measure syscall-verified CI caching on your own Git history with `bunx smithers-ci@1.0.0-rc.23` ([ci.smithers.sh](https://ci.smithers.sh), Linux 5.19+ for `smthrs-observe`, 0 mismatches across all measured replays), [open a hosted terminal](https://smithers.sh/docs/quickstart/), or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](https://smithers.sh/docs/local-quickstart/)). You can also [open a hosted terminal](https://smithers.sh/docs/quickstart/) or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+
+[Smithers CI](https://ci.smithers.sh) replays recent commits to measure which checks it can reuse. Replay runs code from your Git history. Use a TypeScript checkout whose history you trust on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools. With Bun installed, run `bunx smithers-ci@1.0.0-rc.23 --commits 5`.
 
 ```text
 +-----------------------+    reads    +-------------------------------+    +-----------------------------------+

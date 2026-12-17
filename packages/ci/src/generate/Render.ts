@@ -6,7 +6,7 @@
  */
 
 import * as Result from "effect/Result"
-import { commitQuestion, type Inventory, stepTimeoutHours, type Toolchain } from "../contract/Inventory.vibe"
+import { commitQuestion, hostOf, type Inventory, stepTimeoutHours, type Toolchain } from "../contract/Inventory.vibe"
 import type { Failure, GeneratedFile, GenerateOptions } from "../contract/Parts.vibe"
 import { reasonsSentence } from "../contract/Reasons.vibe"
 import { path as targetMapPath, type TargetMap } from "../contract/TargetMap.vibe"
@@ -14,7 +14,14 @@ import { keepValue, keepVariable, keptNotes, type KeptRun, keptRuns, keptSteps }
 import { lazySteps } from "./LazyArchives.ts"
 import { portablePlan } from "./PortablePlan.ts"
 import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
-import { type Leg, repositoryLabel, type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
+import {
+  hostedEventInputs,
+  type Leg,
+  repositoryLabel,
+  type StepPlan,
+  type StepTarget,
+  workflowPath
+} from "./Steps.vibe"
 import * as Yaml from "./Yaml.vibe"
 
 // The name of the generated workspace's cache directory. The directory itself is outside the checkout.
@@ -255,11 +262,6 @@ const given = (target: StepTarget): string =>
 // variable's name in one does not show the step used it. Each is still an input of the step.
 const workflowFiles: ReadonlyArray<string> = [".github/workflows"]
 
-// The run's id is a number GitHub makes up for each run: nothing in a repository can be compared with it, so a step
-// uses it only by naming it in its own text or by printing, writing or passing on its value. Its name in a file the
-// step read, as a build reads the sources it compiles, does not count.
-const madeUp: ReadonlyArray<string> = ["GITHUB_RUN_ID"]
-
 // What an observed target asks Smithers build to record. The variables a run gives are passed on with their values
 // out of the key: a result holds the value of each one its run could have used, and is reused at another commit
 // when it used none. Where no run gives them, as when a person runs the targets, the runner text asks git, and
@@ -272,13 +274,8 @@ const observation = (target: StepTarget): string =>
       ? ""
       : `, env: ${JSON.stringify(target.runEnv)}, quiet: ${JSON.stringify([commitQuestion])}, readAsData: ${
         JSON.stringify(workflowFiles)
-      }${byValue(target)}`
+      }`
   } }`
-
-const byValue = (target: StepTarget): string => {
-  const names = madeUp.filter((name) => target.runEnv.includes(name))
-  return names.length === 0 ? "" : `, byValue: ${JSON.stringify(names)}`
-}
 
 const renderTarget = (
   target: StepTarget,
@@ -456,10 +453,13 @@ const varyingTools = (legs: ReadonlyArray<Leg>): ReadonlySet<string> => {
 /** A runner as `runs-on` takes it: one label, or the list of labels a job names together. */
 const runnerValue = (runner: string): Yaml.Value => runner.includes(",") ? Yaml.list(runner.split(",")) : runner
 
-const renderLeg = (leg: Leg, varying: ReadonlySet<string>): Yaml.Item =>
+const renderLeg = (leg: Leg, varying: ReadonlySet<string>, publish?: ReadonlyArray<string>): Yaml.Item =>
   Yaml.item(Yaml.mapping([
     Yaml.entry("os", runnerValue(leg.runner)),
     Yaml.entry("leg", githubText(leg.id)),
+    ...(publish === undefined
+      ? []
+      : [Yaml.entry("targets", publish.map((label) => shellWord(`//:${label}`)).join(" "))]),
     // The versions, which GitHub shows in the job's name. A machine with none of its own shows none.
     ...(leg.name === "" ? [] : [Yaml.entry("tools", leg.name)]),
     ...leg.toolchains
@@ -606,25 +606,12 @@ const ownTmpVariable = "SMTHRS_MACHINE_OWN_TMP"
  */
 export const machinesDirectory = "${{ runner.temp }}/smthrs-machines"
 
-// The shared cache's settings in a GitHub repository, as `docs/concepts/cache.md` names them: a variable for the URL
-// and secrets for the tokens. The URL given to `apply --cache` is used until the variable is set. A pull request
-// reads with the read token when the repository has one, so it reuses results and stores none. So does a run for any
-// tag or any branch but the repository's default one: `on: [pull_request, push]` starts a `push` run for each push to a pull
-// request's branch in the same repository, and that run holds code nobody has reviewed. Neither is ever given the
-// token that writes: a repository with no read token gives them no token at all, where an unset secret, which is
-// the empty text, would otherwise let the expression go on to the next one. The two conditions exclude each other,
-// so neither token can stand in for the other.
+// Verification always reads. Only the guarded cache-publish job names a
+// writer, stored exclusively in its protected GitHub environment.
 const cacheUrl = (cache: string | undefined): string =>
   cache === undefined
     ? "${{ vars.SMITHERS_CACHE_URL }}"
     : `\${{ vars.SMITHERS_CACHE_URL || '${cache.replaceAll("'", "''")}' }}`
-
-const cacheToken = "${{ github.event_name == 'pull_request' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-  "github.ref_type != 'branch' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-  "github.ref_name != github.event.repository.default_branch && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-  "github.event_name != 'pull_request' && github.ref_type == 'branch' && " +
-  "github.ref_name == github.event.repository.default_branch && " +
-  "secrets.SMITHERS_CACHE_TOKEN || '' }}"
 
 /**
  * Where a run publishes in the shared cache: the trusted keys for the repository's default branch, and a keyspace of
@@ -670,7 +657,7 @@ export const cobuildVariable = "SMITHERS_COBUILD"
 export const cobuildContext = (cache: string | undefined): string =>
   `\${{ vars.${cobuildVariable} == 'true' && ` +
   (cache === undefined ? "vars.SMITHERS_CACHE_URL != '' && " : "") +
-  "secrets.SMITHERS_CACHE_TOKEN != '' && " +
+  "secrets.SMITHERS_CACHE_WRITE_TOKEN != '' && " +
   `${trustedDefaultBranchPush} && ` +
   "format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt) || '' }}"
 
@@ -679,7 +666,7 @@ export const cobuildContext = (cache: string | undefined): string =>
 const cobuildDomain = (cache: string | undefined): string =>
   `\${{ vars.${cobuildVariable} == 'commits' && ` +
   (cache === undefined ? "vars.SMITHERS_CACHE_URL != '' && " : "") +
-  "secrets.SMITHERS_CACHE_TOKEN != '' && " +
+  "secrets.SMITHERS_CACHE_WRITE_TOKEN != '' && " +
   `${trustedDefaultBranchPush} && ` +
   "format('github:{0}:branch:{1}', github.repository, github.ref_name) || '' }}"
 
@@ -737,7 +724,7 @@ export const cacheAction = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc398
  * @since 0.1.0
  */
 export const noSharedCache =
-  "No shared cache, so results stay on this runner. To share them, set the SMITHERS_CACHE_URL variable and the SMITHERS_CACHE_TOKEN secret."
+  "No shared cache, so results stay on this runner. To read shared results, set the SMITHERS_CACHE_URL variable and the SMITHERS_CACHE_READ_TOKEN secret."
 
 // The comment above the workflow's `smthrs ci` step explaining any conflict serialization.
 const scheduleComment = (mode: SchedulePlan["mode"]): ReadonlyArray<string> => {
@@ -765,6 +752,24 @@ const upToDate = (cache: string | undefined, allowDocker: boolean): Yaml.Item =>
     )
   ])
 
+// Install outside the checkout before the repository selects its own Node.
+// Running the launcher with the saved interpreter leaves PATH (and therefore
+// the Node used by project scripts) exactly as the project's setup left it.
+const installCli = step([
+  Yaml.entry("name", "Keep the CLI on its own Node"),
+  Yaml.entry("shell", "bash"),
+  Yaml.entry(
+    "run",
+    script([
+      "directory=\"$RUNNER_TEMP/smithers-cli\"",
+      "mkdir \"$directory\"",
+      "ln -s \"$(node -p process.execPath)\" \"$directory/node\"",
+      "npm install --prefix \"$directory\" --ignore-scripts \\",
+      `  --no-audit --no-fund @smthrs/cli@${release}`
+    ])
+  )
+])
+
 // The steps, with a comment that stands alone moved onto the step after it.
 const steps = (pieces: ReadonlyArray<Yaml.Item | string>): Yaml.Sequence => {
   const items: Array<Yaml.Item> = []
@@ -777,6 +782,94 @@ const steps = (pieces: ReadonlyArray<Yaml.Item | string>): Yaml.Sequence => {
     }
   }
   return Yaml.sequence(items)
+}
+
+// Only expose event fields the imported commands actually inherit.
+const eventInputs = (targets: ReadonlyArray<StepTarget>): ReadonlyArray<Yaml.Entry> =>
+  [...new Set(targets.flatMap((target) => target.inheritEnv))].flatMap((name) => {
+    const expression = hostedEventInputs.get(name)
+    return expression === undefined ? [] : [Yaml.entry(name, expression)]
+  })
+
+// Re-run independent read-sandbox checks after verification, on a clean Linux
+// runner. Never restore an archive from another job, run an unconfined
+// prerequisite, or hand a writer to an install, upload or imported action.
+// An exact branch policy and environment-only secret are required even with
+// this guard: GitHub's expression comparisons ignore case.
+const publishingJobs = (
+  plan: StepPlan,
+  confined: boolean,
+  varying: ReadonlySet<string>,
+  setup: ReadonlyArray<Yaml.Item | string>,
+  installed: string,
+  cache: string | undefined
+): ReadonlyArray<Yaml.Entry> => {
+  if (!confined || !plan.triggers.includes("push")) return []
+  const labels = new Set(
+    plan.targets.filter((target) =>
+      isConfined(target, confined) && target.machine === undefined &&
+      target.outputs === undefined && target.dependencies.length === 0 &&
+      (target.host === undefined || target.host === "linux") && /^[A-Za-z0-9._-]+$/.test(target.label)
+    ).map((target) => target.label)
+  )
+  if (labels.size === 0) return []
+  const rows = plan.legs.length === 0
+    ? plan.runners.filter((os) => hostOf(os) === "linux").map((os) =>
+      Yaml.item(Yaml.mapping([
+        Yaml.entry("os", runnerValue(os))
+      ]))
+    )
+    : plan.legs.flatMap((leg) => {
+      const targets = leg.labels.filter((label) => labels.has(label))
+      if (hostOf(leg.runner) !== "linux" || targets.length === 0) return []
+      return [renderLeg(leg, varying, targets)]
+    })
+  if (rows.length === 0) return []
+  const selection = plan.legs.length === 0
+    ? [...labels].map((label) => shellWord(`//:${label}`)).join(" ")
+    : "${{ matrix.targets }}"
+  // A run script has a 21,000 character limit. An oversized optional
+  // publisher must not invalidate verification.
+  if (selection.length > 20_000) return []
+  const guard = "vars.SMITHERS_CACHE_PUBLISH != '' && vars.SMITHERS_CACHE_PUBLISH == github.repository && " +
+    trustedDefaultBranchPush + (cache === undefined ? " && vars.SMITHERS_CACHE_URL != ''" : "")
+  return [Yaml.entry(
+    "cache-publish",
+    Yaml.mapping([
+      Yaml.entry("needs", "ci"),
+      Yaml.entry("if", `\${{ ${guard} }}`),
+      Yaml.entry("environment", "cache-publish"),
+      Yaml.entry(
+        "strategy",
+        Yaml.mapping([
+          Yaml.entry("fail-fast", false),
+          Yaml.entry("matrix", Yaml.mapping([Yaml.entry("include", Yaml.sequence(rows))]))
+        ])
+      ),
+      Yaml.entry("runs-on", "${{ matrix.os }}"),
+      Yaml.entry(
+        "steps",
+        steps([
+          ...setup,
+          step([
+            Yaml.entry("if", "runner.os == 'Linux'"),
+            Yaml.entry("run", `${installed} ci ${selection} --cache-dir "${stateDirectory}"`),
+            Yaml.entry(
+              "env",
+              Yaml.mapping([
+                Yaml.entry("NODE_COMPILE_CACHE", `${stateDirectory}/${compiledCode}`),
+                ...eventInputs(plan.targets.filter((target) => labels.has(target.label))),
+                Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
+                Yaml.entry("SMITHERS_CACHE_TOKEN", "${{ secrets.SMITHERS_CACHE_WRITE_TOKEN }}"),
+                Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache)),
+                Yaml.entry("SMITHERS_COBUILD_DOMAIN", cobuildDomain(cache))
+              ])
+            )
+          ])
+        ])
+      )
+    ])
+  )]
 }
 
 // The comments every formatter reads before the content. Biome is told to leave the file as written by one line
@@ -852,7 +945,12 @@ const renderWorkflow = (
   const preflight = portable && results.length === 0
     ? portablePlan(plan, rows, setup, pinned(cacheAction, refs), workspacePath)
     : undefined
-  const command = `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
+  const projectNode = plan.toolchains.some((toolchain) => toolchain.name === "node")
+  const installed = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs"
+  const cli = projectNode
+    ? installed
+    : `npx --yes --package=@smthrs/cli@${release} smthrs`
+  const command = `${cli} ci ${selection}${
     scheduleFlags === "" ? "" : ` ${scheduleFlags}`
   } --cache-dir "${stateDirectory}"`
   const environment = Yaml.mapping([
@@ -862,14 +960,36 @@ const renderWorkflow = (
     ...(machines.size > 0 ? [Yaml.entry("SMTHRS_MACHINES", machinesDirectory)] : []),
     // The machines of the jobs whose steps send results out are left for those steps.
     ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
+    ...eventInputs(plan.targets),
     Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
-    Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
+    Yaml.entry("SMITHERS_CACHE_TOKEN", "${{ secrets.SMITHERS_CACHE_READ_TOKEN }}"),
     Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
-    Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache)),
-    Yaml.entry("SMITHERS_COBUILD_DOMAIN", cobuildDomain(cache))
+    Yaml.entry("SMITHERS_COBUILD_CONTEXT", ""),
+    Yaml.entry("SMITHERS_COBUILD_DOMAIN", "")
   ])
+  const tools = plan.toolchains.map((toolchain) => renderSetup(toolchain, varying, refs))
+  const publishers = publishingJobs(
+    plan,
+    confined,
+    varying,
+    [
+      ...setup.slice(0, 2),
+      installCli,
+      ...tools,
+      ...sandboxSetup
+    ],
+    installed,
+    cache
+  )
   const execution = lazy
-    ? lazySteps(cacheAction, command, environment, plan.targets.length, actionsCacheCondition(cache))
+    ? lazySteps(
+      pinned(cacheAction, refs),
+      command,
+      environment,
+      plan.targets.length,
+      actionsCacheCondition(cache),
+      projectNode ? "\"$RUNNER_TEMP/smithers-cli/node\"" : "node"
+    )
     : [step([Yaml.entry("run", command), Yaml.entry("env", environment)], scheduleComment(schedule.mode))]
   return Yaml.document(
     Yaml.mapping([
@@ -902,7 +1022,8 @@ const renderWorkflow = (
                 "steps",
                 steps([
                   ...(preflight === undefined ? setup : setup.slice(0, 2)),
-                  ...plan.toolchains.map((toolchain) => renderSetup(toolchain, varying, refs)),
+                  ...(projectNode ? [installCli] : []),
+                  ...tools,
                   // The read sandbox's step installs what keeps the token from a step, and what gives a job its own
                   // `/tmp`, too. So does the step for a job's own `/tmp`: bubblewrap is set up once, by one step.
                   ...(confined ? sandboxSetup : machines.size > 0 ? ownTmpSetup : tokenSetup(cache)),
@@ -942,7 +1063,8 @@ const renderWorkflow = (
                 ])
               )
             ])
-          )
+          ),
+          ...publishers
         ]),
         keepAsWritten
       )

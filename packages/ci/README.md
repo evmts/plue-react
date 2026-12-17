@@ -1,19 +1,22 @@
 # smithers-ci
 
 Smithers CI supports TypeScript projects only.
-Measure how much syscall-verified step caching speeds up your existing GitHub
-Actions, Makefile, Justfile, or `package.json` CI before changing a single file.
+Compare recent commits with and without caching. Use a trusted checkout on
+Linux with working bubblewrap and the tools your project needs. Replay can
+run install scripts, download dependencies and execute tests from your history.
 
 ```sh
 bunx smithers-ci@1.0.0-rc.23 --commits 5
 ```
 
-`smithers-ci` reads your existing CI definitions, replays recent commits in an
-isolated copy of your repository (once as your CI runs today, once with
-content-keyed step reuse), and prints wall time, speedup, and mismatch counts.
-If cached replay disagrees with baseline CI on even one commit, it exits `1`
-and hides the speedup. Your working tree, `.gitignore`, and workflows stay
-untouched until you run `bunx smithers-ci@1.0.0-rc.23 apply`.
+Replay runs the supported jobs from GitHub Actions, Makefiles, Justfiles
+or `package.json` in temporary copies. Check the measured jobs, failures,
+skips and mismatches before comparing times. A short check can take longer to
+record than to repeat. A mismatch with the baseline returns exit code `1`.
+
+Both `setup` and `apply` can write CI files. Review the generated workflow
+and `.smithers/ci/NOT-REPRODUCED.txt` if present. Keep the original checks
+required until you have compared coverage and outcomes.
 
 ## Find likely failures first
 
@@ -31,19 +34,17 @@ using them with a published package. The benchmarks below describe specific deve
 
 ## Platform requirements
 
-- **Linux x86_64 or aarch64, kernel 5.19+ (recommended):** `smthrs-observe`
-  tracks 104 Linux 7.0 file and network syscalls at the kernel boundary
-  (`seccomp` `USER_NOTIF`, `1.02x` to `1.16x` miss overhead, returning `ENOSYS`
-  on `io_uring_setup`) inside a bubblewrap namespace ("a job is a machine"). In
-  Docker, pass `--cap-add SYS_PTRACE`. On older Linux kernels, install `strace`
-  as a fallback.
+- **Linux x86_64 or aarch64, kernel 5.19+ recommended.** Use working
+  bubblewrap for isolation. Linux can record reads with `smthrs-observe`
+  or `strace`. Check the [recorder and its costs](docs/about/benchmarks.md#recording-overhead-smthrs-observe)
+  on your runner.
 - **macOS and Windows:** Use a Linux VM with working bubblewrap for the
   [published replay](docs/getting-started/quickstart.md). The source tree also
   supports macOS checks, but kernel read recording is Linux-only.
 - **Node.js 26.4.0 or later recommended** (and Bun if running via `bunx`, or use
   `npx smithers-ci@1.0.0-rc.23`).
-- **Untrusted repositories:** replay untrusted code inside an isolated
-  Cloudflare Sandbox instead of your local machine. See
+- **Untrusted repositories:** Local replay never starts a sandbox for you.
+  Use the explicit Cloudflare Container workflow in
   [A repository you do not trust](docs/about/untrusted.md).
 
 ## Measuring a TypeScript project

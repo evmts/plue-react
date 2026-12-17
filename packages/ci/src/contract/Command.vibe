@@ -21,14 +21,14 @@ export const name = "smithers-ci"
 
 /**
  * Every command. The empty name is what `smithers-ci` runs with no command:
- * a read-only report that writes nothing to the repository.
+ * a report that leaves the checkout alone unless `--out` points inside it.
  *
  * @category constants
  * @since 0.1.0
  */
 export const commands = {
-  "": "Measure today's CI, replay past commits, and print the speedup. Writes nothing to the repository.",
-  apply: "Write the Smithers workspace, target files and CI workflow the report was measured with.",
+  "": "Compare supported checks on past commits. Writes nothing to the repository. Use `--out` to save a report.",
+  apply: "Generate a workspace and workflow for jobs Smithers can reproduce from this checkout.",
   inventory: "Print what the repository's CI does today.",
   replay: "Replay past commits and print the replay report."
 } as const
@@ -73,7 +73,7 @@ export const flags = {
   "no-trial": {
     on: ["", "replay"],
     default: "false",
-    help: "Replay every job, without first running the CI once to leave out the jobs that fail on this machine."
+    help: "Skip the trial run that screens out jobs failing on this machine. Unsupported jobs can still be omitted."
   },
   "no-apply-check": {
     on: ["", "replay"],

@@ -520,12 +520,20 @@ export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeH
   // for the people who work on it names the page its users should read instead.
   if (manifest.smthrs?.npmReadme !== undefined) {
     const source = await readFile(join(packageRoot, manifest.smthrs.npmReadme), "utf8")
-    // The source page points to the current public release. A tarball's own
-    // quickstart must run that tarball's version, even before a tag moves.
-    const readme = manifest.name === "smithers-ci"
-      ? source.replace(/\b((?:bunx|npx) smithers-ci@)\d+\.\d+\.\d+(?:-[\w.-]+)?(?=\s|`|$)/g, (_, command) => command + manifest.version)
-      : source
-    await writeFile(join(stagedPackage, "README.md"), readme)
+    await writeFile(join(stagedPackage, "README.md"), source)
+  }
+  if (manifest.name === "smithers-ci") {
+    // The site and repository keep the public pin until promotion. The staged
+    // guides and npm README must exercise this candidate with every launcher.
+    const docs = join(stagedPackage, "docs")
+    const pages = existsSync(docs)
+      ? (await readdir(docs, { recursive: true })).filter((name) => name.endsWith(".md")).map((name) => join(docs, name))
+      : []
+    for (const page of [join(stagedPackage, "README.md"), ...pages]) {
+      const source = await readFile(page, "utf8")
+      const pinned = source.replace(/(?<![\w/@-])smithers-ci@\d+\.\d+\.\d+(?:-[\w-]+(?:\.[\w-]+)*)?(?![\w@+-]|\.[\w-])/g, () => `smithers-ci@${manifest.version}`)
+      if (pinned !== source) await writeFile(page, pinned)
+    }
   }
   if (existsSync(join(stagedPackage, "dist")) || existsSync(join(stagedPackage, "bin"))) {
     await stageVibeRuntime(stagedPackage, manifest)

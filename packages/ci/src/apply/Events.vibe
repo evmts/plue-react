@@ -1,0 +1,101 @@
+/**
+ * Which event the inventory represents. Replay chooses one example. The CI
+ * applied to a repository gets its event and ref from the Actions runner.
+ *
+ * @since 0.1.0
+ */
+import { type Context, fields, unknown, variable } from "../inventory/Expression.ts"
+
+/**
+ * Select the event source for one read, including called workflows.
+ *
+ * @category services
+ * @since 0.1.0
+ */
+export service WorkflowEvents {
+  readonly applied: boolean
+  static readonly defaultValue = () => ({ applied: false })
+}
+
+/**
+ * The events the generated workflow can start for.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const workflowTriggers: ReadonlySet<string> = new Set(["merge_group", "pull_request", "push", "workflow_dispatch"])
+
+/**
+ * Starts the runner line that names the fields its expressions read, like the commit marker.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const hostedMarker = "# GitHub event inputs"
+
+/**
+ * These runner variables reach even a script which only reads them indirectly.
+ * They belong to the target key, so a skipped PR check cannot answer a push.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const hostedVariables = [
+  "GITHUB_EVENT_NAME",
+  "GITHUB_REF",
+  "GITHUB_REF_NAME",
+  "GITHUB_REF_TYPE",
+  "GITHUB_BASE_REF",
+  "GITHUB_HEAD_REF",
+  "GITHUB_ACTOR",
+  "GITHUB_TRIGGERING_ACTOR",
+  "GITHUB_REPOSITORY",
+  "GITHUB_REPOSITORY_OWNER"
+]
+
+// GitHub can check out a merge commit, a push may span many commits, and
+// a shallow checkout need not contain the parent. Only the payload knows.
+const payload: ReadonlyMap<string, string> = new Map([
+  ["github.event.pull_request.base.sha", "SMITHERS_CI_PR_BASE"],
+  ["github.event.pull_request.head.sha", "SMITHERS_CI_PR_HEAD"],
+  ["github.event.before", "SMITHERS_CI_PUSH_BEFORE"],
+  ["github.event.after", "SMITHERS_CI_PUSH_AFTER"],
+  ["github.event.merge_group.base_sha", "SMITHERS_CI_GROUP_BASE"],
+  ["github.event.merge_group.head_sha", "SMITHERS_CI_GROUP_HEAD"],
+  ["github.event.repository.default_branch", "SMITHERS_CI_DEFAULT_BRANCH"]
+])
+
+/**
+ * Extra values the workflow passes to targets that use them. An absent
+ * field is empty on Actions, for example a PR SHA during a push.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const hostedEventInputs: ReadonlyMap<string, string> = new Map(
+  [...payload].map(([field, name]) => [name, `\${{ ${field} }}`])
+)
+
+const inputs = new Map([
+  ...payload,
+  ...hostedVariables.map((name) => [`github.${name.slice("GITHUB_".length).toLowerCase()}`, name] as const),
+  ["github.event.repository.full_name", "GITHUB_REPOSITORY"],
+  ["github.event.pull_request.base.ref", "GITHUB_BASE_REF"],
+  ["github.event.pull_request.head.ref", "GITHUB_HEAD_REF"]
+])
+
+/**
+ * Live fields override the replay's constants. Never fill an unsupported
+ * payload field with its replay example, even under a nested lookup.
+ *
+ * @category contexts
+ * @since 0.1.0
+ */
+export const hostedContext = (path: string): Context | undefined => {
+  const name = inputs.get(path)
+  if (name !== undefined) return variable(`process:${name}`, path)
+  if ([...inputs.keys()].some((field) => field.startsWith(path + "."))) {
+    return fields((field) => hostedContext(`${path}.${field}`))
+  }
+  return path.startsWith("github.event.") ? unknown(`${path} depends on the live GitHub event`) : undefined
+}

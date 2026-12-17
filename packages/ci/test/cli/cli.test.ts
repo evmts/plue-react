@@ -687,6 +687,30 @@ describe.concurrent("smithers-ci with a faulty part or host", () => {
     }
   })
 
+  it("predicts apply with live triggers while replaying a representative pull request", async () => {
+    const root = scratch()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const jobs = "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps: [{run: echo ok}]\n"
+    commit(root, "review only", {
+      ".github/workflows/review.yml": `on: {pull_request: {types: [ready_for_review]}}\n${jobs}`
+    })
+    const check = () => runIn(["apply", "--check"], root, parts)
+    const report = () => runIn(["--commits", "1"], root, parts)
+    expect((await check()).code).toBe(exitCodes.unsupported)
+    const refused = await report()
+    expect(refused.code, refused.stderr).toBe(exitCodes.ok)
+    expect(refused.stdout).toContain("smithers-ci apply would write nothing. Run smithers-ci apply --check to see why.")
+
+    commit(root, "also check pushes", { ".github/workflows/push.yml": `on: push\n${jobs}` })
+    const partial = await check()
+    expect(partial.code, partial.stderr).toBe(exitCodes.mismatch)
+    expect(partial.stdout).toContain(".smithers/ci/NOT-REPRODUCED.txt")
+    const files = partial.stdout.trim().split("\n")
+    const preview = await report()
+    expect(preview.code, preview.stderr).toBe(exitCodes.ok)
+    expect(preview.stdout).toContain(`smithers-ci apply would write ${files.length} files.`)
+  })
+
   it("replays a CI whose every job installs what this machine has, and says apply writes nothing", async () => {
     const root = repo()
     const read = await Effect.runPromise(Effect.provide(parts.read(root), host))
@@ -699,7 +723,7 @@ describe.concurrent("smithers-ci with a faulty part or host", () => {
     })
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout).toContain(
-      "smithers-ci apply would write nothing: every job here changes the machine, so it stays in your CI as it is."
+      "smithers-ci apply would write nothing. Run smithers-ci apply --check to see why."
     )
   })
 

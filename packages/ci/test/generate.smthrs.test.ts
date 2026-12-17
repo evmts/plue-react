@@ -566,7 +566,7 @@ jobs:
       expect(include.map((leg) => [leg["tools"], leg["version-node"]])).toEqual(expectedLegs)
       // The workflow's own command, as a runner would run it for each machine.
       const command = generated.jobs.ci.steps.flatMap((step) =>
-        step.run?.includes(" smthrs ci ") ? [step.run] : []
+        step.run?.includes("/.bin/smthrs ci ") ? [step.run] : []
       )[0] as string
       const selection = /\$\(sed .*\)/.exec(command)?.[0] as string
       const runLeg = (leg: Record<string, string | number>, name: string) => {

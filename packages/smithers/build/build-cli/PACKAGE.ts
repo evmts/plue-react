@@ -79,7 +79,7 @@ const lib = Smithers.TsBuild({
   entries: [Smithers.file("src/index.ts")],
   // The compiler reads the types of every workspace package the sources import.
   tsconfig: Smithers.file("tsconfig.json"),
-  tool: { name: "program", entry: Smithers.file("scripts/build.mjs") },
+  tool: { name: "program", entry: Smithers.file("scripts/build.mjs"), extraDirs: ["vendor"] },
   format: "dual",
   outDir: "dist",
   cwd

@@ -211,10 +211,11 @@ describe("the cache's token in the workflow", () => {
     expect(tokenFor("pull_request", {})).toBe("")
   })
 
-  it("is the token that writes for every other event on the default branch, and never the read token", () => {
+  it("never publishes from verification, even on the default branch", () => {
     for (const event of ["push", "schedule", "workflow_dispatch"]) {
-      expect(tokenFor(event, { read: "r", write: "w" })).toBe("w")
-      expect(tokenFor(event, { read: "r" })).toBe("")
+      expect(tokenFor(event, { read: "r", write: "w" })).toBe("r")
+      expect(tokenFor(event, { read: "r" })).toBe("r")
+      expect(tokenFor(event, { write: "w" })).toBe("")
     }
   })
 

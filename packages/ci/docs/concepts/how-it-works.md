@@ -348,12 +348,17 @@ its list of interfaces, are the machine's state, as `/proc` is. A step that is
 a server and only listens is stored like any other: nothing it hears is on its
 list, and on a CI runner nothing outside the job sends to it. For a day
 after such a run the step runs without the recording, which costs time and
-would store nothing. An install
-that fetches exactly what a lockfile pins is the exception, because the
-lockfile it read fixes what it fetches: `npm ci`, `pnpm install
---frozen-lockfile`, `yarn install --immutable` and `bun install --frozen-lockfile`
-can be stored like any other step. An unpinned `npm install` can pick a new
-version each time, so it runs again. A step that restores or saves a cache, such as
+would store nothing.
+
+An install that fetches exactly what a lockfile pins is an exception.
+Examples include `npm ci`, `pnpm install --frozen-lockfile`,
+`yarn install --immutable` and `bun install --frozen-lockfile`.
+The recorder distinguishes a lock option from a value supplied to a
+different flag. If an option is ambiguous, negated or follows `--`,
+the recorder cannot rely on it to exempt network traffic. An unpinned
+`npm install` can pick a new version each time, so it runs again.
+
+A step that restores or saves a cache, such as
 `actions/cache`, also runs every time: what it keeps lives from one run to the
 next, and the record of a run does not hold it. Recording
 needs Linux: on x86_64 and aarch64 with Linux 5.19 or newer Smithers CI records
@@ -378,36 +383,22 @@ versions: both run, and the workflow fails when either fails.
 
 ### A runner's variables
 
-A GitHub runner gives every step the commit and the run's id, number and
-attempt, and each is another at every commit. Smithers CI gives them to every
-step too, so a test that reads `GITHUB_SHA` finds it. A step's result is reused
-at another commit only when its run did not use one of them. No trace shows a
-program reading a variable, so a run counts as having used one when any of
-these holds:
+GitHub provides the commit SHA, run ID, run number and attempt to each
+step. Replay supplies corresponding values. An observed file read cannot
+tell us whether a program used a variable, so the recorder looks for clues.
 
-| What shows it                                                                                                        | Example                                    |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| The variable's name in the step's script                                                                             | `echo "$GITHUB_SHA"`                       |
-| Its name in a file of your repository the step read that git does not ignore, for every variable but `GITHUB_RUN_ID` | A test that reads `process.env.GITHUB_SHA` |
-| Its value in what the step printed                                                                                   | `env`, a tool that logs the commit         |
-| Its value in a file the step wrote and left                                                                          | A version file, a report naming the commit |
-| Its value in the arguments of a program the step started                                                             | `git show` with the commit                 |
+| Evidence                                              | Example                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| The variable's name in the step script                | `echo "$GITHUB_SHA"`                                          |
+| Its name in a tracked repository script the step read | A test that selects a shard using `process.env.GITHUB_RUN_ID` |
+| Its value in output                                   | A tool that logs the commit                                   |
+| Its value in a file left behind                       | A version file naming the commit                              |
+| Its value in the arguments of a child process         | `git show` with the commit                                    |
 
-Such a step runs again at every commit. Every other step is reused while the
-files it read are unchanged.
-
-`GITHUB_RUN_ID` counts only by its name in the step's script, or by its value
-in what the step printed, wrote and left, or passed to a program. A step that
-reads a file naming it, as a build reads the sources it compiles, is reused:
-the id is a number GitHub makes up for each run, so nothing in your repository
-can be compared with it, and a step depends on it only by using it. A replay
-gives each commit an id of 11 digits, as long as GitHub's, so its value is not
-met by chance.
-
-Your workflow files under `.github/workflows/` are read as data: GitHub runs
-them, the step does not. A step that reads a workflow naming `GITHUB_RUN_ID`, as
-a check of your CI's own pins does, is still reused, and runs again when a
-workflow file it read changes.
+A script that names `GITHUB_RUN_ID` can depend on it even if it never
+prints the number. For example, an even ID and an odd ID might select
+different tests. Check run-dependent scripts against a clean run on each
+shard before relying on reuse.
 
 A tool that only holds a variable's name in its own code does not make its
 step run again: Bun, Vitest and Playwright each hold `GITHUB_SHA`. When such a
@@ -447,11 +438,11 @@ and the targets are made again from that commit's own files, so a commit that
 renamed a script is replayed with the name it had. A commit that had no CI, or
 none that can be run on this machine, is not replayed and the report lists it.
 
-| Way      | What runs                                                                                                            |
-| -------- | -------------------------------------------------------------------------------------------------------------------- |
-| Baseline | The repository's CI as it is today.                                                                                  |
-| Normal   | Only the targets the change affects, with the cache.                                                                 |
-| Fast     | Normal mode, minus the targets the model predicts the change cannot break. Only with `--mode fast` or `--mode both`. |
+| Way      | What runs                                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| Baseline | The checks Smithers can reproduce from the commit, without Smithers cache hits.                             |
+| Normal   | Only the targets the change affects, with the cache.                                                        |
+| Fast     | An additional run with predicted skips. Both `--mode fast` and `--mode both` keep baseline and normal runs. |
 
 Every run happens in a copy. The replay never changes the repository it reads.
 A copy holds the commit's files and nothing else: the cache, the files Smithers
@@ -522,7 +513,7 @@ cost you the whole measurement. The baseline's first run finds them.
 A job that is left out is compared in no way: a fault of Smithers CI in that job
 would not show. So the headline always says how much of your CI the number
 covers, such as `over 3 of 5 jobs`, each job left out is listed with what
-failed, and `--no-trial` compares every job as it is.
+failed. `--no-trial` skips the screening run for local failures. Unsupported jobs can still be omitted.
 
 A job is tried at the first commit the replay runs, with what a CI has there.
 So a job that needs what an earlier commit's run saved with `actions/cache`
@@ -534,9 +525,11 @@ own, which warm nothing a counted run reads. The report gives the time this run
 took, and that time is in no other number.
 
 A job that passes the first run and fails at a later commit is an ordinary failed
-baseline at that commit. `apply` still writes every job, because a job that cannot
-pass on your machine passes on your runners. `--no-trial` leaves no job out: every
-job runs at every commit, in the baseline and in each mode, and is compared.
+baseline at that commit. `apply` plans the jobs it can reproduce from your
+checkout. An omitted replay job might appear in the new workflow. A refused
+job and its dependents may be absent even when generation succeeds. Review
+`.smithers/ci/NOT-REPRODUCED.txt` and keep your original checks required
+until you have compared results on your runners.
 
 ### Steps that stop making progress
 
@@ -553,11 +546,10 @@ longer on purpose needs `--stall-minutes` set above its wait.
 
 ### What a step can reach
 
-A step is a command from a past commit, and someone else may have written it.
-Every step runs under the same rules, in the baseline and as a target. So does
-every install the replay runs, and every `git` the program itself runs in a
-copy a step has written: a step can leave a command in that copy's
-`.git/config`, and git would run it.
+Run local replay only on history you trust. A step runs commands from
+a past commit. Installs and commands that inspect a modified copy can
+also execute repository code. For untrusted history, use the separate
+[Cloudflare Container workflow](../about/untrusted.md).
 
 **Its own home.** `HOME` and the cache directory are directories the replay
 makes and removes. Nothing of your home is in them: no `.npmrc`, no
@@ -599,15 +591,13 @@ and no other variable of yours.
 A step also starts with no open file of the program's: only its standard
 input, output and error.
 
-**No push.** Every `git` a step starts refuses to push. A `pre-push` hook,
-set through git's environment and in the step's home, stops the push before
-anything is sent, so `git remote add`, `git remote set-url` and a hooks
-directory of the repository's own do not undo it. That `git` has no credential
-helper and never asks for a password. A copy fetches from the repository's
-remote and has no remote to push to.
+**Push protection.** A `pre-push` hook in the replay environment blocks
+ordinary Git pushes. The replay disables credential helpers and password
+prompts. A script can bypass the hook. Never rely on it to contain
+untrusted code.
 
-**No container daemon.** Whoever talks to a Docker or Podman daemon can have
-it mount any file of your machine, so a step does not reach one:
+**Container daemons.** A Docker or Podman daemon can mount host files.
+The replay takes these precautions by default.
 
 - A job with a step that runs `docker`, `docker compose`, `docker-compose`,
   `podman` or `nerdctl` is not replayed. The report lists it with what it runs
@@ -629,7 +619,7 @@ it mount any file of your machine, so a step does not reach one:
   `/run/docker.sock`, `docker.sock` and `podman/podman.sock` in your session's
   runtime directory, and the socket your `DOCKER_HOST` names.
 
-`--allow-docker` turns all three off: the jobs that run those programs are
+On Linux, `--allow-docker` turns all three off. Eligible jobs that run those programs are
 replayed, their steps start your `docker`, get your `DOCKER_HOST` and reach
 the sockets. A step that reaches a daemon can do what the daemon can: read
 your home directory, your keys and every repository on the disk, and write
@@ -680,46 +670,28 @@ no jail of files hides it. An older D-Bus session bus listens on one and takes
 whoever connects for you. On Linux 6.12 and later, with perl installed, the
 kernel refuses a step every such socket it did not make itself.
 
-What a step can do depends on the machine:
+### Platform differences
 
-| A step                                                           | Linux with bubblewrap | Linux without it | macOS |
-| ---------------------------------------------------------------- | --------------------- | ---------------- | ----- |
-| sees your home directory as its `HOME`                           | no                    | no               | no    |
-| gets a token, an SSH agent or `DOCKER_HOST` from you             | no                    | no               | no    |
-| reads a variable of yours from `smithers-ci`                     | no                    | no               | no    |
-| pushes with `git push`                                           | no                    | no               | no    |
-| starts `docker` or `podman` by name                              | no                    | no               | no    |
-| starts `sudo`, `su` or `doas` by name                            | no                    | no               | no    |
-| writes its copy, beside it, its home and its temporary directory | yes                   | yes              | yes   |
-| reaches the network                                              | yes                   | yes              | yes   |
-| reads the other files of the machine                             | yes                   | yes              | yes   |
-| writes any other file, such as a repository beside it            | no                    | yes              | yes   |
-| reads a file of your home that is not a tool                     | no                    | yes              | yes   |
-| talks to a container daemon's socket by its path                 | no                    | yes              | yes   |
-| keeps a program it leaves running until its job ends             | yes                   | no               | no    |
-| leaves a process running after its job ends                      | no                    | yes              | yes   |
-| sees your other programs and what they were started with         | no                    | yes              | yes   |
-| reads the keys the Linux kernel holds for your session           | no                    | yes              | no    |
-| connects to an abstract socket of one of your programs           | no, from Linux 6.12   | yes              | no    |
+The source CLI uses the following defaults for replayed commands. For
+the [published quickstart](../getting-started/quickstart.md), use Linux
+with working bubblewrap. A temporary copy alone cannot isolate a command.
 
-On macOS, and on Linux without bubblewrap, there is no jail. `smithers-ci`
-says so once on standard error and names what to install. The first six lines of the table
-still hold there. They stop a step that does what CI steps ordinarily do; they
-do not stop one written to get around them. Replay there only a history you
-trust.
+| Platform                         | Default behavior                                      | Network and files                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Linux with working bubblewrap    | Runs commands in Linux namespaces                     | The network stays open. Commands can write to their job directories and read exposed host files.                                                 |
+| Linux without working bubblewrap | Refuses replay                                        | An unconfined command could reach host files, processes and sockets with your permissions.                                                       |
+| macOS                            | Runs commands under an offline `sandbox-exec` profile | The profile restricts file access and denies network access. The planner can use designated local Unix sockets. Replay refuses `--allow-docker`. |
 
-The hook and the stand-ins are not what stops a determined step. `git push
---no-verify` skips the hook, a step can start `/usr/bin/docker` by its path,
-and a tool can publish over HTTPS with a token it carries itself. What stops
-those is the home and the jail: the step finds no credential of yours to push
-or publish with, no daemon socket to talk to, and cannot write a repository on
-your disk. A token committed to the repository is the repository's own, and a
-step can use it. A daemon that listens on a network port is reached over the
-network, which stays open. So is the metadata service of a cloud machine, at
-`169.254.169.254`, which gives the machine's own credentials to any program on
-it. And so, on a kernel older than Linux 6.12 or a machine without perl, is a
-program of yours that listens on a socket with no file, as an X11 display
-does: such a socket belongs to the network, not to a directory.
+Set `SMITHERS_CI_REQUIRE_JAIL=1` to require the Linux jail. Replay stops
+if it cannot start, including on macOS. The operator override
+`SMITHERS_CI_ALLOW_UNCONFINED=1` can allow commands to run without
+confinement when the jail is unavailable. Reserve it for trusted history.
+It also bypasses the default offline profile on macOS.
+
+On Linux, a daemon listening on a network port may be reachable even
+without `--allow-docker`. Cloud metadata services and credentials committed
+to the repository can also be accessible. The hook and command stand-ins
+protect against accidental use. They cannot contain a malicious step.
 
 A refused push fails its step in the baseline and as a target alike, so it is
 never a mismatch. The report lists the step as failed, with the line git
@@ -1002,11 +974,10 @@ until the step's command changes it runs only that second way:
 2 of 2 commits  ci.yml:ping:1  ping -c1 127.0.0.1  never reused: it started /usr/bin/ping, which needs rights its jail takes away
 ```
 
-A replay runs every step inside a jail of its own that no step can leave, so a
-job with such a step is left out of the replay from the commit where the step
-first starts the program, and that commit is replayed again without it. The CI
-`apply` writes keeps the job, and on your runner the job gets the verdict
-above.
+On Linux, the replay jail can prevent a program from gaining a required
+privilege. When Smithers detects this, it drops the job from that commit
+onward and retries the commit without it. Check the generated workflow
+and verify the job separately on your runner.
 
 A program that traces another program also works otherwise while its reads
 are recorded. When a step fails with

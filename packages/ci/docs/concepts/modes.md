@@ -3,47 +3,37 @@ title: "Choose a replay mode"
 description: "Compare cached results with the baseline or measure what skipping checks would miss."
 ---
 
-Start with `smithers-ci replay`. It defaults to normal mode. To see which
-failures a prediction could miss, run `smithers-ci replay --mode both`.
-Use `--mode fast` to measure fast replay on its own.
+Start with `smithers-ci replay` in a trusted checkout. For each measured
+commit, Smithers first runs the supported checks as a baseline, then runs
+normal mode with caching. Both `--mode fast` and `--mode both` add a third
+run to measure the checks a prediction would skip. They still run the
+baseline and normal mode to find missed failures. Fast replay contacts
+a model. Review [authentication and configuration](../reference/cli.md#environment)
+before enabling it.
 
 **Running live checks?** [`check --fast`](../predictive-ci.md)
 changes the order of checks. Every required check still needs a result.
 
-|                  | Normal mode                              | Fast mode                                                |
-| ---------------- | ---------------------------------------- | -------------------------------------------------------- |
-| Runs             | Every target the change affects          | The targets normal mode runs, minus those predicted safe |
-| Reuses a result  | Only when its key matches                | The same                                                 |
-| A skipped target | Skipped only because a dependency failed | Also skipped by prediction                               |
-
 ## Normal mode
 
-If you edit a shared library, Smithers selects the checks that depend on
-it. For each check it looks for a passing result with the same inputs.
-If the cache key differs, Smithers runs the check. If a dependency failed,
-the report explains why Smithers skipped the check.
+Smithers selects checks for the change and looks for a passing result
+with matching inputs. It runs the checks it cannot reuse. A failed
+dependency can block later checks. Review the jobs and matrix variants
+that [could not run](how-it-works.md#jobs-that-cannot-pass-here) before
+comparing times.
 
 ### A first run
 
-With nothing to reuse, normal mode runs every command your CI runs. Four
-things differ from your CI:
+A replay normally warms the cache with the commit before the first measured
+change. Use `--cold` to measure from an empty cache. Jobs can run concurrently
+on the same machine. By default Smithers allows one job per four CPU cores,
+rounded down with a minimum of one. Use `--jobs` to change the limit.
+The generated plan can cap concurrency further.
 
-- Each job gets a checkout, a home and a temporary directory of its own on
-  this one machine, where your CI gives it a machine.
-- Jobs run one after another, where your CI runs them on separate machines at
-  once.
-- Starting Smithers build takes a few seconds, once per run.
-- A step whose result can be reused runs under a recording of the files it
-  reads. A step that has to run and reads tens of thousands of files costs
-  about a sixth more than in your CI; a step that is reused costs none of it.
-  A step that reaches the network is never reused, and after its first run it
-  is not recorded.
-
-So the first run of a short CI can take longer than the baseline. The runs
-after it reuse every result whose inputs did not change. When a replay comes
-out slower than your CI and the start is more than a twentieth of your CI's
-time for a commit,
-[the report says so](../getting-started/quickstart.md#what-it-prints).
+An empty cache leaves little to reuse. Startup, planning and recording
+file reads can cost more than rerunning short checks. Compare
+[total times and recording overhead](../about/benchmarks.md) alongside
+the hit count.
 
 ## Fast mode
 

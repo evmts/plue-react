@@ -14,8 +14,10 @@ import { remove, temporary } from "../cli/repo.ts"
 
 const cacheModule = fileURLToPath(new URL("../../../smithers/build/terraform/modules/cache/", import.meta.url))
 
-/** The file that creates the cache's tables. */
-export const tables = join(cacheModule, "migrations", "0001_initial.sql")
+/** Apply each migration once, in the order documented for a new host. */
+export const migrations = ["0001_initial.sql", "0002_cobuild_leases.sql"].map((file) =>
+  join(cacheModule, "migrations", file)
+)
 
 /** The cache service's entry file, which Bun runs. */
 export const service = join(cacheModule, "service", "server.js")
@@ -142,9 +144,18 @@ export const host = async (): Promise<Hosted> => {
       database,
       () => Promise.resolve(spawnSync(join(postgres as string, "pg_isready"), address).status === 0)
     )
-    // The two commands of the hosting page.
+    // Check the upgrade boundary as well as the final schema that the service opens.
     complete("createdb", [...address, "smithers_cache"])
-    complete("psql", [...address, "-d", "smithers_cache", "-q", "-v", "ON_ERROR_STOP=1", "-f", tables])
+    const connection = [...address, "-X", "-d", "smithers_cache", "-q", "-v", "ON_ERROR_STOP=1"]
+    for (const [index, file] of migrations.entries()) {
+      complete("psql", [...connection, "-f", file])
+      const version = complete("psql", [
+        ...connection,
+        "-Atc",
+        "select schema_version from smithers_build_cache_schema"
+      ])
+      if (version.trim() !== String(index + 1)) throw new Error(`Unexpected schema version after ${file}: ${version}`)
+    }
 
     const port = await freePort()
     const url = `http://127.0.0.1:${port}`

@@ -3,7 +3,7 @@
  * @since 1.0.0
  */
 
-import { bubblewrapScript, workflowRelease } from "../generate/Render.ts"
+import { bubblewrapScript, selfHostedCheck, workflowRelease } from "../generate/Render.ts"
 
 const install = `      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -109,6 +109,11 @@ ${install}      - name: Prepare Linux isolation
         shell: bash
         run: |
           ${bubblewrapScript.trimEnd().replaceAll("\n", "\n          ")}
+      - name: Check Linux isolation on a self-hosted runner
+        if: runner.environment != 'github-hosted'
+        shell: bash
+        run: |
+          ${selfHostedCheck("verification requires Linux isolation").trimEnd().replaceAll("\n", "\n          ")}
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false

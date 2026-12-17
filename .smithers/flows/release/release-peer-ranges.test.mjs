@@ -8,7 +8,18 @@ import {
 } from "../../../packages/repo-targets/contracts/check-single-effect-version.mjs"
 import { readWorkspaceManifests } from "./pack-release.mjs"
 import { publishedPackages } from "./published-packages.mjs"
-import { peerRangesOf } from "./release-peer-ranges.mjs"
+import { peerRangesOf, smokeVibePeers } from "./release-peer-ranges.mjs"
+
+test("the all-adapters smoke installs the exact tested VibeLang pair within the published ranges", () => {
+  const workspace = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"))
+  const peers = peerRangesOf([...readWorkspaceManifests().values()].filter((pkg) => publishedPackages.includes(pkg.name)))
+  const selected = smokeVibePeers(peers, workspace.devDependencies)
+  assert.equal(selected.get("vibelang"), "0.0.13")
+  assert.equal(selected.get("vibelang-unplugin"), selected.get("vibelang"))
+  assert.equal(selected.get("effect"), peers.get("effect"))
+  assert.throws(() => smokeVibePeers(peers, { ...workspace.devDependencies, vibelang: "0.0.16" }), /matching VibeLang/)
+  assert.throws(() => smokeVibePeers(new Map([["vibelang", "0.0.16"]]), workspace.devDependencies), /published peer/)
+})
 
 test("optional Vibe integrations admit both compiler releases and retain the workspace development pin", () => {
   const manifests = [...readWorkspaceManifests().values()]

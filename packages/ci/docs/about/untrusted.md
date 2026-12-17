@@ -3,9 +3,11 @@ title: "Benchmark an untrusted repository"
 description: "Run repository commands in a Cloudflare Container and bring back the report."
 ---
 
-A benchmark runs the project's install scripts, build and tests. Keep
-untrusted code off your machine. Give the helper a repository URL and a
-commit so it can fetch the code inside a Cloudflare Container.
+A benchmark can execute install scripts, builds and tests from past commits.
+Local `smithers-ci replay` does not start a Cloudflare Container. For untrusted
+history, run the separate helper below from a trusted Smithers checkout.
+Give it an HTTPS URL and commit so the container fetches the repository.
+Keep the repository, its dependencies and its build outputs off your machine.
 
 ## Prepare the helper
 
@@ -29,11 +31,12 @@ node packages/ci/scripts/box-replay.mjs https://github.com/shazow/whatsabi 29181
 
 ## What runs where
 
-| Where                | What                                                                                                                                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Your machine         | Copies the tarballs and `scripts/box-replay.sh` into `<results>/upload`, starts the box, and takes the results back. It never clones, reads or runs the repository.                                |
-| The box              | Installs bubblewrap and strace, installs the tarballs with npm, clones the repository from its URL at the commit, and runs `smithers-ci replay --commits <n> --json` as a user without privileges. |
-| Back on your machine | Only the named text files below, and only as plain files. The repository's code, its dependencies and what it builds stay in the box, which is deleted when the run ends.                          |
+The helper copies the trusted release tarballs and `scripts/box-replay.sh`
+to `<results>/upload` and starts the container. The container installs
+bubblewrap and strace. An unprivileged user installs the tarballs, clones
+the requested repository and runs `smithers-ci replay --commits <n> --json`
+with `SMITHERS_CI_REQUIRE_JAIL=1`. The helper also runs `apply` inside the
+container to collect information about omitted jobs.
 
 The helper keeps host credentials, environment variables and caches out
 of the container. It rejects local paths, URLs with credentials and any
@@ -69,28 +72,31 @@ a full workflow would take.
 
 ## The results
 
-In `<results>`:
+The helper accepts only the following plain files from each container.
+Treat every report and log as untrusted text.
 
-| File                                    | What it holds                                                                    |
-| --------------------------------------- | -------------------------------------------------------------------------------- |
-| `replay.json`                           | The [replay report](../reference/cli.md#output), as `--json` prints it.          |
-| `report.html`                           | The same report as a page.                                                       |
-| `replay.log`                            | What the replay wrote to standard error.                                         |
-| `NOT-REPRODUCED.txt`                    | The jobs `smithers-ci apply` leaves out, each with why.                          |
-| `exit`                                  | The replay's [exit code](../reference/cli.md#exit-codes).                        |
-| `wall-seconds`                          | How long the replay took in the box.                                             |
-| `box.txt`                               | The box's CPUs, memory, disk and kernel: compare times only between boxes alike. |
-| `box.log`                               | What the box printed.                                                            |
-| `setup.log`, `install.log`, `clone.log` | What installing and cloning printed.                                             |
+| File                                                  | Contents                                            | Collection limit |
+| ----------------------------------------------------- | --------------------------------------------------- | ---------------- |
+| `replay.json`                                         | [Replay report](../reference/cli.md#output)         | 32 MiB           |
+| `report.html.txt`                                     | HTML report saved as text                           | 32 MiB           |
+| `NOT-REPRODUCED.txt`                                  | Jobs omitted by `apply` and why                     | 4 MiB            |
+| `box.txt`                                             | CPUs, memory, disk and kernel                       | 1 MiB            |
+| `exit`                                                | Replay [exit code](../reference/cli.md#exit-codes)  | 4 KiB            |
+| `wall-seconds`                                        | Elapsed replay time in seconds                      | 4 KiB            |
+| `setup.log`, `install.log`, `clone.log`, `replay.log` | Setup, installation, clone, replay and apply output | 64 MiB each      |
 
-A file comes back only when the box's artifact holds it once, as a plain file of
-at most 1 GiB. A link, a directory, a larger file or a name the artifact holds
-twice stays in the artifact, and the command says which and why.
+The collector reserves space for reports and receipts first. It skips logs
+that exceed the remaining **256 MiB** total budget or their individual limit.
+Oversized reports and receipts can fail collection. The helper ignores links,
+directories, duplicate names and entries over 1 GiB during the initial listing.
+It removes the archive after collection. It also records the local `cfbox`
+output separately in `box.log`, truncated at 64 MiB.
 
-The command prints the reported job scope, raw timings, mismatches and
-per-commit outcomes. The job table includes any reported matrix selection.
-The collector cannot verify a speedup from a box's report. It
-exits with the replay's exit code, or with the box's when `exit` holds none.
+The summary shows job coverage, raw timings, mismatches and per-commit
+results. The collector cannot verify a speedup from the report. A failed
+transport takes precedence. After a successful transfer, the helper uses the
+replay exit code. Collection errors, invalid exit receipts and missing or
+invalid reports for exit codes `0` or `1` return `4`.
 
 ## The box
 
@@ -101,7 +107,6 @@ leaves 5 GB of the disk free and stops before it fills, saying so in the
 report's `stopped`; a repository whose jobs need more disk replays fewer jobs at
 once with `-- --jobs 1`.
 
-Each job of the replay runs under bubblewrap, as on a GitHub runner with the
-workflow `apply` writes, and `smthrs-observe` records what each step reads:
-the box gives a user without privileges its own namespaces, and the kernel
+The helper requires working bubblewrap. Check the recorder shown in the
+summary before comparing runs. `smthrs-observe` needs a kernel that
 offers seccomp user notification.

@@ -34,7 +34,6 @@ import {
   cacheAction,
   cacheNamespace,
   checkoutAction,
-  cobuildContext,
   compiledCode,
   contentStore,
   keptFiles,
@@ -211,15 +210,8 @@ describe("files", () => {
       (parseYaml(workflow) as { jobs: { ci: { steps: ReadonlyArray<Record<string, unknown>> } } }).jobs.ci.steps
     const runOf = (workflow: string) =>
       stepsOf(workflow).find((entry) => String(entry["run"]).includes("smthrs ci")) as { env: Record<string, string> }
-    // A pull request, and a run for any branch but the default one, is given the read token or none; a run of another
-    // event for the default branch the token that writes. Neither stands in for the other: an unset read token, which
-    // is the empty text, never lets a pull request go on to the next.
-    const token = "${{ github.event_name == 'pull_request' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-      "github.ref_type != 'branch' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-      "github.ref_name != github.event.repository.default_branch && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-      "github.event_name != 'pull_request' && github.ref_type == 'branch' && " +
-      "github.ref_name == github.event.repository.default_branch && " +
-      "secrets.SMITHERS_CACHE_TOKEN || '' }}"
+    // The required checks never request a publishing credential.
+    const token = "${{ secrets.SMITHERS_CACHE_READ_TOKEN }}"
 
     // No URL given: the variable alone names the cache, and a run without it says so before the targets run.
     const plain = content(generate(document), workflowPath)
@@ -229,8 +221,8 @@ describe("files", () => {
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL }}",
       SMITHERS_CACHE_TOKEN: token,
       SMITHERS_CACHE_NAMESPACE: cacheNamespace,
-      SMITHERS_COBUILD_DOMAIN: expect.stringContaining("vars.SMITHERS_COBUILD == 'commits'"),
-      SMITHERS_COBUILD_CONTEXT: cobuildContext(undefined)
+      SMITHERS_COBUILD_DOMAIN: "",
+      SMITHERS_COBUILD_CONTEXT: ""
     })
     const notice = stepsOf(plain).findIndex((entry) => entry["name"] === "Shared cache")
     expect(stepsOf(plain)[notice]).toEqual({
@@ -242,7 +234,7 @@ describe("files", () => {
     const said = spawnSync("bash", ["-c", String(stepsOf(plain)[notice]?.["run"])], { encoding: "utf8" })
     expect(said.stdout).toBe(`${noSharedCache}\n`)
     expect(noSharedCache).toContain("SMITHERS_CACHE_URL variable")
-    expect(noSharedCache).toContain("SMITHERS_CACHE_TOKEN secret")
+    expect(noSharedCache).toContain("SMITHERS_CACHE_READ_TOKEN secret")
 
     // A URL given: it is used until the variable is set, so the run always has a cache and says nothing.
     const cached = content(
@@ -255,8 +247,8 @@ describe("files", () => {
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL || 'https://cache.example.com/it''s' }}",
       SMITHERS_CACHE_TOKEN: token,
       SMITHERS_CACHE_NAMESPACE: cacheNamespace,
-      SMITHERS_COBUILD_DOMAIN: expect.stringContaining("vars.SMITHERS_COBUILD == 'commits'"),
-      SMITHERS_COBUILD_CONTEXT: cobuildContext("https://cache.example.com/it's")
+      SMITHERS_COBUILD_DOMAIN: "",
+      SMITHERS_COBUILD_CONTEXT: ""
     })
     expect(stepsOf(cached).map((entry) => entry["name"])).not.toContain("Shared cache")
     for (const workflow of [plain, cached]) expect(workflow).not.toMatch(/TOKEN: (?!\$\{\{ |>-\n +\$\{\{ )/)
@@ -578,7 +570,7 @@ describe("what a step becomes", () => {
     // value out of the key.
     expect(declaration(source, "a-1")).toContain(`inheritEnv: ${JSON.stringify(passedOn())}`)
     expect(declaration(source, "a-1")).toContain(
-      `observe: { ignore: ${ignore}, env: ${run}, quiet: ${quiet}, readAsData: ${data}, byValue: ["GITHUB_RUN_ID"] }`
+      `observe: { ignore: ${ignore}, env: ${run}, quiet: ${quiet}, readAsData: ${data} }`
     )
     // Smithers build refuses a variable a target both sets and passes on, and the step's value is the one it means.
     expect(declaration(source, "a-3")).toContain(
@@ -587,9 +579,11 @@ describe("what a step becomes", () => {
     expect(declaration(source, "a-3")).toContain(
       `observe: { ignore: ${ignore}, env: ${
         JSON.stringify(runGiven.filter((name) => name !== "GITHUB_SHA"))
-      }, quiet: ${quiet}, readAsData: ${data}, byValue: ["GITHUB_RUN_ID"] }`
+      }, quiet: ${quiet}, readAsData: ${data} }`
     )
-    // A step that pins GITHUB_RUN_ID itself omits byValue from observe.
+    // A script can use GITHUB_RUN_ID to choose a shard without printing the id.
+    expect(source).not.toContain("byValue:")
+    // A step that pins GITHUB_RUN_ID itself does not observe the host value.
     expect(declaration(source, "a-5")).toContain(
       `observe: { ignore: ${ignore}, env: ${
         JSON.stringify(runGiven.filter((name) => name !== "GITHUB_RUN_ID"))
@@ -601,7 +595,7 @@ describe("what a step becomes", () => {
     const last = targetsOf(inventory([job("a", [step("a:1", "npm test", { runner })])]))
     expect(declaration(last, "a-1")).toContain(`inheritEnv: ${JSON.stringify(passedOn())}`)
     expect(declaration(last, "a-1")).toContain(
-      `observe: { ignore: ${ignore}, env: ${run}, quiet: ${quiet}, readAsData: ${data}, byValue: ["GITHUB_RUN_ID"] }`
+      `observe: { ignore: ${ignore}, env: ${run}, quiet: ${quiet}, readAsData: ${data} }`
     )
   })
 
@@ -637,7 +631,7 @@ describe("what a step becomes", () => {
       expect(declaration(source, label)).toContain(
         `env: ${JSON.stringify(runGiven)}, quiet: ${
           JSON.stringify([commitQuestion])
-        }, readAsData: [".github/workflows"], byValue: ["GITHUB_RUN_ID"] }`
+        }, readAsData: [".github/workflows"] }`
       )
       expect(declaration(source, label)).not.toContain("given:")
     }
@@ -967,7 +961,11 @@ describe("the /tmp of a job in the workflow", () => {
     const workflow = content(generate(inventory([one, two, held])), workflowPath)
     expect(workflow).toContain("      - name: Install the read sandbox\n")
     expect(workflow).not.toContain("Give each job its own /tmp")
-    expect(workflow.match(/--no-install-recommends bubblewrap/g)).toHaveLength(1)
+    const jobs = parseYaml(workflow).jobs
+    expect(Object.keys(jobs)).toEqual(["ci", "cache-publish"])
+    for (const job of Object.values(jobs)) {
+      expect(JSON.stringify(job).match(/--no-install-recommends bubblewrap/g)).toHaveLength(1)
+    }
     expect(workflow).toContain("          SMTHRS_MACHINE_OWN_TMP: ")
   })
 })
@@ -1976,6 +1974,13 @@ describe("tool versions", () => {
     ])
     const workflow = content(generated, workflowPath)
     expect(workflow).toContain("          node-version: ${{ matrix.version-node }}\n")
+    const setup = workflow.indexOf("Keep the CLI on its own Node")
+    expect(setup).toBeGreaterThan(workflow.indexOf("apply --check"))
+    expect(setup).toBeLessThan(workflow.indexOf("node-version: ${{ matrix.version-node }}"))
+    expect(workflow).toContain(`--no-fund @smthrs/cli@${releaseVersion}`)
+    expect(smthrsRun(workflow)).toContain(
+      "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs ci "
+    )
     expect(smthrsRun(workflow)).toContain(`$(sed -n 's/^\${{ matrix.leg }} //p' ${legsPath}) --jobs 1`)
     expect(workflow).not.toContain("'//...'")
     // Each machine restores only results made under its own versions.

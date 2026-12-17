@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { parse as parseYaml } from "yaml"
 import { noSharedCache, workflowPath } from "../../src/generate/Render.ts"
 import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
-import { freePort, host, hostable, type Hosted, service, tables } from "./host.ts"
+import { freePort, host, hostable, type Hosted, migrations, service } from "./host.ts"
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url))
 const smthrs = join(repositoryRoot, "packages", "smithers", "bin", "smithers.mjs")
@@ -84,8 +84,9 @@ const clone = (origin: string): string => {
 interface Settings {
   /** The repository variable `SMITHERS_CACHE_URL`. */
   readonly variable?: string
-  /** The secret `SMITHERS_CACHE_TOKEN`. */
-  readonly token?: string
+  /** The writer secret in the protected environment. */
+  readonly writer?: string
+  readonly publish?: string
   /** The secret `SMITHERS_CACHE_READ_TOKEN`. */
   readonly readToken?: string
   readonly event?: "push" | "pull_request" | "workflow_dispatch"
@@ -102,7 +103,9 @@ interface Settings {
 const evaluate = (text: string, settings: Settings): string => {
   const contexts: Readonly<Record<string, string | undefined>> = {
     "vars.SMITHERS_CACHE_URL": settings.variable,
-    "secrets.SMITHERS_CACHE_TOKEN": settings.token,
+    "github.repository": "org/repo",
+    "vars.SMITHERS_CACHE_PUBLISH": settings.publish,
+    "secrets.SMITHERS_CACHE_WRITE_TOKEN": settings.writer,
     "secrets.SMITHERS_CACHE_READ_TOKEN": settings.readToken,
     "github.event_name": settings.event ?? "push",
     "github.ref_type": settings.refType ?? "branch",
@@ -153,10 +156,19 @@ interface WorkflowStep {
   readonly env?: Readonly<Record<string, string>>
 }
 
-const stepsOf = (root: string): ReadonlyArray<WorkflowStep> =>
+interface Job {
+  readonly steps: ReadonlyArray<WorkflowStep>
+  readonly if?: string
+  readonly needs?: string
+  readonly environment?: string
+}
+
+const jobsOf = (root: string) =>
   (parseYaml(readFileSync(join(root, workflowPath), "utf8")) as {
-    readonly jobs: { readonly ci: { readonly steps: ReadonlyArray<WorkflowStep> } }
-  }).jobs.ci.steps
+    readonly jobs: { readonly ci: Job; readonly "cache-publish"?: Job }
+  }).jobs
+
+const stepsOf = (root: string) => jobsOf(root).ci.steps
 
 let runs = 0
 
@@ -167,16 +179,25 @@ let runs = 0
  * none when the run stopped before its first step.
  */
 const run = (root: string, settings: Settings) => {
-  const step = stepsOf(root).find((entry) => entry.run?.includes("smthrs ci")) as WorkflowStep
-  // Beside the cache's two settings, the step names where Node keeps the compiled code of smthrs, and where Smithers
-  // build keeps the jobs' machines.
+  const jobs = jobsOf(root)
+  const writing = settings.publish !== undefined && process.platform === "linux"
+  const job = writing ? jobs["cache-publish"] as Job : jobs.ci
+  if (writing) {
+    expect(job.environment).toBe("cache-publish")
+    expect(job.needs).toBe("ci")
+    expect(evaluate(job.if as string, settings)).toBe("true")
+  } else {
+    expect(JSON.stringify(job)).not.toContain("secrets.SMITHERS_CACHE_WRITE_TOKEN")
+  }
+  const step = job.steps.find((entry) => entry.run?.includes("smthrs ci")) as WorkflowStep
   expect(Object.keys(step.env ?? {})).toEqual([
     "NODE_COMPILE_CACHE",
-    "SMTHRS_MACHINES",
+    ...(writing ? [] : ["SMTHRS_MACHINES"]),
     "SMITHERS_CACHE_URL",
     "SMITHERS_CACHE_TOKEN",
-    "SMITHERS_CACHE_NAMESPACE",
-    "SMITHERS_COBUILD_CONTEXT"
+    ...(writing ? [] : ["SMITHERS_CACHE_NAMESPACE"]),
+    "SMITHERS_COBUILD_CONTEXT",
+    "SMITHERS_COBUILD_DOMAIN"
   ])
   const given = Object.fromEntries(
     ["SMITHERS_CACHE_URL", "SMITHERS_CACHE_TOKEN"].map((name) => [name, evaluate(step.env?.[name] as string, settings)])
@@ -186,13 +207,16 @@ const run = (root: string, settings: Settings) => {
   if (!existsSync(runner)) mkdirSync(keep(runner))
   // The CLI refuses to overwrite a results file, so each run names its own.
   const resultsFile = join(runner, `results-${++runs}.json`)
-  const command = (step.run as string).replace(/^npx .* smthrs /, `"$NODE" "$SMTHRS" `).replaceAll(
+  const command = (step.run as string).replace(
+    /^(?:npx .* smthrs|"\$RUNNER_TEMP\/smithers-cli\/node" "\$RUNNER_TEMP"\/smithers-cli\/node_modules\/\.bin\/smthrs) /,
+    `"$NODE" "$SMTHRS" `
+  ).replaceAll(
     "${{ runner.temp }}",
     runner
   )
   expect(command).toContain(`--cache-dir "${runner}/smithers-ci"`)
   expect(command).toContain("$SMTHRS")
-  const machines = (step.env?.["SMTHRS_MACHINES"] as string).replaceAll("${{ runner.temp }}", runner)
+  const machines = step.env?.["SMTHRS_MACHINES"]?.replaceAll("${{ runner.temp }}", runner)
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     NODE: process.execPath,
@@ -204,6 +228,12 @@ const run = (root: string, settings: Settings) => {
   delete environment["SMITHERS_CACHE_WRITE_TOKEN"]
   delete environment["SMITHERS_CACHE_NAMESPACE"]
   delete environment["SMITHERS_COBUILD_CONTEXT"]
+  delete environment["SMITHERS_COBUILD_DOMAIN"]
+  // macOS has no generated writer. Seed the real service with a trusted local CLI invocation there.
+  if (settings.publish !== undefined && !writing) {
+    expect(jobs["cache-publish"]).toBeUndefined()
+    environment["SMITHERS_CACHE_TOKEN"] = settings.writer
+  }
   const result = spawnSync("bash", ["-c", `${command} --results-file "$1"`, "bash", resultsFile], {
     cwd: root,
     encoding: "utf8",
@@ -229,6 +259,8 @@ const run = (root: string, settings: Settings) => {
 }
 
 const allRan = { "test-a": "ran", "test-b": "ran", lint: "ran" }
+const published = process.platform === "linux" ? { "test-a": "ran", "test-b": "ran" } : allRan
+const writerSettings = (writer: string): Settings => ({ writer, publish: "org/repo", event: "push" })
 
 describe.runIf(hostable && confines)("a cache you host yourself", () => {
   let cache: Hosted | undefined
@@ -249,22 +281,28 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
   it("stores in one clone, is reused in a fresh clone, and reruns only what reads a changed file", async () => {
     const { url, readToken, writeToken, stored } = hosted()
     const origin = await applied(sources("stores"), ["--cache", url])
-    const secrets = { token: writeToken, readToken }
+    const secrets = { writer: writeToken, readToken }
     const before = stored()
 
-    // Clone A, a push: nothing is stored yet, so every step runs. The two steps held to their files are stored.
+    // Clone A, a push: nothing is stored yet. The two steps held to their files are stored.
     const a = clone(origin)
-    const first = run(a, { ...secrets, event: "push" })
-    expect(first.given).toEqual({ SMITHERS_CACHE_URL: url, SMITHERS_CACHE_TOKEN: writeToken })
+    const first = run(a, writerSettings(writeToken))
+    if (process.platform === "linux") {
+      expect(first.given).toEqual({ SMITHERS_CACHE_URL: url, SMITHERS_CACHE_TOKEN: writeToken })
+    }
     expect(first.code, first.output).toBe(0)
-    expect(first.statuses).toEqual(allRan)
+    expect(first.statuses).toEqual(published)
     expect(stored()).toBe(before + 2)
 
-    // The same clone again, with no token: all three results are on this machine. The lint step's is there too:
-    // it ran in the open with its reads recorded, and the one file it read is unchanged.
+    // The same clone again, with no token: the package results are local.
+    // On Linux the publisher never ran lint, so verification must still run it.
     const again = run(a, {})
     expect(again.output).toContain("remote cache off: no credentials")
-    expect(again.statuses).toEqual({ "test-a": "hit", "test-b": "hit", lint: "hit" })
+    expect(again.statuses).toEqual({
+      "test-a": "hit",
+      "test-b": "hit",
+      lint: process.platform === "linux" ? "ran" : "hit"
+    })
 
     // Clone B, a pull request, has no results of its own. It is given the token that only reads, and both stored
     // steps come from the cache. The lint step's result never left clone A.
@@ -282,9 +320,9 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
     expect(request.code, request.output).toBe(0)
     expect(request.statuses).toEqual(changed)
     expect(stored()).toBe(before + 2)
-    const pushed = run(clone(origin), { ...secrets, event: "push" })
+    const pushed = run(clone(origin), writerSettings(writeToken))
     expect(pushed.code, pushed.output).toBe(0)
-    expect(pushed.statuses).toEqual(changed)
+    expect(pushed.statuses).toEqual({ ...published, "test-a": "hit" })
     expect(stored()).toBe(before + 3)
     expect(run(clone(origin), { ...secrets, event: "pull_request" }).statuses).toEqual({
       "test-a": "hit",
@@ -292,33 +330,42 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
       lint: "ran"
     })
 
-    // A repository with no read token gives a pull request no token: never the one that writes. A push is given it.
     const tokenLine = stepsOf(a).find((entry) => entry.run?.includes("smthrs ci"))?.env?.["SMITHERS_CACHE_TOKEN"]
-    expect(evaluate(tokenLine as string, { token: writeToken, event: "pull_request" })).toBe("")
-    for (const event of ["push", "workflow_dispatch"] as const) {
-      expect(evaluate(tokenLine as string, { token: writeToken, event, refType: "tag" })).toBe("")
-      expect(evaluate(tokenLine as string, { ...secrets, event, refType: "tag" })).toBe(readToken)
-      expect(evaluate(tokenLine as string, { ...secrets, event, refName: "topic" })).toBe(readToken)
-      expect(evaluate(tokenLine as string, { token: writeToken, event })).toBe(writeToken)
+    const publisher = jobsOf(a)["cache-publish"]
+    for (const event of ["pull_request", "push", "workflow_dispatch"] as const) {
+      expect(evaluate(tokenLine as string, { writer: writeToken, event })).toBe("")
+      expect(evaluate(tokenLine as string, { ...secrets, event })).toBe(readToken)
+      if (publisher !== undefined) {
+        const settings = { ...writerSettings(writeToken), event }
+        const guard = publisher.if as string
+        expect(evaluate(guard, settings)).toBe(event === "push" ? "true" : "")
+        expect(evaluate(guard, { ...settings, refType: "tag" })).toBe("")
+        expect(evaluate(guard, { ...settings, refName: "topic" })).toBe("")
+        expect(evaluate(guard, { ...settings, publish: "other/repo" })).toBe("")
+        expect(evaluate(guard, { event })).toBe("")
+      }
     }
-    expect(evaluate(tokenLine as string, { token: writeToken, readToken: "r", event: "push" })).toBe(writeToken)
   }, slow)
 
   it("refuses a wrong token: the run reuses nothing, stores nothing and still passes", async () => {
     const { url, readToken, writeToken, stored, log } = hosted()
     const origin = await applied(sources("refuses"), ["--cache", url])
-    expect(run(clone(origin), { token: writeToken }).statuses).toEqual(allRan)
+    const initial = stored()
+    const seeded = run(clone(origin), writerSettings(writeToken))
+    expect(seeded.statuses, seeded.output).toEqual(published)
     const before = stored()
+    expect(before, seeded.output).toBe(initial + 2)
 
     const wrong = "not-the-token-0123456789abcdef"
-    const refused = run(clone(origin), { token: wrong })
+    const refused = run(clone(origin), { readToken: wrong })
     expect(refused.code, refused.output).toBe(0)
     expect(refused.statuses).toEqual(allRan)
     expect(refused.output).toContain("HTTP 401")
     expect(refused.output).not.toContain(wrong)
     expect(stored()).toBe(before)
     // The results were there for the right token.
-    expect(run(clone(origin), { token: readToken }).statuses).toEqual({
+    const verified = run(clone(origin), { readToken })
+    expect(verified.statuses, verified.output).toEqual({
       "test-a": "hit",
       "test-b": "hit",
       lint: "ran"
@@ -361,13 +408,13 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
     expect(spawnSync("bun", ["run", "--filter", "a", "test"], { cwd: open }).status).toBe(0)
     const leaking = await applied(files, ["--cache", url])
     const before = stored()
-    const outcome = run(clone(leaking), { token: writeToken })
+    const outcome = run(clone(leaking), writerSettings(writeToken))
     // Held to package a's files it cannot read b's, so it fails and nothing is stored for it. The lint step passes
     // and may read any file, so it is never stored either: only b's step is.
-    expect(outcome.statuses).toEqual({ "test-a": "failed", "test-b": "ran", lint: "ran" })
+    expect(outcome.statuses).toEqual({ ...published, "test-a": "failed" })
     expect(outcome.code).not.toBe(0)
     expect(stored()).toBe(before + 1)
-    expect(run(clone(leaking), { token: readToken }).statuses).toEqual({
+    expect(run(clone(leaking), { readToken }).statuses).toEqual({
       "test-a": "failed",
       "test-b": "hit",
       lint: "ran"
@@ -402,22 +449,22 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
     expect(stored()).toBe(before)
 
     // Both set: results are stored, and the next clone reuses them.
-    expect(run(clone(plain), { variable: url, token: writeToken }).statuses).toEqual(allRan)
+    expect(run(clone(plain), { variable: url, ...writerSettings(writeToken) }).statuses).toEqual(published)
     expect(stored()).toBe(before + 2)
-    expect(run(clone(plain), { variable: url, token: readToken }).statuses).toEqual({
+    expect(run(clone(plain), { variable: url, readToken }).statuses).toEqual({
       "test-a": "hit",
       "test-b": "hit",
       lint: "ran"
     })
 
     // A cache that does not answer: a warning, and every step runs.
-    const silent = run(clone(plain), { variable: `http://127.0.0.1:${await freePort()}`, token: writeToken })
+    const silent = run(clone(plain), { variable: `http://127.0.0.1:${await freePort()}`, readToken })
     expect(silent.code, silent.output).toBe(0)
     expect(silent.statuses).toEqual(allRan)
     expect(silent.output).toContain("remote cache disabled after a failure")
 
     // A URL that is not HTTPS on another machine can never work: the run stops before its first step and says why.
-    const plainHttp = run(clone(plain), { variable: "http://cache.example.com", token: writeToken })
+    const plainHttp = run(clone(plain), { variable: "http://cache.example.com", readToken })
     expect(plainHttp.code).not.toBe(0)
     expect(plainHttp.statuses).toEqual({})
     expect(plainHttp.output).toContain("HTTPS")
@@ -425,10 +472,14 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
 })
 
 describe("the hosting page", () => {
-  it("names the two files of this repository that the test hosts the cache from", () => {
+  it("runs the same ordered migrations and service as the real host", () => {
     const page = readFileSync(join(repositoryRoot, "packages/ci/docs/concepts/cache.md"), "utf8")
-    const named = new Set([...page.matchAll(/packages\/smithers\/build\/[\w./-]+/g)].map((match) => match[0]))
-    expect(named).toEqual(new Set([relative(repositoryRoot, tables), relative(repositoryRoot, service)]))
+    const named = [
+      ...page.matchAll(
+        /^(?:psql -v ON_ERROR_STOP=1 -d smithers_cache -f|  bun) (packages\/smithers\/build\/[\w./-]+)/gm
+      )
+    ].map((match) => match[1] as string)
+    expect(named).toEqual([...migrations, service].map((file) => relative(repositoryRoot, file).replaceAll("\\", "/")))
     for (const path of named) expect(existsSync(join(repositoryRoot, path)), path).toBe(true)
   })
 })

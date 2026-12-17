@@ -26,7 +26,10 @@ it("keeps checkout read-only, gates the two writers, pins actions and serializes
     expect(jobs.verify.steps[2].if).toBe("runner.environment == 'github-hosted'")
     expect(jobs.verify.steps[2].run).toContain("bubblewrap")
     const head = "${{ github.event.pull_request.head.sha }}"
-    expect(jobs.verify.steps[3].with).toEqual({ "persist-credentials": false, "fetch-depth": 0, ref: head })
+    expect(jobs.verify.steps[3].if).toBe("runner.environment != 'github-hosted'")
+    expect(jobs.verify.steps[3].run).toContain("bwrap --ro-bind / / true")
+    expect(jobs.verify.steps[3].run).not.toMatch(/sudo|apt-get/)
+    expect(jobs.verify.steps[4].with).toEqual({ "persist-credentials": false, "fetch-depth": 0, ref: head })
     expect(jobs.verify.steps.at(-1).env.SMITHERS_CI_HEAD_SHA).toBe(head)
     expect(jobs.verify.steps.at(-1).env.SMITHERS_CI_BASE_SHA).toBe("${{ github.event.pull_request.base.sha }}")
     expect(jobs.verify.steps.at(-1).run).toContain("test \"$(git rev-parse HEAD)\" = \"$SMITHERS_CI_HEAD_SHA\"")

@@ -123,7 +123,7 @@ const fixture = async () => {
     cacheDirectory: ".flows",
     verb: "auto" as const,
     patterns: names.map(label),
-    environment,
+    environment: { ...environment, [commit]: process.env[commit], [number]: process.env[number] },
     log: () => undefined
   })
   const onPath = async <A>(body: () => Promise<A>): Promise<A> => given({ PATH: environment.PATH }, body)

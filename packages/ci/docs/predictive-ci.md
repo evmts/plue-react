@@ -24,7 +24,7 @@ We used the same history to tune the order.
 
 ## Run Predictive CI
 
-The benchmark prompt uses `smithers-ci@1.0.0-rc.23` for cache replays.
+The benchmark prompt pins a specific CLI version for cache replays.
 For the classifier, use a Smithers source checkout or a build with `predict`.
 From the [Smithers repository](https://github.com/smithersai/smithers), install
 the workspace dependencies and check the command.

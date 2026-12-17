@@ -390,7 +390,7 @@ describe("worker entry point", () => {
 
     const busy = await worker.fetch(cobuild("entry-point-write-token", "acquire", ownerB), env())
     expect(busy.status).toBe(200)
-    const busyBody = (await busy.json()) as { readonly state: string; readonly retryAfterMs: number }
+    const busyBody: { readonly state: string; readonly retryAfterMs: number } = await busy.json()
     expect(busyBody.state).toBe("busy")
     expect(busyBody.retryAfterMs).toBeGreaterThanOrEqual(1)
     expect(busyBody.retryAfterMs).toBeLessThanOrEqual(2_000)

@@ -22,15 +22,16 @@ The package tests check the reference tables against `src/contract/Command.vibe`
 Check that your build supports `smithers-ci setup --help` and `smithers-ci reproduce --help`.
 
 - Run `smithers-ci setup --check` to preview files. Exit 1 means files
-  would be created. Run `smithers-ci setup` to write a GitHub Actions
-  workflow. Review the changes before committing.
-- Add `--hosted` to either command to use Smithers machines instead.
-  Install the Smithers GitHub App for this repository on a deployment
-  with hosted CI enabled. Merge the reviewed flow and trigger on the
-  default branch. Setup refuses to replace conflicting files.
-- Without a Smithers workspace, setup detects supported root package
-  scripts. Each runs independently. Arbitrary scripts always run fresh.
-  Only targets with declared, verifiable inputs are eligible for reuse.
+  would be created. Run `smithers-ci setup` to write
+  `.github/workflows/smithers-ci.yml`. Review the changes before committing.
+- Add `--hosted` to either setup command to generate
+  `.smithers/workflows/ci.ts` and `.smithers/factory.json` for Smithers machines.
+  Install the Smithers GitHub App on a deployment with hosted CI enabled,
+  then merge the reviewed files on the default branch.
+- In either setup mode, a project without a Smithers workspace gets
+  `.smithers/WORKSPACE.smithers` for supported root package scripts.
+  Each script runs independently and always runs fresh. Setup refuses to
+  replace conflicting files.
 - Run `smithers-ci reproduce [COMMIT_SHA] [--json]` in a trusted checkout
   with the original dependencies installed. Without a SHA, the revision,
   working tree and runtime must match the last recorded failure. With a
@@ -40,14 +41,15 @@ Check that your build supports `smithers-ci setup --help` and `smithers-ci repro
 
 ## Commands
 
-| Command                 | What it does                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `smithers-ci`           | Measure today's CI, replay past commits, and print the speedup. Writes nothing to the repository. |
-| `smithers-ci apply`     | Write the Smithers workspace, target files and CI workflow the report was measured with.          |
-| `smithers-ci inventory` | Print what the repository's CI does today.                                                        |
-| `smithers-ci replay`    | Replay past commits and print the replay report.                                                  |
+| Command                 | What it does                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `smithers-ci`           | Compare supported checks on past commits. Writes nothing to the repository. Use `--out` to save a report. |
+| `smithers-ci apply`     | Generate a workspace and workflow for jobs Smithers can reproduce from this checkout.                     |
+| `smithers-ci inventory` | Print what the repository's CI does today.                                                                |
+| `smithers-ci replay`    | Replay past commits and print the replay report.                                                          |
 
-`apply` is the only command that changes the repository. It checks every path
+Replay leaves your checkout alone unless you direct `--out` there.
+Both `setup` and `apply` can write CI files. `apply` checks every path
 before it writes any, so a refusal (exit `3`) leaves nothing written. It
 refuses, and names the path, when:
 
@@ -66,13 +68,12 @@ refuses, and names the path, when:
 smithers-ci: inventory: .smithers/WORKSPACE.smithers was not written by smithers-ci, so apply leaves it alone: run this repository's Smithers build with smthrs ci, or remove .smithers/WORKSPACE.smithers to have apply write its files
 ```
 
-Before it writes, Smithers build plans the files in a copy of the repository
-at its last commit, with a home and a cache of its own. A job Smithers build
-will not run is not written: it stays in your workflow as it is, and so does
-every job that needs it, and `.smithers/ci/NOT-REPRODUCED.txt` names each with
-Smithers build's own words (`build-refused`). So `apply` never writes a job
-that would fail on every runner for a reason of Smithers build's. `apply
---check` plans the same way.
+`apply` plans the generated files in a copy of the latest commit. A successful
+command can still omit jobs. When Smithers build refuses a job, it also drops
+the jobs that depend on it from the generated workflow. Review
+`.smithers/ci/NOT-REPRODUCED.txt` for reasons such as `build-refused`.
+Keep your existing checks required until you have compared coverage and results.
+`apply --check` plans the same way.
 
 `apply` writes those files and nothing else. It adds no line to your
 `.gitignore`: the cache is never in your checkout (see
@@ -115,7 +116,7 @@ it. The workflow `apply` writes runs this check as its first step; see
 | `--job`            | `smithers-ci`, `smithers-ci replay`                          | none     | A CI job to replay, by the id `inventory --json` gives it; give it again for more. The jobs it needs come with it; the others are not asked for. The default is every job.                          |
 | `--variant`        | `smithers-ci`, `smithers-ci replay`                          | none     | One key=value of a single --job matrix. Give every key once. Requires --no-apply-check and normal mode without --cache. Checks setup versions on the initial PATH. Prerequisites keep all variants. |
 | `--targets`        | `smithers-ci`, `smithers-ci replay`                          | none     | Smithers build patterns to replay, separated by commas, on a repository that already builds with Smithers build; the default is what its CI runs.                                                   |
-| `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay every job, without first running the CI once to leave out the jobs that fail on this machine.                                                                                                |
+| `--no-trial`       | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the trial run that screens out jobs failing on this machine. Unsupported jobs can still be omitted.                                                                                            |
 | `--no-apply-check` | `smithers-ci`, `smithers-ci replay`                          | `false`  | Skip the run of the newest commit with the files apply writes committed, which finds a step that fails over one of them.                                                                            |
 | `--cold`           | `smithers-ci`, `smithers-ci replay`                          | `false`  | Count from an empty cache: skip the run before the first counted commit that fills the caches a CI run finds.                                                                                       |
 | `--reruns`         | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many times a failed step runs again to tell a flaky failure from a broken one; 0 turns it off.                                                                                                  |
@@ -132,20 +133,19 @@ A flag's value is the next argument, as in `--commits 5`. `--no-trial`, `--no-ap
 Of the commits `--commits` counts, one that had no CI the program can run is not
 replayed; the report lists it with the reason.
 
-`--mode fast` and `--mode both` add fast mode to the replay; see
+Both `--mode fast` and `--mode both` add fast replay to the baseline and normal runs. See
 [Normal mode and fast mode](../concepts/modes.md). `--cache` is described in
 [The cache](../concepts/cache.md); a URL with a user name or a
 password in it is a usage error (exit `2`), because `apply` writes the URL into
 the workflow. With `--json`, `inventory` prints the inventory and the other two
 commands print the replay report.
 
-Without `--allow-docker`, a job with a step that runs `docker`,
-`docker compose`, `docker-compose`, `podman` or `nerdctl` is not replayed,
-`apply` writes no target for it, and no replayed step reaches a container
-daemon. The report lists the job with what it runs and this flag. With the flag
-those jobs are replayed and applied, and their steps reach your daemon. A
-daemon does what it is asked with every file of this machine, whatever else a
-step is kept from, so give the flag only for a history you trust. See
+By default, detected Docker, Compose, Podman and nerdctl commands keep a
+job out of replay and generation. On Linux, bubblewrap hides local daemon
+sockets, but the network remains open. Services listening on network ports
+may still be reachable. With `--allow-docker`, eligible jobs can access
+the local daemon and potentially read or write any host file. Use it only
+with trusted history. Offline macOS replay refuses the flag. See
 [What a step can reach](../concepts/how-it-works.md#what-a-step-can-reach).
 
 ### One job
@@ -169,8 +169,8 @@ asked for ci.yml:test · with ci.yml:build, which ci.yml:test needs · 47 other 
 
 An id that names no job is a usage error (exit `2`) that lists the jobs there
 are. `--job` replays normal mode only: with `--mode fast` or `--mode both` it is
-a usage error, and so it is beside `--targets`. `apply` takes no `--job`: it
-writes every job, whatever a replay was asked for.
+a usage error, and so it is beside `--targets`. `apply` takes no `--job`. It considers all jobs in the checkout
+and generates the ones it can reproduce.
 
 If `inventory` lists `smithers-build`, the repository has its own Smithers
 workspace. The workflow jobs in the inventory describe the source CI.
@@ -276,7 +276,8 @@ runner gives them. When a run of `smthrs ci` names such a program, its job, or
 its matrix variant, is not replayed from that commit on, and the report lists it
 as failing on this machine: ``runs `ping`, which needs rights this machine's jail
 takes away``. That commit runs again without it, in every way, and earlier
-commits keep their numbers. `apply` still writes the job.
+commits keep their numbers. A job omitted from local replay may still appear
+in the generated workflow.
 
 `fails-here` means the job did not pass on this machine in two runs, and so is
 compared in no way: it says nothing of whether Smithers CI runs that job right.
@@ -290,9 +291,9 @@ more for this, at the oldest replayed commit, in a home of its own. A line gives
 the time that run took, which is in no other number.
 
 A job that passes the first run and fails at a later commit is a failed baseline
-at that commit. `smithers-ci apply` writes every job, those left out here too:
-they pass on your runners. `--no-trial` leaves no job out: it runs every job at
-every commit, in the baseline and in each mode, and compares them all.
+at that commit. `--no-trial` skips the initial screening for local failures.
+Unsupported jobs can still be omitted. `apply` plans jobs independently of
+these trial results. Verify the generated jobs on your runners.
 
 A step that only sends the job's results out, such as `codecov/codecov-action`
 or `actions/upload-artifact`, is not run in any way; the job's other steps are,

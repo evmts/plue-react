@@ -119,30 +119,86 @@ const run = (command, args, options) =>
 const git = (cwd, ...args) => {
   const result = spawnSync("git", ["-c", "user.name=Stranger", "-c", "user.email=stranger@example.test", ...args], { cwd, encoding: "utf8" })
   assert.equal(result.status, 0, result.stderr)
+  return result.stdout
 }
 
-/** A small real repository: one CI job that runs one shell command, and three commits. */
+const sourcePath = ".github/workflows/ci.yml"
+const appliedPath = ".github/workflows/smithers-ci.yml"
+const supportedLinux = process.platform === "linux" && ["x64", "arm64"].includes(process.arch)
+
+const commit = (repository, message, files = {}) => {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(repository, path)), { recursive: true })
+    writeFileSync(join(repository, path), content)
+  }
+  git(repository, "add", "--all")
+  git(repository, "commit", "-q", "-m", message)
+}
+
+/** A real warm-up, a documentation change, a changed input and another documentation change. */
 const repositoryIn = (root) => {
   const repository = join(root, "repository")
-  mkdirSync(join(repository, ".github/workflows"), { recursive: true })
-  writeFileSync(join(repository, ".github/workflows/ci.yml"), [
-    "name: CI",
-    "on: [push]",
-    "jobs:",
-    "  check:",
-    "    runs-on: ubuntu-latest",
-    "    steps:",
-    "      - uses: actions/checkout@v4",
-    "      - run: test -f app.txt",
-    ""
-  ].join("\n"))
   git(root, "init", "-q", "-b", "main", repository)
-  for (const text of ["one", "two", "three"]) {
-    writeFileSync(join(repository, "app.txt"), `${text}\n`)
-    git(repository, "add", "--all")
-    git(repository, "commit", "-q", "-m", text)
-  }
+  commit(repository, "warm", {
+    [sourcePath]: [
+      "name: CI",
+      "on: [push]",
+      "jobs:",
+      "  check:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: actions/checkout@v4",
+      "      - run: sh check.sh",
+      ""
+    ].join("\n"),
+    "app.txt": "ok one\n",
+    "check.sh": "grep -q '^ok ' app.txt\n",
+    "docs/readme.md": "First\n"
+  })
+  commit(repository, "docs", { "docs/readme.md": "Second\n" })
+  commit(repository, "input", { "app.txt": "ok two\n" })
+  commit(repository, "more docs", { "docs/readme.md": "Third\n" })
   return repository
+}
+
+const checkReuse = (report, repository) => {
+  const hashes = git(repository, "log", "--reverse", "--format=%H", "-4").trim().split("\n")
+  assert.equal(report.firstRun?.commit, hashes[0])
+  assert.deepEqual(report.commits.map(({ commit }) => commit), hashes.slice(1))
+  assert.equal(report.mismatches, 0)
+  for (const commit of report.commits) {
+    assert.equal(commit.baseline.ok, true)
+    assert.equal(commit.normal.ok, true)
+    assert.deepEqual(commit.mismatches, [])
+    assert.deepEqual(commit.baseline.counts, { hit: 0, ran: 1, failed: 0, skipped: 0 })
+  }
+  if (supportedLinux) {
+    assert.equal(report.recorder?.name, "smthrs-observe", JSON.stringify(report.recorder))
+    assert.deepEqual(report.commits.map(({ normal }) => normal.counts), [1, 0, 1].map((hit) => ({
+      hit, ran: 1 - hit, failed: 0, skipped: 0
+    })), JSON.stringify(report.commits))
+    assert.deepEqual(report.commits[1].normal.notReused?.map(({ reason, kept }) => ({ reason, kept })), [
+      { reason: "app.txt changed", kept: true }
+    ])
+  }
+  assert.equal(git(repository, "status", "--porcelain"), "")
+}
+
+/** The exact published Node binaries, installed with no lifecycle scripts or workspace dependencies. */
+const installRuntimes = async (root, environment) => {
+  const prefix = join(root, "runtimes")
+  const versions = { floor: "22.19.0", node18: "18.20.8", node20: "20.19.5" }
+  const binaries = Object.entries(versions).map(([alias, version]) => `${alias}@npm:node-linux-${process.arch}@${version}`)
+  const result = await run("npm", [
+    "install", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", ...binaries
+  ], { cwd: root, env: environment })
+  assert.equal(result.status, 0, result.stderr)
+  return Object.fromEntries(Object.entries(versions).map(([alias, version]) => {
+    const bin = join(prefix, "node_modules", alias, "bin")
+    const env = { ...environment, PATH: [bin, environment.PATH].join(delimiter) }
+    assert.equal(execFileSync("node", ["-p", "process.versions.node"], { env, encoding: "utf8" }).trim(), version)
+    return [alias, env]
+  }))
 }
 
 /**
@@ -160,6 +216,61 @@ const runnerStep = (step, values) => {
     run: fill(step.run),
     env: Object.fromEntries(Object.entries(step.env ?? {}).map(([name, value]) => [name, fill(value)]))
   }
+}
+
+const branchPush = "github.event_name == 'push' && github.ref_type == 'branch' && " +
+  "github.event.repository.default_branch != '' && github.ref_name == github.event.repository.default_branch"
+const cobuild = (setting, scope) =>
+  `vars.SMITHERS_COBUILD == '${setting}' && vars.SMITHERS_CACHE_URL != '' && ` +
+  `secrets.SMITHERS_CACHE_WRITE_TOKEN != '' && ${branchPush} && ${scope} || ''`
+const runScope = cobuild("true", "format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt)")
+const branchScope = cobuild("commits", "format('github:{0}:branch:{1}', github.repository, github.ref_name)")
+const namespace = "github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || " +
+  "github.ref_name != github.event.repository.default_branch && format('run-{0}', github.run_id) || ''"
+const stepValues = (temporary, event, extra = {}) => ({
+  "runner.temp": temporary,
+  "vars.SMITHERS_CACHE_URL": "",
+  "secrets.SMITHERS_CACHE_READ_TOKEN": "",
+  "secrets.SMITHERS_CACHE_WRITE_TOKEN": "",
+  [namespace]: event === "pull_request" ? "pr-7" : "",
+  [runScope]: "",
+  [branchScope]: "",
+  ...extra
+})
+
+const runnerEnvironment = (environment, temporary, repository, event, id) => {
+  const pr = event === "pull_request"
+  return {
+    ...environment,
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: event,
+    GITHUB_SHA: git(repository, "rev-parse", "HEAD").trim(),
+    GITHUB_REF: pr ? "refs/pull/7/merge" : "refs/heads/main",
+    GITHUB_REF_NAME: pr ? "7/merge" : "main",
+    GITHUB_REF_TYPE: "branch",
+    GITHUB_BASE_REF: pr ? "main" : "",
+    GITHUB_HEAD_REF: pr ? "topic" : "",
+    GITHUB_REPOSITORY: "example/fixture",
+    GITHUB_WORKSPACE: repository,
+    GITHUB_RUN_ID: String(5000 + id),
+    GITHUB_RUN_NUMBER: String(id),
+    GITHUB_RUN_ATTEMPT: "1",
+    RUNNER_OS: "Linux",
+    RUNNER_TEMP: temporary
+  }
+}
+
+const execute = async (step, repository, env, extra = {}, expected = 0) => {
+  const filled = runnerStep(step, stepValues(env.RUNNER_TEMP, env.GITHUB_EVENT_NAME, extra))
+  const results = join(env.RUNNER_TEMP, `results-${env.GITHUB_RUN_ID}.json`)
+  const result = await run("bash", ["-e", "-c", `${filled.run} --results-file "$1"`, "bash", results], {
+    cwd: repository, env: { ...env, ...filled.env }
+  })
+  assert.equal(result.status, expected, `${filled.run}\n${result.stdout}\n${result.stderr}`)
+  if (expected !== 0) assert.match(result.stdout + result.stderr, /command failed \(exit 41\)/)
+  assert.ok(existsSync(results), result.stderr)
+  return JSON.parse(readFileSync(results, "utf8"))
 }
 
 let registry
@@ -211,50 +322,160 @@ for (const way of ways) {
     })
 
     it("prints what the repository's CI runs", async () => {
-      assert.match(await smithersCi("inventory"), /\$ test -f app\.txt/)
+      assert.match(await smithersCi("inventory"), /\$ sh check\.sh/)
     })
 
-    it(way.replays ? "replays two commits" : "refuses the replay and names Node", async () => {
+    it(way.replays ? "reuses results only across documentation changes" : "refuses the replay and names Node", async () => {
       if (!way.replays) {
         const result = await attempt("replay", "--commits", "2", "--json")
         assert.equal(result.status, 3, result.stderr)
         assert.match(result.stderr, /needs Node\.js 22\.19 or newer/)
         return
       }
-      const report = JSON.parse(await smithersCi("replay", "--commits", "2", "--json"))
-      assert.equal(report.commits.length, 2)
-      assert.equal(report.mismatches, 0)
-      for (const commit of report.commits) {
-        assert.equal(commit.baseline.ok, true)
-        assert.equal(commit.normal.ok, true)
-      }
-      assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: repository, encoding: "utf8" }).stdout, "")
+      checkReuse(JSON.parse(await smithersCi("replay", "--commits", "3", "--json")), repository)
     })
 
     if (way.applies) {
-      it("writes a workflow whose pinned smthrs accepts what it wrote", async () => {
+      let runtimes
+      const runtime = async () => runtimes ??= await installRuntimes(root, environment)
+      const apply = async () => {
         await smithersCi("apply")
-        git(repository, "add", "--all")
-        git(repository, "commit", "-q", "-m", "apply")
-        const workflow = readFileSync(join(repository, ".github/workflows/smithers-ci.yml"), "utf8")
-        const step = parse(workflow).jobs.ci.steps.find((each) =>
-          typeof each.run === "string" && each.run.startsWith("npx ") && each.run.includes(" smthrs ci ")
-        )
-        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `), workflow)
+        commit(repository, "apply")
+        const generated = parse(readFileSync(join(repository, appliedPath), "utf8"))
+        const check = generated.jobs.ci.steps.find((step) => step.run?.includes(" smithers-ci apply --check"))
+        const spec = `smithers-ci@${packed.version}`
+        assert.equal(check?.run, `npx --yes --package=${spec} smithers-ci apply --check`)
+        // The unscoped package has no registry override in .npmrc. Resolve its
+        // exact pin to the corresponding release tarball on our loopback server.
+        const command = check.run.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
+        const drift = () => run("bash", ["-e", "-c", command], { cwd: repository, env: environment })
+        const result = await drift()
+        assert.equal(result.status, 0, result.stdout + result.stderr)
+        assert.match(result.stdout, /the generated files are up to date/)
+        return { generated, drift }
+      }
+
+      if (supportedLinux) {
+        it("replays the same history with the installed CLI on Node 22.19.0", async () => {
+          const [command, ...start] = way.start
+          const result = await run(command, [...start, "replay", "--commits", "3", "--json"], {
+            cwd: repository, env: (await runtime()).floor
+          })
+          assert.equal(result.status, 0, result.stderr)
+          checkReuse(JSON.parse(result.stdout), repository)
+        })
+      }
+
+      it("checks the applied files, reuses a warm result, and rejects stale targets", async () => {
+        const { generated, drift } = await apply()
+        const step = generated.jobs.ci.steps.find((entry) => entry.run?.includes(" smthrs ci "))
+        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `))
         const temporary = join(root, "runner-temp")
         mkdirSync(temporary)
-        const filled = runnerStep(step, {
-          "runner.temp": temporary,
-          // A repository that has set neither the variable nor the secrets, as after `apply`.
-          "vars.SMITHERS_CACHE_URL": "",
-          "github.event_name == 'pull_request' && secrets.SMITHERS_CACHE_READ_TOKEN || github.ref_type != 'branch' && secrets.SMITHERS_CACHE_READ_TOKEN || github.ref_name != github.event.repository.default_branch && secrets.SMITHERS_CACHE_READ_TOKEN || github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && secrets.SMITHERS_CACHE_TOKEN || ''": "",
-          "vars.SMITHERS_COBUILD == 'true' && vars.SMITHERS_CACHE_URL != '' && secrets.SMITHERS_CACHE_TOKEN != '' && github.event_name == 'push' && github.ref_type == 'branch' && github.event.repository.default_branch != '' && github.ref_name == github.event.repository.default_branch && format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt) || ''": "",
-          "github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name != github.event.repository.default_branch && format('run-{0}', github.run_id) || ''": ""
-        })
-        const result = await run("bash", ["-e", "-c", filled.run], { cwd: repository, env: { ...environment, ...filled.env } })
-        assert.equal(result.status, 0, `${filled.run}\n${result.stdout}\n${result.stderr}`)
-        assert.ok(existsSync(join(temporary, "smithers-ci", "cache")), "the run keeps its results under the runner's temporary directory")
+        for (const id of [1, 2]) {
+          const env = runnerEnvironment(environment, temporary, repository, "push", id)
+          const record = await execute(step, repository, env)
+          assert.deepEqual(record.results.map(({ status }) => status), [id === 1 ? "ran" : "hit"])
+          assert.ok(existsSync(join(temporary, "smithers-ci", "cache")), "the run keeps results under runner.temp")
+        }
+        const original = readFileSync(join(repository, sourcePath), "utf8")
+        commit(repository, "edit upstream", { [sourcePath]: original.replace("sh check.sh", "cat app.txt") })
+        const stale = await drift()
+        assert.equal(stale.status, 1, stale.stdout + stale.stderr)
+        assert.match(stale.stdout + stale.stderr, /\.smithers\/WORKSPACE\.smithers is out of date: run smithers-ci apply/)
       })
+
+      if (supportedLinux) {
+        it("keeps the packed CLI on the runner Node and runs project checks on Node 18 and 20 for both events", async () => {
+          const check = `node -e "process.exit(process.versions.node.split('.')[0] === '\${{ matrix.node }}' ? 0 : 9)"`
+          commit(repository, "a two-event matrix", { [sourcePath]: [
+            "name: CI",
+            "on: [push, pull_request]",
+            "jobs:",
+            "  test:",
+            "    runs-on: ubuntu-latest",
+            "    strategy:",
+            "      matrix:",
+            "        node: [18, 20]",
+            "    steps:",
+            "      - uses: actions/checkout@v4",
+            "      - uses: actions/setup-node@v4",
+            "        with:",
+            "          node-version: ${{ matrix.node }}",
+            `      - run: ${JSON.stringify(check)}`,
+            "      - if: github.event_name == 'push'",
+            "        run: exit 41",
+            ""
+          ].join("\n") })
+          const { generated } = await apply()
+          assert.deepEqual(generated.on, ["pull_request", "push"])
+          const { steps, strategy } = generated.jobs.ci
+          const setup = steps.find((step) => step.name === "Keep the CLI on its own Node")
+          const selectNode = steps.find((step) => step.with?.["node-version"] === "${{ matrix.version-node }}")
+          const executeStep = steps.find((step) => step.run?.includes("/.bin/smthrs ci "))
+          assert.ok(setup?.run.includes(`@smthrs/cli@${packed.version}`))
+          assert.ok(steps.indexOf(selectNode) > steps.indexOf(setup))
+          assert.ok(steps.indexOf(executeStep) > steps.indexOf(selectNode))
+          assert.deepEqual(strategy.matrix.include.map((leg) => leg["version-node"]), [18, 20])
+          for (const leg of strategy.matrix.include) {
+            const temporary = join(root, `leg-${leg.leg}`)
+            mkdirSync(temporary)
+            const installed = await run("bash", ["-e", "-c", runnerStep(setup, {}).run], {
+              cwd: repository, env: { ...environment, RUNNER_TEMP: temporary }
+            })
+            assert.equal(installed.status, 0, installed.stdout + installed.stderr)
+            const project = (await runtime())[`node${leg["version-node"]}`]
+            for (const [id, event, expected] of [[1, "pull_request", 0], [2, "push", 1]]) {
+              const env = runnerEnvironment(project, temporary, repository, event, id)
+              const record = await execute(executeStep, repository, env, { "matrix.leg": leg.leg }, expected)
+              const version = leg["version-node"]
+              assert.deepEqual(record.results.map(({ label, status }) => [label, status]), [
+                [`//:ci.yml-test-1--${version}`, "ran"],
+                [`//:ci.yml-test-2--${version}`, event === "push" ? "failed" : "ran"]
+              ])
+            }
+          }
+        })
+
+        it("recognizes both strict cobuild expressions only in a protected publisher", async () => {
+          commit(repository, "a confined workspace check", {
+            [sourcePath]: [
+              "name: CI",
+              "on: [push, pull_request]",
+              "jobs:",
+              "  test:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - run: npm run test --workspaces --if-present",
+              "        env:",
+              "          SMITHERS_COBUILD_OFFLINE: 'true'",
+              ""
+            ].join("\n"),
+            "package.json": JSON.stringify({ name: "fixture", private: true, workspaces: ["packages/*"] }),
+            "package-lock.json": "{}\n",
+            "packages/a/package.json": JSON.stringify({ name: "a", scripts: { test: "node -e 0" } }),
+            "packages/b/package.json": JSON.stringify({ name: "b", scripts: { test: "node -e 0" } })
+          })
+          const { generated } = await apply()
+          const publisher = generated.jobs["cache-publish"]
+          assert.equal(publisher.environment, "cache-publish")
+          assert.equal(publisher.needs, "ci")
+          assert.ok(publisher.if.includes(branchPush))
+          assert.ok(publisher.if.includes("vars.SMITHERS_CACHE_PUBLISH == github.repository"))
+          assert.ok(!JSON.stringify(generated.jobs.ci).includes("secrets.SMITHERS_CACHE_WRITE_TOKEN"))
+          const step = publisher.steps.find((entry) => entry.run?.includes("/.bin/smthrs ci "))
+          assert.equal(step.if, "runner.os == 'Linux'")
+          for (const [context, domain] of [["", ""], ["github:example/fixture:123:1", ""], ["", "github:example/fixture:branch:main"]]) {
+            const values = stepValues(root, "push", { [runScope]: context, [branchScope]: domain })
+            const { env } = runnerStep(step, values)
+            assert.equal(env.SMITHERS_COBUILD_CONTEXT, context)
+            assert.equal(env.SMITHERS_COBUILD_DOMAIN, domain)
+            delete values[branchScope]
+            assert.throws(() => runnerStep(step, values), /gives no value/)
+          }
+        })
+      }
     }
   })
 }

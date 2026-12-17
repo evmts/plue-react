@@ -67,14 +67,24 @@ The [predictive benchmark](../predictive-benchmark.md) uses [recorded jobs from 
 
 ## Recording overhead (`smthrs-observe`)
 
-On Linux x86_64 and aarch64 (kernel 5.19+), `smthrs-observe` uses seccomp `USER_NOTIF` with a ptrace fallback for signal storms instead of `strace`:
+On Linux x86_64 and aarch64 with kernel 5.19 or newer, `smthrs-observe`
+uses seccomp user notifications. The [build script](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/build-cli/scripts/build-observe.mjs)
+excludes strace-only entries from the [shared list of calls](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/build-cli/src/internal/RecordedCalls.ts)
+and filters the rest by the architecture’s available syscall numbers.
+Check the recorder reported by your run.
 
-- **Wall-time overhead on cache-miss steps:** `1.02×` to `1.16×` (measured 9% wall / 11% CPU on full-miss replays), inside the documented one-sixth budget.
-- **Process isolation:** Every job runs inside a bubblewrap user namespace with its own checkout, `$HOME`, and `/tmp`; background servers started by a step remain alive only for their job and terminate before the build returns (0 of 8 port-race failures after namespace drain).
-- **Syscall coverage:** 104 Linux 7.0 file and network syscalls in one shared table (`RecordedCalls.ts`); `io_uring_setup` returns `ENOSYS` so unobservable shared-memory rings cannot bypass recording; unknown syscalls refuse caching instead of risking a stale pass.
+The [recording benchmark](https://github.com/smithersai/smithers/blob/main/packages/ci/test/replay/RecordCost.benchmark.test.ts)
+compares steps with no cache hits. Its test thresholds are 1.20× baseline
+wall time and 1.30× CPU time. On a shared Linux host on November 21, 2026,
+the dense file-reading case exceeded the CPU threshold in all eight rounds.
+Median ratios ranged from 1.46× to 1.57× for CPU and 1.01× to 1.08× for wall
+time. This case remains an expected test failure. Measure both recording
+cost and time saved by hits on your own workload.
 
-## Soundness & verification
+## Comparing results
 
-- **0 mismatches across all measured replays and adversarial checks:** Every measured replay above completed with 0 mismatches against baseline CI. Seven independent ship reviews also tested `smthrs-observe` (Linux 5.19+ `seccomp` `USER_NOTIF`) and `strace` against symlink escapes, `openat2(RESOLVE_IN_ROOT)`, `renameat2(RENAME_EXCHANGE)`, read-then-modify inputs, directory link-count (`st_nlink`) changes, unconnected UDP/Unix sends to external daemons, `io_uring` races, and 7 cache-store corruption attacks, with 0 mismatches observed.
-- **Formal & fuzz verification:** 6 standalone Lean 4 reference specifications (51 `.lean` files, 387+ machine-checked theorems with 0 `sorry`) paired with ~55,685 live differential fuzz queries and 40 property/fuzz suites across `packages/ci` and `build-cli`.
-- **Untrusted repositories:** Repositories you do not trust replay strictly inside isolated Cloudflare Sandboxes via `scripts/box-replay.mjs` with zero host credentials, zero host checkouts, and zero shared caches. See [A repository you do not trust](untrusted.md).
+Check the job and commit counts, failures, skips and mismatches before
+comparing elapsed time. Matching failures do not establish that CI passed.
+Report raw times for partial runs. For untrusted repositories, explicitly
+start the [Cloudflare Container helper](untrusted.md) from a trusted
+Smithers checkout. Local replay runs on the machine that launches it.

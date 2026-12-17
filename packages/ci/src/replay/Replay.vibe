@@ -1825,7 +1825,17 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         try orFail(fs.makeDirectory(backups), "could not make a snapshot directory")
         for (const [index, directory] of keeping.entries()) {
           const backup = path.join(backups, String(index))
-          try orFail(snapshot(directory, backup), "could not save what a way keeps")
+          // Snapshot copies share the same disk budget as jobs. Never mark a partial backup restorable.
+          try disk.admit(Effect.void)
+          try ensuring(
+            effect {
+              try.race [
+                orFail(snapshot(directory, backup), "could not save what a way keeps"),
+                disk.ended
+              ]
+            },
+            disk.release
+          )
           stood.push([directory, backup])
         }
         lastBefore = { baseline: new Map(last.baseline), normal: new Map(last.normal), fast: new Map(last.fast) }

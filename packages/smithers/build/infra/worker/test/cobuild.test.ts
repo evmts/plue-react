@@ -7,7 +7,6 @@ import {
   cobuildCleanupBatchRows,
   cobuildCleanupGraceMilliseconds,
   cobuildLeaseMilliseconds,
-  type CobuildOperation,
   type CobuildOutcome,
   cobuildRenewIntervalMilliseconds,
   type CobuildStore,

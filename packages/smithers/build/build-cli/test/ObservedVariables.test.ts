@@ -157,7 +157,12 @@ const fixture = async () => {
     cacheDirectory: ".flows",
     verb: "auto" as const,
     patterns: names.map(label),
-    environment,
+    environment: {
+      ...environment,
+      [commit]: process.env[commit],
+      [attempt]: process.env[attempt],
+      [runId]: process.env[runId]
+    },
     log: (line: string) => {
       logs.push(line)
     }
@@ -178,13 +183,39 @@ const fixture = async () => {
     )
     return Object.fromEntries(summary.results.map((result) => [result.label.split(":")[1]!, result.status]))
   }
-  return { root, write, run, node, logs }
+  const requested = async (values: Readonly<Record<string, string>>) => {
+    const planned = await onPath(() =>
+      plan({
+        ...options(["plain", "inherited"]),
+        environment: { ...environment, ...values }
+      })
+    )
+    return {
+      plain: planned.nodes.get(label("plain"))!,
+      inherited: planned.nodes.get(label("inherited"))!
+    }
+  }
+  return { root, write, run, node, logs, requested }
 }
 
 const each = (names: ReadonlyArray<string>, status: string): Record<string, string> =>
   Object.fromEntries(names.map((name) => [name, status]))
 
 describe("a plan", () => {
+  posixIt("plans each request with its own observed and inherited variables", async () => {
+    const { requested } = await fixture()
+    await given({ [commit]: id("a") }, async () => {
+      const first = await requested({ [commit]: id("b") })
+      const second = await requested({})
+      expect(first.plain.observed?.variables[commit]).toBe(id("b"))
+      expect(second.plain.observed?.variables[commit]).toBeUndefined()
+      expect(first.inherited.env[commit]).toBe(id("b"))
+      expect(second.inherited.env[commit]).toBeUndefined()
+      expect(second.plain.observed?.key).toBe(first.plain.observed?.key)
+      expect(second.inherited.observed?.key).not.toBe(first.inherited.observed?.key)
+    })
+  })
+
   posixIt(
     "gives an observed test the variables it names, and keeps their values out of its declaration's key",
     async () => {

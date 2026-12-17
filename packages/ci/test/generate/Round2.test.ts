@@ -247,17 +247,17 @@ describe("the notes of the generated files", () => {
 })
 
 describe("the cache token of the generated workflow", () => {
-  it("is the one that writes only on the default branch, and the read token for a pull request or another branch", () => {
+  it("uses only the read token on a push with no checks eligible for publication", () => {
     const workflow = content(inventory([job("a", [step("a:1", "x")])]), workflowPath)
     const build = stepsOf(workflow).find((each) => String(each["run"]).includes("smthrs ci"))
-    expect((build?.["env"] as Record<string, string>)["SMITHERS_CACHE_TOKEN"]).toBe(
-      "${{ github.event_name == 'pull_request' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-        "github.ref_type != 'branch' && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-        "github.ref_name != github.event.repository.default_branch && secrets.SMITHERS_CACHE_READ_TOKEN || " +
-        "github.event_name != 'pull_request' && github.ref_type == 'branch' && " +
-        "github.ref_name == github.event.repository.default_branch && " +
-        "secrets.SMITHERS_CACHE_TOKEN || '' }}"
-    )
+    expect(build?.["env"]).toMatchObject({
+      SMITHERS_CACHE_TOKEN: "${{ secrets.SMITHERS_CACHE_READ_TOKEN }}",
+      SMITHERS_COBUILD_CONTEXT: "",
+      SMITHERS_COBUILD_DOMAIN: ""
+    })
+    expect(workflow).not.toContain("cache-publish")
+    expect(workflow).not.toContain("secrets.SMITHERS_CACHE_WRITE_TOKEN")
+    expect(workflow).not.toContain("secrets.SMITHERS_CACHE_TOKEN")
   })
 })
 

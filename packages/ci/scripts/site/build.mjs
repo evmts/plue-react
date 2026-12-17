@@ -49,7 +49,7 @@ function copyPrompt(h, id, message, preview = false) {
   )
 }
 
-const lead = "Run the same TypeScript checks locally, in your sandboxes, or on GitHub Actions without slowing down agents."
+const lead = "Replay recent commits to see which TypeScript checks Smithers can reuse and how that changes your CI time."
 
 function feature(h, id, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", id + "-heading").children(

@@ -7,14 +7,19 @@ On macOS or Windows, use a Linux VM. Check the [quickstart](https://ci.smithers.
 bunx smithers-ci@1.0.0-rc.23
 ```
 
-It reads the CI you have today, replays your recent commits in temporary copies, and prints how long each one took
-your way and the Smithers way. It changes nothing in your repository.
+Replay compares the supported jobs with and without caching in temporary copies.
+Check which jobs ran and whether results agree before comparing times. A short
+check can take longer to record than to run again.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 inventory   # Print what your CI runs.
+bunx smithers-ci@1.0.0-rc.23 inventory   # List jobs and unsupported steps.
 bunx smithers-ci@1.0.0-rc.23 replay      # The replay alone.
-bunx smithers-ci@1.0.0-rc.23 apply       # Write the faster CI into the repository.
+bunx smithers-ci@1.0.0-rc.23 apply       # Generate CI files for supported jobs.
 ```
+
+Review `.smithers/ci/NOT-REPRODUCED.txt` if present. A successful `apply` can
+omit jobs and their dependents. Keep existing checks required until you’ve
+compared coverage and outcomes.
 
 `npx smithers-ci@1.0.0-rc.23` works the same way. Use Git and Node.js 26.4 or newer for the tested setup.
 

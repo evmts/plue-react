@@ -106,7 +106,7 @@ console.log(\`\${ran} of \${planned.length} steps ran\`)`,
     label: "smithers-ci",
     filename: "Linux shell",
     code: "bunx smithers-ci@1.0.0-rc.23 replay --commits 5 --out replay.html",
-    note: "Replays recent commits in an isolated copy on Linux 5.19+ (smthrs-observe), exits 1 on mismatch, and reports slowdowns plainly.",
+    note: "Use a trusted TypeScript checkout on Linux with bubblewrap. Check which jobs ran and whether results agree before comparing times.",
     href: "https://github.com/smithersai/smithers/blob/main/packages/ci/docs/reference/cli.md"
   },
   docs: { label: "Docs", href: "/docs/installation/" },

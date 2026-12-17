@@ -1,3 +1,19 @@
+import { satisfies } from "semver"
+
+/** The plugin peers on its exact compiler. Resolve the tested pair together even when newer releases arrive separately. */
+export const smokeVibePeers = (peers, devDependencies) => {
+  const selected = new Map(peers)
+  for (const name of ["vibelang", "vibelang-unplugin"]) {
+    if (!peers.has(name)) continue
+    const version = devDependencies[name]
+    if (version !== devDependencies.vibelang || !satisfies(version, peers.get(name))) {
+      throw new Error(`Smoke consumer needs matching VibeLang pins admitted by the published peer ranges: ${name}@${version}`)
+    }
+    selected.set(name, version)
+  }
+  return selected
+}
+
 /** Intersects selected peer contracts without dropping alternatives.
  * An optional peer declared in peerDependenciesMeta alone counts as `*`.
  * The complete release smoke selects all optional adapters by default.

@@ -7,6 +7,7 @@
  * @since 0.1.0
  */
 
+import { WorkflowEvents } from "../apply/Events.vibe"
 import { comparisonWorkflow } from "../live/Compare.vibe"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
@@ -352,7 +353,7 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
     }
   }
   const repository = repositoryName(remote?.trim() ?? "", path.basename(path.resolve(root)))
-  const facts = try known(repo, repository)
+  const facts = { ...(try known(repo, repository)), applied: (try WorkflowEvents).applied }
   // Read each tool file once. Keep its pins and any problems after the other sources in the inventory.
   const toolTree = { ...tree, problems: new Map<string, Parsed>() }
   const pins = new Map<string, string>()
@@ -389,6 +390,6 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
   const inventory = assemble(repository, commit, [...parts, ...tree.problems.values(), ...toolTree.problems.values()])
   // A runner starts a workflow for an event and gives every step the event's file. A replay writes that file for
   // each commit, from what is known of each event here.
-  if (!inventory.jobs.some((job) => job.source === "github-actions")) return inventory
+  if (facts.applied || !inventory.jobs.some((job) => job.source === "github-actions")) return inventory
   return { ...inventory, events: eventFilesOf(facts) }
 }

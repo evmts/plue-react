@@ -294,7 +294,8 @@ describe("every docs page", () => {
     expect(pages).toContain("docs/reference/cli.md")
   })
 
-  const registryCommands = /\b(?:bunx|npx) smithers-ci(?![\w-])(?:@([\w.-]+))?/g
+  const registryCommands =
+    /\b(?:bunx|npx(?: --yes)?|pnpm dlx|npm install --no-audit --no-fund --prefix "\$tool") smithers-ci(?![\w-])(?:@([\w-]+(?:\.[\w-]+)*))?/g
 
   it("uses the same published version for registry commands while latest is the bootstrap package", () => {
     const [example] = read("docs/getting-started/quickstart.md").matchAll(registryCommands)
@@ -314,6 +315,19 @@ describe("every docs page", () => {
       ["bunx smithers-ci", undefined],
       ["npx smithers-ci", undefined]
     ])
+  })
+
+  it("checks every launcher in the copied prompt before setup and replay", () => {
+    const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
+    const commands = [...prompt.matchAll(registryCommands)]
+    expect(commands.map(([command]) => command.split(" smithers-ci@")[0])).toEqual([
+      "npm install --no-audit --no-fund --prefix \"$tool\"",
+      "npx --yes",
+      "npx --yes"
+    ])
+    expect(prompt.slice(0, commands[0]!.index)).toContain("stop before cloning, setup or execution")
+    expect(read("docs/README.md")).toContain(prompt)
+    expect(read("docs/getting-started/quickstart.md").match(/pnpm dlx smithers-ci@/g)).toHaveLength(2)
   })
 
   it("checks executable examples separately from pinned replay commands", () => {
@@ -360,6 +374,8 @@ describe("every docs page", () => {
         const target = match[1]!
         if (/^[a-z]+:/.test(target)) continue
         const path = join(dirname(join(packageDir, page)), target)
+        const member = relative(packageDir, path)
+        expect(["README.md", ...pages], `${page} links outside the package to ${target}`).toContain(member)
         expect(existsSync(path), `${page} links ${target} (${relative(packageDir, path)})`).toBe(true)
         const anchor = match[2]
         if (anchor !== undefined) {

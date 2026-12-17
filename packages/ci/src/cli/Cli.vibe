@@ -10,6 +10,7 @@
  */
 
 import { CliConfig, CliError, CliOutput, Command, Flag, GlobalFlag } from "effect/cli"
+import { WorkflowEvents } from "../apply/Events.vibe"
 import { type Change, check } from "../apply/index.vibe"
 import * as Surface from "../contract/Command.vibe"
 import {
@@ -730,9 +731,11 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
     try settle(report.mismatches > 0 ? Surface.exitCodes.mismatch : Surface.exitCodes.ok)
   }
 
+  const readForApply = () => provideService(parts.read(root), WorkflowEvents, { applied: true })
+
   const apply = Command.make("apply", { cache, check: checkOnly, allowDocker }, effect (input) => {
     // Every path was checked before the first is written, so a refusal leaves nothing written.
-    const read = allowed(try parts.read(root), input.allowDocker)
+    const read = allowed(try readForApply(), input.allowDocker)
     const { files, checked } = try generate(read, input.cache, input.allowDocker)
     if (input.check) {
       // What the writes below would change, from the same files: nothing is written.
@@ -802,17 +805,20 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
         `\n\n${(report.targets === undefined ? uncommittedFooter : Native.footer)(own, wroteLine(written))}`)
       return
     }
-    // A job that installs packages this machine already has is replayed, and `apply`, which writes the same files
-    // on every machine, leaves it out. When that is every job, the replay still runs and `apply` has nothing to write.
-    // `apply` writes a job on a Linux runner that leaves a program running (`generate`), so it is no reason here.
-    const applied = keepingPrograms(read, keptOnRunner)
+    // A replay chooses a representative event. Predict apply with its own inventory: a workflow may be
+    // replayable here even when the generated runner cannot reproduce its triggers.
+    const preview = read.jobs.some((job) => job.source === "github-actions")
+      ? allowed(try readForApply(), input.allowDocker)
+      : read
+    const applied = keepingPrograms(preview, keptOnRunner)
     const applies = refusal(applied) === undefined
-    const installs = notReplayed(applied).some((entry) => entry.reasons.some((reason) => reason.feature === changesMachine))
-    const here = applies || !installs ? read : allowed(try replayParts.read(root), input.allowDocker)
+    // When apply keeps nothing, still check the replay's files. An install may already be satisfied here.
+    const installs = notReplayed(read).some((entry) => entry.reasons.some((reason) => reason.feature === changesMachine))
+    const here = applies ? preview : installs ? allowed(try replayParts.read(root), input.allowDocker) : read
     const { files } = try generate(here, input.cache, input.allowDocker)
     const wouldApply = applies
       ? `${Surface.name} apply would write ${files.length} files.`
-      : `${Surface.name} apply would write nothing: every job here changes the machine, so it stays in your CI as it is.`
+      : `${Surface.name} apply would write nothing. Run ${Surface.name} apply --check to see why.`
     try replayAndPrint(input, read, (report, written) =>
       report.targets === undefined
         ? `\n\n${wouldApply} ${wroteLine(written)}`

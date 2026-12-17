@@ -17,6 +17,7 @@ const cwd = "packages/smithers/migrate"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
+  buildExtraDirs: ["vendor"],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.ts"),
   // The shared builder declares the private Effect adapter validator as an

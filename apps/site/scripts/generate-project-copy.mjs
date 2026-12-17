@@ -120,22 +120,13 @@ In the five-case experiment in [How Smithers Flows work](./packages/smithers/flo
 
 ## Fast CI for agents (\`smithers-ci\`)
 
-A fast cache that ever gives you a stale pass is worse than no cache at all. \`smithers-ci\` reads your existing GitHub Actions YAML, replays recent commits in an isolated copy (leaving your working tree and \`.gitignore\` untouched) inside bubblewrap under \`smthrs-observe\` (Linux 5.19+ \`seccomp-unotify\` covering 104 Linux 7.0 syscalls at \`1.02x\` to \`1.16x\` miss overhead), and exits \`1\` if cached replay ever disagrees with baseline CI ([ci.smithers.sh](https://ci.smithers.sh)):
+[Smithers CI](https://ci.smithers.sh) supports TypeScript projects only. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
 
 \`\`\`bash
 bunx smithers-ci@1.0.0-rc.23 --commits 5
 \`\`\`
 
-Verified packed-tarball replays ([benchmarks](./packages/ci/docs/about/benchmarks.md), 0 mismatches across all measured replays):
-
-| Repository | Stack | Measured replay | Speedup | Mismatches |
-| --- | --- | --- | ---: | ---: |
-| \`tj/commander.js\` | JS / Jest / ESLint | 434 s to 250 s across 4 commits (4 vCPU Cloudflare Sandbox; 18 of 25 steps reused) | **1.74x** | **0** |
-| \`smithersai/needlefish\` | Zig 0.17.1 (3,180 unit tests) | 128.8 min to 99.8 min across 4 commits (\`just ci\`; 1 docs commit dropped from 35.1 min to 4 s) | **1.29x** | **0** |
-| \`smithersai/vibelang\` | TypeScript / Go | Native Smithers workspace targets | **1.3x** | **0** |
-| \`pallets/click\` | Python / pytest / tox | Short CI dominated by startup | **0.84x** | **0** |
-
-Click was slower in this replay because startup cost outweighed step reuse; \`smithers-ci\` prints that outcome before you change any workflow file. Soundness is backed by 6 Lean 4 specifications (387+ theorems, 0 \`sorry\`), ~55,685 differential fuzz queries, and 7 adversarial ship reviews (in a separate 4-core Linux native Zig build-graph benchmark on \`smithersai/needlefish\`, cold suite time fell from 590 s to 299 s, or 1.97x, with 1.8 s warm leaf runs). For typed TypeScript build graphs (\`PACKAGE.ts\`, \`WORKSPACE.ts\`) with split-trust HTTP \`/ac\` + \`/cas\` caching, see [bazel.smithers.sh](https://bazel.smithers.sh).
+Check [which jobs ran](./packages/ci/docs/getting-started/quickstart.md) and whether their results agree before comparing times. Replay exits \`1\` on a mismatch. A short check can take longer to record than to run again. The [benchmarks](./packages/ci/docs/about/benchmarks.md) cover specific workloads, including warm offline checks on WhatsABI and a simulation with four workers. Keep your existing checks required while comparing workflows.
 
 ## Open Smithers (\`smithers.sh\`)
 

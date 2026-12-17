@@ -82,12 +82,25 @@ interface WorkflowStep {
 const workflowOf = (document: Ci, options?: GenerateOptions): string =>
   Effect.runSync(files(document, options)).find((file) => file.path === workflowPath)?.content ?? ""
 
+interface Publisher {
+  readonly if: string
+  readonly needs: string
+  readonly environment: string
+  readonly steps: ReadonlyArray<WorkflowStep>
+  readonly strategy: {
+    readonly matrix: { readonly include: ReadonlyArray<{ readonly os: string; readonly targets?: string }> }
+  }
+}
+const publisherOf = (workflow: string): Publisher =>
+  (parseDocument(workflow).toJS() as { jobs: { "cache-publish": Publisher } }).jobs["cache-publish"]
+
 const stepsOf = (workflow: string): ReadonlyArray<WorkflowStep> =>
   (parseDocument(workflow).toJS() as {
     readonly jobs: { readonly ci: { readonly steps: ReadonlyArray<WorkflowStep> } }
   }).jobs.ci.steps
 
 interface RunContext {
+  readonly publish?: string
   readonly cobuild?: string | null | undefined
   readonly skipActionsCache?: string | null | undefined
   readonly cacheUrl?: string | null | undefined
@@ -119,6 +132,7 @@ const scopeOf = (context: RunContext) => {
     }
   })
   const vars = value({
+    SMITHERS_CACHE_PUBLISH: context.publish ?? "example/repo",
     ...(context.cobuild === undefined ? {} : { [cobuildVariable]: context.cobuild }),
     ...(context.skipActionsCache === undefined ? {} : { [skipActionsCacheVariable]: context.skipActionsCache }),
     ...(context.cacheUrl === undefined ? {} : { SMITHERS_CACHE_URL: context.cacheUrl })
@@ -129,7 +143,7 @@ const scopeOf = (context: RunContext) => {
   const secrets = context.allowSecrets === false
     ? undefined
     : value({
-      ...(context.writeToken === undefined ? {} : { SMITHERS_CACHE_TOKEN: context.writeToken }),
+      ...(context.writeToken === undefined ? {} : { SMITHERS_CACHE_WRITE_TOKEN: context.writeToken }),
       ...(context.readToken === undefined ? {} : { SMITHERS_CACHE_READ_TOKEN: context.readToken })
     })
   return {
@@ -217,9 +231,63 @@ describe("offline checks in a generated workspace", () => {
 
 describe("opt-in cooperative builds in the generated workflow", () => {
   const envOf = (options?: GenerateOptions, document: Ci = basic): Readonly<Record<string, string>> => {
-    const run = stepsOf(workflowOf(document, options)).find((entry) => entry.run?.includes("smthrs ci"))
+    const run = publisherOf(workflowOf(document, options)).steps.find((entry) => entry.run?.includes("smthrs ci"))
     return run?.env ?? {}
   }
+
+  it("keeps the writer in a protected, explicitly enabled Linux job after verification", () => {
+    const document = inventory([
+      ...basic.jobs.map((job) => ({ ...job, runsOn: "ubuntu-latest" })),
+      job("unconfined", [step("unconfined:1", "make check")]),
+      job("dependent", [step("dependent:1", "npm test", { inputs: ["src/**"] })], { needs: ["unconfined"] }),
+      job("mac", [step("mac:1", "npm test", { inputs: ["mac/**"] })], { runsOn: "macos-latest" })
+    ])
+    for (const configured of [false, true]) {
+      const workflow = workflowOf(document, configured ? { cache: "https://cache.example.com" } : undefined)
+      const publisher = publisherOf(workflow)
+      expect(publisher).toMatchObject({ needs: "ci", environment: "cache-publish" })
+      const readers = JSON.stringify(stepsOf(workflow))
+      expect(readers).toContain("secrets.SMITHERS_CACHE_READ_TOKEN")
+      expect(readers).not.toMatch(/secrets.SMITHERS_CACHE_(WRITE_)?TOKEN/)
+      expect(publisher.steps.some((step) => step.uses?.startsWith("actions/cache"))).toBe(false)
+      const holders = publisher.steps.filter((step) => JSON.stringify(step).includes("secrets."))
+      expect(holders).toHaveLength(1)
+      const [writer] = holders
+      expect(writer?.if).toBe("runner.os == 'Linux'")
+      expect(writer?.run).toContain("smthrs ci '//:test-1' --cache-dir")
+      expect(writer?.env?.["SMITHERS_CACHE_NAMESPACE"]).toBeUndefined()
+      const token = writer?.env?.["SMITHERS_CACHE_TOKEN"] as string
+      const context = { cacheUrl: "https://cache.example.com", writeToken: "writer", readToken: "reader" }
+      expect(evalBool(publisher.if, context)).toBe(true)
+      expect(evalBool(publisher.if, { cacheUrl: "" })).toBe(configured)
+      expect(evalExpr(token, context)).toBe("writer")
+      expect(evalExpr(token, { ...context, writeToken: "" })).toBe("")
+      for (
+        const override of [
+          { publish: "" },
+          { publish: "true" },
+          { repository: "other/repo" },
+          { refName: "feature" },
+          { refType: "tag" },
+          { defaultBranch: "" },
+          { event: "pull_request" },
+          { event: "workflow_dispatch" },
+          { event: "schedule" },
+          { event: "pull_request_target" }
+        ]
+      ) expect(evalBool(publisher.if, { ...context, ...override })).toBe(false)
+    }
+  })
+
+  it("omits a publisher with no independent Linux checks on push", () => {
+    for (
+      const document of [
+        inventory([job("unit", [step("unit:1", "npm test")])]),
+        inventory([job("mac", [step("mac:1", "npm test", { inputs: ["src/**"] })], { runsOn: "macos-latest" })]),
+        inventory([job("pr", [step("pr:1", "npm test", { inputs: ["src/**"] })], { triggers: ["pull_request"] })])
+      ]
+    ) expect(publisherOf(workflowOf(document))).toBeUndefined()
+  })
 
   it("stays disabled by default and requires SMITHERS_COBUILD=true", () => {
     for (const options of [undefined, { cache: "https://cache.example.com" }]) {
@@ -312,8 +380,9 @@ describe("opt-in cooperative builds in the generated workflow", () => {
     const readCanary = "read-secret-canary"
     const env = envOf({ cache: "https://cache.example.com" })
     const cobuildExpr = env["SMITHERS_COBUILD_CONTEXT"] as string
-    const tokenExpr = env["SMITHERS_CACHE_TOKEN"] as string
-    const namespaceExpr = env["SMITHERS_CACHE_NAMESPACE"] as string
+    const verification = stepsOf(workflowOf(basic)).find((step) => step.run?.includes("smthrs ci"))?.env
+    const tokenExpr = verification?.["SMITHERS_CACHE_TOKEN"] as string
+    const namespaceExpr = verification?.["SMITHERS_CACHE_NAMESPACE"] as string
 
     const base: RunContext = {
       cobuild: "true",
@@ -393,7 +462,12 @@ describe("opt-in cooperative builds in the generated workflow", () => {
       }
     }
     expect(parsed.jobs.ci.strategy.matrix.include.length).toBeGreaterThanOrEqual(3)
-    const expr = parsed.jobs.ci.steps.find((entry) => entry.run?.includes("smthrs ci"))?.env?.[
+    const publisher = publisherOf(workflow)
+    const rows = publisher.strategy.matrix.include
+    expect(rows.map(({ os }) => os)).toEqual(["ubuntu-latest", "ubuntu-latest"])
+    expect(rows[0]?.targets).toContain("--18")
+    expect(rows[1]?.targets).toContain("--20")
+    const expr = publisher.steps.find((entry) => entry.run?.includes("smthrs ci"))?.env?.[
       "SMITHERS_COBUILD_CONTEXT"
     ] as string
     const names = contextNames(whole(expr) as string)
@@ -551,7 +625,8 @@ describe("optional skipping of GitHub Actions archive transfers", () => {
     expect(evalExpr(runStep.env?.["SMITHERS_CACHE_TOKEN"] as string, prOnSelfHosted)).toBe("read-token-secret")
     expect(evalExpr(runStep.env?.["SMITHERS_CACHE_TOKEN"] as string, { ...prOnSelfHosted, readToken: "" })).toBe("")
     expect(evalExpr(runStep.env?.["SMITHERS_CACHE_NAMESPACE"] as string, prOnSelfHosted)).toBe("pr-7")
-    expect(evalExpr(runStep.env?.["SMITHERS_COBUILD_CONTEXT"] as string, prOnSelfHosted)).toBe("")
+    expect(runStep.env?.["SMITHERS_COBUILD_CONTEXT"]).toBe("")
+    expect(runStep.env?.["SMITHERS_COBUILD_DOMAIN"]).toBe("")
   })
 })
 
@@ -570,7 +645,8 @@ describe.skipIf(
     ])))
   const generated = generate(offline)
   const steps = stepsOf(generated.find((file) => file.path === workflowPath)?.content ?? "")
-  const runStep = steps.find((entry) => entry.run?.includes("smthrs ci")) as WorkflowStep
+  const publisher = publisherOf(generated.find((file) => file.path === workflowPath)?.content ?? "")
+  const runStep = publisher.steps.find((entry) => entry.run?.includes("smthrs ci")) as WorkflowStep
   const optedIn: RunContext = {
     cobuild: "true",
     cacheUrl: "https://cache.example.com",
@@ -580,7 +656,7 @@ describe.skipIf(
   // What the run step's `env:` gives the program for a run, less the shared cache's own URL and token.
   const variablesOf = (context: RunContext): Record<string, string> => ({
     SMITHERS_COBUILD_CONTEXT: String(evalExpr(runStep.env?.["SMITHERS_COBUILD_CONTEXT"] as string, context)),
-    SMITHERS_CACHE_NAMESPACE: String(evalExpr(runStep.env?.["SMITHERS_CACHE_NAMESPACE"] as string, context))
+    SMITHERS_COBUILD_DOMAIN: String(evalExpr(runStep.env?.["SMITHERS_COBUILD_DOMAIN"] as string, context))
   })
   const made: Array<string> = []
   /** A git repository holding the unmodified generated files. */
@@ -605,6 +681,7 @@ describe.skipIf(
       SMITHERS_CACHE_TOKEN: _token,
       SMITHERS_CACHE_NAMESPACE: _namespace,
       SMITHERS_COBUILD_CONTEXT: _context,
+      SMITHERS_COBUILD_DOMAIN: _domain,
       ...ambient
     } = process.env
     const result = spawnSync(process.execPath, [cli, "ci", "//...", "--cache-dir", state], {
@@ -636,20 +713,24 @@ describe.skipIf(
   })
 
   it("starts the program the workflow starts, with the variables its run step sets", () => {
-    expect(runStep.run).toMatch(/^npx --yes --package=@smthrs\/cli@\S+ smthrs ci '\/\/\.\.\.' --cache-dir "/)
+    expect(runStep.run).toContain(`/.bin/smthrs ci '//:test-1' --cache-dir "`)
     expect(runStep.run?.endsWith(` --cache-dir "${stateDirectory}"`)).toBe(true)
     expect(generated.some((file) => file.content.includes("sandbox: { network: false }"))).toBe(true)
     expect(variablesOf(optedIn)).toEqual({
       SMITHERS_COBUILD_CONTEXT: "github:example/repo:987654321:1",
-      SMITHERS_CACHE_NAMESPACE: ""
+      SMITHERS_COBUILD_DOMAIN: ""
     })
     expect(variablesOf({ ...optedIn, cobuild: undefined })).toEqual({
       SMITHERS_COBUILD_CONTEXT: "",
-      SMITHERS_CACHE_NAMESPACE: ""
+      SMITHERS_COBUILD_DOMAIN: ""
     })
   })
 
   it("changes nothing for a repository that leaves SMITHERS_COBUILD unset", () => {
+    expect(variablesOf({ ...optedIn, cobuild: "commits" })).toEqual({
+      SMITHERS_COBUILD_CONTEXT: "",
+      SMITHERS_COBUILD_DOMAIN: "github:example/repo:branch:main"
+    })
     expect(unset.output).not.toContain("SMITHERS_COBUILD_CONTEXT")
     expect(unset).toMatchObject({ status: 0, leased: false })
   })

@@ -8,12 +8,9 @@
  * the step again at every commit. The step's own text still counts, and the
  * workflow is an input like any other file it read.
  *
- * Lead's decision (2026-11-21): the run's id is a number GitHub makes up for
- * each run, so a step uses it only by naming it in its own text or by
- * printing, writing or passing on its value. Its name in a script the step
- * runs, or in a source it compiles, does not count. The commit's name there
- * still does.
+ * Executed scripts can use a run id to choose a shard without printing its value.
  */
+import { delimiter } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { bin, commit, git, observes, remove, spawn, temporary } from "./repo.ts"
@@ -78,7 +75,11 @@ describe("a step that reads the workflow files", () => {
       commit(root, "docs only", { "docs/readme.md": "# Fixture\n\nMore words.\n" })
       commit(root, "the workflow changes", { ".github/workflows/ci.yml": workflow("two") })
 
-      const outcome = await spawn(bin, ["--commits", "3", "--no-apply-check", "--json"], root)
+      // pnpm exec prefixes PATH with a relative directory. Cold and warm planning must resolve it identically.
+      const outcome = await spawn(bin, ["--commits", "3", "--no-apply-check", "--json"], root, {
+        ...process.env,
+        PATH: `./node_modules/.bin${delimiter}${process.env["PATH"] ?? ""}`
+      })
       expect(outcome.stderr).not.toContain("reads are not observed")
       if (outcome.stdout === "") throw new Error(outcome.stderr)
       const report = JSON.parse(outcome.stdout) as ReplayReport
@@ -92,12 +93,9 @@ describe("a step that reads the workflow files", () => {
       // Each line is a commit: whether the CI passes, the steps reused, the steps that ran, the mismatches.
       expect(["base", "docs only", "the workflow changes"].map(counted)).toEqual([
         ["base", true, 0, 5, []],
-        // The check that reads the workflows is reused, and so is the step whose script names GITHUB_RUN_ID and uses
-        // nothing of it that shows. The step whose own text names it, the bundler that wrote its value, and the step
-        // whose script names GITHUB_SHA run at every commit.
-        ["docs only", true, 2, 3, []],
-        // The workflow the check read changed: it runs again.
-        ["the workflow changes", true, 1, 4, []]
+        // Only the workflow reader can hit. A script can branch on the run id without emitting it.
+        ["docs only", true, 1, 4, []],
+        ["the workflow changes", true, 0, 5, []]
       ])
       expect(report.mismatches).toBe(0)
       expect(outcome.code).toBe(0)

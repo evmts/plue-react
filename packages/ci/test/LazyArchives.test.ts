@@ -13,7 +13,11 @@ it("stages immutable archives separately and accepts only the requested digest",
     version: 1,
     repository: "example/repo",
     commit: "a".repeat(40),
-    toolchains: [],
+    toolchains: [{
+      name: "cache",
+      source: ".github/workflows/ci.yml",
+      action: "actions/cache@" + "c".repeat(40)
+    }],
     jobs: [{
       id: "test",
       source: "github-actions",
@@ -28,6 +32,7 @@ it("stages immutable archives separately and accepts only the requested digest",
   } as unknown as Ci
   const output = Effect.runSync(files(doc))
   const steps = parse(output.find((file) => file.path.endsWith(".yml"))!.content).jobs.ci.steps as Array<{
+    uses?: string
     id?: string
     run?: string
     name?: string
@@ -35,6 +40,12 @@ it("stages immutable archives separately and accepts only the requested digest",
   }>
   expect(steps.some((s) => s.with?.path?.includes("archive-index"))).toBe(true)
   expect(steps.some((s) => s.with?.path?.includes("/kept"))).toBe(false)
+  const pin = "c".repeat(40)
+  expect(steps.map((s) => s.uses).filter((uses) => uses?.startsWith("actions/cache"))).toEqual([
+    `actions/cache@${pin}`,
+    `actions/cache/restore@${pin}`,
+    `actions/cache/save@${pin}`
+  ])
   const stage = steps.find((s) => s.id === "stage")!.run!
   const inspect = steps.find((s) => s.id === "inspect")!.run!
   const verify = steps.find((s) => s.name?.startsWith("Verify requested"))!.run!
@@ -73,6 +84,79 @@ it("stages immutable archives separately and accepts only the requested digest",
     run(verify, "touch rebuilt")
     expect(existsSync(join(cwd, "rebuilt"))).toBe(true)
     expect(() => run(verify, "false")).toThrow()
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+it("requests no more than eight known archives and rebuilds excess or evicted outputs", () => {
+  const doc = {
+    version: 1,
+    repository: "example/many",
+    commit: "a".repeat(40),
+    toolchains: [],
+    jobs: [{
+      id: "many",
+      source: "github-actions",
+      file: ".github/workflows/ci.yml",
+      name: "many",
+      needs: [],
+      triggers: ["push"],
+      matrix: [],
+      unsupported: [],
+      steps: Array.from({ length: 9 }, (_, index) => ({
+        id: `many:${index}`,
+        command: `echo ${index}`,
+        cwd: "",
+        env: { SMITHERS_CI_LAZY_ARCHIVES: "true" },
+        secrets: []
+      }))
+    }]
+  } as unknown as Ci
+  const output = Effect.runSync(files(doc))
+  const steps = parse(output.find((file) => file.path.endsWith(".yml"))!.content).jobs.ci.steps as Array<{
+    id?: string
+    uses?: string
+    run?: string
+    name?: string
+  }>
+  expect(steps.filter((step) => step.uses?.startsWith("actions/cache/restore@"))).toHaveLength(8)
+  expect(steps.filter((step) => step.uses?.startsWith("actions/cache/save@"))).toHaveLength(8)
+  const inspect = steps.find((step) => step.id === "inspect")!.run!
+  const verify = steps.find((step) => step.name?.startsWith("Verify requested"))!.run!
+  const cwd = mkdtempSync(join(tmpdir(), "smthrs-many-payloads-"))
+  const state = join(cwd, "smithers-ci")
+  const requests = join(state, "archive-request")
+  const index = join(state, "archive-index")
+  const out = join(cwd, "outputs")
+  const names = Array.from({ length: 9 }, (_, i) => "a".repeat(32) + "-" + String(i).repeat(64))
+  const keys = names.map((name) => name.slice(-64))
+  const run = (script: string, command: string) =>
+    execFileSync("bash", ["-eo", "pipefail", "-c", script.replace(/npx --yes [^\n]*?--cache-dir "[^"]*"/, command)], {
+      cwd,
+      env: { ...process.env, RUNNER_TEMP: cwd, GITHUB_OUTPUT: out }
+    })
+  try {
+    mkdirSync(index, { recursive: true })
+    for (const [i, name] of names.entries()) writeFileSync(join(index, name), keys[i]!)
+    for (const count of [0, 1, 8, 9]) {
+      const wanted = names.slice(0, count)
+      writeFileSync(out, "")
+      writeFileSync(join(cwd, "wanted.json"), JSON.stringify(wanted))
+      run(inspect, "bash -c 'cp wanted.json smithers-ci/archive-request; exit 1'")
+      expect(readFileSync(out, "utf8").trim().split("\n")).toEqual([
+        "defer=true",
+        ...keys.slice(0, Math.min(count, 8)).map((key, slot) => `d${slot}=${key}`)
+      ])
+      run(verify, `touch rebuilt-${count}`)
+      expect(existsSync(join(cwd, `rebuilt-${count}`))).toBe(true)
+      expect(JSON.parse(readFileSync(requests, "utf8"))).toEqual(wanted)
+      rmSync(requests)
+      for (const [i, name] of wanted.entries()) {
+        expect(existsSync(join(index, name))).toBe(i >= 8)
+        writeFileSync(join(index, name), keys[i]!)
+      }
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

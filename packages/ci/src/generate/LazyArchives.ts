@@ -12,9 +12,9 @@ const step = (entries: ReadonlyArray<Yaml.Entry>) => Yaml.item(Yaml.mapping(entr
 
 // Run this in the trusted workflow, never as a step of the imported job.
 // Cache keys and file names leaving this program are strictly hexadecimal.
-const helper = (op: string, slots: number) =>
+const helper = (op: string, slots: number, node: string) =>
   [
-    "node --input-type=module <<'SMITHERS_ARCHIVES'",
+    node + " --input-type=module <<'SMITHERS_ARCHIVES'",
     "import {createHash} from \"node:crypto\"",
     "import {createReadStream} from \"node:fs\"",
     "import * as fs from \"node:fs/promises\"",
@@ -100,7 +100,8 @@ export const lazySteps = (
   command: string,
   environment: Yaml.Mapping,
   count: number,
-  condition: string
+  condition: string,
+  node: string = "node"
 ): ReadonlyArray<Yaml.Item> => {
   const slots = Math.min(count, 8)
   const deferred = "${{ steps.inspect.outputs.defer == 'true' }}"
@@ -135,7 +136,7 @@ export const lazySteps = (
           "  status=$?",
           "  test -f " + request + " || exit \"$status\"",
           "  echo \"defer=true\" >> \"$GITHUB_OUTPUT\"",
-          helper("request", slots),
+          helper("request", slots, node),
           "}",
           ""
         ].join("\n")
@@ -147,7 +148,7 @@ export const lazySteps = (
       Yaml.entry("name", "Verify requested outputs and run remaining checks"),
       Yaml.entry("if", deferred),
       Yaml.entry("shell", "bash"),
-      Yaml.entry("run", helper("verify", slots) + command),
+      Yaml.entry("run", helper("verify", slots, node) + command),
       Yaml.entry("env", environment)
     ]),
     step([
@@ -155,7 +156,7 @@ export const lazySteps = (
       Yaml.entry("if", condition),
       Yaml.entry("id", "stage"),
       Yaml.entry("shell", "bash"),
-      Yaml.entry("run", helper("save", slots))
+      Yaml.entry("run", helper("save", slots, node))
     ]),
     ...Array.from({ length: slots }, (_, i) => transfer("save", i))
   ]

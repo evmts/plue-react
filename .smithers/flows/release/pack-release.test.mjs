@@ -236,8 +236,19 @@ test("the packed smithers-ci quickstart selects its own version and leaves sourc
     const source = join(directory, "source")
     const filename = join(source, "scripts/npm-readme.md")
     const page = "bunx smithers-ci@1.0.0-rc.23 inventory\n`npx smithers-ci@1.0.0-rc.23`\nother@1.0.0-rc.23\n"
-    await mkdir(dirname(filename), { recursive: true })
-    await writeFile(filename, page)
+    const guide = [
+      "npx --yes smithers-ci@1.0.0-rc.23 --commits 10 --json",
+      "pnpm dlx smithers-ci@1.0.0-rc.23 inventory",
+      'npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.23. Back in the repo',
+      '(cd "$tool" && npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.23)',
+      "Use `smithers-ci@1.0.0-rc.23`"
+    ].join("\n")
+    const unchanged = "\n@scope/smithers-ci@1.0.0-rc.23\nother-smithers-ci@1.0.0-rc.23\nHistory of `1.0.0-rc.23`\n"
+    const guides = ["docs/README.md", "docs/getting-started/quickstart.md"]
+    for (const [file, content] of [[filename, page], ...guides.map(name => [join(source, name), guide + unchanged])]) {
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, content)
+    }
     for (const version of ["1.0.0-rc.24", "1.0.0"]) {
       const staged = join(directory, version)
       await stagePackage(source, staged, {
@@ -245,6 +256,10 @@ test("the packed smithers-ci quickstart selects its own version and leaves sourc
       })
       assert.equal(readFileSync(join(staged, "README.md"), "utf8"), page.replaceAll("smithers-ci@1.0.0-rc.23", "smithers-ci@" + version))
       assert.equal(readFileSync(filename, "utf8"), page)
+      for (const name of guides) {
+        assert.equal(readFileSync(join(staged, name), "utf8"), guide.replaceAll("smithers-ci@1.0.0-rc.23", "smithers-ci@" + version) + unchanged)
+        assert.equal(readFileSync(join(source, name), "utf8"), guide + unchanged)
+      }
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

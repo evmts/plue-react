@@ -71,7 +71,7 @@ pnpm exec smthrs flow start bench/predictive-ci --data '{"scope":"fast","out":".
 pnpm exec smthrs flow start bench/predictive-ci --data '{"scope":"full","out":".artifacts/ci-full"}' --wait
 ```
 
-The [Smithers flow](../../../.smithers/flows/bench/predictive-ci/flow.ts)
+The [Smithers flow](https://github.com/smithersai/smithers/blob/main/.smithers/flows/bench/predictive-ci/flow.ts)
 builds the package, checks the CLIs, prepares the inputs and runs the benchmark.
 Give each run a new output directory.
 
@@ -90,7 +90,7 @@ use source. The receipt records separate hashes and a combined digest.
 
 ## Optimize a schedule on recorded jobs
 
-The [frozen corpus](../benchmarks/README.md) contains 2,100 revisions from 18 repositories. No GitHub access or external project checkout is needed for replay.
+The [frozen corpus](https://github.com/smithersai/smithers/blob/main/packages/ci/benchmarks/README.md) contains 2,100 revisions from 18 repositories. No GitHub access or external project checkout is needed for replay.
 
 ### Choose how much history to use
 
@@ -175,7 +175,7 @@ includes installation, training and scoring. Network and machine load can
 affect the comparison. If both orders match, the difference helps estimate
 that noise.
 
-The [recipe list](../../../.smithers/flows/bench/predictive-ci/recipes.json)
+The [recipe list](https://github.com/smithersai/smithers/blob/main/.smithers/flows/bench/predictive-ci/recipes.json)
 covers 14 projects. Set `"scope":"full"` for all projects. This experiment
 uses one pinned revision per project regardless of the historical window.
 Inspect `repos/*.pair.json` for the image, commit, scripts, order and timings.

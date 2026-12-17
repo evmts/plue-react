@@ -13,6 +13,7 @@
  * @since 0.1.0
  */
 
+import { hostedEventInputs, hostedVariables, workflowTriggers } from "../apply/Events.vibe"
 import {
   changeTriggers,
   conditionFalse,
@@ -546,6 +547,34 @@ const readTriggers = (on: unknown): Triggers => {
   }
 }
 
+// The generated workflow names each event without configuration. Dropping branch and path filters
+// can add runs, but dropping activity types can lose the only run, e.g. a PR becoming ready for review.
+const defaultActivities = new Map([
+  ["pull_request", ["opened", "synchronize", "reopened"]],
+  ["merge_group", ["checks_requested"]]
+])
+
+const checkAppliedTriggers = (holder: Draft, triggers: ReadonlyArray<string>, on: unknown): void => {
+  for (const event of triggers) {
+    if (!workflowTriggers.has(event)) {
+      note(holder, "condition", `the generated workflow cannot start on ${event}`)
+      continue
+    }
+    const config = isRecord(on) ? on[event] : undefined
+    if (!isRecord(config)) continue
+    if (event === "workflow_dispatch" && config["inputs"] !== undefined) {
+      note(holder, "condition", "the generated workflow cannot declare workflow_dispatch inputs")
+    }
+    if (config["types"] === undefined) continue
+    const defaults = defaultActivities.get(event)
+    const missing = asStrings(config["types"])?.filter((activity) => !defaults?.includes(activity))
+    if (missing === undefined || missing.length > 0) {
+      const types = missing?.join(", ") ?? shown(config["types"])
+      note(holder, "condition", `the generated workflow cannot start on ${event} types ${types}`)
+    }
+  }
+}
+
 /** The scopes a `permissions` value lets a job write, such as `contents` or `id-token`. */
 const writeScopes = (permissions: unknown): ReadonlyArray<string> => {
   if (permissions === "write-all") return ["every scope"]
@@ -622,6 +651,7 @@ const addRun = (
   const inAction = context.scope.actionPath
   const given = new Set([
     ...Object.keys(state.runner.variables),
+    ...(state.facts.applied ? hostedVariables : []),
     ...startedVariables,
     ...env.entries.keys(),
     ...(inAction === undefined ? [] : [actionPathVariable])
@@ -647,6 +677,10 @@ const addRun = (
       true
     ]]
   for (const [name, entry] of env.entries) {
+    if (state.facts.applied &&
+      (hostedEventInputs.has(name) || hostedVariables.includes(name) || startedVariables.includes(name))) {
+      return note(job, "runner-variable", `${where} overrides ${name}, which supplies the GitHub event`)
+    }
     const text = textOf(entry)
     if (text !== undefined) fixedEnv.set(name, text)
     else if (identifier.test(name)) decided.push([name, entry, env.own.has(name)])
@@ -915,6 +949,10 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     state.checkedOut = false
   }
   const setup = readSetup(uses, raw["with"], state.checkedOut && !state.ran ? state.facts.read : undefined)
+  if (state.facts.applied && ran.kind === "when" && (setup !== undefined || action === "actions/checkout")) {
+    note(job, "condition", `${where} conditionally runs ${uses}, but the generated runner sets it up unconditionally`)
+    return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+  }
   if (setup !== undefined) {
     // The inventory lists the version as the workflow's own files give it. A replay looks for the tool on the
     // machine before it runs the job (`Tools.ts`): nothing is installed here.
@@ -923,7 +961,16 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
       scope: context.scope,
       env: context.env
     })
-    state.toolchains.push(...toolchainsOf(setup, uses, listed, job))
+    const tools = toolchainsOf(setup, uses, listed, job)
+    if (state.facts.applied && setup.problem === undefined) {
+      // Setup runs before the generated targets. It cannot ask their shell to choose a tool version.
+      for (const [index, tool] of setup.tools.entries()) {
+        if (tool.version !== undefined && tools[index]?.version === undefined) {
+          note(job, "expression", `${where} selects a ${tool.name} version the generated setup cannot determine`)
+        }
+      }
+    }
+    state.toolchains.push(...tools)
     note(job, hostAction, `${uses} has no command to run`)
     // With a secret the action does what a tool on the machine cannot stand for, such as signing a tool in.
     const received = secretsIn(raw["with"], reads)
@@ -1500,9 +1547,16 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
       variants: matrix.variants,
       typedVariants: matrix.typedVariants,
       variables: variables(workflow.event, workflow.facts, place),
-      standIns: standIns(workflow.event, workflow.facts, place),
-      event: eventFile(workflow.event, workflow.facts),
-      eventName: workflow.event
+      ...(workflow.facts.applied
+        ? {
+          triggers: triggers.filter((name) => workflowTriggers.has(name)),
+          event: "{}"
+        }
+        : {
+          standIns: standIns(workflow.event, workflow.facts, place),
+          event: eventFile(workflow.event, workflow.facts),
+          eventName: workflow.event
+        })
     },
     ran: false,
     checkedOut: false,
@@ -1657,14 +1711,17 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
   const { filters, release, triggers } = readTriggers(workflow["on"])
   const toolchains: Array<Toolchain> = []
   const holder = draft({ id: base, source, file, name: base })
+  if (facts.applied) checkAppliedTriggers(holder, triggers, workflow["on"])
   const name = typeof workflow["name"] === "string" ? workflow["name"] : file
   const on: unknown = workflow["on"]
-  const event = eventOf(
+  const event = facts.applied ? undefined : eventOf(
     isRecord(on) ? on : Object.fromEntries(triggers.map((trigger) => [trigger, null])),
     facts.defaultBranch
   )
   // A push, a pull request and a merge group give a workflow no inputs: each reads as `null`.
-  const inputs = fields(() => undefined)
+  const inputs = facts.applied && triggers.includes("workflow_dispatch")
+    ? unknown("the generated workflow does not declare dispatch inputs")
+    : fields(() => undefined)
   const context: WorkflowContext = {
     file,
     prefix: `${base}:`,

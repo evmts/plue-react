@@ -59,6 +59,7 @@
 
 import { maximumLabelLength } from "@smthrs/targets/Reference"
 import * as Result from "effect/Result"
+import { hostedEventInputs, hostedMarker, hostedVariables, workflowTriggers } from "../apply/Events.vibe"
 import {
   type Ci,
   eventsVariable,
@@ -254,7 +255,7 @@ const runnerVariable = /\$\{?((?:GITHUB|RUNNER)_[A-Z0-9_]+)/g
 
 // Where a runner says the event file is.
 const eventPath = "GITHUB_EVENT_PATH"
-const workflowTriggers: ReadonlySet<string> = new Set(["merge_group", "pull_request", "push", "workflow_dispatch"])
+export { hostedEventInputs }
 
 const invalid = (message: string): Result.Result<never, Failure> =>
   Result.fail({ code: "invalid-document", message, part: "generate" })
@@ -562,11 +563,25 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     // names or a replay wrote: its place is the same at every run, and what it holds is one more file the step may
     // read. An unset name is left out.
     const unset = (name: string): boolean => !Object.hasOwn(env, name)
+    // The real event and ref distinguish the target's cache key on GitHub. A payload SHA enters it
+    // only where read, so a check independent of the commit can still hit across pushes.
+    const live = step.runner?.split("\n").find((line) => line.startsWith(hostedMarker))
+    const eventInputs = new Set(live?.slice(hostedMarker.length).trim().split(" "))
+    // Portable checks explicitly declare all their inputs. Let the existing proof inspect those files for
+    // runner variable names too. An expression outside the declared command must still disable the proof.
+    const portable = live && env["SMITHERS_CI_PORTABLE"] === "true" && env["SMITHERS_COBUILD_OFFLINE"] === "true"
+    const tracked = portable ? hostedVariables.filter((name) => !eventInputs.has(name)) : []
     const inheritEnv = step.runner !== undefined
-      ? sorted([eventsVariable, eventPath]).filter(unset)
+      ? sorted(live
+        ? [
+          eventPath,
+          ...hostedVariables.filter((name) => !tracked.includes(name)),
+          ...[...eventInputs].filter((name) => hostedEventInputs.has(name))
+        ]
+        : [eventsVariable, eventPath]).filter(unset)
       : sorted([...command.matchAll(runnerVariable)].map((match) => match[1] as string))
         .filter((name) => name !== "GITHUB_TOKEN" && unset(name))
-    const runEnv = step.runner === undefined ? [] : sorted([...runVariables, ...runnerSoftware]).filter(unset)
+    const runEnv = step.runner === undefined ? [] : sorted([...runVariables, ...runnerSoftware, ...tracked]).filter(unset)
     const title = `${job.name} / ${step.name ?? step.id}`
     // A step with runner text reads what the steps before it in its job left for it, which no input names, so it
     // is held to its inputs only as the first step of its tree. One that reads the commit is never held to them:

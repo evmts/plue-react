@@ -68,18 +68,16 @@ The installed dependencies and build outputs saved between steps can take substa
 
 ## When a result is reused
 
-Every step has a key: a hash of its command, its environment, the tools that
-run it (the Node.js version, the operating system and the version of Smithers
-build) and the content of each file it reads. A run looks each step's key up,
-first on its own machine, then in the cache. An equal key means an equal
-verdict, so the stored result is taken and the step is reported as `hit`.
+Smithers looks for an eligible result on this runner first. With a shared
+cache configured, it can also look there. Reuse depends on the command,
+toolchain, operating system and inputs, including relevant environment
+variables and the files a step reads.
 
-Change one file and only the steps that read it get a new key. They run; every
-other step is still a hit. The time of day is never part of a key. The commit
-is part of it only for a step whose command uses the commit.
-
-Two machines share results when they run the same tools on the same operating
-system.
+For example, a type check that reads a package’s declarations can reuse its
+result after an implementation change if the declarations stay identical.
+A check that reads the changed JavaScript needs a new result. Either check
+can still run when no matching entry is available, an entry was evicted,
+or Smithers cannot verify the inputs.
 
 ## Where the cache is on a machine
 
@@ -127,7 +125,8 @@ git clone https://github.com/smithersai/smithers
 cd smithers
 
 createdb smithers_cache
-psql -d smithers_cache -f packages/smithers/build/terraform/modules/cache/migrations/0001_initial.sql
+psql -v ON_ERROR_STOP=1 -d smithers_cache -f packages/smithers/build/terraform/modules/cache/migrations/0001_initial.sql
+psql -v ON_ERROR_STOP=1 -d smithers_cache -f packages/smithers/build/terraform/modules/cache/migrations/0002_cobuild_leases.sql
 
 export SMITHERS_CACHE_READ_TOKEN="$(openssl rand -hex 32)"
 export SMITHERS_CACHE_WRITE_TOKEN="$(openssl rand -hex 32)"
@@ -135,7 +134,13 @@ DATABASE_URL=postgres://localhost/smithers_cache PORT=8080 \
   bun packages/smithers/build/terraform/modules/cache/service/server.js
 ```
 
-It prints `smithers build cache listening on 0.0.0.0:8080`, and
+Already on schema v1? Stop the service, back up the database, run only the
+second `psql` command (`0002_cobuild_leases.sql`) and restart with your existing
+tokens. The migration preserves cached entries. Check the version with
+`psql -d smithers_cache -c 'SELECT schema_version FROM smithers_build_cache_schema'`.
+The service requires version 2.
+
+On startup the service prints `smithers build cache listening on 0.0.0.0:8080`, and
 `curl http://127.0.0.1:8080/healthz` prints `{"ok":true}`.
 
 `DATABASE_URL` is the database's connection string. Add a user and a password
@@ -160,52 +165,63 @@ Plain HTTP is accepted only for a cache on the same machine, at `localhost`,
 `127.0.0.1` or `[::1]`, which is enough to try the cache on one machine.
 
 The same service and database also run in Docker: see the
-[self-hosted stack](../../../smithers/build/docs/workspace/remote-caching.md#self-hosted-stack).
+[self-hosted stack](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/workspace/remote-caching.md#self-hosted-stack).
 
 ## Point CI at the cache
 
-The workflow `smithers-ci apply` writes reads three settings of your GitHub
-repository:
-
-| Setting                     | Kind     | Value                     |
-| --------------------------- | -------- | ------------------------- |
-| `SMITHERS_CACHE_URL`        | Variable | The cache's URL.          |
-| `SMITHERS_CACHE_TOKEN`      | Secret   | The write token.          |
-| `SMITHERS_CACHE_READ_TOKEN` | Secret   | The read token. Optional. |
-
-With the read token set, a pull request reuses results and stores none.
-Without it, a pull request is given no token. The write token is given only to
-a run that is not a pull request.
+The new workflow checks pull requests and pushes with read-only access.
+Set the repository variable and secret below. Leave the secret unset for
+repositories where contributors should have no access to cached results.
 
 ```sh
 gh variable set SMITHERS_CACHE_URL --body https://cache.example.com
-gh secret set SMITHERS_CACHE_TOKEN
 gh secret set SMITHERS_CACHE_READ_TOKEN
 ```
 
-`--cache` writes a URL into the workflow, which is used until the variable is
-set:
+To populate the cache, review the generated `cache-publish` job first.
+It reruns eligible, independent Linux checks after verification succeeds
+on a push to the default branch. If no check qualifies, there is no job.
+
+1. Create a GitHub environment named `cache-publish`. Restrict deployments
+   to the protected default branch and require approval where appropriate.
+2. Store the writer **only in that environment**. Remove any old repository
+   write secret and rotate the token before switching workflows.
+3. Set the repository variable `SMITHERS_CACHE_PUBLISH` to the full repository
+   name, for example `acme/widgets`, to enable the job.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 apply --cache https://cache.example.com
+gh secret set SMITHERS_CACHE_WRITE_TOKEN --env cache-publish
+gh variable set SMITHERS_CACHE_PUBLISH --body acme/widgets
+```
+
+These instructions apply to workflows with a separate `cache-publish` job.
+Check the generated file before enabling writes. Older workflows that read
+`secrets.SMITHERS_CACHE_TOKEN` need to be regenerated with the new CLI.
+
+With a build that generates the separate publisher, use `--cache` to set a
+fallback URL. The repository variable takes precedence when set.
+
+```sh
+smithers-ci apply --cache https://cache.example.com
 ```
 
 The URL is `https://`, with no user name, password, query or fragment. The
 workflow is a file you commit, so `apply` refuses a URL with a user name or a
 password with exit 2. A token is never printed or written to a file.
 
-A cache is never required. A cache that is down, or that refuses the token,
-never fails a run:
+If the shared cache is unavailable, Smithers can still use eligible results
+on the runner, including results restored by `actions/cache`. Checks with
+no usable result run locally.
 
-| The run has                  | What it does                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| No URL                       | Runs every step and prints `No shared cache, so results stay on this runner.` |
-| A URL and no token           | Runs every step and prints `remote cache off: no credentials`.                |
-| A token the cache refuses    | Prints a warning that names `HTTP 401`, then runs every step.                 |
-| A cache that does not answer | Prints a warning, then runs every step.                                       |
+| Configuration                   | What to look for                                                       |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| No URL                          | The workflow prints `No shared cache, so results stay on this runner.` |
+| A URL and no token              | The CLI prints `remote cache off: no credentials`.                     |
+| A token the service refuses     | A warning names `HTTP 401`.                                            |
+| A service that does not respond | A warning explains why remote caching stopped.                         |
 
-GitHub gives a pull request from a fork no secrets, so it runs without the
-cache.
+GitHub withholds repository secrets from pull requests from forks by
+default. Those runs can still reuse local results.
 
 ### Who can read a token
 
@@ -236,9 +252,8 @@ So give each run the least it needs:
 A token opens the cache and nothing else. It is not a GitHub token and reaches
 no other service.
 
-A URL that can never work is a mistake to fix, not a cache that is down: a
-run given a URL that is not HTTPS, or one with a query, stops before its first
-step and says why.
+A remote HTTP URL or a URL with a query stops the run before its first
+step. Use HTTPS except on the loopback addresses listed above.
 
 `smithers-ci` and `smithers-ci replay` take the same URL, with the token in
 the `SMITHERS_CACHE_TOKEN` environment variable:
@@ -250,20 +265,15 @@ bunx smithers-ci@1.0.0-rc.23 replay --cache https://cache.example.com
 
 ## Across machines
 
-The workflow `smithers-ci apply` writes has one job per machine your CI names
-in `runs-on`. Each job checks out the repository and runs the targets for that
-machine's operating system. When your CI asks for several versions of a tool,
-each machine gets one job per set of versions, and each of those jobs runs the
-targets of its set.
+Review the generated matrix to see which operating systems and tool versions
+run each check. The verification job can restore results from an Actions
+archive. A shared cache also lets compatible jobs read results published by
+a trusted runner. A URL alone does not grant access.
 
-Each job keeps its own results between runs with `actions/cache`. Jobs share
-results only through the cache: with `SMITHERS_CACHE_URL` set, a job reuses what
-another job stored.
-
-`smithers-ci` and `smithers-ci replay` run every target on the machine you run
-them on.
+Local replay runs on your machine. Read the report for jobs it could not
+reproduce on that platform.
 
 ## See also
 
 - [How it works](how-it-works.md)
-- [Remote caching in Smithers build](../../../smithers/build/docs/workspace/remote-caching.md)
+- [Remote caching in Smithers build](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/workspace/remote-caching.md)

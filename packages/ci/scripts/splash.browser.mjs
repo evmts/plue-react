@@ -30,6 +30,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(dryRun, /temporary Bash or zsh shell.*without editing shell startup files.*same shell.*without installing the workspace/)
   assert.doesNotMatch(dryRun, /--commits|pnpm install|pnpm smithers|smthrs check/)
   assert.match(prompt, /^Benchmark the last 10 commits with Smithers CI\./)
+  assert.match(prompt, /trust this TypeScript repository.*history.*stop before cloning, setup or execution.*Cloudflare Container.*docs\/about\/untrusted.*Inspect history/)
   assert.match(prompt, /preceding commit for warmup/)
   assert.match(prompt, /Report any shortfall in history/)
   assert.match(pages.get("blog/launch.html"), /11 commits of history/)
@@ -194,7 +195,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
   assert.equal(await page.locator(".pitch .lead").innerText(),
-    "Run the same TypeScript checks locally, in your sandboxes, or on GitHub Actions without slowing down agents.")
+    "Replay recent commits to see which TypeScript checks Smithers can reuse and how that changes your CI time.")
   const example = page.locator("#demo .circuit")
   assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
   assert.ok(await example.getByRole("region", { name: "What runs and why" }).isVisible())
@@ -332,7 +333,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
   assert.match(await preview.innerText(), /proceed directly to the benchmark/)
   const instructions = await preview.textContent()
-  for (const part of ["If tests require secrets, stop before setup", "Never substitute offline tests", "trusted branch", "reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
+  for (const part of ["trust this TypeScript repository", "stop before cloning, setup or execution", "If tests require secrets, stop before setup", "Never substitute offline tests", "trusted branch", "reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
     "Only with separate approval", "https://bugs.smithers.sh/api/bugs", "Omit code, paths, logs and private data"]) {
     assert.ok(instructions.includes(part), part)
   }

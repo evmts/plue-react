@@ -11,6 +11,7 @@
  * @since 0.1.0
  */
 
+import { hostedContext } from "../apply/Events.vibe"
 import { wildcard } from "./Wildcard.ts"
 import type { Host } from "../contract/Inventory.vibe"
 import { type Context, fields, unknown, value, variable } from "./Expression.ts"
@@ -30,6 +31,8 @@ import { asStrings, isRecord } from "./Values.vibe"
  * @since 0.1.0
  */
 export interface Facts {
+  /** Preserve event expressions for the real runner instead of selecting a representative event. */
+  readonly applied?: boolean | undefined
   readonly repository?: string | undefined
   /** The directory's name, for a repository no remote names. */
   readonly directory?: string | undefined
@@ -101,6 +104,7 @@ export const eventOf = (on: Readonly<Record<string, unknown>>, branch?: string):
  * @since 0.1.0
  */
 export const eventName = (event: Event | undefined, facts: Facts): string => {
+  if (facts.applied) return "every supported event"
   const branch = facts.defaultBranch === undefined ? "the default branch" : facts.defaultBranch
   if (event === "pull_request") return `a pull request to ${branch}`
   if (event === "merge_group") return `a merge group for ${branch}`
@@ -269,7 +273,10 @@ export const github = (event: Event | undefined, facts: Facts, place: Place): Co
     ["token", () => ({ kind: "secret", name: "GITHUB_TOKEN" })],
     ...Object.entries(servers).map(([name, held]) => [name, () => value(held)] as const)
   ])
-  return fields((name) => (static_.get(name) ?? (() => unknown(`github.${name} is known only on GitHub`)))())
+  return fields((name) => {
+    const live = facts.applied ? hostedContext(`github.${name}`) : undefined
+    return live ?? static_.get(name)?.() ?? unknown(`github.${name} is known only on GitHub`)
+  })
 }
 
 const systems: Readonly<Record<Host, string>> = { linux: "Linux", darwin: "macOS", win32: "Windows" }
@@ -385,19 +392,23 @@ export const variables = (
   facts: Facts,
   place: Place
 ): Readonly<Record<string, string>> => {
-  const branch = facts.defaultBranch
-  return {
+  const fixed = {
     GITHUB_ACTIONS: "true",
-    GITHUB_ACTOR: actor,
-    GITHUB_TRIGGERING_ACTOR: actor,
     GITHUB_API_URL: servers.api_url,
     GITHUB_GRAPHQL_URL: servers.graphql_url,
     GITHUB_SERVER_URL: servers.server_url,
-    ...(event === undefined ? {} : { GITHUB_EVENT_NAME: event }),
     GITHUB_WORKFLOW: place.workflow,
-    GITHUB_REF_TYPE: "branch",
     RUNNER_NAME: actor,
-    RUNNER_ENVIRONMENT: "self-hosted",
+    RUNNER_ENVIRONMENT: "self-hosted"
+  }
+  if (facts.applied) return fixed
+  const branch = facts.defaultBranch
+  return {
+    ...fixed,
+    GITHUB_ACTOR: actor,
+    GITHUB_TRIGGERING_ACTOR: actor,
+    ...(event === undefined ? {} : { GITHUB_EVENT_NAME: event }),
+    GITHUB_REF_TYPE: "branch",
     ...(facts.repository === undefined
       ? {}
       : { GITHUB_REPOSITORY: facts.repository, GITHUB_REPOSITORY_OWNER: facts.repository.split("/")[0] as string }),
