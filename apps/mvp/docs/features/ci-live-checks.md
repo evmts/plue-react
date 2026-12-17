@@ -4,19 +4,28 @@ Start with a trusted pnpm TypeScript checkout. Install this build in the
 workspace. The published replay example on the website does not include
 these new commands. Ask the agent to show the scripts before it runs them.
 
-> Compare the last ten commits using Smithers CI. Keep the original checks.
-> Show the median of paired passing runs, every slower change, and any
-> disagreement. Stop on a mismatch. Show a proposed workflow diff before
+> Compare the last ten commits using Smithers CI. Use the preceding
+> commit for warmup and report any shortfall in history. Keep the original checks.
+> Show coverage, cache hits, reasons for reruns, paired medians and every
+> slower change. Stop on a mismatch. Show a proposed workflow diff before
 > editing anything.
 
-Use `smithers-ci bench --commits 10` or add `--background` for a saved ID.
-The three-commit target of under two minutes includes setup. This is a goal,
-not a measured guarantee. A resume keeps the original receipts but measures
-again in a fresh cache. Timing receipts cannot restore the cache that later
+Use `smithers-ci bench --commits 10` in the foreground or
+`smithers-ci bench --background --commits 10` to save the run ID.
+
+## Saved runs
+
+Resuming keeps the original receipts and measures again in a fresh cache.
+Timing receipts cannot restore the cache that later
 commits depend on. An interrupted launch with a saved plan can resume.
 One worker owns each run. A damaged entry produces a warning while other
 reports stay visible. If HEAD moves, a completed report must still match
 the original tip and plan. Skips or partial evidence need investigation.
+
+## Timing goal
+
+The two-minute goal, including setup, applies only to the default three-commit
+preview. Use the measured time for the ten-commit run.
 
 ## Keep the checks
 
