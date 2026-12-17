@@ -67,6 +67,14 @@ function fixture() {
   return { manifest, help: (path) => help.get(path), map: help }
 }
 
+test("install instructions select the CLI release channel from the captured version", () => {
+  const stable = fixture()
+  assert.ok(renderBody(stable).includes("\nnpm install -g @smthrs/cli\n"))
+  const preview = fixture()
+  preview.map.set("", preview.map.get("").replace("smthrs@1.2.3", "smthrs@1.2.3-rc.1"))
+  assert.ok(renderBody(preview).includes("\nnpm install -g @smthrs/cli@next\n"))
+})
+
 test("one section per command: usage from the help, tables from the schema, globals once at the top", () => {
   const body = renderBody(fixture())
   assert.ok(body.startsWith("Install discovery for `smthrs` 1.2.3, plus additional local commands, as their `--help` describes them."))

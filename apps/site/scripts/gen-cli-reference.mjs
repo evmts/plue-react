@@ -257,7 +257,7 @@ export function renderBody({ manifest, help, additional = [], notes = {}, integr
   return [
     `Install discovery for ${code("smthrs")} ${top.version}, plus additional local commands, as their ${code("--help")} describes them.`,
     "Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).",
-    "```bash\n" + INSTALL + "\n```",
+    "```bash\n" + INSTALL + (top.version.split("+")[0].includes("-") ? "@next" : "") + "\n```",
     "## Commands",
     table(["Command", "Description"], [...groups.keys()].map((group) => [`[${code(group)}](#${anchor(group)})`, prose(capture(group).description)])),
     "## Global options",
