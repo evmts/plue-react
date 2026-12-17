@@ -14,7 +14,7 @@ On Linux with working bubblewrap, paste the prompt below into your coding
 agent. On macOS or Windows, use a Linux VM or runner. The benchmark can
 download dependencies. You do not need a Smithers account.
 
-> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged so agents wait less. See https://ci.smithers.sh/llms.txt for setup and troubleshooting. Inspect history, workflows and scripts first. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI, and offer a comparison PR plan for a trusted branch. Never substitute offline tests or claim a speedup from partial CI. Detect the package manager from the manifest and lockfile and use it for project dependencies. For Bun workspaces, consult https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup for prerequisites only. Skip workspace configuration during the benchmark. Check Linux with working bubblewrap, Git, Node.js 26.4+, npx and project tools. On macOS or Windows use an available local Linux VM. Set up missing tools and dependencies in an isolated local environment and proceed directly to the benchmark. Keep my checkout unchanged. Never upload code or share secrets. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Compare median and per-commit times, failures, skips, slowdowns and mismatches. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
+> Benchmark the last 3 commits with Smithers CI. It reuses checks when inputs are unchanged. See https://ci.smithers.sh/llms.txt for help. Keep my checkout unchanged. Never upload code or share secrets. Inspect history, scripts and workflows first. Trace tests through job dependencies, reusable workflows, containers and services. Distinguish required credentials from optional cache or coverage uploads. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI and offer a comparison PR plan on a trusted branch. If access requirements are unclear, verify them before setup. Never substitute offline tests. Detect the package manager from the manifest and lockfile. For Bun, consult https://github.com/smithersai/smithers/blob/main/packages/smithers/skills/smithers/SKILL.md#bun-workspace-setup for prerequisites only. Skip workspace configuration. Use isolated Linux with working bubblewrap, Git and Node.js 26.4+. On macOS or Windows use an available Linux VM. If the repo enforces pnpm or npx reports EBADDEVENGINES for pnpm, replace npx --yes with pnpm dlx in both commands. Before installing project dependencies, run npx --yes smithers-ci@1.0.0-rc.23 inventory in the repo. If no job can run even with the right tools and there are no Smithers workspace targets, stop and explain why. Install only missing tools. Use the project’s package manager for prerequisites the workflow does not install, then proceed directly to the benchmark. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 3 in the repo. Report coverage first, including missing jobs and matrix variants. Compare paired medians, per-commit times, failures, skips, slowdowns and mismatches. If coverage is partial or uncertain, results disagree or tool versions differ, give raw times only, no ratio or speedup. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
 In the report, check **which jobs ran** and **whether their results match**.
 Two failures count as a match. A short job can take longer to record than to
@@ -23,6 +23,10 @@ run again. To compare more history, use `--commits 20`.
 [More prompts for GitHub, worktrees and troubleshooting](https://ci.smithers.sh/docs/getting-started/quickstart#prompts).
 
 ## Run it
+
+Start with a clean copy of the commit you want to measure. Keep the three
+commits and their preceding commit available for warmup. Inspect the workflows
+and [check for required credentials](#when-ci-needs-api-keys) before setup.
 
 The default replay uses Linux with bubblewrap. On macOS or Windows, use a
 Linux VM or runner. Before downloading the CLI, run this in the same environment
@@ -40,10 +44,38 @@ capability is for file recording.
 For file recording, use **Linux 5.19 or newer** on x86_64 or aarch64, or install
 `strace` on older Linux.
 
-Run the published release candidate from any directory of a Git repository:
+Before installing project dependencies, check which jobs Smithers can read.
 
 ```sh
-npx smithers-ci@1.0.0-rc.23 --commits 3
+npx --yes smithers-ci@1.0.0-rc.23 inventory
+```
+
+If the project enforces pnpm through `devEngines.packageManager`, npm can
+reject the command with `EBADDEVENGINES` before Smithers starts. In that case
+use the project's pinned pnpm version for both commands. Leave the manifest
+and package manager checks intact.
+
+```sh
+pnpm dlx smithers-ci@1.0.0-rc.23 inventory
+```
+
+Read the job details even when inventory exits successfully. An
+[existing Smithers workspace](../concepts/own-targets.md) can replay its
+targets directly even when inventory lists `smithers-build` as unsupported.
+For other projects, stop if every job has a
+[workflow blocker](../about/repositories.md#what-it-does-not-run) that
+installing a missing tool cannot resolve. Report the reasons.
+
+When a check can run, install any missing prerequisites in the isolated
+environment. Avoid duplicating dependency setup already run by the workflow.
+Run one of the following commands, using the same launcher as for inventory.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.23 --commits 3
+```
+
+```sh
+pnpm dlx smithers-ci@1.0.0-rc.23 --commits 3
 ```
 
 Smithers reads your CI configuration and turns each command into a build
@@ -121,14 +153,19 @@ disk the replay held at once; a smaller `--jobs` holds less.
 
 ## What it prints
 
-The text report gives the totals: the baseline wall time, the normal-mode wall
-time, the speedup (baseline wall time divided by normal-mode wall time), how
-many commits were replayed, and the number of mismatches. The times and the
-speedup cover the commits where your CI passed and the jobs that can pass here.
-When they leave some out, the speedup says what it covers:
-`6.0× faster over 4 of 5 commits and 3 of 5 jobs`. When your CI failed at every
-commit, the report prints no speedup. A line gives the time of each way's first
-run, which is in no other number:
+Read the coverage and verdicts first. Check every commit, job, matrix variant
+and runner-only step. Look for missing workflows, unavailable remote caches
+and differences between requested and installed tools. Two matching failures
+still mean the checks failed. If coverage is incomplete or uncertain, versions
+differ or results disagree, report only the raw times and limitations. Leave
+out speedup ratios even if an older CLI prints one.
+
+Compare the baseline and normal wall times for the same commits. Report the
+median of each column and keep the per-commit times, including slowdowns. Keep
+setup, warmup and final verification separate. Allow time for both modes on each commit, the
+warmup pair and verification. A timeout leaves the comparison unfinished.
+Do not count a saved response to a repeated request as another run. The report gives each mode's first run separately.
+
 `the first run, with an empty cache, took 4m 10s as the baseline and 5m 02s in normal mode; it happens once and is in none of these times`.
 A line gives the CPU time each way's steps used, which on a busy machine says
 more than the time on the clock. Smithers CI starts once for each commit; when
@@ -138,7 +175,7 @@ of your CI's time for a commit, a line gives both times:
 When no commit was faster and even a commit that reused every step cannot be,
 it says so:
 `your CI takes 1.1s for a commit and Smithers CI takes 1.4s to start, so your CI is already shorter than Smithers CI's start and there is nothing to gain here`.
-The speedup counts every start all the same. Then it gives one line for each
+The measured times include each start. The report gives one line for each
 commit: the files it changed, and whether each way passed, with its wall
 time. Under them it lists:
 
@@ -196,8 +233,16 @@ JSON instead of text.
 
 ## When CI needs API keys
 
-Check the workflow before installing tools. Local replay cannot supply secrets,
-even if you start it on a GitHub runner. Keep the original tests online.
+Trace each test through its setup steps, prerequisite jobs, reusable workflows,
+service containers and job container. A registry login may be needed before a
+test can start. A credential used only to upload coverage or populate an
+optional cache may be unrelated to the tests. Verify the dependency in the
+original workflow and check which tests actually ran. A passing job that
+silently skipped online tests is insufficient evidence.
+
+If a credential is required or its role remains unclear, stop before setup.
+Local replay cannot supply secrets, even on a GitHub runner. Keep the original
+tests online and propose a [trusted comparison](#compare-on-a-pull-request).
 
 For example, WhatsABI runs ethers, viem and web3 with `ONLINE=1`. The owner
 can verify `INFURA_API_KEY`, `ETHERSCAN_API_KEY` and `BLOCKSCOUT_API_KEY` under

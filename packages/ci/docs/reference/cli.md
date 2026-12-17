@@ -137,9 +137,9 @@ smithers-ci replay --job ci.yml:test --commits 10
 ```
 
 The jobs a named job needs come with it, as they do on your runner. The other
-jobs are not asked for: they are counted apart, never as jobs that cannot be
-replayed, and the speedup covers only the jobs replayed. The report says so on
-one line (`asked` under `--json`):
+jobs are counted separately from jobs that cannot run. Report times only
+for the selected jobs. The report lists the selection on one line
+(`asked` under `--json`).
 
 ```text
 asked for ci.yml:test · with ci.yml:build, which ci.yml:test needs · 47 other jobs of the CI not asked for
@@ -197,8 +197,8 @@ reused still took longer, the line names that commit and its two times:
 your CI takes 1.1s for a commit and Smithers CI takes 900ms to start; at cb5e4c0, where it reused every step, it took 1.7s against your CI's 1.1s, so there is nothing to gain here
 ```
 
-Both times are a mean over the commits the speedup covers. The speedup and
-every wall time still count each start.
+Both times are a mean over the measured commits. The wall times include
+each start.
 
 ### Jobs that cannot pass here
 
@@ -222,8 +222,8 @@ commits keep their numbers. `apply` still writes the job.
 
 `fails-here` means the job did not pass on this machine in two runs, and so is
 compared in no way: it says nothing of whether Smithers CI runs that job right.
-The speedup always says how many jobs it covers, such as `over 3 of 5 jobs`
-(`jobs` under `--json`). When half or more of the jobs that could run here are
+Check how many jobs ran (`jobs` under `--json`). A partial run may include raw
+times for the jobs that ran. When half or more of the jobs that could run here are
 left out, the program prints no report: standard error lists each of them with
 why, and it exits `3`.
 
@@ -477,10 +477,10 @@ last one that reports an error, never a progress line, a line of counts, a
 line of a stack trace below its error, or a line a package manager writes
 around a script, such as npm's `> xo && ava` or pnpm's `[ELIFECYCLE] Test
 failed.`; when no line reports one, it is the last line the step printed. A
-step that printed nothing is reported with `it printed nothing`. When only some jobs
-fail, the program exits `0`, the report lists them, and the speedup covers the
-others. When only some commits fail, the program exits `0`, the report names each
-failed step, and the speedup covers the commits where the CI passed.
+step that printed nothing is reported with `it printed nothing`. When only some
+jobs or commits fail, the program can exit `0` and list the failures. Check
+[coverage and results](../getting-started/quickstart.md#what-it-prints)
+before comparing times.
 
 A mismatch is defined in [How it works](../concepts/how-it-works.md#3-replay).
 A report where normal mode's result differs from the baseline's has no speedup:

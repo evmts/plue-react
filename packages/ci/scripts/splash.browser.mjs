@@ -16,10 +16,29 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
     assert.ok(pages.get(path).includes(prompt))
   }
+  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 3/)
+  assert.ok(replay)
+  const inventory = "npx --yes " + replay[1] + " inventory"
+  const stages = ["If tests require secrets, stop before setup", inventory, "Install only", replay[0]]
+  for (const [i, stage] of stages.entries()) {
+    assert.ok(prompt.includes(stage), stage)
+    if (i) assert.ok(prompt.indexOf(stages[i - 1]) < prompt.indexOf(stage), stage)
+  }
+  assert.match(prompt, /EBADDEVENGINES for pnpm, replace npx --yes with pnpm dlx in both commands/)
+  const quickstart = pages.get("docs/getting-started/quickstart.html")
+  for (const command of [inventory, replay[0]]) {
+    const pnpm = command.replace("npx --yes", "pnpm dlx")
+    assert.ok(quickstart.includes(pnpm), pnpm)
+  }
+  assert.match(prompt, /dependencies, reusable workflows, containers and services/)
+  assert.match(prompt, /optional cache or coverage/)
+  assert.match(prompt, /If no job can run.*stop/)
+  assert.match(prompt, /coverage first.*missing jobs and matrix variants/)
+  assert.match(prompt, /partial.*versions differ.*no ratio or speedup/)
   const index = indexes(pages)
   const launch = pages.get("blog/launch.html")
   assert.match(launch, /Linux with working bubblewrap/)
-  assert.ok(launch.includes(prompt.match(/npx --yes smithers-ci@[^ ]+ --commits 3/)[0]))
+  assert.ok(launch.includes(replay[0]))
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
