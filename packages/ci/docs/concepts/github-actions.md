@@ -34,6 +34,13 @@ the next event in the table.
 | Push         | `github.ref` is the default branch, `github.event.before` is the commit's first parent, and `github.event.after` is the commit.                                  |
 | Merge group  | Its head is the commit and its base is the commit's first parent.                                                                                                |
 
+When a pull request workflow explicitly lists `synchronize` in its activity
+types, replay models a new commit on an existing pull request. Both
+`github.event.action` and the event file report `synchronize`. For example,
+a lint job guarded by `github.event.action != 'closed'` can run. If the
+activity list is absent or excludes updates, the pull request action stays
+unknown. A replay cannot establish that a job ran on the original event.
+
 These values approximate past events. The first parent can differ from a
 pull request’s base and from the start of a multi-commit push. A replay
 cannot reconstruct all GitHub payload fields. Jobs that need unsupported

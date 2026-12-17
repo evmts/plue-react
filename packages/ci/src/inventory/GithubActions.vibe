@@ -49,6 +49,7 @@ import {
 } from "./Cache.vibe"
 import { leaveCacheEmpty } from "./CacheCredentials.vibe"
 import {
+  admits,
   type Event,
   eventFile,
   eventName,
@@ -1555,7 +1556,7 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
         : {
           standIns: standIns(workflow.event, workflow.facts, place),
           event: eventFile(workflow.event, workflow.facts),
-          eventName: workflow.event
+          eventName: workflow.facts.pullRequestAction === "synchronize" ? "pull_request_synchronize" : workflow.event
         })
     },
     ran: false,
@@ -1718,6 +1719,16 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     isRecord(on) ? on : Object.fromEntries(triggers.map((trigger) => [trigger, null])),
     facts.defaultBranch
   )
+  // A replay represents a new commit on an existing PR. Never infer an action for a
+  // different trigger or apply it to the other workflows read from this repository.
+  const request = event === "pull_request" && isRecord(on) ? on["pull_request"] : undefined
+  const activities = isRecord(request) ? asStrings(request["types"]) : undefined
+  const update = activities?.includes("synchronize")
+    && (facts.defaultBranch === undefined || admits(request, facts.defaultBranch))
+  const local: Facts = {
+    ...facts,
+    pullRequestAction: update ? "synchronize" : undefined
+  }
   // A push, a pull request and a merge group give a workflow no inputs: each reads as `null`.
   const inputs = facts.applied && triggers.includes("workflow_dispatch")
     ? unknown("the generated workflow does not declare dispatch inputs")
@@ -1726,7 +1737,7 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     file,
     prefix: `${base}:`,
     name,
-    facts,
+    facts: local,
     event,
     triggers,
     filters,
@@ -1739,7 +1750,7 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
       workflow["env"],
       holder,
       "the workflow",
-      expressions(outside({ event, facts, name }), inputs),
+      expressions(outside({ event, facts: local, name }), inputs),
       false
     ),
     inputs,

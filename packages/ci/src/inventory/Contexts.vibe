@@ -33,6 +33,8 @@ import { asStrings, isRecord } from "./Values.vibe"
 export interface Facts {
   /** Preserve event expressions for the real runner instead of selecting a representative event. */
   readonly applied?: boolean | undefined
+  /** The representative update of a workflow that explicitly admits this pull request activity. */
+  readonly pullRequestAction?: "synchronize" | undefined
   readonly repository?: string | undefined
   /** The directory's name, for a repository no remote names. */
   readonly directory?: string | undefined
@@ -209,6 +211,9 @@ const eventContext = (event: Event | undefined, facts: Facts): Context => {
   )
   return fields((name) => {
     if (event === undefined) return unknown("no change starts this workflow, so it has no event to read")
+    if (event === "pull_request" && name === "action" && facts.pullRequestAction !== undefined) {
+      return value(facts.pullRequestAction)
+    }
     if (name === "repository") return repository
     return own.get(name) ??
       (absent[event].has(name) ? undefined : unknown(`github.event.${name} is known only on GitHub`))
@@ -499,13 +504,15 @@ export const startedVariables: ReadonlyArray<string> = [
 
 /**
  * The event file of each event a replay can stand for, by the event's name:
- * what `Inventory.events` holds.
+ * what `Inventory.events` holds. Two workflows in one commit can admit different
+ * pull request activities. Only an update uses the file with the action field.
  *
  * @category contexts
  * @since 0.1.0
  */
-export const eventFilesOf = (facts: Facts): Readonly<Record<Event, string>> => ({
-  pull_request: eventFile("pull_request", facts),
+export const eventFilesOf = (facts: Facts): Readonly<Record<Event | "pull_request_synchronize", string>> => ({
+  pull_request: eventFile("pull_request", { ...facts, pullRequestAction: undefined }),
+  pull_request_synchronize: eventFile("pull_request", { ...facts, pullRequestAction: "synchronize" }),
   push: eventFile("push", facts),
   merge_group: eventFile("merge_group", facts)
 })
@@ -527,6 +534,7 @@ export const eventFile = (event: Event | undefined, facts: Facts): string => {
   const repo = { ...repository, fork: false }
   const payload = event === "pull_request"
     ? {
+      ...(facts.pullRequestAction === undefined ? {} : { action: facts.pullRequestAction }),
       pull_request: {
         head: { sha: commitMark, repo },
         base: { sha: parentMark, ...(facts.defaultBranch === undefined ? {} : { ref: facts.defaultBranch }), repo },

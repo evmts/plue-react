@@ -6,10 +6,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { spawnSync } from "node:child_process"
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterAll, expect, it } from "vitest"
 import { parse } from "yaml"
 import { WorkflowEvents } from "../../src/apply/Events.vibe"
-import { ci, notReplayed } from "../../src/contract/Inventory.vibe"
+import { ci, eventFiles, eventsVariable, notReplayed } from "../../src/contract/Inventory.vibe"
 import { files } from "../../src/generate/Files.vibe"
 import { workflowPath } from "../../src/generate/Render.ts"
 import { planSteps, type StepTarget } from "../../src/generate/Steps.vibe"
@@ -47,6 +49,7 @@ const run = (root: string, targets: ReadonlyArray<StepTarget>, given: Record<str
         HOME: root,
         PATH: process.env["PATH"],
         ...Object.fromEntries(names.map((name) => [name, given[name]])),
+        ...(given[eventsVariable] ? { [eventsVariable]: given[eventsVariable], GITHUB_SHA: given["GITHUB_SHA"] } : {}),
         ...target.env
       },
       encoding: "utf8"
@@ -313,4 +316,134 @@ jobs:
   )
   expect(notReplayed(supported)).toEqual([])
   expect(ci(supported).jobs.map(({ id }) => id)).toContain("ci.yml:reusable/nested")
+})
+
+const update = (trigger: string) => `
+on:
+  pull_request: ${trigger}
+env:
+  ACTIVITY: \${{ github.event.action }}
+jobs:
+  lint:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    env:
+      PNPM_CONFIG_TRUST_LOCKFILE: "false"
+    steps:
+      - if: github.event.action == 'synchronize'
+        run: |
+          echo "$GITHUB_EVENT_NAME $ACTIVITY $PNPM_CONFIG_TRUST_LOCKFILE"
+          basename "$GITHUB_EVENT_PATH"
+          node -p 'JSON.parse(require("node:fs").readFileSync(process.env.GITHUB_EVENT_PATH)).action'
+  cleanup:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps: [{run: exit 43}]
+  write:
+    permissions: {contents: write}
+    runs-on: ubuntu-latest
+    steps: [{run: exit 44}]
+`
+
+it("replays an explicitly admitted pull request update in expressions and both event files", async () => {
+  const root = temporary("replay-update")
+  made.push(root)
+  git(root, "init", "--quiet", "--initial-branch=main")
+  commit(root, "base", { "one": "a" })
+  const parent = head(root)
+  commit(root, "head", {
+    ".github/workflows/update.yml": update("{types: [opened, synchronize, reopened, closed]}"),
+    ".github/workflows/closed.yml": update("{types: [closed]}")
+  })
+  const replay = await Effect.runPromise(Effect.provide(read(root), NodeServices.layer))
+  const selected = ci(replay)
+  expect(selected.jobs.map((job) => job.id)).toEqual(["update.yml:lint"])
+  const plan = planSteps(selected)
+  if (Result.isFailure(plan)) throw new Error(plan.failure.message)
+  expect(plan.success.targets).toHaveLength(1)
+  const directory = temporary("event-files")
+  made.push(directory)
+  for (const [file, text] of eventFiles(replay.events ?? {}, head(root), parent)) {
+    writeFileSync(join(directory, file), text)
+  }
+  expect(JSON.parse(replay.events?.["pull_request"] ?? "")).not.toHaveProperty("action")
+  const expected = (file: string) => [[0, `pull_request synchronize false\n${file}\nsynchronize`]]
+  expect(run(root, plan.success.targets, {})).toEqual(expected("event.json"))
+  expect(run(root, plan.success.targets, { GITHUB_SHA: head(root), [eventsVariable]: directory })).toEqual(
+    expected("pull_request_synchronize.json")
+  )
+})
+
+it.each([
+  "null",
+  "{types: [closed]}",
+  "{types: []}",
+  "{types: [synchronize, 42]}",
+  "{types: [opened]}",
+  "{types: [synchronize], branches: [other]}"
+])(
+  "leaves the PR action unknown without an explicit update trigger %s",
+  (trigger) => {
+    const parsed = readWorkflow("ci.yml", update(trigger), { defaultBranch: "main" })
+    expect(ci({ version: 1, commit: "a", repository: "test", ...parsed }).jobs).toEqual([])
+  }
+)
+
+it("leaves the live PR action unresolved when updates are admitted", () => {
+  const parsed = readWorkflow(
+    "ci.yml",
+    `
+on: {pull_request: {types: [synchronize]}}
+jobs:
+  lint:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps: [{run: echo lint}]
+`,
+    { applied: true }
+  )
+  const inventory = { version: 1 as const, commit: "a", repository: "test", ...parsed }
+  expect(ci(inventory).jobs).toEqual([])
+  expect(notReplayed(inventory)[0]?.reasons).toContainEqual({
+    feature: "condition",
+    detail: expect.stringContaining("github.event.action")
+  })
+})
+
+it("passes the caller's activity into reusable workflows and leaves old and new PR head SHAs unknown", () => {
+  const parsed = readWorkflow(
+    "ci.yml",
+    `
+on: {pull_request: {types: [synchronize]}}
+jobs:
+  test:
+    uses: ./.github/workflows/called.yml
+`,
+    {
+      read: () => `
+on: workflow_call
+jobs:
+  lint:
+    if: github.event.action == 'synchronize'
+    runs-on: ubuntu-latest
+    steps: [{run: echo lint}]
+  previous:
+    if: github.event.before == null
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+  current:
+    if: github.event.after == null
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+`
+    }
+  )
+  const inventory = { version: 1 as const, commit: "a", repository: "test", ...parsed }
+  expect(ci(inventory).jobs.map((job) => job.id)).toContain("ci.yml:test/lint")
+  // The caller depends on all three child jobs, so it cannot be replayed in full.
+  expect(notReplayed(inventory).map(({ job }) => job)).toEqual([
+    "ci.yml:test",
+    "ci.yml:test/previous",
+    "ci.yml:test/current"
+  ])
 })

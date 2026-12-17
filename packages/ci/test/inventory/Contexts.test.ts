@@ -601,7 +601,11 @@ describe("standIns", () => {
 describe("eventFilesOf", () => {
   it("holds the event file of each event a replay can stand for", () => {
     const files = eventFilesOf(eliza)
-    expect(Object.keys(files)).toEqual(["pull_request", "push", "merge_group"])
+    expect(Object.keys(files)).toEqual(["pull_request", "pull_request_synchronize", "push", "merge_group"])
+    expect(JSON.parse(files.pull_request_synchronize)).toEqual({
+      ...JSON.parse(files.pull_request),
+      action: "synchronize"
+    })
     expect(files.pull_request).toBe(eventFile("pull_request", eliza))
     expect(files.push).toBe(eventFile("push", eliza))
     expect(files.merge_group).toBe(eventFile("merge_group", eliza))

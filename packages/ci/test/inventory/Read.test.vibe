@@ -144,7 +144,7 @@ it.layer(NodeServices.layer)("read", (it) => {
         })
         expect(decoded.toolchains).toContainEqual({ name: "just", source: "Justfile" })
         // A runner starts a workflow for an event: the inventory holds each event's file for a replay to write.
-        expect(Object.keys(decoded.events ?? {})).toEqual(["pull_request", "push", "merge_group"])
+        expect(Object.keys(decoded.events ?? {})).toEqual(["pull_request", "pull_request_synchronize", "push", "merge_group"])
         expect(JSON.parse(decoded.events?.["push"] ?? "")).toMatchObject({
           after: commitMark,
           before: parentMark,
