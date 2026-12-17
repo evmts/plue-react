@@ -12,6 +12,7 @@
 import * as Context from "effect/Context"
 import { performance } from "node:perf_hooks"
 import {
+  type CobuildScope,
   type CobuildStore,
   defaultBusyRetryMs,
   defaultConsecutiveFailureLimit,
@@ -19,6 +20,7 @@ import {
   defaultRenewIntervalMs,
   defaultRequestTimeoutMs,
   defaultStaleLockMs,
+  defaultTerminalTtlMs,
   newOwnerNonce
 } from "./CobuildProtocol.ts"
 
@@ -75,6 +77,7 @@ export interface Settings {
   readonly finishedMissDelayMs: number
   readonly consecutiveFailureLimit: number
   readonly staleLockMs: number
+  readonly terminalTtlMs?: number | undefined
   readonly fetch?: typeof globalThis.fetch | undefined
   readonly now: () => number
   readonly wallNow: () => number
@@ -98,6 +101,7 @@ export const defaultSettings: Settings = {
   finishedMissDelayMs: defaultFinishedMissDelayMs,
   consecutiveFailureLimit: defaultConsecutiveFailureLimit,
   staleLockMs: defaultStaleLockMs,
+  terminalTtlMs: defaultTerminalTtlMs,
   now: () => performance.now(),
   wallNow: () => Date.now(),
   newOwner: newOwnerNonce
@@ -121,6 +125,7 @@ export const Services = Context.Reference<Settings>("@smthrs/build-cli/Cobuild/S
  */
 export interface Lease {
   readonly kind: "local" | "remote"
+  readonly scope: CobuildScope
   readonly cobuildId: string
   readonly owner: string
   readonly isOwned: () => boolean
@@ -128,6 +133,15 @@ export interface Lease {
   readonly finish: () => Promise<void>
   readonly fail: () => Promise<void>
   readonly abandon: () => Promise<void>
+}
+
+const combineSignals = (
+  first: AbortSignal | undefined,
+  second: AbortSignal | undefined
+): AbortSignal | undefined => {
+  if (first === undefined) return second
+  if (second === undefined) return first
+  return AbortSignal.any([first, second])
 }
 
 /**
@@ -144,8 +158,14 @@ export const startLease = (options: {
   readonly acquiredAtMono: number
   readonly acquiredAtWall: number
   readonly onLost: () => void
+  readonly scope?: CobuildScope | undefined
+  readonly shareFailure?: boolean | undefined
+  readonly signal?: AbortSignal | undefined
 }): Lease => {
   const { cobuildId, owner, settings, store } = options
+  const scope: CobuildScope = options.scope ?? "attempt"
+  const shareFailure = options.shareFailure ?? (scope === "attempt")
+  const leaseSignal = options.signal
   let state: "owned" | "lost" | "closed" = "owned"
   let expiresAtMono = options.acquiredAtMono + settings.leaseTtlMs
   let expiresAtWall = options.acquiredAtWall + settings.leaseTtlMs
@@ -154,8 +174,10 @@ export const startLease = (options: {
   let backgroundAbort: AbortController | undefined
   let lostNotified = false
 
-  const isOwned = (): boolean =>
+  const isClockValid = (): boolean =>
     state === "owned" && settings.now() < expiresAtMono && settings.wallNow() < expiresAtWall
+
+  const isOwned = (): boolean => isClockValid() && leaseSignal?.aborted !== true
 
   const clearTimer = (): void => {
     if (timer !== undefined) {
@@ -164,9 +186,27 @@ export const startLease = (options: {
     }
   }
 
+  const onSignalAbort = (): void => {
+    // Halt renewals immediately so a cancelling leader stops extending its
+    // lease while its subprocesses tear down, without reporting lease loss.
+    clearTimer()
+    backgroundAbort?.abort()
+  }
+
+  const cleanupSignal = (): void => {
+    if (leaseSignal !== undefined) {
+      leaseSignal.removeEventListener("abort", onSignalAbort)
+    }
+  }
+
+  if (leaseSignal !== undefined && !leaseSignal.aborted) {
+    leaseSignal.addEventListener("abort", onSignalAbort, { once: true })
+  }
+
   const markLost = (): void => {
     if (state === "closed") return
     state = "lost"
+    cleanupSignal()
     clearTimer()
     if (!lostNotified) {
       lostNotified = true
@@ -178,7 +218,7 @@ export const startLease = (options: {
 
   const scheduleRenew = (delayMs: number): void => {
     clearTimer()
-    if (state !== "owned") return
+    if (state !== "owned" || leaseSignal?.aborted) return
     const wait = Math.max(1, Math.floor(delayMs))
     timer = setTimeout(() => {
       timer = undefined
@@ -188,14 +228,15 @@ export const startLease = (options: {
   }
 
   const renewOnce = async (signal?: AbortSignal | undefined): Promise<"owned" | "lost" | "retry"> => {
-    if (!isOwned()) {
+    if (signal?.aborted || leaseSignal?.aborted) return "lost"
+    if (!isClockValid()) {
       markLost()
       return "lost"
     }
     const sentMono = settings.now()
     const sentWall = settings.wallNow()
-    const reply = await store.send(cobuildId, "renew", owner, signal)
-    if (state !== "owned") return "lost"
+    const reply = await store.send(cobuildId, "renew", owner, combineSignals(signal, leaseSignal))
+    if (state !== "owned" || signal?.aborted || leaseSignal?.aborted) return "lost"
     if (reply.ok) {
       if (reply.state === "owned") {
         expiresAtMono = sentMono + settings.leaseTtlMs
@@ -210,7 +251,7 @@ export const startLease = (options: {
       return "lost"
     }
     if (reply.kind === "aborted") return "lost"
-    if (!isOwned()) {
+    if (!isClockValid()) {
       markLost()
       return "lost"
     }
@@ -218,12 +259,12 @@ export const startLease = (options: {
   }
 
   const runBackgroundRenew = async (): Promise<void> => {
-    if (state !== "owned") return
+    if (state !== "owned" || leaseSignal?.aborted) return
     const abort = new AbortController()
     backgroundAbort = abort
     const current = (async () => {
       const outcome = await renewOnce(abort.signal)
-      if (state !== "owned") return
+      if (state !== "owned" || leaseSignal?.aborted) return
       if (outcome === "owned") {
         scheduleRenew(settings.renewIntervalMs)
         return
@@ -254,21 +295,34 @@ export const startLease = (options: {
     clearTimer()
   }
 
+  const abandon = async (): Promise<void> => {
+    // Release an active local lease even when cancellation aborted the run so
+    // waiting peers can take over immediately instead of waiting for TTL.
+    const stillActive = isClockValid()
+    state = "closed"
+    cleanupSignal()
+    await stopRenewing(true)
+    if (stillActive && store.kind === "local" && store.release !== undefined) {
+      await store.release(cobuildId, owner).catch(() => undefined)
+    }
+  }
+
   scheduleRenew(settings.renewIntervalMs)
 
   return {
     kind: store.kind,
+    scope,
     cobuildId,
     owner,
     isOwned,
     async verifyForRemotePublish(signal): Promise<boolean> {
+      if (signal?.aborted || leaseSignal?.aborted) return false
       if (store.kind === "local") return true
-      if (signal?.aborted) return false
       clearTimer()
       if (inFlightRenew !== undefined) await inFlightRenew.catch(() => undefined)
       clearTimer()
-      if (signal?.aborted) return false
-      if (!isOwned()) {
+      if (signal?.aborted || leaseSignal?.aborted) return false
+      if (!isClockValid()) {
         markLost()
         return false
       }
@@ -284,29 +338,28 @@ export const startLease = (options: {
           return true
         }
       }
-      if (signal?.aborted) return false
+      if (signal?.aborted || leaseSignal?.aborted) return false
       markLost()
       return false
     },
     async finish(): Promise<void> {
+      cleanupSignal()
       await stopRenewing()
       const stillOwned = isOwned()
       state = "closed"
       if (stillOwned) await store.send(cobuildId, "finish", owner).catch(() => undefined)
     },
     async fail(): Promise<void> {
+      if (!shareFailure) {
+        await abandon()
+        return
+      }
+      cleanupSignal()
       await stopRenewing(true)
       const stillOwned = isOwned()
       state = "closed"
       if (stillOwned) await store.send(cobuildId, "fail", owner).catch(() => undefined)
     },
-    async abandon(): Promise<void> {
-      const stillOwned = isOwned()
-      state = "closed"
-      await stopRenewing(true)
-      if (stillOwned && store.kind === "local" && store.release !== undefined) {
-        await store.release(cobuildId, owner).catch(() => undefined)
-      }
-    }
+    abandon
   }
 }

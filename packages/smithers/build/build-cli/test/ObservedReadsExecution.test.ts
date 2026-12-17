@@ -1171,7 +1171,23 @@ const job = async (
   /** The archives kept beside the cache, by name. */
   const kept = async (): Promise<ReadonlyArray<string>> =>
     (await Fs.readdir(Path.join(root, ".flows", "kept")).catch(() => [])).filter((name) => name.endsWith(".tar")).sort()
-  return { base, outside, root, write, run, ran, checkout, exists, read, kept, logs, reasons, spent, unstored }
+  return {
+    base,
+    outside,
+    root,
+    write,
+    run,
+    ran,
+    checkout,
+    exists,
+    read,
+    kept,
+    logs,
+    reasons,
+    spent,
+    unstored,
+    environment
+  }
 }
 
 const all = (status: string) => ({ install: status, build: status, lint: status, test: status })
@@ -1256,6 +1272,29 @@ describe("a job of observed steps", () => {
     expect(await run()).toEqual(all("hit"))
     expect(await ran()).toEqual([])
     expect(exists("deps")).toBe(false)
+  })
+
+  tracedIt("defers only required producer archives before any step and revalidates after transfer", async () => {
+    const { checkout, environment, kept, ran, read, root, run, write } = await job()
+    expect(await run()).toEqual(all("ran"))
+    await ran()
+    await checkout()
+    const archives = await kept()
+    const dir = Path.join(root, ".flows")
+    const names = archives.map((name) => name.slice(0, -4))
+    expect(names).toHaveLength(2)
+    for (const name of names) await write(".flows/archive-index/" + name, "a".repeat(64))
+    await Fs.rename(Path.join(dir, "kept"), Path.join(dir, "download"))
+    Object.assign(environment, { SMITHERS_CI_ARCHIVE_PROBE: "1" })
+    expect(await run()).toEqual(all("hit"))
+    await write("tests/t.txt", "changed\n")
+    await expect(run()).rejects.toThrow("waiting for cached producer outputs")
+    expect(await ran()).toEqual([])
+    expect(JSON.parse(read(".flows/archive-request")).sort()).toEqual(names)
+    Reflect.deleteProperty(environment, "SMITHERS_CI_ARCHIVE_PROBE")
+    await Fs.rename(Path.join(dir, "download"), Path.join(dir, "kept"))
+    expect(await run()).toEqual({ install: "hit", build: "hit", lint: "hit", test: "ran" })
+    expect(await ran()).toEqual(["test"])
   })
 
   tracedIt("puts back what the steps before left when a step after them runs, and runs only that step", async () => {

@@ -248,6 +248,27 @@ describe("opt-in cooperative builds in the generated workflow", () => {
     }
   })
 
+  it("joins identical work across trusted default-branch commits only on explicit opt-in", () => {
+    const expr = envOf()["SMITHERS_COBUILD_DOMAIN"]!
+    const opted = { cobuild: "commits", cacheUrl: "https://cache.example.com", writeToken: "write-canary" }
+    const first = evalExpr(expr, opted)
+    expect(first).toBe("github:example/repo:branch:main")
+    expect(evalExpr(expr, { ...opted, runId: "9999", runAttempt: "2" })).toBe(first)
+    expect(evalExpr(expr, { ...opted, repository: "other/project" })).not.toBe(first)
+    for (
+      const overrides of [
+        { cobuild: "true" },
+        { cobuild: "" },
+        { cacheUrl: "" },
+        { writeToken: "" },
+        { refName: "feature" },
+        { refType: "tag" },
+        { event: "pull_request" },
+        { defaultBranch: "" }
+      ]
+    ) expect(evalExpr(expr, { ...opted, ...overrides })).toBe("")
+  })
+
   it("requires a configured shared cache URL and write token, and never exposes secret values", () => {
     const writeCanary = "w-secret-canary-do-not-expose"
     const readCanary = "r-secret-canary-do-not-expose"

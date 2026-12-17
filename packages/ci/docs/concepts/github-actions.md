@@ -397,6 +397,12 @@ For a single imported command, list every input as a comma-separated, repository
 
 On every event a single `ubuntu-latest` planner runs `apply --check` for the workflow. On a default branch push it fingerprints each eligible matrix entry. Every step in that entry must qualify, including setup. Symlinks or submodules prevent reuse. Workflows with more than 48 entries or oversized planning data use the ordinary matrix. On default-branch pushes an exact GitHub cache lookup can confirm an earlier success without downloading that job's artifacts. Only a successful check saves a receipt. The planner always retains ordinary checks and uncertain results. A changed file under the fixed directory prefix of a declared glob can cause an extra run. Pull requests run every entry. Unset the platform variable to stop accepting receipts, or change it to start with a cold cache.
 
+## Download a producer archive only on demand
+
+Set `SMITHERS_CI_LAZY_ARCHIVES: "true"` in the original step's environment and regenerate the workflow. This selects separate output archives for the generated workflow. Use it for observed jobs where restoring install or build directories takes longer than starting the executor again. It requires a CLI release with archive probing.
+
+The runner first restores records, manifests, a small index and the compile cache. A complete hit needs no retained output archive. If a later step must run, the executor requests the producers it needs before starting any step. The workflow checks their SHA-256 digests and runs the executor again with the available files. An evicted or corrupt archive causes a rebuild. Each transfer covers one producer's files together, with up to eight transfers in either direction per job. Larger jobs recompute any remaining missing outputs. Unchanged archived bytes need no new upload.
+
 ## Cooperative builds and runner archive cache
 
 These options require code added after `1.0.0-rc.23`. Use matching builds of
@@ -411,6 +417,12 @@ Both repository variables are optional. Leave them unset to keep existing behavi
 | ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
 | `SMITHERS_COBUILD`            | `true` | Passes `SMITHERS_COBUILD_CONTEXT` across parallel matrix legs on trusted default-branch pushes with a shared cache.  |
 | `SMITHERS_SKIP_ACTIONS_CACHE` | `true` | Skips `actions/cache` archive transfers on self-hosted runners with a shared cache on trusted default-branch pushes. |
+
+### Share work across commits
+
+When a second push arrives before the first finishes, set `SMITHERS_COBUILD` to `commits` to let identical eligible checks join across default-branch pushes. The workflow supplies `SMITHERS_COBUILD_DOMAIN` scoped to the repository and branch. Only use this on a trusted shared cache with write access. Checks still need a complete matching cache key and the offline declaration below. A canceled or failed owner does not publish a reusable failure across commits. Followers can take over or run locally. A superseded follower can stop waiting without canceling the owner.
+
+Use `true` instead to share within one attempt. Leave the variable unset to disable both modes.
 
 ### Cooperative builds
 

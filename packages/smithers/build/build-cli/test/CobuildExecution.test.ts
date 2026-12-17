@@ -1562,4 +1562,755 @@ export const Package = S.Package({ targets: { a } })`,
     expect(summary2.results[0]?.status).toBe("ran")
     expect(finishedGets).toBe(4)
   })
+
+  it("shares in-flight computations and verified results across overlapping commits in the same trusted domain without stale sharing", async () => {
+    const server = await startCacheAndCobuildServer({ leaseTtlMs: 30_000, busyRetryMs: 30 })
+    try {
+      const packageSource = `
+const shared = S.Shell.Build({ shell: "cat shared.in > shared.out", data: [S.file("//shared.in")], outFiles: ["shared.out"] })
+const changed = S.Shell.Build({ shell: "cat changed.in > changed.out", data: [S.file("//changed.in")], outFiles: ["changed.out"] })
+export const Package = S.Package({ targets: { shared, changed } })`
+      const wsCommitA = await createWorkspace({
+        packageSource,
+        files: { "shared.in": "same-across-shas\n", "changed.in": "commit-sha-1\n" }
+      })
+      const wsCommitB = await createWorkspace({
+        packageSource,
+        files: { "shared.in": "same-across-shas\n", "changed.in": "commit-sha-2\n" }
+      })
+
+      const domain = "github:example/repo:branch:main"
+      const sharedEntered = Promise.withResolvers<void>()
+      const commitBChangedDone = Promise.withResolvers<void>()
+      const execCounts = { shared: 0, changed: 0 }
+
+      const makeServices = (commit: "A" | "B"): ExecutionServices => {
+        const base = confinedTestServices()
+        return {
+          ...base,
+          exec: (opts, payload) =>
+            Effect.gen(function*() {
+              const cmd = payload.argv.join(" ")
+              const isShared = cmd.includes("shared.out")
+              if (isShared) {
+                execCounts.shared += 1
+                sharedEntered.resolve()
+                // Hold Commit A inside `//:shared` until Commit B finishes its own changed target.
+                if (commit === "A") yield* Effect.promise(() => commitBChangedDone.promise)
+              } else {
+                execCounts.changed += 1
+              }
+              const result = yield* base.exec(opts, payload)
+              if (!isShared && commit === "B") commitBChangedDone.resolve()
+              return result
+            })
+        }
+      }
+
+      const optsA: PackageExec.RunOptions = {
+        index: wsCommitA.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:shared", "//:changed"],
+        jobs: 1,
+        environment: cleanEnv({
+          SMITHERS_COBUILD_DOMAIN: domain,
+          SMITHERS_COBUILD_CONTEXT: "github:example/repo:100:1",
+          SMITHERS_CI_PRIORITY: "//:shared\n//:changed"
+        })
+      }
+      const optsB: PackageExec.RunOptions = {
+        index: wsCommitB.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:shared", "//:changed"],
+        jobs: 1,
+        environment: cleanEnv({
+          SMITHERS_COBUILD_DOMAIN: domain,
+          SMITHERS_COBUILD_CONTEXT: "github:example/repo:101:1",
+          SMITHERS_CI_PRIORITY: "//:shared\n//:changed"
+        })
+      }
+      const planA = await PackageExec.plan(optsA)
+      const planB = await PackageExec.plan(optsB)
+      const keyShared = planA.nodes.get("//:shared")!.keyPreview
+      const keyChangedA = planA.nodes.get("//:changed")!.keyPreview
+      const keyChangedB = planB.nodes.get("//:changed")!.keyPreview
+      expect(keyShared).toBe(planB.nodes.get("//:shared")!.keyPreview)
+      expect(keyChangedA).not.toBe(keyChangedB)
+
+      const cobuildSettings: Cobuild.Settings = {
+        ...Cobuild.defaultSettings,
+        leaseTtlMs: 30_000,
+        renewIntervalMs: 10_000,
+        busyRetryMs: 30,
+        waitBudgetMs: 10_000
+      }
+
+      const logsA: Array<string> = []
+      const logsB: Array<string> = []
+      const runA = Effect.runPromise(
+        executeEffect(planA, { ...optsA, log: (line) => logsA.push(line) }).pipe(
+          Effect.provideService(ExecutionServices, makeServices("A")),
+          Effect.provideService(Cobuild.Services, cobuildSettings)
+        )
+      )
+      await sharedEntered.promise
+      const runB = Effect.runPromise(
+        executeEffect(planB, { ...optsB, log: (line) => logsB.push(line) }).pipe(
+          Effect.provideService(ExecutionServices, makeServices("B")),
+          Effect.provideService(Cobuild.Services, cobuildSettings)
+        )
+      )
+
+      const [sumA, sumB] = await Promise.all([runA, runB])
+      expect(sumA.ok, logsA.join("\n")).toBe(true)
+      expect(sumB.ok, logsB.join("\n")).toBe(true)
+
+      // Untouched target ran once across both SHAs; changed target ran independently for each SHA.
+      expect(execCounts).toEqual({ shared: 1, changed: 2 })
+      expect(sumA.results.find((r) => r.label === "//:shared")?.status).toBe("ran")
+      expect(sumA.results.find((r) => r.label === "//:changed")?.status).toBe("ran")
+      expect(sumB.results.find((r) => r.label === "//:changed")?.status).toBe("ran")
+      expect(sumB.results.find((r) => r.label === "//:shared")?.status).toBe("hit")
+      expect(logsB.join("\n")).toContain("cobuild busy; waiting (remote)")
+      expect(logsB.join("\n")).toContain("cobuild hit after")
+
+      // Both commits materialize their exact verified outputs with zero stale cross-contamination.
+      expect(await Fs.readFile(Path.join(wsCommitA.root, "shared.out"), "utf8")).toBe("same-across-shas\n")
+      expect(await Fs.readFile(Path.join(wsCommitB.root, "shared.out"), "utf8")).toBe("same-across-shas\n")
+      expect(await Fs.readFile(Path.join(wsCommitA.root, "changed.out"), "utf8")).toBe("commit-sha-1\n")
+      expect(await Fs.readFile(Path.join(wsCommitB.root, "changed.out"), "utf8")).toBe("commit-sha-2\n")
+
+      // Wire contract uses the domain-separated cross-commit cobuild ID and fences PUT /ac before finish.
+      const domainSharedId = Cobuild.cobuildDomainKey(domain, keyShared)
+      const putShared = server.events.find((e) =>
+        e.method === "PUT" && e.route === `/ac/${encodeURIComponent(keyShared)}`
+      )
+      const finishShared = server.events.find((e) => e.cobuildId === domainSharedId && e.op === "finish")
+      expect(putShared).toBeDefined()
+      expect(finishShared).toBeDefined()
+      expect(putShared!.cobuildId).toBe(domainSharedId)
+      expect(putShared!.owner).toBe(finishShared!.owner)
+      expect(putShared!.seq).toBeLessThan(finishShared!.seq)
+      expect(server.cobuilds.has(Cobuild.cobuildDomainKey(domain, keyChangedA))).toBe(true)
+      expect(server.cobuilds.has(Cobuild.cobuildDomainKey(domain, keyChangedB))).toBe(true)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it("isolates forks, PR namespaces, read-only credentials, and distinct domains in cross-commit cobuild", async () => {
+    const server = await startCacheAndCobuildServer()
+    try {
+      const packageSource = `
+const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"] })
+export const Package = S.Package({ targets: { a } })`
+      const ws = await createWorkspace({ packageSource, files: { "in.txt": "domain-trust\n" } })
+      const domain = "github:upstream/repo:branch:main"
+
+      // 1. PR namespace (even if SMITHERS_COBUILD_DOMAIN and write token were present) -> ZERO remote /cobuild calls.
+      const prLogs: Array<string> = []
+      const prOpts: PackageExec.RunOptions = {
+        index: ws.index,
+        cacheDirectory: ".flows-pr-domain",
+        remoteCache: { ...trustedRemoteOf(server), publishNamespace: "pr-99" },
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        log: (line) => prLogs.push(line),
+        environment: cleanEnv({
+          SMITHERS_COBUILD_DOMAIN: domain,
+          SMITHERS_CACHE_NAMESPACE: "pr-99"
+        })
+      }
+      const prSum = await Effect.runPromise(
+        executeEffect(await PackageExec.plan(prOpts), prOpts).pipe(
+          Effect.provideService(ExecutionServices, confinedTestServices())
+        )
+      )
+      expect(prSum.ok).toBe(true)
+      expect(server.events.filter((e) => e.route.startsWith("/cobuild/"))).toEqual([])
+      expect(prLogs.join("\n")).toContain("cross-commit cobuild disabled under publish namespace")
+
+      // 2. Read-only PR credential (no writeToken) -> ZERO remote /cobuild calls.
+      const roLogs: Array<string> = []
+      const readOnlyRemote: Workspace.RemoteCacheAccess = {
+        endpoint: server.url,
+        credentials: { _tag: "split", readTokenEnv: "R", writeTokenEnv: "W" },
+        readToken: () => server.readToken,
+        writeToken: () => undefined,
+        publishNamespace: undefined,
+        enabled: true
+      }
+      const roOpts: PackageExec.RunOptions = {
+        index: ws.index,
+        cacheDirectory: ".flows-ro-domain",
+        remoteCache: readOnlyRemote,
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        log: (line) => roLogs.push(line),
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const roSum = await Effect.runPromise(
+        executeEffect(await PackageExec.plan(roOpts), roOpts).pipe(
+          Effect.provideService(ExecutionServices, confinedTestServices())
+        )
+      )
+      expect(roSum.ok).toBe(true)
+      expect(server.events.filter((e) => e.route.startsWith("/cobuild/"))).toEqual([])
+      expect(roLogs.join("\n")).toContain("trusted write credentials required")
+
+      // 3. Trusted upstream and distinct fork domain do not collide, and a read-only PR later reuses verified /ac hits.
+      const wsUpstream = await createWorkspace({ packageSource, files: { "in.txt": "domain-trust\n" } })
+      const wsFork = await createWorkspace({ packageSource, files: { "in.txt": "domain-trust\n" } })
+      const upstreamOpts: PackageExec.RunOptions = {
+        index: wsUpstream.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const upstreamPlan = await PackageExec.plan(upstreamOpts)
+      const key = upstreamPlan.nodes.get("//:a")!.keyPreview
+      const upSum = await Effect.runPromise(
+        executeEffect(upstreamPlan, upstreamOpts).pipe(
+          Effect.provideService(ExecutionServices, confinedTestServices())
+        )
+      )
+      expect(upSum.ok).toBe(true)
+      expect(server.cobuilds.has(Cobuild.cobuildDomainKey(domain, key))).toBe(true)
+      expect(server.cobuilds.has(Cobuild.cobuildDomainKey("github:fork/repo:branch:main", key))).toBe(false)
+
+      // Read-only PR on fresh workspace now gets a verified cache hit from /ac with zero /cobuild requests.
+      const cobuildCountBeforeRoHit = server.events.filter((e) => e.route.startsWith("/cobuild/")).length
+      const roHitOpts: PackageExec.RunOptions = {
+        index: wsFork.index,
+        cacheDirectory: ".flows-ro-hit",
+        remoteCache: readOnlyRemote,
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain, SMITHERS_CACHE_NAMESPACE: "pr-100" })
+      }
+      const roHitSum = await Effect.runPromise(
+        executeEffect(await PackageExec.plan(roHitOpts), roHitOpts).pipe(
+          Effect.provideService(ExecutionServices, confinedTestServices())
+        )
+      )
+      expect(roHitSum.ok).toBe(true)
+      expect(roHitSum.results[0]?.status).toBe("hit")
+      expect(await Fs.readFile(Path.join(wsFork.root, "out.txt"), "utf8")).toBe("domain-trust\n")
+      expect(server.events.filter((e) => e.route.startsWith("/cobuild/")).length).toBe(cobuildCountBeforeRoHit)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it("handles leader cancellation and follower takeover cleanly in both local and remote cross-commit builds", async () => {
+    const domain = "github:example/repo:branch:main"
+
+    // Part 1: Local offline cross-commit leader cancellation releases the lock immediately for follower takeover.
+    const sharedCache = await makeTempDir("smthrs-cobuild-local-takeover-")
+    const relativeCacheOf = (wsRoot: string): string => Path.relative(wsRoot, sharedCache).split(Path.sep).join("/")
+    const localPkg = `
+const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"], sandbox: "none" })
+export const Package = S.Package({ targets: { a } })`
+    const wsLocalA = await createWorkspace({ packageSource: localPkg, files: { "in.txt": "takeover-local\n" } })
+    const wsLocalB = await createWorkspace({ packageSource: localPkg, files: { "in.txt": "takeover-local\n" } })
+    const wsLocalC = await createWorkspace({ packageSource: localPkg, files: { "in.txt": "takeover-local\n" } })
+
+    const localAStarted = Promise.withResolvers<void>()
+    const localBWaiting = Promise.withResolvers<void>()
+    const localAHold = Promise.withResolvers<void>()
+    const localControllerA = new AbortController()
+    const localSettings: Cobuild.Settings = {
+      ...Cobuild.defaultSettings,
+      leaseTtlMs: 30_000,
+      renewIntervalMs: 10_000,
+      busyRetryMs: 25,
+      waitBudgetMs: 10_000
+    }
+    const localOptsA: PackageExec.RunOptions = {
+      index: wsLocalA.index,
+      cacheDirectory: relativeCacheOf(wsLocalA.root),
+      verb: "build",
+      patterns: ["//:a"],
+      jobs: 1,
+      signal: localControllerA.signal,
+      environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+    }
+    const localOptsB: PackageExec.RunOptions = {
+      index: wsLocalB.index,
+      cacheDirectory: relativeCacheOf(wsLocalB.root),
+      verb: "build",
+      patterns: ["//:a"],
+      jobs: 1,
+      environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+    }
+    const localOptsC: PackageExec.RunOptions = {
+      index: wsLocalC.index,
+      cacheDirectory: relativeCacheOf(wsLocalC.root),
+      verb: "build",
+      patterns: ["//:a"],
+      jobs: 1,
+      environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+    }
+
+    const baseLocal = executionServicesLive
+    const localExecA: ExecutionServices = {
+      ...baseLocal,
+      exec: () =>
+        Effect.gen(function*() {
+          localAStarted.resolve()
+          yield* Effect.callback<void>((resume) => {
+            let done = false
+            void localAHold.promise.then(() => {
+              if (!done) {
+                done = true
+                resume(Effect.void)
+              }
+            })
+            return Effect.sync(() => {
+              done = true
+            })
+          })
+          return { exitCode: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1 }
+        })
+    }
+
+    const localLogsB: Array<string> = []
+    const localRunA = Effect.runPromise(
+      executeEffect(await PackageExec.plan(localOptsA), localOptsA).pipe(
+        Effect.provideService(ExecutionServices, localExecA),
+        Effect.provideService(Cobuild.Services, localSettings)
+      ),
+      { signal: localControllerA.signal }
+    )
+    await localAStarted.promise
+
+    const localRunB = Effect.runPromise(
+      executeEffect(await PackageExec.plan(localOptsB), {
+        ...localOptsB,
+        log: (line) => {
+          localLogsB.push(line)
+          if (line.includes("cobuild busy; waiting (local)")) localBWaiting.resolve()
+        }
+      }).pipe(
+        Effect.provideService(ExecutionServices, baseLocal),
+        Effect.provideService(Cobuild.Services, localSettings)
+      )
+    )
+    await localBWaiting.promise
+
+    // Cancel leader A: B must take over promptly without waiting out the 30s lease TTL!
+    const cancelStarted = performance.now()
+    localControllerA.abort(new Error("commit A superseded"))
+    await expect(localRunA).rejects.toThrow()
+
+    const localSumB = await localRunB
+    expect(performance.now() - cancelStarted).toBeLessThan(5_000)
+    expect(localSumB.ok, localLogsB.join("\n")).toBe(true)
+    expect(localSumB.results[0]?.status).toBe("ran")
+    expect(localLogsB.join("\n")).toContain("cobuild lease acquired after")
+    expect(localLogsB.join("\n")).toContain("1 takeover")
+    expect(await Fs.readFile(Path.join(wsLocalB.root, "out.txt"), "utf8")).toBe("takeover-local\n")
+
+    // Commit C gets a verified cache hit immediately.
+    const localSumC = await Effect.runPromise(
+      executeEffect(await PackageExec.plan(localOptsC), localOptsC).pipe(
+        Effect.provideService(ExecutionServices, baseLocal),
+        Effect.provideService(Cobuild.Services, localSettings)
+      )
+    )
+    expect(localSumC.ok).toBe(true)
+    expect(localSumC.results[0]?.status).toBe("hit")
+    expect(await Fs.readFile(Path.join(wsLocalC.root, "out.txt"), "utf8")).toBe("takeover-local\n")
+
+    // Part 2: Remote cross-commit leader cancellation halts renewals, never publishes/finishes/fails,
+    // and follower B takes over with a fresh owner nonce.
+    const server = await startCacheAndCobuildServer({ leaseTtlMs: 250, busyRetryMs: 25 })
+    try {
+      const remotePkg = `
+const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"] })
+export const Package = S.Package({ targets: { a } })`
+      const wsRemA = await createWorkspace({ packageSource: remotePkg, files: { "in.txt": "takeover-remote\n" } })
+      const wsRemB = await createWorkspace({ packageSource: remotePkg, files: { "in.txt": "takeover-remote\n" } })
+
+      const remAStarted = Promise.withResolvers<void>()
+      const remBWaiting = Promise.withResolvers<void>()
+      const remAHold = Promise.withResolvers<void>()
+      const remControllerA = new AbortController()
+      const remSettings: Cobuild.Settings = {
+        ...Cobuild.defaultSettings,
+        leaseTtlMs: 250,
+        renewIntervalMs: 75,
+        busyRetryMs: 25,
+        waitBudgetMs: 10_000
+      }
+
+      const remOptsA: PackageExec.RunOptions = {
+        index: wsRemA.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        signal: remControllerA.signal,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const remOptsB: PackageExec.RunOptions = {
+        index: wsRemB.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const remPlanA = await PackageExec.plan(remOptsA)
+      const remPlanB = await PackageExec.plan(remOptsB)
+      const key = remPlanA.nodes.get("//:a")!.keyPreview
+      const cobuildId = Cobuild.cobuildDomainKey(domain, key)
+
+      const baseRemote = confinedTestServices()
+      const remExecA: ExecutionServices = {
+        ...baseRemote,
+        exec: () =>
+          Effect.gen(function*() {
+            remAStarted.resolve()
+            yield* Effect.callback<void>((resume) => {
+              let done = false
+              void remAHold.promise.then(() => {
+                if (!done) {
+                  done = true
+                  resume(Effect.void)
+                }
+              })
+              return Effect.sync(() => {
+                done = true
+              })
+            })
+            return { exitCode: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1 }
+          })
+      }
+
+      const remLogsB: Array<string> = []
+      const remRunA = Effect.runPromise(
+        executeEffect(remPlanA, remOptsA).pipe(
+          Effect.provideService(ExecutionServices, remExecA),
+          Effect.provideService(Cobuild.Services, remSettings)
+        ),
+        { signal: remControllerA.signal }
+      )
+      await remAStarted.promise
+      const ownerA = server.cobuilds.get(cobuildId)!.owner
+
+      const remRunB = Effect.runPromise(
+        executeEffect(remPlanB, {
+          ...remOptsB,
+          log: (line) => {
+            remLogsB.push(line)
+            if (line.includes("cobuild busy; waiting (remote)")) remBWaiting.resolve()
+          }
+        }).pipe(
+          Effect.provideService(ExecutionServices, baseRemote),
+          Effect.provideService(Cobuild.Services, remSettings)
+        )
+      )
+      await remBWaiting.promise
+
+      remControllerA.abort(new Error("remote commit A cancelled"))
+      await expect(remRunA).rejects.toThrow()
+
+      const remSumB = await remRunB
+      expect(remSumB.ok, remLogsB.join("\n")).toBe(true)
+      expect(remSumB.results[0]?.status).toBe("ran")
+      expect(remLogsB.join("\n")).toContain("cobuild lease acquired after")
+      expect(await Fs.readFile(Path.join(wsRemB.root, "out.txt"), "utf8")).toBe("takeover-remote\n")
+
+      // Leader A never sent fail or finish, and B published fenced with a fresh owner nonce before finishing.
+      expect(server.events.filter((e) => e.op === "fail")).toEqual([])
+      const finish = server.events.find((e) => e.cobuildId === cobuildId && e.op === "finish")
+      const putAc = server.events.find((e) => e.method === "PUT" && e.route === `/ac/${encodeURIComponent(key)}`)
+      expect(finish).toBeDefined()
+      expect(putAc).toBeDefined()
+      expect(finish!.owner).not.toBe(ownerA)
+      expect(putAc!.owner).toBe(finish!.owner)
+      expect(putAc!.seq).toBeLessThan(finish!.seq)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it("allows followers to drop or be superseded safely without disrupting the leader or remaining followers", async () => {
+    const server = await startCacheAndCobuildServer({ leaseTtlMs: 30_000, busyRetryMs: 25 })
+    try {
+      const domain = "github:example/repo:branch:main"
+      const packageSource = `
+const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"] })
+export const Package = S.Package({ targets: { a } })`
+      const wsA = await createWorkspace({ packageSource, files: { "in.txt": "follower-drop-safe\n" } })
+      const wsB = await createWorkspace({ packageSource, files: { "in.txt": "follower-drop-safe\n" } })
+      const wsC = await createWorkspace({ packageSource, files: { "in.txt": "follower-drop-safe\n" } })
+
+      const aStarted = Promise.withResolvers<void>()
+      const releaseA = Promise.withResolvers<void>()
+      const bWaiting = Promise.withResolvers<void>()
+      const cWaiting = Promise.withResolvers<void>()
+      let execCount = 0
+
+      const base = confinedTestServices()
+      const execA: ExecutionServices = {
+        ...base,
+        exec: (opts, payload) =>
+          Effect.gen(function*() {
+            execCount += 1
+            aStarted.resolve()
+            yield* Effect.promise(() => releaseA.promise)
+            return yield* base.exec(opts, payload)
+          })
+      }
+      const execFollower: ExecutionServices = {
+        ...base,
+        exec: (opts, payload) =>
+          Effect.gen(function*() {
+            execCount += 1
+            return yield* base.exec(opts, payload)
+          })
+      }
+
+      const cobuildSettings: Cobuild.Settings = {
+        ...Cobuild.defaultSettings,
+        leaseTtlMs: 30_000,
+        renewIntervalMs: 10_000,
+        busyRetryMs: 25,
+        waitBudgetMs: 15_000
+      }
+
+      const optsA: PackageExec.RunOptions = {
+        index: wsA.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const controllerB = new AbortController()
+      const optsB: PackageExec.RunOptions = {
+        index: wsB.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        signal: controllerB.signal,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+      const optsC: PackageExec.RunOptions = {
+        index: wsC.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "build",
+        patterns: ["//:a"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      }
+
+      const runA = Effect.runPromise(
+        executeEffect(await PackageExec.plan(optsA), optsA).pipe(
+          Effect.provideService(ExecutionServices, execA),
+          Effect.provideService(Cobuild.Services, cobuildSettings)
+        )
+      )
+      await aStarted.promise
+
+      const runB = Effect.runPromise(
+        executeEffect(await PackageExec.plan(optsB), {
+          ...optsB,
+          log: (line) => {
+            if (line.includes("cobuild busy; waiting (remote)")) bWaiting.resolve()
+          }
+        }).pipe(
+          Effect.provideService(ExecutionServices, execFollower),
+          Effect.provideService(Cobuild.Services, cobuildSettings)
+        ),
+        { signal: controllerB.signal }
+      )
+      const logsC: Array<string> = []
+      const runC = Effect.runPromise(
+        executeEffect(await PackageExec.plan(optsC), {
+          ...optsC,
+          log: (line) => {
+            logsC.push(line)
+            if (line.includes("cobuild busy; waiting (remote)")) cWaiting.resolve()
+          }
+        }).pipe(
+          Effect.provideService(ExecutionServices, execFollower),
+          Effect.provideService(Cobuild.Services, cobuildSettings)
+        )
+      )
+      await Promise.all([bWaiting.promise, cWaiting.promise])
+
+      // Supersede/cancel follower B while waiting: B drops immediately without affecting A or C.
+      const dropStart = performance.now()
+      controllerB.abort(new Error("follower B superseded"))
+      await expect(runB).rejects.toThrow()
+      expect(performance.now() - dropStart).toBeLessThan(2_000)
+
+      // Leader A completes normally; remaining follower C reuses A's verified result.
+      releaseA.resolve()
+      const [sumA, sumC] = await Promise.all([runA, runC])
+      expect(sumA.ok).toBe(true)
+      expect(sumC.ok, logsC.join("\n")).toBe(true)
+      expect(sumA.results[0]?.status).toBe("ran")
+      expect(sumC.results[0]?.status).toBe("hit")
+      expect(execCount).toBe(1)
+      expect(await Fs.readFile(Path.join(wsA.root, "out.txt"), "utf8")).toBe("follower-drop-safe\n")
+      expect(await Fs.readFile(Path.join(wsC.root, "out.txt"), "utf8")).toBe("follower-drop-safe\n")
+    } finally {
+      await server.close()
+    }
+  })
+
+  it("never poisons cross-commit domains on leader failure and rejects stale or corrupt cache entries", async () => {
+    const server = await startCacheAndCobuildServer({ leaseTtlMs: 200, busyRetryMs: 20 })
+    try {
+      const markerDir = await makeTempDir("smthrs-cobuild-domain-fail-")
+      const shouldPass = Path.join(markerDir, "pass")
+      const countFile = Path.join(markerDir, "runs")
+      const domain = "github:example/repo:branch:main"
+      const packageSource = `
+const check = S.Shell.Test({
+  shell: ${JSON.stringify(`printf x >> '${countFile}'; test -f '${shouldPass}'`)},
+  data: [S.file("//in.txt")]
+})
+export const Package = S.Package({ targets: { check } })`
+      const ws1 = await createWorkspace({ packageSource, files: { "in.txt": "domain-flaky\n" } })
+      const ws2 = await createWorkspace({ packageSource, files: { "in.txt": "domain-flaky\n" } })
+      const ws3 = await createWorkspace({ packageSource, files: { "in.txt": "domain-flaky\n" } })
+
+      const runCheck = async (ws: { readonly index: PackageIndex }, logs: Array<string> = []) => {
+        const opts: PackageExec.RunOptions = {
+          index: ws.index,
+          cacheDirectory: ".flows",
+          remoteCache: trustedRemoteOf(server),
+          verb: "test",
+          patterns: ["//:check"],
+          jobs: 1,
+          log: (line) => logs.push(line),
+          environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+        }
+        const plan = await PackageExec.plan(opts)
+        const base = confinedTestServices()
+        return {
+          plan,
+          summary: await Effect.runPromise(
+            executeEffect(plan, opts).pipe(
+              Effect.provideService(ExecutionServices, {
+                ...base,
+                exec: (execOpts, payload) => executionServicesLive.exec({ ...execOpts, sandbox: undefined }, payload)
+              }),
+              Effect.provideService(Cobuild.Services, {
+                ...Cobuild.defaultSettings,
+                leaseTtlMs: 200,
+                renewIntervalMs: 60,
+                busyRetryMs: 20,
+                finishedMissRetries: 1,
+                finishedMissDelayMs: 15,
+                waitBudgetMs: 5_000
+              })
+            )
+          )
+        }
+      }
+
+      // 1. Commit 1 fails: MUST NOT send `op: "fail"` and MUST NOT write `/ac`.
+      const res1 = await runCheck(ws1)
+      expect(res1.summary.ok).toBe(false)
+      expect(server.events.filter((e) => e.op === "fail")).toEqual([])
+      expect(server.ac.size).toBe(0)
+      expect(await Fs.readFile(countFile, "utf8")).toBe("x")
+
+      // 2. Commit 2 in the SAME domain takes over after leader 1's abandoned lease expires, runs,
+      // succeeds, and publishes!
+      await Fs.writeFile(shouldPass, "ok")
+      const res2 = await runCheck(ws2)
+      expect(res2.summary.ok, JSON.stringify(res2.summary)).toBe(true)
+      expect(res2.summary.results[0]?.status).toBe("ran")
+      expect(await Fs.readFile(countFile, "utf8")).toBe("xx")
+      expect(server.ac.size).toBe(1)
+
+      // 3. Commit 3 in the SAME domain gets a verified cache hit without re-running!
+      const res3 = await runCheck(ws3)
+      expect(res3.summary.ok).toBe(true)
+      expect(res3.summary.results[0]?.status).toBe("hit")
+      expect(await Fs.readFile(countFile, "utf8")).toBe("xx")
+
+      // 4. Even if a foreign client seeded `status: "failed"` on a domain key, a fresh commit runs independently!
+      const ws4 = await createWorkspace({ packageSource, files: { "in.txt": "foreign-failed\n" } })
+      const plan4 = await PackageExec.plan({
+        index: ws4.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "test",
+        patterns: ["//:check"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      })
+      const key4 = plan4.nodes.get("//:check")!.keyPreview
+      server.cobuilds.set(Cobuild.cobuildDomainKey(domain, key4), {
+        status: "failed",
+        owner: Cobuild.newOwnerNonce(),
+        expiresAtMs: Date.now() + 60_000
+      })
+      const logs4: Array<string> = []
+      const res4 = await runCheck(ws4, logs4)
+      expect(res4.summary.ok, logs4.join("\n")).toBe(true)
+      expect(res4.summary.results[0]?.status).toBe("ran")
+      expect(logs4.join("\n")).toContain("cobuild domain reported prior failure; running independently")
+
+      // 5. Stale/corrupt `/ac` entry under `finished` in domain mode is rejected and re-executed cleanly.
+      const ws5 = await createWorkspace({ packageSource, files: { "in.txt": "corrupt-domain\n" } })
+      const plan5 = await PackageExec.plan({
+        index: ws5.index,
+        cacheDirectory: ".flows",
+        remoteCache: trustedRemoteOf(server),
+        verb: "test",
+        patterns: ["//:check"],
+        jobs: 1,
+        environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
+      })
+      const key5 = plan5.nodes.get("//:check")!.keyPreview
+      server.cobuilds.set(Cobuild.cobuildDomainKey(domain, key5), {
+        status: "finished",
+        owner: Cobuild.newOwnerNonce(),
+        expiresAtMs: Date.now() + 60_000
+      })
+      server.ac.set(
+        key5,
+        JSON.stringify({
+          key: "stale-wrong-key",
+          target: "Shell.Test",
+          label: "//:check",
+          exitOk: true,
+          output: {},
+          storedAt: new Date().toISOString()
+        })
+      )
+      const logs5: Array<string> = []
+      const res5 = await runCheck(ws5, logs5)
+      expect(res5.summary.ok, logs5.join("\n")).toBe(true)
+      expect(res5.summary.results[0]?.status).toBe("ran")
+      expect(logs5.join("\n")).toContain("cobuild finished with no verified cache hit; running locally")
+    } finally {
+      await server.close()
+    }
+  })
 })

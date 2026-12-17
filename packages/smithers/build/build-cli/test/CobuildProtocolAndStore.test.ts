@@ -129,6 +129,36 @@ describe("CobuildProtocol", () => {
     expect(nonces.size).toBe(64)
   })
 
+  it("validates cross-commit domains, publish namespaces, and domain-separated cobuild keys", () => {
+    expect(Cobuild.normalizeDomain(undefined)).toEqual({ kind: "unset" })
+    expect(Cobuild.normalizeDomain("   ")).toEqual({ kind: "unset" })
+    expect(Cobuild.normalizeDomain("  github:org/repo:branch:main  ")).toEqual({
+      kind: "valid",
+      value: "github:org/repo:branch:main"
+    })
+    expect(Cobuild.normalizeDomain("bad\nline").kind).toBe("invalid")
+    expect(Cobuild.normalizeDomain("a".repeat(513)).kind).toBe("invalid")
+
+    expect(Cobuild.normalizePublishNamespace(undefined)).toBeUndefined()
+    expect(Cobuild.normalizePublishNamespace("   ")).toBeUndefined()
+    expect(Cobuild.normalizePublishNamespace(" pr-42 ")).toBe("pr-42")
+
+    const attemptId = Cobuild.cobuildKey("same-string", "full-key-a")
+    const domainId = Cobuild.cobuildDomainKey("same-string", "full-key-a")
+    const nsId = Cobuild.cobuildNamespacedKey("pr-42", "same-string", "full-key-a")
+    const splitA = Cobuild.cobuildDomainKey("ab", "c")
+    const splitB = Cobuild.cobuildDomainKey("a", "bc")
+    expect(domainId).toMatch(/^[0-9a-f]{64}$/)
+    expect(nsId).toMatch(/^[0-9a-f]{64}$/)
+    expect(domainId).not.toBe(attemptId)
+    expect(nsId).not.toBe(attemptId)
+    expect(nsId).not.toBe(domainId)
+    expect(splitA).not.toBe(splitB)
+    expect(Cobuild.cobuildKeyFor("domain", "same-string", "full-key-a")).toBe(domainId)
+    expect(Cobuild.cobuildKeyFor("attempt", "same-string", "full-key-a")).toBe(attemptId)
+    expect(Cobuild.cobuildKeyFor("attempt", "same-string", "full-key-a", "pr-42")).toBe(nsId)
+  })
+
   it("strictly validates cobuild JSON answers", () => {
     for (const state of ["owned", "busy", "finished", "failed", "lost"] as const) {
       expect(Cobuild.decodeAnswer({ state, retryAfterMs: 250 })).toEqual({ state, retryAfterMs: 250 })
@@ -320,6 +350,53 @@ describe("CobuildLocalStore", () => {
       state: "finished",
       retryAfterMs: 0
     })
+    await Fs.unlink(lockPath)
+  })
+
+  it("rejects stale same-owner resurrection, expires terminal records after terminalTtlMs, and honors abort on mutex wait", async () => {
+    const root = await makeTempDir("smithers-cobuild-local-ttl-")
+    let nowMs = 10_000
+    const store = await Cobuild.openLocalStore({
+      workspaceRoot: root,
+      cacheDirectory: ".flows",
+      leaseTtlMs: 1_000,
+      terminalTtlMs: 5_000,
+      busyRetryMs: 50,
+      staleLockMs: 60_000,
+      now: () => nowMs
+    })
+    const id = Cobuild.cobuildDomainKey("github:org/repo:branch:main", "key-ttl")
+    const owner1 = Cobuild.newOwnerNonce()
+    const owner2 = Cobuild.newOwnerNonce()
+
+    expect(await store.send(id, "acquire", owner1)).toEqual({ ok: true, state: "owned", retryAfterMs: 0 })
+    // Expire owner1's active lease: stale owner1 cannot resurrect it, while fresh owner2 takes over.
+    nowMs = 11_001
+    expect(await store.send(id, "acquire", owner1)).toEqual({ ok: true, state: "lost", retryAfterMs: 0 })
+    expect(await store.send(id, "acquire", owner2)).toEqual({ ok: true, state: "owned", retryAfterMs: 0 })
+
+    // Finish writes a bounded terminal record that answers until terminalTtlMs elapses.
+    expect(await store.send(id, "finish", owner2)).toEqual({ ok: true, state: "finished", retryAfterMs: 0 })
+    nowMs = 16_000
+    expect(await store.send(id, "acquire", Cobuild.newOwnerNonce())).toEqual({
+      ok: true,
+      state: "finished",
+      retryAfterMs: 0
+    })
+    // Once expired, stale owner2 sees lost while a fresh owner can cleanly reclaim.
+    nowMs = 16_002
+    expect(await store.send(id, "acquire", owner2)).toEqual({ ok: true, state: "lost", retryAfterMs: 0 })
+    const owner3 = Cobuild.newOwnerNonce()
+    expect(await store.send(id, "acquire", owner3)).toEqual({ ok: true, state: "owned", retryAfterMs: 0 })
+
+    // Contended mutex wait on renew aborts cleanly without waiting for maximumMutexWaitMs.
+    const lockPath = Path.join(root, ".flows", "cobuild", id.slice(0, 2), `${id}.lock`)
+    await Fs.writeFile(lockPath, JSON.stringify({ pid: process.pid, at: Date.now() }))
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new Error("stop mutex")), 20)
+    const started = performance.now()
+    expect(await store.send(id, "renew", owner3, controller.signal)).toMatchObject({ ok: false, kind: "aborted" })
+    expect(performance.now() - started).toBeLessThan(1_000)
     await Fs.unlink(lockPath)
   })
 })
@@ -675,6 +752,73 @@ describe("CobuildLease", () => {
     expect(lostCount).toBe(0)
     await lease2.abandon()
   })
+
+  it("abandons instead of sending fail in domain scope and halts renewals on run-signal cancellation while still releasing local locks", async () => {
+    const ops: Array<string> = []
+    let released = 0
+    const localStore: Cobuild.CobuildStore = {
+      kind: "local",
+      async send(_id, op) {
+        ops.push(op)
+        return { ok: true, state: "owned", retryAfterMs: 0 }
+      },
+      async release() {
+        released += 1
+      }
+    }
+    const domainLease = startLease({
+      store: localStore,
+      cobuildId: Cobuild.cobuildDomainKey("github:org/repo:branch:main", "key-dom-fail"),
+      owner: Cobuild.newOwnerNonce(),
+      settings: { ...Cobuild.defaultSettings, leaseTtlMs: 30_000, renewIntervalMs: 10_000 },
+      acquiredAtMono: performance.now(),
+      acquiredAtWall: Date.now(),
+      scope: "domain",
+      onLost: () => {}
+    })
+    expect(domainLease.scope).toBe("domain")
+    await domainLease.fail()
+    expect(ops).toEqual([])
+    expect(released).toBe(1)
+    expect(domainLease.isOwned()).toBe(false)
+
+    // Run-signal abort stops renewals immediately without reporting lease loss, blocks publish/finish,
+    // and still releases an active local lock on abandon().
+    const runAbort = new AbortController()
+    let lostCount = 0
+    const renewOps: Array<string> = []
+    let localReleases = 0
+    const cancelledLocal = startLease({
+      store: {
+        kind: "local",
+        async send(_id, op) {
+          renewOps.push(op)
+          return { ok: true, state: "owned", retryAfterMs: 0 }
+        },
+        async release() {
+          localReleases += 1
+        }
+      },
+      cobuildId: Cobuild.cobuildDomainKey("github:org/repo:branch:main", "key-sig-abort"),
+      owner: Cobuild.newOwnerNonce(),
+      settings: { ...Cobuild.defaultSettings, leaseTtlMs: 30_000, renewIntervalMs: 20 },
+      acquiredAtMono: performance.now(),
+      acquiredAtWall: Date.now(),
+      scope: "domain",
+      signal: runAbort.signal,
+      onLost: () => {
+        lostCount += 1
+      }
+    })
+    runAbort.abort(new Error("superseded"))
+    await sleep(60)
+    expect(renewOps).toEqual([])
+    expect(cancelledLocal.isOwned()).toBe(false)
+    expect(await cancelledLocal.verifyForRemotePublish()).toBe(false)
+    expect(lostCount).toBe(0)
+    await cancelledLocal.abandon()
+    expect(localReleases).toBe(1)
+  })
 })
 
 describe("Cobuild eligibility and trust boundaries", () => {
@@ -693,6 +837,68 @@ describe("Cobuild eligibility and trust boundaries", () => {
     expect(Cobuild.canUseRemoteCobuild({ ...trusted, publishNamespace: "pr-42" })).toBe(false)
     expect(Cobuild.canUseRemoteCobuild({ ...trusted, writeToken: () => undefined })).toBe(false)
     expect(Cobuild.canUseRemoteCobuild({ ...trusted, writeToken: () => "   " })).toBe(false)
+    expect(Cobuild.canUseRemoteCobuild(trusted, { SMITHERS_CACHE_NAMESPACE: "pr-42" })).toBe(false)
+    expect(Cobuild.canUseRemoteCobuild(trusted, { SMITHERS_CACHE_NAMESPACE: "   " })).toBe(true)
+
+    // resolveSessionPolicy isolates PR/fork namespaces and read-only credentials from cross-commit domains.
+    const warnings: Array<string> = []
+    const domainOnly = Cobuild.resolveSessionPolicy({
+      environment: { SMITHERS_COBUILD_DOMAIN: "github:org/repo:branch:main" },
+      remoteCache: trusted,
+      warn: (line) => warnings.push(line)
+    })
+    expect(domainOnly).toEqual({
+      scope: "domain",
+      context: "github:org/repo:branch:main",
+      domain: "github:org/repo:branch:main",
+      attemptContext: undefined,
+      publishNamespace: undefined,
+      remoteEligible: true
+    })
+    expect(warnings).toEqual([])
+
+    const prWarnings: Array<string> = []
+    expect(
+      Cobuild.resolveSessionPolicy({
+        environment: {
+          SMITHERS_COBUILD_DOMAIN: "github:org/repo:branch:main",
+          SMITHERS_CACHE_NAMESPACE: "pr-12"
+        },
+        remoteCache: trusted,
+        warn: (line) => prWarnings.push(line)
+      })
+    ).toBeUndefined()
+    expect(prWarnings.join("\n")).toContain("cross-commit cobuild disabled under publish namespace")
+
+    // With both domain and attempt context under a PR namespace, falls back to local isolated attempt only.
+    const prFallback = Cobuild.resolveSessionPolicy({
+      environment: {
+        SMITHERS_COBUILD_DOMAIN: "github:org/repo:branch:main",
+        SMITHERS_COBUILD_CONTEXT: "attempt-pr-12",
+        SMITHERS_CACHE_NAMESPACE: "pr-12"
+      },
+      remoteCache: trusted,
+      warn: () => {}
+    })
+    expect(prFallback).toEqual({
+      scope: "attempt",
+      context: "attempt-pr-12",
+      domain: undefined,
+      attemptContext: "attempt-pr-12",
+      publishNamespace: "pr-12",
+      remoteEligible: false
+    })
+
+    // Read-only remote credential refuses cross-commit domain even without a publish namespace.
+    const roWarnings: Array<string> = []
+    expect(
+      Cobuild.resolveSessionPolicy({
+        environment: { SMITHERS_COBUILD_DOMAIN: "github:org/repo:branch:main" },
+        remoteCache: { ...trusted, writeToken: () => undefined },
+        warn: (line) => roWarnings.push(line)
+      })
+    ).toBeUndefined()
+    expect(roWarnings.join("\n")).toContain("trusted write credentials required")
   })
 
   it("admits only deterministic declared-input side-effect-free targets", () => {
@@ -711,6 +917,7 @@ describe("Cobuild eligibility and trust boundaries", () => {
     expect(Cobuild.isEligibleNode(makeNode(), { ...baseCtx, readCache: false })).toBe(false)
     expect(Cobuild.isEligibleNode(makeNode(), { ...baseCtx, heldBack: true })).toBe(false)
     expect(Cobuild.isEligibleNode(makeNode({ cacheable: false }), baseCtx)).toBe(false)
+    expect(Cobuild.isEligibleNode(makeNode({ uncachedBecause: "incomplete contract" }), baseCtx)).toBe(false)
     expect(
       Cobuild.isEligibleNode(
         makeNode({
@@ -1083,5 +1290,86 @@ describe("Cobuild session fencing and bounds", () => {
       mode: "fail-open"
     })
     expect(waiter.phase("//:build", "key-phase")).toBe("fresh")
+  })
+
+  it("handles domain-mode foreign failures, remote 403 isolation, follower drop, and takeover metrics safely", async () => {
+    const root = await makeTempDir("smithers-cobuild-domain-session-")
+    const logs: Array<string> = []
+    const domain = "github:org/repo:branch:main"
+    const key = "key-domain-fail-open"
+    const cobuildId = Cobuild.cobuildDomainKey(domain, key)
+
+    // 1. Foreign `failed` record on a domain cobuildId must fail open (never short-circuit fail).
+    const local = await Cobuild.openLocalStore({ workspaceRoot: root, cacheDirectory: ".flows" })
+    const foreignOwner = Cobuild.newOwnerNonce()
+    expect(await local.send(cobuildId, "acquire", foreignOwner)).toMatchObject({ state: "owned" })
+    expect(await local.send(cobuildId, "fail", foreignOwner)).toMatchObject({ state: "failed" })
+
+    const domainSession = Cobuild.openSession(sessionOptions(root, {
+      environment: { SMITHERS_COBUILD_DOMAIN: domain },
+      log: (line) => logs.push(line)
+    }))!
+    expect(domainSession.scope).toBe("domain")
+    expect(domainSession.domain).toBe(domain)
+    expect(
+      await domainSession.enter({ label: "//:check", key, timeoutMs: 60_000, remotePublishable: false })
+    ).toMatchObject({ _tag: "run", lease: undefined, mode: "fail-open" })
+    expect(logs.join("\n")).toContain("cobuild domain reported prior failure; running independently")
+
+    // 2. Follower drop clears wait state and increments `dropped`, and takeover increments `takeover`.
+    const leader = Cobuild.openSession(sessionOptions(root, {
+      environment: { SMITHERS_COBUILD_DOMAIN: domain },
+      settings: { ...Cobuild.defaultSettings, busyRetryMs: 20 }
+    }))!
+    const followerDrop = Cobuild.openSession(sessionOptions(root, {
+      environment: { SMITHERS_COBUILD_DOMAIN: domain },
+      settings: { ...Cobuild.defaultSettings, busyRetryMs: 20 }
+    }))!
+    const followerTakeover = Cobuild.openSession(sessionOptions(root, {
+      environment: { SMITHERS_COBUILD_DOMAIN: domain },
+      settings: { ...Cobuild.defaultSettings, busyRetryMs: 20 }
+    }))!
+    const req = { label: "//:shared", key: "key-drop-takeover", timeoutMs: 60_000, remotePublishable: false }
+    const held = await leader.enter(req)
+    if (held._tag !== "run" || held.lease === undefined) throw new Error("expected owned lease")
+    expect(await followerDrop.enter(req)).toMatchObject({ _tag: "defer" })
+    expect(await followerTakeover.enter(req)).toMatchObject({ _tag: "defer" })
+
+    const dropSignal = new AbortController()
+    dropSignal.abort(new Error("superseded"))
+    expect(await followerDrop.enter({ ...req, signal: dropSignal.signal })).toEqual({ _tag: "aborted" })
+    expect(followerDrop.phase(req.label, req.key)).toBe("fresh")
+    expect(followerDrop.summaryLine()).toContain("1 dropped")
+
+    // Leader abandons -> followerTakeover takes over immediately!
+    await held.lease.abandon()
+    const taken = await followerTakeover.enter(req)
+    if (taken._tag !== "run" || taken.lease === undefined) throw new Error("expected takeover lease")
+    expect(followerTakeover.summaryLine()).toContain("1 takeover")
+    await taken.lease.abandon()
+
+    // 3. Domain session receiving 403 unauthorized from remote refuses subsequent local domain sharing too.
+    const remoteCache: Workspace.RemoteCacheAccess = {
+      endpoint: "https://cache.example.test",
+      credentials: { _tag: "split", readTokenEnv: "R", writeTokenEnv: "W" },
+      readToken: () => "ro",
+      writeToken: () => "revoked-write",
+      publishNamespace: undefined,
+      enabled: true
+    }
+    const denied = Cobuild.openSession(sessionOptions(root, {
+      environment: { SMITHERS_COBUILD_DOMAIN: domain },
+      remoteCache,
+      settings: {
+        ...Cobuild.defaultSettings,
+        fetch: (async () => new Response(null, { status: 403 })) as typeof globalThis.fetch
+      }
+    }))!
+    expect(
+      await denied.enter({ label: "//:a", key: "k1", timeoutMs: 60_000, remotePublishable: true })
+    ).toMatchObject({ _tag: "run", lease: undefined, allowRemotePublish: false, mode: "fail-open" })
+    expect(
+      await denied.enter({ label: "//:b", key: "k2", timeoutMs: 60_000, remotePublishable: true })
+    ).toMatchObject({ _tag: "run", lease: undefined, allowRemotePublish: false, mode: "fail-open" })
   })
 })

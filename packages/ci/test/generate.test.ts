@@ -229,6 +229,7 @@ describe("files", () => {
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL }}",
       SMITHERS_CACHE_TOKEN: token,
       SMITHERS_CACHE_NAMESPACE: cacheNamespace,
+      SMITHERS_COBUILD_DOMAIN: expect.stringContaining("vars.SMITHERS_COBUILD == 'commits'"),
       SMITHERS_COBUILD_CONTEXT: cobuildContext(undefined)
     })
     const notice = stepsOf(plain).findIndex((entry) => entry["name"] === "Shared cache")
@@ -254,6 +255,7 @@ describe("files", () => {
       SMITHERS_CACHE_URL: "${{ vars.SMITHERS_CACHE_URL || 'https://cache.example.com/it''s' }}",
       SMITHERS_CACHE_TOKEN: token,
       SMITHERS_CACHE_NAMESPACE: cacheNamespace,
+      SMITHERS_COBUILD_DOMAIN: expect.stringContaining("vars.SMITHERS_COBUILD == 'commits'"),
       SMITHERS_COBUILD_CONTEXT: cobuildContext("https://cache.example.com/it's")
     })
     expect(stepsOf(cached).map((entry) => entry["name"])).not.toContain("Shared cache")

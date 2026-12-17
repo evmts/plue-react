@@ -9,17 +9,29 @@ import { formatDuration } from "../Reporter.ts"
 import type * as Workspace from "../Workspace.ts"
 import { type Lease, type Settings, startLease } from "./CobuildLease.ts"
 import { openLocalStore } from "./CobuildLocalStore.ts"
-import { cobuildKey, type CobuildStore, contextEnvName, normalizeContext } from "./CobuildProtocol.ts"
+import { resolveSessionPolicy } from "./CobuildPolicy.ts"
+import { cobuildKeyFor, type CobuildScope, type CobuildStore } from "./CobuildProtocol.ts"
 import { makeRemoteStore } from "./CobuildRemoteStore.ts"
-import type { PackageNode } from "./PackageOptions.ts"
-import * as RulePolicy from "./RulePolicy.ts"
 
 export { defaultSettings, type Lease, Services, type Settings } from "./CobuildLease.ts"
 export { type LocalStoreOptions, openLocalStore } from "./CobuildLocalStore.ts"
 export {
+  canUseRemoteCobuild,
+  type EligibilityContext,
+  isEligibleNode,
+  type ResolvedSessionPolicy,
+  type ResolvePolicyOptions,
+  resolveSessionPolicy
+} from "./CobuildPolicy.ts"
+export {
+  cacheNamespaceEnvName,
   type CobuildAnswer,
+  cobuildDomainKey,
   cobuildKey,
+  cobuildKeyFor,
+  cobuildNamespacedKey,
   type CobuildOp,
+  type CobuildScope,
   type CobuildState,
   type CobuildStore,
   contextEnvName,
@@ -31,118 +43,26 @@ export {
   defaultRenewIntervalMs,
   defaultRequestTimeoutMs,
   defaultStaleLockMs,
+  defaultTerminalTtlMs,
+  domainEnvName,
   isCobuildId,
   isOwnerNonce,
   newOwnerNonce,
   normalizeContext,
+  normalizeDomain,
+  normalizePublishNamespace,
   type NormalizedContext,
   type StoreResult
 } from "./CobuildProtocol.ts"
 export { makeRemoteStore, type RemoteStoreOptions } from "./CobuildRemoteStore.ts"
 
-/**
- * Reports whether the resolved remote cache has trusted write authority for
- * remote cobuild coordination. Pull-request / namespaced jobs and read-only
- * credentials stay strictly read-only on the remote tier.
- *
- * @category guards
- * @since 1.0.0
- */
-export const canUseRemoteCobuild = (remoteCache: Workspace.RemoteCacheAccess | undefined): boolean => {
-  if (remoteCache === undefined || remoteCache.enabled === false) return false
-  if (remoteCache.publishNamespace !== undefined) return false
-  if (remoteCache.endpoint.trim() === "") return false
-  try {
-    const token = remoteCache.writeToken()
-    return typeof token === "string" && token.trim() !== ""
-  } catch {
-    return false
-  }
-}
-
-/**
- * Inputs evaluated by {@link isEligibleNode}.
- *
- * @category models
- * @since 1.0.0
- */
-export interface EligibilityContext {
-  readonly readCache: boolean
-  readonly heldBack: boolean
-  readonly remotelyPublishable: boolean
-}
-
-const excludedFamilies: ReadonlySet<PackageNode["family"]> = new Set([
-  "outward",
-  "service",
-  "agent",
-  "repository",
-  "refused",
-  "value",
-  "fetch",
-  "container",
-  "bundler"
-])
-
-const excludedRules: ReadonlySet<string> = new Set([
-  "Go.ModDownload",
-  "Owners.Codeowners",
-  "Owners.Tree",
-  "Github.CiGen",
-  "Github.Setup",
-  "Github.Workflow",
-  "Git.Commit",
-  "Git.Submodules",
-  "Git.Submodule",
-  "ImportClosure",
-  "Overlay",
-  "Cargo.Fetch",
-  "Install",
-  "Memory.Retain",
-  "Materialize",
-  "Clean",
-  "Shell.Run",
-  "Shell.Diff",
-  "Changesets.Version",
-  "Go.Lint",
-  "Go.Generate",
-  "Go.Packages",
-  "Npm.Published",
-  "Npm.Downstream",
-  "Cron"
-])
-
-/**
- * Reports whether `node` is a deterministic, declared-input, side-effect-free
- * target whose full cache key is known before execution and therefore eligible
- * for cobuild coordination.
- *
- * @category guards
- * @since 1.0.0
- */
-export const isEligibleNode = (node: PackageNode, context: EligibilityContext): boolean => {
-  if (!context.readCache || !node.cacheable || context.heldBack) return false
-  if (node.refusal !== undefined) return false
-  if (node.observed !== undefined) return false
-  if (node.machine !== undefined) return false
-  if (node.mode === "write") return false
-  if (node.approval !== undefined) return false
-  if (node.secrets.length > 0) return false
-  if (node.serviceDeps.length > 0) return false
-  if (node.shards > 1) return false
-  if (typeof node.sandbox === "object" && node.sandbox.network !== undefined && node.sandbox.network !== false) {
-    return false
-  }
-  const policy = RulePolicy.of(node.rule)
-  if (policy.outward === true || policy.service === true || policy.attended === true) return false
-  if (excludedFamilies.has(node.family) || excludedRules.has(node.rule)) return false
-  if (node.rule === "Generate" && (node.emit !== undefined || node.mode !== "check")) return false
-  if (node.rule === "Foundry.Fmt" && node.mode !== "check") return false
-  if (node.lane?.kind === "cargo" && node.lane.commands.length === 0) return false
-  // An attempt can fall back to an unconfined run. Its failure cannot answer
-  // for a peer, even on a host capable of enforcing the initial attempt.
-  if (node.evidence !== undefined && (node.evidence.mode !== "declared" || !context.remotelyPublishable)) return false
-  return true
+const combineSignals = (
+  first: AbortSignal | undefined,
+  second: AbortSignal | undefined
+): AbortSignal | undefined => {
+  if (first === undefined) return second
+  if (second === undefined) return first
+  return AbortSignal.any([first, second])
 }
 
 /**
@@ -171,7 +91,10 @@ export type EnterDecision =
  * @since 1.0.0
  */
 export interface Session {
+  readonly scope: CobuildScope
   readonly context: string
+  readonly domain: string | undefined
+  readonly attemptContext: string | undefined
   readonly remoteEnabled: boolean
   readonly phase: (
     label: string,
@@ -222,29 +145,30 @@ export interface OpenSessionOptions {
   readonly log: (line: string) => void
   readonly warn: (line: string) => void
   readonly settings: Settings
+  readonly signal?: AbortSignal | undefined
 }
 
 /**
- * Opens a cobuild session when `SMITHERS_COBUILD_CONTEXT` is explicitly set to
- * a valid non-empty attempt identifier; returns `undefined` when unset so runs
- * without it have zero behavior changes.
+ * Opens a cobuild session when `SMITHERS_COBUILD_DOMAIN` (cross-commit trusted
+ * domain) or `SMITHERS_COBUILD_CONTEXT` (single attempt) is explicitly set to
+ * a valid identifier and passes trust-boundary checks; returns `undefined`
+ * when unset so runs without it have zero behavior changes.
  *
  * @category constructors
  * @since 1.0.0
  */
 export const openSession = (options: OpenSessionOptions): Session | undefined => {
-  const normalized = normalizeContext(options.environment[contextEnvName])
-  if (normalized.kind === "unset") return undefined
-  if (normalized.kind === "invalid") {
-    options.warn(`smthrs: invalid ${contextEnvName} (${normalized.reason}); cobuild disabled`)
-    return undefined
-  }
-  const context = normalized.value
+  const policy = resolveSessionPolicy({
+    environment: options.environment,
+    remoteCache: options.remoteCache,
+    warn: options.warn
+  })
+  if (policy === undefined) return undefined
   const settings = options.settings
-  const remoteEligible = canUseRemoteCobuild(options.remoteCache)
+  const sessionSignal = options.signal
 
   let remoteStore: CobuildStore | undefined
-  if (remoteEligible && options.remoteCache !== undefined) {
+  if (policy.remoteEligible && options.remoteCache !== undefined) {
     try {
       remoteStore = makeRemoteStore({
         endpoint: options.remoteCache.endpoint,
@@ -272,6 +196,7 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
       workspaceRoot: options.workspaceRoot,
       cacheDirectory: options.cacheDirectory,
       leaseTtlMs: settings.leaseTtlMs,
+      terminalTtlMs: settings.terminalTtlMs,
       busyRetryMs: settings.busyRetryMs,
       staleLockMs: settings.staleLockMs,
       now: settings.wallNow
@@ -281,10 +206,12 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
   const leaseLostLogged = new Set<string>()
   const counts = {
     owned: 0,
+    takeovers: 0,
     waitedHits: 0,
     sharedFailures: 0,
     failOpens: 0,
-    leaseLosses: 0
+    leaseLosses: 0,
+    dropped: 0
   }
 
   const getWaitState = (label: string, key: string): WaitState | undefined => {
@@ -344,7 +271,10 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
   }
 
   return {
-    context,
+    scope: policy.scope,
+    context: policy.context,
+    domain: policy.domain,
+    attemptContext: policy.attemptContext,
     remoteEnabled: remoteStore !== undefined,
     phase(label, key) {
       const state = getWaitState(label, key)
@@ -355,13 +285,30 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
       return state.attempts > 0 ? "waiting" : "fresh"
     },
     async enter({ label, key, timeoutMs, remotePublishable, signal }): Promise<EnterDecision> {
-      if (signal?.aborted) return { _tag: "aborted" }
+      const activeSignal = combineSignals(signal, sessionSignal)
+      if (activeSignal?.aborted) {
+        if (waitStates.delete(label)) counts.dropped += 1
+        return { _tag: "aborted" }
+      }
       const existing = getWaitState(label, key)
-      const cobuildId = existing?.cobuildId ?? cobuildKey(context, key)
+      const cobuildId = existing?.cobuildId ??
+        cobuildKeyFor(policy.scope, policy.context, key, policy.publishNamespace)
       const owner = settings.newOwner()
       const remoteDisabled = remotePublishable && remoteStore !== undefined
         ? remoteStore.disabledReason?.()
         : undefined
+      if (policy.scope === "domain" && remoteDisabled === "unauthorized") {
+        // Server rejected our credential as read-only or revoked: do not join
+        // shared local domain leases either; execute independently locally.
+        counts.failOpens += 1
+        return {
+          _tag: "run",
+          lease: undefined,
+          allowRemotePublish: false,
+          mode: "fail-open",
+          waitedMs: waitedMsOf(existing)
+        }
+      }
       const useRemote = remotePublishable && remoteStore !== undefined && remoteDisabled === undefined
       // A coordinator that stopped answering, or refused this credential, may still hold another
       // runner's lease on this target. Only a service with no cobuild at all leaves a run that
@@ -399,9 +346,12 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
 
       const sentMono = settings.now()
       const sentWall = settings.wallNow()
-      const reply = await store.send(cobuildId, "acquire", owner, signal)
+      const reply = await store.send(cobuildId, "acquire", owner, activeSignal)
       if (!reply.ok) {
-        if (reply.kind === "aborted") return { _tag: "aborted" }
+        if (reply.kind === "aborted") {
+          if (waitStates.delete(label)) counts.dropped += 1
+          return { _tag: "aborted" }
+        }
         if (reply.kind === "throttled") {
           const state = ensureWaitState(label, key, cobuildId, unfencedPublish)
           state.waitStartedAt ??= sentMono
@@ -430,17 +380,19 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
       }
 
       if (reply.state === "owned") {
-        if (signal?.aborted) {
+        if (activeSignal?.aborted) {
           // The caller stopped listening while the grant was on its way, so nothing would ever
           // settle this lease. A local one is given back now; a remote one lapses on its TTL.
           if (store.kind === "local" && store.release !== undefined) {
             await store.release(cobuildId, owner).catch(() => undefined)
           }
+          if (waitStates.delete(label)) counts.dropped += 1
           return { _tag: "aborted" }
         }
         counts.owned += 1
         const waitedMs = waitedMsOf(existing)
         if (existing !== undefined && existing.attempts > 0) {
+          counts.takeovers += 1
           options.log(`${label}  cobuild lease acquired after ${formatDuration(waitedMs)}`)
         }
         const lease = startLease({
@@ -450,6 +402,9 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
           settings,
           acquiredAtMono: sentMono,
           acquiredAtWall: sentWall,
+          scope: policy.scope,
+          shareFailure: policy.scope === "attempt",
+          signal: sessionSignal,
           onLost: () => noteLeaseLost(label)
         })
         return {
@@ -494,6 +449,19 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
 
       if (reply.state === "failed") {
         const waitedMs = waitedMsOf(existing)
+        if (policy.scope === "domain") {
+          // Cross-commit domains never short-circuit on another commit's failure:
+          // run independently so transient or foreign failures never poison later SHAs.
+          counts.failOpens += 1
+          options.log(`${label}  cobuild domain reported prior failure; running independently`)
+          return {
+            _tag: "run",
+            lease: undefined,
+            allowRemotePublish: publishUnleased,
+            mode: "fail-open",
+            waitedMs
+          }
+        }
         waitStates.delete(label)
         counts.sharedFailures += 1
         return { _tag: "failed", mode: store.kind, waitedMs }
@@ -551,10 +519,12 @@ export const openSession = (options: OpenSessionOptions): Session | undefined =>
     summaryLine(): string | undefined {
       const parts: Array<string> = []
       if (counts.owned > 0) parts.push(`${counts.owned} owned`)
+      if (counts.takeovers > 0) parts.push(`${counts.takeovers} takeover`)
       if (counts.waitedHits > 0) parts.push(`${counts.waitedHits} waited-hit`)
       if (counts.sharedFailures > 0) parts.push(`${counts.sharedFailures} shared-fail`)
       if (counts.failOpens > 0) parts.push(`${counts.failOpens} fail-open`)
       if (counts.leaseLosses > 0) parts.push(`${counts.leaseLosses} lease-lost`)
+      if (counts.dropped > 0) parts.push(`${counts.dropped} dropped`)
       return parts.length === 0 ? undefined : `smthrs: cobuild: ${parts.join(", ")}`
     }
   }

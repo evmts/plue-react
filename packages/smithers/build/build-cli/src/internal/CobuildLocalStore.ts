@@ -18,6 +18,7 @@ import {
   defaultBusyRetryMs,
   defaultLeaseTtlMs,
   defaultStaleLockMs,
+  defaultTerminalTtlMs,
   isCobuildId,
   isOwnerNonce,
   newOwnerNonce,
@@ -127,7 +128,22 @@ const writeLocalRecord = async (path: string, record: LocalRecord): Promise<void
   }
 }
 
-const sleepMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const sleepMs = (ms: number, signal?: AbortSignal | undefined): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+      return
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 
 const reclaimStaleLock = async (
   lockPath: string,
@@ -202,12 +218,15 @@ const withFileMutex = async <A>(
   lockPath: string,
   staleLockMs: number,
   body: () => Promise<A>,
-  onContention?: () => A
+  onContention?: () => A,
+  signal?: AbortSignal | undefined,
+  onAbort?: () => A
 ): Promise<A> => {
   const deadline = Date.now() + maximumMutexWaitMs
   let acquired = false
   let ownedLock: NodeFs.BigIntStats | undefined
   for (let attempt = 0; !acquired; attempt += 1) {
+    if (signal?.aborted && onAbort !== undefined) return onAbort()
     try {
       const handle = await Fs.open(lockPath, "wx")
       try {
@@ -233,10 +252,11 @@ const withFileMutex = async <A>(
       // An acquiring worker can release its job slot. Renewals and terminal
       // writes already own a lease, so they briefly wait for the mutex.
       if (onContention !== undefined) return onContention()
+      if (signal?.aborted && onAbort !== undefined) return onAbort()
       if (Date.now() >= deadline) {
         throw new Error(`timed out waiting for local cobuild lock ${NodePath.basename(lockPath)}`)
       }
-      await sleepMs(Math.min(25, 5 + attempt * 2))
+      await sleepMs(Math.min(25, 5 + attempt * 2), signal)
     }
   }
   try {
@@ -263,6 +283,7 @@ export interface LocalStoreOptions {
   readonly workspaceRoot: string
   readonly cacheDirectory: string
   readonly leaseTtlMs?: number | undefined
+  readonly terminalTtlMs?: number | undefined
   readonly busyRetryMs?: number | undefined
   readonly staleLockMs?: number | undefined
   readonly now?: (() => number) | undefined
@@ -287,6 +308,7 @@ export const openLocalStore = async (options: LocalStoreOptions): Promise<Cobuil
   const realCobuildRoot = await Fs.realpath(cobuildRoot)
 
   const leaseTtlMs = options.leaseTtlMs ?? defaultLeaseTtlMs
+  const terminalTtlMs = options.terminalTtlMs ?? defaultTerminalTtlMs
   const busyRetryMs = options.busyRetryMs ?? defaultBusyRetryMs
   const staleLockMs = options.staleLockMs ?? defaultStaleLockMs
   const now = options.now ?? (() => Date.now())
@@ -318,100 +340,120 @@ export const openLocalStore = async (options: LocalStoreOptions): Promise<Cobuil
       }
       try {
         const paths = await pathsFor(cobuildId)
-        // Record writes are atomic renames, so terminal states and live foreign
-        // leases can answer busy polls lock-free without contending on `.lock`.
+        // Record writes are atomic renames, so unexpired terminal states, live
+        // foreign leases, and expired same-owner retries can answer lock-free
+        // without contending on `.lock`.
         if (op === "acquire") {
           const observed = await readLocalRecord(paths.record)
           if (observed !== undefined) {
-            if (observed.status === "finished") return { ok: true, state: "finished", retryAfterMs: 0 }
-            if (observed.status === "failed") return { ok: true, state: "failed", retryAfterMs: 0 }
-            if (observed.owner !== owner) {
-              const currentTime = now()
-              if (observed.expiresAtMs > currentTime) {
+            const currentTime = now()
+            if (observed.expiresAtMs <= currentTime) {
+              if (observed.owner === owner) return { ok: true, state: "lost", retryAfterMs: 0 }
+            } else {
+              if (observed.status === "finished") return { ok: true, state: "finished", retryAfterMs: 0 }
+              if (observed.status === "failed") return { ok: true, state: "failed", retryAfterMs: 0 }
+              if (observed.owner !== owner) {
                 const remaining = Math.max(10, observed.expiresAtMs - currentTime)
                 return { ok: true, state: "busy", retryAfterMs: Math.min(busyRetryMs, remaining) }
               }
             }
           }
         }
-        return await withFileMutex<StoreResult>(paths.lock, staleLockMs, async (): Promise<StoreResult> => {
-          const currentTime = now()
-          const existing = await readLocalRecord(paths.record)
-          switch (op) {
-            case "acquire": {
-              if (existing !== undefined) {
-                if (existing.status === "finished") return { ok: true, state: "finished", retryAfterMs: 0 }
-                if (existing.status === "failed") return { ok: true, state: "failed", retryAfterMs: 0 }
-                if (existing.owner !== owner && existing.expiresAtMs > currentTime) {
-                  const remaining = Math.max(10, existing.expiresAtMs - currentTime)
-                  return { ok: true, state: "busy", retryAfterMs: Math.min(busyRetryMs, remaining) }
+        return await withFileMutex<StoreResult>(
+          paths.lock,
+          staleLockMs,
+          async (): Promise<StoreResult> => {
+            const currentTime = now()
+            const existing = await readLocalRecord(paths.record)
+            switch (op) {
+              case "acquire": {
+                if (existing !== undefined) {
+                  if (existing.expiresAtMs <= currentTime) {
+                    if (existing.owner === owner) return { ok: true, state: "lost", retryAfterMs: 0 }
+                  } else {
+                    if (existing.status === "finished") return { ok: true, state: "finished", retryAfterMs: 0 }
+                    if (existing.status === "failed") return { ok: true, state: "failed", retryAfterMs: 0 }
+                    if (existing.owner !== owner) {
+                      const remaining = Math.max(10, existing.expiresAtMs - currentTime)
+                      return { ok: true, state: "busy", retryAfterMs: Math.min(busyRetryMs, remaining) }
+                    }
+                  }
                 }
+                await writeLocalRecord(paths.record, {
+                  v: 1,
+                  status: "active",
+                  owner,
+                  expiresAtMs: currentTime + leaseTtlMs,
+                  updatedAtMs: currentTime
+                })
+                return { ok: true, state: "owned", retryAfterMs: 0 }
               }
-              await writeLocalRecord(paths.record, {
-                v: 1,
-                status: "active",
-                owner,
-                expiresAtMs: currentTime + leaseTtlMs,
-                updatedAtMs: currentTime
-              })
-              return { ok: true, state: "owned", retryAfterMs: 0 }
-            }
-            case "renew": {
-              if (
-                existing === undefined || existing.status !== "active" ||
-                existing.owner !== owner || existing.expiresAtMs <= currentTime
-              ) {
-                return { ok: true, state: "lost", retryAfterMs: 0 }
+              case "renew": {
+                if (
+                  existing === undefined || existing.status !== "active" ||
+                  existing.owner !== owner || existing.expiresAtMs <= currentTime
+                ) {
+                  return { ok: true, state: "lost", retryAfterMs: 0 }
+                }
+                await writeLocalRecord(paths.record, {
+                  v: 1,
+                  status: "active",
+                  owner,
+                  expiresAtMs: currentTime + leaseTtlMs,
+                  updatedAtMs: currentTime
+                })
+                return { ok: true, state: "owned", retryAfterMs: 0 }
               }
-              await writeLocalRecord(paths.record, {
-                v: 1,
-                status: "active",
-                owner,
-                expiresAtMs: currentTime + leaseTtlMs,
-                updatedAtMs: currentTime
-              })
-              return { ok: true, state: "owned", retryAfterMs: 0 }
-            }
-            case "finish": {
-              if (existing !== undefined && existing.status === "finished" && existing.owner === owner) {
+              case "finish": {
+                if (
+                  existing !== undefined && existing.status === "finished" &&
+                  existing.owner === owner && existing.expiresAtMs > currentTime
+                ) {
+                  return { ok: true, state: "finished", retryAfterMs: 0 }
+                }
+                if (
+                  existing === undefined || existing.status !== "active" ||
+                  existing.owner !== owner || existing.expiresAtMs <= currentTime
+                ) {
+                  return { ok: true, state: "lost", retryAfterMs: 0 }
+                }
+                await writeLocalRecord(paths.record, {
+                  v: 1,
+                  status: "finished",
+                  owner,
+                  expiresAtMs: currentTime + terminalTtlMs,
+                  updatedAtMs: currentTime
+                })
                 return { ok: true, state: "finished", retryAfterMs: 0 }
               }
-              if (
-                existing === undefined || existing.status !== "active" ||
-                existing.owner !== owner || existing.expiresAtMs <= currentTime
-              ) {
-                return { ok: true, state: "lost", retryAfterMs: 0 }
-              }
-              await writeLocalRecord(paths.record, {
-                v: 1,
-                status: "finished",
-                owner,
-                expiresAtMs: currentTime,
-                updatedAtMs: currentTime
-              })
-              return { ok: true, state: "finished", retryAfterMs: 0 }
-            }
-            case "fail": {
-              if (existing !== undefined && existing.status === "failed" && existing.owner === owner) {
+              case "fail": {
+                if (
+                  existing !== undefined && existing.status === "failed" &&
+                  existing.owner === owner && existing.expiresAtMs > currentTime
+                ) {
+                  return { ok: true, state: "failed", retryAfterMs: 0 }
+                }
+                if (
+                  existing === undefined || existing.status !== "active" ||
+                  existing.owner !== owner || existing.expiresAtMs <= currentTime
+                ) {
+                  return { ok: true, state: "lost", retryAfterMs: 0 }
+                }
+                await writeLocalRecord(paths.record, {
+                  v: 1,
+                  status: "failed",
+                  owner,
+                  expiresAtMs: currentTime + terminalTtlMs,
+                  updatedAtMs: currentTime
+                })
                 return { ok: true, state: "failed", retryAfterMs: 0 }
               }
-              if (
-                existing === undefined || existing.status !== "active" ||
-                existing.owner !== owner || existing.expiresAtMs <= currentTime
-              ) {
-                return { ok: true, state: "lost", retryAfterMs: 0 }
-              }
-              await writeLocalRecord(paths.record, {
-                v: 1,
-                status: "failed",
-                owner,
-                expiresAtMs: currentTime,
-                updatedAtMs: currentTime
-              })
-              return { ok: true, state: "failed", retryAfterMs: 0 }
             }
-          }
-        }, op === "acquire" ? () => ({ ok: true, state: "busy", retryAfterMs: Math.min(25, busyRetryMs) }) : undefined)
+          },
+          op === "acquire" ? () => ({ ok: true, state: "busy", retryAfterMs: Math.min(25, busyRetryMs) }) : undefined,
+          signal,
+          () => ({ ok: false, kind: "aborted", reason: "aborted" })
+        )
       } catch (cause) {
         return { ok: false, kind: "unavailable", reason: failureMessage(cause) }
       }

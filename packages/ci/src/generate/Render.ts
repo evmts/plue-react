@@ -11,6 +11,7 @@ import type { Failure, GeneratedFile, GenerateOptions } from "../contract/Parts.
 import { reasonsSentence } from "../contract/Reasons.vibe"
 import { path as targetMapPath, type TargetMap } from "../contract/TargetMap.vibe"
 import { keepValue, keepVariable, keptNotes, type KeptRun, keptRuns, keptSteps } from "./Kept.vibe"
+import { lazySteps } from "./LazyArchives.ts"
 import { portablePlan } from "./PortablePlan.ts"
 import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
 import { type Leg, repositoryLabel, type StepPlan, type StepTarget, workflowPath } from "./Steps.vibe"
@@ -673,6 +674,15 @@ export const cobuildContext = (cache: string | undefined): string =>
   `${trustedDefaultBranchPush} && ` +
   "format('github:{0}:{1}:{2}', github.repository, github.run_id, github.run_attempt) || '' }}"
 
+// A separate opt-in keeps the existing run-attempt failure semantics.
+// Only the repository's trusted branch can share in-flight work across SHAs.
+const cobuildDomain = (cache: string | undefined): string =>
+  `\${{ vars.${cobuildVariable} == 'commits' && ` +
+  (cache === undefined ? "vars.SMITHERS_CACHE_URL != '' && " : "") +
+  "secrets.SMITHERS_CACHE_TOKEN != '' && " +
+  `${trustedDefaultBranchPush} && ` +
+  "format('github:{0}:branch:{1}', github.repository, github.ref_name) || '' }}"
+
 /**
  * The repository variable that opts into skipping the workflow's
  * `actions/cache` archive transfers on self-hosted runners with a shared
@@ -802,10 +812,11 @@ const renderWorkflow = (
   // What the workflow carries from one run to the next is Smithers build's own: its records, what each step left
   // for the steps after it, and its compiled code. No tool of a step keeps a cache there. A tool's cache is in the
   // step's own job, where the tool puts it, and is gone with the job, as on the runner of the original CI.
+  const lazy = plan.targets.some((target) => target.env["SMITHERS_CI_LAZY_ARCHIVES"] === "true")
   const kept = [
     `${stateDirectory}/cache`,
     `${stateDirectory}/${contentStore}`,
-    `${stateDirectory}/${keptFiles}`,
+    `${stateDirectory}/${lazy ? "archive-index" : keptFiles}`,
     `${stateDirectory}/${compiledCode}`
   ]
   const matrix = apart
@@ -838,7 +849,28 @@ const renderWorkflow = (
       )
     }))
     : plan.runners.map((name) => ({ os: runner(name) }))
-  const preflight = portable && results.length === 0 ? portablePlan(plan, rows, setup, pinned(cacheAction, refs), workspacePath) : undefined
+  const preflight = portable && results.length === 0
+    ? portablePlan(plan, rows, setup, pinned(cacheAction, refs), workspacePath)
+    : undefined
+  const command = `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
+    scheduleFlags === "" ? "" : ` ${scheduleFlags}`
+  } --cache-dir "${stateDirectory}"`
+  const environment = Yaml.mapping([
+    Yaml.entry("NODE_COMPILE_CACHE", `${stateDirectory}/${compiledCode}`),
+    // Two jobs on one runner: neither finds what the other left in `/tmp`.
+    ...(machines.size > 1 ? [Yaml.entry(ownTmpVariable, "required")] : []),
+    ...(machines.size > 0 ? [Yaml.entry("SMTHRS_MACHINES", machinesDirectory)] : []),
+    // The machines of the jobs whose steps send results out are left for those steps.
+    ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
+    Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
+    Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
+    Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
+    Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache)),
+    Yaml.entry("SMITHERS_COBUILD_DOMAIN", cobuildDomain(cache))
+  ])
+  const execution = lazy
+    ? lazySteps(cacheAction, command, environment, plan.targets.length, actionsCacheCondition(cache))
+    : [step([Yaml.entry("run", command), Yaml.entry("env", environment)], scheduleComment(schedule.mode))]
   return Yaml.document(
     Yaml.mapping([
       Yaml.entry("name", "Smithers CI", keepAsWritten),
@@ -903,32 +935,7 @@ const renderWorkflow = (
                       Yaml.entry("run", `echo ${JSON.stringify(noSharedCache)}`)
                     ])
                   ]),
-                  step(
-                    [
-                      Yaml.entry(
-                        "run",
-                        `npx --yes --package=@smthrs/cli@${release} smthrs ci ${selection}${
-                          scheduleFlags === "" ? "" : ` ${scheduleFlags}`
-                        } --cache-dir "${stateDirectory}"`
-                      ),
-                      Yaml.entry(
-                        "env",
-                        Yaml.mapping([
-                          Yaml.entry("NODE_COMPILE_CACHE", `${stateDirectory}/${compiledCode}`),
-                          // Two jobs on one runner: neither finds what the other left in `/tmp`.
-                          ...(machines.size > 1 ? [Yaml.entry(ownTmpVariable, "required")] : []),
-                          ...(machines.size > 0 ? [Yaml.entry("SMTHRS_MACHINES", machinesDirectory)] : []),
-                          // The machines of the jobs whose steps send results out are left for those steps.
-                          ...(results.length > 0 ? [Yaml.entry(keepVariable, keepValue(results))] : []),
-                          Yaml.entry("SMITHERS_CACHE_URL", cacheUrl(cache)),
-                          Yaml.entry("SMITHERS_CACHE_TOKEN", cacheToken),
-                          Yaml.entry("SMITHERS_CACHE_NAMESPACE", cacheNamespace),
-                          Yaml.entry("SMITHERS_COBUILD_CONTEXT", cobuildContext(cache))
-                        ])
-                      )
-                    ],
-                    scheduleComment(schedule.mode)
-                  ),
+                  ...execution,
                   ...(preflight === undefined ? [] : [preflight.save]),
                   // Each step that sends a job's results out, as the repository wrote it, after the job's own steps.
                   ...results.flatMap((run, order) => keptSteps(run.step, run.place, run.index, order))

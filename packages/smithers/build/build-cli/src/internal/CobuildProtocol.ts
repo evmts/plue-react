@@ -16,12 +16,40 @@ import { createHash, randomBytes } from "node:crypto"
 export const contextEnvName = "SMITHERS_COBUILD_CONTEXT"
 
 /**
+ * Environment variable opting a trusted run into cross-commit cobuild
+ * coordination across overlapping SHAs within one trust domain.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const domainEnvName = "SMITHERS_COBUILD_DOMAIN"
+
+/**
+ * Environment variable naming an untrusted publish namespace (such as a pull
+ * request or feature branch). Cross-commit cobuild domains refuse runs that
+ * carry a publish namespace.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const cacheNamespaceEnvName = "SMITHERS_CACHE_NAMESPACE"
+
+/**
  * Fixed lease lifetime in milliseconds (30 seconds).
  *
  * @category constants
  * @since 1.0.0
  */
 export const defaultLeaseTtlMs = 30_000
+
+/**
+ * Bounded lifetime for terminal (`finished` or `failed`) local cobuild records
+ * in milliseconds (1 hour), matching the remote coordinator's terminal TTL.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const defaultTerminalTtlMs = 3_600_000
 
 /**
  * Default lease renewal cadence in milliseconds (10 seconds).
@@ -79,6 +107,18 @@ const cobuildIdPattern = /^[0-9a-f]{64}$/
 const ownerNoncePattern = /^[0-9a-f]{32}$/
 const controlCharacters = /[\u0000-\u001f\u007f]/
 const validStates: ReadonlySet<string> = new Set(["owned", "busy", "finished", "failed", "lost"])
+
+/**
+ * Coordination scope of a cobuild session:
+ * - `"attempt"` coordinates peers inside one explicit attempt context and may
+ *   share failures within that attempt.
+ * - `"domain"` coordinates overlapping commits across SHAs in one trusted
+ *   domain using verified content keys, never sharing failures across commits.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type CobuildScope = "attempt" | "domain"
 
 /**
  * Operations accepted by the cobuild protocol.
@@ -204,6 +244,28 @@ export const normalizeContext = (value: string | undefined): NormalizedContext =
 }
 
 /**
+ * Validates `SMITHERS_COBUILD_DOMAIN`. Unset or blank leaves cross-commit
+ * domain coordination disabled; invalid values disable it with a diagnostic.
+ *
+ * @category validation
+ * @since 1.0.0
+ */
+export const normalizeDomain = (value: string | undefined): NormalizedContext => normalizeContext(value)
+
+/**
+ * Reads an untrusted publish namespace string. Any non-blank value is returned
+ * trimmed so trust guards fail closed even on malformed namespace values.
+ *
+ * @category validation
+ * @since 1.0.0
+ */
+export const normalizePublishNamespace = (value: string | undefined): string | undefined => {
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  return trimmed === "" ? undefined : trimmed
+}
+
+/**
  * Computes the 64 lowercase hex SHA-256 cobuild identifier from the attempt
  * context and the target's complete cache key.
  *
@@ -218,6 +280,60 @@ export const cobuildKey = (context: string, fullKey: string): string =>
       "utf8"
     )
     .digest("hex")
+
+/**
+ * Computes the 64 lowercase hex SHA-256 cobuild identifier for cross-commit
+ * coordination within a trusted domain. Uses a distinct domain-separation
+ * prefix so domain leases never collide with attempt-scoped leases.
+ *
+ * @category keys
+ * @since 1.0.0
+ */
+export const cobuildDomainKey = (domain: string, fullKey: string): string =>
+  createHash("sha256")
+    .update(
+      `smithers-cobuild-domain/1\u0000${Buffer.byteLength(domain, "utf8")}:${domain}\u0000` +
+        `${Buffer.byteLength(fullKey, "utf8")}:${fullKey}`,
+      "utf8"
+    )
+    .digest("hex")
+
+/**
+ * Computes an isolated local-only cobuild identifier bound to a publish
+ * namespace so namespaced runs sharing a local cache directory can never
+ * collide with trusted unnamespaced leases.
+ *
+ * @category keys
+ * @since 1.0.0
+ */
+export const cobuildNamespacedKey = (namespace: string, context: string, fullKey: string): string =>
+  createHash("sha256")
+    .update(
+      `smithers-cobuild-ns/1\u0000${Buffer.byteLength(namespace, "utf8")}:${namespace}\u0000` +
+        `${Buffer.byteLength(context, "utf8")}:${context}\u0000` +
+        `${Buffer.byteLength(fullKey, "utf8")}:${fullKey}`,
+      "utf8"
+    )
+    .digest("hex")
+
+/**
+ * Derives the cobuild identifier for a session's scope, value, target key, and
+ * optional publish namespace.
+ *
+ * @category keys
+ * @since 1.0.0
+ */
+export const cobuildKeyFor = (
+  scope: CobuildScope,
+  scopeValue: string,
+  fullKey: string,
+  publishNamespace?: string | undefined
+): string => {
+  if (scope === "domain") return cobuildDomainKey(scopeValue, fullKey)
+  return publishNamespace === undefined
+    ? cobuildKey(scopeValue, fullKey)
+    : cobuildNamespacedKey(publishNamespace, scopeValue, fullKey)
+}
 
 /**
  * Generates a fresh 32 lowercase hex owner nonce for one acquisition attempt.

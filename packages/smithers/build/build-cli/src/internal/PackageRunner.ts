@@ -958,7 +958,8 @@ const executeWith = (
       remoteCache: options.remoteCache,
       log,
       warn: reporter.warn,
-      settings: cobuildSettings
+      settings: cobuildSettings,
+      signal: options.signal
     })
     const store = yield* Effect.acquireRelease(
       services.cache({
@@ -2298,6 +2299,7 @@ const executeWith = (
             id: active.lease.cobuildId,
             owner: active.lease.owner,
             isCurrent: () => {
+              if (options.signal?.aborted || stoppedBy !== undefined) return false
               const current = active.lease!.isOwned()
               if (!current) cobuild.noteLeaseLost(node.label)
               return current
@@ -3804,8 +3806,28 @@ const executeWith = (
         ? undefined
         : "the files kept for it are not in the cache directory"
     }
-    const restorable = (node: PackageNode, stored: ObservedReads.Record): boolean =>
-      unrestorable(node, stored) === undefined
+    // A generated job can start with just records and their archive index.
+    // Collect only the verified upstream producers an actual miss would need.
+    const deferredArchives = new Set<string>()
+    const restorable = (node: PackageNode, stored: ObservedReads.Record): boolean => {
+      const reason = unrestorable(node, stored)
+      if (
+        reason === "the files kept for it are not in the cache directory" &&
+        hostEnvironment["SMITHERS_CI_ARCHIVE_PROBE"] === "1" && stored.kept !== undefined
+      ) {
+        const stem = NodePath.basename(keptStem(node.observed!, stored.kept.archive))
+        if (
+          /^[0-9a-f]{32}-[0-9a-f]{64}$/.test(stem) &&
+          NodeFs.existsSync(NodePath.join(keptDirectory, "..", "archive-index", stem))
+        ) {
+          deferredArchives.add(stem)
+          // Keep walking the dependency chain to collect all needed archives.
+          // A nonempty request always exits before scheduling any target.
+          return true
+        }
+      }
+      return reason === undefined
+    }
     /** Where the records of reads are kept: the cache's content store. */
     const recordStore = RecordStore.contentStore(root, cacheDirectory)
     /**
@@ -5697,7 +5719,7 @@ const executeWith = (
               let runDecision: Extract<Cobuild.EnterDecision, { readonly _tag: "run" }>
               if (typeof phase === "object") {
                 // Already saw `finished`: skip another cobuild RPC and only re-probe the cache.
-                if (options.signal?.aborted) {
+                if (options.signal?.aborted || stoppedBy !== undefined) {
                   cobuild.clearWait(node.label)
                   return fail("cobuild aborted")
                 }
@@ -6983,7 +7005,10 @@ const executeWith = (
                   yield* Effect.promise(() => lease.abandon())
                 }
               } else if (outcome.status === "failed") {
-                if (!options.signal?.aborted && stoppedBy === undefined && lease.isOwned()) {
+                if (
+                  cobuild?.scope !== "domain" && !options.signal?.aborted &&
+                  stoppedBy === undefined && lease.isOwned()
+                ) {
                   yield* Effect.promise(() => lease.fail())
                 } else {
                   yield* Effect.promise(() => lease.abandon())
@@ -7312,6 +7337,13 @@ const executeWith = (
         }
       })
     answered = yield* timed(undefined, "answer", answerTogether())
+    if (deferredArchives.size > 0) {
+      // Stop before the first effectful target. The wrapper always reruns the
+      // normal executor after its best-effort transfer, even on cache eviction.
+      const request = NodePath.join(keptDirectory, "..", "archive-request")
+      yield* joined(() => Fs.writeFile(request, JSON.stringify([...deferredArchives]), { flag: "wx" }))
+      return yield* Effect.fail(new RecorderStoppedError({ message: "waiting for cached producer outputs" }))
+    }
     const order = hostEnvironment["SMITHERS_CI_PRIORITY"]?.split("\n").slice(0, 100) ?? []
     yield* Executor.scheduleEffect(planned.workList, jobs, runOne, options.signal, {
       durations: options.durations,
