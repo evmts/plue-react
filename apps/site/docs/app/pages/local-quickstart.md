@@ -20,7 +20,7 @@ That is what we are building in this tutorial. You will create a tiny Node proje
 Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary; while 1.0 release candidates sit on `@next`, pass `@smthrs/cli@next`) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli
+npm install -g @smthrs/cli@next
 smthrs --version
 smthrs doctor
 ```

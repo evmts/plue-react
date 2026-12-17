@@ -18,10 +18,10 @@ The workflow-run source SHA can differ from the candidate's SHA when a workflow 
 
 The workflow prints each package version, tarball and planned consumer tags in promotion order. Publication uploads missing tarballs under `staging`. It verifies every package’s integrity and `npm view <name>@<version> version` before promoting any consumer tag.
 
-| Release    | `smithers-ci`       | Other packages |
-| ---------- | ------------------- | -------------- |
-| Prerelease | `next`              | `next`         |
-| Stable     | `latest`            | `latest`       |
+| Release    | `smithers-ci` | Other packages |
+| ---------- | ------------- | -------------- |
+| Prerelease | `next`        | `next`         |
+| Stable     | `latest`      | `latest`       |
 
 Use an exact version or `bunx smithers-ci@next` for previews. The publisher reserves `latest` for stable versions that pass the blocking release gates. Publication compares each planned tag independently and preserves any newer version by semver. It creates a missing tag and stops on an unreadable or invalid current version. The local release flow applies the same comparison. These tag writes follow the tested dependency-ordered roster, with `smthrs` last. Version reads retry with bounded backoff for registry propagation.
 
