@@ -551,6 +551,37 @@ describe("execution snapshot admission boundaries", () => {
     }))
   })
 
+  it.each(
+    [
+      ["\\", "directory", true],
+      ["/", "directory", false],
+      ["\\", "index", false],
+      ["\\", "open", false]
+    ] as const
+  )("handles %s snapshot sync denial at %s", async (sep, operation, allowed) => {
+    await run(Effect.gen(function*() {
+      const { fs, path, root, executable, digest, index, blob } = yield* fixture()
+      const directory = path.join(root, ".flows", "executions")
+      const failing = FileSystem.FileSystem.of({
+        ...fs,
+        open: (name, options) => {
+          if (operation === "open" && name === directory) return Effect.fail(denied("open", name))
+          const target = operation === "index" ? path.join(directory, `${digest}.json`) : directory
+          return fs.open(name, options).pipe(
+            Effect.map((file) => name === target ? { ...file, sync: Effect.fail(denied("sync", name)) } : file)
+          )
+        }
+      })
+      const snapshots = yield* Snapshot.makeFileSystem({ root }).pipe(
+        Effect.provideService(FileSystem.FileSystem, failing),
+        Effect.provideService(Path.Path, Path.Path.of({ ...path, sep }))
+      )
+      if (allowed) yield* snapshots.pin(executable)
+      else expect((yield* snapshots.pin(executable).pipe(Effect.flip)).code).toBe("unavailable")
+      expect(yield* fs.readFileString(index)).toBe(JSON.stringify(blob))
+    }))
+  })
+
   it("refuses denied publication lease acquisition without replacing retained admission", async () => {
     await run(Effect.gen(function*() {
       const { fs, root, executable, digest, index, blob } = yield* fixture()

@@ -130,7 +130,12 @@ export const makeFileSystem = (options: { readonly root: string; readonly store?
     const get = (digest: string) => store.get(digest).pipe(Effect.provideService(EffectDigest.Digest, crypto))
     const syncDirectories = Effect.gen(function*() {
       for (const parent of [directory, path.dirname(directory), root]) {
-        yield* Effect.scoped(Effect.flatMap(fs.open(parent, { flag: "r" }), (file) => file.sync))
+        // Windows refuses fsync on read-only directory handles. Keep directory opens
+        // and every writable index sync mandatory on all platforms.
+        yield* Effect.scoped(Effect.flatMap(fs.open(parent, { flag: "r" }), (file) =>
+          file.sync.pipe(
+            Effect.catchIf((error) => path.sep === "\\" && error.reason._tag === "PermissionDenied", () => Effect.void)
+          )))
       }
     })
     const lockfileDigest = measureLockfiles(root).pipe(
