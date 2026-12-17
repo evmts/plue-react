@@ -67,6 +67,7 @@ const temporary = (): string => {
 }
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   delete process.env["CFBOX"]
   for (const directory of made.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
@@ -647,13 +648,20 @@ it("relays both transport streams and collects each job's report", async () => {
   })
   const outcome = await run([url, "1234567", "--packs", packs(), "--out", result, "--job", "test"])
   stdout.mockRestore()
-  vi.unstubAllEnvs()
   expect(outcome.code).toBe(0)
   expect(outcome.stdout).toContain("jobs replayed: 1 of 2")
   expect(outcome.stdout).toContain("measured commits: 2/10 incomplete")
   expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("2/10 incomplete")
   expect(readFileSync(join(result, "1", "box.log"), "utf8")).toContain("progress")
   expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("68 of 80")
+  // Two distinct pairs and a warmup still fall short if the last pair is for another tip.
+  const replay = (tip: string) => run([url, tip, "--packs", packs(), "--out", temporary(), "--commits", "2"])
+  const wrong = await replay("1234567")
+  expect(wrong.code).toBe(0)
+  expect(wrong.stdout).toContain("measured commits: 2/2 incomplete")
+  const matching = await replay(report.commits[1].commit)
+  expect(matching.code).toBe(0)
+  expect(matching.stdout).toContain("measured commits: 2/2, warmup:")
 })
 
 it("shares one byte cap across relay streams and drains them after truncation", async () => {

@@ -21,8 +21,8 @@ node .smithers/flows/release/pack-release.mjs replay-packs --built
 
 ## Replay ten commits
 
-The helper measures ten commits by default. A full run needs eleven commits
-on the first-parent chain. The oldest warms the cache and is excluded from
+The helper measures ten commits by default. A full run needs at least eleven
+commits on the first-parent chain. The oldest warms the cache and is excluded from
 the ten measured pairs. Use `--commits` to choose a different count.
 
 This example fetches the js-yaml fork inside the container and saves the
@@ -102,7 +102,9 @@ The helper marks history incomplete if the last pair does not match the
 requested commit, IDs repeat or are invalid, warmup is missing, or the run
 stopped early. With `-- --cold`, it expects no warmup and labels a full set
 of pairs `cold`. These checks use the report from the box. They cannot
-independently verify the chain of commits.
+independently verify the chain of commits. An incomplete history does not
+change the replay exit code. Check the measured count and warmup even
+when the command exits successfully.
 
 Check job and matrix coverage separately. The collector cannot verify a
 speedup from the report. A failed transport takes precedence. After a

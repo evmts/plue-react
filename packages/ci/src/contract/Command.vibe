@@ -171,7 +171,7 @@ export const failureExitCodes = {
  */
 export const syntax = {
   value:
-    "A flag's value is the next argument, as in `--commits 5`. `--no-trial`, `--no-apply-check`, `--cold`, `--json`, `--allow-root`, `--check` and `--allow-docker` take no value.",
+    "A flag's value is the next argument, as in `--commits 10`. `--no-trial`, `--no-apply-check`, `--cold`, `--json`, `--allow-root`, `--check` and `--allow-docker` take no value.",
   help: "`--help` and `-h` are accepted on every command and print its commands and flags."
 } as const
 

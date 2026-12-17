@@ -105,8 +105,8 @@ console.log(\`\${ran} of \${planned.length} steps ran\`)`,
   ci: {
     label: "smithers-ci",
     filename: "Linux shell",
-    code: "bunx smithers-ci@1.0.0-rc.23 replay --commits 5 --out replay.html",
-    note: "Use a trusted TypeScript checkout on Linux with bubblewrap. Check which jobs ran and whether results agree before comparing times.",
+    code: "bunx smithers-ci@1.0.0-rc.23 replay --commits 10 --out replay.html",
+    note: "Use a trusted TypeScript checkout on Linux with bubblewrap. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
     href: "https://github.com/smithersai/smithers/blob/main/packages/ci/docs/reference/cli.md"
   },
   docs: { label: "Docs", href: "/docs/installation/" },

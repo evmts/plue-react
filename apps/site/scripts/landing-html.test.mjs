@@ -19,7 +19,7 @@ test("the built landing shows the launch thesis and two quickstarts", () => {
   assert.match(page, /<span>fix\.ts<\/span>/)
   assert.match(page, /Action\.make\(/)
   assert.match(page, /implementationVersion/)
-  assert.match(page, /bunx smithers-ci@1\.0\.0-rc\.23 replay/)
+  assert.match(page, /bunx smithers-ci@1\.0\.0-rc\.23 replay --commits 10\b/)
   assert.equal([...page.matchAll(/<button[^>]*data-copy-example/g)].length, 2)
   assert.doesNotMatch(page, /smthrs@next|codebase maintainer agent/)
   const buttons = [...page.matchAll(/<a class="landing-button[^"]*" href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]

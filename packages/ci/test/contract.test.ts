@@ -646,7 +646,7 @@ describe("contract 7: command surface", () => {
   it("names the document --json prints for exactly the commands that accept --json", () => {
     expect(Object.keys(Command.documents).sort()).toEqual([...Command.flags.json.on].sort())
     expect(Command.syntax.help).toContain("--help")
-    expect(Command.syntax.value).toContain("--commits 5")
+    expect(Command.syntax.value).toContain("--commits 10")
     // A person allows Docker for a replay, and for the files `apply` writes from what the replay measured.
     expect(Command.flags.job.on).toEqual(["", "replay"])
     expect(Command.flags.job.help).toContain("give it again for more")

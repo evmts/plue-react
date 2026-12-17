@@ -30,6 +30,14 @@ const fixture = (t) => {
   }
 }
 
+test("the repository and welcome page use the ten-commit CI quickstart", () => {
+  for (const path of ["README.md", "apps/site/docs/app/pages/welcome.md"]) {
+    const text = readFileSync(join(repo, path), "utf8")
+    assert.match(text, /bunx smithers-ci@\S+ --commits 10\b/, path)
+    assert.match(text, /11 first-parent commits/, path)
+  }
+})
+
 test("the committed pages are the generator's own output", () => {
   execFileSync(process.execPath, [join(site, "scripts/generate-project-copy.mjs"), "--check"], { stdio: "pipe" })
 })

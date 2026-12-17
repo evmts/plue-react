@@ -123,10 +123,10 @@ In the five-case experiment in [How Smithers Flows work](./packages/smithers/flo
 [Smithers CI](https://ci.smithers.sh) supports TypeScript projects only. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
 
 \`\`\`bash
-bunx smithers-ci@1.0.0-rc.23 --commits 5
+bunx smithers-ci@1.0.0-rc.23 --commits 10
 \`\`\`
 
-Check [which jobs ran](./packages/ci/docs/getting-started/quickstart.md) and whether their results agree before comparing times. Replay exits \`1\` on a mismatch. A short check can take longer to record than to run again. The [benchmarks](./packages/ci/docs/about/benchmarks.md) cover specific workloads, including warm offline checks on WhatsABI and a simulation with four workers. Keep your existing checks required while comparing workflows.
+A full run needs at least 11 first-parent commits. Smithers uses one for warmup and measures the next ten. Check [which jobs ran](./packages/ci/docs/getting-started/quickstart.md) and whether their results agree before comparing times. Replay exits \`1\` on a mismatch. A short check can take longer to record than to run again. The [benchmarks](./packages/ci/docs/about/benchmarks.md) cover specific workloads, including warm offline checks on WhatsABI and a simulation with four workers. Keep your existing checks required while comparing workflows.
 
 ## Open Smithers (\`smithers.sh\`)
 

@@ -6,8 +6,11 @@ Linux with working bubblewrap and the tools your project needs. Replay can
 run install scripts, download dependencies and execute tests from your history.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 5
+bunx smithers-ci@1.0.0-rc.23 --commits 10
 ```
+
+For a full run, fetch at least 11 first-parent commits. Smithers uses the
+oldest of those 11 for warmup and measures the next ten.
 
 Replay runs the supported jobs from GitHub Actions, Makefiles, Justfiles
 or `package.json` in temporary copies. Check the measured jobs, failures,
@@ -42,7 +45,7 @@ using them with a published package. The benchmarks below describe specific deve
   [published replay](docs/getting-started/quickstart.md). The source tree also
   supports macOS checks, but kernel read recording is Linux-only.
 - **Node.js 26.4.0 or later recommended** (and Bun if running via `bunx`, or use
-  `npx smithers-ci@1.0.0-rc.23`).
+  `npx smithers-ci@1.0.0-rc.23 --commits 10`).
 - **Untrusted repositories:** Local replay never starts a sandbox for you.
   Use the explicit Cloudflare Container workflow in
   [A repository you do not trust](docs/about/untrusted.md).

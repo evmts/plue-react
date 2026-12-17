@@ -317,6 +317,16 @@ describe("every docs page", () => {
     ])
   })
 
+  it("shows ten measured commits and a separate warmup in both package introductions", () => {
+    for (const page of ["README.md", "scripts/npm-readme.md"]) {
+      const intro = read(page).split("## ")[0]!
+      expect(intro, page).toMatch(/^bunx smithers-ci@\S+ --commits 10$/m)
+      expect(intro, page).toContain("11 first-parent commits")
+      expect(intro, page).toContain("warmup")
+      expect(read(page), page).toMatch(/npx smithers-ci@\S+ --commits 10`/)
+    }
+  })
+
   it("checks every launcher in the copied prompt before setup and replay", () => {
     const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
     const commands = [...prompt.matchAll(registryCommands)]
