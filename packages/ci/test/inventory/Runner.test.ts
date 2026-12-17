@@ -934,6 +934,67 @@ describe("write", () => {
       pass({ python: true }, `for p in python python3 pip pip3; do test -x "$RUNNER_TOOL_CACHE/python/bin/$p"; done`)
     })
 
+    it("replaces a complete set of legacy Python symlinks without touching their target", () => {
+      pass(
+        { first: true, job: "build" },
+        `
+        bin=$RUNNER_TOOL_CACHE/python/bin
+        mkdir -p "$bin"
+        printf legacy > "$HOME/old"
+        chmod +x "$HOME/old"
+        for tool in python python3 pip pip3; do ln -s "$HOME/old" "$bin/$tool"; done
+      `
+      )
+      pass(
+        { python: true },
+        `
+        for tool in python python3 pip pip3; do
+          file=$RUNNER_TOOL_CACHE/python/bin/$tool
+          test ! -L "$file"
+          test -x "$file"
+        done
+        test "$(cat "$HOME/old")" = legacy
+      `
+      )
+    })
+
+    it("repairs Python with the incomplete bin already first on PATH without targeting itself", () => {
+      const bin = pass(
+        { first: true, job: "build" },
+        `
+        bin=$RUNNER_TOOL_CACHE/python/bin
+        mkdir -p "$bin"
+        touch "$bin/python3" "$bin/unrelated" "$HOME/python3"
+        chmod +x "$bin/python3" "$HOME/python3"
+        echo "$bin"
+      `
+      ).trim()
+      // Compare the launcher text instead of executing a potentially recursive wrapper.
+      pass(
+        { python: true },
+        `
+        bin=$RUNNER_TOOL_CACHE/python/bin
+        test -f "$bin/unrelated"
+        printf '#!/usr/bin/env bash\\nexec %q "$@"\\n' "$HOME/python3" | cmp - "$bin/python3"
+        printf '#!/usr/bin/env bash\\nexec %q -m pip "$@"\\n' "$HOME/python3" | cmp - "$bin/pip"
+      `,
+        { env: { PATH: `${bin}:${at.home}:${process.env.PATH ?? "/usr/bin:/bin"}` } }
+      )
+    })
+
+    it("refuses a linked Python tool directory before repairing it", () => {
+      pass(
+        { first: true, job: "build" },
+        `
+        mkdir -p "$HOME/other/bin"
+        touch "$HOME/other/bin/pip3"
+        ln -s "$HOME/other" "$RUNNER_TOOL_CACHE/python"
+      `
+      )
+      expect(run({ python: true }, "true").status).toBe(1)
+      expect(readdirSync(join(at.home, "other/bin"))).toEqual(["pip3"])
+    })
+
     it("does not publish pip3 if installing another Python launcher fails", () => {
       const bin = pass(
         { first: true, job: "build" },

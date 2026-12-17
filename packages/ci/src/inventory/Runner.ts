@@ -861,15 +861,21 @@ const compileInShell = (node: Residual, emitter: Emitter): number => {
  */
 const python = (fail: (why: string) => string): ReadonlyArray<string> => [
   `__py=$RUNNER_TOOL_CACHE/python/bin`,
+  // Repair only the job's own aliases. A previous step can have linked a parent to another tool directory.
+  `[ ! -L "$RUNNER_TOOL_CACHE" ] && [ ! -L "$RUNNER_TOOL_CACHE/python" ] && [ ! -L "$__py" ] || ${
+    fail("the Python tool directory is a link")
+  }`,
   // An older step could publish pip3 before the other launchers. Check the whole set before reusing it.
   `__ci_python_ready() {`,
   `  local tool`,
   `  for tool in pip3 python python3 pip; do`,
-  `    [ -f "$__py/$tool" ] && [ -x "$__py/$tool" ] || return 1`,
+  `    [ ! -L "$__py/$tool" ] && [ -f "$__py/$tool" ] && [ -x "$__py/$tool" ] || return 1`,
   `  done`,
   `}`,
   `if ! __ci_python_ready; then`,
-  `  rm -f -- "$__py/pip3" || exit 1`,
+  // This bin may already be first on PATH. Never resolve a stale alias as its own replacement's interpreter.
+  `  rm -f -- "$__py/pip3" "$__py/python" "$__py/python3" "$__py/pip" || exit 1`,
+  `  hash -r`,
   `  __p=$(command -v python3 || command -v python) || ${fail("this job sets up Python, and this machine has none")}`,
   // Apple's python3 dispatches by the name it is invoked with. A link named python asks for a different tool.
   // Write fresh launchers so a link already in the tool directory cannot redirect a write.
