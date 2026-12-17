@@ -37,11 +37,26 @@ import type * as SavedProgram from "./SavedProgram.vibe"
 import { type Listen, listenTo } from "./Signals.ts"
 
 const errorLine = (text: string) => process.stderr.write(text + "\n")
-const here = fileURLToPath(import.meta.url)
-const source = here.endsWith(".ts")
-const api = async (): Promise<typeof SavedFlow> => {
-  return import(new URL(source ? "SavedFlow.vibe" : "SavedFlow.js", import.meta.url).href)
+
+/**
+ * Resolve the same runtime modules for loading, fingerprinting and launching
+ * the worker, both from a checkout and from the installed JavaScript.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const workerLayout = (url: string) => {
+  const here = fileURLToPath(url)
+  const source = here.endsWith(".ts")
+  return {
+    here,
+    file: (name: string) => new URL(name + (source ? name === "Saved" ? ".ts" : ".vibe" : ".js"), url),
+    // Resolve here because the child starts in the benchmarked checkout.
+    preload: () => source ? ["--import", import.meta.resolve("vibelang/register")] : []
+  }
 }
+const layout = workerLayout(import.meta.url)
+const api = async (): Promise<typeof SavedFlow> => import(layout.file("SavedFlow").href)
 const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 class Refusal extends Error {}
 const refuse = (message: string): never => {
@@ -110,12 +125,11 @@ const live = (pid: number) => {
 // from the journal so status and cancellation remain available throughout.
 const lease = (dir: string) => {
   const path = join(dir, "lease.sqlite")
-  if (!existsSync(path)) {
-    try {
-      closeSync(openSync(path, "wx", 0o600))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
-    }
+  // Exclusive creation is the existence check even if another worker just arrived.
+  try {
+    closeSync(openSync(path, "wx", 0o600))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
   }
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) {
@@ -132,9 +146,14 @@ const lease = (dir: string) => {
   }
 }
 
-// Platform operations that require Node file descriptor flags, a kernel
-// transaction, signal hooks, or a detached child with redirected descriptors.
-const nodeHost = {
+/**
+ * Platform operations that require Node file descriptor flags, a kernel
+ * transaction, signal hooks, or a detached child with redirected descriptors.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const nodeHost = {
   api,
   store,
   privateDir,
@@ -165,9 +184,7 @@ const nodeHost = {
     process.platform,
     process.arch,
     ...["Saved", "SavedProgram", "SavedFlow", "Cli", "../replay/Replay", "../native/Replay"].map((name) =>
-      digest(
-        readFileSync(new URL(name + (source ? name === "Saved" ? ".ts" : ".vibe" : ".js"), import.meta.url), "utf8")
-      )
+      digest(readFileSync(layout.file(name), "utf8"))
     )
   ],
   refusal: (cause: unknown) => cause instanceof Refusal ? cause.message : undefined,
@@ -178,10 +195,7 @@ const nodeHost = {
   output: (path: string) => openSync(path, "wx", 0o600),
   close: closeSync,
   detach: async (cwd: string, env: Environment, args: ReadonlyArray<string>, out: number, err: number) => {
-    // The launcher already registered the source loader in this process. Resolve it here
-    // for the detached worker, whose working directory belongs to the benchmarked repo.
-    const preload = source ? ["--import", import.meta.resolve("vibelang/register")] : []
-    const child = spawn(process.execPath, [...preload, here, ...args], {
+    const child = spawn(process.execPath, [...layout.preload(), layout.here, ...args], {
       cwd,
       env,
       detached: true,
@@ -210,9 +224,7 @@ const nodeHost = {
  */
 export type SavedHost = typeof nodeHost
 
-const load = async (): Promise<typeof SavedProgram> => {
-  return import(new URL(source ? "SavedProgram.vibe" : "SavedProgram.js", import.meta.url).href)
-}
+const load = async (): Promise<typeof SavedProgram> => import(layout.file("SavedProgram").href)
 
 /**
  * Start, inspect, stop or resume a local replay from its pinned plan.
@@ -225,15 +237,21 @@ export async function runSaved(argv: ReadonlyArray<string>, cwd: string, env: En
   return (await load()).command(nodeHost, argv, cwd, env)
 }
 
-if (process.argv[1] === here && process.argv[2] === "--worker") {
+/**
+ * Start a detached benchmark only when Node executes this file directly.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export async function startWorker(argv: ReadonlyArray<string>, env: Environment): Promise<void> {
+  if (argv[1] !== layout.here || argv[2] !== "--worker") return
   process.umask(0o077)
-  load().then((program) => program.worker(nodeHost, process.argv.slice(3), process.env)).then(
-    (code) => {
-      process.exitCode = code
-    },
-    () => {
-      errorLine("smithers-ci: saved benchmark failed.")
-      process.exitCode = 4
-    }
-  )
+  try {
+    process.exitCode = await (await load()).worker(nodeHost, argv.slice(3), env)
+  } catch {
+    errorLine("smithers-ci: saved benchmark failed.")
+    process.exitCode = 4
+  }
 }
+
+void startWorker(process.argv, process.env)

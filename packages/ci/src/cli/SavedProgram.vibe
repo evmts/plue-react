@@ -7,6 +7,7 @@
 
 import * as NodePath from "@effect/platform-node/NodePath"
 import type { SavedHost } from "./Saved.ts"
+import type { execute } from "./SavedFlow.vibe"
 import { type Environment, split } from "./Restart.ts"
 
 service Machine: SavedHost {}
@@ -410,23 +411,45 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
 }
 
 /**
+ * Run the controller with the caller's clock and console.
+ * @internal
+ * @since 1.0.0
+ * @category running
+ */
+export effect function controller(host: SavedHost, argv: ReadonlyArray<string>, cwd: string, env: Environment) {
+  provide Machine = host, NodePath.layer {
+    const json = argv.includes("--json")
+    const code = dispatch(argv, cwd, env, json) catch effect (failure) => {
+      const reason = failure._tag === "Refused" ? failure.reason
+        : "Could not access the private benchmark. Check the checkout and state directory."
+      try Console.error(json ? JSON.stringify({ error: reason }) : "smithers-ci: " + reason)
+      return failure._tag === "Refused" ? 2 : 4
+    }
+    return code
+  }
+}
+
+/**
  * Run a controller using the calling platform.
  * @since 1.0.0
  * @category running
  */
 export async function command(host: SavedHost, argv: ReadonlyArray<string>, cwd: string, env: Environment): Promise<number> {
-  return await runPromise(effect {
-    provide Machine = host, NodePath.layer {
-      const json = argv.includes("--json")
-      const code = dispatch(argv, cwd, env, json) catch effect (failure) => {
-        const reason = failure._tag === "Refused" ? failure.reason
-          : "Could not access the private benchmark. Check the checkout and state directory."
-        try Console.error(json ? JSON.stringify({ error: reason }) : "smithers-ci: " + reason)
-        return failure._tag === "Refused" ? 2 : 4
-      }
-      return code
-    }
-  })
+  return await runPromise(controller(host, argv, cwd, env))
+}
+
+type WorkerFailure = Refused | Unavailable | Effect.Error<ReturnType<typeof execute>>
+
+/**
+ * Run one generation with the caller's clock for heartbeats and receipts.
+ * @internal
+ * @since 1.0.0
+ * @category running
+ */
+export effect function runWorker(host: SavedHost, args: ReadonlyArray<string>, env: Environment): number!WorkerFailure {
+  provide Machine = host, NodePath.layer {
+    return try work(args, env)
+  }
 }
 
 /**
@@ -435,9 +458,5 @@ export async function command(host: SavedHost, argv: ReadonlyArray<string>, cwd:
  * @category running
  */
 export async function worker(host: SavedHost, args: ReadonlyArray<string>, env: Environment): Promise<number> {
-  return await runPromise(effect {
-    provide Machine = host, NodePath.layer {
-      return try work(args, env)
-    }
-  })
+  return await runPromise(runWorker(host, args, env))
 }
