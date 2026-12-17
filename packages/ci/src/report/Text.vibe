@@ -8,8 +8,9 @@
  * baseline and in each mode; a commit whose own CI could not be replayed is
  * listed with the reason. A CI
  * job that was not replayed is counted beside the commits and listed with its
- * reasons, and so is what the inventory could not read, so the speedup is
- * never read as covering them. A tool this machine has at another version
+ * reasons, and so is what the inventory could not read. Partial runs and
+ * runs with different tool versions show raw totals and paired medians
+ * without speedups. A tool this machine has at another version
  * than a job asks for is listed with both versions. Flaky verdicts are
  * counted beside the mismatches. A line names what recorded the files the
  * steps read, and why when it is not smthrs-observe on a machine it is built
@@ -41,7 +42,7 @@
  */
 
 import type { RenderReport } from "../contract/Parts.vibe"
-import { comparisonOf, type ReplayCommit, type RunTotals } from "../contract/ReplayReport.vibe"
+import type { ReplayCommit, RunTotals } from "../contract/ReplayReport.vibe"
 import {
   appliedTime,
   askedFor,
@@ -72,7 +73,6 @@ import {
   notReused,
   notReusedText,
   ownTargets,
-  ratio,
   reasons,
   recordedBy,
   rerunTime,
@@ -92,6 +92,7 @@ import {
   unreadText,
   verdict
 } from "./Format.vibe"
+import { timingOf } from "./Timing.ts"
 
 const width = 24
 
@@ -162,7 +163,7 @@ export const text: RenderReport = (report) => {
     return [...sections, [count(0, "commit")], ...commitsLeftLines].map(paragraph).join("\n\n")
   }
   if (report.targets !== undefined) sections.push([clean(ownTargets(report.targets))])
-  const sample = comparisonOf(report)
+  const { sample, speed, modes, limits } = timingOf(report)
   if (sample !== null) {
     const scale = Math.max(sample.baselineMedianMs, sample.normalMedianMs)
     sections.push([
@@ -173,20 +174,18 @@ export const text: RenderReport = (report) => {
       `${sample.withinFiveSeconds} of ${sample.commits} within 5s · ${sample.slower} slower`
     ])
   }
-  const modes = [
-    { name: "baseline", ms: report.baselineWallMs, ratio: undefined },
-    { name: "normal", ms: report.normalWallMs, ratio: report.speedup },
-    ...(report.fastWallMs === undefined ?
-      [] :
-      [{ name: "fast", ms: report.fastWallMs, ratio: ratio(report.baselineWallMs, report.fastWallMs) }])
-  ]
   const max = Math.max(...modes.map((mode) => mode.ms))
   const timeWidth = Math.max(...modes.map((mode) => duration(mode.ms).length))
   const ratioWidth = Math.max(...modes.map((mode) => (mode.ratio === undefined ? "" : times(mode.ratio)).length))
   if (speedupCommits(report) === 0) {
     sections.push([normalDiffers(report) ? noSpeedupMismatch : noSpeedup])
   } else {
-    sections.push([...(sample === null ? [] : ["Total CI time"]), `${speedup(report.speedup)} ${coverage(report)}`.trimEnd()])
+    sections.push(
+      sample === null ? [...limits] : [
+        "Total CI time",
+        ...(speed === undefined ? [] : [`${speedup(speed)} ${coverage(report)}`.trimEnd()])
+      ]
+    )
     sections.push(modes.map((mode) =>
       [
         mode.name.padEnd(8),
@@ -206,12 +205,12 @@ export const text: RenderReport = (report) => {
   const asked = askedFor(report)
   if (asked !== undefined) sections.push([clean(asked)])
   if (report.recorder !== undefined) sections.push([clean(recordedBy(report.recorder))])
-  const cpu = cpuTime(report)
+  const cpu = cpuTime(report, sample !== null)
   if (cpu !== undefined) sections.push([cpu])
   if (report.trialMs !== undefined) sections.push([trialTime(report.trialMs)])
   if (report.appliedMs !== undefined) sections.push([appliedTime(report.appliedMs)])
   if (report.firstRun !== undefined) sections.push([firstRunTime(report.firstRun)])
-  if (report.startCost !== undefined) sections.push([clean(startCost(report.startCost, report.commits))])
+  if (sample !== null && report.startCost !== undefined) sections.push([clean(startCost(report.startCost, report.commits))])
   if (report.cold !== undefined) sections.push([clean(coldStart(report.cold))])
   if (report.reruns !== undefined) sections.push([rerunTime(report.reruns)])
   if (report.diskHeldBytes !== undefined) sections.push([diskHeld(report.diskHeldBytes)])

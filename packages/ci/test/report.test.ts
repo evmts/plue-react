@@ -32,16 +32,21 @@ const clean: ReplayReport = {
 }
 
 /** No fast mode at all. */
-const normalOnly = (): ReplayReport => {
+const normalOnly = (baselineWallMs = 1_320_000, normalWallMs = 240_000): ReplayReport => {
   const { fast: _fast, model: _model, skipped: _skipped, ...first } = green
   return {
     version: 1,
     repository: "refcell/needlefish",
     jobs,
-    commits: [{ ...first, commit: "a1b2c3d4e5f6" }],
-    baselineWallMs: 1_320_000,
-    normalWallMs: 240_000,
-    speedup: 5.5,
+    commits: [{
+      ...first,
+      commit: "a1b2c3d4e5f6",
+      baseline: { ...first.baseline, wallMs: baselineWallMs },
+      normal: { ...first.normal, wallMs: normalWallMs }
+    }],
+    baselineWallMs,
+    normalWallMs,
+    speedup: normalWallMs === 0 ? 0 : baselineWallMs / normalWallMs,
     mismatches: 0
   }
 }
@@ -79,21 +84,21 @@ const hostile: ReplayReport = {
 }
 
 describe("text", () => {
-  it("leads with the mismatch, then the speedup, the bars, the counts and every mismatch", () => {
+  it("leads with the mismatch, gives raw timings and lists every mismatch", () => {
     expect(text(example)).toBe([
       "✗ 1 mismatch",
       "",
-      "5.5× faster over 1 of 2 commits · replayed work only",
+      "Totals for replayed work only · 1 of 2 commits",
       "",
       "baseline  ████████████████████████  22m 00s",
-      "normal    ████▍                      4m 00s   5.5×",
-      "fast      █▋                         1m 30s  14.7×",
+      "normal    ████▍                      4m 00s",
+      "fast      █▋                         1m 30s",
       "",
       "2 commits · 1 mismatch",
       "",
       "what the steps read was recorded by smthrs-observe",
       "",
-      "the steps used 1h 10m of CPU time as the baseline, 10m 00s in normal mode (7.0× less) and 3m 30s in fast mode (20.0× less)",
+      "the steps used 1h 10m of CPU time as the baseline, 10m 00s in normal mode and 3m 30s in fast mode",
       "",
       "the first run, with an empty cache, took 23m 10s as the baseline, 24m 30s in normal mode and 24m 40s in fast mode; it happens once and is in none of these times",
       "",
@@ -219,10 +224,10 @@ describe("text", () => {
   })
 
   it("says slower when normal mode took longer than the baseline", () => {
-    const slow = { ...normalOnly(), normalWallMs: 1_650_000, speedup: 0.8 }
+    const slow = normalOnly(1_320_000, 1_650_000)
     expect(text(slow).split("\n")).toContain("1.3× slower")
     // Much slower: the row's ratio agrees with the headline; it read `0.0×` under "26.1× slower".
-    const slower = { ...normalOnly(), baselineWallMs: 1000, normalWallMs: 26_100, speedup: 1000 / 26_100 }
+    const slower = normalOnly(1000, 26_100)
     expect(text(slower).split("Total CI time\n")[1]!.split("\n").slice(0, 4)).toEqual([
       "26.1× slower",
       "",
@@ -332,7 +337,7 @@ describe("a replay asked for some jobs only", () => {
 
   it("counts the jobs asked for, never a share of the CI's jobs, in the terminal", () => {
     const lines = text(asked).split("\n")
-    expect(lines).toContain("5.5× faster over 1 of 2 commits and 1 job asked for")
+    expect(lines).toContain("Totals for replayed work only · 1 of 2 commits · 1 job asked for")
     expect(lines).toContain("2 commits · 1 job asked for · 0 mismatches")
     expect(lines).toContain(
       "asked for ci.yml:test · with ci.yml:build, which ci.yml:test needs · 47 other jobs of the CI not asked for"
@@ -345,7 +350,7 @@ describe("a replay asked for some jobs only", () => {
       ...asked,
       asked: { jobs: ["ci.yml:<a>", "ci.yml:b"], needed: [], notAsked: 1 }
     })
-    expect(page).toContain("<p class=\"summary\">over 1 of 2 commits and 2 jobs asked for</p>")
+    expect(page).toContain("<p class=\"summary\">Totals for replayed work only · 1 of 2 commits · 2 jobs asked for</p>")
     expect(page).toContain("<p class=\"summary\">2 commits · 2 jobs asked for · 0 mismatches</p>")
     expect(page).toContain(
       "<p class=\"summary\">asked for ci.yml:&lt;a&gt;, ci.yml:b · 1 other job of the CI not asked for</p>"
@@ -518,10 +523,10 @@ describe("html", () => {
     expect(page).toMatch(/^<!doctype html>/)
     expect(page).toContain("<title>example/bun-turbo-monorepo · Smithers CI</title>")
     expect(page).toContain("<p class=\"alert\" role=\"alert\">1 mismatch</p>")
-    expect(page).toContain("<p class=\"hero\">5.5× faster</p>")
+    expect(page).not.toContain("class=\"hero\"")
     expect(page).toContain("aria-label=\"baseline 22m 00s, normal 4m 00s, fast 1m 30s\"")
     expect(page).toContain("<p class=\"summary\">2 commits · 1 mismatch</p>")
-    expect(page.indexOf("role=\"alert\"")).toBeLessThan(page.indexOf("class=\"hero\""))
+    expect(page.indexOf("role=\"alert\"")).toBeLessThan(page.indexOf("Totals for replayed work only"))
   })
 
   it("draws each bar as a share of the longest time", () => {
@@ -606,8 +611,12 @@ describe("html", () => {
   })
 
   it("draws empty bars when every time is zero", () => {
-    const page = html({ ...normalOnly(), baselineWallMs: 0, normalWallMs: 0 })
+    const page = html(normalOnly(0, 0))
     expect(page).toContain("style=\"width:0.00%\"")
+    for (const zero of [normalOnly(0, 100), normalOnly(100, 0)]) {
+      expect(text(zero)).not.toContain("×")
+      expect(html(zero)).not.toContain("×")
+    }
   })
 
   it("escapes the repository name, commit ids and labels", () => {
@@ -938,7 +947,7 @@ describe("failed steps", () => {
     expect(page).not.toContain("class=\"hero\"")
   })
 
-  it("keeps the speedup when the one mismatch is a step that fails with the files apply writes", () => {
+  it("withholds the speedup and keeps the raw timings when the files apply writes cause a mismatch", () => {
     const cause = "cspell read .smithers/WORKSPACE.smithers, which Smithers CI wrote."
     const mismatch = { label: "//:check", mode: "normal", baseline: "pass", got: "fail", cause } as const
     const measured = normalOnly()
@@ -948,9 +957,9 @@ describe("failed steps", () => {
       commits: measured.commits.map((commit) => ({ ...commit, mismatches: [mismatch] }))
     }
     const shown = text(report)
-    expect(shown.split("\n").slice(0, 3)).toEqual(["✗ 1 mismatch", "", "5.5× faster over replayed work only"])
+    expect(shown.split("\n").slice(0, 3)).toEqual(["✗ 1 mismatch", "", "Totals for replayed work only"])
     expect(shown).toContain(`normal  //:check  pass → fail\n  ${cause}`)
-    expect(body(html(report))).toContain("<p class=\"hero\">5.5× faster</p>")
+    expect(body(html(report))).not.toContain("class=\"hero\"")
     // With no baseline that passed there is no speedup, and the reason given is that one: normal mode's result
     // differs from no CI result.
     const failed: ReplayReport = {
@@ -983,11 +992,11 @@ describe("failed steps", () => {
   it("says how many jobs the numbers cover, beside the commits, and what finding them took", () => {
     const report: ReplayReport = { ...normalOnly(), jobs: { replayed: 3, total: 5 }, trialMs: 62_000 }
     const shown = text(report)
-    expect(shown).toContain("5.5× faster over 3 of 5 jobs\n")
+    expect(shown).toContain("Totals for replayed work only · 3 of 5 jobs\n")
     expect(shown).toContain("1 commit · 3 of 5 jobs · 0 mismatches")
     expect(shown).toContain("found the jobs that pass on this machine in 1m 02s, which is in none of these times")
     const page = body(html(report))
-    expect(page).toContain("<p class=\"summary\">over 3 of 5 jobs</p>")
+    expect(page).toContain("<p class=\"summary\">Totals for replayed work only · 3 of 5 jobs</p>")
     expect(page).toContain("1 commit · 3 of 5 jobs · 0 mismatches")
     expect(page).toContain("found the jobs that pass on this machine in 1m 02s")
   })
@@ -1052,7 +1061,11 @@ describe("failed steps", () => {
     // No commit reused every step and the start is shorter than the CI: reuse may still be faster.
     expect(text(short([at("35bae0d1", 1100, 1900, 11)], 900))).toContain(reuse)
     // A commit whose baseline failed says nothing about the CI's time.
-    const failed = { ...at("e0e0e0e0", 1100, 100, 0), baseline: { ...commit.baseline, ok: false, wallMs: 1100 } }
+    const failed = {
+      ...at("e0e0e0e0", 1100, 100, 0),
+      baseline: { ...commit.baseline, ok: false, wallMs: 1100 },
+      normal: { ...commit.normal, ok: false, wallMs: 100 }
+    }
     expect(text(short([...slower, failed], 1400))).toContain(startLonger)
   })
 
@@ -1069,7 +1082,7 @@ describe("failed steps", () => {
     expect(text({ ...report, baselineCpuMs: 0, normalCpuMs: 500 }).split("\n")).toContain(
       "the steps used 0ms of CPU time as the baseline and 500ms in normal mode"
     )
-    expect(body(html(example))).toContain("10m 00s in normal mode (7.0× less) and 3m 30s in fast mode (20.0× less)")
+    expect(body(html(example))).toContain("10m 00s in normal mode and 3m 30s in fast mode")
     // On a machine whose processes could not be read there is no such line.
     for (const unread of [normalOnly(), { ...normalOnly(), baselineCpuMs: 1 }, { ...normalOnly(), normalCpuMs: 1 }]) {
       expect(text(unread)).not.toContain("CPU time")
@@ -1100,7 +1113,7 @@ describe("failed steps", () => {
     expect(html(normalOnly())).not.toContain("started with an empty cache")
   })
 
-  it("names commits and jobs together when the speedup leaves out both", () => {
+  it("names commit and job omissions together instead of claiming a speedup", () => {
     const [first] = normalOnly().commits as [ReplayCommit]
     const report: ReplayReport = {
       ...normalOnly(),
@@ -1108,7 +1121,7 @@ describe("failed steps", () => {
       speedupCommits: 1,
       jobs: { replayed: 1, total: 2 }
     }
-    expect(text(report)).toContain("5.5× faster over 1 of 2 commits and 1 of 2 jobs\n")
+    expect(text(report)).toContain("Totals for replayed work only · 1 of 2 commits · 1 of 2 jobs\n")
   })
 
   it("keeps what it says of jobs and of the first run in the document", () => {
@@ -1140,8 +1153,9 @@ describe("failed steps", () => {
     expect(shown).not.toContain("found the jobs")
   })
 
-  it("qualifies the speedup of a report that gives no coverage", () => {
-    expect(text(example)).toContain("5.5× faster over 1 of 2 commits · replayed work only")
+  it("labels and limits a report that gives no coverage", () => {
+    expect(text(example)).toContain("Totals for replayed work only · 1 of 2 commits")
+    expect(text(example)).not.toContain("×")
   })
 
   it("shows the same on the page, escaped", () => {

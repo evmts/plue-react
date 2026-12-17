@@ -418,12 +418,12 @@ const beside = (baselineMs: number, modeMs: number): string => {
  * @category formatting
  * @since 0.1.0
  */
-export const cpuTime = (report: ReplayReport): string | undefined => {
+export const cpuTime = (report: ReplayReport, compare = comparisonOf(report) !== null): string | undefined => {
   const { baselineCpuMs: baseline, normalCpuMs: normal, fastCpuMs: fast } = report
   if (baseline === undefined || normal === undefined) return undefined
   const modes = [
-    `${duration(normal)} in normal mode${beside(baseline, normal)}`,
-    ...(fast === undefined ? [] : [`${duration(fast)} in fast mode${beside(baseline, fast)}`])
+    `${duration(normal)} in normal mode${compare ? beside(baseline, normal) : ""}`,
+    ...(fast === undefined ? [] : [`${duration(fast)} in fast mode${compare ? beside(baseline, fast) : ""}`])
   ]
   return `the steps used ${duration(baseline)} of CPU time as the baseline${modes.length === 1 ? " and" : ","} ${
     modes.join(" and ")

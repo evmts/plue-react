@@ -32,6 +32,7 @@ import {
   recordOf,
   recovered,
   replayable,
+  replayCoverage,
   reportOf,
   runNames,
   seenIn,
@@ -1128,6 +1129,37 @@ describe("reportOf", () => {
     const toolVersions = [{ job: "ci.yml:test", tool: "node", asked: "22.x", found: "26.5.0" }]
     expect(reportOf({ ...read, toolVersions }, [entry], nothing).toolVersions).toEqual(toolVersions)
     expect(reportOf(read, [entry], nothing).toolVersions).toBeUndefined()
+  })
+
+  it("keeps tool and cache differences seen only before the newest commit, once each", () => {
+    const version = { job: "test", tool: "node", asked: "22.x", found: "26.5.0" }
+    const cached = { ...step("test1", "true"), withheld: ["TURBO_TOKEN"] }
+    const older = { ...read, toolVersions: [version], jobs: [job("test", { steps: [cached] })] }
+    const newest = { ...read, jobs: [job("test")] }
+    const coverage = replayCoverage()
+    const commits = [older, older, newest].map((inventory, index) => ({
+      ...entry,
+      commit: String(index),
+      ...coverage.record(inventory, [{ job: "test" }], [])
+    }))
+    const report = finishedReport(newest, commits, {
+      ...coverage.summary(commits),
+      fastAsked: false,
+      fastNotMeasured: undefined,
+      rows: [],
+      selected: new Map(),
+      flaky: 0,
+      fastFlaky: 0
+    })
+    expect(report.jobs).toEqual({ replayed: 1, total: 1 })
+    expect(report.toolVersions).toEqual([version])
+    expect(report.withheld).toEqual(["TURBO_TOKEN"])
+    // A separate replay with only the matching commit has no warnings.
+    const fresh = replayCoverage()
+    const pair = { ...entry, ...fresh.record(newest, [{ job: "test" }], []) }
+    const clean = reportOf(newest, [pair], { ...nothing, ...fresh.summary([pair]) })
+    expect(clean.toolVersions).toBeUndefined()
+    expect(clean.withheld).toBeUndefined()
   })
 
   it("names the cache credentials a kept job ran without", () => {

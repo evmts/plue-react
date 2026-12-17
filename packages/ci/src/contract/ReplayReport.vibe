@@ -534,13 +534,27 @@ export const comparisonOf = (report: ReplayReport): NonNullable<ReplayReport["co
   // reports could count only the newest workflow, which cannot prove coverage.
   const native = (report.targets?.length ?? 0) > 0
   if (
-    report.stopped !== undefined || report.speedupCommits === 0 || report.mismatches !== 0 ||
-    (report.flaky ?? 0) !== 0 || report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
-    incomplete(report, native) ||
+    report.asked !== undefined || (report.notReplayedCommits?.length ?? 0) > 0 ||
+    (report.toolVersions?.length ?? 0) > 0 || (report.withheld?.length ?? 0) > 0 || incomplete(report, native) ||
     report.commits.some((pair) =>
-      incomplete(pair, native) || pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok ||
+      incomplete(pair, native) || (pair.baseline.ok && (pair.baseline.counts.skipped > 0 || pair.normal.counts.skipped > 0)) ||
       (report.jobs !== undefined && pair.jobs !== undefined && pair.jobs.total > report.jobs.total)
     )
+  ) return null
+  return observedTimings(report)
+}
+
+/**
+ * Paired durations for the work that actually ran. These can describe a
+ * subset of CI. Only comparisonOf establishes eligibility for a speedup.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const observedTimings = (report: ReplayReport): NonNullable<ReplayReport["comparison"]> | null => {
+  if (
+    report.stopped !== undefined || report.speedupCommits === 0 || report.mismatches !== 0 || (report.flaky ?? 0) !== 0 ||
+    report.commits.some((pair) => pair.mismatches.length !== 0 || pair.baseline.ok !== pair.normal.ok)
   ) return null
   const pairs = report.commits.filter((pair) => pair.baseline.ok)
   if (pairs.length === 0 || (report.speedupCommits ?? pairs.length) !== pairs.length) return null

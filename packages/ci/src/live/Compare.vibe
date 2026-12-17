@@ -51,11 +51,16 @@ const replay = `      - name: Install replay isolation
             def covered:
               (.jobs.total > 0 and .jobs.replayed == .jobs.total and
                ([.notRead, .notReplayed, .stepsLeftOut, .runnerSteps] | all(length == 0)));
+            def passing: (.ok == true and .counts.skipped == 0);
+            def timing: {ok,wallMs,counts:{skipped:.counts.skipped}};
+            .jobs.total as $total |
             select(covered and .stopped == null and .mismatches == 0 and .asked == null and (.flaky // 0) == 0 and
-              (.notReplayedCommits | length == 0) and .speedupCommits == 3 and (.commits | length == 3) and
-              all(.commits[]; covered and .baseline.ok == true and .normal.ok == true and .mismatches == [])) |
+              ([.notReplayedCommits, .toolVersions, .withheld] | all(length == 0)) and
+              .speedupCommits == 3 and (.commits | length == 3) and
+              all(.commits[]; covered and .jobs.total <= $total and
+                (.baseline | passing) and (.normal | passing) and .mismatches == [])) |
             {mismatches,jobs,speedupCommits,commits:[.commits[] |
-              {commit,jobs,baseline:(.baseline | {ok,wallMs}),normal:(.normal | {ok,wallMs}),mismatches:[]}]}
+              {commit,jobs,baseline:(.baseline | timing),normal:(.normal | timing),mismatches:[]}]}
           ' > "$RUNNER_TEMP/result.json"
 `
 
@@ -153,11 +158,13 @@ const onlineResults = `              const rows = ['ethers','viem','web3'].map(p
 const localResults = `              const r = read('replay')
               const covered = x => valid(x.jobs?.total) && x.jobs.total > 0 && x.jobs.replayed === x.jobs.total &&
                 [x.notRead,x.notReplayed,x.stepsLeftOut,x.runnerSteps].every(a => a == null || (Array.isArray(a) && !a.length))
+              const passing = x => x.ok === true && x.counts?.skipped === 0
               if (!covered(r) || r.stopped || r.mismatches !== 0 || r.speedupCommits !== 3 || r.commits.length !== 3 ||
-                  r.asked || r.flaky || r.notReplayedCommits?.length) throw Error()
+                  r.asked || r.flaky || [r.notReplayedCommits,r.toolVersions,r.withheld].some(a =>
+                    a != null && (!Array.isArray(a) || a.length))) throw Error()
               const rows = r.commits.map(c => {
-                if (!covered(c) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(c.commit) ||
-                    c.baseline.ok !== true || c.normal.ok !== true || !Array.isArray(c.mismatches) || c.mismatches.length) throw Error()
+                if (!covered(c) || c.jobs.total > r.jobs.total || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(c.commit) ||
+                    !passing(c.baseline) || !passing(c.normal) || !Array.isArray(c.mismatches) || c.mismatches.length) throw Error()
                 return row(c.commit.slice(0,10), c.baseline.wallMs, c.normal.wallMs)
               })
               if (new Set(r.commits.map(c => c.commit)).size !== 3) throw Error()

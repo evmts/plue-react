@@ -630,12 +630,13 @@ describe("the report's numbers, against their specification", () => {
     400,
     {
       implementation: ({ baseline, fast, normal }) =>
+        // The Lean example specifies comparison formatting in isolation, with no replay window.
         Format.cpuTime({
           ...emptyReport,
           baselineCpuMs: baseline,
           normalCpuMs: normal,
           ...(fast === undefined ? {} : { fastCpuMs: fast })
-        }),
+        }, true),
       request: ({ baseline, fast, normal }) => ({ op: "cpuTime", b: baseline, n: normal, f: fast ?? null }),
       answer: textOf
     },

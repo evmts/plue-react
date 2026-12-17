@@ -10,7 +10,6 @@
  */
 
 import type { NotReplayed, ToolVersion, Unsupported } from "../contract/Inventory.vibe"
-import { comparisonOf } from "../contract/ReplayReport.vibe"
 import type { RenderReport } from "../contract/Parts.vibe"
 import type {
   Mismatch,
@@ -51,7 +50,6 @@ import {
   notReused,
   notReusedParts,
   ownTargets,
-  ratio,
   reasons,
   recordedBy,
   rerunTime,
@@ -72,6 +70,7 @@ import {
   unreadText,
   verdict
 } from "./Format.vibe"
+import { type Mode, timingOf } from "./Timing.ts"
 
 const entities: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -128,12 +127,6 @@ const head = (title: string): string =>
     `<style>${style}</style>`,
     "</head>"
   ].join("\n")
-
-interface Mode {
-  readonly name: "baseline" | "normal" | "fast"
-  readonly ms: number
-  readonly ratio: number | undefined
-}
 
 const bars = (modes: ReadonlyArray<Mode>): string => {
   const max = Math.max(...modes.map((mode) => mode.ms))
@@ -330,8 +323,8 @@ const commitTable = (commits: ReadonlyArray<ReplayCommit>, compare: boolean): st
  * readable on a phone: the speedup, a bar per mode, fast mode's recall and
  * selection rate with the counts behind them, one row per commit with its
  * times, `fail` beside the time of a run that failed, its mismatches and
- * failed steps, the jobs not replayed and what was not read. The speedup covers
- * the commits whose baseline passed and says so when that is not all of them.
+ * failed steps, the jobs not replayed and what was not read. Partial runs and
+ * runs with different tool versions show raw timings without speedups.
  *
  * @category renderers
  * @since 0.1.0
@@ -352,17 +345,10 @@ export const html: RenderReport = (report) => {
     // Why each commit was left out is told also when none was replayed: it is then all there is to read.
     if (commitsLeft.length > 0) body.push(commitsLeftTable(commitsLeft))
   } else {
-    const modes: Array<Mode> = [
-      { name: "baseline", ms: report.baselineWallMs, ratio: undefined },
-      { name: "normal", ms: report.normalWallMs, ratio: report.speedup }
-    ]
-    if (report.fastWallMs !== undefined) {
-      modes.push({ name: "fast", ms: report.fastWallMs, ratio: ratio(report.baselineWallMs, report.fastWallMs) })
-    }
     if (report.targets !== undefined) {
       body.push(`<p class="summary"><code>${escape(ownTargets(report.targets))}</code></p>`)
     }
-    const sample = comparisonOf(report)
+    const { sample, speed, modes, limits } = timingOf(report)
     if (speedupCommits(report) === 0) {
       body.push(`<p class="alert" role="alert">${normalDiffers(report) ? noSpeedupMismatch : noSpeedup}</p>`)
     } else {
@@ -374,9 +360,11 @@ export const html: RenderReport = (report) => {
         ]))
         body.push(`<p class="summary">Mean ${duration(sample.baselineMeanMs)} → ${duration(sample.normalMeanMs)} · slowest normal ${duration(sample.normalSlowestMs)}<br>${sample.withinFiveSeconds} of ${sample.commits} within 5s · ${sample.slower} slower</p>`)
         body.push("<h2>Total CI time</h2>")
+        if (speed !== undefined) body.push(`<p class="hero">${speedup(speed)}</p>`)
+        if (coverage(report) !== "") body.push(`<p class="summary">${coverage(report)}</p>`)
+      } else {
+        for (const line of limits) body.push(`<p class="summary">${escape(line)}</p>`)
       }
-      body.push(`<p class="hero">${speedup(report.speedup)}</p>`)
-      if (coverage(report) !== "") body.push(`<p class="summary">${coverage(report)}</p>`)
       body.push(bars(modes))
     }
     const left = report.notReplayed ?? []
@@ -389,12 +377,12 @@ export const html: RenderReport = (report) => {
     const asked = askedFor(report)
     if (asked !== undefined) body.push(`<p class="summary">${escape(asked)}</p>`)
     if (report.recorder !== undefined) body.push(`<p class="summary">${escape(recordedBy(report.recorder))}</p>`)
-    const cpu = cpuTime(report)
+    const cpu = cpuTime(report, sample !== null)
     if (cpu !== undefined) body.push(`<p class="summary">${cpu}</p>`)
     if (report.trialMs !== undefined) body.push(`<p class="summary">${trialTime(report.trialMs)}</p>`)
     if (report.appliedMs !== undefined) body.push(`<p class="summary">${appliedTime(report.appliedMs)}</p>`)
     if (report.firstRun !== undefined) body.push(`<p class="summary">${firstRunTime(report.firstRun)}</p>`)
-    if (report.startCost !== undefined) {
+    if (sample !== null && report.startCost !== undefined) {
       body.push(`<p class="summary">${escape(startCost(report.startCost, report.commits))}</p>`)
     }
     if (report.cold !== undefined) body.push(`<p class="summary">${escape(coldStart(report.cold))}</p>`)

@@ -26,6 +26,7 @@ import {
   selfHosted,
   treeOf,
   unknownRunner,
+  type ToolVersion,
   type Unsupported,
   withheldOf,
   withVariant
@@ -1267,6 +1268,11 @@ export const selectionOf = (rows: ReadonlyArray<Row>, selected: ReadonlyMap<stri
  * @since 0.1.0
  */
 export interface Findings {
+  /** Differences across completed commits. Native replays use their single inventory instead. */
+  readonly differences?: {
+    readonly toolVersions: ReadonlyArray<ToolVersion>
+    readonly withheld: ReadonlyArray<string>
+  } | undefined
   /** Fast mode's metrics, when fast mode ran. */
   readonly selection?: Metrics | undefined
   /** The jobs and variants not replayed. */
@@ -1378,7 +1384,8 @@ export const reportOf = (
   const unread = commits.some((commit) => commit.jobs !== undefined)
     ? distinct(commits.flatMap((commit) => commit.notRead ?? []))
     : notRead(inventory)
-  const empty = withheldOf(inventory)
+  const empty = found.differences?.withheld ?? withheldOf(inventory)
+  const versions = found.differences?.toolVersions ?? inventory.toolVersions ?? []
   // A way's CPU time is a number only when every commit the wall times cover has one.
   const cpu = (way: (commit: ReplayCommit) => RunTotals | undefined): number | undefined => {
     const used = measured.map((commit) => way(commit)?.cpuMs)
@@ -1424,7 +1431,7 @@ export const reportOf = (
       ? {}
       : { notReplayedCommits: found.commitsLeft }),
     ...(unread.length === 0 ? {} : { notRead: unread }),
-    ...(inventory.toolVersions === undefined ? {} : { toolVersions: inventory.toolVersions }),
+    ...(versions.length === 0 ? {} : { toolVersions: versions }),
     ...(empty.length === 0 ? {} : { withheld: empty }),
     ...(found.recorder === undefined ? {} : { recorder: found.recorder }),
     ...(found.runnerSteps === undefined || found.runnerSteps.length === 0 ? {} : { runnerSteps: found.runnerSteps }),
@@ -1472,7 +1479,7 @@ export const stepsLeftOutOf = (
 }
 
 /** Keep the first occurrence of each omission across the replay. */
-const distinct = <A extends NotReplayed | Unsupported | RunnerStep>(entries: ReadonlyArray<A>): ReadonlyArray<A> =>
+const distinct = <A extends NotReplayed | Unsupported | RunnerStep | ToolVersion>(entries: ReadonlyArray<A>): ReadonlyArray<A> =>
   [...new Map(entries.map((entry) => [JSON.stringify(entry), entry])).values()]
 
 /**
@@ -1483,6 +1490,8 @@ const distinct = <A extends NotReplayed | Unsupported | RunnerStep>(entries: Rea
  * @since 1.0.0
  */
 export const replayCoverage = () => {
+  const versions: Array<ToolVersion> = []
+  const withheld = new Set<string>()
   const jobs = new Set<string>()
   const omitted = new Set<string>()
   return {
@@ -1493,6 +1502,8 @@ export const replayCoverage = () => {
         jobs.add(job)
         if (!ran.has(job)) omitted.add(job)
       }
+      for (const version of inventory.toolVersions ?? []) versions.push(version)
+      for (const name of withheldOf(inventory)) withheld.add(name)
       const unread = notRead(inventory)
       const runnerSteps = runnerStepsOf(inventory, units)
       const stepsLeftOut = stepsLeftOutOf(inventory, units)
@@ -1505,6 +1516,7 @@ export const replayCoverage = () => {
       }
     },
     summary: (commits: ReadonlyArray<ReplayCommit>) => ({
+      differences: { toolVersions: distinct(versions), withheld: [...withheld].sort() },
       jobs: { replayed: jobs.size - omitted.size, total: jobs.size },
       left: distinct(commits.flatMap((commit) => commit.notReplayed ?? [])),
       runnerSteps: distinct(commits.flatMap((commit) => commit.runnerSteps ?? [])),
@@ -1596,6 +1608,8 @@ export const fastRunOf = (
  * @since 0.1.0
  */
 export interface Gathered {
+  /** Tool versions and unavailable cache credentials from the recorded commits. */
+  readonly differences?: Findings["differences"]
   /** Whether the replay was asked for fast mode. */
   readonly fastAsked: boolean
   readonly rows: ReadonlyArray<Row>
@@ -1662,6 +1676,7 @@ export const finishedReport = (
   const measured = gathered.fastNotMeasured === undefined
   const report = reportOf(inventory, measured ? commits : commits.map(withoutFast), {
     selection: gathered.fastAsked && measured ? selectionOf(gathered.rows, gathered.selected) : undefined,
+    differences: gathered.differences,
     left: gathered.left,
     flaky: measured ? gathered.flaky + gathered.fastFlaky : gathered.flaky,
     commitsLeft: gathered.commitsLeft,

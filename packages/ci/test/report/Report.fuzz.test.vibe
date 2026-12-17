@@ -9,7 +9,7 @@ import { describe, expect, it } from "@effect/vitest"
 import * as Arbitrary from "effect/Arbitrary"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { comparisonOf, ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { metrics, type Row } from "../../src/contract/Selection.vibe"
 import * as Format from "../../src/report/Format.vibe"
 import { html, text } from "../../src/report/index.vibe"
@@ -543,12 +543,21 @@ describe("the speedup, on any report", () => {
     const written = text(report)
     const page = html(report)
     if (report.commits.length === 0 || Format.speedupCommits(report) === 0) return !page.includes("class=\"hero\"")
-    const said = Format.speedup(report.speedup)
-    const slower = report.speedup > 0 && report.speedup < 1
+    if (comparisonOf(report) === null) {
+      return !page.includes('class="hero"') && !linesOf(written).some((line) => headline.test(line)) &&
+        page.includes("Totals for replayed work only") && written.includes("Totals for replayed work only")
+    }
+    const pairs = report.commits.filter((pair) => pair.baseline.ok)
+    const baseline = pairs.reduce((total, pair) => total + pair.baseline.wallMs, 0)
+    const normal = pairs.reduce((total, pair) => total + pair.normal.wallMs, 0)
+    if (baseline === 0 || normal === 0) return !page.includes('class="hero"')
+    const speed = baseline / normal
+    const said = Format.speedup(speed)
+    const slower = speed < 1
     return page.split(`<p class="hero">${said}</p>`).length === 2 && page.split("class=\"hero\"").length === 2 &&
       linesOf(written).includes(`${said} ${Format.coverage(report)}`.trimEnd()) &&
       said.endsWith(slower ? " slower" : " faster") &&
-      (report.speedup <= 0 || Number.parseFloat(said) >= 1 || !slower && report.speedup >= 0.95)
+      (Number.parseFloat(said) >= 1 || !slower && speed >= 0.95)
   }, 300)
 
   prop("stands under the mismatches, counted the same in the text and on the page", reports, (report) => {
@@ -958,6 +967,7 @@ describe("what the fuzz found", () => {
   cases("a commit id is text in the line of what starting costs, on the page and in the terminal", () => {
     const report: ReplayReport = {
       ...base,
+      targets: ["//:test"],
       commits: [{
         ...base.commits[0]!,
         commit: `<style>${String.fromCharCode(27)}[2J`,
@@ -1041,18 +1051,18 @@ describe("what the fuzz found", () => {
         ] as const
       ]),
       [
-        "a mismatch that says why keeps the speedup",
-        text(caused).includes("5.0× faster") && html(caused).includes("<p class=\"hero\">5.0× faster</p>")
+        "a mismatch that says why suppresses the speedup",
+        !text(caused).includes("×") && !html(caused).includes('class="hero"')
       ],
       [
-        "a fast-mode mismatch keeps the speedup",
-        text({
+        "a fast-mode mismatch suppresses the speedup",
+        !text({
           ...caused,
           commits: [{
             ...caused.commits[0]!,
             mismatches: [{ label: "l", mode: "fast", baseline: "fail", got: "skipped" }]
           }]
-        }).includes("5.0× faster")
+        }).includes("×")
       ],
       ["no commit passed its baseline", text({ ...base, speedupCommits: 0, speedup: 0 }).includes(Format.noSpeedup)]
     ]

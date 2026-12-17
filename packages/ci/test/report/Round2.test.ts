@@ -144,6 +144,46 @@ describe("paired timing summaries", () => {
     expect(page.indexOf("Median CI time")).toBeLessThan(page.indexOf("Total CI time"))
   })
 
+  it("uses passing pairs for the totals and ratios even if saved aggregates claim a speedup", () => {
+    const failed = { ...green.baseline, ok: false }
+    const saved = {
+      ...report,
+      commits: [pair(100, 200), { ...green, jobs, baseline: failed, normal: failed }],
+      baselineWallMs: 100,
+      normalWallMs: 200,
+      speedup: 10,
+      speedupCommits: 1,
+      comparison: comparisonOf(report)
+    }
+    for (const stale of [saved, { ...saved, baselineWallMs: 30000, normalWallMs: 3000 }]) {
+      for (const rendered of [text(stale), html(stale)]) {
+        expect(rendered).toContain("2.0× slower")
+        expect(rendered).toContain("0.5×")
+        expect(rendered).not.toMatch(/faster|10\.0×|30\.0s|3\.0s/)
+      }
+    }
+  })
+
+  it("uses paired fast totals and omits their ratio if any passing commit lacks a fast run", () => {
+    const { fast, ...first } = pair(200, 100)
+    const measured = { ...first, fast: { ...fast!, wallMs: 50 } }
+    const saved = { ...report, commits: [measured], fastWallMs: 1 }
+    const missing = { ...saved, commits: [measured, first] }
+    for (const render of [text, html]) {
+      expect(render(saved)).toContain("4.0×")
+      expect(render(missing)).not.toMatch(/4\.0×|400×/)
+    }
+  })
+
+  it("suppresses all medians after a stop even when passing pairs and saved summaries exist", () => {
+    const stopped = { ...report, stopped: "low disk", comparison: comparisonOf(report) }
+    expect(comparisonOf(stopped)).toBeNull()
+    for (const rendered of [text(stopped), html(stopped)]) {
+      expect(rendered).toContain("Low disk.")
+      expect(rendered).not.toMatch(/Median|×|faster/)
+    }
+  })
+
   it("shows a zero duration in the commit row without drawing a bar for it", () => {
     const page = html({ ...report, commits: [pair(40000, 0), pair(40000, 40000)] })
     expect(page).toContain(
@@ -224,8 +264,75 @@ describe("paired timing summaries", () => {
       ]
     ) {
       expect(comparisonOf(result)).toBeNull()
-      expect(text(result)).not.toContain("Median CI time")
-      expect(html(result)).not.toContain("Median CI time")
+      expect(text(result)).not.toMatch(/Median CI time|×/)
+      expect(html(result)).not.toMatch(/Median CI time|×/)
+    }
+  })
+
+  it("shows raw medians before totals without a ratio when jobs, platforms and versions differ", () => {
+    const partial = {
+      ...report,
+      jobs: { replayed: 1, total: 2 },
+      commits: [pair(79000, 33000), pair(78000, 32800), pair(77000, 58500)],
+      baselineWallMs: 234000,
+      normalWallMs: 124300,
+      speedup: 234000 / 124300,
+      notReplayed: [
+        { job: "codeql-analysis.yml:analyze", reasons: [] },
+        { job: "tests.yml:test", reasons: [{ feature: "other-system", detail: "windows, macos" }] }
+      ],
+      toolVersions: [{ job: "tests.yml:test", tool: "node", asked: "22.x", found: "26.5.0" }],
+      baselineCpuMs: 449000,
+      normalCpuMs: 240000,
+      fastCpuMs: 150000,
+      fastWallMs: 93000,
+      startCost: { commitMs: 78000, startMs: 4000 },
+      comparison: comparisonOf(report)
+    } satisfies ReplayReport
+    expect(comparisonOf(partial)).toBeNull()
+    for (const rendered of [text(partial), html(partial)]) {
+      expect(rendered).toContain("replayed work only · 1 of 2 jobs · tool versions differ")
+      expect(rendered).toContain("Median for 3 passing commits · baseline 1m 18s · normal 33.0s")
+      expect(rendered).toContain("3m 54s")
+      expect(rendered).toContain("2m 04s")
+      expect(rendered).toContain("7m 29s of CPU time")
+      expect(rendered).toContain("asks for node 22.x")
+      expect(rendered).not.toMatch(/×|faster|class="hero"|Median CI time/)
+    }
+  })
+
+  it("withholds ratios for differing versions, missing remote cache and skipped steps even on complete jobs", () => {
+    const slower = {
+      ...report,
+      commits: [pair(56000, 72000), pair(60000, 75000), pair(48900, 62000)],
+      baselineWallMs: 164900,
+      normalWallMs: 209000,
+      speedup: 164900 / 209000
+    }
+    const version = { ...slower, toolVersions: [{ job: "test", tool: "node", asked: "22", found: "26.5.0" }] }
+    const missing = { ...slower, withheld: ["CACHE_TOKEN"] }
+    for (const partial of [version, missing]) {
+      expect(comparisonOf(partial)).toBeNull()
+      for (const rendered of [text(partial), html(partial)]) {
+        expect(rendered).toContain("Median for 3 passing commits · baseline 56.0s · normal 1m 12s")
+        expect(rendered).not.toMatch(/×|class="hero"|Median CI time/)
+      }
+    }
+    expect(text(version)).toContain("tool versions differ")
+    expect(text(missing)).toContain("remote cache unavailable")
+    for (const side of ["baseline", "normal"] as const) {
+      const first = pair(32000, 33000)
+      const skipped = { ...first, [side]: { ...first[side], counts: { ...first[side].counts, skipped: 1 } } }
+      const partial = { ...report, commits: [skipped, ...report.commits.slice(1)] }
+      expect(comparisonOf(partial)).toBeNull()
+      for (const rendered of [text(partial), html(partial)]) {
+        expect(rendered).toContain("steps skipped")
+        expect(rendered).not.toContain("×")
+      }
+    }
+    for (const rendered of [text({ ...slower, toolVersions: [], withheld: [] }), html(slower)]) {
+      expect(rendered).toContain("1.3× slower")
+      expect(rendered).toContain("3 slower")
     }
   })
 })

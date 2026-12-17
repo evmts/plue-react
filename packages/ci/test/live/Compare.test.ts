@@ -141,8 +141,8 @@ it("installs isolation on hosted runners and verifies it before a strict replay"
 const commits = [1000, 3000, 2000].map((wallMs, i) => ({
   commit: String(i).repeat(40),
   jobs: { total: i + 1, replayed: i + 1 },
-  baseline: { ok: true, wallMs: 2200 },
-  normal: { ok: true, wallMs },
+  baseline: { ok: true, wallMs: 2200, counts: { skipped: 0 } },
+  normal: { ok: true, wallMs, counts: { skipped: 0 } },
   mismatches: []
 }))
 const data = { jobs: { total: 3, replayed: 3 }, commits, speedupCommits: 3, mismatches: 0 }
@@ -150,6 +150,16 @@ const partial = [
   { ...data, notReplayed: ["x"] },
   { ...data, mismatches: 1 },
   { ...data, speedupCommits: 2 },
+  { ...data, toolVersions: [{ job: "test", tool: "node", asked: "22.x", found: "26.5.0" }] },
+  { ...data, withheld: ["CACHE_TOKEN"] },
+  { ...data, commits: [{ ...commits[0], jobs: { total: 4, replayed: 4 } }, ...commits.slice(1)] },
+  ...["baseline", "normal"].map((mode) => ({
+    ...data,
+    commits: [
+      { ...commits[0], [mode]: { ok: true, wallMs: 500, counts: { skipped: 1 } } },
+      ...commits.slice(1)
+    ]
+  })),
   { ...data, commits: [{ ...commits[0], jobs: undefined }, ...commits.slice(1)] },
   { ...data, commits: [{ ...commits[0], jobs: { total: 2, replayed: 1 } }, ...commits.slice(1)] },
   ...["notRead", "notReplayed", "stepsLeftOut", "runnerSteps"].map((key) => ({

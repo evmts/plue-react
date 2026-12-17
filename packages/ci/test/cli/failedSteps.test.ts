@@ -46,8 +46,8 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
     const root = repositoryOf({ [file]: jobs, "check.sh": "exit 0\n" }, { "note.txt": "x\n" })
     const outcome = await spawn(bin, ["--commits", "2", "--no-apply-check"], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-    // The headline says how much of the CI the number covers.
-    expect(outcome.stdout).toMatch(/× (faster|slower) over 2 of 3 jobs\n/)
+    expect(outcome.stdout).toContain("Totals for replayed work only · 2 of 3 jobs")
+    expect(outcome.stdout).not.toMatch(/× (faster|slower)/)
     expect(outcome.stdout).toContain("2 commits · 2 of 3 jobs · 0 mismatches · 1 job not replayed")
     expect(outcome.stdout).toContain("found the jobs that pass on this machine in ")
     expect(outcome.stdout).toMatch(
