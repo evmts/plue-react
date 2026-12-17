@@ -9,7 +9,7 @@ the release notes at
 
 <!-- commits:1.0.0-rc.24 -->
 
-449 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
+451 commits since [v1.0.0-rc.23](https://github.com/smithersai/smithers/commit/78541eb2ad).
 
 ### ✨ Features
 
@@ -212,6 +212,8 @@ the release notes at
 
 ### 📦 Other changes
 
+- Strip only recognized runner notes from the missing-recorder warning and preserve JSON evidence ([45b8cb00b4](https://github.com/smithersai/smithers/commit/45b8cb00b4c5a750c91f11de8f164fe7b268d88e))
+- Sync the Build CLI cacheHost reference into site and agent docs ([a88bf25fb6](https://github.com/smithersai/smithers/commit/a88bf25fb6ed0e1cbae1b7b3545194a959061624))
 - Run observed tests with declared outputs and their dependent checks without ordinary cache reuse ([e8aecc736e](https://github.com/smithersai/smithers/commit/e8aecc736e1f86784533ae344f1b9d578b857872))
 - Clarify when CI can reuse a result during cooldown and how long stop waits ([d7825a8539](https://github.com/smithersai/smithers/commit/d7825a85394090468d00536d4ba384139368d73f))
 - Exercise saved CI benchmarks from worker startup through recovery and replay ([40e59ec01d](https://github.com/smithersai/smithers/commit/40e59ec01d036f42fad332e69559916f76e5b274))
