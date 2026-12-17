@@ -6,8 +6,8 @@ export function inquiry(h) {
   const field = (name, label, type, max) => h.label.children(label,
     h.input.attr("type", type).attr("name", name).attr("autocomplete", name)
       .attr("maxlength", String(max)).attr("required", ""))
-  return h.section.class("inquiry").attr("id", "contact").attr("aria-labelledby", "contact-heading").children(
-    h.h2.attr("id", "contact-heading").children("Work with us"),
+  return h.main.class("inquiry").attr("id", "main").attr("aria-labelledby", "contact-heading").children(
+    h.h1.attr("id", "contact-heading").children("Work with us"),
     h.form.attr("method", "post").attr("action", "/api/inquiries").children(
       h.fieldset.children(
         h.legend.children("What kind of help do you need?"),

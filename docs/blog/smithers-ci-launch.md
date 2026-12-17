@@ -38,6 +38,6 @@ command above measures caching on your machine.
 
 ## Get the first failure sooner
 
-The [predictive preview](https://ci.smithers.sh/docs/predictive-ci) in the source tree uses changed files, dependencies and recent failures to decide which ready checks should run first. The agent gets the failing check and a retry command while the remaining checks finish. Every required check still needs a result.
+[Predictive CI](https://ci.smithers.sh/docs/predictive-ci) uses changed files, dependencies and recent failures to decide which ready checks should run first. The agent gets the failing check and a retry command while the remaining checks finish. Every required check still needs a result.
 
 The pinned replay command above measures caching. To try prioritization, use a Smithers workspace and a build that lists `predict` in its help. Keep the original checks running while you compare.

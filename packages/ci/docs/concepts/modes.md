@@ -7,7 +7,7 @@ Start with `smithers-ci replay`. It defaults to normal mode. To see which
 failures a prediction could miss, run `smithers-ci replay --mode both`.
 Use `--mode fast` to measure fast replay on its own.
 
-**Running live checks?** The source preview's [`check --fast`](../predictive-ci.md)
+**Running live checks?** [`check --fast`](../predictive-ci.md)
 changes the order of checks. Every required check still needs a result.
 
 |                  | Normal mode                              | Fast mode                                                |

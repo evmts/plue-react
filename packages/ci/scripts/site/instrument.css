@@ -1,0 +1,80 @@
+.instrument {
+  --surface: var(--paper); --wash: color-mix(in srgb, var(--green) 5%, var(--paper));
+  --fill: var(--green); --soft: var(--wash); --mono: Menlo, monospace; --bad: #ab3e21;
+  margin: 0 0 40px; font-size: 16px; font-variant-numeric: tabular-nums
+}
+@media (prefers-color-scheme: dark) { .instrument { --bad: #ff997c } }
+.instrument a { text-decoration: none }
+.instrument, .display { min-width: 0 }
+.schedule-name span, .scale, .inspection { font: 12px/1.5 var(--mono); color: var(--muted) }
+.visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+.instrument { display: grid; grid-template-columns: minmax(0,1fr); border: 1px solid var(--line); padding: 0; background: var(--surface); width: 100%; min-inline-size: 0 }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--wash); border-bottom: 1px solid var(--line) }
+.modes label { display: grid; position: relative; cursor: pointer; text-align: center }
+.modes label + label { border-left: 1px solid var(--line) }
+.modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
+.modes label span { padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
+.modes [value="failure"] + span { font-style: italic }
+.modes [value="reuse"] + span { color: var(--green) }
+.modes input:checked + span { color: var(--green); background: var(--surface); box-shadow: inset 0 3px var(--green), 0 1px var(--surface) }
+.modes input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -5px }
+.modes label:hover span { color: var(--green) }
+/* Stack the three views so switching tabs never moves the controls at page end. */
+.display { grid-area: 2 / 1; display: grid; align-content: center; visibility: hidden; padding: 20px clamp(22px, 2.4vw, 36px) }
+.instrument:has([value="failure"]:checked) .failure, .instrument:has([value="confidence"]:checked) .confidence,
+.instrument:has([value="reuse"]:checked) .display.reuse { visibility: visible }
+.chart-title, .schedule-name, .inspection { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+.chart-title { font-size: 21px; font-weight: 600 }
+.chart-title small { font: 12px var(--mono); color: var(--muted) }
+.chart-link { display: block; text-wrap: pretty }
+.instrument .chart-link:hover { text-decoration: none }
+.chart-link:is(:hover,:focus-visible) :is(figcaption, .cohort + span) { text-decoration: underline }
+.schedule-name { margin: 12px 0 8px }
+.schedule-name strong { letter-spacing: -.025em }
+.schedule-name span { font-weight: 600; color: var(--bad) }
+.tracks { position: relative; border-right: 1px solid var(--line);
+  background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--minute)) }
+.tracks::after { content: ""; position: absolute; inset: -4px auto -4px var(--red);
+  border-left: 2px dashed var(--bad); pointer-events: none }
+.track { position: relative; height: 15px; background: color-mix(in srgb,var(--muted) 6%,transparent) }
+.track + .track { margin-top: 4px }
+.job { position: absolute; border-right: 2px solid var(--surface); height: 100%; background: var(--fill); cursor: crosshair }
+.job.broken { background: var(--bad); border-right: 0; color: var(--surface); text-align: center; font: bold 15px/15px var(--mono) }
+.job:is(.selected,:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1 }
+.scale { display: flex; justify-content: space-between; padding-top: 9px; font-size: 11px }
+.scale span { width: 0; display: flex; justify-content: center }
+.scale span:first-child { justify-content: start }
+.scale span:last-child { justify-content: end }
+.inspection { min-height: 32px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 11px }
+.inspection b { color: var(--ink); font-weight: 400 }
+.instrument .confidence h2 { font-size: clamp(25px, 2.3vw, 34px); max-width: 27ch; margin: 4px 0 12px; line-height: 1.12 }
+.confidence > p { color: var(--lead); max-width: 52ch; text-wrap: pretty }
+.cohort { display: grid; grid-template-columns: minmax(0,43%) 1fr; align-items: center; gap: 6%; margin: 15px 0 }
+.samples { display: grid; grid-template-columns: repeat(19,1fr); gap: 2px; width: min(100%,154px) }
+.samples i { aspect-ratio: 1; background: var(--fill) }
+.samples .late { background: var(--bad); border-radius: 50% }
+.instrument .cohort strong, .cohort b { display: block; color: var(--green); font-size: clamp(21px,2.3vw,32px); letter-spacing: -.04em }
+.cohort b { color: var(--bad); font-size: clamp(17px,1.65vw,22px) }
+.display.reuse .timing { color: var(--ink) }
+.display.reuse .difference { margin: 10px 0 32px; font-size: clamp(34px, 9vw, 48px) }
+.display.reuse .timing-bars { row-gap: 22px; font-family: var(--mono) }
+.display.reuse .timing-bar { height: 16px }
+.display.reuse .timing .context { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line) }
+.display.reuse .timing figcaption { font-size: 16px; color: var(--green) }
+.display.reuse .timing-lane + .timing-lane .timing-bar { background: repeating-linear-gradient(135deg,currentColor 0 2px, var(--soft) 2px 5px) }
+.instrument { border-radius: 12px; overflow: clip }
+.modes { border-color: var(--line) }
+.modes label span { font-size: 14px; font-weight: 520 }
+.instrument .chart-link, .instrument .chart-title { color: var(--green) }
+.instrument .chart-link:focus-visible { outline-offset: 1px }
+@media(max-width:560px) {
+  .display { padding: 14px }
+  .display.reuse .difference { font-size: clamp(32px, 9vw, 44px) }
+  .inspection, .scale, .chart-title small { font-size: 10px }
+  .chart-title { font-size: 16px }
+  .cohort { gap: 14px }
+  .samples { gap: 1px }
+  .confidence { font-size: 15px }
+  .modes label span { font-size: 12px }
+}
+@media(max-width:388px) { .modes label span { font-size: 11px } }

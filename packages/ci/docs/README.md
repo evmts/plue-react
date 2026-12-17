@@ -41,8 +41,7 @@ If you use a coding agent, give it this prompt instead.
 
 ## Find failures sooner
 
-[Predictive CI](predictive-ci.md) is a source preview. A local classifier
-uses the files you changed and past test results to decide what to run first.
+[Predictive CI](predictive-ci.md) uses a local classifier to analyze the files you changed and past test results. It runs likely failures first.
 You can start fixing a failure while other checks finish. Every required check
 still needs a result.
 

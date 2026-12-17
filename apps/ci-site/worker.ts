@@ -72,7 +72,7 @@ export default {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smithers CI · Work with us</title>
 <style>body{background:#030811;color:white;max-width:32em;margin:15vh auto;padding:24px;font:18px/1.5 system-ui}a{color:#67baff}</style>
-<main><h1>Smithers CI</h1><p>${feedback[status]}</p><a href="/#contact">Back to Smithers CI</a></main></html>`,
+<main><h1>Smithers CI</h1><p>${feedback[status]}</p><a href="/contact">Back to the form</a></main></html>`,
       { status, headers })
   }
 }

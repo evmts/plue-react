@@ -18,11 +18,11 @@ writes the static Worker assets to `apps/ci-site/dist`. The tests need
 Playwright Chromium or a local browser set via `CHROMIUM_EXECUTABLE_PATH`.
 Release from a clean checkout to avoid stale assets.
 
-The landing page embeds [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
+The landing and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
 
 ## Consulting inquiries
 
-The homepage form at `/#contact` posts to `/api/inquiries` with or without
+The form at `/contact` posts to `/api/inquiries` with or without
 scripts. The Worker validates the fields and writes to its private `INQUIRIES`
 KV namespace. Open the Worker's **Bindings** in Cloudflare, select
 **INQUIRIES**, then open a key beginning with `inquiry:` to read the message.
@@ -36,7 +36,7 @@ The browser tests use local workerd and temporary KV for real submissions.
 
 ## Updating benchmark results
 
-The home page and benchmark reference share the same comparisons. See
+The home page summarizes the full historical replay. The benchmark reference includes the interactive comparisons. See
 [`measurements.mjs`](../../packages/ci/scripts/site/measurements.mjs). The
 WhatsABI chart uses [paired clean and warm runs](../../nix/whatsabi/results.jsonl).
 The predictive charts use the all-checks series from the [full historical

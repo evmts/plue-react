@@ -1,13 +1,13 @@
 ---
 title: "Run affected checks after an edit"
-description: "Give your agent a one-shot command for a configured workspace or try the pnpm preview on WhatsABI, Effect and T3 Code."
+description: "Give your agent a one-shot command for a configured workspace or try pnpm on WhatsABI, Effect and T3 Code."
 ---
 
 Your agent can check an edit before pushing. Smithers selects the tests
 that depend on the changed files, runs them once and exits. Keep your
 required CI jobs in place.
 
-## Try the pnpm preview
+## Try it with pnpm
 
 Start in a clean, trusted checkout of WhatsABI, Effect or T3 Code with
 the project’s Node and pnpm versions. Paste this into your agent.

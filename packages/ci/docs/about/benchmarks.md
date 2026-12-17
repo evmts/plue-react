@@ -61,7 +61,7 @@ The experiment ran on an Apple M3 Max with Node 26.5.0. It excluded checkout, in
 
 ## Time to first failure
 
-The [predictive benchmark](../predictive-benchmark.md) uses [recorded jobs from 18 repositories](https://github.com/smithersai/smithers/tree/main/packages/ci/benchmarks) to simulate different check orders. It cannot establish a speedup in production. The live preview keeps every required check.
+The [predictive benchmark](../predictive-benchmark.md) uses [recorded jobs from 18 repositories](https://github.com/smithersai/smithers/tree/main/packages/ci/benchmarks) to simulate different check orders. It cannot establish a speedup in production. Live CI keeps every required check.
 
 ## Recording overhead (`smthrs-observe`)
 

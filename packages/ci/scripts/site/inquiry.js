@@ -1,8 +1,8 @@
 {
-  const form = document.querySelector("#contact form")
+  const form = document.querySelector(".inquiry form")
   const button = form.querySelector("button")
   const error = form.querySelector("[role=alert]")
-  const confirmation = document.querySelector("#contact .confirmation")
+  const confirmation = document.querySelector(".inquiry .confirmation")
   const fields = [...form.elements].filter((field) => field.name)
   const label = button.textContent
   // Reuse the receipt key if the response was lost.

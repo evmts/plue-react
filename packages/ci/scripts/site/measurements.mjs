@@ -26,7 +26,7 @@ if (report.mode !== "historical-replay" || report.scope !== "full" || graph.comm
   evidence.ranked.some(point => point.alreadyFailed + point.alreadyPassed + point.active !== data.totalEvaluatedHoldoutRuns ||
     point.green > point.active) || !checkpoint || !primary || !earlier || data.allChecks.map(row => row.workers).join() !== "1,4,16" || recall.sampleSize !== signals || data.allChecks.some(row =>
     [row.control, row.prioritized].some(t => t.sampleSize !== signals || !(t.p50Ms > 0 && t.p95Ms >= t.p50Ms)))) {
-  throw new Error("Expected a complete, matched preview replay")
+  throw new Error("Expected a complete, matched historical replay")
 }
 
 const repository = "https://github.com/smithersai/smithers"
@@ -82,7 +82,24 @@ function chart(h, values, title, extra, kind) {
 export const earlyPercent = Math.round(checkpoint.medianElapsedFraction * 100)
 if (!(earlyPercent > 0 && earlyPercent < 100)) throw new Error("Missing early signal timing")
 
-export const heroTrace = h => instrument(h, evidence, reuse, chart)
+export function benchmarkSummary(h) {
+  const { before, after } = timing(primary, "p50Ms")
+  return h.section.class("summary").attr("id", "results").attr("aria-labelledby", "results-heading").children(
+    h.div.children(
+      h.h2.attr("id", "results-heading").children("Time to first failure"),
+      h.p.class("metric").children(time(before), " → ", h.span.children(time(after))),
+      h.p.children("Median · Usual order vs. Smithers")
+    ),
+    h.div.children(
+      h.strong.children(data.repositoriesEvaluated + " repositories · " + data.totalEvaluatedHoldoutRuns + " changes"),
+      h.p.children("We simulated both orders with " + primary.workers + " workers and measured the wait on the " +
+        signals + " changes with new failures."),
+      h.a.attr("href", "/docs/about/benchmarks#fail-fast").children("Explore the benchmarks →")
+    )
+  )
+}
+
+export const explorer = h => instrument(h, evidence, reuse, chart)
 
 function skipping(h) {
   return h.details.class("method").children(
@@ -121,7 +138,7 @@ export function comparisons(h) {
         ci.lower95.toFixed(2) + "–" + ci.upper95.toFixed(2) + "×)"))
   )
   return h.section.class("evidence").attr("id", "fail-fast").children(
-    h.div.class("section-heading").children(h.h2.children("Fail fast"), h.span.children("Opt-in preview · Simulation")),
+    h.div.class("section-heading").children(h.h2.children("Fail fast"), h.span.children("Simulation")),
     h.p.class("explain").children("How long did we wait for the first new failure? We replayed the same checks in two orders using recorded job times."),
     h.fieldset.class("compare").children(
       h.legend.children("Time to first failure"),

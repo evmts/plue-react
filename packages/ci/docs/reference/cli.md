@@ -9,7 +9,7 @@ Smithers finds the repository root and works on the whole project.
 - **Inspect CI** with `smithers-ci inventory`.
 - **Compare three commits** with `bunx smithers-ci@1.0.0-rc.23 --commits 3`.
   Check the [requirements](../getting-started/quickstart.md) first.
-- **Prioritize live checks** with the [source preview](../predictive-ci.md).
+- **Prioritize live checks** with [Predictive CI](../predictive-ci.md).
   Check for `predict` in your build's help before using those examples.
 
 A shallow clone limits the replay to the commits you have. For a partial
@@ -462,7 +462,7 @@ A workflow that does not parse is listed there and nowhere else.
 These codes describe replay and workflow generation. A successful replay
 means the verdicts agreed. Inspect both `baseline.ok` and `normal.ok` for each
 commit before claiming the checks passed. A comparison also needs full job
-coverage at every revision. In the source preview, `check` returns 1 when a
+coverage at every revision. For live checks, `check` returns 1 when a
 required check fails and 2 when the checkout changes during the run.
 
 | Code | Name          | Meaning                                                                                                                                                                                                                       |
@@ -651,7 +651,7 @@ they copy or run anything.
 
 Run `smithers-ci check --shadow` to record outcomes and prioritize likely
 failures. Add `--json` to inspect the plan summary or `--no-cache` for fresh
-results. The preview also treats `--predict` as advisory. Every required
+results. Smithers also treats `--predict` as advisory. Every required
 check still runs or needs a valid cache hit. The optional `--stage` accepts
 `agent`, `local`, `draft`, `pr`, `merge` and `release`. A detected stricter
 stage takes precedence.

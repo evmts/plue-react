@@ -13,8 +13,7 @@ didn’t change.
 
 ## What changes in a live check
 
-Predictive CI is an opt-in preview for trusted Smithers workspaces. It changes
-the order of ready jobs. Dependencies still run first, and normal cache rules
+In trusted Smithers workspaces, Predictive CI changes the order of ready jobs. Dependencies still run first, and normal cache rules
 still apply. The classifier cannot waive a required job, even on local or
 agent runs.
 
@@ -23,12 +22,12 @@ new failure fell from 3m 47s to 1m 49s. The smaller difference for slow runs
 (24m to 23m 32s at the 95th percentile) was within the margin of uncertainty.
 We used the same history to tune the order.
 
-## Run the preview
+## Run Predictive CI
 
 The benchmark prompt uses `smithers-ci@1.0.0-rc.23` for cache replays.
 For the classifier, use a Smithers source checkout or a build with `predict`.
 From the [Smithers repository](https://github.com/smithersai/smithers), install
-the workspace dependencies and check the preview command.
+the workspace dependencies and check the command.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -59,7 +58,7 @@ smithers-ci predict evaluate --holdout 0.30 --json
 smithers-ci check --shadow --stage pr --json
 ```
 
-To see progress in the terminal, run the preview without `--json`.
+To see progress in the terminal, run the command without `--json`.
 
 ```sh
 smithers-ci check --predict --stage pr
@@ -93,7 +92,7 @@ Only the final result tells you whether your change passed.
 
 A local model combines gradient-boosted trees with rules for changes that
 have little history. For example, a change to an exported function may
-reach a test through a re-export in another package. The preview checks
+reach a test through a re-export in another package. Smithers checks
 declared inputs, dependencies, workspace package exports and static imports
 for that connection. The report can suggest individual test files. The live
 command sends check labels to the runner and leaves test partitioning to the
@@ -211,7 +210,7 @@ your invoice. A historical replay cannot authorize live skipping. The
 [fast replay experiment](fast-mode.md) uses a separate model and may skip
 targets in a replay.
 
-## Interpreting the preview
+## Interpreting the results
 
 No live savings or cross-repository accuracy has been established. A replay
 where every run fails may catch a failure on every run simply by selecting
@@ -221,7 +220,7 @@ sample only. The stage recall flag requires the stage minimum number of
 failing runs and 95% Wilson lower bounds for both recall targets. It cannot
 establish that recorded failures were genuine regressions.
 
-`--predict` also keeps every required check in this preview. The local store
+`--predict` also keeps every required check. The local store
 grows with recorded runs and has no automatic retention limit. A check that
 cannot determine the diff may record an empty file list. Only complete
 observations for every planned target count toward drift monitoring. Cached
