@@ -136,6 +136,7 @@ const { bench, check, circular, docs: readmeDocs, docsFiles, fmt, lib, lint } = 
   // duration available; individual test deadlines remain unchanged.
   testTimeoutMs: 40 * 60_000,
   // `scripts/build.mjs` bundles the TUI that `smthrs tui` runs and the one file a published `smthrs` runs.
+  buildExtraDirs: ["bundle", "bundle-build", "tui", "vendor"],
   buildInputs: [
     Smithers.glob("vendor/opentui-native/**"),
     Smithers.file("scripts/build-tui.mjs"),

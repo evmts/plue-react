@@ -24,6 +24,23 @@ describe("TsBuild output formats", () => {
     expect(metadata.outputs).toEqual({ cwd: "packages/example", paths: ["dist/esm", "dist/cjs"] })
   })
 
+  it("captures program outputs alongside both module formats without changing the export layout", () => {
+    const tool = { ...program, extraDirs: ["bundle", "vendor", "bundle"] }
+    const attrs = Attrs.make({ ...base, tool, format: "dual" })
+    expect(Target.metadata(TsBuild(attrs)).outputs?.paths).toEqual([
+      "dist/esm",
+      "dist/cjs",
+      "dist/bundle",
+      "dist/vendor"
+    ])
+    expect(distributionLayout(attrs)).toEqual(
+      distributionLayout(Attrs.make({ ...base, tool: program, format: "dual" }))
+    )
+    for (const dir of ["", "..", "/tmp", "../escape", "a/b"]) {
+      expect(() => Attrs.make({ ...attrs, tool: { ...program, extraDirs: [dir] } })).toThrow()
+    }
+  })
+
   it("requires only the declared half of a single-format distribution", () => {
     expect(outputPaths(Attrs.make({ ...base, tool: { name: "tsc" }, format: "esm" }))).toEqual(["dist/esm"])
     expect(outputPaths(Attrs.make({ ...base, tool: { name: "tsc" }, format: "cjs" }))).toEqual(["dist/cjs"])

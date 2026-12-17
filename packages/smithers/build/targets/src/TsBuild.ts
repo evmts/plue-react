@@ -74,7 +74,9 @@ export type TsupTool = typeof TsupTool.Type
  */
 export const ProgramTool = Schema.Struct({
   name: Schema.Literal("program"),
-  entry: Input.File
+  entry: Input.File,
+  // Sibling trees emitted alongside the module formats must survive confined builds and cache replay.
+  extraDirs: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))))
 })
 
 /**
@@ -268,7 +270,13 @@ export const distributionLayout = (attrs: Attrs): ReadonlyArray<DistributionLayo
  */
 export const outputPaths = (
   attrs: Attrs
-): ReadonlyArray<string> => [...new Set(distributionLayout(attrs).map((layout) => layout.directory))]
+): ReadonlyArray<string> => {
+  const paths = new Set(distributionLayout(attrs).map((layout) => layout.directory))
+  if (attrs.tool.name === "program") {
+    for (const dir of attrs.tool.extraDirs ?? []) paths.add(`${attrs.outDir}/${dir}`)
+  }
+  return [...paths]
+}
 
 /**
  * Builds a JavaScript distribution with `vibelang -p <tsconfig>` (the `tsc`

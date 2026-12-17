@@ -162,6 +162,15 @@ describe("BuildAndCheckTypeScriptPackage lib", () => {
     expect(metadata.outputs).toEqual({ cwd: "packages/example", paths: ["dist/esm", "dist/cjs"] })
   })
 
+  it("keeps the CLI bundle and private adapters when the distribution is replayed", () => {
+    const targets = BuildAndCheckTypeScriptPackage({
+      packageManager,
+      cwd: "packages/ci",
+      buildExtraDirs: ["bundle", "vendor"]
+    })
+    expect(Target.metadata(targets.lib).outputs?.paths).toEqual(["dist/esm", "dist/cjs", "dist/bundle", "dist/vendor"])
+  })
+
   it("takes another build program without replacing the macro", () => {
     const targets = BuildAndCheckTypeScriptPackage({
       packageManager,

@@ -18,6 +18,7 @@ import { basename, join, relative, resolve, sep } from "node:path"
 
 import { libraryPackages, packageKey, isMain, repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { assertPackedExportTargets, isLocalSecret } from "./packed-export-targets.mjs"
+import { stageVibeRuntime } from "./private-vibe-runtime.mjs"
 import { buildRelease } from "./build-release.mjs"
 import { nativeHelperFiles } from "./release-native-helpers.mjs"
 
@@ -527,7 +528,6 @@ export const stagePackage = async (packageRoot, stagedPackage, manifest, nativeH
     await writeFile(join(stagedPackage, "README.md"), readme)
   }
   if (existsSync(join(stagedPackage, "dist")) || existsSync(join(stagedPackage, "bin"))) {
-    const { stageVibeRuntime } = await import("./private-vibe-runtime.mjs")
     await stageVibeRuntime(stagedPackage, manifest)
   }
   await writeFile(join(stagedPackage, "package.json"), `${JSON.stringify(publicationManifest(manifest), null, 2)}\n`)

@@ -87,6 +87,7 @@ const sharedPartData = ["bin/*.mjs", "vitest.config.ts", "vitest.shortfall.ts"] 
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts } = BuildAndCheckTypeScriptPackage({
   reads: [...workspaceSources, cacheModule],
+  buildExtraDirs: ["bundle", "vendor"],
   // Full union of package test data kept at the package level for bunTest and default fallback.
   // Each part below narrows to only the tests, helpers, fixtures, reads, and deps it actually uses.
   testData: [

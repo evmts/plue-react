@@ -1,6 +1,6 @@
 ---
 title: Use smthrs in CLI examples
-status: completed
+status: done
 area: ci
 owner: Codex
 updated: 2026-12-16

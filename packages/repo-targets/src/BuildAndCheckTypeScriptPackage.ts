@@ -229,6 +229,8 @@ export interface Options {
    * per-package `build` script runs.
    */
   readonly buildProgram?: Input.File | undefined
+  /** Additional distribution directories the package build produces alongside esm and cjs. */
+  readonly buildExtraDirs?: ReadonlyArray<string> | undefined
   /**
    * Further files the build program reads, beyond `sources` and the shared
    * build scripts. `@smthrs/cli` bundles `apps/tui` into its distribution.
@@ -376,7 +378,11 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
     ],
     entries: [entry],
     tsconfig,
-    tool: { name: "program", entry: options.buildProgram ?? Input.file("scripts/build.mjs") },
+    tool: {
+      name: "program",
+      entry: options.buildProgram ?? Input.file("scripts/build.mjs"),
+      ...(options.buildExtraDirs === undefined ? {} : { extraDirs: options.buildExtraDirs })
+    },
     format: "dual",
     outDir: "dist",
     cwd

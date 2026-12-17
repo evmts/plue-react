@@ -106,7 +106,8 @@ describe("the CLI documentation contracts", () => {
     const introduction = readme.split("**Documentation:**")[0]!.replace(/\s+/g, " ")
 
     expect(manifest.dependencies.effect).toBeUndefined()
-    expect(manifest.peerDependencies.effect).toBe(manifest.devDependencies["@effect/platform-node"])
+    const adapterVersion = manifest.devDependencies["@effect/platform-node"]
+    expect(manifest.peerDependencies.effect).toBe(`^${adapterVersion}`)
     expect(manifest.dependencies["@effect/platform-node"]).toBeUndefined()
     expect(manifest.smthrs.privateEffectAdapters).toContain("@effect/platform-node")
     expect(Object.keys(manifest.peerDependencies).sort()).toEqual([
@@ -116,8 +117,8 @@ describe("the CLI documentation contracts", () => {
       "effect",
       "electrobun"
     ])
-    expect(manifest.dependencies["@effect/sql-sqlite-node"]).toBe(manifest.peerDependencies.effect)
-    expect(manifest.dependencies["@effect/sql-pg"]).toBe(manifest.peerDependencies.effect)
+    expect(manifest.dependencies["@effect/sql-sqlite-node"]).toBe(adapterVersion)
+    expect(manifest.dependencies["@effect/sql-pg"]).toBe(adapterVersion)
     expect(manifest.peerDependenciesMeta["@effect/sql-pg"]?.optional).not.toBe(true)
     // The bundled TUI keeps a declared peer external, so the CLI declares the Electrobun that
     // `@smthrs/platform-bun`'s desktop layer imports. The README names each optional peer as one.
@@ -127,7 +128,7 @@ describe("the CLI documentation contracts", () => {
     expect(optional.sort()).toEqual(["@smthrs/platform-bun", "electrobun"])
     for (const name of optional) expect(introduction).toContain(`\`${name}\` is an optional peer`)
     expect(introduction).toContain(
-      `\`effect\` as an exact \`${manifest.peerDependencies.effect}\` peer dependency`
+      `\`effect\` as a \`${manifest.peerDependencies.effect}\` peer dependency`
     )
     expect(introduction).toContain(
       `\`@effect/sql-sqlite-node\` and \`@effect/sql-pg\` are direct dependencies at \`${

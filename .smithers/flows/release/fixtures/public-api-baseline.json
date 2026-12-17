@@ -12294,7 +12294,7 @@
         "ToolBuild.d.ts": "f6569c4549b5d969c08591ca09867949711880067af6b6abbfae16278a61cc4c",
         "ToolRun.d.ts": "67105d0cd0e9af6c0cb212910cc9a80c0dbcee7ae58b3c062fd140ffe093697e",
         "Toolchain.d.ts": "67c1856df6ceebfd72d25cd155553cf039f57f060499381081038dcebd1c9866",
-        "TsBuild.d.ts": "dcbb74c446ca47196bf8e19e32d3a227c438cd8cdf6844103aac74343676cdb3",
+        "TsBuild.d.ts": "56bfe4a40906701966cf6113bfb45ab3c9c069a7ec2a466baa8f34de42c72552",
         "Tsconfig.d.ts": "9caebb0a96ad28919a53d62aa8ca15db3f46fef22853ce7676ffb68dc05ca53c",
         "Typecheck.d.ts": "7121947dea014e2cc54d303c1c2ad3a7f179488765410081eb5811f2dcdd209f",
         "TypedocDocumentation.d.ts": "35dac7b22dadd32115e744eb695ec901ab52800151176741d4c42f867d64eacc",

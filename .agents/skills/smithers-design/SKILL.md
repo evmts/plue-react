@@ -12,7 +12,7 @@ spacing or hierarchy. Keep the Smithers identity unless the user asks to change 
 
 ## Use the original artwork
 
-The files in `assets/` link to the maintained sources in this checkout.
+The files in `.agents/skills/smithers-design/assets/` link to the maintained sources in this checkout.
 If the checkout lacks symlinks, use [the CI mark](../../../packages/ci/scripts/site/mark.svg)
 and the [site icons](../../../apps/site/public/) directly.
 

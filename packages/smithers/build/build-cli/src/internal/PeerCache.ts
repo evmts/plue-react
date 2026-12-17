@@ -10,6 +10,8 @@ import type { CachedResult, CacheStore } from "../Cache.ts"
 import type { CacheHost } from "../Environment.ts"
 import { normalizeOverrideEndpoint, type RemoteCacheAccess } from "../Workspace.ts"
 
+const loginOrigin = "https://smithers.sh"
+
 /** An implicit login must never alter a declared cache or provide a token to it.
  * @category discovery
  * @since 1.0.0
@@ -52,7 +54,7 @@ export const connection = (
         `git@github.com:${host.loginRepo}`
       ].includes(declared)
     ) return undefined
-    if (endpoint !== `https://smithers.sh/api/repos/${host.loginRepo}/peer-cache`) return undefined
+    if (endpoint !== `${loginOrigin}/api/repos/${host.loginRepo}/peer-cache`) return undefined
   }
   const normalized = normalizeOverrideEndpoint(endpoint)
   const digest = createHash("sha256").update(JSON.stringify([normalized, repository])).digest("hex")

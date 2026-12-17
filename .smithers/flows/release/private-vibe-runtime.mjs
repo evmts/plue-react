@@ -1,9 +1,11 @@
 /** Ship the compiler ABI without the VibeLang model and database adapters. */
 import { createHash } from "node:crypto"
 import { glob, readFile, writeFile } from "node:fs/promises"
-import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
 import { dirname, join, relative, sep } from "node:path"
+import { build } from "esbuild"
 import ts from "typescript"
+import flows from "../package.json" with { type: "json" }
 
 const runtime = "vibelang-runtime"
 const bridge = "core-native.cjs"
@@ -21,16 +23,15 @@ const sharedCore = `
 `
 
 const bundleCore = async (version) => {
-  const require = createRequire(import.meta.url)
-  version ??= require("../package.json").dependencies[runtime]
-  const entry = require.resolve(runtime + "/internal")
+  version ??= flows.dependencies[runtime]
+  const entry = fileURLToPath(import.meta.resolve("vibelang-runtime/internal"))
   const root = dirname(dirname(entry))
   const installed = JSON.parse(await readFile(join(root, "package.json"), "utf8"))
   if (installed.name !== runtime || installed.version !== version || installed.license !== "MIT") {
     throw new Error(`Expected MIT-licensed ${runtime}@${version}`)
   }
   const license = await readFile(join(root, "LICENSE"), "utf8")
-  const result = await require("esbuild").build({
+  const result = await build({
     absWorkingDir: root,
     entryPoints: [entry],
     bundle: true,
