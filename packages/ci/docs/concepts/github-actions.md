@@ -358,7 +358,34 @@ can fail on what it reports: `EnricoMi/publish-unit-test-result-action` with
 `fail_on_failure: true`, and `dorny/test-reporter`, which fails when a test
 failed.
 
-Such a step never costs its job when the workflow `apply` writes cannot run it
+A required upload can also fail if no files exist. For
+[upload-artifact v7.0.2 at this exact revision](https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml),
+replay of Ubuntu jobs checks for files at the original step, even after a cache hit.
+It requires `/usr/bin/python3`. The job must have a single upload step
+and at most one matrix row. The step must have only `uses`, an optional
+static label and these three inputs. Use a simple name and a single literal
+path relative to the workspace.
+
+```yaml
+- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+  with:
+    name: dist
+    path: dist
+    if-no-files-found: error
+```
+
+One visible, readable regular file, even an empty one, is enough. Hidden files and
+directories are ignored. Missing or empty directories fail the check.
+Replay stops the job on visible links, special files or unreadable trees.
+Replay checks file presence only. GitHub can still reject an upload for
+invalid filenames or a duplicate artifact name. For example, two jobs
+that call the same build workflow can upload the same name. Replay
+checks each job independently and lists the omitted upload in
+`stepsLeftOut`. Keep the original workflow for this job and any job
+that downloads the artifact. The generated workflow excludes the
+required upload job.
+
+An optional reporting step never costs its job when the workflow `apply` writes cannot run it
 as you wrote it: it reads a value that workflow does not have (another step's
 outputs, `env`, `needs`, `inputs`), a value that is not text, or one shaped
 like a secret. The replay runs the job's other steps, the report lists the step

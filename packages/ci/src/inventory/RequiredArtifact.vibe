@@ -1,0 +1,70 @@
+/**
+ * The local part of a required artifact upload. The upload itself stays on GitHub.
+ *
+ * @since 0.1.0
+ */
+
+import { isRecord } from "./Values.vibe"
+
+const upload = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+const segment = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/
+
+/**
+ * Accept the reviewed revision with one literal, non-hidden workspace path.
+ * No step id, conditions, input overrides or non-default upload options.
+ *
+ * @category inventory
+ * @since 0.1.0
+ */
+export const requiredArtifact = (step: Record<string, unknown>): string | undefined => {
+  if (step["uses"] !== upload || Object.keys(step).some((key) => !["name", "uses", "with"].includes(key))) {
+    return undefined
+  }
+  const label = step["name"]
+  if (label !== undefined && (typeof label !== "string" || label.includes("${{"))) return undefined
+  const inputs = step["with"]
+  if (!isRecord(inputs) || Object.keys(inputs).length !== 3 || inputs["if-no-files-found"] !== "error") return undefined
+  const name = inputs["name"]
+  const path = inputs["path"]
+  if (typeof name !== "string" || !segment.test(name) || typeof path !== "string") return undefined
+  return path.split("/").every((part) => segment.test(part)) ? path : undefined
+}
+
+/**
+ * Walk relative to open directories. A link in any component could otherwise
+ * point out of the checkout. Inspect the entire visible tree, even after finding
+ * a regular file. Neither filenames nor file contents are sent to the job log.
+ *
+ * @category inventory
+ * @since 0.1.0
+ */
+export const checkArtifact = (path: string): string => `import os, stat, sys
+
+def visit(parent, name, rest):
+    mode = os.stat(name, dir_fd=parent, follow_symlinks=False).st_mode
+    if stat.S_ISREG(mode):
+        if not os.access(name, os.R_OK, dir_fd=parent, follow_symlinks=False):
+            sys.exit("smithers-ci: a required artifact file is unreadable")
+        return not rest
+    if not stat.S_ISDIR(mode):
+        sys.exit("smithers-ci: links and special files in required artifacts are unsupported")
+    directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        if rest:
+            return visit(directory, rest[0], rest[1:])
+        found = False
+        for child in os.listdir(directory):
+            if not child.startswith(".") and visit(directory, child, []):
+                found = True
+        return found
+    finally:
+        os.close(directory)
+
+parts = ${JSON.stringify(path)}.split("/")
+try:
+    if not visit(None, parts[0], parts[1:]):
+        sys.exit("smithers-ci: no visible files found for the required artifact")
+except FileNotFoundError:
+    sys.exit("smithers-ci: a required artifact path is missing")
+except (OSError, RecursionError):
+    sys.exit("smithers-ci: could not inspect the required artifact")`

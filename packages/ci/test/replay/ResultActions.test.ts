@@ -231,3 +231,47 @@ describe("a job whose result step the workflow apply writes cannot keep", () => 
     expect(generated).not.toContain("upload-artifact")
   }, replayLimit)
 })
+
+it.runIf(process.platform === "linux")(
+  "rechecks required artifacts after restoring a cached build and fails if it stops producing files",
+  async () => {
+    const root = temporary("required-artifact")
+    made.push(root)
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const uses = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    commit(root, "build", {
+      ".github/workflows/build.yml": JSON.stringify({
+        on: "push",
+        jobs: {
+          build: {
+            "runs-on": "ubuntu-latest",
+            steps: [
+              { uses: "actions/checkout@v4" },
+              { run: "sh build.sh" },
+              { uses, with: { name: "dist", path: "dist", "if-no-files-found": "error" } },
+              { run: "grep -q built dist/file" }
+            ]
+          }
+        }
+      }),
+      ".gitignore": "dist/\n",
+      "build.sh": "mkdir -p dist && echo built > dist/file\n"
+    })
+    const warmup = git(root, "rev-parse", "HEAD").trim()
+    commit(root, "same build", { "README.md": "docs\n" })
+    commit(root, "missing output", { "build.sh": "mkdir -p dist\n" })
+    const outcome = await spawn(bin, ["--commits", "2", "--no-apply-check", "--json"], root)
+    const report = JSON.parse(outcome.stdout) as ReplayReport
+    expect(report.firstRun?.commit).toBe(warmup)
+    expect(report.commits).toHaveLength(2)
+    const [restored, missing] = report.commits
+    expect(restored?.baseline.counts).toEqual({ hit: 0, ran: 3, failed: 0, skipped: 0 })
+    expect(restored?.normal.counts).toEqual({ hit: 2, ran: 1, failed: 0, skipped: 0 })
+    expect(missing?.baseline.counts).toMatchObject({ failed: 1, skipped: 1 })
+    expect(missing?.normal.counts).toMatchObject({ failed: 1, skipped: 1 })
+    expect(report.commits.flatMap((item) => item.mismatches)).toEqual([])
+    expect(report.stepsLeftOut).toMatchObject([{ job: "build.yml:build", action: uses }])
+    expect(existsSync(join(root, "dist"))).toBe(false)
+  },
+  replayLimit
+)

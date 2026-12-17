@@ -84,6 +84,7 @@ import {
 import { filesOf } from "./Glob.vibe"
 import { installsOf } from "./MachineChanges.vibe"
 import { expandMatrix, type Matrix, noMatrix } from "./Matrix.vibe"
+import { checkArtifact, requiredArtifact } from "./RequiredArtifact.vibe"
 import { isTextResult, type JobFacts, quietTools, settled, type StepFacts, write } from "./Runner.ts"
 import { hasSecretValue, isLiteralSecret, isSecretName } from "./Secrets.vibe"
 import { readSetup, type Setup } from "./Setup.vibe"
@@ -160,6 +161,8 @@ interface Shape {
 
 /** One job while its steps are read. */
 interface JobState extends Shape {
+  /** A repeated upload of one fixed name can conflict within a job or across matrix rows. */
+  readonly singleUpload: boolean
   readonly file: string
   readonly job: Draft
   readonly host: Host | undefined
@@ -1037,6 +1040,23 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     addRun({ ...context, name: context.name ?? uses }, [setup.command], shell, "")
     return recordOf(ran, notRun, () => variable(`outcome:${context.key}`, `how ${where} ended`))
   }
+  // A missing required artifact fails at this point in the job. Never reuse a previous presence check.
+  const path = requiredArtifact(raw)
+  if (
+    path !== undefined && state.singleUpload && !state.facts.applied && context.scope.depth === 0 &&
+    ran.kind === "always" &&
+    runnersOf(job, state.matrix)?.every((label) => /^ubuntu-(?:latest|\d{2}\.\d{2})$/.test(label)) &&
+    context.env.unread.size === 0 &&
+    ![...context.env.entries.keys(), ...context.env.secretEnv.keys()].some((key) => key.toUpperCase().startsWith("INPUT_"))
+  ) {
+    const env = withEnv(context.env, { SMITHERS_CI_CACHE: "false" }, job, where, reads, true)
+    const check = { ...context, env, name: `Check required artifact ${path}` }
+    addRun(check, [checkArtifact(path)], ["/usr/bin/python3", "-I", "-S"], "")
+    const why = "checks for files locally but leaves the artifact upload to the original workflow"
+    note(job, unkeptResult, `${where}: ${uses} ${why}`)
+    state.unkept.push({ uses, why })
+    return recordOf(ran, notRun, undefined)
+  }
   if (!hostActions.includes(action) ||
     (resultAction(uses) !== undefined && resultActionOf(uses, raw["with"]) === undefined)) {
     note(job, "uses", `${uses} has no command to run`)
@@ -1587,6 +1607,9 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   const place = { job: key, workflow: workflow.name, file: workflow.file }
   const state: JobState = {
     ...shape,
+    singleUpload: matrix.variants.length <= 1 && steps.filter((step: unknown) =>
+      isRecord(step) && typeof step["uses"] === "string" && /^actions\/upload-artifact@/i.test(step["uses"])
+    ).length === 1,
     file,
     job,
     host,

@@ -13228,6 +13228,7 @@
         "inventory/PackageJson.d.ts": "8fef475613e22cf609f5435f959c01bd62b8f930996a516b593c456d62109974",
         "inventory/Read.d.ts": "4853461c33b939345c468d7135a585638096231d8aecc40895299dd8a1750827",
         "inventory/Repository.d.ts": "e96271d291ad90022c71a4e6fb7d1dbb4ec666e3cb59ea619845c78686fca565",
+        "inventory/RequiredArtifact.d.ts": "ca9de4d6fb03ff38667339931aa063d0223154b25ef5829a2b89f76944a33591",
         "inventory/Runner.d.ts": "f8051cb24aae35b9092faa57100311c6214a2936d553ad14f1f9a298b0751a56",
         "inventory/Secrets.d.ts": "cce6c75664ca5721f81bd7772a794aeaf50a1e12fb0adb32d81350e89ac8a86b",
         "inventory/Setup.d.ts": "936fc05f9729904dc5e58a21d112e6b9ea907bcf5cf4f03f0bb51c9a3e44976a",
