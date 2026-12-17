@@ -10508,6 +10508,7 @@ interface RuntimeConfig {
   readonly cliVersion?: string | undefined
   readonly cliDescription?: string | undefined
   readonly sync?: { cwd?: string | undefined; include?: Array<string> | undefined } | undefined
+  readonly cacheHost?: CacheHost | undefined
   readonly cacheUrl?: string | undefined
   readonly cacheToken?: string | undefined
   readonly cacheSteps?: ReturnType<typeof Cli.create> | undefined
@@ -10532,6 +10533,7 @@ This block is the one copy; the other pages link here.
 | `cliVersion`     | The version `--version` prints. Defaults to this package's version.                                                           |
 | `cliDescription` | The one-line description help output leads with.                                                                              |
 | `sync`           | `skills add`'s sources: `include` globs the `SKILL.md` directories under `cwd` (default `process.cwd()`).                     |
+| `cacheHost`      | Host settings for peer selection and separate read and write credential callbacks.                                            |
 | `cacheUrl`       | `SMITHERS_CACHE_URL`, already captured by the caller.                                                                         |
 | `cacheToken`     | `SMITHERS_CACHE_TOKEN`, already captured by the caller.                                                                       |
 | `cacheSteps`     | Nothing by default. An Incur CLI mounted under `cache`, so `cache steps` runs the unified CLI's durable step-cache commands.  |
@@ -10542,6 +10544,11 @@ This block is the one copy; the other pages link here.
 | `presentation`   | The ambient audience facts detection would read. `Audience.resolve` seeds from this policy; explicit flags still override it. |
 | `services`       | An invocation-local Effect layer for discovery and receipt I/O, retaining real defaults.                                      |
 | `exit`           | The exit-code setter. Omit it and a failure returns the structured error.                                                     |
+
+A declared remote cache takes precedence over an implicit login
+(`cacheHost.loginRepo`). An explicit peer handoff (`cacheHost.peer` without
+`loginRepo`) selects that peer only. If the peer is unavailable, the CLI
+disables remote caching for that invocation.
 
 `approvals` supplies the durable approval store for targets declaring
 `approval: "required"`; they refuse execution when no store is supplied.
