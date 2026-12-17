@@ -806,7 +806,9 @@ const ci = Smithers.GithubCiGen({
         // 60, not 40: a package root is never split, and //packages/ci:test alone runs over 20 minutes on a runner
         // (run 44878422382 cut package suites 7/9 at 40 minutes on all three machines with it still running).
         timeoutMinutes: 60,
-        toolchain: deriveJobToolchain(steps, ciTools),
+        // The runner exports the checkout before starting package commands,
+        // including on Windows where a shell fallback is unavailable.
+        toolchain: deriveJobToolchain(steps, ciTools, { requireNativeFilesystem: true }),
         steps
       }
     })

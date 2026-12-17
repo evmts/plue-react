@@ -73,6 +73,8 @@ export interface ToolchainCatalog {
 
 export interface ResolveToolchainOptions {
   readonly rows?: ReadonlyArray<TargetIndexRow> | undefined
+  /** The job runner itself needs native checkout export, independently of the selected targets. */
+  readonly requireNativeFilesystem?: boolean | undefined
   readonly linuxConfinement?: boolean | undefined
   readonly omitApt?: ReadonlyArray<AptPackage> | undefined
 }
@@ -342,7 +344,7 @@ export const resolveToolchainRequirements = (
   return {
     capabilities: {
       bun: state.bun,
-      nativeFilesystem: state.nativeFilesystem,
+      nativeFilesystem: options.requireNativeFilesystem === true || state.nativeFilesystem,
       jj: state.jj,
       ripgrep: state.ripgrep,
       go: state.go,

@@ -596,12 +596,16 @@ describe("real repository CI graph tool derivation", () => {
       .sort()
     expect(foundryJobs).toEqual(["packages-4", "test"])
 
-    // Native smithers-jj-export helper: omitted on packages-7, docs, rust, rust-ffi, wasm-repro, browser.
+    // Native smithers-jj-export helper: omitted on docs, rust, rust-ffi, wasm-repro, browser.
     const nativeHelperJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install native smithers-jj-export"))
       .map(([id]) => id)
       .sort()
-    expect(nativeHelperJobs).not.toContain("packages-7")
+    for (let index = 0; index < packageShards.length; index += 1) {
+      const id = shardJobId("packages", index)
+      expect(nativeHelperJobs).toContain(id)
+      expect(stepRun(jobs[id]!, "Install native smithers-jj-export")).toContain("SMITHERS_WORKSPACE_JJ_EXPORT_BINARY")
+    }
     expect(nativeHelperJobs).not.toContain("docs")
     expect(nativeHelperJobs).not.toContain("rust")
     expect(nativeHelperJobs).not.toContain("rust-ffi")
