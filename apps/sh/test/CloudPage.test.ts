@@ -17,11 +17,12 @@ it.each([true, false])("shows the quote and applies credit gates for sponsored=%
     if (path !== "/api/billing/account") throw Error(path)
     return Response.json({
       balanceMicroUsd: 0, minAdmitMicroUsd: sponsored ? 0 : 90000, packs: [{ id: "ten", label: "$10" }],
-      ledger: [], sponsored, sponsoredUsageMicroUsd: 125000, stripeConfigured: true,
+      ledger: [{ amountMicroUsd: -90_000, description: "Reservation" }], sponsored, sponsoredUsageMicroUsd: 125000, stripeConfigured: true,
     })
   })
   const root = document.createElement("div")
   await mountCloud(root)
+  expect(root.textContent).toContain("-$0.09")
   const buttons = Array.from(root.querySelectorAll("button"))
   const start = buttons.find(button => button.textContent?.includes("Start 15 min"))
   expect(start?.disabled).toBe(!sponsored)

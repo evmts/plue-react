@@ -33,6 +33,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     // Crawlers read the static page before any script runs.
     const raw = await (await page.request.get("/")).text()
     expect(raw).toContain("Optimizing agentic workflows")
+    expect(raw).toContain('href="/pricing"')
     expect(raw).toContain('href="https://ci.smithers.sh"')
     expect(raw).not.toContain('href="/app"')
     const projects = ["@smthrs/flows", "VibeLang", "@smthrs/agent", "zmux", "Smithers Factory", "Patterns"]
@@ -51,7 +52,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await expect(main.getByRole("link", { name: "@smthrs/agent" })).toHaveAttribute("href", "/docs/reference/api/agent/")
     await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh")
     await expect(main.getByRole("link", { name: "zmux" })).toHaveAttribute("href", "https://smithersai.github.io/zmux/")
-    await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"])')).toHaveCount(0)
+    await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"], [href="/pricing"])')).toHaveCount(0)
     const feature = await ci.boundingBox()
     const project = await main.getByRole("link").nth(1).boundingBox()
     expect(feature!.height).toBeGreaterThan(2 * project!.height)
@@ -59,6 +60,8 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await page.setViewportSize({ width: 360, height: 800 })
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await page.keyboard.press("Tab")
+    await expect(page.getByRole("link", { name: "Pricing" })).toBeFocused()
     await page.keyboard.press("Tab")
     await page.keyboard.press("Tab")
     await page.keyboard.press("Tab")

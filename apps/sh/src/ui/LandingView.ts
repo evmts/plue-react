@@ -96,6 +96,7 @@ export const renderLanding = <Msg>(h: Html.H<Msg>) =>
       h.h1.class("landing-title").attr("aria-label", "Smithers").children(renderWordmark(h)),
       h.p.class("landing-tagline").children(LANDING_TAGLINE),
       h.nav.class("landing-top").attr("aria-label", "Site").children(
+        h.a.attr("href", "/pricing").attr("target", "_self").children("Pricing"),
         h.a.attr("href", "/docs").attr("target", "_self").children("Docs"),
         h.a.attr("href", SOURCE_URL).children("GitHub"),
       ),

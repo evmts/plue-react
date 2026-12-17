@@ -74,7 +74,8 @@ const makeDiskAssetsFetcher = (distDir: string): SiteFetcher => {
       } catch {
         return new Response("Bad request", { status: 400 })
       }
-      const rel = decoded.replace(/^\/+/, "") || "index.html"
+      // Match Cloudflare Assets’ extensionless HTML route in the local server.
+      const rel = /^\/pricing\/?$/.test(decoded) ? "pricing.html" : decoded.replace(/^\/+/, "") || "index.html"
       const target = resolve(root, rel)
       if ((target !== root && !target.startsWith(root + sep)) || !existsSync(target) || statSync(target).isDirectory()) {
         return new Response("Not found", { status: 404 })

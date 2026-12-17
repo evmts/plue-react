@@ -1,10 +1,10 @@
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "@smthrs/mvp/contracts/billing"
 import { isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
+import { money, sessionMinutes } from "./CloudPricing.ts"
 import "./cloud.css"
 
 type Session = { id: string; phase: string; source: string; until: number | null }
-const money = (micro: number) => "$" + (micro / 1e6).toFixed(6).replace(/0{1,4}$/, "")
 const workspace = (sandbox: Sandbox) => {
   if (!sandbox.repo) return "/app/" + sandbox.id
   const { org, repo } = sandbox.repo
@@ -40,6 +40,7 @@ export async function mountCloud(root: HTMLElement) {
   const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
   node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
   const terms = node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")
+  link(plan, "Pricing and cost calculator", source ? "/pricing#source=" + encodeURIComponent(source) : "/pricing")
   const message = node(main, "p", "Checking your account…")
   message.setAttribute("role", "status")
   const button = (target: HTMLElement, name: string, action: () => Promise<void>) => {
@@ -112,9 +113,10 @@ export async function mountCloud(root: HTMLElement) {
       node(launch, "p", (selected.repo ? selected.repo.org + "/" + selected.repo.repo + " · " : "") + selected.branch)
       node(launch, "p", "Choose a time limit. Save changes with sfs commit before the session ends.")
       const attempt = crypto.randomUUID()
-      for (const seconds of [900, 3600]) {
+      for (const minutes of sessionMinutes) {
+        const seconds = minutes * 60
         const maximum = cloudForkChargeMicroUsd(seconds)
-        button(launch, "Start " + seconds / 60 + " min · " + (account.sponsored ? "$0 (" + money(maximum) + " list)" : money(maximum) + " max"), async () => {
+        button(launch, "Start " + minutes + " min · " + (account.sponsored ? "$0 (" + money(maximum) + " list)" : money(maximum) + " max"), async () => {
           message.textContent = "Starting your cloud fork…"
           const res = await fetch("/api/cloud", { method: "POST", headers: {
             [CLOUD_FORK_RATE_HEADER]: String(CLOUD_FORK_HOURLY_MICRO_USD),
