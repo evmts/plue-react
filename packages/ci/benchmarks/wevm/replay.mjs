@@ -160,6 +160,8 @@ function reuseDetails(entries) {
     const step = entry?.step === job + ":1" ? "install" : entry?.step === job + ":2" ? "check" : "unknown"
     const kept = typeof entry?.kept === "boolean" ? entry.kept : null
     const reason = typeof entry?.reason === "string" ? entry.reason : ""
+    if (reason.endsWith(" gained or lost an entry")) return { step, kept, reason: "directory-changed" }
+    if (reason.endsWith(" changed")) return { step, kept, reason: "input-changed" }
     if (!reason.startsWith("it opened a network connection")) return { step, kept, reason: "other" }
     return { step, kept, reason: /[ (]port 53\)/.test(reason) ? "network-port-53" : "network" }
   })

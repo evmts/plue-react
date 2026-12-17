@@ -317,7 +317,7 @@ test("reports cache decisions with fixed labels and no raw CLI text", () => {
   const result = summarize(report, ids)
   assert.deepEqual(result.rows[0].normal.notReused, [
     { step: "install", kept: false, reason: "network-port-53" },
-    { step: "check", kept: true, reason: "other" }
+    { step: "check", kept: true, reason: "input-changed" }
   ])
   assert.doesNotMatch(JSON.stringify(result), /private/)
   row.normal.notReused = [{ ...network, reason: network.reason.replace("53", "530") }, {
@@ -328,4 +328,21 @@ test("reports cache decisions with fixed labels and no raw CLI text", () => {
     { step: "install", kept: false, reason: "network" },
     { step: "unknown", kept: null, reason: "other" }
   ])
+})
+
+test("distinguishes a changed directory listing from a changed input without emitting either path", () => {
+  const { ids, row, report, run } = replayFixture()
+  const step = "smithers-wevm.yml:diagnostic:2"
+  for (
+    const [reason, label] of [
+      ["/private/scratch gained or lost an entry", "directory-changed"],
+      ["private.ts changed", "input-changed"],
+      ["other private reason", "other"]
+    ]
+  ) {
+    row.normal = { ...run, notReused: [{ step, kept: true, reason }] }
+    const result = summarize(report, ids)
+    assert.deepEqual(result.rows[0].normal.notReused, [{ step: "check", kept: true, reason: label }])
+    assert.doesNotMatch(JSON.stringify(result), /private/)
+  }
 })

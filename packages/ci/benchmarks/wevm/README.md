@@ -51,8 +51,10 @@ command and the paired baseline and normal wall times in milliseconds.
 When the CLI explains reruns, `normal.notReused` records up to two step
 decisions. A `kept` value of `false` means the new result was not stored.
 The reason labels distinguish a network connection on port 53
-(`network-port-53`), other network connections (`network`) and remaining
-reasons (`other`). Raw messages and destinations stay out of the report.
+(`network-port-53`), other network connections (`network`), a change in a
+directory listing (`directory-changed`), another changed input
+(`input-changed`) and remaining reasons (`other`). Raw messages, paths
+and destinations stay out of the report.
 A nonzero exit means the diagnostic failed or could not be verified.
 When an install failure blocks a check, the reported run has one failed
 step and one skipped step. If no baseline step passes, the CLI can refuse
