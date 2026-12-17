@@ -277,10 +277,16 @@ describe("generated files under the real smthrs", () => {
     const root = repository(document([job("many", commands)]), { "input.txt": "source\n" })
     try {
       expect(plan(root).map((target) => target.label)).toContain(`${prefix}_repository`)
-      expect(execute(root, "first").statuses.get("many-33")).toBe("ran")
-      expect(execute(root, "second").statuses.get("many-33")).toBe("hit")
+      const checkLast = (name: string, expected: "ran" | "hit" | "failed") => {
+        const { status, statuses, output } = execute(root, name)
+        const detail = `${name} exited ${status} with ${statuses.size} results\n${output}`
+        expect(statuses.get("many-33"), detail).toBe(expected)
+        expect(status, detail).toBe(expected === "failed" ? 1 : 0)
+      }
+      checkLast("first", "ran")
+      checkLast("second", "hit")
       writeFileSync(join(root, "input.txt"), "changed\n")
-      expect(execute(root, "third").statuses.get("many-33")).toBe("failed")
+      checkLast("third", "failed")
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

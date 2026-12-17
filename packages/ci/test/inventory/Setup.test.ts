@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { readSetup } from "../../src/inventory/Setup.vibe"
+import { projectNodePin, readSetup } from "../../src/inventory/Setup.vibe"
 
 const toolOf = (uses: string, inputs?: unknown) => readSetup(uses, inputs)?.tools
 
@@ -224,6 +224,7 @@ describe("readSetup", () => {
         "package-manager-cache": "${{ env.CACHE }}"
       }, { cache: "npm" }]
     ) {
+      expect(projectNodePin(node, { ...input, ...extra })).toBeUndefined()
       expect(readSetup(node, { ...input, ...extra }, refuse)?.problem).toContain("node-version-file")
     }
     for (const value of ["", null, [], [".nvmrc"], 22]) {

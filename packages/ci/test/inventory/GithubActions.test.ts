@@ -1301,6 +1301,23 @@ runs:
       .toEqual([{ job: job.id, tool: "deno", asked: "v2.9.5", found: "2.9.4" }])
   })
 
+  it("requires a single version axis with at least one active Deno variant", () => {
+    for (
+      const result of [
+        inventory(workflow.replace("v2.9.6", "''")),
+        inventory(workflow, setup.replace("deno-version: ${{ inputs.deno-version }}", "deno-version: [v2.9.6]")),
+        inventory(workflow, setup.replace("deno-version: ${{", "deno-version: v${{"))
+      ]
+    ) {
+      expect(result.jobs[0]?.unsupported).toContainEqual({
+        feature: "uses",
+        detail: expect.stringContaining("needs an explicit numeric Deno version")
+      })
+      expect(result.toolchains.find((tool) => tool.name === "deno")?.whenNonEmpty).toBeUndefined()
+      expect(ci(result).jobs).toEqual([])
+    }
+  })
+
   it("refuses ambiguous versions, mismatched guards, extra setup options and generated workflows", () => {
     for (
       const text of [

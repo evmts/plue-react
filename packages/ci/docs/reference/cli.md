@@ -194,13 +194,13 @@ the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
 "$NODE26" "$CLI" replay --job ci.yml:test --variant node=22 --variant os=ubuntu-latest --no-apply-check
 ```
 
-If a TypeScript job uses `denoland/setup-deno` only when its version is
-nonempty, include the version axis even on rows that skip setup (for
-example, `--variant deno=`). The version and the `!= ''` guard must use
-the same string axis, including through a local composite input. Every row must
-supply an empty string or a supported numeric version such as `v2.9.6` or
-`2.x`. Use only the `deno-version` input. The generated GitHub workflow leaves
-out jobs that require this conditional setup.
+If a TypeScript job runs `denoland/setup-deno` only when the Deno version is
+nonempty, include the version axis in every variant. At least one variant must
+specify a supported version such as `v2.9.6` or `2.x`. For variants that skip
+setup, pass an empty value such as `--variant deno=`. Use only the `deno-version`
+input. Use the same string axis for that input and the `!= ''` guard, even
+through a local composite action. The generated GitHub workflow leaves out
+jobs that require this conditional setup.
 
 The baseline and normal mode run the same variant and its prerequisite jobs.
 The filter installs nothing. For the selected job and its prerequisites, every
