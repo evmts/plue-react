@@ -457,7 +457,14 @@ First failure at adbc881:
   error    `eslint` is not installed on this machine
 ```
 
-Install what is missing and run it again.
+For a missing tool, install it and run the benchmark again.
+
+If `pnpm install` ends with `. prepare: Failed`, check the preceding script
+output. A Git hook installer such as Lefthook can refuse to run because
+Smithers sets `core.hooksPath` to prevent pushes during replay. Leave that
+protection in place. Check how the original CI handles hook installation.
+If you cannot reproduce its setup safely, report the job as blocked and
+leave cache hits and timings unknown.
 
 A mismatch is the result to look at first: it means a mode would have changed
 what your CI reports. A target that failed and then passed when run again is

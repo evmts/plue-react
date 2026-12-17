@@ -313,7 +313,21 @@ export const errorLine = (text: string): string => {
   const shown = withoutProperties(shownLines(text))
   const reports = (line: string): boolean =>
     !isProgress(line) && !isAround(line) && !npmAccount.test(line) && reportsError.test(line.replace(levelWord, ""))
-  return firstLine(shown.findLast((line) => ownLine.test(line)) ?? shown.findLast(reports) ?? "")
+  const own = shown.findLast((line) => ownLine.test(line))
+  if (own !== undefined) return firstLine(own)
+  const last = shown.findLastIndex(reports)
+  const line = shown[last] ?? ""
+  // pnpm ends a root lifecycle script with e.g. ". prepare: Failed".
+  // Prefer its own error, without borrowing one from another package or an earlier run.
+  const script = /^(\. (?:preinstall|install|postinstall|prepare)): Failed$/.exec(line)?.[1]
+  if (script !== undefined) {
+    for (let i = last - 1; i >= 0; i--) {
+      const prior = shown[i]!
+      if (prior.startsWith(`${script}$ `) || prior === `${script}: Done` || prior === line) break
+      if (prior.startsWith(`${script}: `) && reports(prior)) return firstLine(prior)
+    }
+  }
+  return firstLine(line)
 }
 
 /**

@@ -131,6 +131,43 @@ describe("a reason that is never a progress line", () => {
     )
   })
 
+  it("keeps the prepare error above pnpm's failure summary and advice", () => {
+    const error = ". prepare: │ Error: core.hooksPath is set to /example/hooks"
+    const stdout = [
+      ". prepare$ npx --no-install lefthook install",
+      error,
+      ". prepare: │ 1. Unset it:",
+      ". prepare: │    git config --unset-all --local core.hooksPath",
+      ". prepare: │ 2. Run lefthook install --force to automatically unset it.",
+      ". prepare: Failed",
+      "ELIFECYCLE Command failed with exit code 1."
+    ].join("\n")
+    const reason = reasonOf({ stderr: "", stdout })
+    expect(reason).toBe(error)
+    expect(reason).not.toContain("unset")
+  })
+
+  it("keeps the last error for the failed script across interleaved pnpm output", () => {
+    const stdout = [
+      ". postinstall: Error: first error",
+      `. postinstall: Error: missing dependency ${token}`,
+      "packages/other postinstall: Error: unrelated",
+      ". postinstall: Failed"
+    ].join("\n")
+    const reason = reasonOf({ stderr: "", stdout })
+    expect(reason).toContain(". postinstall: Error: missing dependency")
+    expect(reason).not.toContain(token)
+  })
+
+  it.each([
+    ". install: Error: another script",
+    ". prepare: Error: earlier run\n. prepare$ run",
+    ". prepare: Error: earlier run\n. prepare: Done",
+    ". prepare: Error: earlier run\n. prepare: Failed"
+  ])("keeps the summary when the only error predates this script (%s)", (previous) => {
+    expect(reasonOf({ stderr: "", stdout: `${previous}\n. prepare: Failed` })).toBe(". prepare: Failed")
+  })
+
   it("is npm's last line that reports an error, not where its log is or a bare code", () => {
     expect(reasonOf(steps.npm)).toBe(
       "npm error 404  The requested resource 'no-such-package-smithers-ci-xyz@1.0.0' could not be found or you do not have permission to access it."
