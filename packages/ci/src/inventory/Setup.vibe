@@ -36,6 +36,7 @@
  * @since 0.1.0
  */
 
+import { setupCache } from "./SetupCache.vibe"
 import { actionInputs, asScalar } from "./Values.vibe"
 
 /**
@@ -228,6 +229,19 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
   return python === undefined ? [own] : [own, tool("python", python)]
 }
 
+/** A modeled package cache does not change which Node version the file selects. */
+const withNodeCache = (action: string, inputs: Record<string, unknown>): boolean => {
+  if (action !== "actions/setup-node") return false
+  if (Object.keys(inputs).some((key) => !["node-version-file", "cache", "cache-dependency-path"].includes(key))) {
+    return false
+  }
+  const path = inputs["cache-dependency-path"]
+  if (path !== undefined && (typeof path !== "string" || !path.split("/").every((part) => /^[\w-][\w.-]*$/.test(part)))) {
+    return false
+  }
+  return setupCache(action, inputs) !== undefined
+}
+
 /** Read only the root files these actions understand, with a single numeric version for the requested tool. */
 const fileVersion = (
   action: string,
@@ -295,8 +309,8 @@ export const readSetup = (
     if (!/(?:^|-)version-file$/.test(key) || file === undefined) continue
     const versionedTool = key === "version-file" ? name : key.slice(0, -"-version-file".length)
     if (!tools.some((entry) => entry.name === versionedTool && entry.version !== undefined)) {
-      // Only a file on its own. Other inputs can change what gets installed, such as bun-download-url.
-      if (read !== undefined && keys.length === 1) {
+      // Other inputs can change what gets installed, such as bun-download-url.
+      if (read !== undefined && (keys.length === 1 || withNodeCache(action, given))) {
         const version = fileVersion(action, key, file, read)
         if (version !== undefined) return { tools: [{ name, version }] }
       }

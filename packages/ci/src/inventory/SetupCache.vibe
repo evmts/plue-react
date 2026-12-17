@@ -98,7 +98,8 @@ const node: Readonly<Record<string, Manager>> = {
   pnpm: { paths: "pnpm store path --silent", own: ["pnpm-lock.yaml"], found: "pnpm-lock.yaml" },
   yarn: {
     // Yarn 1 has `cache dir`; later Yarns keep the folder in their configuration.
-    paths: "case $(yarn --version) in 1.*) yarn cache dir;; *) yarn config get cacheFolder;; esac",
+    // Balance the pattern parentheses inside command substitution for Bash 3.2.
+    paths: "case $(yarn --version) in (1.*) yarn cache dir;; (*) yarn config get cacheFolder;; esac",
     own: ["yarn.lock"],
     found: "yarn.lock"
   }

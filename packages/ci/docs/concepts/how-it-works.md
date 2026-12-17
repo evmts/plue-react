@@ -62,8 +62,8 @@ tool. A replay looks for the tool on your machine:
 Versions are compared by number: `22` and `22.x` are any 22, `^22.14` is any 22
 from 22.14 on. A name such as `latest` has no numeric comparison.
 
-After an unconditional checkout and before the first command, a setup step
-can give its version file as its only input. Smithers reads a single numeric
+After an unconditional checkout and before any command, restore or download,
+a setup step can give its version file as its only input. Smithers reads a single numeric
 version from `.nvmrc` or `.node-version` for `actions/setup-node`, or from
 `.bun-version` for `oven-sh/setup-bun`. Both can use `.tool-versions` with
 one numeric version per tool and a single matching `nodejs` or `bun` entry.
@@ -71,6 +71,13 @@ The file must be in the repository root. In `.nvmrc`, an exact version like
 `v24.22.1` selects the same Node version as `24.22.1`. A partial version
 with a `v` prefix, such as `v24`, stays unresolved. If the step depends on
 a version file Smithers cannot resolve, the job stays out of the replay.
+
+`actions/setup-node` can also pair `node-version-file` with `cache: npm`,
+`cache: pnpm` or `cache: yarn`. For a nested lockfile, set
+`cache-dependency-path` to a single literal path such as `compiler/yarn.lock`.
+Use path segments that start with a letter, number, underscore or hyphen
+and contain only those characters or dots. Globs, expressions and additional
+setup inputs leave this combination unresolved.
 
 For example, `actions/setup-node` names Node, `oven-sh/setup-bun` names Bun
 and `pnpm/action-setup` names pnpm. Smithers looks for the executable on

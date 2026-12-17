@@ -51,6 +51,41 @@ ${setup}
 ${rest}
 `
 
+describe("Node version files with a package cache", () => {
+  it.each([
+    ["yarn.lock", "1.22.22", "cache dir"],
+    ["compiler/yarn.lock", "4.5.1", "config get cacheFolder"]
+  ])("preserves both cache steps and the key for %s", (lock, version, command) => {
+    const files = { ".nvmrc": "v24.22.1\n", [lock]: "# lock\n" }
+    const dependency = lock === "yarn.lock" ? "" : `, cache-dependency-path: ${lock}`
+    const workflow = (version: string) =>
+      job(
+        `      - uses: actions/setup-node@v4
+        with: { ${version}, cache: yarn${dependency} }`,
+        `      - run: mkdir -p "$HOME/yarn" && echo package > "$HOME/yarn/fetched"`
+      )
+    const repo = withWorkflow(workflow("node-version-file: .nvmrc"), files)
+    const cached = jobOf(repo)
+    const exact = jobOf(withWorkflow(workflow("node-version: 24.22.1"), files))
+    expect(cached.unsupported.map((entry) => entry.feature)).toEqual(["host-action", "host-action"])
+    expect(cached.steps).toHaveLength(3)
+    expect(cached.steps).toEqual(exact.steps)
+    expect(cached.steps[0]?.command).toContain("yarn cache dir")
+    const path = tools(repo, {
+      yarn:
+        `if [ "$*" = "--version" ]; then echo ${version}; elif [ "$*" = "${command}" ]; then echo "$HOME/yarn"; else exit 1; fi`
+    })
+    const first = run(repo, path)
+    expect(first.map((step) => step.status)).toEqual([0, 0, 0])
+    expect(first[0]?.output).toMatch(/^Cache not found for input keys: node-cache-yarn-/)
+    expect(first[2]?.output).toContain("Cache saved with key: node-cache-yarn-")
+    writeFileSync(join(repo.root, lock), "# changed\n")
+    const changed = run(repo, path)
+    expect(changed[0]?.output).toMatch(/^Cache not found for input keys: node-cache-yarn-/)
+    expect(changed[0]?.output).not.toBe(first[0]?.output)
+  })
+})
+
 // actions/setup-node, "Caching global packages data": "The action has a built-in functionality for caching and
 // restoring dependencies. It uses actions/cache under the hood"; the lock file is hashed into the key and
 // `npm config get cache` names the directory. The `npm` here is the machine's own.

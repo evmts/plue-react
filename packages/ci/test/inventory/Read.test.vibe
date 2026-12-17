@@ -188,6 +188,15 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version-file: .nvmrc }
       - run: npm test
+  restoredWithCache:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: .nvmrc, key: version }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: .nvmrc, cache: yarn }
+      - run: npm test
   downloaded:
     runs-on: ubuntu-latest
     steps:
@@ -213,7 +222,7 @@ jobs:
         ])
         const blocked = inventory.jobs.filter((job) => job.unsupported.some((entry) => entry.feature === "uses"))
         expect(blocked.map((job) => job.id)).toEqual([
-          "ci.yml:changed", "ci.yml:restored", "ci.yml:downloaded", "ci.yml:absent"
+          "ci.yml:changed", "ci.yml:restored", "ci.yml:restoredWithCache", "ci.yml:downloaded", "ci.yml:absent"
         ])
         for (const job of blocked) {
           expect(job.unsupported).toContainEqual({

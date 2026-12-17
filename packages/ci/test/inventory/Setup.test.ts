@@ -131,9 +131,39 @@ describe("readSetup", () => {
     for (const version of ["v24", "v24.22", "v024.22.1", "v24.22.1-rc.1", "v24.22.1\nv22.0.0", "v24.22.1 # pin"]) {
       expect(readSetup(node, input, () => version)?.problem).toContain("node-version-file")
     }
-    expect(readSetup(node, { ...input, cache: "npm" }, pin)?.problem).toContain("node-version-file")
     expect(readSetup(node, { "node-version-file": ".node-version" }, pin)?.problem).toContain("node-version-file")
     expect(readSetup("oven-sh/setup-bun@v2", { "bun-version-file": ".bun-version" }, pin)?.problem)
+      .toContain("bun-version-file")
+  })
+
+  it("reads a Node pin alongside a modeled cache and a literal lockfile path", () => {
+    const uses = "actions/setup-node@v4"
+    const pin = { "node-version-file": ".nvmrc" }
+    const files = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" }
+    for (const [cache, file] of Object.entries(files)) {
+      for (const extra of [{}, { "cache-dependency-path": `compiler/${file}` }]) {
+        expect(readSetup(uses, { ...pin, cache, ...extra }, () => "v24.22.1\n"))
+          .toEqual({ tools: [{ name: "node", version: "24.22.1" }] })
+      }
+    }
+    const refuse = () => {
+      throw new Error("unexpected file read")
+    }
+    for (
+      const extra of [
+        { cache: "unknown" },
+        { cache: "${{ matrix.manager }}" },
+        { cache: "npm", "check-latest": true },
+        { cache: "pnpm", "registry-url": "https://example.invalid" },
+        { "cache-dependency-path": "yarn.lock" },
+        ...["", "/yarn.lock", "../yarn.lock", "a/../yarn.lock", "**/yarn.lock", "${{ env.LOCK }}", ["yarn.lock"]]
+          .map((path) => ({ cache: "yarn", "cache-dependency-path": path }))
+      ]
+    ) {
+      expect(readSetup(uses, { ...pin, ...extra }, refuse)?.problem).toContain("node-version-file")
+    }
+    expect(readSetup(uses, { ...pin, cache: "yarn" }, () => "lts/*")?.problem).toContain("node-version-file")
+    expect(readSetup("oven-sh/setup-bun@v2", { "bun-version-file": ".bun-version", cache: "npm" }, refuse)?.problem)
       .toContain("bun-version-file")
   })
 
