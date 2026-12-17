@@ -288,10 +288,14 @@ Available in the release candidate source. Check that your installed CLI lists
 diff, then open a draft PR on a trusted branch in your own repository.
 Keep your existing checks required. The command prints YAML and never pushes.
 
-| Project                                                          | Preview                          | What the PR measures                                                        |
-| ---------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------- |
-| pnpm with a pinned package manager and reproducible local checks | `smithers-ci compare`            | Three commits on the same Linux runner, including median and slower changes |
-| WhatsABI at the reviewed workflow revision                       | `smithers-ci compare --whatsabi` | Each provider online, full Vitest versus two parallel shards                |
+| Project                                                          | Preview                          | What the PR measures                                                      |
+| ---------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
+| pnpm with a pinned package manager and reproducible local checks | `smithers-ci compare`            | Ten commits on the same Linux runner, including median and slower changes |
+| WhatsABI at the reviewed workflow revision                       | `smithers-ci compare --whatsabi` | Each provider online, full Vitest versus two parallel shards              |
+
+The ten-commit replay requires a separate warmup. Keep at least 11 commits
+of history. The comparison workflow installs the CLI version named in its
+YAML. Check that version is published before running it.
 
 Save the reviewed YAML as `.github/workflows/smithers-comparison.yml`.
 The read-only MCP operation `compare({whatsabi:true})` returns the same preview.

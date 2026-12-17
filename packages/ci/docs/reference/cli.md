@@ -426,8 +426,9 @@ below follows `smithers-ci`.
 
 1. Use `bench --commits 10` for ten measured commits in the foreground.
    To leave and come back, use `bench --background --commits 10` and save
-   the ID it prints. Both commands default to three commits when you omit
-   `--commits N` (1–100 in the background). Only run a
+   the ID it prints. Both default to ten measured commits. Keep 11 commits
+   of history so the preceding commit can warm the cache. Override the count
+   with `--commits N` (1–100 in the background). Only run a
    repository whose scripts you trust. The normal replay protections apply.
 2. Check `status ID` for elapsed time, progress and completed pairs. An
    unknown health state means the worker missed its heartbeat. Wait and

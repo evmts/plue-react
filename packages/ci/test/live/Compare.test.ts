@@ -125,6 +125,7 @@ it("compares exact passing test sets, suppresses incomplete results and skips st
 
 it("installs isolation on hosted runners and verifies it before a strict replay", () => {
   const steps = jobs(false).measure.steps
+  expect(steps[0].with["fetch-depth"]).toBe(0)
   expect(steps[2].with["node-version"]).toBe("26")
   expect(jobs(true).measure.steps[2].with["node-version"]).toBe("24")
   expect(steps[1].if).toBe("hashFiles('pnpm-lock.yaml') != ''")
@@ -144,22 +145,47 @@ it("installs isolation on hosted runners and verifies it before a strict replay"
   expect(replay.env.SMITHERS_CI_REQUIRE_JAIL).toBe("1")
   expect(replay.env.LAUNCHER).toBe("${{ steps.launcher.outputs.node }}")
   expect(replay.env.CLI).toBe("${{ steps.launcher.outputs.cli }}")
-  expect(replay.run).toContain("\"$LAUNCHER\" \"$CLI\" --commits 3 --json")
+  expect(replay.run).toContain("\"$LAUNCHER\" \"$CLI\" --commits 10 --json")
   expect(comparisonWorkflow(true)).not.toContain("bwrap")
 })
 
-const commits = [1000, 3000, 2000].map((wallMs, i) => ({
+// The two middle values occur on different commits. Both medians have half a millisecond.
+const commits = [
+  [7000, 4000],
+  [1000, 500],
+  [5001, 8000],
+  [8000, 3001],
+  [2000, 1000],
+  [6000, 2000],
+  [9000, 3500],
+  [4000, 2500],
+  [3000, 5000],
+  [10000, 1500]
+].map(([baseline, normal], i) => ({
   commit: String(i).repeat(40),
-  jobs: { total: i + 1, replayed: i + 1 },
-  baseline: { ok: true, wallMs: 2200, counts: { skipped: 0 } },
-  normal: { ok: true, wallMs, counts: { skipped: 0 } },
+  jobs: { total: i % 3 + 1, replayed: i % 3 + 1 },
+  baseline: { ok: true, wallMs: baseline, counts: { skipped: 0 } },
+  normal: { ok: true, wallMs: normal, counts: { skipped: 0 } },
   mismatches: []
 }))
-const data = { jobs: { total: 3, replayed: 3 }, commits, speedupCommits: 3, mismatches: 0 }
+const firstRun = { commit: "b".repeat(40), baselineMs: 91000, normalMs: 98000 }
+const data = { firstRun, jobs: { total: 3, replayed: 3 }, commits, speedupCommits: 10, mismatches: 0 }
 const partial = [
+  { ...data, cold: "missing parent" },
+  { ...data, firstRun: undefined },
+  { ...data, firstRun: { ...firstRun, commit: commits[0]!.commit } },
+  { ...data, firstRun: { ...firstRun, normalMs: undefined } },
+  { ...data, firstRun: { ...firstRun, baselineMs: -1 } },
   { ...data, notReplayed: ["x"] },
   { ...data, mismatches: 1 },
-  { ...data, speedupCommits: 2 },
+  { ...data, speedupCommits: 9 },
+  ...[3, 9].map((n) => ({ ...data, speedupCommits: n, commits: commits.slice(0, n) })),
+  { ...data, commits: commits.slice(0, 9) },
+  { ...data, commits: [...commits, { ...commits[0], commit: "a".repeat(40) }] },
+  { ...data, commits: [commits[9], ...commits.slice(1)] },
+  { ...data, commits: [{ ...commits[0], commit: "short" }, ...commits.slice(1)] },
+  { ...data, commits: [{ ...commits[0], baseline: { ...commits[0]!.baseline, wallMs: 1.5 } }, ...commits.slice(1)] },
+  { ...data, commits: [{ ...commits[0], normal: { ...commits[0]!.normal, wallMs: -1 } }, ...commits.slice(1)] },
   { ...data, toolVersions: [{ job: "test", tool: "node", asked: "22.x", found: "26.5.0" }] },
   { ...data, withheld: ["CACHE_TOKEN"] },
   { ...data, commits: [{ ...commits[0], jobs: { total: 4, replayed: 4 } }, ...commits.slice(1)] },
@@ -178,11 +204,14 @@ const partial = [
   }))
 ]
 
-it("shows a median and a slowdown and refuses partial replay", async () => {
+it("reports ten distinct pairs and both even medians and refuses incomplete replay", async () => {
   const ok = await report(false, () => data)
   expect(ok.body).toContain("| Baseline | Smithers |")
-  expect(ok.body).toContain("Median | 2.20s | 2.00s")
-  expect(ok.body).toContain("+0.80s")
+  expect(ok.failed).toBe(false)
+  expect(ok.body.match(/^\| [a-f0-9]{10} \|/gm)).toHaveLength(10)
+  expect(ok.body).toContain("Median | 5.50s | 2.75s | -2.75s")
+  expect(ok.body).toContain("4444444444 | 2.00s | 1.00s | -1.00s")
+  expect(ok.body).toContain("8888888888 | 3.00s | 5.00s | +2.00s")
   for (const result of partial) expect((await report(false, () => result)).failed).toBe(true)
 })
 

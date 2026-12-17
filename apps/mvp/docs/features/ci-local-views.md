@@ -48,11 +48,11 @@ Each invocation gets a fresh Smithers QuickJS WebAssembly realm. It can issue up
 Only for a repository whose scripts you trust, start with `["mcp", "--allow-run"]` to add check, bench, stop and resume. These operations can execute repository code or interrupt an existing run. The check command runs with the same trust requirements as the local CLI. Benchmarks require an isolation runtime. On macOS, sandbox-exec limits replay to system tools, a disposable copy, its temporary files and home, plus read-only Git objects. The planner also reads its installed runtime and connects to Unix sockets in a private temporary directory. macOS replay runs offline. Steps that fetch packages or require Docker can fail. Without read tracing, checks without declared inputs rerun on every commit. Use Linux bubblewrap when you require namespace isolation. Setting `SMITHERS_CI_REQUIRE_JAIL=1` refuses macOS replay even if an unconfined override was also supplied.
 
 ```js
-const run = await ctx.call("bench", { commits: 3 })
+const run = await ctx.call("bench", { commits: 10 })
 ctx.done(JSON.stringify(run))
 ```
 
-Code mode starts benchmarks in the background by default. Save `run.result.id`. In a later cell, substitute that ID below to check progress.
+Code mode defaults to ten measured commits in the background. Keep 11 commits of history for a separate warmup. Save `run.result.id`. In a later cell, substitute that ID below to check progress.
 
 ```js
 const id = "<saved run ID>"

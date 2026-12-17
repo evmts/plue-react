@@ -77,6 +77,13 @@ describe("private saved benchmarks", () => {
     expect(await runSaved(["bench", "--background"], root, env)).toBe(2)
     expect(changed(before, snapshot(root))).toEqual([])
   })
+  it("requests ten measured commits by default for a background benchmark", async () => {
+    const { run } = fixture()
+    const started = await run("bench", "--background")
+    const stopped = await run("stop", started.id)
+    expect(started.commits).toBe(10)
+    expect(stopped.commits).toBe(10)
+  }, 65000)
   it("recovers a plan-only launch despite damaged neighbors, and admits one of four simultaneous retries", async () => {
     const { root, env, base, run } = fixture()
     const original = await run("bench", "--background", "--commits", "1")

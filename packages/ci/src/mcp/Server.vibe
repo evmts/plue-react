@@ -13,6 +13,7 @@ import { evaluate } from "./Cell.vibe"
 
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x)
 
+const defaultBenchCommits = 10
 const inspection = ["capabilities", "worktrees", "status", "report", "compare"]
 const actions = ["check", "bench", "stop", "resume"]
 const operators = (allowRun: boolean) => allowRun ? [...inspection, ...actions] : inspection
@@ -57,7 +58,7 @@ export const argumentsFor = (name: string, value: unknown, allowRun: boolean): A
       !only("commits", "background") || (commits !== undefined && !count(commits, 20)) ||
       (background !== undefined && typeof background !== "boolean")
     ) return undefined
-    return ["bench", "--json", "--commits", String(commits ?? 3), ...(background === false ? [] : ["--background"])]
+    return ["bench", "--json", "--commits", String(commits ?? defaultBenchCommits), ...(background === false ? [] : ["--background"])]
   }
   return only("id") && typeof value.id === "string" &&
       (/^[a-f0-9]{32}$/.test(value.id) || (name === "report" && value.id === "list"))
@@ -130,7 +131,7 @@ const catalog = (run: boolean) => ({
   },
   ...(run ?
     {
-      benchmark: { commits: { min: 1, max: 20, default: 3 }, background: true },
+      benchmark: { commits: { min: 1, max: 20, default: defaultBenchCommits }, background: true },
       check: { jobs: { min: 1, max: 32 }, fast: "Order checks by risk. Verify all required results." }
     } :
     {})
