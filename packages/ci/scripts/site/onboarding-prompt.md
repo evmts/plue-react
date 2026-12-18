@@ -55,5 +55,5 @@
 
 Explain which options apply to my repository.
 
-- **Free (Open-source / Self-hosted):** Use `smithers-ci` locally and in my own CI at `$0` (affected check reuse, local sandboxing, TypeScript CI as code, self-hosted remote cache, and bring-your-own classifier).
-- **Smithers Cloud** is an invite-only private alpha for approved repositories. Request an invitation at https://ci.smithers.sh/invite. A request does not activate access. Sponsored trials end without a charge. Buying compute credits does not grant hosted CI access.
+- **Local and self-hosted CI are free.** Run checks on my own machines, with local sandboxing, TypeScript CI as code, a self-hosted cache and my own classifier.
+- **Smithers Cloud** is an invite-only private alpha. To join the private waitlist, I can request an invitation at https://ci.smithers.sh/invite with my email and a public GitHub repository URL. Joining the waitlist does not grant access. Do not submit a request for me.

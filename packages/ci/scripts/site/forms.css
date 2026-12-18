@@ -16,7 +16,7 @@
 .service:hover { border-color: var(--rule) }
 .service:has(:checked) { background: var(--soft); border-color: var(--green) }
 .project { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; align-content: start }
-.project > :is(label:has(textarea), .send, [role=alert]) { grid-column: 1 / -1 }
+.project > :is(label:has(textarea), .privacy, .send, [role=alert]) { grid-column: 1 / -1 }
 .project textarea { min-height: 108px }
 .send { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; color: var(--muted) }
 .project [role=alert] { color: var(--bad); font-size: 14px }

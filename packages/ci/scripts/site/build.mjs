@@ -3,7 +3,7 @@ import { bringYourOwnAgent, cloudSection, copyPrompt, ecosystem, editExample, pa
 import { submit } from "./controls.mjs"
 import { Markdown, MarkdownParser } from "@effect/ui/html"
 import { asset, renderView, siteStyles, illustrations } from "./shell.mjs"
-import { copyFileSync, globSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { copyFileSync, globSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
 import { inquiry, invitation } from "./inquiry.mjs"
 import { benchmarkSummary, comparisons, earlyPercent, examples, repositoryStyles } from "./measurements.mjs"
@@ -43,7 +43,7 @@ function tryNowSection(h, promptText) {
   return h.section.class("mechanism try-now").attr("id", "try-now").attr("aria-labelledby", "try-now-heading").children(
     h.div.children(
       h.h2.attr("id", "try-now-heading").children("Try right now"),
-      h.p.class("lead").children("Paste one prompt into your coding agent. It replays 10 commits in a disposable copy and shows your exact speedup."),
+      h.p.class("lead").children("Paste one prompt into your coding agent. Compare fresh and reused checks over 10 commits in a disposable copy of your repository."),
       h.div.class("try-actions").children(
         copyPrompt(h, "try-now", promptText, true),
         h.a.class("preview-link action").attr("href", "/docs").children("Read docs")
@@ -263,7 +263,7 @@ function fullOnboardingPrompt(pages) {
 
 export async function build() {
   const pages = new Map()
-  pages.set("invite.html", await render("Request a Smithers Cloud invite", "Request an invitation to the private alpha or try the local benchmark without signup.", "/invite", invitation))
+  pages.set("invite.html", await render("Request a Smithers Cloud invite", "Join the private waitlist for Smithers Cloud or try the local benchmark without signup.", "/invite", invitation))
   pages.set("contact.html", await render("Work with us", "Ask about consulting or forward-deployed engineering.", "/contact", inquiry))
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
@@ -319,6 +319,8 @@ export function writeSite(out, pages) {
   const mediaSrc = join(import.meta.dirname, "blog-media")
   const mediaDest = join(out, "blog/media")
   mkdirSync(mediaDest, { recursive: true })
+  // Reused output directories can still serve the retired price card by its old URL.
+  rmSync(join(mediaDest, "cloud-cap.png"), { force: true })
   for (const file of readdirSync(mediaSrc)) copyFileSync(join(mediaSrc, file), join(mediaDest, file))
   writeFileSync(join(out, "_redirects"), "/benchmarks /docs/about/benchmarks 302\n")
   // A page removed from the sitemap can still be served by a reused asset directory.

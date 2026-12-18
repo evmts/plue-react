@@ -1,19 +1,32 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { build } from "./site/build.mjs"
+import { build, indexes } from "./site/build.mjs"
 
-test("hosted CI offers an invitation instead of a personal wallet purchase", async () => {
+test("Cloud is waitlist-only across pages, copyable prompts and search summaries", async () => {
   const pages = await build()
-  for (const name of ["index.html", "docs/cloud.html", "pricing.html"]) {
+  const index = indexes(pages)
+  for (const [name, html] of [...pages, ...Object.entries(index)]) {
+    // Ignore bundled JavaScript identifiers such as $1 in the component playground.
+    const copy = html.replace(/<(style|script)\b[^>]*>[^]*?<\/\1>/g, "")
+    assert.doesNotMatch(copy, /\$\s*\d|sponsored trial|paid plan|compute credits?|top-up|cloud-cap\.png|https:\/\/smithers\.sh\/cloud["\x60]/i, name)
+  }
+  for (const name of ["index.html", "docs/cloud.html", "pricing.html", "blog/launch.html"]) {
     const page = pages.get(name)
-    assert.match(page, /invite-only private alpha/i)
-    assert.match(page, /href="\/invite"/)
-    assert.doesNotMatch(page, /\$200?\s*(?:<small>)?\s*\/\s*mo|https:\/\/smithers\.sh\/cloud["`]/)
-    assert.match(page, /without a charge/)
+    assert.match(page, /invite-only private alpha/i, name)
+    assert.match(page, /private waitlist/i, name)
+    assert.match(page, /href="\/invite"/, name)
+  }
+  assert.match(index["prompt.md"], /private waitlist.*does not grant access/i)
+  assert.match(index["prompt.md"], /https:\/\/ci\.smithers\.sh\/invite/)
+  assert.match(pages.get("invite.html"), /private waitlist.*Access isn’t automatic/)
+  for (const name of ["invite.html", "contact.html"]) {
+    const page = pages.get(name)
+    assert.match(page, /href="https:\/\/smithers\.sh\/privacy\/"/)
+    assert.match(page, /href="mailto:support@smithers\.sh">Request deletion or help/)
   }
 })
 
-test("the CI and pricing routes lead to a workspace, local checks and the sponsored trial", async () => {
+test("the CI and pricing routes lead to the viewer, local checks and the waitlist", async () => {
   const pages = await build()
   const viewer = pages.get("ci.html")
   const pricing = pages.get("pricing.html")
@@ -21,6 +34,6 @@ test("the CI and pricing routes lead to a workspace, local checks and the sponso
   assert.match(viewer, /href="\/docs\/getting-started\/quickstart"/)
   assert.match(viewer, /href="\/pricing"/)
   assert.match(pricing, /Local and self-hosted Smithers CI are free/)
-  assert.match(pricing, /no card/)
-  assert.match(pricing, /requires a separate purchase/)
+  assert.match(pricing, /href="\/docs\/getting-started\/quickstart"/)
+  assert.match(pricing, /Joining the waitlist does not grant access/)
 })

@@ -1,19 +1,17 @@
 ---
 title: "Smithers Cloud"
-description: "How to use Smithers Cloud (Alpha): shared cloud cache, deduplicated agent runs, hosted runners, safe PR caching, and automatic failure ordering."
+description: "Join the private waitlist for Smithers Cloud or configure an approved repository after you receive an invitation."
 ---
 
-**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](https://ci.smithers.sh/invite) for a guided trial on an approved repository. We confirm the scope and limits before activation. A request alone does not activate access.
+**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](/invite) with your email and a public GitHub repository URL to join the private waitlist. We review each request. Joining the waitlist does not grant access.
+
+You can [run the local benchmark](getting-started/quickstart.md) without an account.
 
 {{cloud-arch}}
 
-## Access and billing
+## For invited teams
 
-Sponsored trials require no card and end without a charge. Continuing on a paid plan requires an explicit purchase. Local checks remain available after expiry.
-
-Prepaid Cloud credit pays for compute on an enabled account. A top-up does not activate team CI, enable GitHub checks or renew a trial. Check your invitation for the repositories and services included. [Contact us](https://ci.smithers.sh/contact) about a deployment for your team.
-
-## How to use Smithers Cloud features
+Use the repositories and services listed in your invitation. [Contact support](mailto:support@smithers.sh) if you need help with an existing account.
 
 ### 1. Shared remote cache
 
@@ -57,7 +55,7 @@ Mark deterministic, offline checks with `SMITHERS_COBUILD_OFFLINE=true`. If two 
 
 ### 4. Hosted warm runners & GitHub App
 
-Generate hosted workflow configuration and connect the Smithers GitHub App:
+After your repository is approved, generate the hosted workflow configuration:
 
 ```sh
 smithers-ci setup --hosted
@@ -71,7 +69,7 @@ Use [Predictive CI](predictive-ci.md) to evaluate ordering on your own history. 
 
 ### 6. Model usage
 
-Compute packs do not include model credits. Check your provider’s pricing before enabling model calls.
+Model calls can incur charges from your model provider. Check your account limits before enabling them.
 
 ### 7. Remote MCP for coding agents
 

@@ -183,7 +183,7 @@ export function cloudSection(h) {
     h.div.class("cloud-header").children(
       h.p.class("cloud-eyebrow").children("Invite-only private alpha"),
       h.h2.attr("id", "cloud-heading").children("Smithers Cloud"),
-      h.p.class("lead").children("Run the local benchmark without signup. Ask us to try hosted CI across coding agents and GitHub on one approved repository. Compute credit purchases are separate and do not unlock hosted CI."),
+      h.p.class("lead").children("Run local and self-hosted CI for free without signup. Join the private waitlist with your email and a public GitHub repository. We review each request before inviting teams."),
       h.div.class("try-actions").children(
         h.a.class("cloud-docs-link").attr("href", "/invite").children("Request an invite →"),
         h.a.class("preview-link action").attr("href", "/docs/cloud").children("Read Cloud docs")

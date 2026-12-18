@@ -647,16 +647,22 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }
 })
 
-test("a second build retires removed pages and preserves unrelated HTML", async t => {
+test("a second build retires removed pages and the old price card but preserves unrelated files", async t => {
   const out = await mkdtemp(join(tmpdir(), "ci-rebuild-"))
   t.after(() => rm(out, { recursive: true, force: true }))
   const pages = await build()
   const old = "docs/strategies/retired.html"
   writeSite(out, new Map([...pages, [old, pages.get("docs.html")]]))
+  const card = join(out, "blog/media/cloud-cap.png")
+  const other = join(out, "blog/media/local.png")
+  await writeFile(card, "retired price card")
+  await writeFile(other, "unrelated image")
   await writeFile(join(out, "notes.html"), "local notes")
   assert.equal(await readFile(join(out, old), "utf8"), pages.get("docs.html"))
   writeSite(out, pages)
   await assert.rejects(readFile(join(out, old)), { code: "ENOENT" })
+  await assert.rejects(readFile(card), { code: "ENOENT" })
+  assert.equal(await readFile(other, "utf8"), "unrelated image")
   assert.equal(await readFile(join(out, "notes.html"), "utf8"), "local notes")
   assert.equal(await readFile(join(out, "docs.html"), "utf8"), pages.get("docs.html"))
 })

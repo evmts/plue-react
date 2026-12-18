@@ -13,4 +13,4 @@ Use a trusted repository and history on Linux with working bubblewrap. The [quic
 
 Start with the checks that ran and the ones Smithers could not reproduce. Compare fresh and reused outcomes before comparing times. If they disagree, stop and investigate the first mismatch. [Report a problem](/contact) with the revision and a redacted example.
 
-Local checks are free. See [pricing and trial terms](/pricing) for shared Cloud access.
+Local and self-hosted CI are free. See [Cloud access](/pricing) to join the private waitlist.

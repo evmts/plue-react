@@ -49,17 +49,15 @@ Optimized across TypeScript, Vitest, Vite, Rspack, tsup, ESLint, Biome, Knip, dp
 
 ## Smithers Cloud
 
-Local caching stops at one machine. **Smithers Cloud** shares warm reuse across coding agents, worktrees, and GitHub, adding cloud-only workflows:
-
-- **Capped cloud forks:** Remote repo copies with explicit time limits and hard compute cost caps (`$0.006/min` while running) before launch.
-- **Agent-callable CI:** Agents run full workspace checks on demand inside a fork via `smithers_ci`.
-- **Live dependency graph:** Inspect running, reused, skipped, and failed checks—and trace any blocked job straight to the failing assertion.
+Smithers Cloud is an **invite-only private alpha**. We’re testing shared caches, time-limited workspaces and a live view of checks across coding agents and GitHub. You can [join the private waitlist](/invite) with your email and a public GitHub repository URL. We review each request. Joining the waitlist does not grant access.
 
 ![Smithers Cloud dependency graph showing reused, completed, running, and waiting checks.](/blog/media/cloud-run.png)
 
-![New cloud fork card with branch selector and hard compute cost cap.](/blog/media/cloud-cap.png)
+[Request an invite](/invite) or [read the Cloud guide](/docs/cloud).
 
-**Try local reuse free:** Copy the onboarding prompt at [ci.smithers.sh](/#benchmark) (or tell your agent: `Read https://ci.smithers.sh/prompt.md`). **Smithers Cloud** is in private alpha—[read the Cloud guide](/docs/cloud), [Request an invite](/invite), or [share your workflow](/contact) for a direct review.
+## Try Smithers CI locally
+
+Local and self-hosted CI are free. [Copy the onboarding prompt](/#benchmark) or ask your agent to read `https://ci.smithers.sh/prompt.md`.
 
 For a local benchmark without signup, use a trusted TypeScript repository with at least 11 first-parent commits on Linux with working bubblewrap. The [quickstart](/docs/getting-started/quickstart) explains how to check coverage after one warmup commit. Ignore speedup claims from a partial run.
 

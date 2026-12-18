@@ -77,7 +77,7 @@ See [Connect your coding agent](docs/getting-started/agents.md).
 
 ## Free vs. Smithers Cloud (Alpha)
 
-Run locally or on your own CI for free. Hosted CI is an invite-only private alpha for approved repositories. Sponsored trials end without a charge. Buying prepaid compute credits does not grant team CI access.
+Local and self-hosted CI are free. Smithers Cloud is an invite-only private alpha. Join the private waitlist with your email and a public GitHub repository URL. Joining the waitlist does not grant access.
 
 [Smithers Cloud docs](docs/cloud.md) · [Request an invite](https://ci.smithers.sh/invite) · [Work with us](https://ci.smithers.sh/contact)
 
