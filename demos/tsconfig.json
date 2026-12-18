@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+    "rootDir": "."
+  },
+  "include": [
+    "PACKAGE.ts",
+    "harness/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "exclude": [
+    "out/**"
+  ]
+}

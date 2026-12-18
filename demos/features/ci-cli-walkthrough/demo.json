@@ -1,0 +1,14 @@
+{
+  "id": "ci-cli-walkthrough",
+  "title": "Code Walkthrough — Smithers CI Launcher & Signal-Safe Runner",
+  "summary": "High-signal engineering walkthrough of smithers-ci's hardened compile-cache confinement and Effect/VibeLang race-safe CLI teardown.",
+  "lane": "ci",
+  "category": "code-walkthrough",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/ci/bin/smithers-ci.mjs",
+    "packages/ci/src/cli/main.vibe"
+  ]
+}

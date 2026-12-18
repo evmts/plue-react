@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "id": "compile-cache-guard",
+      "cueId": "compile-cache",
+      "file": "packages/ci/bin/smithers-ci.mjs",
+      "startLine": 78,
+      "endLine": 92,
+      "contextLines": 3,
+      "badge": "Security Boundary",
+      "title": "Hardened Per-User Compile Cache",
+      "what": "Creates a mode-0700 temp directory for Node's bytecode compile cache, verifying ownership via lstatSync before reusing it.",
+      "why": "Shared /tmp directories are vulnerable to symlink races and multi-user poisoning. Refusing symlinks, foreign UIDs, and group/world-writable modes prevents untrusted cache injection while capping disk growth at 512 files."
+    },
+    {
+      "id": "race-safe-runner",
+      "cueId": "race-teardown",
+      "file": "packages/ci/src/cli/main.vibe",
+      "startLine": 121,
+      "endLine": 147,
+      "contextLines": 2,
+      "badge": "Reliability Invariant",
+      "title": "Structured Signal & Stall Race",
+      "what": "Forks the CLI program inside a scoped layer and races completion against SIGINT/SIGTERM, uncaught exceptions, and event-loop drain.",
+      "why": "Every invocation is guaranteed to terminate with a deterministic exit code, sanitized error output, and cleaned-up replay scratch worktrees — never hanging silently or leaking temporary copies."
+    }
+  ]
+}

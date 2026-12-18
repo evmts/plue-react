@@ -1,0 +1,26 @@
+{
+  "id": "ci-inventory",
+  "title": "Smithers CI — Inventory & Zero-Drift Apply",
+  "summary": "Live CLI walkthrough of smithers-ci inspecting a repository's CI workflows, detecting drift, generating reproducible Smithers build targets, and verifying zero drift.",
+  "lane": "ci",
+  "category": "cli",
+  "adapter": "vhs",
+  "entry": "record.tape",
+  "narration": "narration.json",
+  "setupScript": "setup-fixture.mjs",
+  "featureSrcs": [
+    "packages/ci/bin/smithers-ci.mjs",
+    "packages/ci/src/cli/**",
+    "packages/ci/src/inventory/**",
+    "packages/ci/src/apply/**",
+    "packages/ci/src/generate/**",
+    "packages/ci/src/contract/**"
+  ],
+  "vhs": {
+    "width": 1560,
+    "height": 800
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

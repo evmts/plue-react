@@ -1,0 +1,27 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "inventory",
+      "atSeconds": 0.4,
+      "text": "Smithers CI starts with inventory: it statically reads your GitHub Actions workflows and package scripts without executing a single line of untrusted repository code."
+    },
+    {
+      "id": "drift-before",
+      "atSeconds": 9.8,
+      "text": "Running apply with check detects missing generated targets and exits non-zero, making it safe to enforce directly in pull request gates."
+    },
+    {
+      "id": "apply",
+      "atSeconds": 18.2,
+      "text": "One smithers-ci apply command generates the Smithers workspace graph and reproducible GitHub Actions workflow in under a second."
+    },
+    {
+      "id": "drift-after",
+      "atSeconds": 26.2,
+      "text": "Re-running apply check confirms zero drift — every generated CI file is deterministic and up to date."
+    }
+  ]
+}

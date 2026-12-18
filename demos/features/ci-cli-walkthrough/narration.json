@@ -1,0 +1,17 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Clear, analytical principal engineer walking through critical code decisions during a release review.",
+  "cues": [
+    {
+      "id": "compile-cache",
+      "atSeconds": 0.2,
+      "text": "First, in smithers-ci's launcher, ownCompiledCode guards Node's bytecode cache with lstat ownership checks, rejecting symlinks and group-writable temp directories so startup stays fast without trusting shared tmp."
+    },
+    {
+      "id": "race-teardown",
+      "atSeconds": 8.0,
+      "text": "Next, main.vibe races the forked CLI fiber against OS signals, uncaught errors, and event-loop drain — guaranteeing every exit path cleans up replay directories and returns one deterministic exit code."
+    }
+  ]
+}
