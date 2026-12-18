@@ -14,6 +14,7 @@ import type { Reporter } from "../Reporter.ts"
  * final line. Never pass command text, log output, keys, paths or free-form
  * diagnostics across this boundary. Only the execution receipt judges success.
  *
+ * @category reporting
  * @since 1.0.0-rc.24
  */
 export const withRunView = (base: Reporter, path: string | undefined): Reporter => {
