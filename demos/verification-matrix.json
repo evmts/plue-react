@@ -1,0 +1,1870 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18T03:06:23.665Z",
+  "gitSha": "805a460ee2761eac23899b6ec31f896db052a88f",
+  "auditBaselineSha": "5836a57eead3",
+  "summary": {
+    "totalFlows": 11,
+    "pillarRollup": {
+      "A_docs": {
+        "pass": 7,
+        "partial": 4,
+        "gap": 0
+      },
+      "B_formal": {
+        "pass": 3,
+        "partial": 5,
+        "gap": 3
+      },
+      "C_e2e": {
+        "pass": 3,
+        "partial": 6,
+        "gap": 2
+      },
+      "D_unit": {
+        "pass": 11,
+        "partial": 0,
+        "gap": 0
+      },
+      "E_bench": {
+        "pass": 3,
+        "partial": 4,
+        "gap": 4
+      },
+      "F_fuzz": {
+        "pass": 2,
+        "partial": 5,
+        "gap": 4
+      }
+    },
+    "overallScorePct": 62,
+    "demoCoverage": {
+      "totalFlows": 11,
+      "flowsWithRecordedDemos": 1,
+      "recordedDemos": 2,
+      "freshDemos": 1,
+      "staleDemos": 1,
+      "missingDemos": 10
+    },
+    "releaseGate": {
+      "status": "blocked",
+      "p0Gaps": 10,
+      "p1Gaps": 13,
+      "p2Gaps": 2,
+      "headline": "10 P0 verification gaps open across 11 flows (62% 6-pillar maturity)."
+    },
+    "repoEvidence": {
+      "verifiedPaths": 127,
+      "totalDeclaredPaths": 127,
+      "leanDiffTestCount": 30,
+      "leanFileCount": 121,
+      "mvpPlaywrightCount": 257,
+      "tuiE2eCount": 35,
+      "fuzzFileCount": 613
+    }
+  },
+  "benchmarks": {
+    "sourceFile": "packages/ci/benchmarks/predictive-repos.json",
+    "corpusRepoCount": 18,
+    "staticallyEligibleRepos": 5,
+    "eligibleJobSharePct": 11,
+    "highlights": [
+      {
+        "id": "tinycloud-sdk",
+        "title": "TinyCloud SDK — 100 Consecutive Merges",
+        "metric": "5.25x faster (196.1s -> 37.4s mean)",
+        "detail": "15,030/15,030 Web test outcomes matched; 9,527 reused and 5,503 executed.",
+        "evidencePath": "packages/ci/docs/about/benchmarks.md"
+      },
+      {
+        "id": "whatsabi-local",
+        "title": "WhatsABI — Warm Local PR Checks",
+        "metric": "12.56x faster (2,883ms -> 230ms)",
+        "detail": "15 pairs across 5 PRs; 122/122 output hashes matched with 82/165 tests reused.",
+        "evidencePath": "packages/ci/docs/about/benchmarks.md"
+      },
+      {
+        "id": "observe-overhead",
+        "title": "smthrs-observe Linux Seccomp-Unotify Overhead",
+        "metric": "1.01x-1.08x wall / 1.46x-1.57x dense-read CPU",
+        "detail": "Thresholds: 1.20x wall / 1.30x CPU. Dense-read CPU case tracked as expected failure.",
+        "evidencePath": "packages/ci/test/replay/RecordCost.benchmark.test.ts"
+      },
+      {
+        "id": "corpus-coverage",
+        "title": "18-Repo Real-Caching Static Eligibility",
+        "metric": "5 / 18 repos (~11% jobs)",
+        "detail": "6 structural blockers account for >85% of missed onboarding coverage & speedup.",
+        "evidencePath": "packages/ci/benchmarks/predictive-repos.json"
+      }
+    ],
+    "structuralBlockers": [
+      {
+        "id": "change-detector-gates",
+        "title": "Heuristic change-detector gate jobs (changed-files / paths-filter / nx-set-shas)",
+        "impactedRepos": 6,
+        "detail": "Transitively blocks downstream jobs via needs: + if: across vite, vitest, typeorm, t3code, TanStack, aomi."
+      },
+      {
+        "id": "org-composite-actions",
+        "title": "Vendored / cross-repo org composite actions",
+        "impactedRepos": 7,
+        "detail": "wevm/actions/vendor/* and TanStack/config/.github/setup rejected by static allowlist."
+      },
+      {
+        "id": "overbroad-id-token",
+        "title": "Over-broad id-token: write permission (Codecov / OIDC)",
+        "impactedRepos": 5,
+        "detail": "Blocks TypeScript test/test-extra, vitest, t3code, wagmi, and abitype."
+      },
+      {
+        "id": "checkout-submodules",
+        "title": "actions/checkout submodules: true / sparse-checkout",
+        "impactedRepos": 3,
+        "detail": "Blocks viem, ox, and t3code during static workflow eligibility checks."
+      },
+      {
+        "id": "unfrozen-pnpm-install",
+        "title": "Unfrozen pnpm install zero-hit bug (CI=true implicit frozen)",
+        "impactedRepos": 5,
+        "detail": "ObservedReads.ts only exempts explicit --frozen-lockfile argv, missing plain pnpm install under CI=true."
+      },
+      {
+        "id": "monorepo-runners",
+        "title": "Monorepo decomposition blindness (vp, nx, hereby, tsc -b, vitest --project)",
+        "impactedRepos": 10,
+        "detail": "Runners.vibe does not yet recognize Vite+ (vp, 6/18 repos), nx (3/18), or hereby (TypeScript)."
+      }
+    ],
+    "repos": [
+      {
+        "repo": "smithersai/smithers",
+        "commit": "a11ed54f04",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "Native smthrs workspace (uses PACKAGE.ts directly)"
+      },
+      {
+        "repo": "Effect-TS/effect",
+        "commit": "a6b739c299",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "pingdotgg/t3code",
+        "commit": "037e863e16",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "wevm/viem",
+        "commit": "6427febd93",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "wevm/ox",
+        "commit": "b76cea5069",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "wevm/incur",
+        "commit": "584d287ed6",
+        "runCount": 120,
+        "staticallyEligible": true,
+        "eligibleJobsNote": "2/6 jobs eligible"
+      },
+      {
+        "repo": "wevm/wagmi",
+        "commit": "004f2f88e8",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "evmts/tevm",
+        "commit": "ef892d5c3d",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "Native smthrs workspace (uses PACKAGE.ts directly)"
+      },
+      {
+        "repo": "vitest-dev/vitest",
+        "commit": "672f9e2184",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "typeorm/typeorm",
+        "commit": "a68efbacdf",
+        "runCount": 120,
+        "staticallyEligible": true,
+        "eligibleJobsNote": "1/24 jobs eligible (format only; remaining gated by change-detector)"
+      },
+      {
+        "repo": "TanStack/router",
+        "commit": "fa877e3b18",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "trpc/trpc",
+        "commit": "5f78df5dc8",
+        "runCount": 120,
+        "staticallyEligible": true,
+        "eligibleJobsNote": "~5-6/7 jobs eligible (plain pnpm install frozen-lockfile bug affects cache hit)"
+      },
+      {
+        "repo": "TanStack/query",
+        "commit": "6a85e7fcc9",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "wevm/abitype",
+        "commit": "bcc885931a",
+        "runCount": 60,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "wevm/mppx",
+        "commit": "9a08222952",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "vitejs/vite",
+        "commit": "c88b7c42d6",
+        "runCount": 120,
+        "staticallyEligible": true,
+        "eligibleJobsNote": "1/5 jobs eligible (lint only; remaining gated by change-detector)"
+      },
+      {
+        "repo": "aomi-labs/aomi",
+        "commit": "95d69b4fef",
+        "runCount": 120,
+        "staticallyEligible": false,
+        "eligibleJobsNote": "0 jobs statically eligible (blocked by GHA inventory rules)"
+      },
+      {
+        "repo": "microsoft/TypeScript",
+        "commit": "5b5c3cf247",
+        "runCount": 120,
+        "staticallyEligible": true,
+        "eligibleJobsNote": "~8-10/16 jobs eligible (heaviest test/test-extra blocked by id-token: write)"
+      }
+    ]
+  },
+  "workroomLinks": [
+    {
+      "id": "alpha-review",
+      "title": "Alpha Release Review Notes",
+      "path": "~/workroom/wiki/alpha-review.md",
+      "summary": "Release gate checklist, alpha launch posture, and open P0/P1 blockers."
+    },
+    {
+      "id": "narrated-walkthrough",
+      "title": "Narrated Demo & Walkthrough Guide",
+      "path": "~/workroom/wiki/narrated-walkthrough.md",
+      "summary": "Company Brain release-review video format and 32-lane walkthrough strategy."
+    },
+    {
+      "id": "last-48-hours",
+      "title": "Last 48 Hours Field Log",
+      "path": "~/workroom/wiki/last-48-hours.md",
+      "summary": "Recent ship velocity, CI fixes, and cross-lane verification milestones."
+    },
+    {
+      "id": "factories",
+      "title": "Autonomous Factories & Lanes",
+      "path": "~/workroom/wiki/factories.md",
+      "summary": "Parallel verification, benchmark, and demo factory lane coordination."
+    },
+    {
+      "id": "portfolio",
+      "title": "Smithers Subsystem Portfolio",
+      "path": "~/workroom/wiki/portfolio.md",
+      "summary": "Surface map across smithers-ci, smthrs build, smithers.sh, MVP, TUI, and Debugger."
+    }
+  ],
+  "flows": [
+    {
+      "id": "ci-inventory-apply",
+      "name": "Smithers CI — Inventory, Drift Check & Zero-Drift Apply",
+      "lane": "ci",
+      "category": "cli",
+      "ownerSurface": "packages/ci",
+      "description": "Static GitHub Actions workflow inventory without executing untrusted repo code, deterministic Smithers workspace generation, byte-exact apply --check drift gates, and hardened launcher startup.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Comprehensive CLI quickstart, apply/drift contract, and security docs in packages/ci/docs.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 19
+            },
+            {
+              "path": "packages/ci/README.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "partial",
+          "summary": "Lean 4 lifecycle & inventory/apply oracle suites exist with 0 sorry, but lake build / verify:lean is not yet gated in ci.yml.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/spec/lean/lifecycle",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 18
+            },
+            {
+              "path": "packages/ci/test/inventory/Inventory.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/apply/GenerateApply.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": ".github/workflows/ci.yml",
+              "exists": true,
+              "kind": "file"
+            }
+          ],
+          "metrics": {
+            "sorryCount": 0,
+            "customAxioms": 0
+          }
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "Packaged tarball E2E and VHS inventory/apply demo verified; fresh Copy-Prompt onboarding journey E2E still open.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/test/package/tarball.e2e.mjs",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "demos/features/ci-inventory/demo.json",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Strict Vitest coverage over CLI parsing, inventory rules, code generation, and apply drift checks.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/test/inventory",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 43
+            },
+            {
+              "path": "packages/ci/test/apply",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 2
+            },
+            {
+              "path": "packages/ci/test/cli",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 70
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "partial",
+          "summary": "18-repo predictive dataset & public-inventory eval exist, but only 5/18 repos (~11% jobs) are statically eligible today.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/benchmarks/predictive-repos.json",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/docs/about/benchmarks.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "partial",
+          "summary": "CI protocol/frame fuzzers and nightly reliability.yml exist; Split/Decompose equivalence fuzzer still needed.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/test/replay/CoordinatorFrames.fuzz.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": ".github/workflows/reliability.yml",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "B_formal",
+          "title": "Enforce Lean 4 verification in ci.yml",
+          "detail": "23 Lean 4 packages pass with 0 sorry, but lake build / verify:lean is not required on pull requests."
+        },
+        {
+          "severity": "P1",
+          "pillar": "C_e2e",
+          "title": "Fresh Copy-Prompt onboarding E2E",
+          "detail": "Need an end-to-end journey testing a clean developer copying the smithers-ci prompt onto an unknown repo."
+        }
+      ],
+      "benchmarks": [
+        {
+          "label": "Static Onboarding Coverage",
+          "value": "5 / 18 repos (~11% jobs)",
+          "baseline": "Target >= 14 / 18 repos",
+          "note": "6 structural blockers account for >85% of missed static eligibility."
+        }
+      ],
+      "linkedDemos": [
+        {
+          "id": "ci-inventory",
+          "title": "Smithers CI — Inventory & Zero-Drift Apply",
+          "category": "cli",
+          "adapter": "vhs",
+          "freshness": "stale",
+          "freshnessReason": "Feature sources changed (recorded ab5db3866c2e3c2c, current 16b791bbc1526606).",
+          "gitSha": "b8c6d42e46958ba934c25e0871e4d9d43bdd71ca",
+          "contentHash": "ab5db3866c2e3c2c",
+          "durationSeconds": 32.733,
+          "artifacts": {
+            "mp4": "demos/out/ci-inventory/ci-inventory.mp4",
+            "gif": "demos/out/ci-inventory/ci-inventory.gif",
+            "vtt": "demos/out/ci-inventory/ci-inventory.vtt",
+            "posterPng": "demos/out/ci-inventory/ci-inventory.poster.png"
+          },
+          "codeHighlights": [],
+          "narrationCues": [
+            {
+              "id": "inventory",
+              "startSeconds": 0.4,
+              "endSeconds": 9.319,
+              "text": "Smithers CI starts with inventory: it statically reads your GitHub Actions workflows and package scripts without executing a single line of untrusted repository code."
+            },
+            {
+              "id": "drift-before",
+              "startSeconds": 9.8,
+              "endSeconds": 17.273,
+              "text": "Running apply with check detects missing generated targets and exits non-zero, making it safe to enforce directly in pull request gates."
+            },
+            {
+              "id": "apply",
+              "startSeconds": 18.2,
+              "endSeconds": 24.774,
+              "text": "One smithers-ci apply command generates the Smithers workspace graph and reproducible GitHub Actions workflow in under a second."
+            },
+            {
+              "id": "drift-after",
+              "startSeconds": 26.2,
+              "endSeconds": 31.92,
+              "text": "Re-running apply check confirms zero drift — every generated CI file is deterministic and up to date."
+            }
+          ]
+        },
+        {
+          "id": "ci-cli-walkthrough",
+          "title": "Code Walkthrough — Smithers CI Launcher & Signal-Safe Runner",
+          "category": "code-walkthrough",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 5f3a58ee09d1b1e4 matches current feature sources.",
+          "gitSha": "b8c6d42e46958ba934c25e0871e4d9d43bdd71ca",
+          "contentHash": "5f3a58ee09d1b1e4",
+          "durationSeconds": 37.533,
+          "artifacts": {
+            "mp4": "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.mp4",
+            "gif": "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.gif",
+            "vtt": "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.vtt",
+            "posterPng": "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "packages/ci/bin/smithers-ci.mjs",
+              "startLine": 78,
+              "endLine": 92,
+              "title": "Hardened Per-User Compile Cache",
+              "badge": "Security Boundary",
+              "what": "Creates a mode-0700 temp directory for Node's bytecode compile cache, verifying ownership via lstatSync before reusing it.",
+              "why": "Shared /tmp directories are vulnerable to symlink races and multi-user poisoning. Refusing symlinks, foreign UIDs, and group/world-writable modes prevents untrusted cache injection while capping disk growth at 512 files.",
+              "cueId": "compile-cache",
+              "startSeconds": 0.2,
+              "endSeconds": 12.311
+            },
+            {
+              "file": "packages/ci/src/cli/main.vibe",
+              "startLine": 121,
+              "endLine": 147,
+              "title": "Structured Signal & Stall Race",
+              "badge": "Reliability Invariant",
+              "what": "Forks the CLI program inside a scoped layer and races completion against SIGINT/SIGTERM, uncaught exceptions, and event-loop drain.",
+              "why": "Every invocation is guaranteed to terminate with a deterministic exit code, sanitized error output, and cleaned-up replay scratch worktrees — never hanging silently or leaking temporary copies.",
+              "cueId": "race-teardown",
+              "startSeconds": 12.661,
+              "endSeconds": 24.395
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "compile-cache",
+              "startSeconds": 0.2,
+              "endSeconds": 12.311,
+              "text": "First, in smithers-ci's launcher, ownCompiledCode guards Node's bytecode cache with lstat ownership checks, rejecting symlinks and group-writable temp directories so startup stays fast without trusting shared tmp."
+            },
+            {
+              "id": "race-teardown",
+              "startSeconds": 12.661,
+              "endSeconds": 24.395,
+              "text": "Next, main.vibe races the forked CLI fiber against OS signals, uncaught errors, and event-loop drain — guaranteeing every exit path cleans up replay directories and returns one deterministic exit code."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": [
+        "02-walkthrough-ci-core-architecture"
+      ]
+    },
+    {
+      "id": "ci-replay-caching",
+      "name": "Smithers CI — Observed Replay, Caching & Decomposition",
+      "lane": "ci",
+      "category": "code-walkthrough",
+      "ownerSurface": "packages/ci/src/replay + decompose",
+      "description": "Syscall-traced local & CI replay using smthrs-observe, lockfile-safe caching, monorepo task decomposition (tsc, Vitest, vp, nx, hereby), and predictive failure-first ordering.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Detailed benchmark methodology, replay semantics, and recording overhead docs.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/docs/about/benchmarks.md",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/benchmarks/README.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "pass",
+          "summary": "Lean 4 differential oracle tests cover Worker, Stall, Activity, Framing, Reporting, SelectShard, Decompose, and ObservedReads.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/spec/lean/select_shard",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 11
+            },
+            {
+              "path": "packages/ci/test/replay/Worker.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/select/SelectShard.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/decompose/Decompose.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/build-cli/test/ObservedReads.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "Replay tests run locally, but true 2-client CAS reuse and SIGKILL crash-resume CLI E2E are missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/test/replay",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 87
+            },
+            {
+              "path": "packages/ci/test/report/ReportReplay.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Extensive unit suite covering ObservedReads soundness, replay caching, and decomposition rules.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli/src/internal/ObservedReads.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/decompose",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 17
+            },
+            {
+              "path": "packages/ci/test/replay/Cache.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "partial",
+          "summary": "RecordCost, FirstRun/Miss, TinyCloud 5.25x, and WhatsABI 12.56x measured; vitest.benchmark.config.ts excluded from default CI and dense-read CPU is 1.46x-1.57x.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/vitest.benchmark.config.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/replay/RecordCost.benchmark.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/benchmarks/predictive-repos.json",
+              "exists": true,
+              "kind": "file"
+            }
+          ],
+          "metrics": {
+            "tinyCloudSpeedup": "5.25x",
+            "whatsAbiSpeedup": "12.56x"
+          }
+        },
+        "F_fuzz": {
+          "status": "partial",
+          "summary": "observe_fuzz.zig fuzzes syscall observation, but real-OS cached-vs-uncached differential replay fuzzer and Split/Decompose equivalence fuzzer are missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli/native/fuzz/observe_fuzz.zig",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "E_bench",
+          "title": "Unfrozen pnpm install zero-hit & vp/nx/hereby decomposition blindness",
+          "detail": "ObservedReads only exempts explicit --frozen-lockfile and Runners.vibe misses vp (6/18 repos), nx (3/18), and hereby."
+        },
+        {
+          "severity": "P1",
+          "pillar": "E_bench",
+          "title": "Wire vitest.benchmark.config.ts into default CI",
+          "detail": "packages/ci/vitest.benchmark.config.ts is currently excluded from default CI pull-request runs."
+        },
+        {
+          "severity": "P1",
+          "pillar": "F_fuzz",
+          "title": "Cached-vs-uncached differential replay & Split/Decompose fuzzers",
+          "detail": "Add real-OS differential replay fuzzing and Split/Decompose semantic equivalence fuzzing."
+        }
+      ],
+      "benchmarks": [
+        {
+          "label": "TinyCloud SDK (100 merges)",
+          "value": "37.4s mean (5.25x faster)",
+          "baseline": "196.1s Turbo x64",
+          "note": "15,030/15,030 Web test outcomes matched; 9,527 reused."
+        },
+        {
+          "label": "WhatsABI Warm Local (5 PRs)",
+          "value": "230 ms (12.56x faster)",
+          "baseline": "2,883 ms clean",
+          "note": "122/122 output hashes matched across 15 pairs."
+        },
+        {
+          "label": "smthrs-observe Seccomp Overhead",
+          "value": "1.01x-1.08x wall / 1.46x-1.57x CPU",
+          "baseline": "Thresholds: 1.20x wall / 1.30x CPU",
+          "note": "Dense file-reading stress exceeds CPU threshold (tracked xfail)."
+        }
+      ],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "03-walkthrough-build-cache-soundness",
+        "ci-replay-live"
+      ]
+    },
+    {
+      "id": "build-graph-cas",
+      "name": "Smithers Build (smthrs) — Graph Planner, CAS & Remote Cobuild",
+      "lane": "build",
+      "category": "cli",
+      "ownerSurface": "packages/smithers/build",
+      "description": "Declarative PACKAGE.ts/WORKSPACE.ts build graph, private target canonicalization, closed TypeScript declaration boundaries, and remote CAS/cobuild artifact sharing.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Full package target, workspace, and build graph documentation under packages/smithers/docs.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 36
+            },
+            {
+              "path": "packages/smithers/build",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 1348
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "partial",
+          "summary": "ObservedReads has Lean oracle verification, but build/infra CAS and cobuild lease state machines have 0 Lean models.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli/test/ObservedReads.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "Local build/test graph E2Es pass; true 2-client remote CAS reuse E2E journey is still missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 499
+            },
+            {
+              "path": "packages/ci/benchmarks/cobuild.mjs",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Comprehensive Vitest coverage across Planner, Resolver, Cache, Affected, and TestUnits.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 717
+            },
+            {
+              "path": "packages/smithers/build/targets",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 403
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "pass",
+          "summary": "Counter-based PR regression gate and cobuild benchmark harness track build/cache performance.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/benchmarks/cobuild.mjs",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/benchmarks/incremental",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 23
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "gap",
+          "summary": "0 fuzz tests in packages/smithers/build/infra for CAS protocol, leases, and cobuild coordination.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 1348
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "C_e2e",
+          "title": "True 2-client remote CAS reuse E2E",
+          "detail": "Verify client A populates remote CAS and a clean client B achieves verified remote cache hits."
+        },
+        {
+          "severity": "P1",
+          "pillar": "B_formal",
+          "title": "Lean 4 model for CAS & cobuild leases",
+          "detail": "No formal proof yet for remote CAS lease expiry, partial upload rejection, or cobuild deduplication."
+        },
+        {
+          "severity": "P1",
+          "pillar": "F_fuzz",
+          "title": "Fuzz packages/smithers/build/infra",
+          "detail": "Zero fuzz harnesses exist for build/infra CAS and cobuild wire protocols."
+        }
+      ],
+      "benchmarks": [
+        {
+          "label": "Short-step Wrap Guard",
+          "value": "4.4x-7.6x slowdown below 2s",
+          "baseline": "SMITHERS_CI_MIN_WRAP_MS=3000",
+          "note": "Sub-2s steps require wrap threshold guard to avoid overhead inversion."
+        }
+      ],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "03-walkthrough-build-cache-soundness",
+        "smthrs-build-cli"
+      ]
+    },
+    {
+      "id": "confinement-jail-security",
+      "name": "Multi-OS Confinement, SafeFs, JobKeeper & SecretProxy",
+      "lane": "security",
+      "category": "code-walkthrough",
+      "ownerSurface": "packages/ci/src/replay + packages/smithers/build/targets",
+      "description": "FD-pinned TOCTOU-safe filesystem operations (SafeFs), macOS Seatbelt & Linux userns/bubblewrap replay jails, credential masking, wire-level SecretProxy, and orphan-free process-tree teardown.",
+      "pillars": {
+        "A_docs": {
+          "status": "partial",
+          "summary": "Untrusted repo guide exists, but formal confinement threat model documentation is light.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 19
+            },
+            {
+              "path": "packages/ci/src/replay/Confine.vibe",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "gap",
+          "summary": "0 Lean 4 models exist for confinement/jail policy invariants or SafeFs symlink/escape rules.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/replay/Jail.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/targets/src/SafeFs.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "gap",
+          "summary": "Cross-OS confinement escape E2E suite (attempting host read, symlink escape, git push) is missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/replay/Confine.vibe",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/targets/src/SecretProxy.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Strong unit coverage on Jail, SafeFs, JobKeeper, and SecretProxy policies.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/replay/Jail.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/targets/src/SafeFs.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/targets/src/JobKeeper.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/build/targets/src/SecretProxy.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "gap",
+          "summary": "0 dedicated benchmarks measuring confinement & SecretProxy overhead across macOS/Linux.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/replay/Confine.vibe",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "partial",
+          "summary": "Native observe_fuzz.zig covers syscall layer; jail path/env policy fuzzer still needed.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/build/build-cli/native/fuzz/observe_fuzz.zig",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "C_e2e",
+          "title": "Cross-OS confinement escape E2E",
+          "detail": "Must prove hostile repo steps cannot read host creds, escape jail via symlinks, or push over git."
+        },
+        {
+          "severity": "P1",
+          "pillar": "A_docs",
+          "title": "Confinement threat model specification",
+          "detail": "Document exact macOS Seatbelt vs Linux bubblewrap/seccomp security boundaries and assumptions."
+        },
+        {
+          "severity": "P1",
+          "pillar": "B_formal",
+          "title": "Lean 4 policy model for confinement/jail",
+          "detail": "Formalize allowed/denied path and env projection invariants."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "04-walkthrough-confinement-security"
+      ]
+    },
+    {
+      "id": "onboarding-funnel-sh",
+      "name": "smithers.sh — Landing, Pricing, GitHub Auth & Deferred-Clock Team Gifts",
+      "lane": "sh",
+      "category": "funnel",
+      "ownerSurface": "apps/sh",
+      "description": "Public developer funnel on smithers.sh: zero-signup local quickstart, transparent per-second /pricing calculator, GitHub OAuth sign-in, and /cloud?gift=1 deferred 30-day team gifts.",
+      "pillars": {
+        "A_docs": {
+          "status": "partial",
+          "summary": "Strong README and AGENT-CI docs, but light on formal deferred-gift FSM specification.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/README.md",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "apps/sh/AGENT-CI.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "gap",
+          "summary": "0 Lean 4 models for apps/sh deferred-clock gift redemption, activation, and expiry invariants.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/worker/cloud/Gifts.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "Playwright tests exist in apps/sh/e2e, but Gift/Stripe funnel is currently mocked via page.route instead of real backend.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/e2e",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 7
+            },
+            {
+              "path": "apps/sh/playwright.config.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Unit and integration tests cover ShApi, CitcHub, and Cloud gift/fork handlers.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 66
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "gap",
+          "summary": "0 performance benchmarks exist for apps/sh worker routes, cold start, or gift/fork latency.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/worker/ShApi.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "gap",
+          "summary": "0 fuzz tests in apps/sh for gift code state transitions, auth cookies, or HTTP routing.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/worker",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 51
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "C_e2e",
+          "title": "Real-backend apps/sh Gift & Stripe funnel E2E",
+          "detail": "Replace page.route mocks with a real backend end-to-end test covering redeem -> activate -> fork."
+        },
+        {
+          "severity": "P0",
+          "pillar": "B_formal",
+          "title": "Lean 4 FSM for deferred-clock gifts",
+          "detail": "Prove pending_activation -> active 30-day clock invariants and single-redemption guarantees."
+        },
+        {
+          "severity": "P1",
+          "pillar": "F_fuzz",
+          "title": "Fuzz apps/sh gift & worker endpoints",
+          "detail": "Add property/fuzz tests for gift redemption races and malformed requests."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "01-flagship-onboarding-to-paying-customer",
+        "05-walkthrough-sh-cloud-billing-gifts"
+      ]
+    },
+    {
+      "id": "billing-stripe-ledger",
+      "name": "Prepaid Credit Packs, Stripe Webhooks & Micro-USD Billing Ledger",
+      "lane": "billing",
+      "category": "api",
+      "ownerSurface": "apps/mvp/worker/billing + apps/sh/worker/cloud/Cost.ts",
+      "description": "Self-serve prepaid credit packs via Stripe Checkout, HMAC-SHA256 webhook verification, idempotent micro-USD Postgres ledger credits, rate-locked cloud leases, and honest per-second refunds.",
+      "pillars": {
+        "A_docs": {
+          "status": "partial",
+          "summary": "MVP docs cover billing integration; explicit double-entry billing FSM invariants spec is light.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 1392
+            },
+            {
+              "path": "apps/mvp/worker/billing",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 8
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "gap",
+          "summary": "0 Lean 4 models for apps/mvp Stripe billing ledger (conservation of micro-USD, idempotent webhooks).",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/worker/billing",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 8
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "Checkout and webhook handlers tested in isolation; real-backend Stripe webhook -> paid fork E2E needed.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/worker/billing",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 8
+            },
+            {
+              "path": "apps/sh/worker/cloud/Cost.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Unit tests verify HMAC Stripe signature crypto, billing store accounting, and credit top-ups.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/worker/billing/StripeCrypto.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "apps/mvp/worker/billing",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 8
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "partial",
+          "summary": "MVP has bench harness, though no dedicated high-contention billing ledger throughput benchmark.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/bench",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 89
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "gap",
+          "summary": "0 fuzz tests in apps/mvp/worker/billing for duplicate webhooks, concurrent leases, and refund rounding.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/worker/billing",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 8
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "B_formal",
+          "title": "Lean 4 conservation & idempotency model for Stripe billing ledger",
+          "detail": "Formally verify micro-USD conservation, duplicate webhook replay safety, and reserve/refund bounds."
+        },
+        {
+          "severity": "P0",
+          "pillar": "F_fuzz",
+          "title": "Fuzz apps/mvp/worker/billing",
+          "detail": "Fuzz concurrent lease reserves, cancellations, partial refunds, and out-of-order Stripe webhooks."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "01-flagship-onboarding-to-paying-customer",
+        "05-walkthrough-sh-cloud-billing-gifts"
+      ]
+    },
+    {
+      "id": "cloud-sandboxes-agent-ci",
+      "name": "Hosted Cloud Forks, Live /ci Stream & Agentic MCP Loop",
+      "lane": "cloud",
+      "category": "api",
+      "ownerSurface": "apps/sh/worker/cloud + packages/ci/src/mcp + packages/smithers/mcp",
+      "description": "Rate-locked Cloudflare Sandbox forks, live streaming /ci DAG status, SQLite-leased saved runs, and redacted stdio/hosted MCP servers for agentic red -> fix -> green iteration.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Documented in apps/sh/AGENT-CI.md and packages/ci/docs.",
+          "evidencePaths": [
+            {
+              "path": "apps/sh/AGENT-CI.md",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/src/mcp/Server.vibe",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "pass",
+          "summary": "Lean 4 differential oracle tests cover both CI MCP (Mcp.lean-diff) and Smithers MCP protocol.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/spec/lean/lifecycle/Mcp.lean",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/ci/test/mcp/Mcp.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/mcp/test/McpProtocol.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "gap",
+          "summary": "Agentic red -> fix -> green MCP loop end-to-end customer journey is missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/mcp",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 2
+            },
+            {
+              "path": "apps/sh/worker/cloud",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 7
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Unit tests verify MCP secret/ANSI redaction, saved run leases, and cloud fork worker APIs.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/test/mcp",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 5
+            },
+            {
+              "path": "packages/smithers/mcp",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 82
+            },
+            {
+              "path": "apps/sh/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 66
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "gap",
+          "summary": "0 benchmarks for MCP saved report latency or hosted fork boot/stream time.",
+          "evidencePaths": [
+            {
+              "path": "packages/ci/src/mcp/Server.vibe",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "partial",
+          "summary": "Shared @smthrs/fuzz framework exists, but MCP saved report redaction/protocol fuzzing is light.",
+          "evidencePaths": [
+            {
+              "path": "packages/fuzz",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 32
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "C_e2e",
+          "title": "Agentic red -> fix -> green MCP loop E2E",
+          "detail": "Prove an agent reads a failing saved run via MCP, applies a fix, re-runs, and sees green with zero secret leaks."
+        },
+        {
+          "severity": "P1",
+          "pillar": "E_bench",
+          "title": "Benchmark MCP saved reports",
+          "detail": "Measure latency and payload size of redacted MCP saved-run diagnostics on large monorepos."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "mcp-agentic-loop",
+        "sh-cloud-ci-live"
+      ]
+    },
+    {
+      "id": "durable-flows-engine",
+      "name": "Durable Flows Engine, Crash-Resume & VibeLang Runtime",
+      "lane": "flows",
+      "category": "api",
+      "ownerSurface": "packages/smithers/flows",
+      "description": "Deterministic durable execution engine with journaled steps, capability tokens, canonical keys, time-travel replay, and crash-safe resumption across CLI and Durable Objects.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Well-documented durable flow primitives, journal model, and patterns under packages/smithers/docs.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 36
+            },
+            {
+              "path": "packages/smithers/flows",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 3704
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "partial",
+          "summary": "Journal, Patterns, Canonical, Capability, Keys, TimeTravel, and Flow have Lean oracle tests; flows/engine crash-resume still has 0 Lean model.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/flows/journal/test/Journal.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/patterns/test/Patterns.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/canonical/test/Canonical.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/capability/test/Capability.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/keys/test/Keys.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/time-travel/test/TimeTravel.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/flows/flow/test/Flow.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "partial",
+          "summary": "In-process durable replay works; real SIGKILL crash-resume CLI E2E journey is still missing.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/flows",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 3704
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "High-coverage unit suites across journal, engine, keys, capabilities, and time-travel.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/flows",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 3704
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "partial",
+          "summary": "Engine performance tracked indirectly in MVP benches; dedicated flow-step throughput benchmark optional.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/bench",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 89
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "pass",
+          "summary": "Backed by @smthrs/fuzz and .smithers/flows/vibelang-fuzz running in nightly reliability.yml.",
+          "evidencePaths": [
+            {
+              "path": "packages/fuzz",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 32
+            },
+            {
+              "path": ".github/workflows/reliability.yml",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P0",
+          "pillar": "C_e2e",
+          "title": "SIGKILL crash-resume CLI E2E journey",
+          "detail": "Kill a live flow process with SIGKILL mid-step and verify exact idempotent resumption from journal."
+        },
+        {
+          "severity": "P1",
+          "pillar": "B_formal",
+          "title": "Lean 4 model for flows/engine crash-resume",
+          "detail": "Formalize crash-boundary idempotency and partial-commit recovery in flows/engine."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "durable-flows-crash-resume"
+      ]
+    },
+    {
+      "id": "mvp-workspace-workbench",
+      "name": "Smithers MVP Web Workbench, ChatApi & Electric Sync",
+      "lane": "mvp",
+      "category": "ui",
+      "ownerSurface": "apps/mvp",
+      "description": "Full-stack React/Vite + Cloudflare Worker + Neon Postgres + Electric sync workspace with branch sandboxes, live agent transcripts, CI gates, and sealed repo secrets.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Extensive feature, architecture, sign-in, secrets, and deployment docs in apps/mvp/docs.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 1392
+            },
+            {
+              "path": "apps/mvp/AGENTS.md",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "apps/mvp/alchemy.run.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "pass",
+          "summary": "lean/smithers-state models PlanTree, Machine, Chat, and Sync state invariants with 0 sorry.",
+          "evidencePaths": [
+            {
+              "path": "lean/smithers-state/lakefile.lean",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "lean/smithers-state/SmithersState/Chat.lean",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "lean/smithers-state/SmithersState/Sync.lean",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "lean/smithers-state/SmithersState/PlanTree.lean",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "pass",
+          "summary": "357 Playwright E2E spec files covering UI flows, chat, branches, progress, and sync.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/e2e",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 357
+            },
+            {
+              "path": "apps/mvp/playwright.config.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Broad Vitest coverage with strict V8 gates and worker/frontend ESLint invariants.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/tests",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 64
+            },
+            {
+              "path": "apps/mvp/vitest.config.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "pass",
+          "summary": "Dedicated apps/mvp/bench suite tracking UI, sync, and worker performance.",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/bench",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 89
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "pass",
+          "summary": "Dedicated vitest.fuzz.config.ts fuzzing core workspace/state invariants (billing gap tracked separately).",
+          "evidencePaths": [
+            {
+              "path": "apps/mvp/vitest.fuzz.config.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P2",
+          "pillar": "B_formal",
+          "title": "Enforce smithers-state Lean build on PRs",
+          "detail": "Ensure lean/smithers-state lake build runs in ci.yml alongside TypeScript checks."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "mvp-workbench-tour"
+      ]
+    },
+    {
+      "id": "tui-terminal-workbench",
+      "name": "Smithers OpenTUI Terminal Workbench (apps/tui)",
+      "lane": "tui",
+      "category": "cli",
+      "ownerSurface": "apps/tui",
+      "description": "Keyboard-first terminal workbench for live agent runs, plan trees, diffs, and interactive command workflows built on OpenTUI.",
+      "pillars": {
+        "A_docs": {
+          "status": "pass",
+          "summary": "Documented in apps/tui/README.md, AGENTS.md, and apps/tui/docs.",
+          "evidencePaths": [
+            {
+              "path": "apps/tui/README.md",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "apps/tui/docs",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 2
+            },
+            {
+              "path": "apps/tui/AGENTS.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "partial",
+          "summary": "Shares SmithersState/PlanTree and RepoPaths Lean models; TUI-specific keymap FSM not separately modeled.",
+          "evidencePaths": [
+            {
+              "path": "lean/smithers-state/SmithersState/PlanTree.lean",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "packages/smithers/ui/repo-view/test/RepoPaths.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "pass",
+          "summary": "54 TUI end-to-end test files covering interactive rendering, navigation, and terminal workflows.",
+          "evidencePaths": [
+            {
+              "path": "apps/tui/e2e",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 54
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Unit tests with explicit coverage roster in apps/tui/coverage-roster.json.",
+          "evidencePaths": [
+            {
+              "path": "apps/tui/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 167
+            },
+            {
+              "path": "apps/tui/coverage-roster.json",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "pass",
+          "summary": "Dedicated apps/tui/bench rendering & layout benchmarks.",
+          "evidencePaths": [
+            {
+              "path": "apps/tui/bench",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 3
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "partial",
+          "summary": "Shared @smthrs/fuzz infrastructure available; expand terminal escape/resize fuzzing.",
+          "evidencePaths": [
+            {
+              "path": "apps/tui/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 167
+            },
+            {
+              "path": "packages/fuzz",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 32
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P2",
+          "pillar": "F_fuzz",
+          "title": "Expand ANSI/resize fuzzing for OpenTUI",
+          "detail": "Fuzz arbitrary terminal resize events and malformed ANSI streams in apps/tui."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "tui-workbench-vhs"
+      ]
+    },
+    {
+      "id": "debugger-trace-inspector",
+      "name": "Smithers Debugger & Execution Trace Inspector (apps/debugger)",
+      "lane": "debugger",
+      "category": "ui",
+      "ownerSurface": "apps/debugger",
+      "description": "Visual time-travel debugger and execution trace inspector for inspecting durable flow step journals, inputs/outputs, and failures.",
+      "pillars": {
+        "A_docs": {
+          "status": "partial",
+          "summary": "Light documentation in apps/debugger/README.md; needs deeper trace schema and usage guide.",
+          "evidencePaths": [
+            {
+              "path": "apps/debugger/README.md",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "B_formal": {
+          "status": "partial",
+          "summary": "Underlying time-travel journal has Lean oracle tests, but debugger UI projection has no formal model.",
+          "evidencePaths": [
+            {
+              "path": "packages/smithers/flows/time-travel/test/TimeTravel.lean-diff.test.ts",
+              "exists": true,
+              "kind": "file"
+            }
+          ]
+        },
+        "C_e2e": {
+          "status": "pass",
+          "summary": "Debugger end-to-end tests verify live trace loading and step inspection.",
+          "evidencePaths": [
+            {
+              "path": "apps/debugger/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 6
+            }
+          ]
+        },
+        "D_unit": {
+          "status": "pass",
+          "summary": "Vitest unit tests verify debugger state and trace parsing.",
+          "evidencePaths": [
+            {
+              "path": "apps/debugger/vitest.config.ts",
+              "exists": true,
+              "kind": "file"
+            },
+            {
+              "path": "apps/debugger/test",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 6
+            }
+          ]
+        },
+        "E_bench": {
+          "status": "gap",
+          "summary": "0 benchmarks for apps/debugger large-trace rendering or timeline scrubbing.",
+          "evidencePaths": [
+            {
+              "path": "apps/debugger/src",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 14
+            }
+          ]
+        },
+        "F_fuzz": {
+          "status": "gap",
+          "summary": "0 fuzz tests in apps/debugger for malformed or truncated trace JSONL inputs.",
+          "evidencePaths": [
+            {
+              "path": "apps/debugger/src",
+              "exists": true,
+              "kind": "dir",
+              "fileCount": 14
+            }
+          ]
+        }
+      },
+      "gaps": [
+        {
+          "severity": "P1",
+          "pillar": "A_docs",
+          "title": "Expand apps/debugger documentation",
+          "detail": "Document trace format, keyboard shortcuts, and remote flow attachment workflow."
+        },
+        {
+          "severity": "P1",
+          "pillar": "E_bench",
+          "title": "Add large-trace rendering benchmark for apps/debugger",
+          "detail": "Benchmark 10k-step trace load and scrubbing latency."
+        },
+        {
+          "severity": "P1",
+          "pillar": "F_fuzz",
+          "title": "Fuzz apps/debugger trace parser",
+          "detail": "Ensure corrupted or partial execution traces never crash the inspector UI."
+        }
+      ],
+      "benchmarks": [],
+      "linkedDemos": [],
+      "plannedDemoIds": [
+        "debugger-time-travel-ui"
+      ]
+    }
+  ]
+}

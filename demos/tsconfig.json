@@ -13,6 +13,7 @@
   "include": [
     "PACKAGE.ts",
     "harness/**/*.ts",
+    "review-app/**/*.ts",
     "test/**/*.ts"
   ],
   "exclude": [

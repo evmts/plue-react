@@ -1,9 +1,16 @@
 import { Smithers } from "@smthrs/targets"
-import { SmithersDemo, SmithersDemoCatalog } from "./harness/target.ts"
+import {
+  SmithersDemo,
+  SmithersDemoCatalog,
+  SmithersR2Manifest,
+  SmithersReviewApp,
+  SmithersVerificationMatrix
+} from "./harness/target.ts"
 
 const cwd = "demos"
 
 const harnessSources = Smithers.glob("harness/**/*.ts")
+const reviewAppSources = Smithers.glob("review-app/**/*.ts")
 const testSources = Smithers.glob("test/**/*.test.ts")
 const configFiles = [
   Smithers.file("PACKAGE.ts"),
@@ -66,29 +73,61 @@ const catalog = SmithersDemoCatalog({
   ]
 })
 
+/**
+ * Generates the 6-Pillar (A-F) Verification Matrix (`demos/verification-matrix.json`)
+ * across all 11 major Smithers end-user flows with live repo evidence scans
+ * and 18-repo benchmark corpus summaries.
+ *
+ * @since 1.0.0
+ */
+const verificationMatrix = SmithersVerificationMatrix()
+
+/**
+ * Generates the content-addressed Cloudflare R2 upload manifest & URL index
+ * (`demos/out/r2-manifest.json`) in safe dry-run mode.
+ *
+ * @since 1.0.0
+ */
+const r2Manifest = SmithersR2Manifest({ verificationMatrix })
+
+/**
+ * Builds the self-contained Smithers Release Review Studio SPA
+ * (`demos/out/review-app/index.html`) bundling `catalog.json`,
+ * `verification-matrix.json`, `r2-manifest.json`, and demo media assets.
+ *
+ * @since 1.0.0
+ */
+const reviewApp = SmithersReviewApp({
+  verificationMatrix,
+  r2Manifest
+})
+
 const test = Smithers.NodeTest({
-  summary: "Unit and smoke tests for the Smithers narrated demo harness.",
+  summary: "Unit and smoke tests for the Smithers narrated demo harness, verification matrix, R2 sync, and Review App.",
   runner: Smithers.testRunner([
     Smithers.file("test/schema.test.ts"),
     Smithers.file("test/target.test.ts"),
     Smithers.file("test/tts-and-media.test.ts"),
-    Smithers.file("test/code-walkthrough.test.ts")
+    Smithers.file("test/code-walkthrough.test.ts"),
+    Smithers.file("test/verification-matrix.test.ts"),
+    Smithers.file("test/r2-sync-and-lookup.test.ts"),
+    Smithers.file("test/review-app.test.ts")
   ]),
-  srcs: [harnessSources, testSources, Smithers.file("PACKAGE.ts")],
+  srcs: [harnessSources, reviewAppSources, testSources, Smithers.file("PACKAGE.ts")],
   cwd
 })
 
 const check = Smithers.Shell.Test({
-  summary: "Typecheck demos/ harness, tests, and PACKAGE.ts.",
+  summary: "Typecheck demos/ harness, review-app, tests, and PACKAGE.ts.",
   shell: "node_modules/.bin/tsc -p demos/tsconfig.json --noEmit",
-  data: [harnessSources, testSources, ...configFiles],
+  data: [harnessSources, reviewAppSources, testSources, ...configFiles],
   sandbox: "none"
 })
 
 const lint = Smithers.Shell.Test({
   summary: "ESLint check (--max-warnings=0) for demos/.",
-  shell: "(cd demos && ../node_modules/.bin/eslint --max-warnings=0 PACKAGE.ts harness test)",
-  data: [harnessSources, testSources, ...configFiles],
+  shell: "(cd demos && ../node_modules/.bin/eslint --max-warnings=0 PACKAGE.ts harness review-app test)",
+  data: [harnessSources, reviewAppSources, testSources, ...configFiles],
   sandbox: "none"
 })
 
@@ -97,6 +136,9 @@ export const Package = Smithers.Package({
     ciInventory,
     ciCliWalkthrough,
     catalog,
+    verificationMatrix,
+    r2Manifest,
+    reviewApp,
     test,
     check,
     lint

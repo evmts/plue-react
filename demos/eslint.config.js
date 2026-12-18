@@ -5,7 +5,7 @@ export default tseslint.config(
     ignores: ["out/**", "features/**/setup-fixture.mjs"]
   },
   {
-    files: ["PACKAGE.ts", "harness/**/*.ts", "test/**/*.ts"],
+    files: ["PACKAGE.ts", "harness/**/*.ts", "review-app/**/*.ts", "test/**/*.ts"],
     extends: [tseslint.configs.recommended],
     languageOptions: {
       parserOptions: {

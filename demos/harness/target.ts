@@ -173,3 +173,93 @@ export const SmithersDemoCatalog = (options: {
     exclusive: options.exclusive ?? true
   })
 }
+
+/**
+ * Shared Review App sources hashed into `//demos:reviewApp`.
+ *
+ * @since 1.0.0
+ */
+export const reviewAppSources = Smithers.Filegroup({
+  cwd: "demos",
+  srcs: [Smithers.glob("review-app/**/*.ts")]
+})
+
+/**
+ * Declares the 6-Pillar Verification Matrix generator target
+ * (`//demos:verificationMatrix`), emitting `demos/verification-matrix.json`.
+ *
+ * @since 1.0.0
+ */
+export const SmithersVerificationMatrix = (options?: {
+  readonly catalog?: ReturnType<typeof Smithers.Shell.Build>
+  readonly exclusive?: boolean
+}) => {
+  const extraDeps = options?.catalog ? [options.catalog] : []
+  return Smithers.Shell.Build({
+    summary:
+      "Generate 6-pillar (A-F) verification matrix and 18-repo benchmark summary into demos/verification-matrix.json.",
+    shell: "node --experimental-strip-types demos/harness/verification-matrix.ts --out demos/verification-matrix.json",
+    data: [
+      demoHarnessSources,
+      Smithers.file("//packages/ci/benchmarks/predictive-repos.json"),
+      ...extraDeps
+    ],
+    outFiles: ["verification-matrix.json"],
+    sandbox: "none",
+    timeout: "1m",
+    exclusive: options?.exclusive ?? false
+  })
+}
+
+/**
+ * Declares the deterministic Cloudflare R2 dry-run publisher manifest target
+ * (`//demos:r2Manifest`), emitting `demos/out/r2-manifest.json`.
+ *
+ * @since 1.0.0
+ */
+export const SmithersR2Manifest = (options: {
+  readonly verificationMatrix: ReturnType<typeof Smithers.Shell.Build>
+  readonly exclusive?: boolean
+}) =>
+  Smithers.Shell.Build({
+    summary: "Emit content-addressed Cloudflare R2 upload plan & URL index (demos/out/r2-manifest.json).",
+    shell:
+      "node --experimental-strip-types demos/harness/r2-sync.ts --dry-run --no-review-app --out demos/out/r2-manifest.json",
+    data: [demoHarnessSources, options.verificationMatrix],
+    outFiles: ["out/r2-manifest.json"],
+    sandbox: "none",
+    timeout: "1m",
+    exclusive: options.exclusive ?? false
+  })
+
+/**
+ * Declares the self-contained Smithers Release Review Studio SPA bundle target
+ * (`//demos:reviewApp`), emitting `demos/out/review-app/index.html` plus
+ * `catalog.json`, `verification-matrix.json`, and demo media assets.
+ *
+ * @since 1.0.0
+ */
+export const SmithersReviewApp = (options: {
+  readonly verificationMatrix: ReturnType<typeof Smithers.Shell.Build>
+  readonly r2Manifest?: ReturnType<typeof Smithers.Shell.Build>
+  readonly catalog?: ReturnType<typeof Smithers.Shell.Build>
+  readonly exclusive?: boolean
+}) => {
+  const extraDeps = [
+    ...(options.r2Manifest ? [options.r2Manifest] : []),
+    ...(options.catalog ? [options.catalog] : [])
+  ]
+  return Smithers.Shell.Build({
+    summary: "Build self-contained Smithers Release Review Studio app (demos/out/review-app/index.html).",
+    shell: "node --experimental-strip-types demos/review-app/build.ts --out demos/out/review-app",
+    data: [demoHarnessSources, reviewAppSources, options.verificationMatrix, ...extraDeps],
+    outFiles: [
+      "out/review-app/index.html",
+      "out/review-app/catalog.json",
+      "out/review-app/verification-matrix.json"
+    ],
+    sandbox: "none",
+    timeout: "2m",
+    exclusive: options.exclusive ?? false
+  })
+}
