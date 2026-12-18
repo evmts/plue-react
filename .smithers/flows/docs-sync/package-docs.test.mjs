@@ -13,9 +13,13 @@ const unpublishedClaim = /not (?:yet )?on npm|not (?:yet )?published to npm|not 
 // The retired docs sites answer only with a redirect to a docs folder, which
 // drops the page a link named (#3902). Link the docs file on GitHub instead.
 const retiredDocsHost = new RegExp(String.raw`https?://(?:${legacySites.map(([slug]) => slug).join("|")})\.smithers\.sh\b`)
-const check = async ({ dir }) => {
+const check = async ({ dir, name }) => {
   const { stdout } = await pack("npm", ["pack", "--dry-run", "--json", "--ignore-scripts", "--workspaces=false", "--offline"], { cwd: join(repoRoot, dir), encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
-  const files = JSON.parse(stdout)[0].files.map(({ path }) => path)
+  // npm 12 keys reports by package name. Earlier npm versions return an array.
+  const tarballs = Object.values(JSON.parse(stdout))
+  assert.equal(tarballs.length, 1, `${dir}: expected one tarball`)
+  assert.equal(tarballs[0].name, name, `${dir}: unexpected package`)
+  const files = tarballs[0].files.map(({ path }) => path)
   assert.ok(files.includes("README.md"), `${dir}: README.md missing from tarball`)
   if (existsSync(join(repoRoot, dir, "docs"))) assert.ok(files.some((path) => path.startsWith("docs/")), `${dir}: docs/ missing from tarball`)
   // Every package here is published, and npm shows its README: the pages it

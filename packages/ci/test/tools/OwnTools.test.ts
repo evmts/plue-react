@@ -236,10 +236,12 @@ describe("a repository's own tools, after smithers-ci apply", () => {
     const packed = (): ReadonlyArray<string> => {
       const outcome = run(root, "npm", ["pack", "--dry-run", "--json"])
       expect(outcome.status, outcome.output).toBe(0)
-      const [tarball] = JSON.parse(outcome.stdout) as ReadonlyArray<{
-        readonly files: ReadonlyArray<{ readonly path: string }>
-      }>
-      return (tarball as { readonly files: ReadonlyArray<{ readonly path: string }> }).files.map((file) => file.path)
+      type Tarball = { readonly name: string; readonly files: ReadonlyArray<{ readonly path: string }> }
+      // npm 12 keys reports by package name. Earlier npm versions return an array.
+      const report = JSON.parse(outcome.stdout) as ReadonlyArray<Tarball> | Readonly<Record<string, Tarball>>
+      const tarballs = Object.values(report)
+      if (tarballs.length !== 1 || tarballs[0]?.name !== "own-tools") throw new Error("Expected one own-tools tarball")
+      return tarballs[0].files.map((file) => file.path)
     }
     const before = packed()
     apply(root)
