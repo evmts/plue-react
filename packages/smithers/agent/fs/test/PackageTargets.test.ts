@@ -32,7 +32,8 @@ describe("manifest type-test gate", () => {
     ], {
       cwd: packageRoot,
       encoding: "utf8",
-      env: { ...process.env, NODE_OPTIONS: "" },
+      // Explicit project selection keeps the loader from precompiling unrelated workspace packages.
+      env: { ...process.env, NODE_OPTIONS: "", VIBELANG_PROJECT: "tsconfig.json" },
       timeout: 30_000
     })
 

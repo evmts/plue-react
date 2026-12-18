@@ -27,6 +27,8 @@ test("the distribution smoke participates in the test graph after the library bu
   ], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     encoding: "utf8",
+    // Explicit project selection keeps the loader from precompiling unrelated workspace packages.
+    env: { ...process.env, VIBELANG_PROJECT: "tsconfig.json" },
     timeout: 25_000
   }))
 

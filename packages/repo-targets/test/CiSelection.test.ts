@@ -65,7 +65,14 @@ it("CI's package pattern discovers the repo-targets test target", () => {
     "targets",
     "//packages/...",
     "--json"
-  ], { cwd: root, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] })
+  ], {
+    cwd: root,
+    // Discover every package without eagerly compiling all the CLI's transitive projects.
+    env: { ...process.env, VIBELANG_PROJECT: "packages/smithers/tsconfig.json" },
+    encoding: "utf8",
+    timeout: 60_000,
+    stdio: ["ignore", "pipe", "pipe"]
+  })
   expect(child.status, child.stderr || child.stdout || String(child.error)).toBe(0)
   const result = JSON.parse(child.stdout)
   expect(result.query).toBe("//packages/...")
