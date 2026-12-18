@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 import * as ReleasePolicy from "../src/internal/ReleasePolicy.ts"
 
@@ -61,6 +62,25 @@ describe("source references", () => {
   })
 })
 
+// API introduction versions are historical, even when the current version is their prefix.
+// Only ignore standalone @since versions inside real JSDoc, never matching text in a template.
+const quotesPolicy = (source: string): boolean => {
+  if (source.includes(manifest.engines.node)) return true
+  if (!source.includes(manifest.version)) return false
+  const docs: Array<ts.CommentRange> = []
+  const visit = (node: ts.Node): void => {
+    for (const range of ts.getLeadingCommentRanges(source, node.pos) ?? []) {
+      if (source.startsWith("/**", range.pos)) docs.push(range)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile("source.ts", source, ts.ScriptTarget.Latest))
+  return source.replace(
+    /^[ \t]*\* @since \d+\.\d+\.\d+(?:-rc\.\d+)?[ \t]*$/gm,
+    (line, offset: number) => docs.some(({ pos, end }) => pos <= offset && offset < end) ? "" : line
+  ).includes(manifest.version)
+}
+
 /**
  * The release literals the refusal and notice texts quote. They were typed by
  * hand into three messages and mirrored `engines.node` a fourth time, so the
@@ -72,11 +92,23 @@ describe("release policy", () => {
     expect(ReleasePolicy.nodeFloor).toBe(manifest.engines.node)
   })
 
+  it("distinguishes API history from release text, even in multiline strings", () => {
+    const tag = ` * @since ${manifest.version}`
+    const history = `/**\n${tag}\n */\n`
+    expect(quotesPolicy(`${history}export const ok = true`)).toBe(false)
+    expect(quotesPolicy(`interface API {\n${history}value: string\n}`)).toBe(false)
+    expect(quotesPolicy(`/*\n${tag}\n */`)).toBe(true)
+    expect(quotesPolicy(`${history}export const version = "${manifest.version}"`)).toBe(true)
+    expect(quotesPolicy(`${history}export const floor = "${manifest.engines.node}"`)).toBe(true)
+    expect(quotesPolicy(`/**\n${tag} is required\n */`)).toBe(true)
+    expect(quotesPolicy("const notice = `\n" + history + "`")).toBe(true)
+  })
+
   it("owns the only copy of either literal in the source tree", () => {
     const owner = join(packageRoot, "src", "internal", "ReleasePolicy.ts")
     const copies = sources
       .filter((file) => file !== owner)
-      .filter((file) => read(file).includes(manifest.version) || read(file).includes(manifest.engines.node))
+      .filter((file) => quotesPolicy(read(file)))
       .map(name)
     expect(copies).toEqual([])
   })

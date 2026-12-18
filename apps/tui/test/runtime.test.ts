@@ -286,14 +286,23 @@ it("teaches only smthrs verbs the real CLI resolves", async () => {
   const cli = join(import.meta.dir, "..", "..", "..", "packages", "smithers", "bin", "smithers.mjs")
   const header = async (verb: string) => {
     const child = Bun.spawn(["node", cli, ...verb.split(" ").slice(1), "--help"], { stdout: "pipe", stderr: "pipe" })
-    const [text] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    const [text, errors, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited
+    ])
+    expect(code, verb + ": " + errors).toBe(0)
     return text.split("\n")[0]!
   }
   const verbs = SmithersPlugin.knowledge.cli.map((fact) => fact.name.replace(/ <.*$/, ""))
   expect(verbs).toContain("smthrs flow start")
-  const headers = await Promise.all([...verbs, "smthrs flow no-such-verb"].map(header))
+  // Warm the source CLI's compile cache once. Starting every verb cold at
+  // the same time makes the children compile the same modules in parallel.
+  expect(await header("smthrs flow no-such-verb")).toStartWith("smthrs@")
+  const headers = await Effect.runPromise(
+    Effect.forEach(verbs, (verb) => Effect.promise(() => header(verb)), { concurrency: 2 })
+  )
   for (const [index, verb] of verbs.entries()) expect(headers[index]).toStartWith(`${verb} — `)
-  expect(headers.at(-1)).toStartWith("smthrs@")
 }, 60_000)
 
 it("accepts seat names in the delegate flow", async () => {
