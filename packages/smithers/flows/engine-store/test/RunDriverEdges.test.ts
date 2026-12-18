@@ -475,20 +475,24 @@ describe("RunDriver poll", () => {
       expect(Option.isSome(result.settled)).toBe(true)
     }))
 
-  it.effect("dies when polling hits a store failure that is not a missing row", () =>
-    Effect.gen(function*() {
-      const exit = yield* withCrypto(provideJournal(Effect.gen(function*() {
+  for (const read of ["lineage", "settlement"] as const) {
+    it.effect(`dies when polling hits a store failure during the ${read} lookup`, () =>
+      withCrypto(provideJournal(Effect.gen(function*() {
         const base = yield* RunStore.RunStore
+        yield* base.create("broken", stateJson(EdgeFlow._tag))
+        let reads = 0
         const broken = RunStore.makeNoop({
           ...base,
-          get: () => Effect.fail(storeError("decode_failed", "get"))
+          get: (id) =>
+            ++reads === (read === "lineage" ? 1 : 2)
+              ? Effect.fail(storeError("decode_failed", "get"))
+              : base.get(id)
         })
         const driver = yield* makeDriver().pipe(Effect.provideService(RunStore.RunStore, broken))
-        return yield* Effect.exit(driver.poll(EdgeFlow, "broken"))
-      })))
-
-      expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
-    }))
+        const exit = yield* Effect.exit(driver.poll(EdgeFlow, "broken"))
+        expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
+      }))))
+  }
 
   it.effect("reports Suspended to a caller whose execution parked without a result", () =>
     Effect.gen(function*() {

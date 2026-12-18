@@ -1540,6 +1540,15 @@ describe("compacted lineage resumption", () => {
         yield* Effect.scoped(Effect.gen(function*() {
           const second = yield* makeEngine
           yield* registerLoop(second)
+          expect(Option.isNone(yield* second.poll(Loop, "compacted-handoff-root"))).toBe(true)
+
+          // A new root with the same handoff has no later round yet. Its first
+          // handoff is still observable, unlike the tip of a pruned lineage.
+          const fresh = "handoff-before-first-round"
+          yield* runs.create(fresh, root.stateJson, { lineageId: fresh, roundOrdinal: 0 })
+          yield* sql`UPDATE flows_runs SET status = ${"completed"} WHERE run_id = ${fresh}`
+          expect(Option.getOrUndefined(yield* second.poll(Loop, fresh))?._tag).toBe("Handoff")
+
           const fiber = yield* second.execute(Loop, {
             executionId: "compacted-handoff-root",
             payload: { round: 0 },
