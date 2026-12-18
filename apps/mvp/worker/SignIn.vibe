@@ -98,15 +98,14 @@ service CookieReceipt {
  * request that finds the same stale role starts the same check, and one check of a session runs at a time
  * (docs/features/sign-in.md#roles-and-role-checks).
  */
-export class RoleChecks extends Context.Service<
-  RoleChecks,
-  {
-    readonly start: (sessionId: string, generation: number) => void!!
-    /** Advance the already-admitted durable check when an idle session first returns past expiry. */
-    readonly wait?: (sessionId: string, generation: number) => void!unknown
-    readonly waitWithin?: Duration.Input
-  }
->()("@smthrs/mvp/auth/RoleChecks") {}
+export service RoleChecks: {
+  readonly start: (sessionId: string, generation: number) => void!!
+  /** Advance the already-admitted durable check when an idle session first returns past expiry. */
+  readonly wait?: (sessionId: string, generation: number) => void!unknown
+  readonly waitWithin?: Duration.Input
+} {
+  static readonly key = "@smthrs/mvp/auth/RoleChecks"
+}
 
 /** A signed-in person as sign-in knows them: who is acting, and their GitHub login. */
 export interface Signed {

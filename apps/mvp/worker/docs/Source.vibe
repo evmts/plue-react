@@ -1,7 +1,7 @@
 import { withUserAgent } from "../github/Http.vibe"
 import { ImmutableCache } from "@smthrs/artifacts"
 import { Docs, Home } from "@smthrs/views"
-import { Cause, Clock, Config, Context, Duration, Effect, Layer, Schema } from "effect"
+import { Cause, Clock, Config, Duration, Effect, Layer, Schema } from "effect"
 import type { HttpClient } from "effect/http"
 import { type DocsRefusal, MAX_PAGE_BYTES } from "../../src/features/docs/contract.ts"
 import { codeOf } from "../ErrorCode.ts"
@@ -43,13 +43,12 @@ export type IndexRead =
 export type PageRead = { readonly _tag: "Page"; readonly page: Docs.Page; readonly text: string; readonly cached: boolean } | Refused
 
 /** The docs of any repository, read on the host's `HttpClient` and kept in its immutable cache. */
-export class DocsSource extends Context.Service<
-  DocsSource,
-  {
-    readonly index: (owner: string, name: string) => IndexRead!!
-    readonly page: (owner: string, name: string, path: string) => PageRead!!
-  }
->()("@smthrs/mvp/docs/DocsSource") {}
+export service DocsSource: {
+  readonly index: (owner: string, name: string) => IndexRead!!
+  readonly page: (owner: string, name: string, path: string) => PageRead!!
+} {
+  static readonly key = "@smthrs/mvp/docs/DocsSource"
+}
 
 /**
  * How the source reads: what GitHub says of a repository (RepoApi's about read), the curated homes

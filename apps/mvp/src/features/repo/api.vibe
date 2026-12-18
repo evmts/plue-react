@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { repoRoleRoute } from "../auth/contract"
 import { RepoRoleAnswer } from "../auth/schema"
@@ -13,12 +13,12 @@ import { About, CloneAccepted, CloneLaunched, RefusalBody, Refs, TreeListing } f
  * a refusal (`status`, with RepoApi's `code`, for a file over the limit its `size`, and how long RepoApi asked to wait
  * when it sent `Retry-After`), or a body outside the contract (`status` with no `code`).
  */
-export class RepoRefused extends Data.TaggedError("RepoRefused")<{
-  readonly status?: number
-  readonly code?: string
-  readonly size?: number
-  readonly retryAfterMillis?: number
-}> {}
+export error RepoRefused {
+  status?: number
+  code?: string
+  size?: number
+  retryAfterMillis?: number
+}
 
 /** How long the app gives RepoApi for one whole request: the tab's client and the engine worker's reads alike. */
 export const REQUEST_WITHIN = "15 seconds"

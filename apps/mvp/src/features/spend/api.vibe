@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { ALERT_CHANNELS_ROUTE, SANDBOX_LIMITS_ROUTE } from "./contract"
 import type { SandboxLimitsRequest, SetChannelRequest } from "./schema"
@@ -13,10 +13,10 @@ export const CHANNEL_WITHIN: Duration.Input = "15 seconds"
  * ChatApi didn't take the setting: no whole answer within the deadline, or no network (`status` absent), or a refusal
  * (`status`, with ChatApi's `code` when its body had one).
  */
-export class ChannelNotTaken extends Data.TaggedError("ChannelNotTaken")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error ChannelNotTaken {
+  status?: number
+  code?: string
+}
 
 const Refusal = Schema.Struct({ code: Schema.String })
 const Taken = Schema.Struct({ txid: Schema.NullOr(Schema.Number) })

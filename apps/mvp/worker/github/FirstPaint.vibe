@@ -31,9 +31,9 @@ export const BEHIND_WITHIN = Duration.seconds(15)
  * Work a request leaves to run after its response (worker/RequestBackground.vibe). A first paint past its deadline leaves
  * its role read here, so the person's next read finds it fresh. Absent, as in a test that gives none, nothing runs.
  */
-export class Behind extends Context.Service<Behind, { readonly run: (work: void!!) => void!! }>()(
-  "@smthrs/mvp/github/first-paint/Behind",
-) {}
+export service Behind: { readonly run: (work: void!!) => void!! } {
+  static readonly key = "@smthrs/mvp/github/first-paint/Behind"
+}
 
 /** What a first paint asks for: one issue, or the list's first page. */
 export type Form = { readonly kind: "issue"; readonly number: number } | { readonly kind: "list" }

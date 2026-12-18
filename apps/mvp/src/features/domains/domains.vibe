@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { runners } from "../../boundary.vibe"
 import type { Clipboard } from "../../clipboard.vibe"
 import type { FlowDispatch } from "../../flows/dispatch.vibe"
@@ -32,7 +32,7 @@ export interface DomainsActions {
 }
 
 /** The clipboard refused the copy. */
-class NotCopied extends Data.TaggedError("NotCopied") {}
+error NotCopied
 
 export class Domains extends Context.Service<
   Domains,

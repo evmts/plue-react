@@ -1,6 +1,6 @@
 import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
 import { Node, Placement } from "@smthrs/plan"
-import { Context, type Effect, Layer, Schema } from "effect"
+import { type Effect, Layer, Schema } from "effect"
 import { COPY_KINDS, isFilePath, isRepository, MAX_BLOB_BYTES, SHA_PATTERN } from "./contract"
 import { About, CloneAccepted, CloneLaunched, Refs, TreeListing } from "./schema"
 
@@ -67,20 +67,18 @@ export const FileRead = Schema.Union([
 export type FileRead = typeof FileRead.Type
 
 /** Where a read step reads: the host provides it. */
-export class RepoReader extends Context.Service<
-  RepoReader,
-  {
-    readonly tree: (owner: string, name: string, sha: string) => TreeListing!ReadFailure
-    readonly read: (owner: string, name: string, sha: string, path: string) => FileRead!ReadFailure
-    readonly refs: (owner: string, name: string) => Refs!ReadFailure
-  }
->()("@smthrs/mvp/repo/RepoReader") {}
+export service RepoReader: {
+  readonly tree: (owner: string, name: string, sha: string) => TreeListing!ReadFailure
+  readonly read: (owner: string, name: string, sha: string, path: string) => FileRead!ReadFailure
+  readonly refs: (owner: string, name: string) => Refs!ReadFailure
+} {
+  static readonly key = "@smthrs/mvp/repo/RepoReader"
+}
 
 /** Where `repo/about` reads what GitHub says of a repository: on the device, RepoApi's about route. */
-export class AboutReader extends Context.Service<
-  AboutReader,
-  { readonly about: (owner: string, name: string) => About!ReadFailure }
->()("@smthrs/mvp/repo/AboutReader") {}
+export service AboutReader: { readonly about: (owner: string, name: string) => About!ReadFailure } {
+  static readonly key = "@smthrs/mvp/repo/AboutReader"
+}
 
 /** How long a read keeps trying while Code Storage is busy: 1 s doubling to 15 s, for at most 2 minutes. */
 export const READ_RETRY = RetryPolicy.make({

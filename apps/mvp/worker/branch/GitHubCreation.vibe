@@ -1,7 +1,7 @@
 import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Core, GitHub } from "@smthrs/integrations"
-import { Context, Effect, Layer, Metric, Option, Schema, type Redacted } from "effect"
+import { Effect, Layer, Metric, Option, Schema, type Redacted } from "effect"
 import { HttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import type { Actor } from "../Actor.vibe"
@@ -82,12 +82,14 @@ export const settings = effect {
   const app = try Config.configured
   return { app, allowed: try RepoRoles.allowed, configReads: try RepoRoles.configuredReads(app) }
 }
-export class Settings extends Context.Service<Settings, {
+export service Settings: {
   readonly app: Option.Option<Config.GitHubApp>
   readonly allowed: Option.Option<ReadonlySet<string>>
   /** What `RepoRoles` reads from configuration: each step builds its roles from these, reading none itself. */
   readonly configReads: RepoRoles.ConfigReads
-}>()("smithers/branch/GitHubCreation/Settings") {}
+} {
+  static readonly key = "smithers/branch/GitHubCreation/Settings"
+}
 
 /** Build provider services from injected deployment choices on the remote action host. */
 export const configured = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, http: HttpClient.HttpClient) => effect {

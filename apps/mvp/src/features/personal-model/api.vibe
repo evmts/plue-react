@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Redacted, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import {
   CODEX_LINK_ROUTE,
@@ -27,10 +27,10 @@ export const TEST_WITHIN: Duration.Input = "45 seconds"
  * ChatApi didn't take the request: no whole answer within the deadline, or no network (`status` absent); or it refused
  * (`status`, with its `code` when the body named one of `REFUSALS`).
  */
-export class ModelNotTaken extends Data.TaggedError("ModelNotTaken")<{
-  readonly status?: number
-  readonly code?: Refusal
-}> {}
+export error ModelNotTaken {
+  status?: number
+  code?: Refusal
+}
 
 /**
  * What Save sends: every connection the person keeps, in their order, each as the form said it and, unless the saved

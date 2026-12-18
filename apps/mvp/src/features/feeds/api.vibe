@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { FEED_ANSWER_WITHIN, feedAnswersRoute } from "./contract"
 import { Answered, type FeedAnswerPayload } from "./schema"
@@ -10,10 +10,10 @@ import { Answered, type FeedAnswerPayload } from "./schema"
  * ChatApi didn't record the answer: no whole answer within the deadline, or no network (`status` absent), or a refusal
  * (`status`, with ChatApi's `code` when its body had one).
  */
-export class AnswerNotTaken extends Data.TaggedError("AnswerNotTaken")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error AnswerNotTaken {
+  status?: number
+  code?: string
+}
 
 const Refusal = Schema.Struct({ code: Schema.String })
 const decodeRefusal = Schema.decodeUnknownEffect(Refusal)

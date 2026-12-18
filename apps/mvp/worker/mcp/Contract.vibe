@@ -1,4 +1,4 @@
-import { Context, type Effect, type Option, Schema } from "effect"
+import { type Effect, type Option, Schema } from "effect"
 import type { HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { Actor, Role } from "../Actor.vibe"
 import type { McpScope, McpTokenSummary } from "../../src/features/mcp/contract.ts"
@@ -80,38 +80,37 @@ export interface McpRepoAccess {
 }
 
 /** OAuth + Token + Repo-Role security service implemented by `worker/mcp/Auth.ts` & `worker/mcp/OAuth.ts`. */
-export class McpAuthService extends Context.Service<
-  McpAuthService,
-  {
-    /** Resolves an optional `Authorization: Bearer sma_...` header to a verified `McpPrincipal`. */
-    readonly authenticate: (
-      request: HttpServerRequest.HttpServerRequest,
-      targetRepoId?: string,
-    ) => McpAuthResult!!
-    /** Resolves live per-repo role + visibility for `principal` (or anonymous) on `owner/name` and enforces `repoScope`. */
-    readonly resolveRepoAccess: (
-      principal: Option.Option<McpPrincipal>,
-      owner: string,
-      name: string,
-    ) => McpRepoAccess!McpToolError
-    /** Enforces minimum role + `mcp:write` scope + non-blocked act on a tool invocation. */
-    readonly requireWriteAccess: (
-      principal: Option.Option<McpPrincipal>,
-      owner: string,
-      name: string,
-      minimum: Role,
-    ) => { readonly principal: McpPrincipal; readonly access: McpRepoAccess }!McpToolError
-    /** Lists the signed-in person's MCP tokens (person-only; rejects agent credentials). */
-    readonly listTokens: (personId: string) => ReadonlyArray<McpTokenSummary>!McpAuthError
-    /** Revokes a single MCP token owned by `personId` (person-only). */
-    readonly revokeToken: (personId: string, tokenId: string) => boolean!McpAuthError
-    /** Handles RFC 9728, RFC 8414, RFC 7591 DCR, OAuth authorize, token exchange, and `/api/me/mcp-tokens`. */
-    readonly handleOAuthOrTokenRoute: (
-      request: HttpServerRequest.HttpServerRequest,
-      origin: string,
-    ) => Option.Option<HttpServerResponse.HttpServerResponse>!!
-  }
->()("@smthrs/mvp/mcp/McpAuthService") {}
+export service McpAuthService: {
+  /** Resolves an optional `Authorization: Bearer sma_...` header to a verified `McpPrincipal`. */
+  readonly authenticate: (
+    request: HttpServerRequest.HttpServerRequest,
+    targetRepoId?: string,
+  ) => McpAuthResult!!
+  /** Resolves live per-repo role + visibility for `principal` (or anonymous) on `owner/name` and enforces `repoScope`. */
+  readonly resolveRepoAccess: (
+    principal: Option.Option<McpPrincipal>,
+    owner: string,
+    name: string,
+  ) => McpRepoAccess!McpToolError
+  /** Enforces minimum role + `mcp:write` scope + non-blocked act on a tool invocation. */
+  readonly requireWriteAccess: (
+    principal: Option.Option<McpPrincipal>,
+    owner: string,
+    name: string,
+    minimum: Role,
+  ) => { readonly principal: McpPrincipal; readonly access: McpRepoAccess }!McpToolError
+  /** Lists the signed-in person's MCP tokens (person-only; rejects agent credentials). */
+  readonly listTokens: (personId: string) => ReadonlyArray<McpTokenSummary>!McpAuthError
+  /** Revokes a single MCP token owned by `personId` (person-only). */
+  readonly revokeToken: (personId: string, tokenId: string) => boolean!McpAuthError
+  /** Handles RFC 9728, RFC 8414, RFC 7591 DCR, OAuth authorize, token exchange, and `/api/me/mcp-tokens`. */
+  readonly handleOAuthOrTokenRoute: (
+    request: HttpServerRequest.HttpServerRequest,
+    origin: string,
+  ) => Option.Option<HttpServerResponse.HttpServerResponse>!!
+} {
+  static readonly key = "@smthrs/mvp/mcp/McpAuthService"
+}
 
 /** JSON-RPC 2.0 request envelope accepted by Streamable HTTP MCP. */
 export interface McpJsonRpcRequest {
@@ -150,17 +149,16 @@ export interface McpToolContext {
 }
 
 /** Tool execution registry implemented by `worker/mcp/Tools.ts` and invoked by `worker/mcp/Protocol.ts`. */
-export class McpToolRegistry extends Context.Service<
-  McpToolRegistry,
-  {
-    readonly listTools: (
-      principal: Option.Option<McpPrincipal>,
-      defaultRepo?: { readonly owner: string; readonly name: string },
-    ) => ReadonlyArray<McpToolDescriptor>!!
-    readonly callTool: (
-      name: string,
-      args: Record<string, unknown>,
-      ctx: McpToolContext,
-    ) => { readonly content: ReadonlyArray<McpContentBlock>; readonly isError?: boolean }!McpToolError
-  }
->()("@smthrs/mvp/mcp/McpToolRegistry") {}
+export service McpToolRegistry: {
+  readonly listTools: (
+    principal: Option.Option<McpPrincipal>,
+    defaultRepo?: { readonly owner: string; readonly name: string },
+  ) => ReadonlyArray<McpToolDescriptor>!!
+  readonly callTool: (
+    name: string,
+    args: Record<string, unknown>,
+    ctx: McpToolContext,
+  ) => { readonly content: ReadonlyArray<McpContentBlock>; readonly isError?: boolean }!McpToolError
+} {
+  static readonly key = "@smthrs/mvp/mcp/McpToolRegistry"
+}

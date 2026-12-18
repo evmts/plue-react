@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { writesRoute } from "../issues/contract"
 import { WriteTaken } from "../issues/schema"
@@ -14,10 +14,10 @@ import { Compared } from "./schema"
  * ChatApi didn't answer the request: no whole answer within the deadline, no network (`status` absent), or any other
  * status, with ChatApi's `code` when its body had one.
  */
-export class PullsRequestFailed extends Data.TaggedError("PullsRequestFailed")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error PullsRequestFailed {
+  status?: number
+  code?: string
+}
 
 const decodeTaken = Schema.decodeUnknownEffect(WriteTaken)
 const decodeCompared = Schema.decodeUnknownEffect(Compared)

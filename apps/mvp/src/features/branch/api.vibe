@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { writesRoute } from "../issues/contract"
 import { BRANCHES_ROUTE, type Refusal } from "./contract"
@@ -9,10 +9,10 @@ import { Refused, Tracked } from "./schema"
 // HttpClient, with one deadline covering each whole exchange.
 
 /** ChatApi didn't track the branch: a refusal (`status`, with its `code`), or no whole answer in time (neither). */
-export class TrackRefused extends Data.TaggedError("TrackRefused")<{
-  readonly status?: number
-  readonly code?: Refusal
-}> {}
+export error TrackRefused {
+  status?: number
+  code?: Refusal
+}
 
 /** How long a step gives ChatApi to track a branch: a new one is read from GitHub first. */
 export const TRACK_WITHIN = "20 seconds"

@@ -46,10 +46,9 @@ export interface AttentionConfig {
 }
 
 /** Where Open takes the person: the router's navigate, as the host gives it. */
-export class AttentionNavigation extends Context.Service<
-  AttentionNavigation,
-  { readonly navigate: (path: string) => void }
->()("@smthrs/mvp/attention/AttentionNavigation") {}
+export service AttentionNavigation: { readonly navigate: (path: string) => void } {
+  static readonly key = "@smthrs/mvp/attention/AttentionNavigation"
+}
 
 type Success<F extends (...args: never) => unknown> = Effect.Success<ReturnType<F>>
 

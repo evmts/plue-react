@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Metric, Option, Schema } from "effect"
+import { Effect, Layer, Metric, Option, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 
 // A run's artifacts (decision 0145 "Artifacts", docs/features/ci.md#artifacts): a job box writes and reads them at
@@ -31,15 +31,14 @@ export interface Stored {
 }
 
 /** Where artifacts are kept, by key: on Cloudflare the `CiArtifacts` R2 bucket (`r2`). */
-export class ArtifactStore extends Context.Service<
-  ArtifactStore,
-  {
-    /** Stores exactly `bytes` bytes of `body` at `key`, replacing what was there. */
-    readonly put: (key: string, body: ReadableStream<Uint8Array> | null, bytes: number) => void!StoreFailed
-    /** The artifact at `key`, none when absent. */
-    readonly get: (key: string) => Option.Option<Stored>!StoreFailed
-  }
->()("@smthrs/mvp/branch/ArtifactStore") {}
+export service ArtifactStore: {
+  /** Stores exactly `bytes` bytes of `body` at `key`, replacing what was there. */
+  readonly put: (key: string, body: ReadableStream<Uint8Array> | null, bytes: number) => void!StoreFailed
+  /** The artifact at `key`, none when absent. */
+  readonly get: (key: string) => Option.Option<Stored>!StoreFailed
+} {
+  static readonly key = "@smthrs/mvp/branch/ArtifactStore"
+}
 
 /** What `r2` reads of an R2 bucket binding: workerd's `R2Bucket`, or Miniflare's. */
 export interface Bucket {

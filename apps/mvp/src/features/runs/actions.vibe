@@ -2,7 +2,7 @@ import { SteerWrites } from "./writes.vibe"
 import { Uuid, WebCrypto } from "@smthrs/crypto"
 import { RunSteers } from "./steers.vibe"
 import { BrowserEngine } from "@smthrs/platform-browser"
-import { Context, Effect, Metric, Option, Ref } from "effect"
+import { Effect, Metric, Option, Ref } from "effect"
 import { WebCrypto as WebCryptoReference } from "effect/crypto/WebCrypto"
 import { type DispatchFailed, FlowDispatch } from "../../flows/dispatch.vibe"
 import { isRemoteRun, MAX_STEER_CHARS, STEER_ID_NAMESPACE, RETRY_ID_SEARCH_LIMIT, retriedRunId, retryActId, runPath } from "./contract"
@@ -19,13 +19,13 @@ import { readCode, RunsStore } from "./store.vibe"
 // sequence the page last read, so the engine refuses one on a run that moved since, and the page then reads it again.
 
 /** Where this tab goes: the router's `navigate`, which the host gives. */
-export class RunsNavigation extends Context.Service<RunsNavigation, {
+export service RunsNavigation: {
   readonly navigate: (path: string) => void
   /** The host router's current path, when one is mounted. */
   readonly pathname?: () => string
-}>()(
-  "@smthrs/mvp/runs/RunsNavigation",
-) {}
+} {
+  static readonly key = "@smthrs/mvp/runs/RunsNavigation"
+}
 
 /** Sets fields of the view's one row. */
 const setView = (fields: Partial<Omit<RunView, "id">>) =>

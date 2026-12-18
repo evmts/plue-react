@@ -2,7 +2,7 @@ import { digestSync } from "@smthrs/crypto"
 import type { CodeStorage } from "@smthrs/effect-code-storage"
 import { RealmFlow } from "@smthrs/harness"
 import { Load, Manifest } from "@smthrs/plugin"
-import { Data, Effect, type Layer, Metric, Option, Schema } from "effect"
+import { Effect, type Layer, Metric, Option, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { SqlClient } from "effect/sql"
 import { BRANCH_OPERATIONS, type BranchOperation, CREATION_ACTIONS, type CreationSelection, OPERATION_ACTIONS } from "../../src/features/branch/creation.ts"
@@ -14,9 +14,9 @@ import { isMemberOn } from "./Access.vibe"
 import { homeRepositoryNames } from "./Conversations.vibe"
 import { defaultBranch } from "./Forge.vibe"
 
-export class CreationRefused extends Data.TaggedError("CreationRefused")<{
-  readonly code: "invalid" | "unavailable"
-}> {}
+export error CreationRefused {
+  code: "invalid" | "unavailable"
+}
 
 const FlowName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,39}$/))
 /**

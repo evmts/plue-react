@@ -1,6 +1,6 @@
 import { ImmutableCache } from "@smthrs/artifacts"
 import { CodeStorage } from "@smthrs/effect-code-storage"
-import { Cause, Config, Data, Effect, Layer, Metric, Option, Ref, Schema, Stream } from "effect"
+import { Cause, Config, Effect, Layer, Metric, Option, Ref, Schema, Stream } from "effect"
 import type { SqlClient } from "effect/sql"
 import { MAX_BLOB_BYTES, REFS_PAGE_SIZE, repoId, textOf, TREE_PAGE_SIZE } from "../src/features/repo/contract.ts"
 import {
@@ -23,11 +23,11 @@ import * as Repos from "./Repos.vibe"
 // that sync.
 
 /** Why a read couldn't answer: RepoApi's status and code, a file's size, and Code Storage's wait. */
-export class ReadRefused extends Data.TaggedError("ReadRefused")<{
-  readonly code: "not_imported" | "not_found" | "not_synced" | "too_large" | "capacity" | "rate_limited" | "unavailable"
-  readonly size?: number
-  readonly retryAfterMillis?: number
-}> {}
+export error ReadRefused {
+  code: "not_imported" | "not_found" | "not_synced" | "too_large" | "capacity" | "rate_limited" | "unavailable"
+  size?: number
+  retryAfterMillis?: number
+}
 
 /**
  * What reads need: Code Storage, Postgres for the read budget, its meter and the ready row's head, the budgets, and

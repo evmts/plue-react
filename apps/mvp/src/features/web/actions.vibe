@@ -22,7 +22,9 @@ export interface WebHost {
 }
 
 /** The browser's {@link WebHost}, for the tab. */
-export class WebTab extends Context.Service<WebTab, WebHost>()("@smthrs/mvp/web/WebTab") {}
+export service WebTab: WebHost {
+  static readonly key = "@smthrs/mvp/web/WebTab"
+}
 
 /**
  * Why this tab's policy refuses a person's page, if it does, counted as `refused` by their door: the composer keeps

@@ -1,6 +1,6 @@
 import { digestSync } from "@smthrs/crypto"
 import type { Flow } from "@smthrs/flow"
-import { Context, Effect, Layer, Metric, Option, Schema } from "effect"
+import { Effect, Layer, Metric, Option, Schema } from "effect"
 
 /** Repository policy receives identities only. No notification text or credential enters the flow. */
 const Identity = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/))
@@ -23,9 +23,11 @@ export const Decision = Schema.Struct({
 const decodeDecision = Schema.decodeUnknownOption(Decision, { onExcessProperty: "error" })
 
 /** A plugin's repository-scoped decision port. None means this repository has no policy. */
-export class RecipientPolicy extends Context.Service<RecipientPolicy, {
+export service RecipientPolicy: {
   readonly decide: (request: Request) => Option.Option<unknown>!unknown
-}>()("@smthrs/mvp/notifications/RecipientPolicy") {}
+} {
+  static readonly key = "@smthrs/mvp/notifications/RecipientPolicy"
+}
 
 /**
  * Bind a repository's declared flow on its host. The host supplies its durable engine and registrations; this

@@ -221,7 +221,7 @@ const clippedValues = (inspection: EngineStore.RunInspection.Inspection): number
 class NotWorking extends Data.TaggedError("NotWorking")<{}> {}
 
 /** A steer whose sender signed out or lost the repository while it waited for the engine writer. */
-class Revoked extends Data.TaggedError("Revoked")<{ readonly refusal: "authentication" | "forbidden" | "unavailable" }> {}
+error Revoked { refusal: "authentication" | "forbidden" | "unavailable" }
 
 const noStore = { "cache-control": "no-store" }
 

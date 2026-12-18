@@ -1,6 +1,6 @@
 import * as WriteAuthority from "../WriteAuthority.vibe"
 import { AgentRunner } from "@smthrs/agent"
-import { Cause, Clock, Context, Effect, type Layer, Metric, Option, Redacted, Schema } from "effect"
+import { Cause, Clock, Effect, type Layer, Metric, Option, Redacted, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { repoId } from "../../src/features/repo/contract.ts"
@@ -82,7 +82,9 @@ const decodeAgent = Schema.decodeUnknownEffect(AgentRunner.Agent)
 const isName = Schema.is(AgentRunner.Name)
 
 /** Ordering identity is captured before shared buffering; authority is still resolved only after EOF. */
-class Expected extends Context.Service<Expected, { readonly generation: number; readonly coding?: number }>()("runner.admin.Expected") {}
+service Expected: { readonly generation: number; readonly coding?: number } {
+  static readonly key = "runner.admin.Expected"
+}
 
 export const ordered = <E, R, E2, R2>(database: Layer.Layer<SqlClient.SqlClient, E, R>, handler: HttpServerResponse.HttpServerResponse!E2!R2) =>
   effect {

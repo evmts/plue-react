@@ -1,6 +1,6 @@
 import * as ProtectedAuthority from "../ProtectedAuthority.vibe"
 import * as WriteAuthority from "../WriteAuthority.vibe"
-import { Clock, Context, Effect, Metric, Option, Schema } from "effect"
+import { Clock, Effect, Metric, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { foldCommit } from "./StackFeed.vibe"
 import { payloadHash, randomAttemptId } from "./StackCrypto.ts"
@@ -106,14 +106,13 @@ export type Applied =
  * seam. Both are idempotent by attempt id: a repeated op starts the same run again, which changes nothing. Until a host
  * provides it, nothing runs a TODO, so the writer starts none and every TODO stays Queued.
  */
-export class TodoRuns extends Context.Service<
-  TodoRuns,
-  {
-    readonly start: (attempt: AttemptStart) => void!RunsUnavailable
-    readonly stop: (attempt: AttemptStop) => void!RunsUnavailable
-    readonly isStopped?: (attemptId: string) => boolean!RunsUnavailable
-  }
->()("@smthrs/mvp/stack/TodoRuns") {}
+export service TodoRuns: {
+  readonly start: (attempt: AttemptStart) => void!RunsUnavailable
+  readonly stop: (attempt: AttemptStop) => void!RunsUnavailable
+  readonly isStopped?: (attemptId: string) => boolean!RunsUnavailable
+} {
+  static readonly key = "@smthrs/mvp/stack/TodoRuns"
+}
 
 /** The run host couldn't take a start or stop: the route answers 503, and the outbox sends the op again. */
 export class RunsUnavailable extends Schema.TaggedError<RunsUnavailable>()("@smthrs/mvp/stack/RunsUnavailable", {

@@ -1,6 +1,6 @@
 import { Fault } from "@smthrs/flow"
 import { CiJob } from "@smthrs/sandbox"
-import { Context, Schema } from "effect"
+import { Schema } from "effect"
 import type { HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { Admission } from "../SocketAccess.vibe"
 import type { Role } from "../Actor.vibe"
@@ -146,50 +146,48 @@ export interface Revoked {
 }
 
 /** The sandboxes of every branch, by branch id. */
-export class Sandboxes extends Context.Service<
-  Sandboxes,
-  {
-    /**
-     * Wakes the branch's machine: starts it unless it runs, routes its forge requests to the read-only proxy, and
-     * checks the branch out in /workspace unless it is there. Answers the machine's generation, which a restart
-     * advances. Doing it again on a running machine changes nothing. A stopped machine starts only once the sandbox
-     * limits admit it for `ownerId` (worker/branch/Budget.ts); else it fails `SandboxUnavailable` `waiting`.
-     */
-    readonly wake: (
-      branch: SandboxBranch,
-      ownerId?: string,
-    ) => { readonly generation: number }!(SandboxUnavailable | CheckoutFailed)
-    /**
-     * Starts terminal `terminalId`'s shell session in the branch's machine unless it is there, as its owner's own user,
-     * made on first use, so one person's shell can't reach another's.
-     */
-    readonly session: (branchId: string, terminalId: string, ownerId: string) => void!SandboxUnavailable
-  }
->()("@smthrs/mvp/branch/Sandboxes") {}
+export service Sandboxes: {
+  /**
+   * Wakes the branch's machine: starts it unless it runs, routes its forge requests to the read-only proxy, and
+   * checks the branch out in /workspace unless it is there. Answers the machine's generation, which a restart
+   * advances. Doing it again on a running machine changes nothing. A stopped machine starts only once the sandbox
+   * limits admit it for `ownerId` (worker/branch/Budget.ts); else it fails `SandboxUnavailable` `waiting`.
+   */
+  readonly wake: (
+    branch: SandboxBranch,
+    ownerId?: string,
+  ) => { readonly generation: number }!(SandboxUnavailable | CheckoutFailed)
+  /**
+   * Starts terminal `terminalId`'s shell session in the branch's machine unless it is there, as its owner's own user,
+   * made on first use, so one person's shell can't reach another's.
+   */
+  readonly session: (branchId: string, terminalId: string, ownerId: string) => void!SandboxUnavailable
+} {
+  static readonly key = "@smthrs/mvp/branch/Sandboxes"
+}
 
 /** A browser's terminal socket as the routes reach a branch's machine. */
-export class TerminalSockets extends Context.Service<
-  TerminalSockets,
-  {
-    /** Attaches the request's socket to the terminal's session: the host's answer to the upgrade. */
-    readonly attach: (
-      branchId: string,
-      attachment: Attachment,
-    ) => HttpServerResponse.HttpServerResponse!!HttpServerRequest.HttpServerRequest
-    /**
-     * Whether the terminal's session is alive in the branch's machine: the machine runs and the session is there. A
-     * machine that slept or was lost has no sessions. Never wakes a machine.
-     */
-    readonly alive: (branchId: string, terminalId: string, ownerId: string) => boolean!!
-    /**
-     * Applies the branch's permission list to every socket attached on its machine: a viewer who may no longer view
-     * the branch is detached for good (close 1008), one whose access changed reconnects to get the new one, and each
-     * `revoked` terminal's shell ends. Never wakes a machine; doing it again changes nothing.
-     */
-    readonly enforce: (
-      branchId: string,
-      policy: Policy,
-      revoked: ReadonlyArray<Revoked>,
-    ) => void!SandboxUnavailable
-  }
->()("@smthrs/mvp/branch/TerminalSockets") {}
+export service TerminalSockets: {
+  /** Attaches the request's socket to the terminal's session: the host's answer to the upgrade. */
+  readonly attach: (
+    branchId: string,
+    attachment: Attachment,
+  ) => HttpServerResponse.HttpServerResponse!!HttpServerRequest.HttpServerRequest
+  /**
+   * Whether the terminal's session is alive in the branch's machine: the machine runs and the session is there. A
+   * machine that slept or was lost has no sessions. Never wakes a machine.
+   */
+  readonly alive: (branchId: string, terminalId: string, ownerId: string) => boolean!!
+  /**
+   * Applies the branch's permission list to every socket attached on its machine: a viewer who may no longer view
+   * the branch is detached for good (close 1008), one whose access changed reconnects to get the new one, and each
+   * `revoked` terminal's shell ends. Never wakes a machine; doing it again changes nothing.
+   */
+  readonly enforce: (
+    branchId: string,
+    policy: Policy,
+    revoked: ReadonlyArray<Revoked>,
+  ) => void!SandboxUnavailable
+} {
+  static readonly key = "@smthrs/mvp/branch/TerminalSockets"
+}

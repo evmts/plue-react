@@ -18,15 +18,14 @@ export class StartUnavailable extends Schema.TaggedError<StartUnavailable>()("@s
  * Where a remote execution starts: records the start, and the execution runs from there. `payload` is the flow's
  * payload as its own schema types it; `Flow.Any` can't say so.
  */
-export class FlowStarter extends Context.Service<
-  FlowStarter,
-  {
-    readonly start: (
-      flow: Flow.Any,
-      options: { readonly executionId: string; readonly payload: unknown },
-    ) => void!(StartConflict | StartUnavailable)
-  }
->()("@smthrs/mvp/flows/FlowStarter") {}
+export service FlowStarter: {
+  readonly start: (
+    flow: Flow.Any,
+    options: { readonly executionId: string; readonly payload: unknown },
+  ) => void!(StartConflict | StartUnavailable)
+} {
+  static readonly key = "@smthrs/mvp/flows/FlowStarter"
+}
 
 /** The remote host couldn't take an answer now: the person's answer may be sent again. */
 export class AnswerUnavailable extends Schema.TaggedError<AnswerUnavailable>()("@smthrs/mvp/flows/AnswerUnavailable", {
@@ -39,16 +38,15 @@ export class AnswerUnavailable extends Schema.TaggedError<AnswerUnavailable>()("
  * run took it: `false` when the run isn't parked on that task. A Durable Object in ChatApi (worker/ExecutionHost.ts
  * `answer`); the same handler over a test's storage in a test.
  */
-export class TaskAnswers extends Context.Service<
-  TaskAnswers,
-  {
-    readonly answer: (
-      executionId: string,
-      task: string,
-      value: typeof Schema.Json.Type,
-    ) => boolean!AnswerUnavailable
-  }
->()("@smthrs/mvp/flows/TaskAnswers") {}
+export service TaskAnswers: {
+  readonly answer: (
+    executionId: string,
+    task: string,
+    value: typeof Schema.Json.Type,
+  ) => boolean!AnswerUnavailable
+} {
+  static readonly key = "@smthrs/mvp/flows/TaskAnswers"
+}
 
 /** A window of time in epoch milliseconds: from its start, up to its end. */
 export interface Window {

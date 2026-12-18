@@ -1,5 +1,5 @@
 import { Collection, LiveQuery } from "@smthrs/effect-tanstack-db"
-import { Context, Data, type Duration, Effect, Layer, Option, Schema, type Scope } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema, type Scope } from "effect"
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 import { runners } from "../../boundary.vibe"
 import { ROLES } from "../auth/contract"
@@ -128,10 +128,10 @@ export const MCP_WITHIN: Duration.Input = "15 seconds"
  * ChatApi didn't take the request: no whole answer within the deadline or no network (`status` absent), or a refusal
  * (`status`, with its `code` when the body named one).
  */
-export class McpNotTaken extends Data.TaggedError("McpNotTaken")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error McpNotTaken {
+  status?: number
+  code?: string
+}
 
 /** A refusal's body: ChatApi's `code`, or OAuth's `error`. */
 const Refusal = Schema.Struct({ code: Schema.optional(Schema.String), error: Schema.optional(Schema.String) })

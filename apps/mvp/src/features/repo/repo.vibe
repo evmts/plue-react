@@ -1,4 +1,4 @@
-import { Clock, Context, Data, Effect, Layer, Metric, Option } from "effect"
+import { Clock, Context, Effect, Layer, Metric, Option } from "effect"
 import { runners } from "../../boundary.vibe"
 import type { FlowDispatch } from "../../flows/dispatch.vibe"
 import { aboutOf, fileAtTree, knownName, clone, copy, navigate, open, rawHref, refresh, retryAbout, retryClone, role, warm } from "./actions.vibe"
@@ -37,7 +37,7 @@ export interface RepoQueries {
 }
 
 /** A Copy button's flow didn't put its text on the clipboard. */
-export class NotCopied extends Data.TaggedError("NotCopied") {}
+export error NotCopied
 
 /** What the device has of any repository now, by id and commit; `undefined` until it has it. */
 export interface RepoLookups {

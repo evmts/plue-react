@@ -1,5 +1,5 @@
 import { Transcript } from "@smthrs/agent"
-import { Context, Schema } from "effect"
+import { Schema } from "effect"
 import { GENESIS, PAGE_BYTES, PAGE_EVENTS } from "../../src/features/transcript/contract.ts"
 import { chain } from "../../src/features/transcript/digest.ts"
 import type { Row } from "../../src/features/transcript/schema.ts"
@@ -175,13 +175,15 @@ export class TranscriptsUnavailable extends Schema.TaggedError<TranscriptsUnavai
  * `runId`'s transcript and answers what `append` above answers but the stored events. ChatApi provides it from the
  * `RunContent` namespace (worker/RunContent.vibe).
  */
-export class Transcripts extends Context.Service<Transcripts, {
+export service Transcripts: {
   readonly append: (
     runId: string,
     generation: number,
     events: ReadonlyArray<Transcript.Event>,
   ) => { readonly next: number; readonly summary: Summary }!TranscriptsUnavailable
-}>()("@smthrs/mvp/runners/Transcripts") {}
+} {
+  static readonly key = "@smthrs/mvp/runners/Transcripts"
+}
 
 /** When the last event was received, epoch milliseconds (what `append`'s `now` was); `undefined` with none. */
 export const lastAt = (sql: Sql): number | undefined => {

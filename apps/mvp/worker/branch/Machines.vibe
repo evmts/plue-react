@@ -1,5 +1,5 @@
 import { type SandboxCommand, SandboxTools } from "@smthrs/sandbox"
-import { Context, Schema } from "effect"
+import { Schema } from "effect"
 import { ToolResult } from "../../src/features/sandbox/results.ts"
 import { checkoutDetails, CheckoutFailed, CheckoutOutcome, type SandboxBranch, SandboxStartTimedOut, SandboxUnavailable } from "./Sandboxes.vibe"
 
@@ -78,45 +78,44 @@ export interface Ran {
 }
 
 /** The branches' machines as the sandbox flows reach them, by branch id. */
-export class Machines extends Context.Service<
-  Machines,
-  {
-    /**
-     * Runs `call` in the branch's machine as person `ownerId`'s own user, waking the machine first. A command runs at
-     * most once per `callId`. A call that changes the working copy saves it (`SandboxTools.checkpoint`), so a machine
-     * that stops loses none of it.
-     */
-    readonly tool: (
-      branch: SandboxBranch,
-      ownerId: string,
-      callId: string,
-      call: SandboxTools.Call,
-    ) => Ran!(SandboxTools.ToolRefused | SandboxTools.ToolLost | SandboxUnavailable | SandboxStartTimedOut | CheckoutFailed)
-    /**
-     * The commands person `ownerId` starts detached in the branch's machine, as their own user
-     * (`SandboxCommand.Commands`): what a `sandbox/Command` job runs a command with (worker/flows/SandboxCommand.ts).
-     * Only `start` wakes the machine; the rest answer for the generation the command started on, so a command whose
-     * machine stopped since observes `lost`. A command starts at most once per key, and never once tool call `callId`
-     * ran it as a tool call.
-     */
-    readonly commands: (
-      branch: SandboxBranch,
-      ownerId: string,
-      callId?: string,
-    ) => SandboxCommand.Commands<MachineFailure>
-    /**
-     * Puts generation `generation` of the branch's machine to sleep when nothing happened in it for `idleMs`: no call,
-     * no terminal input, and no process but the shells. It saves the working copy first, and stays awake when it can't.
-     * Never wakes a machine. `machine` is the branch's `SandboxBranch.machine`: the default machine when absent.
-     */
-    readonly sleepIfIdle: (
-      branchId: string,
-      generation: number,
-      idleMs: number,
-      machine?: string,
-    ) => SleepOutcome!SandboxUnavailable
-  }
->()("@smthrs/mvp/branch/Machines") {}
+export service Machines: {
+  /**
+   * Runs `call` in the branch's machine as person `ownerId`'s own user, waking the machine first. A command runs at
+   * most once per `callId`. A call that changes the working copy saves it (`SandboxTools.checkpoint`), so a machine
+   * that stops loses none of it.
+   */
+  readonly tool: (
+    branch: SandboxBranch,
+    ownerId: string,
+    callId: string,
+    call: SandboxTools.Call,
+  ) => Ran!(SandboxTools.ToolRefused | SandboxTools.ToolLost | SandboxUnavailable | SandboxStartTimedOut | CheckoutFailed)
+  /**
+   * The commands person `ownerId` starts detached in the branch's machine, as their own user
+   * (`SandboxCommand.Commands`): what a `sandbox/Command` job runs a command with (worker/flows/SandboxCommand.ts).
+   * Only `start` wakes the machine; the rest answer for the generation the command started on, so a command whose
+   * machine stopped since observes `lost`. A command starts at most once per key, and never once tool call `callId`
+   * ran it as a tool call.
+   */
+  readonly commands: (
+    branch: SandboxBranch,
+    ownerId: string,
+    callId?: string,
+  ) => SandboxCommand.Commands<MachineFailure>
+  /**
+   * Puts generation `generation` of the branch's machine to sleep when nothing happened in it for `idleMs`: no call,
+   * no terminal input, and no process but the shells. It saves the working copy first, and stays awake when it can't.
+   * Never wakes a machine. `machine` is the branch's `SandboxBranch.machine`: the default machine when absent.
+   */
+  readonly sleepIfIdle: (
+    branchId: string,
+    generation: number,
+    idleMs: number,
+    machine?: string,
+  ) => SleepOutcome!SandboxUnavailable
+} {
+  static readonly key = "@smthrs/mvp/branch/Machines"
+}
 
 
 /** A tool call's outcome on the machine as the tool's success, or its typed failure (`Machines.tool`). */

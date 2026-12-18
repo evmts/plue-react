@@ -1,4 +1,4 @@
-import { Config, Context, Effect, Redacted, Schema } from "effect"
+import { Config, Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 
 // A Codex subscription's credential (decision 0132): OpenAI's device-code sign-in, the flow the Codex CLI's
@@ -26,11 +26,13 @@ export const config = (effect {
  * `http` is the client every call here goes out on, injected by the program that builds this; Effect's fetch client
  * when it names none.
  */
-export class CodexAuth extends Context.Service<CodexAuth, {
+export service CodexAuth: {
   readonly origin: string
   readonly clientId: string
   readonly http?: HttpClient.HttpClient
-}>()("@smthrs/mvp/personal/CodexAuth") {}
+} {
+  static readonly key = "@smthrs/mvp/personal/CodexAuth"
+}
 
 /** OpenAI's code a person types, and the handle polling it. */
 export const UserCode = Schema.Struct({

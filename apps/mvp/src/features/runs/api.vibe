@@ -1,5 +1,5 @@
 import { BrowserEngine } from "@smthrs/platform-browser"
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { renewed, withBearer, withoutCookie } from "../../flows/bearer"
 import { CONFIRM_401_HEADER, sessionCheckOf } from "../auth/contract"
@@ -17,10 +17,10 @@ import { type CloudRun, CloudRunList, type Inspection, type RepoName } from "./s
  * ChatApi didn't answer with the run: no whole answer within the deadline, or no network (`status` absent), any status
  * but 200 (`status`, and the refusal's `code` when its body names one), or a 200 whose body isn't a run.
  */
-export class RemoteReadFailed extends Data.TaggedError("RemoteReadFailed")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error RemoteReadFailed {
+  status?: number
+  code?: string
+}
 
 const decodeInspection = Schema.decodeUnknownEffect(BrowserEngine.Inspection)
 const decodeRepoRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String, stage: Schema.optional(Schema.String) }))
@@ -88,11 +88,11 @@ export const getCloudRuns = (origin: string, within: Duration.Input) =>
  * 200 and 202 (`status`, and the refusal's `code` when its body names one). A session steer's `401` the page's transport
  * checked against the session carries what it found (`sessionCheck`).
  */
-export class SteerFailed extends Data.TaggedError("SteerFailed")<{
-  readonly status?: number
-  readonly code?: string
-  readonly sessionCheck?: "same_person"
-}> {}
+export error SteerFailed {
+  status?: number
+  code?: string
+  sessionCheck?: "same_person"
+}
 
 /** What the steer route answered: the message's id, and whether it had it already. */
 export interface SteerTaken {
@@ -141,10 +141,10 @@ export const postSteer = (
  * ChatApi didn't stop the run: no whole answer within the deadline, or no network (`status` absent), or any status but
  * 200 and 202 (`status`, and the refusal's `code` when its body names one).
  */
-export class StopFailed extends Data.TaggedError("StopFailed")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error StopFailed {
+  status?: number
+  code?: string
+}
 
 const decodeStopped = Schema.decodeUnknownOption(Schema.Struct({ outcome: Schema.Literals(["requested", "settled"]) }))
 
@@ -174,10 +174,10 @@ export const postStop = (origin: string, runId: string, within: Duration.Input) 
  * ChatApi didn't answer a repository's runs route: no whole answer within the deadline, or no network (`status`
  * absent), or a refusal (`status`, and its `code` when the body names one), or an answer that isn't one.
  */
-export class RepoRunsFailed extends Data.TaggedError("RepoRunsFailed")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error RepoRunsFailed {
+  status?: number
+  code?: string
+}
 
 /** A repository's flows a person runs by hand, and its default branch. */
 export const RepoFlows = Schema.Struct({

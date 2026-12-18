@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { CONFIRM_401_HEADER, sessionCheckOf } from "../auth/contract"
 import { type TextScope, textRoute } from "./contract"
@@ -11,11 +11,11 @@ import { type TextScope, textRoute } from "./contract"
  * but 200 (`status`, and the refusal's `code` when its body names one), or a 200 whose body isn't the contract's. A
  * `401` the page's transport checked against the session carries what it found (`sessionCheck`).
  */
-export class UpdateNotTaken extends Data.TaggedError("UpdateNotTaken")<{
-  readonly status?: number
-  readonly code?: string
-  readonly sessionCheck?: "same_person"
-}> {}
+export error UpdateNotTaken {
+  status?: number
+  code?: string
+  sessionCheck?: "same_person"
+}
 
 /** One update as the route takes it. */
 export interface UpdateRequest {

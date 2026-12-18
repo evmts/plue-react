@@ -2,7 +2,7 @@ import { emptyPlanTree, type PlanNodeState, type PlanTree } from "@smthrs/app-st
 import { Collection, LiveQuery } from "@smthrs/effect-tanstack-db"
 import { ShardProtocol } from "@smthrs/sync"
 import type { AudienceRole, PlanTreeNodeItem, WaitlistStatus } from "@smthrs/ui"
-import { Context, Data, type Duration, Effect, Layer, Metric, Option, Schema, type Scope } from "effect"
+import { Context, type Duration, Effect, Layer, Metric, Option, Schema, type Scope } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { runners } from "../../boundary.vibe"
 import type { Role } from "../auth/contract"
@@ -81,10 +81,10 @@ const EMPTY_PLAN: PlanRow = { id: PLAN_ROW_ID, repoSlug: "", status: "idle", nod
 
 export const WORKBENCH_WITHIN: Duration.Input = "15 seconds"
 
-export class PlanSnapshotFailed extends Data.TaggedError("PlanSnapshotFailed")<{
-  readonly status?: number
-  readonly code: string
-}> {}
+export error PlanSnapshotFailed {
+  status?: number
+  code: string
+}
 
 export interface FetchedPlan {
   readonly position: ShardProtocol.ShardPosition

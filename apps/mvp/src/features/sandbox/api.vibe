@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { SandboxTools } from "@smthrs/sandbox"
 import { SANDBOX_CALLS_ROUTE } from "./contract"
@@ -8,11 +8,11 @@ import { Refused, Standing } from "./schema"
 // Effect's HttpClient, with one deadline covering each exchange.
 
 /** ChatApi didn't take or answer the call: a refusal (`status`, `code`, optional `maxSeconds`), or no whole answer in time. */
-export class CallRefused extends Data.TaggedError("CallRefused")<{
-  readonly status?: number
-  readonly code?: string
-  readonly maxSeconds?: number
-}> {}
+export error CallRefused {
+  status?: number
+  code?: string
+  maxSeconds?: number
+}
 
 /** How long one request may take. The machine runs the tool after, in the remote `sandbox/Call`. */
 export const REQUEST_WITHIN = "15 seconds"

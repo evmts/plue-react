@@ -1,4 +1,4 @@
-import { Context, Data, type Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, type Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { domainRequests } from "./apiRequests"
 import { Taken } from "./flows"
@@ -14,10 +14,10 @@ export const DOMAIN_WITHIN: Duration.Input = "15 seconds"
  * ChatApi didn't take the write: no whole answer within the deadline, or no network (`status` absent), or a refusal
  * (`status`, with ChatApi's `code` when its body had one).
  */
-export class DomainNotTaken extends Data.TaggedError("DomainNotTaken")<{
-  readonly status?: number
-  readonly code?: string
-}> {}
+export error DomainNotTaken {
+  status?: number
+  code?: string
+}
 
 const Refusal = Schema.Struct({ code: Schema.String })
 const decodeRefusal = Schema.decodeUnknownEffect(Refusal)
