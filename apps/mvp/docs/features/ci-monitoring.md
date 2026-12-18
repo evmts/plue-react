@@ -277,10 +277,20 @@ gh run list --repo smithersai/smithers --workflow canary.yml --event schedule \
 
 Schedule the collector every five UTC minutes in a trusted checkout. On macOS,
 schedule the independent `cloud-watch.mjs --desktop` process separately. It
-reads SQLite and the scheduled GitHub canary, changes only the private
-`watch.json` file, and asks macOS to display a local notification on changes.
-With no flags the watcher only reads and prints a fixed summary. The watcher
-requires an authenticated GitHub CLI and a running operator host. A desktop
+reads SQLite, the last completed GitHub schedule and the independent
+Cloudflare canary. Put its bare HTTPS origin in `~/.smithers/ci-health/canary-origin`
+and the matching read-only token in `~/.smithers/ci-health/canary-read`. Keep both
+files private (0600). Only `smithers-canary.<account>.workers.dev` is supported.
+The watcher refuses redirects and sends the token only to the two private reads.
+Keep the token out of command arguments, diagnostics and source control.
+
+Run `node apps/ci-site/ops/cloud-watch.mjs` to check without writing. Inspect
+`workerVerdict`, `failedProbes`, `channels` and `pendingAlerts`. Unknown includes
+a failed read, an inconsistent report or a tick at least seven minutes old.
+Zero channels and a nonempty queue are independent delivery problems.
+A green Worker cannot clear a missing GitHub schedule. Use `--desktop` for
+the scheduled process. It updates private `watch.json` and requests a macOS
+notice when findings change. It requires GitHub CLI authentication and a running operator host. A desktop
 notice cannot prove receipt or detect power loss on its own host. Check the
 [canary outbox and external watcher](../../../sh/src/canary/README.md)
 independently. Do not treat report upload as delivery.
