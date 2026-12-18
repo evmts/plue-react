@@ -3,7 +3,13 @@
  * module free of assets, runtime imports and browser APIs.
  *
  * @since 1.0.0
- * @internal
+ */
+
+/**
+ * Renders the shared CSS variables under the supplied selector.
+ *
+ * @since 1.0.0
+ * @private
  */
 export const theme = (scope: string): string => `
 ${scope} {
