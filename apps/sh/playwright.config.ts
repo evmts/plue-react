@@ -24,6 +24,7 @@ export default defineConfig({
           env: {
             SH_PUBLIC_APPROVED_REPOSITORIES: "smithersai/smithers,e2e/virtual-mono,e2e/awaiting-setup",
             SH_REPOSITORY_PROVISIONERS: "will",
+            AUTH_DEV_MODE: "true",
           },
           url: "http://127.0.0.1:4173/api/session",
           reuseExistingServer: false,

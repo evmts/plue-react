@@ -146,6 +146,7 @@ async function fixture(publicApprovedRepositories = "acme/demo") {
     sourceReader,
     publicApprovedRepositories,
     repositoryProvisioners: "will",
+    auth: { allowDevLogin: true },
   }
   let server = await startLocalServer(options)
   const login = async (who = "will") => {

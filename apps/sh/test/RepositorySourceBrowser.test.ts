@@ -43,7 +43,7 @@ describe("repository Add in real Chromium and local HTTP", () => {
       }
       return fixture.reader.resolve(owner, repo)
     } }
-    const api = await startLocalServer({ port: 0, publicApprovedRepositories: "e2e/source,e2e/awaiting,e2e/retry", repositoryProvisioners: "will", sourceReader: reader })
+    const api = await startLocalServer({ port: 0, publicApprovedRepositories: "e2e/source,e2e/awaiting,e2e/retry", repositoryProvisioners: "will", sourceReader: reader, auth: { allowDevLogin: true } })
     const cacheDir = await mkdtemp(resolve(tmpdir(), "sh-add-vite-"))
     const vite = await createServer({ configFile: false, root: resolve(import.meta.dirname, ".."), cacheDir, logLevel: "error", server: { port: 0, hmr: false, proxy: { "/api": { target: api.url, ws: true }, "/auth": { target: api.url } } } })
     await vite.listen()

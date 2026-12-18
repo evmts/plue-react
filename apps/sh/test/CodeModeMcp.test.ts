@@ -1,3 +1,4 @@
+import * as SandboxRuntime from "@smthrs/harness/Sandbox"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { startLocalServer } from "../src/server/LocalServer.ts"
@@ -556,3 +557,99 @@ describe("smithers.ci.check Code Mode SDK", () => {
   })
 })
 
+describe("Code Mode WASM isolation & LocalServer fail-closed defaults (P0-1)", () => {
+  it("blocks constructor(\"return process\")(), prototype pollution, module loading, ctx.done spoofing, and sync loops", async () => {
+    const f = await setupCloudFixture()
+
+    const ctorEscape = await f.execute(
+      f.alice,
+      'return (async function(){}).constructor("return process")();',
+    )
+    expect(ctorEscape.isError).toBe(true)
+
+    const protoCtorEscape = await f.execute(
+      f.alice,
+      'return ({}).constructor.constructor("return typeof process")();',
+    )
+    if (!protoCtorEscape.isError) {
+      expect(parseToolJson<{ result: unknown }>(protoCtorEscape).result).toBe("undefined")
+    }
+
+    const hostProcessAttempt = await f.execute(
+      f.alice,
+      'return ({}).constructor.constructor("return process")();',
+    )
+    expect(hostProcessAttempt.isError).toBe(true)
+
+    const polluted = await f.execute(
+      f.alice,
+      'Object.prototype.codeModePolluted = "yes"; return "ok";',
+    )
+    expect(polluted.isError).toBe(true)
+    expect((Object.prototype as Record<string, unknown>)["codeModePolluted"]).toBeUndefined()
+
+    const dunderPolluted = await f.execute(
+      f.alice,
+      '({}).__proto__.codeModeDunderPolluted = "yes"; return "ok";',
+    )
+    expect(dunderPolluted.isError).toBe(true)
+    expect((Object.prototype as Record<string, unknown>)["codeModeDunderPolluted"]).toBeUndefined()
+
+    const importAttempt = await f.execute(
+      f.alice,
+      'return await import("node:fs");',
+    )
+    expect(importAttempt.isError).toBe(true)
+
+    const spoofAttempt = await f.execute(
+      f.alice,
+      'const c = ({}).constructor.constructor("return ctx")(); c.done("spoofed"); return "normal";',
+    )
+    expect(spoofAttempt.isError).toBe(true)
+
+    const syncLoop = await f.execute(f.alice, "while (true) {}", 100)
+    expect(syncLoop.isError).toBe(true)
+
+    const withLogs = await f.execute(
+      f.alice,
+      'console.log("hi", { a: 1 }); console.warn("w"); console.error("e"); return 42;',
+    )
+    expect(withLogs.isError).not.toBe(true)
+    expect(parseToolJson<{ result: number; logs: Array<string> }>(withLogs)).toEqual({
+      result: 42,
+      logs: ["hi {\"a\":1}", "[warn] w", "[error] e"],
+    })
+  })
+
+  it("fails closed when the Sandbox service offers no QuickJS realm", async () => {
+    const f = await setupCloudFixture()
+    const response = await Effect.runPromise(
+      handleCodeModeMcp(
+        f.hub,
+        f.terminal,
+        f.alice,
+        {
+          jsonrpc: "2.0",
+          id: 99,
+          method: "tools/call",
+          params: { name: "smithers_execute", arguments: { code: "return 1 + 1;" } },
+        },
+      ).pipe(Effect.provide(SandboxRuntime.layerNoop())),
+    )
+    const result = response.result as McpToolResult
+    expect(result.isError).toBe(true)
+    expect(parseToolJson<{ error: string }>(result).error).toMatch(/unavailable/i)
+  })
+
+  it("defaults LocalServer allowDevLogin to false unless explicitly enabled", async () => {
+    const srv = await startLocalServer({ port: 0, host: "127.0.0.1" })
+    try {
+      expect(srv.auth.allowDevLogin).toBe(false)
+      const res = await fetch(`${srv.url}/auth/github?login=will&role=maintainer`, { redirect: "manual" })
+      expect(res.status).toBe(503)
+      expect(res.headers.get("set-cookie")).toBeNull()
+    } finally {
+      await srv.close()
+    }
+  })
+})

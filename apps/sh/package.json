@@ -31,6 +31,7 @@
     "@smthrs/engine-store": "workspace:*",
     "@smthrs/flow": "workspace:*",
     "@smthrs/gateway": "workspace:*",
+    "@smthrs/harness": "workspace:*",
     "@smthrs/integrations": "workspace:*",
     "@smthrs/mvp": "workspace:*",
     "@smthrs/observability": "workspace:*",

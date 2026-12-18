@@ -53,6 +53,9 @@ import {
   type ShRateRoute,
 } from "./RateLimit.ts"
 import type { SandboxTerminalBridge } from "./CodeModeMcp.ts"
+import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
+import * as QuickJSWorkerd from "@smthrs/harness/QuickJSWorkerd"
+import * as SandboxRuntime from "@smthrs/harness/Sandbox"
 import { HubCore } from "./HubCore.ts"
 import { FetchHttpClient } from "effect/http"
 import { repositorySources } from "./RepositorySource.ts"
@@ -875,6 +878,45 @@ export const shHubObjectLive = ShHubObject.make(
         transaction: body => rawStorage.transactionSync(body),
         background: work => (state.raw as unknown as { waitUntil(promise: Promise<void>): void }).waitUntil(work),
       })
+      let workerdSandboxPromise: Promise<SandboxRuntime.Sandbox> | undefined
+      const workerdSandbox: SandboxRuntime.Sandbox = SandboxRuntime.make({
+        engineId: "quickjs@0.32.0",
+        capabilities: { calls: true, memoryBytes: true, steps: true, timeMs: true },
+        openRealm: (options) =>
+          Effect.gen(function* () {
+            if (workerdSandboxPromise === undefined) {
+              const pending = Effect.runPromise(
+                Effect.gen(function* () {
+                  return yield* SandboxRuntime.Sandbox
+                }).pipe(
+                  Effect.provide(QuickJSSandbox.layerWithVariant.pipe(Layer.provide(QuickJSWorkerd.variant))),
+                ),
+              )
+              workerdSandboxPromise = pending
+              void pending.catch(() => {
+                workerdSandboxPromise = undefined
+              })
+            }
+            const real = yield* Effect.tryPromise({
+              try: () => workerdSandboxPromise!,
+              catch: (cause) =>
+                cause instanceof SandboxRuntime.SandboxError
+                  ? cause
+                  : new SandboxRuntime.SandboxError({
+                      code: "runtime_failed",
+                      message: "QuickJS WebAssembly sandbox could not be initialized",
+                      cause,
+                    }),
+            })
+            if (!real.openRealm) {
+              return yield* new SandboxRuntime.SandboxError({
+                code: "unavailable",
+                message: "QuickJS realm is unavailable",
+              })
+            }
+            return yield* real.openRealm(options)
+          }),
+      })
       return {
         alarm: cloud.sweep,
         fetch: Effect.gen(function* () {
@@ -1158,7 +1200,7 @@ export const shHubObjectLive = ShHubObject.make(
                     return HttpServerResponse.toWeb(httpRes)
                   }),
               },
-            })
+            }).pipe(Effect.provideService(SandboxRuntime.Sandbox, workerdSandbox))
 
             logStructured(webRes.status >= 500 ? "error" : "info", "sh_hub.request", {
               requestId,

@@ -106,7 +106,7 @@ describe("durable local Stop", () => {
   it("accounts for real prior process groups after server SIGKILL and refuses a live unrelated group", async () => {
     const directory = await mkdtemp(join(tmpdir(), "sh-local-owner-death-"))
     const entry = fileURLToPath(new URL("../src/server/LocalServer.ts", import.meta.url))
-    const child = spawn(process.execPath, ["--import=vibelang/register", entry], { cwd: fileURLToPath(new URL("../", import.meta.url)), env: { ...process.env, PORT: "0", SMITHERS_SH_DATA_DIR: directory, GITHUB_CLIENT_ID: "", GITHUB_CLIENT_SECRET: "" }, stdio: ["ignore", "pipe", "pipe"] })
+    const child = spawn(process.execPath, ["--import=vibelang/register", entry], { cwd: fileURLToPath(new URL("../", import.meta.url)), env: { ...process.env, PORT: "0", SMITHERS_SH_DATA_DIR: directory, GITHUB_CLIENT_ID: "", GITHUB_CLIENT_SECRET: "", AUTH_DEV_MODE: "true" }, stdio: ["ignore", "pipe", "pipe"] })
     child.stderr.resume()
     let restarted: Awaited<ReturnType<typeof startLocalServer>> | undefined
     let socket: WebSocket | undefined

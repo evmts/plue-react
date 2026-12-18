@@ -11,7 +11,7 @@ import { startLocalServer } from "../src/server/LocalServer.ts"
 /** Real browser and HTTP/WebSocket transport; the proxy drops a real connection. */
 describe("terminal reconnect in Chromium", () => {
   it("reattaches the same live shell, replaces replay, and keeps a separate viewer read-only", async () => {
-    const api = await startLocalServer({ port: 0, publicApprovedRepositories: "acme/terminal", repositoryProvisioners: "will" })
+    const api = await startLocalServer({ port: 0, publicApprovedRepositories: "acme/terminal", repositoryProvisioners: "will", auth: { allowDevLogin: true } })
     const bridges = new Set<Socket>()
     let hangNextUpgrade = false
     let heldUpgrade: Socket | undefined

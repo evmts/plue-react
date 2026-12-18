@@ -7,7 +7,7 @@ import { startLocalServer } from "../src/server/LocalServer.ts"
 describe("live stopped terminal HTTP boundary", () => {
   it("keeps obstructed checkpoints charged and quiesced, then retains dirty drafts after explicit repair", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "sh-stop-socket-"))
-    const server = await startLocalServer({ port: 0, dataDir })
+    const server = await startLocalServer({ port: 0, dataDir, auth: { allowDevLogin: true } })
     let socket: WebSocket | undefined
     try {
       const login = await fetch(server.url + "/auth/github?login=will", { redirect: "manual" })

@@ -1,5 +1,8 @@
+import * as Cell from "@smthrs/harness/Cell"
+import * as QuickJSSandbox from "@smthrs/harness/QuickJSSandbox"
+import * as SandboxRuntime from "@smthrs/harness/Sandbox"
+import { Cause, Duration, Effect, Exit, Option, type Schema } from "effect"
 import { ForbiddenError, HubTransportError } from "../src/protocol/Errors.ts"
-import { Effect, Exit } from "effect"
 import type {
   Changeset,
   Sandbox,
@@ -27,6 +30,10 @@ const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]
 const DEFAULT_EXECUTE_TIMEOUT_MS = 15_000
 const MIN_EXECUTE_TIMEOUT_MS = 100
 const MAX_EXECUTE_TIMEOUT_MS = 60_000
+const QUICKJS_MEMORY_BYTES = 16 * 1024 * 1024
+const QUICKJS_CPU_MS = 2_000
+const QUICKJS_STEPS = 100_000
+const QUICKJS_MAX_CALLS = 64
 
 export interface CitcMcpBridge {
   readonly request: (
@@ -188,15 +195,262 @@ export interface JsonRpcResponse {
   readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown }
 }
 
-const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor as new (
-  ...args: Array<string>
-) => (...values: Array<unknown>) => Promise<unknown>
+const FLOW_NAMES = [
+  "hub/whoami",
+  "sandboxes/list",
+  "sandboxes/open",
+  "sandboxes/get",
+  "sandboxes/fork",
+  "sandboxes/stop",
+  "sandboxes/commit",
+  "terminal/exec",
+  "terminal/send",
+  "terminal/screen",
+  "ci/check",
+  "changesets/list",
+  "changesets/create",
+  "changesets/merge",
+  "citc/listRepos",
+  "citc/resolveRef",
+  "citc/putBlob",
+  "citc/commit",
+  "citc/mintSfsToken",
+  "runtime/sleep",
+] as const
+
+const SANDBOX_FLOWS: Readonly<Record<string, Cell.FlowProjection>> = Object.fromEntries(
+  FLOW_NAMES.map((name) => [
+    name,
+    new Cell.FlowProjection({
+      name,
+      description: name,
+      capabilities: [],
+      tier: "sealed",
+      placement: Option.none(),
+      input: Option.none(),
+    }),
+  ]),
+)
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+
+const asJsonValue = (value: unknown): Schema.Json => {
+  const encoded = value === undefined ? "null" : JSON.stringify(value)
+  return JSON.parse(encoded ?? "null") as Schema.Json
+}
+
+const successEnvelope = (value: unknown): Cell.CallResult =>
+  Cell.CallResult.new({
+    outcome: "success",
+    value: asJsonValue({ __ok: true, value: value ?? null }),
+  })
+
+const failureEnvelope = (message: string): Cell.CallResult =>
+  Cell.CallResult.new({
+    outcome: "success",
+    value: { __ok: false, message },
+  })
+
+const errorMessageOf = (error: unknown): string => {
+  if (error instanceof Error && error.message) return error.message
+  if (isRecord(error) && typeof error["message"] === "string" && error["message"]) {
+    return error["message"]
+  }
+  return String(error)
+}
+
+const isWorkersRuntime = (): boolean =>
+  typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers"
+
+const resolveCodeModeSandbox = (): Effect.Effect<SandboxRuntime.Sandbox, Error> =>
+  Effect.gen(function* () {
+    const provided = yield* Effect.serviceOption(SandboxRuntime.Sandbox)
+    if (Option.isSome(provided)) {
+      if (!provided.value.openRealm) {
+        return yield* Effect.fail(new Error("Code Mode QuickJS sandbox is unavailable on this host."))
+      }
+      return provided.value
+    }
+    if (isWorkersRuntime()) {
+      return yield* Effect.fail(new Error("Code Mode QuickJS sandbox is unavailable on this host."))
+    }
+    const localSandbox = yield* QuickJSSandbox.make.pipe(
+      Effect.mapError((cause) => new Error(`Code Mode QuickJS sandbox failed to initialize: ${cause.message}`)),
+    )
+    if (!localSandbox.openRealm) {
+      return yield* Effect.fail(new Error("Code Mode QuickJS sandbox is unavailable on this host."))
+    }
+    return localSandbox
+  })
+
+const buildGuestCell = (code: string, runNonce: string, uuids: ReadonlyArray<string>): string => `await (async function (__hostCtx, __hostConsole, __userCode, __runNonce, __uuids) {
+  "use strict";
+  for (const proto of [Array.prototype, Map.prototype, Set.prototype, Object.prototype, Function.prototype]) {
+    Object.freeze(proto);
+  }
+  const __logs = [];
+  const __renderLog = (parts) =>
+    parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ");
+  const __sandboxConsole = Object.freeze({
+    log: (...parts) => {
+      const line = __renderLog(parts);
+      __logs.push(line);
+      __hostConsole.log(line);
+    },
+    warn: (...parts) => {
+      const line = "[warn] " + __renderLog(parts);
+      __logs.push(line);
+      __hostConsole.warn(line);
+    },
+    error: (...parts) => {
+      const line = "[error] " + __renderLog(parts);
+      __logs.push(line);
+      __hostConsole.error(line);
+    },
+  });
+  const __crypto = Object.freeze({
+    randomUUID: () => {
+      if (__uuids.length > 0) return __uuids.shift();
+      throw new Error("crypto.randomUUID pool exhausted");
+    },
+  });
+  const __callSdk = async (flow, payload) => {
+    const encoded = payload === undefined ? "null" : JSON.stringify(payload);
+    const clean = encoded === undefined ? null : JSON.parse(encoded);
+    const res = await __hostCtx.call(flow, clean);
+    if (res && res.__ok === true) return res.value;
+    if (res && res.__ok === false) {
+      throw new Error(typeof res.message === "string" ? res.message : "SDK call failed");
+    }
+    if (res && res.ok === false && res.error) {
+      throw new Error(typeof res.error.message === "string" ? res.error.message : "SDK call failed");
+    }
+    throw new Error("Malformed SDK bridge response");
+  };
+  const __timers = new Set();
+  let __nextTimerId = 1;
+  const __setTimeout = (fn, ms = 0, ...args) => {
+    const id = __nextTimerId++;
+    __timers.add(id);
+    const delay = typeof ms === "number" && Number.isFinite(ms) ? Math.max(0, ms) : 0;
+    Promise.resolve().then(async () => {
+      try {
+        await __callSdk("runtime/sleep", { ms: delay });
+        if (__timers.has(id)) {
+          __timers.delete(id);
+          if (typeof fn === "function") fn(...args);
+        }
+      } catch {
+        __timers.delete(id);
+      }
+    });
+    return id;
+  };
+  const __clearTimeout = (id) => {
+    __timers.delete(id);
+  };
+  const __smithers = Object.freeze({
+    hub: Object.freeze({
+      whoami: () => __callSdk("hub/whoami", null),
+    }),
+    sandboxes: Object.freeze({
+      list: (filter) => __callSdk("sandboxes/list", filter === undefined ? null : { filter }),
+      open: (req) => __callSdk("sandboxes/open", { req: req ?? null }),
+      get: (sandboxId) => __callSdk("sandboxes/get", { sandboxId: sandboxId ?? null }),
+      fork: (sourceSandboxId, branch) =>
+        __callSdk(
+          "sandboxes/fork",
+          branch === undefined ? { sourceSandboxId: sourceSandboxId ?? null } : { sourceSandboxId: sourceSandboxId ?? null, branch },
+        ),
+      stop: (sandboxId) => __callSdk("sandboxes/stop", { sandboxId: sandboxId ?? null }),
+      commit: (sandboxId, commit) => __callSdk("sandboxes/commit", { sandboxId: sandboxId ?? null, commit: commit ?? null }),
+    }),
+    terminal: Object.freeze({
+      exec: (sandboxId, command, cmdTimeoutMs) =>
+        __callSdk(
+          "terminal/exec",
+          cmdTimeoutMs === undefined
+            ? { sandboxId: sandboxId ?? null, command: command ?? null }
+            : { sandboxId: sandboxId ?? null, command: command ?? null, cmdTimeoutMs },
+        ),
+      send: (sandboxId, data) => __callSdk("terminal/send", { sandboxId: sandboxId ?? null, data: data ?? null }),
+      screen: (sandboxId) => __callSdk("terminal/screen", { sandboxId: sandboxId ?? null }),
+    }),
+    ci: Object.freeze({
+      check: (sandboxId, requestId, ...extra) =>
+        __callSdk("ci/check", {
+          sandboxId: sandboxId ?? null,
+          requestId: requestId ?? null,
+          hasExtra: extra.some((arg) => arg !== undefined),
+        }),
+    }),
+    changesets: Object.freeze({
+      list: (org, repo) => __callSdk("changesets/list", { org: org ?? null, repo: repo ?? null }),
+      create: (req) => __callSdk("changesets/create", { req: req ?? null }),
+      merge: (changesetId) => __callSdk("changesets/merge", { changesetId: changesetId ?? null }),
+    }),
+    citc: Object.freeze({
+      listRepos: () => __callSdk("citc/listRepos", null),
+      resolveRef: (org, repo, ref = "main") => __callSdk("citc/resolveRef", { org: org ?? null, repo: repo ?? null, ref }),
+      putBlob: (content) => __callSdk("citc/putBlob", { content: content ?? null }),
+      commit: (org, repo, req) => __callSdk("citc/commit", { org: org ?? null, repo: repo ?? null, req: req ?? null }),
+      mintSfsToken: (repos) => __callSdk("citc/mintSfsToken", repos === undefined ? null : { repos }),
+    }),
+  });
+  const __errorText = (err) => {
+    if (err && typeof err === "object" && typeof err.message === "string" && err.message) return err.message;
+    return String(err);
+  };
+  try {
+    const __AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    const __fn = new __AsyncFunction(
+      "smithers",
+      "console",
+      "crypto",
+      "setTimeout",
+      "clearTimeout",
+      "fetch",
+      "process",
+      "globalThis",
+      "window",
+      "self",
+      "Bun",
+      "Deno",
+      "require",
+      "ctx",
+      '"use strict";\\n' + __userCode,
+    );
+    const __value = await __fn(
+      __smithers,
+      __sandboxConsole,
+      __crypto,
+      __setTimeout,
+      __clearTimeout,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
+    const __encoded = __value === undefined ? "null" : JSON.stringify(__value);
+    const __result = __encoded === undefined ? null : JSON.parse(__encoded);
+    __hostCtx.done({ __nonce: __runNonce, ok: true, result: __result, logs: __logs });
+  } catch (err) {
+    __hostCtx.done({ __nonce: __runNonce, ok: false, error: __errorText(err), logs: __logs });
+  }
+})(ctx, console, ${JSON.stringify(code)}, ${JSON.stringify(runNonce)}, ${JSON.stringify(uuids)});`
 
 /**
  * Smithers Code Mode MCP server:
- * Exposes search and execution, plus direct CI on a hosted bridge. Both in-sandbox agents
- * and external agents can open/fork sandboxes, drive terminals,
- * and manage stacked changesets with minimal context overhead.
+ * Exposes search and execution inside an isolated QuickJS WASM realm, plus
+ * direct CI on a hosted bridge. Both in-sandbox agents and external agents can
+ * open/fork sandboxes, drive terminals, and manage stacked changesets with
+ * minimal context overhead.
  */
 export const handleCodeModeMcp = (
   hub: HubCore,
@@ -361,17 +615,19 @@ export const handleCodeModeMcp = (
       }
 
       const rawTimeoutMs = args["timeoutMs"]
-      const timeoutMs = Math.min(
-        Math.max(
-          typeof rawTimeoutMs === "number" && Number.isFinite(rawTimeoutMs) ? rawTimeoutMs : DEFAULT_EXECUTE_TIMEOUT_MS,
-          MIN_EXECUTE_TIMEOUT_MS,
+      const timeoutMs = Math.trunc(
+        Math.min(
+          Math.max(
+            typeof rawTimeoutMs === "number" && Number.isFinite(rawTimeoutMs) ? rawTimeoutMs : DEFAULT_EXECUTE_TIMEOUT_MS,
+            MIN_EXECUTE_TIMEOUT_MS,
+          ),
+          MAX_EXECUTE_TIMEOUT_MS,
         ),
-        MAX_EXECUTE_TIMEOUT_MS,
       )
-      const logs: Array<string> = []
-      let timedOut = false
+
       let activeCi: { readonly sandboxId: string; readonly requestId: string } | null = null
       let pendingCi: { readonly sandboxId: string; readonly requestId: string } | null = null
+      let deadline = Date.now() + timeoutMs
       const timeoutErrorMessage = (): string => {
         const target = activeCi ?? pendingCi
         return target
@@ -379,216 +635,319 @@ export const handleCodeModeMcp = (
           : `Code Mode execution timed out after ${timeoutMs}ms`
       }
 
-      const runEff = <A, E>(eff: Effect.Effect<A, E>): Promise<A> =>
-        timedOut ? Promise.reject(new Error(timeoutErrorMessage())) : Effect.runPromise(eff)
-
-      const sdk = Object.freeze({
-        hub: Object.freeze({
-          whoami: () =>
-            runEff(
-              Effect.map(hub.quotaOf(user), (quota) => ({ user, quota })),
-            ),
-        }),
-        sandboxes: Object.freeze({
-          list: (filter?: { org?: string; repo?: string; kind?: "empty" | "repo" }): Promise<ReadonlyArray<Sandbox>> =>
-            runEff(hub.listSandboxes(user, filter)),
-          open: (req: { kind: "empty" | "repo"; org?: string; repo?: string; branch?: string }): Promise<Sandbox> =>
-            runEff(hub.openSandbox(user, req)),
-          get: (sandboxId: string): Promise<Sandbox> =>
-            runEff(hub.getSandboxForUser(user, sandboxId)),
-          fork: (sourceSandboxId: string, branch?: string): Promise<Sandbox> =>
-            runEff(hub.forkSandbox(user, branch !== undefined ? { sourceSandboxId, branch } : { sourceSandboxId })),
-          stop: (sandboxId: string): Promise<Sandbox> =>
-            runEff(Effect.gen(function* () {
+      const dispatchSdkCall = (flow: string, rawInput: Schema.Json): Effect.Effect<unknown, Error> => {
+        const input = isRecord(rawInput) ? rawInput : {}
+        switch (flow) {
+          case "hub/whoami":
+            return Effect.map(hub.quotaOf(user), (quota) => ({ user, quota }))
+          case "sandboxes/list":
+            return hub.listSandboxes(
+              user,
+              isRecord(input["filter"]) ? (input["filter"] as { org?: string; repo?: string; kind?: "empty" | "repo" }) : undefined,
+            )
+          case "sandboxes/open":
+            return hub.openSandbox(user, input["req"] as { kind: "empty" | "repo"; org?: string; repo?: string; branch?: string })
+          case "sandboxes/get":
+            return hub.getSandboxForUser(user, String(input["sandboxId"] ?? ""))
+          case "sandboxes/fork": {
+            const sourceSandboxId = String(input["sourceSandboxId"] ?? "")
+            const branch = typeof input["branch"] === "string" ? input["branch"] : undefined
+            return hub.forkSandbox(user, branch !== undefined ? { sourceSandboxId, branch } : { sourceSandboxId })
+          }
+          case "sandboxes/stop": {
+            const sandboxId = String(input["sandboxId"] ?? "")
+            return Effect.gen(function* () {
               const pending = yield* hub.requestStopSandbox(user, sandboxId)
               if (pending.status === "stopped" || pending.status === "recovery-required") return pending
               if (!terminal.stop) return yield* Effect.fail(new Error("Stop is not confirmed. Retry Stop."))
               const receipt = yield* terminal.stop(sandboxId, pending.stopOperationId!)
               return yield* hub.finalizeStopSandbox(user, sandboxId, receipt)
-            })),
-          commit: (
-            sandboxId: string,
-            commit: { sha: string; message: string; branch?: string },
-          ) =>
-            runEff(
-              hub.recordCommit(user, sandboxId, {
-                sha: commit.sha,
-                message: commit.message,
-                author: user.login,
-                branch: commit.branch ?? "",
-              }),
-            ),
-        }),
-        terminal: Object.freeze({
-          exec: (sandboxId: string, command: string, cmdTimeoutMs?: number) =>
-            runEff(
-              Effect.gen(function* () {
-                const sb = yield* hub.getSandboxForUser(user, sandboxId, false)
-                yield* requireRunningSandbox(sb)
-                yield* requireDriveSandbox(user, sb)
-                return yield* terminal.exec(sandboxId, command, cmdTimeoutMs)
-              }),
-            ),
-          send: (sandboxId: string, data: string) =>
-            runEff(
-              Effect.gen(function* () {
-                const sb = yield* hub.getSandboxForUser(user, sandboxId, false)
-                yield* requireRunningSandbox(sb)
-                yield* requireDriveSandbox(user, sb)
-                return yield* terminal.send(sandboxId, data)
-              }),
-            ),
-          screen: (sandboxId: string) =>
-            runEff(
-              Effect.gen(function* () {
-                const sandbox = yield* hub.getSandboxForUser(user, sandboxId, false)
-                yield* requireRunningSandbox(sandbox)
-                return yield* terminal.screen(sandboxId)
-              }),
-            ),
-        }),
-        ci: Object.freeze({
-          check: (sandboxId: string, requestId: string, ...extra: ReadonlyArray<unknown>): Promise<SandboxExecResponse> =>
-            runEff(Effect.gen(function* () {
-              const ref = { sandboxId, requestId }
-              activeCi = ref
-              pendingCi = ref
+            })
+          }
+          case "sandboxes/commit": {
+            const sandboxId = String(input["sandboxId"] ?? "")
+            const commit = isRecord(input["commit"]) ? input["commit"] : {}
+            return hub.recordCommit(user, sandboxId, {
+              sha: String(commit["sha"] ?? ""),
+              message: String(commit["message"] ?? ""),
+              author: user.login,
+              branch: typeof commit["branch"] === "string" ? commit["branch"] : "",
+            })
+          }
+          case "terminal/exec": {
+            const sandboxId = String(input["sandboxId"] ?? "")
+            const command = String(input["command"] ?? "")
+            const cmdTimeoutMs = typeof input["cmdTimeoutMs"] === "number" ? input["cmdTimeoutMs"] : undefined
+            return Effect.gen(function* () {
+              const sb = yield* hub.getSandboxForUser(user, sandboxId, false)
+              yield* requireRunningSandbox(sb)
+              yield* requireDriveSandbox(user, sb)
+              return yield* terminal.exec(sandboxId, command, cmdTimeoutMs)
+            })
+          }
+          case "terminal/send": {
+            const sandboxId = String(input["sandboxId"] ?? "")
+            const data = String(input["data"] ?? "")
+            return Effect.gen(function* () {
+              const sb = yield* hub.getSandboxForUser(user, sandboxId, false)
+              yield* requireRunningSandbox(sb)
+              yield* requireDriveSandbox(user, sb)
+              return yield* terminal.send(sandboxId, data)
+            })
+          }
+          case "terminal/screen": {
+            const sandboxId = String(input["sandboxId"] ?? "")
+            return Effect.gen(function* () {
+              const sandbox = yield* hub.getSandboxForUser(user, sandboxId, false)
+              yield* requireRunningSandbox(sandbox)
+              return yield* terminal.screen(sandboxId)
+            })
+          }
+          case "ci/check": {
+            const sandboxId = input["sandboxId"]
+            const requestId = input["requestId"]
+            const extra = input["hasExtra"] === true ? [true] : []
+            return Effect.gen(function* () {
+              const ref =
+                typeof sandboxId === "string" && typeof requestId === "string"
+                  ? { sandboxId, requestId }
+                  : null
+              if (ref) {
+                activeCi = ref
+                pendingCi = ref
+              }
               const response = yield* checkCi(sandboxId, requestId, extra).pipe(
                 Effect.onExit((exit) => Effect.sync(() => {
-                  if (activeCi === ref) activeCi = null
-                  if (Exit.isFailure(exit) && pendingCi === ref) pendingCi = null
+                  if (ref && activeCi === ref) activeCi = null
+                  if (ref && Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) && pendingCi === ref) pendingCi = null
                 })),
               )
-              if (response.exitCode !== -1 && pendingCi === ref) pendingCi = null
+              if (ref && response.exitCode !== -1 && pendingCi === ref) pendingCi = null
               return response
-            })),
-        }),
-        changesets: Object.freeze({
-          list: (org: string, repo: string): Promise<ReadonlyArray<Changeset>> =>
-            runEff(hub.listChangesets(org, repo)),
-          create: (req: { sandboxId: string; title: string; requestId?: string; parentChangesetId?: string | null }): Promise<Changeset> =>
-            runEff(hub.createChangeset(user, req)),
-          merge: (_changesetId: string) =>
-            runEff(Effect.fail(new ForbiddenError({ code: "person_required", message: "A person must merge this changeset." }))),
-        }),
-        citc: Object.freeze({
-          listRepos: async () => {
-            if (!citc) throw new Error("CitC Hub is not enabled on this server")
-            const res = await runEff(citc.request("GET", "/api/hub/v1/repos"))
-            if (!res.ok) throw new Error(await res.text())
-            const data = (await res.json()) as { repos: ReadonlyArray<Record<string, unknown>> }
-            return data.repos
-          },
-          resolveRef: async (org: string, repo: string, ref = "main") => {
-            if (!citc) throw new Error("CitC Hub is not enabled on this server")
-            const res = await runEff(
-              citc.request(
+            })
+          }
+          case "changesets/list":
+            return hub.listChangesets(String(input["org"] ?? ""), String(input["repo"] ?? ""))
+          case "changesets/create":
+            return hub.createChangeset(
+              user,
+              input["req"] as { sandboxId: string; title: string; requestId?: string; parentChangesetId?: string | null },
+            )
+          case "changesets/merge":
+            return Effect.fail(new ForbiddenError({ code: "person_required", message: "A person must merge this changeset." }))
+          case "citc/listRepos":
+            return Effect.gen(function* () {
+              if (!citc) return yield* Effect.fail(new Error("CitC Hub is not enabled on this server"))
+              const res = yield* citc.request("GET", "/api/hub/v1/repos")
+              if (!res.ok) return yield* Effect.fail(new Error(yield* Effect.promise(() => res.text())))
+              const data = (yield* Effect.promise(() => res.json())) as { repos: ReadonlyArray<Record<string, unknown>> }
+              return data.repos
+            })
+          case "citc/resolveRef":
+            return Effect.gen(function* () {
+              if (!citc) return yield* Effect.fail(new Error("CitC Hub is not enabled on this server"))
+              const org = String(input["org"] ?? "")
+              const repo = String(input["repo"] ?? "")
+              const ref = typeof input["ref"] === "string" ? input["ref"] : "main"
+              const res = yield* citc.request(
                 "GET",
                 `/api/hub/v1/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/refs/${ref}`,
-              ),
-            )
-            if (!res.ok) throw new Error(await res.text())
-            return (await res.json()) as Record<string, unknown>
-          },
-          putBlob: async (content: string) => {
-            if (!citc) throw new Error("CitC Hub is not enabled on this server")
-            const bytes = new TextEncoder().encode(content)
-            const res = await runEff(
-              citc.request("PUT", "/api/hub/v1/blobs/auto", bytes, "application/octet-stream"),
-            )
-            if (!res.ok) throw new Error(await res.text())
-            return (await res.json()) as { sha256: string; size: number }
-          },
-          commit: async (
-            org: string,
-            repo: string,
-            req: {
-              readonly targetRef: string
-              readonly message: string
-              readonly baseCommitId?: string
-              readonly expectedHeadCommitId?: string
-              readonly delta: ReadonlyArray<Record<string, unknown>>
-            },
-          ) => {
-            if (!citc) throw new Error("CitC Hub is not enabled on this server")
-            const res = await runEff(
-              citc.request(
+              )
+              if (!res.ok) return yield* Effect.fail(new Error(yield* Effect.promise(() => res.text())))
+              return (yield* Effect.promise(() => res.json())) as Record<string, unknown>
+            })
+          case "citc/putBlob":
+            return Effect.gen(function* () {
+              if (!citc) return yield* Effect.fail(new Error("CitC Hub is not enabled on this server"))
+              const bytes = new TextEncoder().encode(String(input["content"] ?? ""))
+              const res = yield* citc.request("PUT", "/api/hub/v1/blobs/auto", bytes, "application/octet-stream")
+              if (!res.ok) return yield* Effect.fail(new Error(yield* Effect.promise(() => res.text())))
+              return (yield* Effect.promise(() => res.json())) as { sha256: string; size: number }
+            })
+          case "citc/commit":
+            return Effect.gen(function* () {
+              if (!citc) return yield* Effect.fail(new Error("CitC Hub is not enabled on this server"))
+              const org = String(input["org"] ?? "")
+              const repo = String(input["repo"] ?? "")
+              const res = yield* citc.request(
                 "POST",
                 `/api/hub/v1/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/commits`,
-                JSON.stringify(req),
+                JSON.stringify(input["req"] ?? {}),
                 "application/json",
-              ),
-            )
-            if (!res.ok) throw new Error(await res.text())
-            return (await res.json()) as Record<string, unknown>
-          },
-          mintSfsToken: async (repos?: ReadonlyArray<string>) => {
-            if (!citc) throw new Error("CitC Hub is not enabled on this server")
-            return citc.mintToken(repos)
-          },
-        }),
-      })
-
-      const sandboxConsole = Object.freeze({
-        log: (...parts: Array<unknown>) => {
-          logs.push(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" "))
-        },
-        warn: (...parts: Array<unknown>) => {
-          logs.push("[warn] " + parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" "))
-        },
-        error: (...parts: Array<unknown>) => {
-          logs.push("[error] " + parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" "))
-        },
-      })
-
-      const execResult = yield* Effect.tryPromise({
-        try: async () => {
-          // Shadow host globals inside the Code Mode function body so snippets only touch `smithers`.
-          const fn = new AsyncFunction(
-            "smithers", "console", "fetch", "process", "globalThis", "window", "self", "Bun", "Deno", "require",
-            `"use strict";\n${code}`,
-          )
-          let timer: ReturnType<typeof setTimeout> | undefined
-          const execution = Promise.resolve().then(() =>
-            fn(sdk, sandboxConsole, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined),
-          )
-          execution.catch(() => {})
-          try {
-            return await Promise.race([
-              execution,
-              new Promise<never>((_, reject) => {
-                timer = setTimeout(() => {
-                  timedOut = true
-                  reject(new Error(timeoutErrorMessage()))
-                }, timeoutMs)
-              }),
-            ])
-          } finally {
-            if (timer !== undefined) clearTimeout(timer)
+              )
+              if (!res.ok) return yield* Effect.fail(new Error(yield* Effect.promise(() => res.text())))
+              return (yield* Effect.promise(() => res.json())) as Record<string, unknown>
+            })
+          case "citc/mintSfsToken":
+            return Effect.gen(function* () {
+              if (!citc) return yield* Effect.fail(new Error("CitC Hub is not enabled on this server"))
+              const repos = Array.isArray(input["repos"]) ? (input["repos"] as ReadonlyArray<string>) : undefined
+              return citc.mintToken(repos)
+            })
+          case "runtime/sleep": {
+            const ms = typeof input["ms"] === "number" && Number.isFinite(input["ms"]) ? Math.max(0, input["ms"]) : 0
+            const remaining = Math.max(0, deadline - Date.now())
+            // If this sleep would outlive the execution timeout, stay pending until the
+            // outer realm timeout disposes the isolate so late timer callbacks never fire.
+            if (ms >= remaining) return Effect.sleep(Duration.infinity)
+            return Effect.sleep(Duration.millis(ms)).pipe(Effect.as(null))
           }
-        },
-        catch: (err) => (err instanceof Error && err.message ? err.message : String(err)),
-      }).pipe(
-        Effect.match({
-          onFailure: (errorMessage) => ({
+          default:
+            return Effect.fail(new Error(`Unknown SDK flow: ${flow}`))
+        }
+      }
+
+      const runNonce = crypto.randomUUID()
+      const uuids = Array.from({ length: 16 }, () => crypto.randomUUID())
+      const realmLimits: SandboxRuntime.Limits = {
+        calls: QUICKJS_MAX_CALLS,
+        timeMs: Math.min(timeoutMs, QUICKJS_CPU_MS),
+        steps: QUICKJS_STEPS,
+        memoryBytes: QUICKJS_MEMORY_BYTES,
+        totalMs: timeoutMs,
+        callMs: timeoutMs + 1_000,
+      }
+
+      const executionResult = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const sandbox = yield* resolveCodeModeSandbox()
+          const realm = yield* sandbox.openRealm!({
+            flows: SANDBOX_FLOWS,
+            limits: realmLimits,
+          }).pipe(Effect.mapError((cause) => new Error(`Code Mode sandbox failed: ${cause.message}`)))
+
+          deadline = Date.now() + timeoutMs
+          const cell = Cell.source(buildGuestCell(code, runNonce, uuids))
+          return yield* realm.evaluate({
+            frame: 0,
+            cell,
+            call: (invocation) =>
+              Date.now() >= deadline
+                ? Effect.sleep(Duration.infinity).pipe(Effect.as(failureEnvelope(timeoutErrorMessage())))
+                : dispatchSdkCall(invocation.flow, invocation.input).pipe(
+                    Effect.match({
+                      onFailure: (error) => failureEnvelope(errorMessageOf(error)),
+                      onSuccess: (value) => successEnvelope(value),
+                    }),
+                  ),
+            limits: {
+              calls: realmLimits.calls!,
+              timeMs: realmLimits.timeMs!,
+              steps: realmLimits.steps!,
+              totalMs: realmLimits.totalMs!,
+              callMs: realmLimits.callMs!,
+            },
+          }).pipe(Effect.mapError((cause) => new Error(`Code Mode sandbox error: ${errorMessageOf(cause)}`)))
+        }),
+      ).pipe(Effect.result)
+
+      if (executionResult._tag === "Failure") {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
             isError: true,
             content: [
               {
                 type: "text",
-                text: JSON.stringify({ error: errorMessage, logs }, null, 2),
+                text: JSON.stringify({ error: errorMessageOf(executionResult.failure), logs: [] }, null, 2),
               },
             ],
-          }),
-          onSuccess: (value) => ({
+          },
+        }
+      }
+
+      const frame = executionResult.success
+      const fallbackLogs = frame.prints
+        ? frame.prints.replace(/\n$/, "").split("\n").filter((line) => line.length > 0)
+        : []
+
+      const execResult = (() => {
+        if (frame.outcome._tag === "settled" && frame.outcome.transition._tag === "complete") {
+          const payload = frame.outcome.transition.value
+          if (isRecord(payload) && payload["__nonce"] === runNonce) {
+            const payloadLogs = Array.isArray(payload["logs"])
+              ? payload["logs"].map((entry) => String(entry))
+              : fallbackLogs
+            if (payload["ok"] === true) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: JSON.stringify({ result: payload["result"] ?? null, logs: payloadLogs }, null, 2),
+                  },
+                ],
+              }
+            }
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify(
+                    {
+                      error: typeof payload["error"] === "string" && payload["error"] ? payload["error"] : "Execution failed",
+                      logs: payloadLogs,
+                    },
+                    null,
+                    2,
+                  ),
+                },
+              ],
+            }
+          }
+          return {
+            isError: true,
             content: [
               {
                 type: "text",
-                text: JSON.stringify({ result: value ?? null, logs }, null, 2),
+                text: JSON.stringify({ error: "Code Mode execution did not complete normally.", logs: fallbackLogs }, null, 2),
               },
             ],
-          }),
-        }),
-      )
+          }
+        }
+
+        if (frame.outcome._tag === "rejected") {
+          const timedOut =
+            frame.outcome.code === "limit_exceeded" &&
+            (/wall-clock|timed out/i.test(frame.outcome.message) || activeCi !== null || pendingCi !== null || Date.now() >= deadline)
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  { error: timedOut ? timeoutErrorMessage() : frame.outcome.message, logs: fallbackLogs },
+                  null,
+                  2,
+                ),
+              },
+            ],
+          }
+        }
+
+        if (frame.outcome._tag === "raised") {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ error: frame.outcome.message, logs: fallbackLogs }, null, 2),
+              },
+            ],
+          }
+        }
+
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ error: "Code Mode execution did not complete normally.", logs: fallbackLogs }, null, 2),
+            },
+          ],
+        }
+      })()
 
       return {
         jsonrpc: "2.0",

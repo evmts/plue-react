@@ -810,6 +810,9 @@ importers:
       '@smthrs/gateway':
         specifier: workspace:*
         version: link:../../packages/smithers/gateway
+      '@smthrs/harness':
+        specifier: workspace:*
+        version: link:../../packages/smithers/agent/harness
       '@smthrs/integrations':
         specifier: workspace:*
         version: link:../../packages/smithers/agent/integrations

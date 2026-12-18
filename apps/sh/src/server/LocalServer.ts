@@ -161,7 +161,7 @@ export const startLocalServer = async (options: LocalServerOptions = {}) => {
           .map((s) => s.trim().toLowerCase())
           .filter(Boolean),
       ),
-    allowDevLogin: options.auth?.allowDevLogin ?? true,
+    allowDevLogin: options.auth?.allowDevLogin ?? (process.env.AUTH_DEV_MODE === "true" && !ghClientId && !options.auth?.chatApi),
   }
 
   // Catalog: ScopedProcess contains each local process tree and observes bounded

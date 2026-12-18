@@ -332,10 +332,14 @@ it.skipIf(process.env.SH_CONTAINER_BROWSER_TEST !== "1")(
       })
       const modules = Object.fromEntries(
         await Promise.all(
-          (await readdir(built)).map(
-            async (name) =>
-              [name, { type: "esm" as const, contents: await readFile(join(built, name), "utf8") }] as const,
-          ),
+          (await readdir(built, { recursive: true, withFileTypes: true }))
+            .filter((entry) => entry.isFile())
+            .map(async (entry) => {
+              const rel = join(entry.parentPath, entry.name).slice(built.length + 1).replaceAll("\\", "/")
+              return rel.endsWith(".wasm")
+                ? ([rel, { type: "wasm" as const, contents: await readFile(join(entry.parentPath, entry.name)) }] as const)
+                : ([rel, { type: "esm" as const, contents: await readFile(join(entry.parentPath, entry.name), "utf8") }] as const)
+            }),
         ),
       )
       const faultModule = "terminal-faults.mjs"
