@@ -182,7 +182,9 @@ export const selectReplayCoordinatorEntry = (input: {
   readonly hasRepoDeclarations: boolean
   readonly options?: ResolveEntryOptions | undefined
 }): CoordinatorEntry | undefined => {
-  if (!input.jailed || input.hasRepoDeclarations || !isTrustedGeneratedDeclaration(input.declarationContent)) return undefined
+  if (!input.jailed || input.hasRepoDeclarations || !isTrustedGeneratedDeclaration(input.declarationContent)) {
+    return undefined
+  }
   if (input.hasToken) return undefined
   return resolveCoordinatorEntry(input.smthrs, {
     ...input.options,

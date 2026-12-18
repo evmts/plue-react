@@ -1071,6 +1071,11 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     const coordinators = new Map<string, { readonly declaration: string; readonly worker: Coordinator; readonly cpuSession: () => () => number | undefined }>()
     const replayScope = try Effect.scope
     const failedCoordinators = new Set<string>()
+    effect function verifiedDeclaration(site: Site, own: Prepared) {
+      const actual = try orFail(fs.readFileString(declarationAt(site, own.declaration)), "could not verify the generated declaration")
+      if (actual !== own.declaration.content) throw failure("invalid-document", "the generated declaration changed before execution")
+      return actual
+    }
     effect function coordinatorFor(commit: string, site: Site, own: Prepared, hasToken: boolean) {
       if (site.cache !== normal.cache && site.cache !== fast?.cache) return undefined
       if (hasToken || failedCoordinators.has(site.cache)) return undefined
@@ -1092,8 +1097,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         repoDeclarations.set(commit, found)
         if (found) return undefined
       }
-      const actual = try orFail(fs.readFileString(declarationAt(site, own.declaration)), "could not verify the generated declaration")
-      if (actual !== own.declaration.content) throw failure("invalid-document", "the generated declaration changed before execution")
+      const actual = try verifiedDeclaration(site, own)
       const existing = coordinators.get(site.cache)
       if (existing !== undefined) {
         if (existing.worker.isAlive() && existing.declaration === actual) return existing
@@ -1117,6 +1121,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     }
 
     effect function planOf(commit: string, site: Site, own: Prepared) {
+      try verifiedDeclaration(site, own)
       const plan = ["ci", ...own.labels, "--plan", "--format", "json", ...pointed(site, own)]
       const coord = try coordinatorFor(commit, site, own, false)
       const fromCoord = coord === undefined
@@ -1147,6 +1152,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       const causes = applied?.causes
       const selected = targets ?? own.labels
       if (selected.length === 0) return []
+      try verifiedDeclaration(site, own)
       runs += 1
       const file = path.join(records, `run-${runs}.json`)
       const smthrsArgs = [
