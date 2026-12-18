@@ -412,7 +412,7 @@ const localHelp = new Map([
   ["report", "report ID [--json]\nsmithers-ci report list [--json]"],
   ["stop", "stop ID [--json]"],
   ["resume", "resume ID [--json]"],
-  ["setup", "setup [--hosted] [--check]"],
+  ["setup", "setup [--hosted | --bun [--workflow=FILE...]] [--check]"],
   ["reproduce", "reproduce [COMMIT_SHA] [--json]"],
   ["compare", "compare [--whatsabi]"],
   ["github", "github start|finish"],

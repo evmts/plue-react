@@ -1,9 +1,11 @@
 ---
 name: smithers-ci
-description: Set up incremental Smithers CI in a trusted TypeScript workspace using pnpm or Bun, inspect the build plan and run affected tests after an edit. Use when the user wants Smithers CI setup or a configuration-only comparison with Turbo.
+description: Set up incremental Smithers CI in a trusted TypeScript workspace using pnpm or Bun, inspect the build plan and run affected tests after an edit. Use when the user wants Smithers CI setup, migration, or a configuration-only comparison.
 ---
 
 # Set up Smithers CI
+
+Only when a workspace actively runs Turborepo and the user wants to replace it, read the [migration reference](references/turborepo.md).
 
 Smithers CI supports TypeScript projects only. For setup, use the project’s package manager. When the prompt names it,
 go straight to its command. Otherwise check the root lockfile. Never run
@@ -40,40 +42,26 @@ Keep other CI jobs required. Never present a project result as full CI.
 
 ## Bun setup
 
-Configure a Bun workspace with ordinary TypeScript declarations inside `.smithers/`:
+In a trusted workspace with a tracked `bun.lock`, use a Smithers CI build whose
+`setup --help` lists `--bun`. From a Smithers source checkout with dependencies
+installed, the executable is `node "$SMITHERS/packages/ci/bin/smithers-ci.mjs"`.
+The released build CLI runs the generated targets independently.
 
-1. Declare the runtime and package manager in `.smithers/WORKSPACE.ts`:
+```sh
+smithers-ci setup --bun --check
+smithers-ci setup --bun
+bun install --cwd .smithers --ignore-scripts
+bun install --frozen-lockfile
+bun install --cwd .smithers --frozen-lockfile --ignore-scripts
+smithers-ci setup --bun --check
+bun run build --plan
+```
 
-   ```ts
-   import { Smithers as S } from "@smthrs/targets"
-
-   const runtime = S.Runtime.Bun({ version: ">=1.4.0" })
-
-   export const Workspace = S.Workspace("my-workspace", {
-     repository: "git+https://github.com/org/repo.git",
-     cache: S.Cache({ directory: ".flows" }),
-     runtime,
-     packageManager: S.PackageManager.BunPackages({ runtime }),
-     nodeModules: S.Npm.NodeModules({ packageJson: S.file("//package.json") })
-   })
-   ```
-
-2. Declare installs, builds, tests and packs in `.smithers/PACKAGE.ts` using `S.Bun`:
-
-   ```ts
-   import { Smithers as S } from "@smthrs/targets"
-
-   const install = S.Bun.Install()
-   const build = S.Bun.Build({
-     script: "build",
-     data: [install, S.glob("//src/**/*.ts")],
-     outDirs: ["dist"]
-   })
-   const test = S.Bun.Test({
-     data: [install, build, S.glob("//test/**/*.test.ts")]
-   })
-
-   export const Package = S.Package({ targets: { install, build, test } })
-   ```
-
-Run targets with `smthrs` (for example `smthrs check //.smithers:...` or `smthrs affected`) or `smithers-ci check`. Keep existing CI jobs required until results match.
+For existing jobs, add one `--workflow=FILE` per approved read-only workflow to
+each setup invocation. Use the basename, for example `--workflow=checks.yml`.
+The first preview exits 1 for pending edits. Exit 4 means a conflict. Keep
+existing scripts until their behavior has been mapped. Review and commit the
+tool lock with the declarations. Ignore local `.flows/` state. Use the project’s
+existing jobs when present. Connect the generated setup action before the
+workspace install and preserve the original conditions, permissions, platforms
+and check names. Run the full gates on the review branch.

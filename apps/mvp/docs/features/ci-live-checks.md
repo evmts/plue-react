@@ -90,3 +90,17 @@ read a standalone pnpm installation under node_modules/pnpm without granting
 access to the rest of the tools directory. Project dependencies still need to
 be available offline. Without a file-read recorder, undeclared inputs disable
 reuse. A replay can be slower than the original checks.
+
+## Bun workspace setup
+
+For a trusted Bun workspace, preview with `smithers-ci setup --bun --check`.
+Use `--workflow=check.yml` for each existing read-only job file to connect.
+Inspect the planned paths, then repeat without `--check`. Existing root
+script conflicts need an explicit migration. Projects without Actions get a
+read-only workflow. Unselected workflows keep their contents.
+
+Review the new declarations and run `bun install --cwd .smithers --ignore-scripts`.
+Commit the tool lock and ignore local `.flows/` results. Install both lockfiles
+in frozen mode on subsequent runs. Use `bun run build --plan` to inspect the
+graph. The [reviewer checklist](../../../../packages/ci/evals/tinycloud/README.md)
+covers a real migration with existing required jobs.
