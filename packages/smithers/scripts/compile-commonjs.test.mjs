@@ -2,9 +2,19 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, posix, win32 } from "node:path"
 import test from "node:test"
-import { compileCommonJs } from "./compile-commonjs.mjs"
+import { compileCommonJs, executableSpecifier } from "./compile-commonjs.mjs"
+
+test("ESM delegates use relative module specifiers on both Windows and POSIX", () => {
+  for (const paths of [win32, posix]) {
+    assert.equal(executableSpecifier(paths.relative("dist/cjs", "dist/esm/bin.js")), "../esm/bin.js")
+    assert.equal(
+      executableSpecifier(paths.relative("dist/cjs/cli", "dist/esm/cli/bin.js")),
+      "../../esm/cli/bin.js"
+    )
+  }
+})
 
 test("CJS output preserves import.meta paths and delegates top-level-await executables to ESM", async () => {
   const root = mkdtempSync(join(tmpdir(), "smithers-commonjs-"))

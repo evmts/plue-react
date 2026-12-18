@@ -22,6 +22,9 @@ const hasTopLevelAwait = (file) => {
   return visit(source)
 }
 
+/** A dynamic import takes a module specifier even when the build runs on Windows. */
+export const executableSpecifier = (relativePath) => relativePath.replaceAll("\\", "/")
+
 /**
  * Keeps executable-only top-level-await modules as thin ESM delegates.
  *
@@ -62,7 +65,7 @@ export const compileCommonJs = async (src, cjs, esm) => {
     writeFileSync(
       target,
       `void import(${
-        JSON.stringify(relative(dirname(target), executable))
+        JSON.stringify(executableSpecifier(relative(dirname(target), executable)))
       }).catch((error) => { console.error(error); process.exitCode = 1 })\n`
     )
   }
