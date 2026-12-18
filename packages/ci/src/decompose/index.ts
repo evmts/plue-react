@@ -10,11 +10,16 @@
 import { groups } from "../closure/zig/index.ts"
 import { splitWith } from "./Split.vibe"
 
+export { type NxCommand, type NxConfig, type NxTargetDefault, parseNx, readNxConfig, renderNx } from "./Nx.vibe"
 export {
   checkPostInstall,
   inspectInstallStep,
   type InstallCheck,
   type InstallFailureReason,
+  isBenignPrefixStep,
+  isLockfileVerifiedInstall,
+  isReadOnlyTask,
+  isSafeAutoPostInstallPrior,
   type PostInstallCheck,
   type PostInstallCode,
   priorStepsOf
@@ -63,12 +68,14 @@ export {
   inspectVitestStep,
   inspectVitestWords,
   type RecognizedVitest,
+  shardTestFiles,
   splitVitestStep,
   type VitestContext,
   type VitestCoverage,
   type VitestDiagnostic,
   type VitestDiagnosticCode,
-  type VitestInspection
+  type VitestInspection,
+  type VitestShard
 } from "./Vitest.ts"
 export {
   discoverTestFiles,

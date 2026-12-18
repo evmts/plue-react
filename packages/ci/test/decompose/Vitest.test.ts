@@ -6,6 +6,7 @@ import {
   inspectVitestConfig,
   inspectVitestStep,
   inspectVitestWords,
+  shardTestFiles,
   splitVitestStep
 } from "../../src/decompose/index.ts"
 
@@ -403,7 +404,43 @@ describe("inspectVitestWords, inspectVitestStep, and splitVitestStep", () => {
     expect(noFlags.kind).toBe("recognized")
     if (noFlags.kind === "recognized") {
       expect(noFlags.target.coverage.source).toBe("default")
+      expect(noFlags.target.shard).toBeUndefined()
     }
+
+    // Sharded Vitest runs parse `--shard=K/N` and `--shard K/N` into structured shard metadata while keeping
+    // safety blockers against uncoalesced splitting.
+    const fiveFiles = new Set([
+      "test/a.test.ts",
+      "test/b.test.ts",
+      "test/c.test.ts",
+      "test/d.test.ts",
+      "test/e.test.ts",
+      "vitest.config.ts"
+    ])
+    for (const words of [["vitest", "run", "--shard=1/3"], ["vitest", "run", "--shard", "2/3"]]) {
+      const sharded = inspectVitestWords(words, "", { files: fiveFiles, readFile: cleanConfig })
+      expect(sharded.kind, words.join(" ")).toBe("recognized")
+      if (sharded.kind === "recognized") {
+        const expectedIndex = words.includes("--shard=1/3") ? 1 : 2
+        expect(sharded.target.shard).toEqual({ index: expectedIndex, count: 3 })
+        expect(sharded.target.typedTargetEligible).toBe(false)
+        expect(sharded.target.typedTargetBlockers.map((d) => d.code)).toContain("vitest-sharded")
+        expect(sharded.target.shellFileSplitEligible).toBe(false)
+        expect(sharded.target.shellFileSplitBlockers.map((d) => d.code)).toContain("vitest-sharded")
+        expect(splitVitestStep(step(words.join(" ")), sharded.target)).toBeUndefined()
+      }
+    }
+    const sortedFiles = ["test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "test/d.test.ts", "test/e.test.ts"]
+    expect(shardTestFiles(sortedFiles, { index: 1, count: 3 })).toEqual(["test/a.test.ts", "test/b.test.ts"])
+    expect(shardTestFiles(sortedFiles, { index: 2, count: 3 })).toEqual(["test/c.test.ts", "test/d.test.ts"])
+    expect(shardTestFiles(sortedFiles, { index: 3, count: 3 })).toEqual(["test/e.test.ts"])
+    expect(shardTestFiles([], { index: 1, count: 3 })).toEqual([])
+    expect(shardTestFiles(sortedFiles, { index: 0, count: 3 })).toEqual([])
+    const dupShard = inspectVitestWords(["vitest", "run", "--shard=1/3", "--shard", "1/3"], "", {
+      files: fiveFiles,
+      readFile: cleanConfig
+    })
+    expect(dupShard.kind).toBe("recognized")
   })
 
   it("rejects watch mode, sharding, changed filter, custom reporters, unknown flags, and complex shells", () => {
@@ -427,8 +464,11 @@ describe("inspectVitestWords, inspectVitestStep, and splitVitestStep", () => {
       [["vitest", "related"], "vitest-unsupported-subcommand"],
       [["vitest", "test/a.test.ts", "--run"], "vitest-positional-filter"],
       [["vitest", "run", "auth"], "vitest-positional-filter"],
-      [["vitest", "run", "--shard", "1/2"], "vitest-sharded"],
-      [["vitest", "run", "--shard=1/2"], "vitest-sharded"],
+      [["vitest", "run", "--shard"], "vitest-unknown-flag"],
+      [["vitest", "run", "--shard=0/2"], "vitest-unknown-flag"],
+      [["vitest", "run", "--shard=3/2"], "vitest-unknown-flag"],
+      [["vitest", "run", "--shard=abc"], "vitest-unknown-flag"],
+      [["vitest", "run", "--shard=1/2", "--shard=2/2"], "vitest-unknown-flag"],
       [["vitest", "run", "--changed", "HEAD~1"], "vitest-changed-filter"],
       [["vitest", "run", "--changed"], "vitest-changed-filter"],
       [["vitest", "run", "--ui"], "vitest-ui-mode"],

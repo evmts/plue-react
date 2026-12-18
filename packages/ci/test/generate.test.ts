@@ -186,8 +186,8 @@ describe("files", () => {
     ])
     const generated = generate(document)
     const map = Schema.decodeUnknownSync(Schema.fromJsonString(TargetMap))(content(generated, targetMapPath))
-    // The shards run on one runner of the generated workflow, where they share its ports and its `/tmp`.
-    expect(map.maxJobs).toBe(1)
+    // Each matrix shard runs on its own isolated machine checkout, so they run in parallel without `--jobs 1`.
+    expect(map.maxJobs).toBeUndefined()
     expect(map.targets).toHaveLength(5)
     const declared = [...content(generated, packagePath).matchAll(/^ {4}"([^"]+)": step/gm)].map((match) =>
       `//:${match[1]}`
@@ -778,7 +778,8 @@ describe("a step two jobs both run", () => {
     // The second ship review's blocker 2: one install for both jobs meant one tree for both jobs.
     const document = inventory([test, lint])
     const source = targetsOf(document)
-    expect(labels(source)).toEqual(["lint-1", "lint-2", "test-1", "test-2"])
+    // Critical-path ranking places both setup prerequisites ahead of their leaf checks.
+    expect(labels(source)).toEqual(["lint-1", "test-1", "lint-2", "test-2"])
     expect(source).not.toContain("the same step, run once")
     for (const name of ["lint", "test"]) {
       // The install is recorded like any other step, and declares no files of its own.
@@ -790,11 +791,11 @@ describe("a step two jobs both run", () => {
     expect(declaration(source, "lint-2")).toMatch(/data: \[repository, step0\]/)
     expect(declaration(source, "test-2")).toMatch(/data: \[repository, step2\]/)
     const map = mapOf(document)
-    expect(map.targets.map((entry) => entry.step)).toEqual(["lint:1", "lint:2", "test:1", "test:2"])
+    expect(map.targets.map((entry) => entry.step)).toEqual(["lint:1", "test:1", "lint:2", "test:2"])
     expect(labelsOf(map, "test", "test:1", {})).toEqual(["//:test-1"])
     expect(labelsOf(map, "lint", "lint:1", {})).toEqual(["//:lint-1"])
     // The target map names each target's machine, so a replay runs the job's baseline at the machine's paths.
-    expect(map.targets.map((entry) => entry.machine)).toEqual(["lint", "lint", "test", "test"])
+    expect(map.targets.map((entry) => entry.machine)).toEqual(["lint", "test", "lint", "test"])
   })
 
   it("gives each matrix variant a machine of its own, named for the variant", () => {
@@ -1034,10 +1035,19 @@ describe("how many targets run at once", () => {
     expect(mapOf(systems).maxJobs).toBeUndefined()
   })
 
-  it("runs one target at a time when two of them can write the same files", () => {
-    const two = inventory([
+  it("runs one target at a time when two of them share a working tree, and runs isolated machines in parallel", () => {
+    // Separate GitHub Actions jobs run on isolated private machines, so they do not force `--jobs 1`.
+    const isolated = inventory([
       job("lint", [step("lint:1", "npm ci"), step("lint:2", "npm run lint")]),
       job("test", [step("test:1", "npm ci"), step("test:2", "npm test")])
+    ])
+    expect(mapOf(isolated).maxJobs).toBeUndefined()
+    expect(workflowOf(isolated)).not.toContain("--jobs 1")
+
+    // Unordered targets sharing one working tree (no private machine) still serialize with `--jobs 1`.
+    const two = inventory([
+      job("lint", [step("lint:1", "make lint")], { source: "makefile", file: "Makefile", triggers: [] }),
+      job("test", [step("test:1", "make test")], { source: "justfile", file: "justfile", triggers: [] })
     ])
     expect(mapOf(two).maxJobs).toBe(1)
     expect(workflowOf(two)).toContain(
@@ -1046,20 +1056,23 @@ describe("how many targets run at once", () => {
     expect(smthrsRun(workflowOf(two))).toBe(
       `${launcher} --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
     )
-    // A target that can write the tree beside one held to its inputs: the held one could read a half-written file.
-    const beside = inventory([job("a", [part("a:1:ui", "ui")]), job("b", [step("b:1", "make")])])
+    // A shared-tree writer beside a target held to its inputs: the held one could read a half-written file.
+    const beside = inventory([
+      job("a", [part("a:1:ui", "ui")]),
+      job("b", [step("b:1", "make")], { source: "makefile", file: "Makefile", triggers: [] })
+    ])
     expect(mapOf(beside).maxJobs).toBe(1)
-    // A job for every system runs beside a job for one of them.
+    // A shared-tree job for every system runs beside a shared-tree job for one of them.
     const anywhere = inventory([
-      job("any", [step("any:1", "make")]),
-      job("linux", [step("linux:1", "make test")], { runsOn: "ubuntu-latest" })
+      job("any", [step("any:1", "make")], { source: "makefile", file: "Makefile", triggers: [] }),
+      job("linux", [step("linux:1", "make test")], {
+        source: "justfile",
+        file: "justfile",
+        triggers: [],
+        runsOn: "ubuntu-latest"
+      })
     ])
     expect(mapOf(anywhere).maxJobs).toBe(1)
-    const same = inventory([
-      job("one", [step("one:1", "make")], { runsOn: "ubuntu-latest" }),
-      job("two", [step("two:1", "make test")], { runsOn: "ubuntu-22.04" })
-    ])
-    expect(mapOf(same).maxJobs).toBe(1)
   })
 
   it("runs at once the steps split from a command that ran them at once", () => {
@@ -1072,32 +1085,42 @@ describe("how many targets run at once", () => {
     expect(mapOf(zig).maxJobs).toBeUndefined()
     expect(smthrsRun(workflowOf(zig))).toMatch(/smthrs ci '\/\/\.\.\.' --cache-dir /)
     expect(workflowOf(zig)).not.toContain("one at a time")
-    // Split steps that do not say so can write the same files, and so can one that says so beside one that does not.
+    // Split steps on the same machine that do not say so can write the same files, and so can one that says so beside one that does not.
     const silent = { atOnce: false }
     expect(mapOf(inventory([job("t", [tidy, root("test-a", silent), root("test-b", silent)])])).maxJobs).toBe(1)
     expect(mapOf(inventory([job("t", [tidy, root("test-a"), root("test-b", silent)])])).maxJobs).toBe(1)
-    // A step that was not split from another has no such sibling, whatever it says.
+    // Separate shared-tree jobs never ran beside each other, even if a step marks `atOnce: true`.
     const whole = (id: string, command: string): Step => step(id, command, { atOnce: true })
     expect(
-      mapOf(inventory([job("t", [whole("t:2", "zig build test")]), job("u", [whole("u:2", "zig build check")])]))
-        .maxJobs
-    )
-      .toBe(1)
-    // Another job's step never ran beside them, and neither did the same steps of another job or variant.
-    expect(mapOf(inventory([job("t", [root("test-a"), root("test-b")]), job("u", [step("u:1", "make")])])).maxJobs)
-      .toBe(1)
-    expect(mapOf(inventory([job("t", [root("test-a")]), job("u", [root("test-b")])])).maxJobs).toBe(1)
+      mapOf(inventory([
+        job("t", [whole("t:2", "zig build test")], { source: "justfile", file: "justfile", triggers: [] }),
+        job("u", [whole("u:2", "zig build check")], { source: "makefile", file: "Makefile", triggers: [] })
+      ])).maxJobs
+    ).toBe(1)
+    expect(
+      mapOf(inventory([
+        job("t", [root("test-a"), root("test-b")], { source: "justfile", file: "justfile", triggers: [] }),
+        job("u", [step("u:1", "make")], { source: "makefile", file: "Makefile", triggers: [] })
+      ])).maxJobs
+    ).toBe(1)
+    expect(
+      mapOf(inventory([
+        job("t", [root("test-a")], { source: "justfile", file: "justfile", triggers: [] }),
+        job("u", [root("test-b")], { source: "makefile", file: "Makefile", triggers: [] })
+      ])).maxJobs
+    ).toBe(1)
+    // Separate matrix variants on GitHub Actions each get their own isolated machine and run in parallel.
     const variants = job("t", [root("test-a"), root("test-b")], {
       matrix: [{ mode: "Debug" }, { mode: "ReleaseSafe" }]
     })
-    expect(mapOf(inventory([variants])).maxJobs).toBe(1)
+    expect(mapOf(inventory([variants])).maxJobs).toBeUndefined()
   })
 
-  it("isolates 2 conflicting writers exclusively while running 8 independent checks in parallel", () => {
+  it("isolates 2 conflicting shared-tree writers exclusively while running 8 independent checks in parallel", () => {
     const checks = Array.from({ length: 8 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
     const document = inventory([
-      job("writer-a", [step("writer-a:1", "make build")]),
-      job("writer-b", [step("writer-b:1", "make migrate")]),
+      job("writer-a", [step("writer-a:1", "make build")], { source: "makefile", file: "Makefile", triggers: [] }),
+      job("writer-b", [step("writer-b:1", "just migrate")], { source: "justfile", file: "justfile", triggers: [] }),
       job("checks", checks)
     ])
     const generated = generate(document)
@@ -1117,7 +1140,7 @@ describe("how many targets run at once", () => {
     expect(workflow).not.toContain("--jobs 1")
     expect(workflow).not.toContain("Targets that can write the same files run one at a time.")
 
-    // Both conflicting writers run exclusively, with no fake dependency edge coupling their failure semantics.
+    // Both conflicting shared-tree writers run exclusively, with no fake dependency edge coupling their failure semantics.
     for (const label of ["writer-a-1", "writer-b-1"]) {
       const target = declaration(source, label)
       expect(target).toContain("exclusive: \"execution\"")
@@ -1136,8 +1159,13 @@ describe("how many targets run at once", () => {
   it("preserves ordered writer dependencies and setup outputs alongside 8 independent checks", () => {
     const checks = Array.from({ length: 8 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
     const ordered = generate(inventory([
-      job("writer-a", [step("writer-a:1", "make build")]),
-      job("writer-b", [step("writer-b:1", "make smoke")], { needs: ["writer-a"] }),
+      job("writer-a", [step("writer-a:1", "make build")], { source: "makefile", file: "Makefile", triggers: [] }),
+      job("writer-b", [step("writer-b:1", "make smoke")], {
+        source: "makefile",
+        file: "Makefile",
+        triggers: [],
+        needs: ["writer-a"]
+      }),
       job("checks", checks)
     ]))
     const orderedSource = content(ordered, packagePath)
@@ -1148,7 +1176,7 @@ describe("how many targets run at once", () => {
     expect(smthrsRun(content(ordered, workflowPath))).not.toContain("--include-exclusive")
     expect(smthrsRun(content(ordered, workflowPath))).not.toContain("--jobs 1")
 
-    // A narrowed setup build that feeds 8 confined checks stays exclusive beside an unrelated writer.
+    // A narrowed setup build that feeds 8 confined checks stays exclusive beside an unrelated shared-tree writer.
     const withSetup = generate(inventory([
       job("app", [
         step("app:1", "make gen", { inputs: ["schema/**"], outputs: ["gen/**"], from: "app:1" }),
@@ -1161,7 +1189,7 @@ describe("how many targets run at once", () => {
             })
         )
       ]),
-      job("writer-b", [step("writer-b:1", "make integration")])
+      job("writer-b", [step("writer-b:1", "make integration")], { source: "makefile", file: "Makefile", triggers: [] })
     ]))
     const setupSource = content(withSetup, packagePath)
     expect(declaration(setupSource, "app-1")).toContain("S.Shell.Build(")
@@ -1176,11 +1204,21 @@ describe("how many targets run at once", () => {
   it("handles multi-leg workflows, disjoint hosts, shared trees, and wide fallback conservatively", () => {
     const file = ".github/workflows/ci.yml"
     const checks = Array.from({ length: 4 }, (_, index) => part(`c:1:pkg${index + 1}`, `pkg${index + 1}`))
-    // Explicit leg selection already includes exclusive targets, so `--include-exclusive` is omitted.
+    // Explicit leg selection with shared-tree writers isolates them while checks run in parallel.
     const multiLeg = generate(inventory([
-      job("ci.yml:w1", [step("w1:1", "node build.js")], { runsOn: "ubuntu-latest" }),
+      job("ci.yml:w1", [step("w1:1", "node build.js")], {
+        source: "makefile",
+        file: "Makefile",
+        triggers: [],
+        runsOn: "ubuntu-latest"
+      }),
       job("ci.yml:checks", checks, { runsOn: "ubuntu-latest" }),
-      job("ci.yml:w2", [step("w2:1", "node smoke.js")], { runsOn: "ubuntu-latest" })
+      job("ci.yml:w2", [step("w2:1", "node smoke.js")], {
+        source: "justfile",
+        file: "justfile",
+        triggers: [],
+        runsOn: "ubuntu-latest"
+      })
     ], {
       toolchains: [
         { name: "node", source: file, version: "18", job: "ci.yml:w1" },
@@ -1982,7 +2020,8 @@ describe("tool versions", () => {
     expect(smthrsRun(workflow)).toContain(
       "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs ci "
     )
-    expect(smthrsRun(workflow)).toContain(`$(sed -n 's/^\${{ matrix.leg }} //p' ${legsPath}) --jobs 1`)
+    expect(smthrsRun(workflow)).toContain(`$(sed -n 's/^\${{ matrix.leg }} //p' ${legsPath}) --cache-dir`)
+    expect(workflow).not.toContain("--jobs 1")
     expect(workflow).not.toContain("'//...'")
     // Each machine restores only results made under its own versions.
     expect(workflow).toContain("key: smithers-ci-${{ matrix.os }}-${{ matrix.leg }}-${{ github.sha }}")

@@ -150,6 +150,50 @@ export interface StepTarget {
    * for the jobs of a source that shares one working tree.
    */
   readonly machine: string | undefined
+  /**
+   * Measured execution duration in milliseconds when supplied via {@link PlanOptions.durations}
+   * (summed across any short steps coalesced into this target).
+   */
+  readonly durationMs?: number | undefined
+}
+
+/**
+ * Default minimum measured step duration (in milliseconds) required to justify
+ * wrapping a step into its own separate cache target. Steps faster than this
+ * threshold are coalesced into an adjacent compatible step or executed uncached
+ * so sub-3s checks (`grep`, `echo`, tiny metadata checks) do not pay 4x-7x
+ * per-target observation and cache overhead.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const defaultMinWrapMs = 3000
+
+/**
+ * Measured step or target durations in milliseconds, keyed by step id,
+ * `job/step`, target label, or `//:label`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type DurationLookup = ReadonlyMap<string, number> | Readonly<Record<string, number>>
+
+/**
+ * Optional planning controls for measured step durations and the short-step
+ * overhead guard.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PlanOptions {
+  /** Measured durations in milliseconds keyed by step id, `job/step`, or target label. */
+  readonly durations?: DurationLookup | undefined
+  /**
+   * Minimum measured step duration in milliseconds to wrap as a standalone
+   * cached target. Defaults to {@link defaultMinWrapMs} (`3000`) when
+   * `durations` are provided. Pass `false` or `0` to opt out.
+   */
+  readonly minWrapMs?: number | false | undefined
 }
 
 /**
@@ -295,13 +339,159 @@ const inputsOf = (step: Step): ReadonlyArray<string> | undefined => {
   return inputs
 }
 
+/**
+ * Resolves the effective short-step wrap threshold in milliseconds. Returns
+ * `0` (disabled) when `minWrapMs` is `false` or `<= 0` or not finite;
+ * otherwise returns the configured value or {@link defaultMinWrapMs}.
+ *
+ * @category planning
+ * @since 1.0.0
+ */
+export const resolveMinWrapMs = (minWrapMs: number | false | undefined): number => {
+  if (minWrapMs === false) return 0
+  if (minWrapMs === undefined) return defaultMinWrapMs
+  return Number.isFinite(minWrapMs) && minWrapMs > 0 ? minWrapMs : 0
+}
+
+/**
+ * Looks up a valid finite non-negative duration (in milliseconds) for a key
+ * in a {@link DurationLookup}.
+ *
+ * @category planning
+ * @since 1.0.0
+ */
+export const readDuration = (durations: DurationLookup | undefined, key: string): number | undefined => {
+  if (durations === undefined) return undefined
+  const value = durations instanceof Map
+    ? durations.get(key)
+    : Object.hasOwn(durations, key)
+    ? (durations as Readonly<Record<string, number>>)[key]
+    : undefined
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+const stepDurationOf = (durations: DurationLookup | undefined, jobId: string, stepId: string): number | undefined =>
+  readDuration(durations, stepId) ?? readDuration(durations, `${jobId}/${stepId}`)
+
+const canonicalEnv = (env: Readonly<Record<string, string>>): string =>
+  JSON.stringify(Object.keys(env).sort(compare).map((key) => [key, env[key]]))
+
+const isCoalesceableStep = (step: Step): boolean =>
+  step.from === undefined &&
+  step.inOrder !== true &&
+  step.atOnce !== true &&
+  step.runner === undefined &&
+  step.outputs === undefined &&
+  inputsOf(step) === undefined &&
+  !cacheDisabled(step.env) &&
+  !step.command.includes(cacheDirectoryToken)
+
+const compatibleForCoalesce = (left: Step, right: Step): boolean =>
+  isCoalesceableStep(left) &&
+  isCoalesceableStep(right) &&
+  left.cwd === right.cwd &&
+  canonicalEnv(left.env) === canonicalEnv(right.env) &&
+  JSON.stringify(left.secrets) === JSON.stringify(right.secrets)
+
+interface CoalescedStep {
+  readonly step: Step
+  readonly absorbed: ReadonlyArray<Step>
+  readonly durationMs: number | undefined
+}
+
+const coalesceShortSteps = (
+  job: Job,
+  durations: DurationLookup | undefined,
+  thresholdMs: number
+): ReadonlyArray<CoalescedStep> => {
+  if (durations === undefined || thresholdMs <= 0 || job.steps.length < 2) {
+    return job.steps.map((step) => ({
+      step,
+      absorbed: [],
+      durationMs: stepDurationOf(durations, job.id, step.id)
+    }))
+  }
+  const items: Array<{
+    primary: Step
+    members: Array<Step>
+    durationMs: number | undefined
+    short: boolean
+  }> = job.steps.map((step) => {
+    const durationMs = stepDurationOf(durations, job.id, step.id)
+    return {
+      primary: step,
+      members: [step],
+      durationMs,
+      short: durationMs !== undefined && durationMs < thresholdMs
+    }
+  })
+
+  // Forward pass: fold a short step (or chain of short steps) into the following compatible step.
+  const forward: typeof items = []
+  for (let index = 0; index < items.length; index += 1) {
+    const current = items[index]!
+    const next = items[index + 1]
+    if (current.short && next !== undefined && compatibleForCoalesce(current.primary, next.primary)) {
+      const combinedDuration = current.durationMs !== undefined && next.durationMs !== undefined
+        ? current.durationMs + next.durationMs
+        : undefined
+      next.members = [...current.members, ...next.members]
+      if (!next.short) {
+        // Keep the longer step as primary so its id/name remain recognizable.
+        next.durationMs = combinedDuration
+      } else {
+        // Both are short: keep the first step as primary and check whether the merged bundle stays short.
+        next.primary = current.primary
+        next.durationMs = combinedDuration
+        next.short = combinedDuration !== undefined && combinedDuration < thresholdMs
+      }
+      continue
+    }
+    forward.push(current)
+  }
+
+  // Backward pass: fold a trailing short step into the preceding compatible step.
+  const merged: typeof items = []
+  for (const current of forward) {
+    const previous = merged.at(-1)
+    if (current.short && previous !== undefined && compatibleForCoalesce(previous.primary, current.primary)) {
+      previous.members = [...previous.members, ...current.members]
+      previous.durationMs = previous.durationMs !== undefined && current.durationMs !== undefined
+        ? previous.durationMs + current.durationMs
+        : undefined
+      previous.short = previous.durationMs !== undefined && previous.durationMs < thresholdMs
+      continue
+    }
+    merged.push(current)
+  }
+
+  return merged.map((entry): CoalescedStep => {
+    if (entry.members.length === 1) {
+      return { step: entry.primary, absorbed: [], durationMs: entry.durationMs }
+    }
+    const combined: Step = {
+      ...entry.primary,
+      command: entry.members.map((member) => member.command).join("\n")
+    }
+    return {
+      step: combined,
+      absorbed: entry.members.filter((member) => member !== entry.primary),
+      durationMs: entry.durationMs
+    }
+  })
+}
+
 // A job's steps in order, with the steps split from one step kept together. Steps split from a command that ran
 // its parts in order (`Step.inOrder`) stay apart: each follows the one before it, and does not run when that failed.
 const groupsOf = (steps: ReadonlyArray<Step>): ReadonlyArray<ReadonlyArray<Step>> => {
   const groups: Array<Array<Step>> = []
   for (const step of steps) {
     const last = groups.at(-1)
-    const beside = step.from !== undefined && step.inOrder !== true && last?.[0]?.from === step.from
+    const beside =
+      step.from !== undefined &&
+      step.inOrder !== true &&
+      last?.[0]?.inOrder !== true &&
+      last?.[0]?.from === step.from
     if (last !== undefined && beside) last.push(step)
     else groups.push([step])
   }
@@ -479,7 +669,11 @@ const inDependencyOrder = (jobs: ReadonlyArray<Job>): ReadonlyArray<Job> | undef
  * @category planning
  * @since 0.1.0
  */
-export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPlan, Failure> => {
+export const planSteps = (
+  inventory: Ci,
+  narrowed = true,
+  options?: PlanOptions | undefined
+): Result.Result<StepPlan, Failure> => {
   const problem = validate(inventory)
   if (problem !== undefined) return Result.fail(problem)
   const choice = chooseToolchains(inventory)
@@ -487,6 +681,8 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
   if (jobs === undefined) {
     return invalid("The jobs' needs form a cycle, or contradict the order the jobs of one working tree run in.")
   }
+  const durations = options?.durations
+  const minWrapMs = resolveMinWrapMs(options?.minWrapMs)
 
   let invalidDeclaration: string | undefined
   const drafts = new Map<string, Draft>()
@@ -553,7 +749,9 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     alone: boolean,
     machine: string | undefined,
     versions: string,
-    runner: string | undefined
+    runner: string | undefined,
+    durationMs: number | undefined,
+    absorbed: ReadonlyArray<Step>
   ): Draft | undefined => {
     // A step with runner text is run as that text. It fills in its own `${{ }}`, so only matrix values are written.
     const command = step.runner === undefined ? forShell(step.command, variant) : expand(script(step), variant)
@@ -625,8 +823,14 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
     const work = JSON.stringify([host, command, directory, env, inheritEnv, runEnv, dependencies, files, versions])
     const share = own && !cacheDisabled(env)
     const same = share ? sameWork.get(work) : undefined
+    const alsoSteps: Array<SameStep> = absorbed.map((other) => ({
+      title: `${job.name} / ${other.name ?? other.id}`,
+      job: job.id,
+      step: other.from ?? other.id,
+      variant
+    }))
     if (same !== undefined) {
-      same.also.push({ title, job: job.id, step: step.id, variant })
+      same.also.push({ title, job: job.id, step: step.id, variant }, ...alsoSteps)
       return same
     }
     const draft: Draft = {
@@ -642,10 +846,11 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
       part: partOf(step),
       variant,
       ...files,
-      also: [],
+      also: alsoSteps,
       atOnce: step.atOnce === true,
       shares: step.shares ?? [],
       machine,
+      ...(durationMs === undefined ? {} : { durationMs }),
       job,
       runner,
       command,
@@ -704,7 +909,9 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
       let sharesTree = job.source !== "github-actions"
       // True while every step that ran before in this working tree names what it reads and what it writes.
       let known = upstream.every((tail) => tail.known)
-      for (const group of groupsOf(job.steps)) {
+      const coalesced = coalesceShortSteps(job, durations, minWrapMs)
+      const coalescedMeta = new Map(coalesced.map((entry) => [entry.step, entry]))
+      for (const group of groupsOf(coalesced.map((entry) => entry.step))) {
         // Steps split from one step each follow the step before them, never each other.
         const made: Array<Draft> = []
         // What an earlier step left in this working tree, these steps can read. Their own inputs stand for all
@@ -718,6 +925,7 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
           group[0]?.from === undefined
         for (const step of group) {
           const alone = !(sharesTree && previous.length > 0)
+          const meta = coalescedMeta.get(step)
           const draft = draftOf(
             job,
             step,
@@ -730,7 +938,9 @@ export const planSteps = (inventory: Ci, narrowed = true): Result.Result<StepPla
             alone,
             machine,
             versions,
-            held
+            held,
+            meta?.durationMs,
+            meta?.absorbed ?? []
           )
           if (draft === undefined) continue
           drafts.set(draft.label, draft)

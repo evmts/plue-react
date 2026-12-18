@@ -86,24 +86,31 @@ describe("CI scheduling properties", () => {
       const exclusive = new Set<string>()
       let parallelPairs = 0
       const reads = (i: number) => narrowed && nodes[i]!.kind === "read"
+      const isolated = (i: number) => reads(i) || nodes[i]!.kind === "machine"
       for (const [i, left] of labels.entries()) {
         for (let j = i + 1; j < nodes.length; j++) {
           const right = labels[j]!
           const a = nodes[i]!
           const b = nodes[j]!
           if (reachable[i]!.has(j) || (a.host !== "any" && b.host !== "any" && a.host !== b.host)) continue
-          if (reads(i) && reads(j)) {
-            if (a.host !== "win32" && b.host !== "win32") parallelPairs++
-            continue
-          }
+          // Each `machine` node in this generator gets its own distinct label as `machine`, so distinct isolated
+          // checkouts (and isolated-checkout vs confined) do not conflict.
+          if (isolated(i) && isolated(j)) continue
           if (!reads(i)) exclusive.add(left)
           if (!reads(j)) exclusive.add(right)
-          const reason = reads(i) || reads(j)
-            ? "writer-reader"
-            : a.kind === "machine" && b.kind === "machine"
-            ? "shared-host-resources"
-            : "shared-tree"
+          const reason = reads(i) || reads(j) ? "writer-reader" : "shared-tree"
           edges.push({ left, right, reason })
+        }
+      }
+      for (const [i, left] of labels.entries()) {
+        if (exclusive.has(left) || nodes[i]!.host === "win32") continue
+        for (let j = i + 1; j < nodes.length; j++) {
+          const right = labels[j]!
+          if (exclusive.has(right) || nodes[j]!.host === "win32") continue
+          const a = nodes[i]!
+          const b = nodes[j]!
+          if (reachable[i]!.has(j) || (a.host !== "any" && b.host !== "any" && a.host !== b.host)) continue
+          parallelPairs++
         }
       }
       expect(schedule.conflicts).toEqual(edges)

@@ -12,7 +12,7 @@
  */
 
 import { type Job, type Step, treeOrder } from "../contract/Inventory.vibe"
-import { executorOf, type Invocation, type Known, type Pattern, recognize, turbo } from "./Runners.vibe"
+import { executorOf, type Invocation, type Known, nx, type Pattern, recognize, turbo, vp } from "./Runners.vibe"
 import { type Command, commands, quote } from "./Shell.vibe"
 import { type Config, defines, rootRuns, walk } from "./Turbo.vibe"
 import { boundedDirectoryMatcher, globMagic, join, matchesDirectory, matchesName, type Graph, type Package, type Reach, type Workspace } from "./Workspace.vibe"
@@ -184,6 +184,10 @@ const rootScript = (
   const before = command.assignments.map(([variable, value]) => `${variable}=${quote(value.text)} `).join("")
   const invocation = words[0] === "turbo"
     ? turbo([...executorOf[workspace.manager], "turbo"], words.slice(1))
+    : words[0] === "vp"
+    ? vp([...executorOf[workspace.manager], "vp"], words.slice(1), "")
+    : words[0] === "nx"
+    ? nx([...executorOf[workspace.manager], "nx"], words.slice(1))
     : recognize(words, "", known)
   if (invocation === undefined) return undefined
   if (invocation.selection.kind !== "directory") return { invocation, replace: undefined, before }
@@ -381,7 +385,9 @@ const declaredClosure = (graph: Graph<unknown>, start: Package): ReadonlySet<str
 // The packages a run starts in, each with what its own command reads.
 const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray<Entry> | undefined => {
   const { graph, workspace } = facts
-  const manager = invocation.runner === "turbo" ? workspace.manager : invocation.runner
+  const manager = invocation.runner === "turbo" || invocation.runner === "vp" || invocation.runner === "nx"
+    ? workspace.manager
+    : invocation.runner
   const mismatch = manager === "pnpm" ? workspace.pnpmMissing : manager === "npm"
     ? workspace.npmMismatch : workspace.otherManifestMismatch ?? workspace.npmMismatch
   if (mismatch) return undefined
@@ -414,12 +420,15 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
   const script = invocation.tasks[0] as string
   // pnpm and npm read settings that change which packages a run selects.
   if ((invocation.runner === "pnpm" || invocation.runner === "npm") && workspace.orchestrated) return undefined
-  const having = chosen.filter((candidate) => Object.hasOwn(candidate.scripts, script))
+  const declaredHaving = chosen.filter((candidate) =>
+    invocation.tasks.some((task) => Object.hasOwn(candidate.scripts, task))
+  )
+  const having = declaredHaving.length > 0 || !invocation.implicitTask ? declaredHaving : chosen
   if (invocation.strict && having.length !== chosen.length) return undefined
   const single = invocation.selection.kind === "directory"
   // Bun and pnpm also run the root package's script when a selector matches its name.
   if (
-    !single && invocation.runner !== "npm" && Object.hasOwn(workspace.rootScripts, script) &&
+    !single && (invocation.runner === "pnpm" || invocation.runner === "bun") && Object.hasOwn(workspace.rootScripts, script) &&
     (invocation.selection.kind === "all"
       ? invocation.runner === "bun"
       : invocation.selection.patterns.some((pattern) =>
@@ -441,7 +450,9 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
     return {
       owner,
       names,
-      everything: names.some((name) => reachesWide(graph.named(name) as Package, script)),
+      everything: names.some((name) =>
+        invocation.tasks.some((task) => reachesWide(graph.named(name) as Package, task))
+      ),
       starts: [owner],
       globs: []
     }

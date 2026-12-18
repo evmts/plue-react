@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest"
-import { bun, executorOf, type Invocation, npm, pnpm, recognize, turbo, yarn } from "../../src/decompose/Runners.vibe"
+import { parseNx, readNxConfig } from "../../src/decompose/Nx.vibe"
+import {
+  bun,
+  executorOf,
+  type Invocation,
+  npm,
+  nx,
+  pnpm,
+  recognize,
+  turbo,
+  vp,
+  yarn
+} from "../../src/decompose/Runners.vibe"
 
 const split = (command: string): ReadonlyArray<string> => command.split(" ")
 
@@ -307,6 +319,164 @@ describe("yarn", () => {
     ]
     for (const command of refused) expect(at(command), command).toBeUndefined()
     expect(yarn(split("npm run build"), "")).toBeUndefined()
+  })
+})
+
+describe("vp (Vite+)", () => {
+  it("recognizes vp run, vp test, and vp check across package managers and renders filtered commands", () => {
+    const runAll = at("vp run -r --parallel test")
+    expect(runAll).toMatchObject({ runner: "vp", tasks: ["test"], selection: { kind: "all" }, args: [] })
+    expect(runAll?.render(["web"]).join(" ")).toBe("vp run --filter=web --parallel test")
+
+    const runPkg = at("pnpm exec vp run @acme/web#lint --no-cache")
+    expect(runPkg).toMatchObject({ runner: "vp", tasks: ["lint"], selection: names("@acme/web") })
+    expect(runPkg?.render(["@acme/web"]).join(" ")).toBe("pnpm exec vp run --filter=@acme/web lint --no-cache")
+
+    const testAll = at("pnpm vp test -r --run --bail 1")
+    expect(testAll).toMatchObject({
+      runner: "vp",
+      tasks: ["test"],
+      selection: { kind: "all" },
+      implicitTask: true
+    })
+    expect(testAll?.render(["core"]).join(" ")).toBe("pnpm vp test --filter=core --run --bail 1")
+
+    const testDir = at("vp test run", "packages/core")
+    expect(testDir).toMatchObject({
+      runner: "vp",
+      tasks: ["test"],
+      selection: { kind: "directory", directory: "packages/core" }
+    })
+
+    const checkAll = at("bunx vp check -r --lint --typecheck")
+    expect(checkAll).toMatchObject({
+      runner: "vp",
+      tasks: ["check"],
+      selection: { kind: "all" },
+      implicitTask: true
+    })
+    expect(checkAll?.render(["ui"]).join(" ")).toBe("bunx vp check --filter=ui --lint --typecheck")
+
+    const checkDir = at("vp check", "packages/ui")
+    expect(checkDir?.selection).toEqual({ kind: "directory", directory: "packages/ui" })
+
+    const runDashArgs = at("vp run -F web test -- --bail 1")
+    expect(runDashArgs?.render(["web"]).join(" ")).toBe("vp run --filter=web test -- --bail 1")
+    expect(at("vp run -C packages/a test")).toMatchObject({
+      selection: { kind: "directory", directory: "packages/a" }
+    })
+    const testDashArgs = at("vp test -F web -- --reporter=dot")
+    expect(testDashArgs?.render(["web"]).join(" ")).toBe("vp test --filter=web -- --reporter=dot")
+    expect(at("vp test -C packages/a")).toMatchObject({
+      selection: { kind: "directory", directory: "packages/a" }
+    })
+    expect(at("vp run test extra -- bad")).toBeUndefined()
+    expect(at("vp test -r -C packages/a")).toBeUndefined()
+    expect(at("vp test -- ../outside")).toBeUndefined()
+  })
+
+  it("refuses watch mode, mutating check flags, unknown flags, and escaping paths", () => {
+    for (
+      const command of [
+        "vp",
+        "vp run",
+        "vp test --watch",
+        "vp test -w",
+        "vp test watch",
+        "vp check --fix",
+        "vp check --write",
+        "vp run --unknown test",
+        "vp run -r -C packages/a test",
+        "vp run test -- ../outside",
+        "vp run #test"
+      ]
+    ) {
+      expect(at(command), command).toBeUndefined()
+    }
+    expect(vp(["vp"], ["build"], "")).toBeUndefined()
+  })
+})
+
+describe("nx", () => {
+  it("recognizes nx run-many and nx affected with targets, projects, and flags", () => {
+    const runMany = at("pnpm exec nx run-many --target=test:lib --parallel=4 --skip-nx-cache")
+    expect(runMany).toMatchObject({
+      runner: "nx",
+      tasks: ["test:lib"],
+      selection: { kind: "all" },
+      args: []
+    })
+    expect(runMany?.render(["@tanstack/query-core", "@tanstack/react-query"]).join(" ")).toBe(
+      "pnpm exec nx run-many --target=test:lib --projects=@tanstack/query-core,@tanstack/react-query --parallel=4 --skip-nx-cache"
+    )
+
+    const multiTarget = at(
+      "nx run-many -t test:lib test:types --projects=core,react --all --parallel 4 --configuration prod"
+    )
+    expect(multiTarget).toMatchObject({
+      runner: "nx",
+      tasks: ["test:lib", "test:types"],
+      selection: names("core", "react")
+    })
+    expect(multiTarget?.render(["core"]).join(" ")).toBe(
+      "nx run-many --targets=test:lib,test:types --projects=core --parallel 4 --configuration prod"
+    )
+    expect(at("nx run-many -t test --parallel --configuration=ci")?.render([]).join(" ")).toBe(
+      "nx run-many --target=test --parallel --configuration=ci"
+    )
+    expect(at("nx run-many -t test --parallel=bad")).toBeUndefined()
+    expect(at("nx run-many -t")).toBeUndefined()
+    expect(at("nx run-many -t test --configuration")).toBeUndefined()
+    expect(at("nx run-many -t test --projects ../out")).toBeUndefined()
+    expect(at("nx run-many -t test --base ../out")).toBeUndefined()
+
+    const affected = at("pnpm nx affected -t test:lib --base=origin/main --head=HEAD -- --reporter=verbose")
+    expect(affected).toMatchObject({
+      runner: "nx",
+      tasks: ["test:lib"],
+      selection: { kind: "all" },
+      args: ["--reporter=verbose"]
+    })
+    expect(affected?.render(["router-core"]).join(" ")).toBe(
+      "pnpm nx run-many --target=test:lib --projects=router-core -- --reporter=verbose"
+    )
+
+    const parsedAffected = parseNx(["affected", "--targets=lint,test", "--base", "origin/main"])
+    expect(parsedAffected).toMatchObject({
+      subcommand: "affected",
+      targets: ["lint", "test"],
+      base: "origin/main"
+    })
+
+    const cfg = readNxConfig(JSON.stringify({
+      targetDefaults: {
+        build: { dependsOn: ["^build"] },
+        plain: {},
+        ignored: "nope"
+      }
+    }))
+    expect(cfg?.targetDefaults.get("build")).toEqual({ dependsOn: ["^build"] })
+    expect(cfg?.targetDefaults.get("plain")).toEqual({ dependsOn: [] })
+    expect(readNxConfig("not json")).toBeUndefined()
+  })
+
+  it("refuses non-root nx invocations, exclusions, unknown flags, and escaping arguments", () => {
+    for (
+      const command of [
+        "nx run-many",
+        "nx affected",
+        "nx run-many -t test --exclude=docs",
+        "nx run-many -t test --projects=!docs",
+        "nx run-many -t test --watch",
+        "nx run-many -t test --unknown",
+        "nx run-many -t test -- ../outside",
+        "nx graph"
+      ]
+    ) {
+      expect(at(command), command).toBeUndefined()
+    }
+    expect(at("nx run-many -t test", "packages/a")).toBeUndefined()
+    expect(nx(["nx"], ["graph"])).toBeUndefined()
   })
 })
 

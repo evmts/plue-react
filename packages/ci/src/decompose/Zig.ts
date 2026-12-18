@@ -118,14 +118,18 @@ export const sole = (command: string): Build | undefined => command.includes(">"
 export const soleBuild = (command: string): string | undefined => sole(command)?.step
 
 /**
- * How many directories under the repository's root a step starts in, or
- * `undefined` when where it starts is not a plain path under the root: a
- * path from `/` or the home directory, one that climbs out, one with a
- * variable in it.
+ * Normalizes a step's working directory relative to the repository root, or
+ * returns `undefined` when it leaves the repository or depends on a runtime
+ * variable (`/`, `~`, `..`, `$`).
+ *
+ * @throws {never}
+ * @category reading
+ * @since 1.0.0
  */
-const depth = (cwd: string): number | undefined => {
+export const subdirOf = (cwd: string): string | undefined => {
+  if (/^[/~]|\$/.test(cwd)) return undefined
   const parts = cwd.split("/").filter((part) => part !== "" && part !== ".")
-  return /^[/~]|\$/.test(cwd) || parts.includes("..") ? undefined : parts.length
+  return parts.includes("..") ? undefined : parts.join("/")
 }
 
 /**
@@ -139,7 +143,19 @@ const depth = (cwd: string): number | undefined => {
  * @since 0.1.0
  */
 export const atRoot = (step: Step): boolean =>
-  depth(step.cwd) === 0 && Object.keys(step.env).length === 0 && step.runner === undefined
+  subdirOf(step.cwd) === "" && Object.keys(step.env).length === 0 && step.runner === undefined
+
+/**
+ * True when the step starts in the repository root or a valid static
+ * subdirectory under the root (such as `langs/zig`), with no custom
+ * environment or runner wrapper that could alter the Zig build graph.
+ *
+ * @throws {never}
+ * @category reading
+ * @since 1.0.0
+ */
+export const validSubdir = (step: Step): boolean =>
+  subdirOf(step.cwd) !== undefined && Object.keys(step.env).length === 0 && step.runner === undefined
 
 /**
  * Where Zig keeps its two caches for a build in the repository's root, as
@@ -153,16 +169,30 @@ export const atRoot = (step: Step): boolean =>
 export const caches: ReadonlyArray<string> = [".zig-cache", "~/.cache/zig"]
 
 /**
+ * Where Zig keeps its two caches for a build started in `cwd`: `.zig-cache`
+ * beside `build.zig` (scoped to `cwd` when non-root) and `~/.cache/zig`.
+ *
+ * @throws {never}
+ * @category reading
+ * @since 1.0.0
+ */
+export const cachesFor = (cwd: string): ReadonlyArray<string> => {
+  const subdir = subdirOf(cwd)
+  return subdir === undefined || subdir === "" ? caches : [`${subdir}/.zig-cache`, "~/.cache/zig"]
+}
+
+/**
  * The steps a CI step becomes when it is nothing but `zig build <step>` in
- * the repository's root and that build step only groups named steps: one
- * `zig build <name>` per named step, with the flags the step gave, each
- * marked `atOnce`, as one build runs them, and each naming Zig's
- * {@link caches} as what they share. `undefined` when the command is more
- * than that, the step starts elsewhere, sets environment variables, runs
- * through a runner, or the build step groups fewer than two.
+ * the repository's root or a valid static subdirectory and that build step
+ * only groups named steps: one `zig build <name>` per named step, with the
+ * flags the step gave, each marked `atOnce`, as one build runs them, and each
+ * naming Zig's caches beside `build.zig` as what they share. `undefined` when
+ * the command is more than that, the working directory is invalid, sets
+ * environment variables, runs through a runner, or the build step groups fewer
+ * than two.
  *
  * @param step - The CI step.
- * @param groups - The named steps each build step of the root's build groups.
+ * @param groups - The named steps each build step of that directory's build groups.
  * @throws {never}
  * @category planning
  * @since 0.1.0
@@ -171,10 +201,11 @@ export const split = (
   step: Step,
   groups: ReadonlyMap<string, ReadonlyArray<string>>
 ): ReadonlyArray<Step> | undefined => {
-  const build = atRoot(step) ? sole(step.command) : undefined
+  const build = validSubdir(step) ? sole(step.command) : undefined
   const names = build === undefined ? [] : groups.get(build.step) ?? []
   if (build === undefined || names.length < 2) return undefined
   const flags = build.flags.map((flag) => ` ${quote(flag)}`).join("")
+  const shares = cachesFor(step.cwd)
   return names.map((name) => ({
     ...step,
     id: `${step.id}:${name}`,
@@ -182,6 +213,6 @@ export const split = (
     ...(step.name === undefined ? {} : { name: `${step.name} (${name})` }),
     from: step.id,
     atOnce: true,
-    shares: caches
+    shares
   }))
 }

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { Job, Step } from "../../src/contract/Inventory.vibe"
-import { checkPostInstall, inspectInstallStep, priorStepsOf } from "../../src/decompose/index.ts"
+import {
+  checkPostInstall,
+  inspectInstallStep,
+  isBenignPrefixStep,
+  isLockfileVerifiedInstall,
+  isReadOnlyTask,
+  isSafeAutoPostInstallPrior,
+  priorStepsOf
+} from "../../src/decompose/index.ts"
 
 const step = (id: string, command: string, extra: Partial<Step> = {}): Step => ({
   id,
@@ -201,5 +209,76 @@ describe("priorStepsOf and checkPostInstall", () => {
       eligible: true,
       installers: ["ci:1"]
     })
+  })
+
+  it("allows corepack enable, actions/cache restore, and read-only prefix steps alongside installs", () => {
+    const corepack = step("ci:1", "corepack enable")
+    const cacheRestore = step("ci:2", "__store=$SMITHERS_CI_CACHE_STORE\necho 'Cache restored'", {
+      env: { SMITHERS_CI_CACHE_PATH: "~/.pnpm-store", SMITHERS_CI_CACHE_KEY: "pnpm-lock" }
+    })
+    const cacheSave = step("ci:save", "__store=$SMITHERS_CI_CACHE_STORE\necho 'Cache saved with key: k'", {
+      env: { SMITHERS_CI_CACHE_PATH: "~/.pnpm-store", SMITHERS_CI_CACHE_KEY: "pnpm-lock" }
+    })
+    const inspectEnv = step("ci:3", "node -v && pnpm -v && pnpm store path && git rev-parse HEAD")
+    const install = step("ci:4", "pnpm install --frozen-lockfile")
+    const test = step("ci:5", "pnpm -r run test")
+
+    expect(isBenignPrefixStep(corepack)).toBe(true)
+    expect(isBenignPrefixStep(cacheRestore)).toBe(true)
+    expect(isBenignPrefixStep(cacheSave)).toBe(false)
+    expect(isBenignPrefixStep(inspectEnv)).toBe(true)
+    expect(isBenignPrefixStep(step("bad", "node scripts/check.mjs"))).toBe(false)
+    expect(isBenignPrefixStep(step("redir", "echo hi > out.txt"))).toBe(false)
+
+    expect(checkPostInstall(test, [corepack, cacheRestore, inspectEnv, install], false)).toEqual({
+      eligible: true,
+      installers: ["ci:4"]
+    })
+
+    expect(isLockfileVerifiedInstall(install)).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "npm ci"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "bun install --frozen-lockfile"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "yarn install --immutable"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm install --ignore-scripts"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm fetch"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "set -e\npnpm install --frozen-lockfile"))).toBe(true)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm install"))).toBe(false)
+    expect(isLockfileVerifiedInstall(step("i", "npm install"))).toBe(false)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm install --frozen-lockfile", { cwd: "sub" }))).toBe(false)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm install --unknown"))).toBe(false)
+    expect(isLockfileVerifiedInstall(step("i", "node scripts/check.mjs"))).toBe(false)
+    expect(isLockfileVerifiedInstall(step("i", "pnpm install || true"))).toBe(false)
+    expect(isBenignPrefixStep(step("p", "command -v pnpm && pnpm config get store-dir && pwd && ls"))).toBe(true)
+
+    expect(isSafeAutoPostInstallPrior(corepack)).toBe(true)
+    expect(isSafeAutoPostInstallPrior(cacheRestore)).toBe(true)
+    expect(isSafeAutoPostInstallPrior(inspectEnv)).toBe(true)
+    expect(isSafeAutoPostInstallPrior(install)).toBe(true)
+    expect(isSafeAutoPostInstallPrior(step("i", "pnpm install"))).toBe(false)
+  })
+
+  it("classifies read-only verification tasks vs potentially mutating tasks", () => {
+    for (
+      const task of [
+        "test",
+        "test:lib",
+        "test:types",
+        "test:eslint",
+        "lint",
+        "typecheck",
+        "type-check",
+        "check",
+        "format:check",
+        "fmt:check",
+        "check:format",
+        "verify",
+        "pkg#test"
+      ]
+    ) {
+      expect(isReadOnlyTask(task), task).toBe(true)
+    }
+    for (const task of ["build", "compile", "codegen", "lint:fix", "format", "test:build", "e2e", "publish", "clean"]) {
+      expect(isReadOnlyTask(task), task).toBe(false)
+    }
   })
 })

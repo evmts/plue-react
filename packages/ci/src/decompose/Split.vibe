@@ -188,20 +188,21 @@ effect function replaced(
   step: Step,
   understood: Understood | undefined,
   facts: Facts<Reach!!> | undefined,
-  groups: ReadonlyMap<string, ReadonlyArray<string>>,
+  groupsByDir: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<string>>>,
   relied: boolean,
   observed: boolean
 ): ReadonlyArray<Step>!! {
   if (/^__limit=/m.test(step.runner ?? "")) return [step]
+  const zigGroups = groupsByDir.get(Zig.subdirOf(step.cwd) ?? "") ?? new Map<string, ReadonlyArray<string>>()
   if (understood !== undefined && understood.zig.length > 0) {
     // A step a later step relies on keeps its command and its place: where Zig writes is what that step may read.
     if (relied) return [step]
     // A Zig step names no inputs: its tests write where they start, so it runs in the open and is observed.
-    return Zig.split(step, groups) ?? [step]
+    return Zig.split(step, zigGroups) ?? [step]
   }
   // Zig with a flag, another of its commands, or beside a program this reader does not know stays as written. One
   // build whose flags only change the report is still split.
-  const builds = understood === undefined && !relied ? Zig.split(step, groups) : undefined
+  const builds = understood === undefined && !relied ? Zig.split(step, zigGroups) : undefined
   if (builds !== undefined) return builds
   if (understood === undefined) return [step]
   const planned = prepare(step, understood, facts)
@@ -210,13 +211,15 @@ effect function replaced(
     const empty: Reach = { packages: new Set(), files: new Set() }
     const decision = planned.finish(() => empty)
     if (decision.kind !== "split") return [step]
+    const tasks = understood.runs.flatMap((run) => run.invocation.tasks)
+    const parallelReadOnly = tasks.length > 0 && tasks.every(PostInstall.isReadOnlyTask)
     return decision.parts.map((part) => ({
       ...step,
       id: `${step.id}:${part.name}`,
       command: part.command,
       ...(step.name === undefined ? {} : { name: `${step.name} (${part.name})` }),
       from: step.id,
-      inOrder: true
+      ...(parallelReadOnly ? { atOnce: true } : { inOrder: true })
     }))
   }
   const reaches = new Map<Package | string | undefined, Reach>()
@@ -432,11 +435,12 @@ export const splitWith = <R = never>(
         // A step a later step relies on always runs: it keeps its command.
         return [step, known !== undefined && relied.has(step) ? keepCommand(known) : known]
       }
-      // A multi-package step following only verified package-manager installs may split without declared inputs,
-      // running observed so node_modules and generated postinstall files are counted.
+      // A multi-package step following verified installs (lockfile-verified or --ignore-scripts) and benign
+      // read-only/setup prefixes may split without declared inputs, running observed so node_modules and generated
+      // postinstall files are counted.
       if (
         options.postInstall !== false &&
-        (options.postInstall === true || prior.every((earlier) => PostInstall.inspectInstallStep(earlier, true).ok)) &&
+        (options.postInstall === true || prior.every((earlier) => PostInstall.isSafeAutoPostInstallPrior(earlier))) &&
         known !== undefined &&
         PostInstall.checkPostInstall(step, prior, relied.has(step)).eligible
       ) {
@@ -450,18 +454,33 @@ export const splitWith = <R = never>(
       ? try readFacts(tree, workspace)
       : undefined
     // Only a step that is nothing but one build can be split by the named steps its build step groups.
-    const builds = [...new Set(steps.flatMap((step) => {
-      // The named steps are read from the root's build, so only a step that starts there is asked about.
-      const sole = /^__limit=/m.test(step.runner ?? "") || relied.has(step) || !Zig.atRoot(step) ? undefined : Zig.soleBuild(step.command)
-      return sole === undefined ? [] : [sole]
-    }))].sort()
-    const grouped = options.zigGroups === undefined || builds.length === 0
-      ? []
-      : options.zigGroups(root, builds) catch effect (failure) => {
-        try Effect.logDebug("Zig group discovery failed; keeping the original steps", { code: failure.code, builds })
-        return [] as ReadonlyArray<ReadonlyArray<string>>
+    const buildsByDir = new Map<string, Set<string>>()
+    for (const step of steps) {
+      if (/^__limit=/m.test(step.runner ?? "") || relied.has(step) || !Zig.validSubdir(step)) continue
+      const sole = Zig.soleBuild(step.command)
+      const subdir = Zig.subdirOf(step.cwd)
+      if (sole === undefined || subdir === undefined) continue
+      if (subdir !== "" && !tree.files.has(`${subdir}/build.zig`)) continue
+      const set = buildsByDir.get(subdir) ?? new Set<string>()
+      set.add(sole)
+      buildsByDir.set(subdir, set)
+    }
+    const groupsByDir = new Map<string, ReadonlyMap<string, ReadonlyArray<string>>>()
+    if (options.zigGroups !== undefined) {
+      for (const subdir of [...buildsByDir.keys()].sort()) {
+        const builds = [...buildsByDir.get(subdir)!].sort()
+        const targetDir = subdir === "" ? root : tree.path.join(root, subdir)
+        const grouped = options.zigGroups(targetDir, builds) catch effect (failure) => {
+          try Effect.logDebug("Zig group discovery failed; keeping the original steps", {
+            code: failure.code,
+            subdir,
+            builds
+          })
+          return [] as ReadonlyArray<ReadonlyArray<string>>
+        }
+        groupsByDir.set(subdir, new Map(builds.map((name, index) => [name, grouped[index] ?? []])))
       }
-    const groups = new Map(builds.map((name, index) => [name, grouped[index] ?? []]))
+    }
     const scripts = try readScriptFiles(tree, steps)
     let typedByStep: ReadonlyMap<Step, Typed.TypedStepAnalysis> | undefined
     if (options.vitestFileUnits === true || options.onTyped !== undefined) {
@@ -486,7 +505,7 @@ export const splitWith = <R = never>(
           step,
           understood.get(step),
           facts,
-          groups,
+          groupsByDir,
           relied.has(step),
           postInstallSteps.has(step)
         )

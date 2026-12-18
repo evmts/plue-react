@@ -9,7 +9,13 @@
 
 import type { Inventory, Step } from "../contract/Inventory.vibe"
 import { followed } from "./Plan.vibe"
-import { checkPostInstall, inspectInstallStep, type PostInstallCheck, priorStepsOf } from "./PostInstall.ts"
+import {
+  checkPostInstall,
+  inspectInstallStep,
+  isBenignPrefixStep,
+  type PostInstallCheck,
+  priorStepsOf
+} from "./PostInstall.ts"
 import { runOf } from "./Script.vibe"
 import { type Command, commands } from "./Shell.vibe"
 import { inspectTscStep, inspectTscWords, type RecognizedTsc } from "./Tsc.ts"
@@ -240,7 +246,9 @@ export const inspectStep = (step: Step, context: StepContext): TypedStepAnalysis
   if (postInstall !== undefined && !postInstall.eligible) {
     diagnostics.push({ source: "post-install", code: postInstall.code, message: postInstall.message })
   }
-  const precededByWrites = context.prior.some((earlier) => !inspectInstallStep(earlier).ok)
+  const precededByWrites = context.prior.some(
+    (earlier) => !inspectInstallStep(earlier).ok && !isBenignPrefixStep(earlier)
+  )
 
   const normalizedCwd = normalizeCwd(step.cwd)
   const scripts = normalizedCwd === undefined ? {} : readScripts(normalizedCwd, context.readFile)

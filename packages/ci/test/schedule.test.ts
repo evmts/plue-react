@@ -77,8 +77,33 @@ describe("analyzeSchedule", () => {
     expect(schedule.maxJobs).toBeUndefined()
   })
 
-  it("schedules 2 conflicting writers exclusively while running 8 independent checks in parallel", () => {
-    const writers = [target("writer-a"), target("writer-b")]
+  it("runs isolated-checkout targets on distinct machines in parallel without forcing --jobs 1", () => {
+    const isolatedA = target("job-a", { machine: "job-a" })
+    const isolatedB = target("job-b", { machine: "job-b" })
+    const checks = [confinedCheck("check-1"), confinedCheck("check-2")]
+    const schedule = analyzeSchedule(planOf([isolatedA, isolatedB, ...checks]), true)
+
+    expect(schedule.mode).toBe("parallel")
+    expect(schedule.conflicts).toEqual([])
+    expect(schedule.exclusiveLabels.size).toBe(0)
+    expect(schedule.parallelLabels).toEqual(["job-a", "job-b", "check-1", "check-2"])
+    expect(schedule.parallelPairs).toBe(6)
+    expect(schedule.workflowSerial).toBe(false)
+    expect(schedule.maxJobs).toBeUndefined()
+
+    // Unordered non-atOnce targets on the SAME machine still conflict as `shared-tree`.
+    const sameMachine = analyzeSchedule(
+      planOf([target("m-1", { machine: "shared-job" }), target("m-2", { machine: "shared-job" })]),
+      true
+    )
+    expect(sameMachine.mode).toBe("serial")
+    expect(sameMachine.conflicts).toEqual([{ left: "m-1", right: "m-2", reason: "shared-tree" }])
+    expect(sameMachine.workflowSerial).toBe(true)
+    expect(sameMachine.maxJobs).toBe(1)
+  })
+
+  it("schedules 2 conflicting shared-tree writers exclusively while running 8 independent checks in parallel", () => {
+    const writers = [target("writer-a", { machine: undefined }), target("writer-b", { machine: undefined })]
     const checks = Array.from({ length: 8 }, (_, index) => confinedCheck(`check-${index + 1}`))
     const schedule = analyzeSchedule(planOf([...writers, ...checks]), true)
 
@@ -95,7 +120,7 @@ describe("analyzeSchedule", () => {
       expect(schedule.exclusiveLabels.has(edge.left) || schedule.exclusiveLabels.has(edge.right)).toBe(true)
     }
     expect(schedule.conflicts.find((edge) => edge.left === "writer-a" && edge.right === "writer-b")?.reason).toBe(
-      "shared-host-resources"
+      "shared-tree"
     )
     expect(schedule.conflicts.filter((edge) => edge.reason === "writer-reader")).toHaveLength(16)
 
@@ -110,8 +135,8 @@ describe("analyzeSchedule", () => {
     expect(schedule.isolation.get("writer-a")).toEqual({
       label: "writer-a",
       confined: false,
-      isolatedCheckout: true,
-      isolatedTmp: true,
+      isolatedCheckout: false,
+      isolatedTmp: false,
       isolatedNetwork: false,
       boundedResources: false,
       atOnceCohort: undefined,
@@ -130,8 +155,8 @@ describe("analyzeSchedule", () => {
   })
 
   it("preserves ordered writer constraints inside a conflict group alongside 8 independent checks", () => {
-    const w1 = target("writer-a")
-    const w2 = target("writer-b", { dependencies: ["writer-a"] })
+    const w1 = target("writer-a", { machine: undefined })
+    const w2 = target("writer-b", { machine: undefined, dependencies: ["writer-a"] })
     const checks = Array.from({ length: 8 }, (_, index) => confinedCheck(`check-${index + 1}`))
     const schedule = analyzeSchedule(planOf([w1, w2, ...checks]), true)
 
@@ -168,8 +193,11 @@ describe("analyzeSchedule", () => {
     const mixed = analyzeSchedule(planOf([target("boxed", { machine: "boxed" }), shared1]), true)
     expect(mixed.conflicts).toEqual([{ left: "boxed", right: "tree-1", reason: "shared-tree" }])
 
-    // Confined checks listed before unconfined writers produce the same writer-reader conflict and mode.
-    const reversed = analyzeSchedule(planOf([confinedCheck("c1"), confinedCheck("c2"), target("w1")]), true)
+    // Confined checks listed before a shared-tree writer produce the same writer-reader conflict and mode.
+    const reversed = analyzeSchedule(
+      planOf([confinedCheck("c1"), confinedCheck("c2"), target("w1", { machine: undefined })]),
+      true
+    )
     expect(reversed.mode).toBe("exclusive-writers")
     expect([...reversed.exclusiveLabels]).toEqual(["w1"])
     expect(reversed.conflicts.every((edge) => edge.reason === "writer-reader")).toBe(true)
@@ -187,12 +215,12 @@ describe("analyzeSchedule", () => {
   })
 
   it("keeps disjoint OS conflict components separate and does not mark conflict-free peers exclusive", () => {
-    const linuxW1 = target("linux-w1", { host: "linux" })
-    const linuxW2 = target("linux-w2", { host: "linux" })
+    const linuxW1 = target("linux-w1", { host: "linux", machine: undefined })
+    const linuxW2 = target("linux-w2", { host: "linux", machine: undefined })
     const linuxC1 = confinedCheck("linux-c1", { host: "linux" })
     const linuxC2 = confinedCheck("linux-c2", { host: "linux" })
-    const macW1 = target("mac-w1", { host: "darwin" })
-    const macW2 = target("mac-w2", { host: "darwin" })
+    const macW1 = target("mac-w1", { host: "darwin", machine: undefined })
+    const macW2 = target("mac-w2", { host: "darwin", machine: undefined })
     const schedule = analyzeSchedule(planOf([linuxW1, linuxW2, linuxC1, linuxC2, macW1, macW2]), true)
 
     expect(schedule.mode).toBe("exclusive-writers")
@@ -242,8 +270,8 @@ describe("analyzeSchedule", () => {
   it("falls back to serial when ordinary targets cannot actually run concurrently on one host and leg", () => {
     // Windows targets never run in generated CI and must not unlock exclusive-writers mode.
     const winPlan = planOf([
-      target("w1", { host: "linux" }),
-      target("w2", { host: "linux" }),
+      target("w1", { host: "linux", machine: undefined }),
+      target("w2", { host: "linux", machine: undefined }),
       confinedCheck("win-1", { host: "win32" }),
       confinedCheck("win-2", { host: "win32" })
     ])
@@ -253,7 +281,7 @@ describe("analyzeSchedule", () => {
 
     // Mixed runnable + win32 confined check: still only one runnable check, so zero runnable pairs.
     const mixedWinPlan = planOf([
-      target("w1", { host: "linux" }),
+      target("w1", { host: "linux", machine: undefined }),
       confinedCheck("linux-c1", { host: "linux" }),
       confinedCheck("win-c2", { host: "win32" })
     ])
@@ -261,9 +289,9 @@ describe("analyzeSchedule", () => {
     expect(mixedWin.mode).toBe("serial")
     expect(mixedWin.parallelPairs).toBe(0)
 
-    // Ordered confined checks (c1 -> c2) beside a writer cannot run concurrently with each other.
+    // Ordered confined checks (c1 -> c2) beside a shared-tree writer cannot run concurrently with each other.
     const orderedPlan = planOf([
-      target("w1"),
+      target("w1", { machine: undefined }),
       confinedCheck("c1"),
       confinedCheck("c2", { dependencies: ["c1"] })
     ])
@@ -271,9 +299,9 @@ describe("analyzeSchedule", () => {
     expect(orderedChecks.mode).toBe("serial")
     expect(orderedChecks.parallelPairs).toBe(0)
 
-    // Disjoint-host confined checks beside a hostless writer never run together on one machine.
+    // Disjoint-host confined checks beside a hostless shared-tree writer never run together on one machine.
     const splitHostsPlan = planOf([
-      target("w1", { host: undefined }),
+      target("w1", { host: undefined, machine: undefined }),
       confinedCheck("c-linux", { host: "linux" }),
       confinedCheck("c-mac", { host: "darwin" })
     ])
@@ -281,15 +309,18 @@ describe("analyzeSchedule", () => {
     expect(splitHosts.mode).toBe("serial")
     expect(splitHosts.parallelPairs).toBe(0)
 
-    // A pinned-host writer beside a hostless writer still conflicts (hostless runs on every system).
-    const pinnedAndAnyPlan = planOf([target("linux-only", { host: "linux" }), target("anywhere", { host: undefined })])
+    // A pinned-host shared-tree writer beside a hostless writer still conflicts (hostless runs on every system).
+    const pinnedAndAnyPlan = planOf([
+      target("linux-only", { host: "linux", machine: undefined }),
+      target("anywhere", { host: undefined, machine: undefined })
+    ])
     const pinnedAndAny = analyzeSchedule(pinnedAndAnyPlan, true)
     expect(pinnedAndAny.mode).toBe("serial")
     expect(pinnedAndAny.conflicts).toHaveLength(1)
 
     // Confined checks on separate workflow legs never share a runner invocation.
     const apartLegsPlan = planOf(
-      [target("w1"), confinedCheck("c1"), confinedCheck("c2")],
+      [target("w1", { machine: undefined }), confinedCheck("c1"), confinedCheck("c2")],
       [legOf("1", ["w1", "c1"]), legOf("2", ["c2"])]
     )
     const apartLegs = analyzeSchedule(apartLegsPlan, true)
@@ -298,7 +329,7 @@ describe("analyzeSchedule", () => {
 
     // Confined checks on the same workflow leg do unlock parallel execution without --include-exclusive.
     const sharedLegPlan = planOf(
-      [target("w1"), confinedCheck("c1"), confinedCheck("c2")],
+      [target("w1", { machine: undefined }), confinedCheck("c1"), confinedCheck("c2")],
       [legOf("1", ["w1", "c1", "c2"])]
     )
     const sharedLeg = analyzeSchedule(sharedLegPlan, true)

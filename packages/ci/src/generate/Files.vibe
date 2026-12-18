@@ -5,8 +5,8 @@
  */
 
 import type { Ci } from "../contract/Inventory.vibe"
-import type { Failure, GeneratedFile, GenerateOptions } from "../contract/Parts.vibe"
-import { renderFiles } from "./Render.ts"
+import type { Failure, GeneratedFile } from "../contract/Parts.vibe"
+import { renderFiles, type RenderOptions } from "./Render.ts"
 import { planSteps } from "./Steps.vibe"
 
 /**
@@ -17,7 +17,8 @@ import { planSteps } from "./Steps.vibe"
  * @category parts
  * @since 0.1.0
  */
-export effect function files(inventory: Ci, options?: GenerateOptions): ReadonlyArray<GeneratedFile>!Failure {
-  const plan = try fromResult(planSteps(inventory))
-  return try fromResult(renderFiles(inventory, plan, options, () => planSteps(inventory, false)))
+export effect function files(inventory: Ci, options?: RenderOptions): ReadonlyArray<GeneratedFile>!Failure {
+  const planOptions = options === undefined ? undefined : { durations: options.durations, minWrapMs: options.minWrapMs }
+  const plan = try fromResult(planSteps(inventory, true, planOptions))
+  return try fromResult(renderFiles(inventory, plan, options, () => planSteps(inventory, false, planOptions)))
 }

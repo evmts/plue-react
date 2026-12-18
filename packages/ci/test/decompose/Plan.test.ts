@@ -809,6 +809,36 @@ describe("followed, preceded and keepCommand", () => {
       [...outside, "packages/app/**", "packages/lib/**", "packages/lone/**"].sort()
     )
   })
+
+  it("decomposes vp run / vp test / vp check and nx run-many / nx affected across workspace packages", () => {
+    const vpParts = parts(plan(plain, "vp run -r test"))
+    expect(Object.keys(vpParts).sort()).toEqual(["app", "lib", "lone"])
+    expect(vpParts["lone"]?.command).toBe("vp run --filter=lone test")
+    expect(vpParts["app"]?.command).toBe("vp run --filter=app --filter=lib test")
+
+    const vpCheckParts = parts(plan(plain, "vp check -r"))
+    expect(Object.keys(vpCheckParts).sort()).toEqual(["app", "docs", "lib", "lone"])
+    expect(vpCheckParts["lone"]?.command).toBe("vp check --filter=lone")
+
+    const nxParts = parts(plan(plain, "pnpm exec nx run-many -t test"))
+    expect(Object.keys(nxParts).sort()).toEqual(["app", "lib", "lone"])
+    expect(nxParts["lone"]?.command).toBe("pnpm exec nx run-many --target=test --projects=lone")
+
+    const nxAffectedParts = parts(plan(plain, "nx affected -t test --base=origin/main"))
+    expect(Object.keys(nxAffectedParts).sort()).toEqual(["app", "lib", "lone"])
+    expect(nxAffectedParts["lone"]?.command).toBe("nx run-many --target=test --projects=lone")
+
+    // Root script forwarding to `nx run-many` or `vp check -r` unwraps and splits across packages.
+    const withRootNx = {
+      ...plain,
+      root: {
+        name: "root",
+        scripts: { "test:lib": "nx run-many --target=test", "check:all": "vp check -r" }
+      }
+    }
+    expect(Object.keys(parts(plan(withRootNx, "pnpm run test:lib"))).sort()).toEqual(["app", "lib", "lone"])
+    expect(Object.keys(parts(plan(withRootNx, "pnpm run check:all"))).sort()).toEqual(["app", "docs", "lib", "lone"])
+  })
 })
 
 describe("inputsOf", () => {

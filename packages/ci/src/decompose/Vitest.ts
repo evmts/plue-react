@@ -76,10 +76,22 @@ export interface VitestCoverage {
 }
 
 /**
+ * Parsed Vitest `--shard=K/N` metadata (1-based shard index and total shard
+ * count).
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface VitestShard {
+  readonly index: number
+  readonly count: number
+}
+
+/**
  * A verified non-watch Vitest invocation with its config inputs, coverage
- * policy, full runtime dependencies, discovered test files, and separate
- * eligibility verdicts for typed `S.Vitest({ units: "file" })` emission vs
- * observed shell per-file splitting.
+ * policy, full runtime dependencies, discovered test files, optional shard
+ * metadata, and separate eligibility verdicts for typed
+ * `S.Vitest({ units: "file" })` emission vs observed shell per-file splitting.
  *
  * @category models
  * @since 1.0.0
@@ -93,6 +105,7 @@ export interface RecognizedVitest {
   readonly coverage: VitestCoverage
   readonly passWithNoTests: boolean
   readonly bail: number | undefined
+  readonly shard: VitestShard | undefined
   readonly testFiles: ReadonlyArray<string>
   readonly runtimeDependencyMode: "full"
   readonly runtimeDependencies: ReadonlyArray<string>
@@ -134,6 +147,7 @@ interface ParsedCli {
   readonly cliCoverage: "enabled" | "disabled" | undefined
   readonly passWithNoTests: boolean
   readonly bail: number | undefined
+  readonly shard: VitestShard | undefined
   readonly unmodeledCliFlags: ReadonlyArray<string>
   readonly diagnostics: ReadonlyArray<VitestDiagnostic>
 }
@@ -200,6 +214,17 @@ const parseBool = (raw: string | undefined): boolean | undefined => {
   return undefined
 }
 
+const parseShard = (raw: string | undefined): VitestShard | undefined => {
+  if (raw === undefined) return undefined
+  const match = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(raw)
+  if (match === null) return undefined
+  const index = Number(match[1])
+  const count = Number(match[2])
+  return Number.isSafeInteger(index) && Number.isSafeInteger(count) && index >= 1 && index <= count
+    ? { index, count }
+    : undefined
+}
+
 const unsupportedSubcommands = new Set(["related", "list", "init"])
 
 const parseCliArgs = (args: ReadonlyArray<string>): ParsedCli => {
@@ -208,6 +233,7 @@ const parseCliArgs = (args: ReadonlyArray<string>): ParsedCli => {
   let cliCoverage: "enabled" | "disabled" | undefined
   let passWithNoTests = false
   let bail: number | undefined
+  let shard: VitestShard | undefined
   let explicitRun = false
   const unmodeledCliFlags: Array<string> = []
   const diagnostics: Array<VitestDiagnostic> = []
@@ -258,8 +284,18 @@ const parseCliArgs = (args: ReadonlyArray<string>): ParsedCli => {
       continue
     }
     if (name === "--shard") {
-      diagnostics.push(diag("vitest-sharded", "sharded Vitest runs cannot be split into independent file units"))
-      if (inline === undefined && args[index + 1] !== undefined) index += 1
+      const raw = inline ?? args[index + 1]
+      if (inline === undefined && raw !== undefined && !raw.startsWith("-")) index += 1
+      const parsed = parseShard(raw)
+      if (parsed === undefined) {
+        diagnostics.push(diag("vitest-unknown-flag", `invalid --shard value "${raw ?? ""}"`))
+      } else if (shard !== undefined && (shard.index !== parsed.index || shard.count !== parsed.count)) {
+        diagnostics.push(
+          diag("vitest-unknown-flag", `conflicting --shard values "${shard.index}/${shard.count}" and "${raw}"`)
+        )
+      } else {
+        shard = parsed
+      }
       continue
     }
     if (name === "--changed") {
@@ -367,7 +403,7 @@ const parseCliArgs = (args: ReadonlyArray<string>): ParsedCli => {
     )
   }
 
-  return { config, environment, cliCoverage, passWithNoTests, bail, unmodeledCliFlags, diagnostics }
+  return { config, environment, cliCoverage, passWithNoTests, bail, shard, unmodeledCliFlags, diagnostics }
 }
 
 /**
@@ -424,6 +460,14 @@ export const inspectVitestWords = (
   const runtimeDependencies = [...new Set(context.runtimeDependencies ?? [])].sort()
 
   const typedTargetBlockers: Array<VitestDiagnostic> = []
+  if (cli.shard !== undefined) {
+    typedTargetBlockers.push(
+      diag(
+        "vitest-sharded",
+        `sharded Vitest run (--shard=${cli.shard.index}/${cli.shard.count}) must be coalesced across all ${cli.shard.count} shards before emitting S.Vitest`
+      )
+    )
+  }
   if (runner !== undefined) {
     typedTargetBlockers.push(
       diag("vitest-runner-wrapper", "step carries a GitHub runner wrapper; keep shell execution until runner-free")
@@ -452,6 +496,14 @@ export const inspectVitestWords = (
   }
 
   const shellFileSplitBlockers: Array<VitestDiagnostic> = []
+  if (cli.shard !== undefined) {
+    shellFileSplitBlockers.push(
+      diag(
+        "vitest-sharded",
+        `sharded Vitest run (--shard=${cli.shard.index}/${cli.shard.count}) cannot be split independently without coalescing shards`
+      )
+    )
+  }
   if (coverage.requiresMerge) {
     shellFileSplitBlockers.push(
       diag(
@@ -493,6 +545,7 @@ export const inspectVitestWords = (
       coverage,
       passWithNoTests: cli.passWithNoTests,
       bail: cli.bail,
+      shard: cli.shard,
       testFiles,
       runtimeDependencyMode: "full",
       runtimeDependencies,
@@ -537,6 +590,25 @@ export const inspectVitestStep = (
     }
   }
   return inspectVitestWords(words, step.cwd, context, step.runner)
+}
+
+/**
+ * Returns the deterministic slice of `testFiles` owned by `shard` (matching
+ * Vitest's contiguous 1-based shard partitioning over sorted test files).
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const shardTestFiles = (
+  testFiles: ReadonlyArray<string>,
+  shard: VitestShard
+): ReadonlyArray<string> => {
+  const total = testFiles.length
+  if (total === 0 || shard.count <= 0 || shard.index < 1 || shard.index > shard.count) return []
+  const size = Math.ceil(total / shard.count)
+  const start = (shard.index - 1) * size
+  return testFiles.slice(start, start + size)
 }
 
 /**

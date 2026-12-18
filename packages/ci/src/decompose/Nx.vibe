@@ -1,0 +1,253 @@
+/**
+ * Recognizes Nx workspace task invocations (`nx run-many` and `nx affected`)
+ * and reads `nx.json` target defaults for safe per-package decomposition.
+ *
+ * Accepts only flags that do not alter task semantics or escape the repository.
+ * Unknown flags, interactive modes (`--watch`), or path-escaping arguments fail
+ * closed and keep the step whole.
+ *
+ * @since 1.0.0
+ */
+
+import { readObject } from "./Workspace.vibe"
+
+/**
+ * Structured representation of a recognized `nx run-many` or `nx affected`
+ * command.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface NxCommand {
+  readonly subcommand: "run-many" | "affected"
+  readonly targets: ReadonlyArray<string>
+  readonly projects: ReadonlyArray<string>
+  readonly exclude: ReadonlyArray<string>
+  readonly base: string | undefined
+  readonly head: string | undefined
+  readonly kept: ReadonlyArray<string>
+  readonly args: ReadonlyArray<string>
+}
+
+/**
+ * Target dependency defaults read from `nx.json`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface NxTargetDefault {
+  readonly dependsOn: ReadonlyArray<string>
+}
+
+/**
+ * Minimal static view of `nx.json` relevant to task decomposition.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface NxConfig {
+  readonly targetDefaults: ReadonlyMap<string, NxTargetDefault>
+}
+
+const nxFlags: ReadonlySet<string> = new Set([
+  "--all",
+  "--parallel",
+  "--skip-nx-cache",
+  "--skipNxCache",
+  "--no-cloud",
+  "--skip-remote-cache",
+  "--nx-bail",
+  "--nxBail",
+  "--verbose",
+  "--color",
+  "--no-color",
+  "--uncommitted",
+  "--untracked"
+])
+
+const nxValued: ReadonlySet<string> = new Set([
+  "--target",
+  "--targets",
+  "-t",
+  "--projects",
+  "-p",
+  "--exclude",
+  "--parallel",
+  "--maxParallel",
+  "--max-parallel",
+  "--output-style",
+  "--outputStyle",
+  "--configuration",
+  "-c",
+  "--base",
+  "--head",
+  "--runner"
+])
+
+const projectPattern = /^[A-Za-z0-9_@.*:/-]+$/
+const taskName = /^[A-Za-z0-9_.:-]+$/
+const leaves = (word: string): boolean => /\$\{\{|(?:^|=)[/~]|(?:^|[=/])\.\.(?:\/|$)/.test(word)
+
+const splitCsv = (raw: string): ReadonlyArray<string> => raw.split(",").map((part) => part.trim()).filter(Boolean)
+
+const isListOption = (name: string): boolean =>
+  name === "--target" ||
+  name === "--targets" ||
+  name === "-t" ||
+  name === "--projects" ||
+  name === "-p" ||
+  name === "--exclude"
+
+/**
+ * Parses `nx run-many ...` or `nx affected ...` words (after the `nx` binary
+ * word). Returns `undefined` for any other Nx command or when an unknown flag,
+ * invalid target/project selector, or path-escaping argument is present.
+ *
+ * @category recognizing
+ * @since 1.0.0
+ */
+export const parseNx = (words: ReadonlyArray<string>): NxCommand | undefined => {
+  const subcommand = words[0]
+  if (subcommand !== "run-many" && subcommand !== "affected") return undefined
+  const targets: Array<string> = []
+  const projects: Array<string> = []
+  const exclude: Array<string> = []
+  const kept: Array<string> = []
+  let args: ReadonlyArray<string> = []
+  let base: string | undefined
+  let head: string | undefined
+
+  for (let at = 1; at < words.length;) {
+    const word = words[at] as string
+    if (word === "--") {
+      args = words.slice(at + 1)
+      break
+    }
+    const equals = word.indexOf("=")
+    const name = word.startsWith("--") && equals > 0 ? word.slice(0, equals) : word
+    const inline = word.startsWith("--") && equals > 0 ? word.slice(equals + 1) : undefined
+
+    // `--parallel` may be boolean or valued (`--parallel=4` or `--parallel 4`).
+    if (name === "--parallel") {
+      if (inline !== undefined) {
+        if (!/^(?:true|false|[1-9][0-9]*)$/.test(inline)) return undefined
+        kept.push(word)
+        at += 1
+      } else if (words[at + 1] !== undefined && /^[1-9][0-9]*$/.test(words[at + 1] as string)) {
+        kept.push(word, words[at + 1] as string)
+        at += 2
+      } else {
+        kept.push(word)
+        at += 1
+      }
+      continue
+    }
+
+    if (inline === undefined && nxFlags.has(name)) {
+      if (name !== "--all") kept.push(word)
+      at += 1
+      continue
+    }
+
+    if (!nxValued.has(name)) return undefined
+
+    if (isListOption(name)) {
+      const collected: Array<string> = []
+      if (inline !== undefined) {
+        collected.push(...splitCsv(inline))
+        at += 1
+      } else {
+        at += 1
+        while (at < words.length && !(words[at] as string).startsWith("-")) {
+          collected.push(...splitCsv(words[at] as string))
+          at += 1
+        }
+      }
+      if (collected.length === 0) return undefined
+      if (name === "--target" || name === "--targets" || name === "-t") {
+        if (collected.some((value) => !taskName.test(value))) return undefined
+        targets.push(...collected)
+      } else if (name === "--projects" || name === "-p") {
+        if (collected.some((value) => !projectPattern.test(value) || leaves(value))) return undefined
+        projects.push(...collected)
+      } else {
+        if (collected.some((value) => !projectPattern.test(value) || leaves(value))) return undefined
+        exclude.push(...collected)
+      }
+      continue
+    }
+
+    const value = inline ?? words[at + 1]
+    if (value === undefined || value === "" || (inline === undefined && value.startsWith("-"))) return undefined
+    if (leaves(value)) return undefined
+    if (name === "--base") {
+      base = value
+    } else if (name === "--head") {
+      head = value
+    } else {
+      kept.push(...(inline === undefined ? [word, value] : [word]))
+    }
+    at += inline === undefined ? 2 : 1
+  }
+
+  if (targets.length === 0 || args.some(leaves)) return undefined
+  // Reject negated exclusions or `--exclude` when we cannot express them soundly in `Selection`.
+  if (exclude.length > 0 || projects.some((value) => value.startsWith("!"))) return undefined
+  return {
+    subcommand,
+    targets: [...new Set(targets)],
+    projects,
+    exclude,
+    base,
+    head,
+    kept,
+    args
+  }
+}
+
+/**
+ * Renders a recognized Nx command scoped to a concrete set of workspace
+ * package names (`nx run-many --targets=... --projects=...`).
+ *
+ * @category rendering
+ * @since 1.0.0
+ */
+export const renderNx = (
+  launch: ReadonlyArray<string>,
+  parsed: NxCommand,
+  names: ReadonlyArray<string>
+): ReadonlyArray<string> => [
+  ...launch,
+  "run-many",
+  ...(parsed.targets.length === 1
+    ? [`--target=${parsed.targets[0]}`]
+    : [`--targets=${parsed.targets.join(",")}`]),
+  ...(names.length === 0 ? [] : [`--projects=${names.join(",")}`]),
+  ...parsed.kept,
+  ...(parsed.args.length === 0 ? [] : ["--", ...parsed.args])
+]
+
+/**
+ * Reads `targetDefaults` from `nx.json`, or `undefined` if `text` is not a
+ * valid JSON object.
+ *
+ * @category reading
+ * @since 1.0.0
+ */
+export const readNxConfig = (text: string): NxConfig | undefined => {
+  const root = readObject(text)
+  if (root === undefined) return undefined
+  const defaults = new Map<string, NxTargetDefault>()
+  const rawDefaults = root["targetDefaults"]
+  if (typeof rawDefaults === "object" && rawDefaults !== null && !Array.isArray(rawDefaults)) {
+    for (const [name, value] of Object.entries(rawDefaults)) {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) continue
+      const rawDeps = (value as Record<string, unknown>)["dependsOn"]
+      const dependsOn = Array.isArray(rawDeps)
+        ? rawDeps.filter((entry): entry is string => typeof entry === "string")
+        : []
+      defaults.set(name, { dependsOn })
+    }
+  }
+  return { targetDefaults: defaults }
+}

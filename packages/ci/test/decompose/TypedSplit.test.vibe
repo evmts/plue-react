@@ -142,7 +142,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
             secrets: [],
             runner: "__ci_load ''",
             from: "ci.yml:test:2",
-            inOrder: true
+            atOnce: true
           })
           // Observed split omits declared inputs so node_modules and postinstall outputs are counted.
           for (const part of list.slice(1)) expect(part.inputs).toBeUndefined()
@@ -157,6 +157,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
       const single = ci([install, step("ci.yml:test:2", "pnpm --filter ui run test")])
       expect(try splitStatic(root, single)).toEqual(single)
 
+      // Lockfile-verified install without --ignore-scripts, plus corepack/cache/read-only prefixes, splits by default!
+      const lockfileOnly = ci([
+        step("ci.yml:test:0a", "corepack enable"),
+        step("ci.yml:test:0b", "__store=$SMITHERS_CI_CACHE_STORE\necho 'Cache restored'", {
+          env: { SMITHERS_CI_CACHE_PATH: "~/.pnpm-store", SMITHERS_CI_CACHE_KEY: "pnpm-lock" }
+        }),
+        step("ci.yml:test:0c", "node -v && pnpm -v"),
+        step("ci.yml:test:1", "pnpm install --frozen-lockfile"),
+        sweep
+      ])
+      const splitLockfile = stepsOf(try split(root, lockfileOnly))
+      expect(splitLockfile.map((s) => s.id)).toEqual([
+        "ci.yml:test:0a",
+        "ci.yml:test:0b",
+        "ci.yml:test:0c",
+        "ci.yml:test:1",
+        "ci.yml:test:2:core",
+        "ci.yml:test:2:ui",
+        "ci.yml:test:2:web"
+      ])
+      expect(splitLockfile.slice(4).every((s) => s.atOnce === true && s.inOrder === undefined)).toBe(true)
+
+      // Bare unlocked `pnpm install` without --frozen-lockfile or --ignore-scripts still requires opt-in postInstall: true.
       const withHooks = ci([step("ci.yml:test:1", "pnpm install"), sweep])
       expect(try split(root, withHooks)).toEqual(withHooks)
       expect(stepsOf(try splitWith({ postInstall: true })(root, withHooks))).toHaveLength(4)
@@ -193,20 +216,36 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
         step("j:1", "bun install --frozen-lockfile --ignore-scripts"),
         step("j:2", "bunx turbo run test")
       ])))
-      expect(afterTurbo.map((s) => [s.id, s.command, s.inputs, s.inOrder])).toEqual([
-        ["j:1", "bun install --frozen-lockfile --ignore-scripts", undefined, undefined],
-        ["j:2:a", "bunx turbo run test --filter=a", undefined, true],
-        ["j:2:b", "bunx turbo run test --filter=b", undefined, true]
+      expect(afterTurbo.map((s) => [s.id, s.command, s.inputs, s.inOrder, s.atOnce])).toEqual([
+        ["j:1", "bun install --frozen-lockfile --ignore-scripts", undefined, undefined, undefined],
+        ["j:2:a", "bunx turbo run test --filter=a", undefined, undefined, true],
+        ["j:2:b", "bunx turbo run test --filter=b", undefined, undefined, true]
       ])
 
       const afterNpm = stepsOf(try splitStatic(root, ci([
         step("j:1", "npm ci --ignore-scripts"),
         step("j:2", "npm run test --workspaces --if-present")
       ])))
-      expect(afterNpm.map((s) => [s.id, s.command, s.inputs, s.inOrder])).toEqual([
-        ["j:1", "npm ci --ignore-scripts", undefined, undefined],
-        ["j:2:a", "npm run test --workspace=a --if-present", undefined, true],
-        ["j:2:b", "npm run test --workspace=b --if-present", undefined, true]
+      expect(afterNpm.map((s) => [s.id, s.command, s.inputs, s.inOrder, s.atOnce])).toEqual([
+        ["j:1", "npm ci --ignore-scripts", undefined, undefined, undefined],
+        ["j:2:a", "npm run test --workspace=a --if-present", undefined, undefined, true],
+        ["j:2:b", "npm run test --workspace=b --if-present", undefined, undefined, true]
+      ])
+
+      // Mutating post-install sweeps (such as `build`) still preserve `inOrder: true` instead of parallel fan-out.
+      const buildRoot = try repository({
+        "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"] }),
+        "packages/a/package.json": manifest("a", { build: "node -e 0" }),
+        "packages/b/package.json": manifest("b", { build: "node -e 0" })
+      })
+      const afterBuild = stepsOf(try splitStatic(buildRoot, ci([
+        step("b:1", "npm ci"),
+        step("b:2", "npm run build --workspaces")
+      ])))
+      expect(afterBuild.map((s) => [s.id, s.inOrder, s.atOnce])).toEqual([
+        ["b:1", undefined, undefined],
+        ["b:2:a", true, undefined],
+        ["b:2:b", true, undefined]
       ])
     })
 

@@ -147,8 +147,36 @@ describe("Zig.split", () => {
     ])
   })
 
-  it("leaves a step that starts under the root alone: the named steps are those of the root's build", () => {
-    expect(Zig.split(step("zig build test", { cwd: "tools/gen" }), groups)).toBeUndefined()
+  it("splits steps starting in a valid static subdirectory with subdirectory-scoped cache shares", () => {
+    const parts = Zig.split(step("zig build test", { cwd: "langs/zig", name: "Zig" }), groups)
+    expect(parts).toEqual([
+      {
+        id: "justfile:test:1:test-core",
+        command: "zig build test-core",
+        name: "Zig (test-core)",
+        cwd: "langs/zig",
+        env: {},
+        secrets: [],
+        from: "justfile:test:1",
+        atOnce: true,
+        shares: ["langs/zig/.zig-cache", "~/.cache/zig"]
+      },
+      {
+        id: "justfile:test:1:test cli",
+        command: "zig build 'test cli'",
+        name: "Zig (test cli)",
+        cwd: "langs/zig",
+        env: {},
+        secrets: [],
+        from: "justfile:test:1",
+        atOnce: true,
+        shares: ["langs/zig/.zig-cache", "~/.cache/zig"]
+      }
+    ])
+    expect(Zig.validSubdir(step("zig build test", { cwd: "langs/zig" }))).toBe(true)
+    expect(Zig.subdirOf("./langs/zig/")).toBe("langs/zig")
+    expect(Zig.cachesFor("langs/zig")).toEqual(["langs/zig/.zig-cache", "~/.cache/zig"])
+    expect(Zig.cachesFor(".")).toEqual([".zig-cache", "~/.cache/zig"])
     expect(Zig.split(step("zig build test", { cwd: "." }), groups)?.length).toBe(2)
   })
 
@@ -224,5 +252,57 @@ jobs:
     expect(requested).toEqual([["test"]])
     expect(plainOnly.jobs.flatMap((job) => job.steps.map((step) => step.command)))
       .toEqual(["zig build test-core", "zig build test-cli"])
+  })))
+})
+
+it("probes and splits subdirectory Zig projects when build.zig exists in that subdir", async () => {
+  await Effect.runPromise(live(Effect.gen(function*() {
+    const { root, commits } = yield* repository([{
+      at: 0,
+      files: {
+        "langs/zig/build.zig": "// zig build\n",
+        "langs/zig/src/main.zig": "pub fn main() void {}\n"
+      }
+    }])
+    const probed: Array<readonly [dir: string, steps: ReadonlyArray<string>]> = []
+    const split = splitWith({
+      zigGroups: (dir, names) =>
+        Effect.sync(() => {
+          probed.push([dir, names])
+          return [["test-unit", "test-integration"]]
+        })
+    })
+    const inventory = ci({
+      version: 1 as const,
+      repository: "wevm/incur",
+      commit: commits[0]!,
+      toolchains: [],
+      jobs: [{
+        id: "ci.yml:zig",
+        source: "github-actions",
+        file: ".github/workflows/ci.yml",
+        name: "Verify / Zig",
+        needs: [],
+        triggers: ["push"],
+        matrix: [],
+        steps: [step("zig build test", { id: "ci.yml:zig:1", cwd: "langs/zig", name: "Test Zig" })],
+        unsupported: []
+      }]
+    })
+    const after = yield* split(root, inventory)
+    expect(probed).toHaveLength(1)
+    expect(probed[0]?.[0].endsWith("/langs/zig")).toBe(true)
+    expect(probed[0]?.[1]).toEqual(["test"])
+    const splitSteps = after.jobs.flatMap((job) => job.steps)
+    expect(splitSteps.map((s) => [s.id, s.command, s.cwd, s.atOnce, s.shares])).toEqual([
+      ["ci.yml:zig:1:test-unit", "zig build test-unit", "langs/zig", true, ["langs/zig/.zig-cache", "~/.cache/zig"]],
+      [
+        "ci.yml:zig:1:test-integration",
+        "zig build test-integration",
+        "langs/zig",
+        true,
+        ["langs/zig/.zig-cache", "~/.cache/zig"]
+      ]
+    ])
   })))
 })

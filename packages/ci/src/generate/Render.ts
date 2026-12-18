@@ -16,14 +16,68 @@ import { portablePlan } from "./PortablePlan.ts"
 import { analyzeSchedule, isConfined, type SchedulePlan } from "./Schedule.ts"
 import {
   cacheDisabled,
+  type DurationLookup,
   hostedEventInputs,
   type Leg,
+  readDuration,
   repositoryLabel,
+  resolveMinWrapMs,
   type StepPlan,
   type StepTarget,
   workflowPath
 } from "./Steps.vibe"
 import * as Yaml from "./Yaml.vibe"
+
+/**
+ * Extended options accepted by {@link renderFiles} and `generate/files`,
+ * adding optional measured step/target durations for critical-path scheduling
+ * and the short-step overhead guard while remaining assignable from
+ * {@link GenerateOptions}.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface RenderOptions extends GenerateOptions {
+  /** Measured durations in milliseconds keyed by target label, `//:label`, step id, or `job/step`. */
+  readonly durations?: DurationLookup | undefined
+  /**
+   * Minimum measured step duration in milliseconds to wrap into a cached target.
+   * Defaults to `3000` when `durations` are provided. Set to `false` or `0` to opt out.
+   */
+  readonly minWrapMs?: number | false | undefined
+}
+
+const resolveDurations = (
+  plan: StepPlan,
+  durations: DurationLookup | undefined
+): ReadonlyMap<string, number> | undefined => {
+  const resolved = new Map<string, number>()
+  for (const target of plan.targets) {
+    const value = target.durationMs ??
+      readDuration(durations, target.label) ??
+      readDuration(durations, `//:${target.label}`) ??
+      readDuration(durations, target.step) ??
+      readDuration(durations, `${target.job}/${target.step}`)
+    if (value !== undefined) resolved.set(target.label, value)
+  }
+  return resolved.size > 0 ? resolved : undefined
+}
+
+const rankIndexOf = (schedule: SchedulePlan): ReadonlyMap<string, number> =>
+  new Map(schedule.rankedLabels.map((label, index) => [label, index]))
+
+const orderByRank = <A>(
+  items: ReadonlyArray<A>,
+  labelOf: (item: A) => string,
+  ranks: ReadonlyMap<string, number>
+): ReadonlyArray<A> => {
+  if (ranks.size === 0) return items
+  return [...items].sort((left, right) => {
+    const leftRank = ranks.get(labelOf(left)) ?? Number.MAX_SAFE_INTEGER
+    const rightRank = ranks.get(labelOf(right)) ?? Number.MAX_SAFE_INTEGER
+    return leftRank - rightRank
+  })
+}
 
 // The name of the generated workspace's cache directory. The directory itself is outside the checkout.
 const cacheDirectory = ".flows"
@@ -274,13 +328,14 @@ const renderTarget = (
   variables: ReadonlyMap<string, string>,
   narrowed: boolean,
   passed: ReadonlyArray<string>,
-  exclusive: boolean
+  exclusive: boolean,
+  shortUnwrapped: boolean
 ): string => {
   // A process-wide declaration cannot also appear in observe.env or given.env.
   const target = { ...step, runEnv: step.runEnv.filter((name) => !passed.includes(name)) }
   const data = [...filesOf(target, narrowed), ...target.dependencies.map((label) => variables.get(label) as string)]
-  // Run opted-out steps as uncached builds, retaining their existing sandbox and dependencies.
-  const uncached = target.keeps || cacheDisabled(target.env)
+  // Run opted-out steps (and tiny steps below `minWrapMs`) as uncached builds, retaining their sandbox and dependencies.
+  const uncached = target.keeps || cacheDisabled(target.env) || shortUnwrapped
   const confined = isConfined(target, narrowed)
   const observed = !uncached && !confined && !builds(target, narrowed)
   const held = !uncached && confined && target.runEnv.length > 0
@@ -323,10 +378,18 @@ const renderDeclaration = (
   plan: StepPlan,
   narrowed: boolean,
   passed: ReadonlyArray<string>,
-  schedule: SchedulePlan
+  schedule: SchedulePlan,
+  durations: ReadonlyMap<string, number> | undefined,
+  minWrapMs: number
 ): string => {
   const shared = plan.targets.length > sharedInputsAbove
   const variables = new Map(plan.targets.map((target, index) => [target.label, `step${index}`]))
+  const ranks = rankIndexOf(schedule)
+  const orderedEntries = orderByRank(
+    plan.targets.map((target, index) => ({ label: target.label, index })),
+    (entry) => entry.label,
+    ranks
+  )
   return [
     comment(generated),
     ...(plan.notes.length === 0 ? [] : [comment(`Not reproduced from the original CI: see ${notesPath}`)]),
@@ -344,14 +407,24 @@ const renderDeclaration = (
     ),
     `const repository = ${shared ? `S.Filegroup({ srcs: [S.glob("//**")] })` : `S.glob("//**")`}`,
     ``,
-    ...plan.targets.map((target, index) =>
-      renderTarget(target, index, variables, narrowed, passed, schedule.exclusiveLabels.has(target.label))
-    ),
+    ...plan.targets.map((target, index) => {
+      const measuredMs = durations?.get(target.label)
+      const shortUnwrapped = minWrapMs > 0 && measuredMs !== undefined && measuredMs < minWrapMs
+      return renderTarget(
+        target,
+        index,
+        variables,
+        narrowed,
+        passed,
+        schedule.exclusiveLabels.has(target.label),
+        shortUnwrapped
+      )
+    }),
     `export const Package = S.Package({`,
     `  targets: {`,
     [
       ...(shared ? [`    ${text(repositoryLabel)}: repository`] : []),
-      ...plan.targets.map((target, index) => `    ${text(target.label)}: step${index}`)
+      ...orderedEntries.map(({ label, index }) => `    ${text(label)}: step${index}`)
     ].join(",\n"),
     `  }`,
     `})`,
@@ -462,8 +535,14 @@ const renderLeg = (leg: Leg, varying: ReadonlySet<string>, publish?: ReadonlyArr
       .map((toolchain) => Yaml.entry(versionKey(toolchain.name), githubText(toolchain.version as string)))
   ]))
 
-const renderLegs = (legs: ReadonlyArray<Leg>): string =>
-  [hashComment(generated), ...legs.flatMap((leg) => leg.labels.map((label) => `${leg.id} //:${label}`)), ``].join("\n")
+const renderLegs = (legs: ReadonlyArray<Leg>, schedule: SchedulePlan): string => {
+  const ranks = rankIndexOf(schedule)
+  return [
+    hashComment(generated),
+    ...legs.flatMap((leg) => orderByRank(leg.labels, (label) => label, ranks).map((label) => `${leg.id} //:${label}`)),
+    ``
+  ].join("\n")
+}
 
 // A shell script as a step runs it, one line per command. Each line fits in the workflow's width.
 const script = (lines: ReadonlyArray<string>): string => `${lines.join("\n")}\n`
@@ -801,16 +880,21 @@ const publishingJobs = (
   varying: ReadonlySet<string>,
   setup: ReadonlyArray<Yaml.Item | string>,
   installed: string,
-  cache: string | undefined
+  cache: string | undefined,
+  schedule: SchedulePlan
 ): ReadonlyArray<Yaml.Entry> => {
   if (!confined || !plan.triggers.includes("push")) return []
-  const labels = new Set(
+  const ranks = rankIndexOf(schedule)
+  const eligibleLabels = orderByRank(
     plan.targets.filter((target) =>
       !cacheDisabled(target.env) && isConfined(target, confined) && target.machine === undefined &&
       target.outputs === undefined && target.dependencies.length === 0 &&
       (target.host === undefined || target.host === "linux") && /^[A-Za-z0-9._-]+$/.test(target.label)
-    ).map((target) => target.label)
+    ).map((target) => target.label),
+    (label) => label,
+    ranks
   )
+  const labels = new Set(eligibleLabels)
   if (labels.size === 0) return []
   const rows = plan.legs.length === 0
     ? plan.runners.filter((os) => hostOf(os) === "linux").map((os) =>
@@ -819,13 +903,13 @@ const publishingJobs = (
       ]))
     )
     : plan.legs.flatMap((leg) => {
-      const targets = leg.labels.filter((label) => labels.has(label))
+      const targets = orderByRank(leg.labels.filter((label) => labels.has(label)), (label) => label, ranks)
       if (hostOf(leg.runner) !== "linux" || targets.length === 0) return []
       return [renderLeg(leg, varying, targets)]
     })
   if (rows.length === 0) return []
   const selection = plan.legs.length === 0
-    ? [...labels].map((label) => shellWord(`//:${label}`)).join(" ")
+    ? eligibleLabels.map((label) => shellWord(`//:${label}`)).join(" ")
     : "${{ matrix.targets }}"
   // A run script has a 21,000 character limit. An oversized optional
   // publisher must not invalidate verification.
@@ -978,7 +1062,8 @@ const renderWorkflow = (
       ...sandboxSetup
     ],
     installed,
-    cache
+    cache,
+    schedule
   )
   const execution = lazy
     ? lazySteps(
@@ -1079,9 +1164,11 @@ const renderWorkflow = (
  * the schedule falls back to whole-run serialization.
  */
 const renderTargetMap = (plan: StepPlan, schedule: SchedulePlan): string => {
+  const ranks = rankIndexOf(schedule)
+  const orderedTargets = orderByRank(plan.targets, (target) => target.label, ranks)
   const map: TargetMap = {
     version: 1,
-    targets: plan.targets.flatMap((target) =>
+    targets: orderedTargets.flatMap((target) =>
       [target, ...target.also].map((step) => ({
         label: `//:${target.label}`,
         job: step.job,
@@ -1138,17 +1225,20 @@ const renderNotes = (notes: ReadonlyArray<string>): string =>
 export const renderFiles = (
   inventory: Inventory,
   plan: StepPlan,
-  options: GenerateOptions | undefined,
+  options: RenderOptions | undefined,
   wide: () => Result.Result<StepPlan, Failure>
 ): Result.Result<ReadonlyArray<GeneratedFile>, Failure> => {
   const fits = (content: string): boolean => new TextEncoder().encode(content).length <= maximumPackageBytes
   const passed = options?.inheritEnv ?? []
-  const narrowedSchedule = analyzeSchedule(plan, true)
-  const narrowed = renderDeclaration(inventory, plan, true, passed, narrowedSchedule)
+  const minWrapMs = resolveMinWrapMs(options?.minWrapMs)
+  const narrowedDurations = resolveDurations(plan, options?.durations)
+  const narrowedSchedule = analyzeSchedule(plan, true, narrowedDurations)
+  const narrowed = renderDeclaration(inventory, plan, true, passed, narrowedSchedule, narrowedDurations, minWrapMs)
   if (fits(narrowed)) return Result.succeed(filesOfPlan(inventory, plan, options, narrowed, true, narrowedSchedule))
   return Result.flatMap(wide(), (widened) => {
-    const widenedSchedule = analyzeSchedule(widened, false)
-    const targets = renderDeclaration(inventory, widened, false, passed, widenedSchedule)
+    const widenedDurations = resolveDurations(widened, options?.durations)
+    const widenedSchedule = analyzeSchedule(widened, false, widenedDurations)
+    const targets = renderDeclaration(inventory, widened, false, passed, widenedSchedule, widenedDurations, minWrapMs)
     if (fits(targets)) return Result.succeed(filesOfPlan(inventory, widened, options, targets, false, widenedSchedule))
     return Result.fail({
       code: "unsupported",
@@ -1192,7 +1282,7 @@ const filesOfPlan = (
     { path: workspacePath, content: targets },
     { path: packIgnorePath, content: renderPackIgnore() },
     { path: targetMapPath, content: renderTargetMap(plan, schedule), written: false },
-    ...(plan.legs.length === 0 ? [] : [{ path: legsPath, content: renderLegs(plan.legs) }]),
+    ...(plan.legs.length === 0 ? [] : [{ path: legsPath, content: renderLegs(plan.legs, schedule) }]),
     ...(notes.length === 0 ? [] : [{ path: notesPath, content: renderNotes(notes) }])
   ]
 }

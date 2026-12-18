@@ -224,11 +224,17 @@ export const analyzeSchedule = (
 
   const conflictReason = (one: StepTarget, other: StepTarget): ConflictReason | undefined => {
     if (ordered(one, other) || apart(one, other) || together(one, other)) return undefined
-    const oneConfined = (isolation.get(one.label) as TargetIsolation).confined
-    const otherConfined = (isolation.get(other.label) as TargetIsolation).confined
-    if (oneConfined && otherConfined) return undefined
-    if (oneConfined !== otherConfined) return "writer-reader"
-    return one.machine !== undefined && other.machine !== undefined ? "shared-host-resources" : "shared-tree"
+    const oneIso = isolation.get(one.label) as TargetIsolation
+    const otherIso = isolation.get(other.label) as TargetIsolation
+    if (oneIso.confined && otherIso.confined) return undefined
+    // Two targets on distinct isolated checkouts (separate private `machine` checkouts, or a confined read-only
+    // sandbox beside a private `machine` checkout) cannot mutate each other's checkout, home, or `/tmp`, so they
+    // do not conflict and do not force `--jobs 1`.
+    if (oneIso.isolatedCheckout && otherIso.isolatedCheckout) {
+      return one.machine !== undefined && one.machine === other.machine ? "shared-tree" : undefined
+    }
+    if (oneIso.confined !== otherIso.confined) return "writer-reader"
+    return "shared-tree"
   }
 
   const conflicts: Array<ConflictEdge> = []
@@ -300,7 +306,8 @@ export const analyzeSchedule = (
     for (let rightIndex = leftIndex + 1; rightIndex < ordinary.length; rightIndex += 1) {
       const right = ordinary[rightIndex] as StepTarget
       if (right.host === "win32") continue
-      if (ordered(left, right) || apart(left, right) || left.machine !== undefined || !sameLeg(left, right)) continue
+      const sameMachine = left.machine !== undefined && left.machine === right.machine
+      if (ordered(left, right) || apart(left, right) || sameMachine || !sameLeg(left, right)) continue
       parallelPairs += 1
     }
   }
