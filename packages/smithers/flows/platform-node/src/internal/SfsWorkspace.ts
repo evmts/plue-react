@@ -16,6 +16,7 @@ import * as Os from "node:os"
 import * as Path from "node:path"
 import { promisify } from "node:util"
 import type { NodeSfsWorkspaceOptions } from "../NodeSfsWorkspace.ts"
+import { WorkspaceHostError } from "./WorkspaceHostError.ts"
 
 const execFileAsync = promisify(execFile)
 
@@ -119,7 +120,7 @@ const ctlRequest = (
     )
     req.on("error", reject)
     req.on("timeout", () => {
-      req.destroy(new Error(`sfs control request timed out: ${method} ${path}`))
+      req.destroy(new WorkspaceHostError("SfsTransport", `sfs control request timed out: ${method} ${path}`))
     })
     if (bodyText.length > 0) req.write(bodyText)
     req.end()
@@ -202,7 +203,12 @@ const copyTreeCloneOrCopy = async (
       if (excluded.has(entry.name) || excluded.has(rel)) continue
       const from = Path.join(src, entry.name)
       const to = Path.join(dst, entry.name)
-      if (from === targetDir) throw new Error("clone state directory must be outside the captured tree or excluded")
+      if (from === targetDir) {
+        throw new WorkspaceHostError(
+          "SfsSnapshot",
+          "clone state directory must be outside the captured tree or excluded"
+        )
+      }
       let description: ReadonlyArray<string | number>
       if (entry.isSymbolicLink()) {
         const target = await Fs.readlink(from)
@@ -224,7 +230,7 @@ const copyTreeCloneOrCopy = async (
         blobCount++
         description = ["file", rel, st.mode & 0o777, st.size, hash.digest("hex")]
       } else {
-        throw new Error(`unsupported file in clone snapshot: ${rel}`)
+        throw new WorkspaceHostError("SfsSnapshot", `unsupported file in clone snapshot: ${rel}`)
       }
       manifest.update(JSON.stringify(description)).update("\n")
       entryCount++
@@ -277,7 +283,7 @@ export const makeWithHost = (
       const [child, parent] = await Promise.all([Fs.lstat(root), Fs.lstat(Path.dirname(root))])
       if (!child.isDirectory() || child.dev !== parent.dev) {
         quarantinedLeases.add(root)
-        throw new Error(`refusing to delete replaced directory or live mountpoint: ${root}`)
+        throw new WorkspaceHostError("SfsCleanup", `refusing to delete replaced directory or live mountpoint: ${root}`)
       }
       await Fs.rm(root, { recursive: true, force: true })
     }
@@ -448,7 +454,10 @@ export const makeWithHost = (
                 (resolve, reject) => {
                   let stdoutBuf = ""
                   let stderrBuf = ""
-                  const timer = setTimeout(() => reject(new Error(`sfsd ready timeout: ${stderrBuf}`)), 15_000)
+                  const timer = setTimeout(
+                    () => reject(new WorkspaceHostError("SfsDaemon", `sfsd ready timeout: ${stderrBuf}`)),
+                    15_000
+                  )
                   child.once("error", (error) => {
                     clearTimeout(timer)
                     reject(error)
@@ -463,7 +472,7 @@ export const makeWithHost = (
                     if ((nl < 0 ? stdoutBuf.length : nl) > 65536) {
                       clearTimeout(timer)
                       stdoutBuf = "\n"
-                      reject(new Error("oversized sfsd ready payload"))
+                      reject(new WorkspaceHostError("SfsDaemon", "oversized sfsd ready payload"))
                       return
                     }
                     if (nl >= 0) {
@@ -477,7 +486,12 @@ export const makeWithHost = (
                         if (parsed.ready === true && typeof parsed.ctlPort === "number") {
                           resolve({ ctlPort: parsed.ctlPort, nfsPort: parsed.nfsPort })
                         } else {
-                          reject(new Error(`unexpected sfsd ready payload: ${stdoutBuf.slice(0, nl)}`))
+                          reject(
+                            new WorkspaceHostError(
+                              "SfsDaemon",
+                              `unexpected sfsd ready payload: ${stdoutBuf.slice(0, nl)}`
+                            )
+                          )
                         }
                       } catch (err) {
                         reject(err)
@@ -486,7 +500,7 @@ export const makeWithHost = (
                   })
                   child.once("exit", (code) => {
                     clearTimeout(timer)
-                    reject(new Error(`sfsd exited early with code ${code}: ${stderrBuf}`))
+                    reject(new WorkspaceHostError("SfsDaemon", `sfsd exited early with code ${code}: ${stderrBuf}`))
                   })
                 }
               )
@@ -494,7 +508,10 @@ export const makeWithHost = (
               if (daemonMode === "fuse") {
                 const verified = await isLinuxFuseMounted(host, mountRoot)
                 if (verified === undefined) {
-                  throw new Error(`sfsd reported ready, but ${mountRoot} failed fuse.sfs mountinfo verification`)
+                  throw new WorkspaceHostError(
+                    "SfsMount",
+                    `sfsd reported ready, but ${mountRoot} failed fuse.sfs mountinfo verification`
+                  )
                 }
               }
               managedDaemon = {
@@ -554,17 +571,17 @@ export const makeWithHost = (
                 })
                 if (isImportCacheFull(res)) {
                   if (mode === "required") {
-                    throw new Error(`HTTP 413 CacheFull during snapshot import: ${res.raw}`)
+                    throw new WorkspaceHostError("SfsSnapshot", `HTTP 413 CacheFull during snapshot import: ${res.raw}`)
                   }
                   const local = captured ?? await capture()
                   ref = { ...local, snapshotId: opts.snapshotId ?? `clone-${local.manifestDigest}` }
                 } else {
                   if (res.status < 200 || res.status >= 300 || typeof res.body !== "object" || res.body === null) {
-                    throw new Error(`HTTP ${res.status}: ${res.raw}`)
+                    throw new WorkspaceHostError("SfsSnapshot", `HTTP ${res.status}: ${res.raw}`)
                   }
                   ref = res.body as SfsWorkspace.SnapshotRef
                   if (!ref.snapshotId || !/^[a-f0-9]{64}$/.test(ref.manifestDigest)) {
-                    throw new Error("invalid SFS snapshot response")
+                    throw new WorkspaceHostError("SfsSnapshot", "invalid SFS snapshot response")
                   }
                   daemonPinned = true
                 }
@@ -576,7 +593,10 @@ export const makeWithHost = (
                     existing.digest !== captured.manifestDigest ||
                     (!(!daemonPinned && existing.daemonPinned) && existing.ref.manifestDigest !== ref.manifestDigest)
                   ) {
-                    throw new Error(`snapshot ${ref.snapshotId} already pins different content`)
+                    throw new WorkspaceHostError(
+                      "SfsSnapshot",
+                      `snapshot ${ref.snapshotId} already pins different content`
+                    )
                   }
                   return existing.ref
                 }
@@ -590,7 +610,10 @@ export const makeWithHost = (
               } else {
                 const existing = cloneBases.get(ref.snapshotId)
                 if (existing !== undefined && existing.ref.manifestDigest !== ref.manifestDigest) {
-                  throw new Error(`snapshot ${ref.snapshotId} already pins different content`)
+                  throw new WorkspaceHostError(
+                    "SfsSnapshot",
+                    `snapshot ${ref.snapshotId} already pins different content`
+                  )
                 }
               }
               return ref
@@ -615,7 +638,7 @@ export const makeWithHost = (
         daemon.ctlToken
       )
       if (result.status !== 200 && result.status !== 404) {
-        throw new Error(`could not discard view ${viewId}: HTTP ${result.status}`)
+        throw new WorkspaceHostError("SfsDiscard", `could not discard view ${viewId}: HTTP ${result.status}`)
       }
     }
 
@@ -631,7 +654,7 @@ export const makeWithHost = (
             if (lease.backend === "clone-fallback") return await removeClone(lease.root)
             if (lease.backend === "nfs") {
               if (!(await isExpectedNfsMount(host, lease.root, lease.viewId))) {
-                throw new Error(`unverified NFS mount at ${lease.root}`)
+                throw new WorkspaceHostError("SfsMount", `unverified NFS mount at ${lease.root}`)
               }
               await host.exec("/sbin/umount", [lease.root], { timeout: 10_000 })
               await Fs.rmdir(lease.root)
@@ -656,17 +679,19 @@ export const makeWithHost = (
       viewId: string,
       opts: SfsWorkspace.AcquireLeaseOptions
     ): Promise<SfsWorkspace.Lease> => {
-      if (opts.writable === false) throw new Error("read-only views require an SFS mount")
-      if (opts.repoId !== undefined) throw new Error("repository views require an SFS mount")
+      if (opts.writable === false) throw new WorkspaceHostError("SfsMount", "read-only views require an SFS mount")
+      if (opts.repoId !== undefined) throw new WorkspaceHostError("SfsMount", "repository views require an SFS mount")
       const parent = opts.parentViewId === undefined ? undefined : active.get(opts.parentViewId)
       const base = opts.snapshotId === undefined ? undefined : cloneBases.get(opts.snapshotId)
       if (opts.parentViewId !== undefined) {
-        if (parent?.backend !== "clone-fallback") throw new Error(`no clone parent for ${opts.parentViewId}`)
+        if (parent?.backend !== "clone-fallback") {
+          throw new WorkspaceHostError("SfsParent", `no clone parent for ${opts.parentViewId}`)
+        }
         if (opts.includeDirty === false || opts.includeScratch === false) {
-          throw new Error("selective forks require an SFS mount")
+          throw new WorkspaceHostError("SfsMount", "selective forks require an SFS mount")
         }
       } else if (opts.snapshotId !== undefined && base === undefined) {
-        throw new Error(`no immutable clone for snapshot ${opts.snapshotId}`)
+        throw new WorkspaceHostError("SfsSnapshot", `no immutable clone for snapshot ${opts.snapshotId}`)
       }
       const root = await makeCloneDir(`${viewId}-`)
       try {
@@ -676,9 +701,11 @@ export const makeWithHost = (
           parent !== undefined || base !== undefined ? [] : opts.exclude ?? []
         )
         if (base !== undefined && base.digest !== captured.manifestDigest) {
-          throw new Error(`snapshot ${opts.snapshotId} content mismatch`)
+          throw new WorkspaceHostError("SfsSnapshot", `snapshot ${opts.snapshotId} content mismatch`)
         }
-        if (parent !== undefined && active.get(parent.viewId) !== parent) throw new Error("parent released during fork")
+        if (parent !== undefined && active.get(parent.viewId) !== parent) {
+          throw new WorkspaceHostError("SfsParent", "parent released during fork")
+        }
         return {
           leaseId: `${opts.idempotencyKey}:${viewId}`,
           idempotencyKey: opts.idempotencyKey,
@@ -700,7 +727,9 @@ export const makeWithHost = (
       Effect.gen(function*() {
         const mode = opts.mode ?? options.defaultMode ?? "auto"
         const viewId = SfsWorkspace.viewIdFromKey(opts.idempotencyKey)
-        if ([opts.snapshotId, opts.repoId, opts.parentViewId].filter((id) => id !== undefined).length > 1) {
+        if (
+          [opts.snapshotId, opts.repoId, opts.parentViewId].filter((id) => id !== undefined).length > 1
+        ) {
           return yield* Effect.fail(
             new SfsWorkspace.WorkspaceError({ code: "view_failed", message: "ambiguous SFS view base" })
           )
@@ -742,7 +771,9 @@ export const makeWithHost = (
         return yield* Effect.acquireRelease(
           Effect.tryPromise({
             try: async () => {
-              if (pending.has(viewId) || active.has(viewId)) throw new Error(`view ${viewId} is already in use`)
+              if (pending.has(viewId) || active.has(viewId)) {
+                throw new WorkspaceHostError("SfsConflict", `view ${viewId} is already in use`)
+              }
               pending.add(viewId)
               const create = async (): Promise<SfsWorkspace.Lease> => {
                 if (daemon === undefined || (pinnedBase !== undefined && !pinnedBase.daemonPinned)) {
@@ -760,7 +791,7 @@ export const makeWithHost = (
                   observed: opts.observed ?? (mode === "shadow")
                 })
                 if (res.status < 200 || res.status >= 300 || typeof res.body !== "object" || res.body === null) {
-                  throw new Error(`POST /ctl/views failed HTTP ${res.status}: ${res.raw}`)
+                  throw new WorkspaceHostError("SfsView", `POST /ctl/views failed HTTP ${res.status}: ${res.raw}`)
                 }
                 const created = res.body as {
                   readonly viewId: string
@@ -771,23 +802,30 @@ export const makeWithHost = (
                   readonly observed: boolean
                 }
 
-                if (created.viewId !== viewId) throw new Error("SFS view identity mismatch")
+                if (created.viewId !== viewId) {
+                  throw new WorkspaceHostError("SfsIdentity", "SFS view identity mismatch")
+                }
                 const known = snapshotId === undefined ? undefined : cloneBases.get(snapshotId)
                 if (
                   created.mountSubpath !== `.views/${viewId}` ||
                   (known !== undefined && known.ref.manifestDigest !== created.baseDigest)
                 ) {
                   await discardView(daemon, viewId)
-                  throw new Error("SFS view path or snapshot digest mismatch")
+                  throw new WorkspaceHostError("SfsIdentity", "SFS view path or snapshot digest mismatch")
                 }
                 if (daemon.mode === "fuse") {
                   try {
                     const mountIdentity = await isLinuxFuseMounted(host, daemon.mountRoot)
                     if (daemon.mountRoot === undefined || mountIdentity === undefined) {
-                      throw new Error(`fuse.sfs mount identity verification failed for ${daemon.mountRoot}`)
+                      throw new WorkspaceHostError(
+                        "SfsMount",
+                        `fuse.sfs mount identity verification failed for ${daemon.mountRoot}`
+                      )
                     }
                     const root = Path.join(daemon.mountRoot, created.mountSubpath)
-                    if (!(await Fs.lstat(root)).isDirectory()) throw new Error("SFS view is not a directory")
+                    if (!(await Fs.lstat(root)).isDirectory()) {
+                      throw new WorkspaceHostError("SfsView", "SFS view is not a directory")
+                    }
                     return {
                       leaseId: `${opts.idempotencyKey}:${created.viewId}`,
                       idempotencyKey: opts.idempotencyKey,
@@ -831,7 +869,7 @@ export const makeWithHost = (
                 } catch (err) {
                   if (await host.isMountpoint(leaseMount)) {
                     quarantinedLeases.add(leaseMount)
-                    throw new Error(`uncertain NFS mount state at ${leaseMount}`)
+                    throw new WorkspaceHostError("SfsMount", `uncertain NFS mount state at ${leaseMount}`)
                   }
                   // A failed probe does not prove that a timed-out mount is gone.
                   // Never discard its backing view while the directory may still be busy.
@@ -840,16 +878,18 @@ export const makeWithHost = (
                   } catch (cause) {
                     if ((cause as NodeJS.ErrnoException).code !== "ENOENT") {
                       quarantinedLeases.add(leaseMount)
-                      throw new Error(`uncertain NFS mount state at ${leaseMount}`, { cause })
+                      throw new WorkspaceHostError("SfsMount", `uncertain NFS mount state at ${leaseMount}`, { cause })
                     }
                   }
                   await discardView(daemon, viewId)
-                  if (mode === "required") throw err
+                  if (mode === "required") {
+                    throw err
+                  }
                   return acquireCloneFallback(viewId, { ...opts, snapshotId })
                 }
                 if (!(await isExpectedNfsMount(host, leaseMount, created.viewId))) {
                   quarantinedLeases.add(leaseMount)
-                  throw new Error(`NFS mount verification failed at ${leaseMount}`)
+                  throw new WorkspaceHostError("SfsMount", `NFS mount verification failed at ${leaseMount}`)
                 }
                 return {
                   leaseId: `${opts.idempotencyKey}:${created.viewId}`,
@@ -911,7 +951,7 @@ export const makeWithHost = (
       Effect.tryPromise({
         try: async () => {
           if (lease.backend === "clone-fallback" || managedDaemon === undefined || active.get(lease.viewId) !== lease) {
-            throw new Error(`lease ${lease.viewId} has no active SFS view to seal`)
+            throw new WorkspaceHostError("SfsSeal", `lease ${lease.viewId} has no active SFS view to seal`)
           }
           const res = await ctlRequest(
             managedDaemon.ctlUrl,
@@ -921,7 +961,10 @@ export const makeWithHost = (
             {}
           )
           if (res.status < 200 || res.status >= 300 || typeof res.body !== "object" || res.body === null) {
-            throw new Error(`POST /ctl/views/${lease.viewId}/seal failed HTTP ${res.status}: ${res.raw}`)
+            throw new WorkspaceHostError(
+              "SfsSeal",
+              `POST /ctl/views/${lease.viewId}/seal failed HTTP ${res.status}: ${res.raw}`
+            )
           }
           return { ...(res.body as SfsWorkspace.SealReceipt), authoritative: false as const }
         },
@@ -939,7 +982,10 @@ export const makeWithHost = (
       Effect.tryPromise({
         try: async () => {
           if (lease.backend === "clone-fallback" || managedDaemon === undefined || active.get(lease.viewId) !== lease) {
-            throw new Error(`lease ${lease.viewId} is running on ${lease.backend} without an SFS shadow journal`)
+            throw new WorkspaceHostError(
+              "SfsJournal",
+              `lease ${lease.viewId} is running on ${lease.backend} without an SFS shadow journal`
+            )
           }
           const res = await ctlRequest(
             managedDaemon.ctlUrl,
@@ -948,7 +994,10 @@ export const makeWithHost = (
             managedDaemon.ctlToken
           )
           if (res.status < 200 || res.status >= 300 || typeof res.body !== "object" || res.body === null) {
-            throw new Error(`GET /ctl/views/${lease.viewId}/journal failed HTTP ${res.status}: ${res.raw}`)
+            throw new WorkspaceHostError(
+              "SfsJournal",
+              `GET /ctl/views/${lease.viewId}/journal failed HTTP ${res.status}: ${res.raw}`
+            )
           }
           return { ...(res.body as SfsWorkspace.ShadowJournal), authoritative: false as const }
         },
@@ -967,7 +1016,7 @@ export const makeWithHost = (
       Effect.tryPromise({
         try: async () => {
           if (lease.backend === "clone-fallback" || managedDaemon === undefined || active.get(lease.viewId) !== lease) {
-            throw new Error(`lease ${lease.viewId} has no active SFS delta`)
+            throw new WorkspaceHostError("SfsDelta", `lease ${lease.viewId} has no active SFS delta`)
           }
           const q = deltaOpts?.includeScratch === true ? "?includeScratch=1" : ""
           const res = await ctlRequest(
@@ -977,7 +1026,10 @@ export const makeWithHost = (
             managedDaemon.ctlToken
           )
           if (res.status < 200 || res.status >= 300 || typeof res.body !== "object" || res.body === null) {
-            throw new Error(`GET /ctl/views/${lease.viewId}/delta failed HTTP ${res.status}: ${res.raw}`)
+            throw new WorkspaceHostError(
+              "SfsDelta",
+              `GET /ctl/views/${lease.viewId}/delta failed HTTP ${res.status}: ${res.raw}`
+            )
           }
           return res.body as SfsWorkspace.ViewDelta
         },

@@ -23,6 +23,7 @@ import {
 } from "node:fs"
 import { join, resolve, sep } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { WorkspaceHostError } from "./WorkspaceHostError.ts"
 
 type View = NamedWorkspace.View
 
@@ -47,13 +48,16 @@ const query = (cwd: string, ...args: Array<string>): string => git(cwd, args).to
 
 const directory = (path: string): string => {
   mkdirSync(path, { mode: 0o700, recursive: true })
-  if (realpathSync(path) !== path) throw new Error("Refusing redirected workspace storage.")
+  if (realpathSync(path) !== path) throw new WorkspaceHostError("GitStorage", "Refusing redirected workspace storage.")
   return path
 }
 
 const validName = (name: string): string => {
   if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(name)) {
-    throw new Error("Use a lowercase worktree name with letters, digits, underscores or dashes.")
+    throw new WorkspaceHostError(
+      "GitName",
+      "Use a lowercase worktree name with letters, digits, underscores or dashes."
+    )
   }
   return name
 }
@@ -78,7 +82,7 @@ const lease = (path: string) => {
   } catch (cause) {
     db.close()
     if ((cause as { errcode?: number }).errcode === 5) {
-      throw new Error("Worktree locked by another operation. Retry after it finishes.")
+      throw new WorkspaceHostError("GitLock", "Worktree locked by another operation. Retry after it finishes.")
     }
     throw cause
   }
@@ -130,14 +134,17 @@ export const openRepository = (cwd: string, probe = volume) => {
   const discard = (path: string) => rmSync(path, { recursive: true, force: true })
   const prepared = (name: string) => {
     const path = join(views, validName(name))
-    if (!existsSync(baseFile(name))) throw new Error("Unknown worktree " + name)
+    if (!existsSync(baseFile(name))) throw new WorkspaceHostError("GitMissing", "Unknown worktree " + name)
     const base = readFileSync(baseFile(name), "utf8")
     if (
       !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base) || realpathSync(path) !== path ||
       !lstatSync(join(path, ".git")).isFile() || realpathSync(query(path, "rev-parse", "--show-toplevel")) !== path ||
       realpathSync(resolve(path, query(path, "rev-parse", "--git-common-dir"))) !== common
     ) {
-      throw new Error("Worktree identity changed. Preserve this directory and inspect it manually.")
+      throw new WorkspaceHostError(
+        "GitIdentity",
+        "Worktree identity changed. Preserve this directory and inspect it manually."
+      )
     }
     return { path, base }
   }
@@ -184,20 +191,27 @@ export const openRepository = (cwd: string, probe = volume) => {
 
   const list = (): Array<View> => {
     if (!existsSync(meta)) return []
-    if (realpathSync(meta) !== meta) throw new Error("Refusing redirected workspace storage.")
+    if (realpathSync(meta) !== meta) {
+      throw new WorkspaceHostError("GitStorage", "Refusing redirected workspace storage.")
+    }
     return readdirSync(meta).filter((file) => file.endsWith(".base"))
       .map((file) => inspect(file.slice(0, -5)))
   }
 
   const plan = (name: string, from: string) => {
     const path = join(views, name)
-    if (existsSync(baseFile(name)) || existsSync(path)) throw new Error("Worktree name already in use.")
+    if (existsSync(baseFile(name)) || existsSync(path)) {
+      throw new WorkspaceHostError("GitConflict", "Worktree name already in use.")
+    }
     const base = query(repo, "rev-parse", "--verify", "--end-of-options", from + "^{commit}")
     const baseDir = join(bases, base)
     const { platform, type, free } = probe(views)
     const mac = platform === "darwin"
     if ((mac && type !== 26) || (!mac && platform !== "linux")) {
-      throw new Error("Local worktrees require APFS on macOS or a reflink-capable Linux volume.")
+      throw new WorkspaceHostError(
+        "GitVolume",
+        "Local worktrees require APFS on macOS or a reflink-capable Linux volume."
+      )
     }
     return { name, path, base, baseDir, fresh: !existsSync(baseDir), free, mac }
   }
@@ -209,7 +223,9 @@ export const openRepository = (cwd: string, probe = volume) => {
     let bytes = 0
     for (const record of manifest) {
       if (!record) continue
-      if (record.startsWith("160000 ")) throw new Error("Worktree contains unsupported submodules.")
+      if (record.startsWith("160000 ")) {
+        throw new WorkspaceHostError("GitSubmodule", "Worktree contains unsupported submodules.")
+      }
       bytes += Number(record.slice(0, record.indexOf("\t")).trim().split(/\s+/).at(-1))
     }
     return bytes
@@ -265,12 +281,15 @@ export const openRepository = (cwd: string, probe = volume) => {
       index
     )
     if (!patch.length) {
-      throw new Error("No changes to export. Ignored files and staged-only edits are not exported.")
+      throw new WorkspaceHostError(
+        "GitPatch",
+        "No changes to export. Ignored files and staged-only edits are not exported."
+      )
     }
     git(view.path, ["read-tree", view.base], index)
     git(view.path, ["apply", "--cached", "--binary", "-"], index, patch)
     if (git(view.path, ["write-tree"], index).toString() !== tree) {
-      throw new Error("Could not verify the patch against its base.")
+      throw new WorkspaceHostError("GitPatch", "Could not verify the patch against its base.")
     }
     const output = resolve(cwd, out)
     writeFileSync(output, patch, { flag: "wx", mode: 0o600 })

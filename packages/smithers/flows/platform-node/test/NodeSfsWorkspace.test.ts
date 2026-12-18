@@ -80,7 +80,15 @@ it("refuses unavailable pins, stale parents, unsupported clone semantics and fal
     expect(Exit.isFailure(yield* Effect.exit(ws.acquireLease(opts)))).toBe(true)
     expect(Exit.isFailure(yield* Effect.exit(ws.forkLease(parent, { idempotencyKey: "child", includeDirty: false }))))
       .toBe(true)
-    expect(Exit.isFailure(yield* Effect.exit(ws.sealLease(parent)))).toBe(true)
+    const failure = yield* Effect.flip(ws.sealLease(parent))
+    const detail = `lease ${parent.viewId} has no active SFS view to seal`
+    expect(failure).toMatchObject({
+      _tag: "@smthrs/sandbox/SfsWorkspace/WorkspaceError",
+      code: "seal_failed",
+      message: `failed to seal lease ${parent.viewId}: ${detail}`
+    })
+    expect(failure.cause).toBeInstanceOf(Error)
+    expect(failure.cause).toMatchObject({ _tag: "SfsSeal", name: "Error", message: detail })
     expect(Exit.isFailure(yield* Effect.exit(ws.exportDelta(parent)))).toBe(true)
     expect(Exit.isFailure(yield* Effect.exit(ws.readJournal(parent)))).toBe(true)
     yield* ws.releaseLease(parent)

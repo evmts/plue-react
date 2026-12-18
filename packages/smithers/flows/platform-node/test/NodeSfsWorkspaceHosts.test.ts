@@ -575,6 +575,8 @@ posix("keeps an occupied mount directory and its backing view on denied mount", 
     Effect.gen(function*() {
       const failure = yield* Effect.flip(ws.acquireLease({ idempotencyKey: "busy", sourceDir, mode: "auto" }))
       expect(failure.message).toMatch(/uncertain NFS mount state/)
+      expect(failure.code).toBe("view_failed")
+      expect(failure.cause).toMatchObject({ _tag: "SfsMount", cause: { syscall: "rmdir" } })
       expect(cp.seen.some((request) => request.method === "DELETE")).toBe(false)
     }))
   const base = join(stateDir, "nfs-mounts")

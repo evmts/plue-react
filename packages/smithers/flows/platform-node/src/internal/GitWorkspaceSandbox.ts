@@ -8,6 +8,7 @@ import { spawnSync, type SpawnSyncOptions } from "node:child_process"
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { WorkspaceHostError } from "./WorkspaceHostError.ts"
 
 /**
  * Deny-default profile shared by named Git views and macOS replay. Paths enter as parameters.
@@ -86,7 +87,10 @@ export const isolated = (
   const darwin = platform === "darwin"
   const engine = darwin ? "/usr/bin/sandbox-exec" : "/usr/bin/bwrap"
   if ((!darwin && platform !== "linux") || !exists(engine)) {
-    throw new Error("No local isolation runtime. Use macOS sandbox-exec or install bubblewrap on Linux.")
+    throw new WorkspaceHostError(
+      "GitIsolation",
+      "No local isolation runtime. Use macOS sandbox-exec or install bubblewrap on Linux."
+    )
   }
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "smithers-sandbox-")))
   try {

@@ -80,6 +80,9 @@ describe.skipIf(unsupported)("trusted Git workspaces", () => {
 
   it("keeps the shared base until the last clean checkout is removed", () => {
     const { cwd, state, local, git } = checkout()
+    expect(() => openRepository(cwd).inspect("missing")).toThrow(
+      expect.objectContaining({ _tag: "GitMissing", name: "Error", message: "Unknown worktree missing" })
+    )
     expect(() => local.inspect("missing")).toThrow(/Unknown worktree/)
     expect(() => local.create("../escape", "HEAD")).toThrow(/lowercase/)
     const first = local.create("first", "HEAD")
@@ -258,6 +261,15 @@ describe.skipIf(unsupported)("trusted Git workspaces", () => {
     const { path } = local.create("worker", "HEAD")
     let installed = false
     const launches: Array<string> = []
+    expect(() =>
+      isolated(path, ["/usr/bin/true"], 2, {
+        platform: "linux",
+        exists: () => false,
+        launch: () => {
+          throw new Error("unexpected launch")
+        }
+      })
+    ).toThrow(expect.objectContaining({ _tag: "GitIsolation", name: "Error" }))
     const catalog = operations(openRepository(cwd), {
       platform: "linux",
       exists: (file) => installed && file !== "/lib64",
