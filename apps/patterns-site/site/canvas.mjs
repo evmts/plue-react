@@ -41,7 +41,9 @@ export function draw(flow, selected, compact = false) {
       ${shape(list === null, width)}<span class="glyph">${icon(kind, 23)}</span>
       <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${esc(caption(step))}</small></span>
       ${list ? icon("grip", 16) : ""}
-    </button>`)
+    </button>
+    <button class="port ${types[kind].color}" draggable="true" data-output="${id}" style="left:${x+width/2}px;top:${y+41}px"
+      title="Drag output from ${esc(name)} into a later block or prompt" aria-label="Output of ${esc(name)}">${icon("arrow", 12)}</button>`)
   }
   function slot(list, index, x, y, label = "") {
     const id = slots.push({ list, index, x, y }) - 1

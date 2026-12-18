@@ -1,5 +1,6 @@
+import { bindings, connect, highlight } from "./connections.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, exportSkill, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
+import { block, cloneStep, exportSkill, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
 import { palette, picker, preview, settings, templatePanel } from "./panels.mjs"
@@ -91,6 +92,7 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
 function paint() {
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
+  highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
   $("#name").value = flow.name
 }
@@ -98,7 +100,8 @@ function paint() {
 function select(step) {
   selected = step
   inspector.hidden = !step
-  inspector.innerHTML = step ? settings(step) : ""
+  inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes)) : ""
+  highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node]")) {
     el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
   }
@@ -235,7 +238,7 @@ const actions = {
     update(null)
     notify("Block removed. Undo to restore.")
   },
-  duplicate: () => add(structuredClone(selected)),
+  duplicate: () => add(cloneStep(flow, selected)),
   save: () => download(JSON.stringify(flow, null, 2), skillName(flow.name) + ".json", "application/json"),
   load: () => $("#import").click(),
   download: () => triggerTab
@@ -447,6 +450,7 @@ canvas.addEventListener("click", e => {
   if (e.target === canvas && moving) cancelMove()
 })
 
+connect(() => ({ flow, selected, nodes: view.nodes }), checkpoint, update, notify)
 $("#palette").innerHTML = palette()
 if (restored) $("#saved").innerHTML = icon("check", 15) + "Saved locally"
 paint()

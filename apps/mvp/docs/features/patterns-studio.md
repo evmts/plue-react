@@ -11,6 +11,14 @@ exact location, including inside a path, use **+ → Insert pattern**. Each copy
 is independent. Rename paths, add up to six and remove empty extra paths in
 block settings. Undo reverses each insertion as a unit.
 
+Drag the arrow on a block onto a later block to add its output to the
+prompt. In block settings, click an **Insert output** chip at the text cursor
+or drag it into the prompt. A dotted line marks each connection to the selected
+block. Renaming keeps the connection. Only completed earlier steps on the
+same path are available. After a group, use the group's combined result.
+Move or delete a source and the editor flags broken connections before export.
+The skill instructs the agent to substitute each named output once.
+
 The browser keeps one local draft. **Templates → Save draft** and **Open draft**
 transfer editable JSON. Undo restores a replaced draft during the current
 session. Drafts and prompts stay on the device. Keep credentials out of them.

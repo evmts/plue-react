@@ -18,7 +18,7 @@ export function palette(query = "", stepsOnly = false) {
     '<p class="muted">No matching blocks</p>'
 }
 
-export function settings(step) {
+export function settings(step, outputs = "") {
   const { kind } = step
   const type = types[kind]
   const input = (key, title, attributes = 'type="text" maxlength="80"') =>
@@ -37,6 +37,7 @@ export function settings(step) {
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
+      ${outputs}
       ${isTrigger(kind) && kind !== "manual" ? '<p class="muted">Connect this trigger on your Smithers host after export.</p>' : ""}
       <div class="paths">${lanes(step).map((label, i) => `<div>
         ${kind === "repeat" ? button("lane-0", "plus", "Add inside repeat") :

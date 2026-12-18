@@ -273,3 +273,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #palette .tile { height: 33px }
   #palette { padding-bottom: 14px }
 }
+button[title].port {
+  position: absolute; transform: translate(-50%, -50%); color: var(--text); background: var(--surface);
+  min-width: 18px; min-height: 18px; border: 1.5px solid var(--stroke); border-radius: 50%; padding: 0; cursor: copy
+}
+.port svg { pointer-events: none }
+.bindings { display: grid; gap: 5px; font-size: 13px }
+.bindings strong { font-weight: 550 }
+.bindings small { color: var(--muted); font-size: 12px }
+.bindings div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; max-height: 116px; overflow-y: auto }
+.bindings button[title] { font-size: 12px; color: var(--accent); max-width: 100%; padding: 0 9px; border: 1px solid var(--line); cursor: copy }
+.bindings span { overflow: hidden; text-overflow: ellipsis }
+button.port.connected, .bindings button.connected { background: #175e47; color: white }
+.bindings [role=alert]:not(:empty) { font-weight: 600; color: var(--ink) }
+.wires { overflow: visible }
+.connection { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4 }

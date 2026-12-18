@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import { readFileSync } from "node:fs"
 import { readCatalog } from "./catalog.mjs"
 import { patternFlow } from "./site/patterns.mjs"
-import { block, caption, exportSkill, insert, problem, readDraft, skillName, templates, types, walk } from "./site/flow.mjs"
+import { block, caption, cloneStep, exportSkill, insert, problem, readDraft, reference, resolve, skillName, sources, templates, types, walk } from "./site/flow.mjs"
 import { draw } from "./site/canvas.mjs"
 import { settings } from "./site/panels.mjs"
 
@@ -221,4 +221,89 @@ test("custom lane labels round-trip, escape HTML, and reject malformed draft sha
   assert.doesNotThrow(() => roundtrip(ordinary))
   ordinary.steps[0].lists.push([block("agent")])
   assert.throws(() => roundtrip(ordinary))
+})
+
+
+test("visual references expose only available outputs and retain stable unique keys", () => {
+  const flow = templates.review()
+  const [review, branch] = flow.steps
+  assert.deepEqual(sources(flow, review), [flow.trigger])
+  assert.deepEqual(sources(flow, branch), [flow.trigger, review])
+  assert.equal(reference(flow, flow.trigger), "{{input}}")
+  const token = reference(flow, review)
+  assert.equal(token, "{{review-changes}}")
+  review.name = "Renamed review"
+  assert.equal(reference(flow, review), token)
+  const duplicateName = block("agent", "Review changes")
+  flow.steps.push(duplicateName)
+  assert.notEqual(reference(flow, duplicateName), token)
+  const local = block("agent", "Local context")
+  branch.lists[0].unshift(local)
+  const target = branch.lists[0][1]
+  const available = sources(flow, target)
+  assert.ok(available.includes(flow.trigger))
+  assert.ok(available.includes(review))
+  assert.ok(available.includes(local))
+  assert.ok(!available.includes(target))
+  assert.ok(!available.includes(branch.lists[1][0]))
+  assert.ok(!available.includes(duplicateName))
+  const restored = roundtrip(flow)
+  assert.equal(reference(restored, restored.steps[0]), token)
+})
+
+test("draft validation rejects duplicate keys and references outside their lexical scope", () => {
+  const make = () => {
+    const flow = templates.review()
+    const review = flow.steps[0], branch = flow.steps[1]
+    const token = reference(flow, review)
+    branch.text += " " + token
+    assert.equal(problem(flow), undefined)
+    return { flow, review, branch, token }
+  }
+  const { flow, review, branch } = make()
+  const duplicate = structuredClone(review)
+  flow.steps.push(duplicate)
+  assert.throws(() => roundtrip(flow))
+  for (const invalid of [
+    () => { const c = make(); c.review.text += " " + c.token; return c.flow },
+    () => { const c = make(); c.flow.steps.shift(); return c.flow },
+    () => { const c = make(); c.review.text += " " + reference(c.flow, c.branch.lists[0][0]); return c.flow },
+    () => { const c = make(); c.branch.lists[0][0].text += " " + reference(c.flow, c.branch.lists[1][0]); return c.flow },
+    () => { const c = make(); c.branch.text += " {{missing-output}}"; return c.flow }
+  ]) assert.ok(problem(invalid()))
+})
+
+test("substitution is literal, single-pass and fails for missing output keys", () => {
+  const values = { input: '$& \\ "quoted" <text>', result: "{{input}}" }
+  assert.equal(resolve("Input: {{input}}; result: {{result}}", values), 'Input: $& \\ "quoted" <text>; result: {{input}}')
+  assert.equal(resolve("{{input}} {{input}}", { input: "two" }), "two two")
+  assert.equal(resolve("no references", {}), "no references")
+  assert.throws(() => resolve("{{missing}}", values))
+  assert.throws(() => resolve("{{constructor}}", {}))
+  assert.throws(() => resolve("{{toString}}", {}))
+})
+
+test("duplicating a group remaps internal output references while retaining external inputs", () => {
+  const flow = templates.research()
+  const external = block("agent", "Collect context")
+  flow.steps.unshift(external)
+  const group = flow.steps[1]
+  const first = group.lists[0][0]
+  const next = block("output", "Use evidence", { text: reference(flow, first) + " " + reference(flow, external) + " {{input}}" })
+  group.lists[0].push(next)
+  const snapshot = JSON.stringify(flow)
+  const copy = cloneStep(flow, group)
+  assert.equal(JSON.stringify(flow), snapshot)
+  const copiedFirst = copy.lists[0][0]
+  assert.notEqual(copiedFirst.key, first.key)
+  assert.ok(copiedFirst.key)
+  assert.equal(copy.lists[0][1].text, `{{${copiedFirst.key}}} {{${external.key}}} {{input}}`)
+  assert.notEqual(copy.lists[0], group.lists[0])
+  flow.steps.push(copy)
+  assert.doesNotThrow(() => roundtrip(flow))
+  assert.equal(problem(flow), undefined)
+  const markdown = exportSkill(flow).markdown
+  assert.ok(markdown.includes(first.key))
+  assert.ok(markdown.includes(copiedFirst.key))
+  assert.ok(markdown.includes("{{input}}"))
 })
