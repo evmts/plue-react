@@ -1,0 +1,37 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Clear, analytical principal ML systems engineer walking through the Lane A predictive CI overhaul during a release review.",
+  "cues": [
+    {
+      "id": "monotone-splits",
+      "atSeconds": 0.2,
+      "text": "Let's walk through the Lane A predictive CI overhaul that hit 100 percent recall at 90 out of 90 failing changes and cut green regressions from 8 of 18 repos down to 1 of 18. First, Gbdt.ts enforces monotone constraints on every candidate split."
+    },
+    {
+      "id": "child-bounds",
+      "atSeconds": 13.0,
+      "text": "To keep monotonicity global across deeper levels, fitTree splits the parent value interval at the midpoint of left and right leaf values, passing tightened bounds recursively into each child subtree."
+    },
+    {
+      "id": "submodular-cofail",
+      "atSeconds": 24.0,
+      "text": "Next, Policy.ts replaces naive ranking with submodular co-failure dispatch. Each selected check discounts sibling matrix shards and historically co-failing targets, maximizing independent failure coverage in early runner slots."
+    },
+    {
+      "id": "sgrd-makespan",
+      "atSeconds": 36.0,
+      "text": "For parallel runners, Slack-Guarded Risk-Density promotes long stragglers whenever delaying them would stretch makespan, without displacing genuinely high-risk fast checks — cutting green regressions from 8 of 18 down to just 1 of 18."
+    },
+    {
+      "id": "obs-barrier",
+      "atSeconds": 49.0,
+      "text": "In Calibrate.ts, a per-observation completion barrier preserves strict causal chronology without discarding early completed failures just because one slow passing job straddled the partition cutoff."
+    },
+    {
+      "id": "val-failopen",
+      "atSeconds": 60.0,
+      "text": "Finally, validation fail-open resets all cutoffs to zero whenever held-out validation recall misses the stage bar or calibration diversity is too thin — locking in 100 percent recall across all 90 failing changes."
+    }
+  ]
+}

@@ -61,13 +61,38 @@ describe("code-walkthrough & api adapters", () => {
     assert.match(html, /code-row active/)
   })
 
-  it("loads the checked-in ci-cli-walkthrough spec and extracts codeHighlights", () => {
-    const demoDir = resolve(import.meta.dirname, "../features/ci-cli-walkthrough")
-    const { spec, codeHighlights } = loadWalkthroughSpec(demoDir, "walkthrough.json")
-    assert.equal(spec.steps.length, 2)
-    assert.equal(codeHighlights.length, 2)
-    assert.equal(codeHighlights[0].file, "packages/ci/bin/smithers-ci.mjs")
-    assert.equal(codeHighlights[1].file, "packages/ci/src/cli/main.vibe")
+  it("loads all checked-in walkthrough specs and extracts codeHighlights", () => {
+    const ciDir = resolve(import.meta.dirname, "../features/ci-cli-walkthrough")
+    const ci = loadWalkthroughSpec(ciDir, "walkthrough.json")
+    assert.equal(ci.spec.steps.length, 2)
+    assert.equal(ci.codeHighlights.length, 2)
+    assert.equal(ci.codeHighlights[0].file, "packages/ci/bin/smithers-ci.mjs")
+    assert.equal(ci.codeHighlights[1].file, "packages/ci/src/cli/main.vibe")
+
+    const funnel = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/onboarding-to-paying-funnel"),
+      "walkthrough.json"
+    )
+    assert.equal(funnel.spec.steps.length, 6)
+    assert.equal(funnel.codeHighlights[0].file, "apps/sh/index.html")
+    assert.equal(funnel.codeHighlights[5].file, "apps/mvp/worker/billing/BillingFlows.vibe")
+
+    const predictor = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/predictor-sgrd-walkthrough"),
+      "walkthrough.json"
+    )
+    assert.equal(predictor.spec.steps.length, 6)
+    assert.equal(predictor.codeHighlights[0].file, "packages/ci/src/predictive/Gbdt.ts")
+    assert.equal(predictor.codeHighlights[3].file, "packages/ci/src/predictive/Policy.ts")
+    assert.equal(predictor.codeHighlights[5].file, "packages/ci/src/predictive/Calibrate.ts")
+
+    const gifts = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/gifts-lean-fuzz-walkthrough"),
+      "walkthrough.json"
+    )
+    assert.equal(gifts.spec.steps.length, 5)
+    assert.equal(gifts.codeHighlights[0].file, "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean")
+    assert.equal(gifts.codeHighlights[4].file, "apps/sh/test/CloudGift.fuzz.test.ts")
   })
 
   it("builds a clean VHS runner tape for the API adapter", () => {

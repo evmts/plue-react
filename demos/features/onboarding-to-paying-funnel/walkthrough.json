@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "id": "sh-landing-frontdoor",
+      "cueId": "landing",
+      "file": "apps/sh/index.html",
+      "startLine": 29,
+      "endLine": 45,
+      "contextLines": 1,
+      "badge": "Stage 1 · Acquisition",
+      "title": "smithers.sh Landing & Copy Prompt Front Door",
+      "what": "Serves the zero-signup smithers.sh front door linking directly to /pricing, /docs, and ci.smithers.sh where developers copy the one-line onboarding prompt to replay recent commits locally.",
+      "why": "Developers verify real CI speedup on their own repository before creating an account or entering a card — eliminating signup friction at the top of the funnel."
+    },
+    {
+      "id": "ci-static-inventory",
+      "cueId": "inventory",
+      "file": "packages/ci/src/cli/Cli.vibe",
+      "startLine": 793,
+      "endLine": 800,
+      "contextLines": 2,
+      "badge": "Stage 2 · Local CLI",
+      "title": "Static Workflow Inventory Without Code Execution",
+      "what": "Runs smithers-ci inventory by validating parsed GitHub Actions workflows against the Inventory schema and computing static exclusions without executing a single byte of repository code.",
+      "why": "Executing untrusted repo scripts during discovery is both a security hazard and a source of machine drift. Static inventory makes the first Copy Prompt step instant, safe, and reproducible."
+    },
+    {
+      "id": "ci-apply-check",
+      "cueId": "apply-check",
+      "file": "packages/ci/src/cli/Cli.vibe",
+      "startLine": 748,
+      "endLine": 766,
+      "contextLines": 1,
+      "badge": "Stage 2 · Zero-Drift Apply",
+      "title": "Pre-Checked Apply & Byte-Exact Drift Gate",
+      "what": "Checks every destination path before writing anything. With --check, reports exact missing, differing, or unused files and exits non-zero on drift while leaving the working tree untouched.",
+      "why": "Teams adopt CI automation only when generated files are auditable and safe. Pre-checking every target path guarantees partial writes and symlink overwrites can never happen."
+    },
+    {
+      "id": "deferred-team-gift",
+      "cueId": "deferred-gift",
+      "file": "apps/sh/worker/cloud/Gifts.ts",
+      "startLine": 173,
+      "endLine": 194,
+      "contextLines": 1,
+      "badge": "Stage 3 · Team Trial",
+      "title": "Deferred 30-Day Gift Clock (Dual-Check Activation)",
+      "what": "Records local_agent and hosted_github checks inside one SQLite transaction. Only when both checks are confirmed does it stamp activated, start the 30-day expires clock, and pin sh_ci_budget expiry.",
+      "why": "Teams never burn trial days while still wiring up GitHub Actions or local agent checks. Deferring the clock until both halves work turns onboarding friction into a fair trial."
+    },
+    {
+      "id": "rate-locked-fork",
+      "cueId": "cloud-fork",
+      "file": "apps/sh/worker/cloud/Cloud.ts",
+      "startLine": 215,
+      "endLine": 239,
+      "contextLines": 0,
+      "badge": "Stage 4 · Hosted Compute",
+      "title": "Rate-Locked & Capped Cloud Fork Reservation",
+      "what": "Rejects stale pricing tabs with 409 rate_changed, caps each user at two live sessions (429), reserves atomic sponsor or wallet holds, and deletes unpaid rows on 402 or 403 before booting.",
+      "why": "Enforcing the displayed hourly micro-USD quote and active session cap before booting a Cloudflare Sandbox protects users from surprise charges and stops runaway spend."
+    },
+    {
+      "id": "stripe-micro-usd-ledger",
+      "cueId": "stripe-ledger",
+      "file": "apps/mvp/worker/billing/BillingFlows.vibe",
+      "startLine": 87,
+      "endLine": 110,
+      "contextLines": 0,
+      "badge": "Stage 5 · Paid Settlement",
+      "title": "Idempotent Stripe Checkout & Micro-USD Ledger",
+      "what": "Executes BillingStore.credit inside the durable CreditTopUp flow keyed by stripe:<eventId>, crediting prepaid compute packs in exact integer micro-USD with structured telemetry and retry.",
+      "why": "Webhook retries and transient Postgres blips must never double-credit or drop a customer payment. Durable flows plus integer micro-USD accounting make conversion financially airtight."
+    }
+  ]
+}

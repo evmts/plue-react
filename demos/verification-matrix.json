@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T03:06:23.665Z",
-  "gitSha": "805a460ee2761eac23899b6ec31f896db052a88f",
+  "generatedAt": "2026-12-18T04:32:24.811Z",
+  "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
   "auditBaselineSha": "5836a57eead3",
   "summary": {
     "totalFlows": 11,
@@ -40,11 +40,11 @@
     "overallScorePct": 62,
     "demoCoverage": {
       "totalFlows": 11,
-      "flowsWithRecordedDemos": 1,
-      "recordedDemos": 2,
-      "freshDemos": 1,
-      "staleDemos": 1,
-      "missingDemos": 10
+      "flowsWithRecordedDemos": 5,
+      "recordedDemos": 5,
+      "freshDemos": 5,
+      "staleDemos": 0,
+      "missingDemos": 6
     },
     "releaseGate": {
       "status": "blocked",
@@ -60,7 +60,7 @@
       "leanFileCount": 121,
       "mvpPlaywrightCount": 257,
       "tuiE2eCount": 35,
-      "fuzzFileCount": 613
+      "fuzzFileCount": 614
     }
   },
   "benchmarks": {
@@ -455,10 +455,10 @@
           "title": "Smithers CI — Inventory & Zero-Drift Apply",
           "category": "cli",
           "adapter": "vhs",
-          "freshness": "stale",
-          "freshnessReason": "Feature sources changed (recorded ab5db3866c2e3c2c, current 16b791bbc1526606).",
-          "gitSha": "b8c6d42e46958ba934c25e0871e4d9d43bdd71ca",
-          "contentHash": "ab5db3866c2e3c2c",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash a5c64068b9564da8 matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "a5c64068b9564da8",
           "durationSeconds": 32.733,
           "artifacts": {
             "mp4": "demos/out/ci-inventory/ci-inventory.mp4",
@@ -500,9 +500,9 @@
           "category": "code-walkthrough",
           "adapter": "code-walkthrough",
           "freshness": "fresh",
-          "freshnessReason": "Content hash 5f3a58ee09d1b1e4 matches current feature sources.",
-          "gitSha": "b8c6d42e46958ba934c25e0871e4d9d43bdd71ca",
-          "contentHash": "5f3a58ee09d1b1e4",
+          "freshnessReason": "Content hash 4103f23d081551ac matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "4103f23d081551ac",
           "durationSeconds": 37.533,
           "artifacts": {
             "mp4": "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.mp4",
@@ -728,7 +728,137 @@
           "note": "Dense file-reading stress exceeds CPU threshold (tracked xfail)."
         }
       ],
-      "linkedDemos": [],
+      "linkedDemos": [
+        {
+          "id": "predictor-sgrd-walkthrough",
+          "title": "Code Walkthrough — Lane A Monotone GBDT, SGRD & Calibration",
+          "category": "code-walkthrough",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 05c0c6e3deb1613a matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "05c0c6e3deb1613a",
+          "durationSeconds": 92.8,
+          "artifacts": {
+            "mp4": "demos/out/predictor-sgrd-walkthrough/predictor-sgrd-walkthrough.mp4",
+            "gif": "demos/out/predictor-sgrd-walkthrough/predictor-sgrd-walkthrough.gif",
+            "vtt": "demos/out/predictor-sgrd-walkthrough/predictor-sgrd-walkthrough.vtt",
+            "posterPng": "demos/out/predictor-sgrd-walkthrough/predictor-sgrd-walkthrough.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "packages/ci/src/predictive/Gbdt.ts",
+              "startLine": 290,
+              "endLine": 313,
+              "title": "Monotone Split Constraints in Histogram Newton GBDT",
+              "badge": "Lane A · Monotone GBDT",
+              "what": "Clamps candidate leaf weights into [minVal, maxVal] and rejects any split violating MONOTONE_CONSTRAINTS (+1 for risk signals like direct import hits, -1 for distance and comment-only edits).",
+              "why": "Sparse CI histories easily overfit inverted splits that assign lower risk to directly impacted tests. Hard monotonicity guarantees stronger failure signals never reduce predicted failure probability.",
+              "cueId": "monotone-splits",
+              "startSeconds": 0.2,
+              "endSeconds": 15.588
+            },
+            {
+              "file": "packages/ci/src/predictive/Gbdt.ts",
+              "startLine": 331,
+              "endLine": 343,
+              "title": "Midpoint Bound Propagation Across Deeper Subtrees",
+              "badge": "Lane A · Bound Propagation",
+              "what": "Splits the parent value interval at the midpoint of bestLeftVal and bestRightVal, passing tightened [leftMin, leftMax] and [rightMin, rightMax] constraints recursively to both child subtrees.",
+              "why": "Local split checks alone fail when deeper descendants cross sibling predictions. Propagating midpoint bounds preserves global monotonicity across the entire depth of every regression tree.",
+              "cueId": "child-bounds",
+              "startSeconds": 15.938,
+              "endSeconds": 26.818
+            },
+            {
+              "file": "packages/ci/src/predictive/Policy.ts",
+              "startLine": 311,
+              "endLine": 334,
+              "title": "Family & Co-Failure Submodular Risk Discounting",
+              "badge": "Lane A · Submodular Dispatch",
+              "what": "Greedily selects checks by dividing schedulingDensity by sibling family rank and multiplying by (1 - maxCoFailAlpha), discounting redundant matrix shards and historically co-failing targets.",
+              "why": "Running five matrix variants of the same test back-to-back wastes early slots on duplicate signal. Submodular discounting spreads early runner slots across independent failure modes.",
+              "cueId": "submodular-cofail",
+              "startSeconds": 27.168,
+              "endSeconds": 40.829
+            },
+            {
+              "file": "packages/ci/src/predictive/Policy.ts",
+              "startLine": 433,
+              "endLine": 461,
+              "title": "Slack-Guarded Risk-Density (SGRD) Straggler Promotion",
+              "badge": "Lane A · SGRD Makespan Guard",
+              "what": "Promotes any long target whose guarded finish time t + guardDurationMs hits makespanBound, while protecting elevated fast checks (<=25% makespan, >1.5x density) from displacement.",
+              "why": "Pure risk-density ordering pushes slow green monoliths to the tail, inflating parallel wall time. SGRD guards makespan on W >= 2 runners and cut green regressions from 8/18 down to 1/18 repos.",
+              "cueId": "sgrd-makespan",
+              "startSeconds": 41.179,
+              "endSeconds": 54.243
+            },
+            {
+              "file": "packages/ci/src/predictive/Calibrate.ts",
+              "startLine": 254,
+              "endLine": 268,
+              "title": "Per-Observation Completion-Time Partition Barrier",
+              "badge": "Lane A · Causal Integrity",
+              "what": "Filters fit and calibration rows using each observation's own completion timestamp (obsCompletedAt < cutoff) instead of discarding an entire CI run when one slow job straddles a split.",
+              "why": "Run-level barriers threw away early completed failures whenever a slow passing job crossed the split boundary, starving training data while maintaining strict zero-leakage chronology.",
+              "cueId": "obs-barrier",
+              "startSeconds": 54.593,
+              "endSeconds": 65.516
+            },
+            {
+              "file": "packages/ci/src/predictive/Calibrate.ts",
+              "startLine": 375,
+              "endLine": 389,
+              "title": "Validation Fail-Open & Low-Diversity Cutoff Reset",
+              "badge": "Lane A · 100% Recall Gate",
+              "what": "Resets score, density, and count cutoffs to zero (full run) whenever held-out validation recall misses the stage bar or calibration diversity has under three failing changes or two targets.",
+              "why": "Failing open on sparse or under-performing validation slices drove benchmark recall to 100% (90 out of 90 failing changes caught) with zero silent skips when evidence is thin.",
+              "cueId": "val-failopen",
+              "startSeconds": 65.866,
+              "endSeconds": 78.651
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "monotone-splits",
+              "startSeconds": 0.2,
+              "endSeconds": 15.588,
+              "text": "Let's walk through the Lane A predictive CI overhaul that hit 100 percent recall at 90 out of 90 failing changes and cut green regressions from 8 of 18 repos down to 1 of 18. First, Gbdt.ts enforces monotone constraints on every candidate split."
+            },
+            {
+              "id": "child-bounds",
+              "startSeconds": 15.938,
+              "endSeconds": 26.818,
+              "text": "To keep monotonicity global across deeper levels, fitTree splits the parent value interval at the midpoint of left and right leaf values, passing tightened bounds recursively into each child subtree."
+            },
+            {
+              "id": "submodular-cofail",
+              "startSeconds": 27.168,
+              "endSeconds": 40.829,
+              "text": "Next, Policy.ts replaces naive ranking with submodular co-failure dispatch. Each selected check discounts sibling matrix shards and historically co-failing targets, maximizing independent failure coverage in early runner slots."
+            },
+            {
+              "id": "sgrd-makespan",
+              "startSeconds": 41.179,
+              "endSeconds": 54.243,
+              "text": "For parallel runners, Slack-Guarded Risk-Density promotes long stragglers whenever delaying them would stretch makespan, without displacing genuinely high-risk fast checks — cutting green regressions from 8 of 18 down to just 1 of 18."
+            },
+            {
+              "id": "obs-barrier",
+              "startSeconds": 54.593,
+              "endSeconds": 65.516,
+              "text": "In Calibrate.ts, a per-observation completion barrier preserves strict causal chronology without discarding early completed failures just because one slow passing job straddled the partition cutoff."
+            },
+            {
+              "id": "val-failopen",
+              "startSeconds": 65.866,
+              "endSeconds": 78.651,
+              "text": "Finally, validation fail-open resets all cutoffs to zero whenever held-out validation recall misses the stage bar or calibration diversity is too thin — locking in 100 percent recall across all 90 failing changes."
+            }
+          ]
+        }
+      ],
       "plannedDemoIds": [
         "03-walkthrough-build-cache-soundness",
         "ci-replay-live"
@@ -1062,7 +1192,7 @@
               "path": "apps/sh/test",
               "exists": true,
               "kind": "dir",
-              "fileCount": 66
+              "fileCount": 70
             }
           ]
         },
@@ -1111,9 +1241,249 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
+      "linkedDemos": [
+        {
+          "id": "onboarding-to-paying-funnel",
+          "title": "Flagship Funnel — User Onboarding to Paying Customer",
+          "category": "funnel",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash d45fea6e2828a6ee matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "d45fea6e2828a6ee",
+          "durationSeconds": 92.433,
+          "artifacts": {
+            "mp4": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.mp4",
+            "gif": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.gif",
+            "vtt": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.vtt",
+            "posterPng": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "apps/sh/index.html",
+              "startLine": 29,
+              "endLine": 45,
+              "title": "smithers.sh Landing & Copy Prompt Front Door",
+              "badge": "Stage 1 · Acquisition",
+              "what": "Serves the zero-signup smithers.sh front door linking directly to /pricing, /docs, and ci.smithers.sh where developers copy the one-line onboarding prompt to replay recent commits locally.",
+              "why": "Developers verify real CI speedup on their own repository before creating an account or entering a card — eliminating signup friction at the top of the funnel.",
+              "cueId": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 793,
+              "endLine": 800,
+              "title": "Static Workflow Inventory Without Code Execution",
+              "badge": "Stage 2 · Local CLI",
+              "what": "Runs smithers-ci inventory by validating parsed GitHub Actions workflows against the Inventory schema and computing static exclusions without executing a single byte of repository code.",
+              "why": "Executing untrusted repo scripts during discovery is both a security hazard and a source of machine drift. Static inventory makes the first Copy Prompt step instant, safe, and reproducible.",
+              "cueId": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 748,
+              "endLine": 766,
+              "title": "Pre-Checked Apply & Byte-Exact Drift Gate",
+              "badge": "Stage 2 · Zero-Drift Apply",
+              "what": "Checks every destination path before writing anything. With --check, reports exact missing, differing, or unused files and exits non-zero on drift while leaving the working tree untouched.",
+              "why": "Teams adopt CI automation only when generated files are auditable and safe. Pre-checking every target path guarantees partial writes and symlink overwrites can never happen.",
+              "cueId": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894
+            },
+            {
+              "file": "apps/sh/worker/cloud/Gifts.ts",
+              "startLine": 173,
+              "endLine": 194,
+              "title": "Deferred 30-Day Gift Clock (Dual-Check Activation)",
+              "badge": "Stage 3 · Team Trial",
+              "what": "Records local_agent and hosted_github checks inside one SQLite transaction. Only when both checks are confirmed does it stamp activated, start the 30-day expires clock, and pin sh_ci_budget expiry.",
+              "why": "Teams never burn trial days while still wiring up GitHub Actions or local agent checks. Deferring the clock until both halves work turns onboarding friction into a fair trial.",
+              "cueId": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985
+            },
+            {
+              "file": "apps/sh/worker/cloud/Cloud.ts",
+              "startLine": 215,
+              "endLine": 239,
+              "title": "Rate-Locked & Capped Cloud Fork Reservation",
+              "badge": "Stage 4 · Hosted Compute",
+              "what": "Rejects stale pricing tabs with 409 rate_changed, caps each user at two live sessions (429), reserves atomic sponsor or wallet holds, and deletes unpaid rows on 402 or 403 before booting.",
+              "why": "Enforcing the displayed hourly micro-USD quote and active session cap before booting a Cloudflare Sandbox protects users from surprise charges and stops runaway spend.",
+              "cueId": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864
+            },
+            {
+              "file": "apps/mvp/worker/billing/BillingFlows.vibe",
+              "startLine": 87,
+              "endLine": 110,
+              "title": "Idempotent Stripe Checkout & Micro-USD Ledger",
+              "badge": "Stage 5 · Paid Settlement",
+              "what": "Executes BillingStore.credit inside the durable CreditTopUp flow keyed by stripe:<eventId>, crediting prepaid compute packs in exact integer micro-USD with structured telemetry and retry.",
+              "why": "Webhook retries and transient Postgres blips must never double-credit or drop a customer payment. Durable flows plus integer micro-USD accounting make conversion financially airtight.",
+              "cueId": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486,
+              "text": "Welcome to the end-to-end Smithers onboarding to paying customer funnel. Stage one begins at smithers.sh: developers inspect transparent pricing and launch Smithers CI's Copy Prompt flow locally with zero signup friction."
+            },
+            {
+              "id": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543,
+              "text": "Stage two runs smithers-ci inventory inside the developer's repository. It validates GitHub Actions workflows against the Inventory contract statically, proving reuse opportunities without running untrusted code."
+            },
+            {
+              "id": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894,
+              "text": "Next, smithers-ci apply generates the Smithers workspace files. Every path is pre-checked for safety, and apply --check acts as a byte-exact drift gate that exits non-zero on mismatch without touching disk."
+            },
+            {
+              "id": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985,
+              "text": "Stage three moves teams into hosted trials via Gifts.ts. Redeeming a gift enters pending activation, and the thirty-day clock starts only after both local agent and hosted GitHub checks are confirmed in SQLite."
+            },
+            {
+              "id": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864,
+              "text": "Stage four reserves hosted sandboxes in Cloud.ts. Paid forks must match the displayed hourly micro-USD rate or return 409 rate changed, active sessions are capped at two, and credit holds settle atomically before boot."
+            },
+            {
+              "id": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102,
+              "text": "Finally, stage five converts usage into prepaid revenue in BillingFlows.vibe. Verified Stripe Checkout webhooks run a durable CreditTopUp flow keyed by stripe event ID, crediting exact integer micro-USD with zero double-billing."
+            }
+          ]
+        },
+        {
+          "id": "gifts-lean-fuzz-walkthrough",
+          "title": "Code Walkthrough — Lane F Lean 4 Proofs & SQLite Fuzz Oracle",
+          "category": "code-walkthrough",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 6795f8c2ec15ef1a matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "6795f8c2ec15ef1a",
+          "durationSeconds": 82.733,
+          "artifacts": {
+            "mp4": "demos/out/gifts-lean-fuzz-walkthrough/gifts-lean-fuzz-walkthrough.mp4",
+            "gif": "demos/out/gifts-lean-fuzz-walkthrough/gifts-lean-fuzz-walkthrough.gif",
+            "vtt": "demos/out/gifts-lean-fuzz-walkthrough/gifts-lean-fuzz-walkthrough.vtt",
+            "posterPng": "demos/out/gifts-lean-fuzz-walkthrough/gifts-lean-fuzz-walkthrough.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+              "startLine": 215,
+              "endLine": 238,
+              "title": "Formal Money & Gift State-Machine Invariant",
+              "badge": "Lane F · Lean 4 Invariant",
+              "what": "Encodes nine safety invariants over CloudGifts.State: clean unredeemed state, immutable owner, exact 30-day activation expiry, dual-check activation, fork/CI spend caps, and aligned budget expiry.",
+              "why": "Specifying money and gift invariants directly in Lean 4 turns prose requirements into machine-checked theorems proven over every reachable trace of arbitrary length with zero sorry axioms.",
+              "cueId": "lean-invariant",
+              "startSeconds": 0.2,
+              "endSeconds": 14.083
+            },
+            {
+              "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+              "startLine": 548,
+              "endLine": 573,
+              "title": "Phase Monotonicity & Irreversible Expiry Theorems",
+              "badge": "Lane F · Monotonicity Proof",
+              "what": "Proves phase_monotone_run, expired_is_absorbing, and active_never_regresses_to_pending by induction over arbitrary action lists: unredeemed -> pendingActivation -> active -> expired never moves backward.",
+              "why": "Guarantees no sequence of retries, duplicate check confirmations, or clock jumps can ever resurrect an expired sponsor gift or reset an active 30-day clock back to pending.",
+              "cueId": "lean-monotone",
+              "startSeconds": 14.433,
+              "endSeconds": 26.074
+            },
+            {
+              "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+              "startLine": 613,
+              "endLine": 633,
+              "title": "Deferred 30-Day Clock Activation Theorems",
+              "badge": "Lane F · Deferred Clock Proof",
+              "what": "Proves deferred_clock_single_check_keeps_none (one check leaves expiresAt = none) and deferred_clock_both_checks_activates (the second check stamps activatedAt = now and expiresAt = now + period).",
+              "why": "Formally verifies the exact business contract of Smithers team gifts: a single passing check never burns trial days early, while the second check deterministically locks the 30-day window.",
+              "cueId": "lean-deferred",
+              "startSeconds": 26.424,
+              "endSeconds": 37.977
+            },
+            {
+              "file": "apps/sh/test/CloudGift.fuzz.test.ts",
+              "startLine": 622,
+              "endLine": 644,
+              "title": "4,370-Trace Stateful SQLite Differential Oracle",
+              "badge": "Lane F · Differential Oracle",
+              "what": "After every fuzzed command (redeem, checks, forks, clock jumps, withdrawals, restarts), compares live SQLite status() and funding() byte-for-byte against the pure Lean-mirrored reference model.",
+              "why": "Lean proofs verify the abstract state machine; stateful differential fuzzing bridges the gap to real SQLite by proving the production TypeScript worker matches the model across thousands of traces.",
+              "cueId": "fuzz-oracle",
+              "startSeconds": 38.327,
+              "endSeconds": 53.851
+            },
+            {
+              "file": "apps/sh/test/CloudGift.fuzz.test.ts",
+              "startLine": 995,
+              "endLine": 1015,
+              "title": "Full HTTP Stack Audit: Zero Customer Wallet Charges",
+              "badge": "Lane F · Zero Wallet Leak",
+              "what": "Drives randomized HTTP requests through cloudSessions, agentCi, and cloudGifts, asserting seed.wallet stays empty, dueMicroUsd stays zero, forks and checks obey caps, and expiresAt never drifts.",
+              "why": "Full-stack HTTP fuzzing catches integration bugs across headers, retries, and failed sandbox boots — proving sponsored team gifts can never accidentally bill a customer's paid wallet.",
+              "cueId": "fuzz-wallet",
+              "startSeconds": 54.201,
+              "endSeconds": 67.775
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "lean-invariant",
+              "startSeconds": 0.2,
+              "endSeconds": 14.083,
+              "text": "Here is how Lane F formally verifies money and gift state machines before they touch real users. In CloudGifts.lean, nine invariants lock down ownership, 30-day activation expiry, fork caps, and the 20 percent spendable holdback."
+            },
+            {
+              "id": "lean-monotone",
+              "startSeconds": 14.433,
+              "endSeconds": 26.074,
+              "text": "Next, phase_monotone_run, expired_is_absorbing, and active_never_regresses_to_pending prove by induction over arbitrary action lists that gifts move strictly forward and can never resurrect once expired."
+            },
+            {
+              "id": "lean-deferred",
+              "startSeconds": 26.424,
+              "endSeconds": 37.977,
+              "text": "Two dedicated theorems prove the deferred clock promise: confirming only one check leaves expiresAt as none, while confirming the second check immediately stamps activatedAt and starts the exact 30-day window."
+            },
+            {
+              "id": "fuzz-oracle",
+              "startSeconds": 38.327,
+              "endSeconds": 53.851,
+              "text": "To bridge Lean proofs to production SQLite, CloudGift.fuzz.test.ts runs 4,370 stateful traces with clock jumps, withdrawals, and hub restarts, checking live SQLite status and funding against the Lean reference oracle after every single step."
+            },
+            {
+              "id": "fuzz-wallet",
+              "startSeconds": 54.201,
+              "endSeconds": 67.775,
+              "text": "Finally, full HTTP stack fuzzing drives cloudSessions, agentCi, and cloudGifts together, proving seed.wallet stays empty and dueMicroUsd stays zero so sponsored gifts can never accidentally bill a customer's wallet."
+            }
+          ]
+        }
+      ],
       "plannedDemoIds": [
-        "01-flagship-onboarding-to-paying-customer",
         "05-walkthrough-sh-cloud-billing-gifts"
       ]
     },
@@ -1133,7 +1503,7 @@
               "path": "apps/mvp/docs",
               "exists": true,
               "kind": "dir",
-              "fileCount": 1392
+              "fileCount": 1393
             },
             {
               "path": "apps/mvp/worker/billing",
@@ -1229,9 +1599,138 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
+      "linkedDemos": [
+        {
+          "id": "onboarding-to-paying-funnel",
+          "title": "Flagship Funnel — User Onboarding to Paying Customer",
+          "category": "funnel",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash d45fea6e2828a6ee matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "d45fea6e2828a6ee",
+          "durationSeconds": 92.433,
+          "artifacts": {
+            "mp4": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.mp4",
+            "gif": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.gif",
+            "vtt": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.vtt",
+            "posterPng": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "apps/sh/index.html",
+              "startLine": 29,
+              "endLine": 45,
+              "title": "smithers.sh Landing & Copy Prompt Front Door",
+              "badge": "Stage 1 · Acquisition",
+              "what": "Serves the zero-signup smithers.sh front door linking directly to /pricing, /docs, and ci.smithers.sh where developers copy the one-line onboarding prompt to replay recent commits locally.",
+              "why": "Developers verify real CI speedup on their own repository before creating an account or entering a card — eliminating signup friction at the top of the funnel.",
+              "cueId": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 793,
+              "endLine": 800,
+              "title": "Static Workflow Inventory Without Code Execution",
+              "badge": "Stage 2 · Local CLI",
+              "what": "Runs smithers-ci inventory by validating parsed GitHub Actions workflows against the Inventory schema and computing static exclusions without executing a single byte of repository code.",
+              "why": "Executing untrusted repo scripts during discovery is both a security hazard and a source of machine drift. Static inventory makes the first Copy Prompt step instant, safe, and reproducible.",
+              "cueId": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 748,
+              "endLine": 766,
+              "title": "Pre-Checked Apply & Byte-Exact Drift Gate",
+              "badge": "Stage 2 · Zero-Drift Apply",
+              "what": "Checks every destination path before writing anything. With --check, reports exact missing, differing, or unused files and exits non-zero on drift while leaving the working tree untouched.",
+              "why": "Teams adopt CI automation only when generated files are auditable and safe. Pre-checking every target path guarantees partial writes and symlink overwrites can never happen.",
+              "cueId": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894
+            },
+            {
+              "file": "apps/sh/worker/cloud/Gifts.ts",
+              "startLine": 173,
+              "endLine": 194,
+              "title": "Deferred 30-Day Gift Clock (Dual-Check Activation)",
+              "badge": "Stage 3 · Team Trial",
+              "what": "Records local_agent and hosted_github checks inside one SQLite transaction. Only when both checks are confirmed does it stamp activated, start the 30-day expires clock, and pin sh_ci_budget expiry.",
+              "why": "Teams never burn trial days while still wiring up GitHub Actions or local agent checks. Deferring the clock until both halves work turns onboarding friction into a fair trial.",
+              "cueId": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985
+            },
+            {
+              "file": "apps/sh/worker/cloud/Cloud.ts",
+              "startLine": 215,
+              "endLine": 239,
+              "title": "Rate-Locked & Capped Cloud Fork Reservation",
+              "badge": "Stage 4 · Hosted Compute",
+              "what": "Rejects stale pricing tabs with 409 rate_changed, caps each user at two live sessions (429), reserves atomic sponsor or wallet holds, and deletes unpaid rows on 402 or 403 before booting.",
+              "why": "Enforcing the displayed hourly micro-USD quote and active session cap before booting a Cloudflare Sandbox protects users from surprise charges and stops runaway spend.",
+              "cueId": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864
+            },
+            {
+              "file": "apps/mvp/worker/billing/BillingFlows.vibe",
+              "startLine": 87,
+              "endLine": 110,
+              "title": "Idempotent Stripe Checkout & Micro-USD Ledger",
+              "badge": "Stage 5 · Paid Settlement",
+              "what": "Executes BillingStore.credit inside the durable CreditTopUp flow keyed by stripe:<eventId>, crediting prepaid compute packs in exact integer micro-USD with structured telemetry and retry.",
+              "why": "Webhook retries and transient Postgres blips must never double-credit or drop a customer payment. Durable flows plus integer micro-USD accounting make conversion financially airtight.",
+              "cueId": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486,
+              "text": "Welcome to the end-to-end Smithers onboarding to paying customer funnel. Stage one begins at smithers.sh: developers inspect transparent pricing and launch Smithers CI's Copy Prompt flow locally with zero signup friction."
+            },
+            {
+              "id": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543,
+              "text": "Stage two runs smithers-ci inventory inside the developer's repository. It validates GitHub Actions workflows against the Inventory contract statically, proving reuse opportunities without running untrusted code."
+            },
+            {
+              "id": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894,
+              "text": "Next, smithers-ci apply generates the Smithers workspace files. Every path is pre-checked for safety, and apply --check acts as a byte-exact drift gate that exits non-zero on mismatch without touching disk."
+            },
+            {
+              "id": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985,
+              "text": "Stage three moves teams into hosted trials via Gifts.ts. Redeeming a gift enters pending activation, and the thirty-day clock starts only after both local agent and hosted GitHub checks are confirmed in SQLite."
+            },
+            {
+              "id": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864,
+              "text": "Stage four reserves hosted sandboxes in Cloud.ts. Paid forks must match the displayed hourly micro-USD rate or return 409 rate changed, active sessions are capped at two, and credit holds settle atomically before boot."
+            },
+            {
+              "id": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102,
+              "text": "Finally, stage five converts usage into prepaid revenue in BillingFlows.vibe. Verified Stripe Checkout webhooks run a durable CreditTopUp flow keyed by stripe event ID, crediting exact integer micro-USD with zero double-billing."
+            }
+          ]
+        }
+      ],
       "plannedDemoIds": [
-        "01-flagship-onboarding-to-paying-customer",
         "05-walkthrough-sh-cloud-billing-gifts"
       ]
     },
@@ -1288,7 +1787,7 @@
               "path": "packages/ci/src/mcp",
               "exists": true,
               "kind": "dir",
-              "fileCount": 2
+              "fileCount": 10
             },
             {
               "path": "apps/sh/worker/cloud",
@@ -1318,7 +1817,7 @@
               "path": "apps/sh/test",
               "exists": true,
               "kind": "dir",
-              "fileCount": 66
+              "fileCount": 70
             }
           ]
         },
@@ -1361,7 +1860,137 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
+      "linkedDemos": [
+        {
+          "id": "onboarding-to-paying-funnel",
+          "title": "Flagship Funnel — User Onboarding to Paying Customer",
+          "category": "funnel",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash d45fea6e2828a6ee matches current feature sources.",
+          "gitSha": "3b00ba5c70e73129546747b9143c81430acf437b",
+          "contentHash": "d45fea6e2828a6ee",
+          "durationSeconds": 92.433,
+          "artifacts": {
+            "mp4": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.mp4",
+            "gif": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.gif",
+            "vtt": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.vtt",
+            "posterPng": "demos/out/onboarding-to-paying-funnel/onboarding-to-paying-funnel.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "apps/sh/index.html",
+              "startLine": 29,
+              "endLine": 45,
+              "title": "smithers.sh Landing & Copy Prompt Front Door",
+              "badge": "Stage 1 · Acquisition",
+              "what": "Serves the zero-signup smithers.sh front door linking directly to /pricing, /docs, and ci.smithers.sh where developers copy the one-line onboarding prompt to replay recent commits locally.",
+              "why": "Developers verify real CI speedup on their own repository before creating an account or entering a card — eliminating signup friction at the top of the funnel.",
+              "cueId": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 793,
+              "endLine": 800,
+              "title": "Static Workflow Inventory Without Code Execution",
+              "badge": "Stage 2 · Local CLI",
+              "what": "Runs smithers-ci inventory by validating parsed GitHub Actions workflows against the Inventory schema and computing static exclusions without executing a single byte of repository code.",
+              "why": "Executing untrusted repo scripts during discovery is both a security hazard and a source of machine drift. Static inventory makes the first Copy Prompt step instant, safe, and reproducible.",
+              "cueId": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543
+            },
+            {
+              "file": "packages/ci/src/cli/Cli.vibe",
+              "startLine": 748,
+              "endLine": 766,
+              "title": "Pre-Checked Apply & Byte-Exact Drift Gate",
+              "badge": "Stage 2 · Zero-Drift Apply",
+              "what": "Checks every destination path before writing anything. With --check, reports exact missing, differing, or unused files and exits non-zero on drift while leaving the working tree untouched.",
+              "why": "Teams adopt CI automation only when generated files are auditable and safe. Pre-checking every target path guarantees partial writes and symlink overwrites can never happen.",
+              "cueId": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894
+            },
+            {
+              "file": "apps/sh/worker/cloud/Gifts.ts",
+              "startLine": 173,
+              "endLine": 194,
+              "title": "Deferred 30-Day Gift Clock (Dual-Check Activation)",
+              "badge": "Stage 3 · Team Trial",
+              "what": "Records local_agent and hosted_github checks inside one SQLite transaction. Only when both checks are confirmed does it stamp activated, start the 30-day expires clock, and pin sh_ci_budget expiry.",
+              "why": "Teams never burn trial days while still wiring up GitHub Actions or local agent checks. Deferring the clock until both halves work turns onboarding friction into a fair trial.",
+              "cueId": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985
+            },
+            {
+              "file": "apps/sh/worker/cloud/Cloud.ts",
+              "startLine": 215,
+              "endLine": 239,
+              "title": "Rate-Locked & Capped Cloud Fork Reservation",
+              "badge": "Stage 4 · Hosted Compute",
+              "what": "Rejects stale pricing tabs with 409 rate_changed, caps each user at two live sessions (429), reserves atomic sponsor or wallet holds, and deletes unpaid rows on 402 or 403 before booting.",
+              "why": "Enforcing the displayed hourly micro-USD quote and active session cap before booting a Cloudflare Sandbox protects users from surprise charges and stops runaway spend.",
+              "cueId": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864
+            },
+            {
+              "file": "apps/mvp/worker/billing/BillingFlows.vibe",
+              "startLine": 87,
+              "endLine": 110,
+              "title": "Idempotent Stripe Checkout & Micro-USD Ledger",
+              "badge": "Stage 5 · Paid Settlement",
+              "what": "Executes BillingStore.credit inside the durable CreditTopUp flow keyed by stripe:<eventId>, crediting prepaid compute packs in exact integer micro-USD with structured telemetry and retry.",
+              "why": "Webhook retries and transient Postgres blips must never double-credit or drop a customer payment. Durable flows plus integer micro-USD accounting make conversion financially airtight.",
+              "cueId": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "landing",
+              "startSeconds": 0.2,
+              "endSeconds": 12.486,
+              "text": "Welcome to the end-to-end Smithers onboarding to paying customer funnel. Stage one begins at smithers.sh: developers inspect transparent pricing and launch Smithers CI's Copy Prompt flow locally with zero signup friction."
+            },
+            {
+              "id": "inventory",
+              "startSeconds": 12.836,
+              "endSeconds": 24.543,
+              "text": "Stage two runs smithers-ci inventory inside the developer's repository. It validates GitHub Actions workflows against the Inventory contract statically, proving reuse opportunities without running untrusted code."
+            },
+            {
+              "id": "apply-check",
+              "startSeconds": 24.893,
+              "endSeconds": 36.894,
+              "text": "Next, smithers-ci apply generates the Smithers workspace files. Every path is pre-checked for safety, and apply --check acts as a byte-exact drift gate that exits non-zero on mismatch without touching disk."
+            },
+            {
+              "id": "deferred-gift",
+              "startSeconds": 37.244,
+              "endSeconds": 48.985,
+              "text": "Stage three moves teams into hosted trials via Gifts.ts. Redeeming a gift enters pending activation, and the thirty-day clock starts only after both local agent and hosted GitHub checks are confirmed in SQLite."
+            },
+            {
+              "id": "cloud-fork",
+              "startSeconds": 49.335,
+              "endSeconds": 62.864,
+              "text": "Stage four reserves hosted sandboxes in Cloud.ts. Paid forks must match the displayed hourly micro-USD rate or return 409 rate changed, active sessions are capped at two, and credit holds settle atomically before boot."
+            },
+            {
+              "id": "stripe-ledger",
+              "startSeconds": 63.214,
+              "endSeconds": 77.102,
+              "text": "Finally, stage five converts usage into prepaid revenue in BillingFlows.vibe. Verified Stripe Checkout webhooks run a durable CreditTopUp flow keyed by stripe event ID, crediting exact integer micro-USD with zero double-billing."
+            }
+          ]
+        }
+      ],
       "plannedDemoIds": [
         "mcp-agentic-loop",
         "sh-cloud-ci-live"
@@ -1524,7 +2153,7 @@
               "path": "apps/mvp/docs",
               "exists": true,
               "kind": "dir",
-              "fileCount": 1392
+              "fileCount": 1393
             },
             {
               "path": "apps/mvp/AGENTS.md",

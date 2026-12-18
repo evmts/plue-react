@@ -421,7 +421,7 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "packages/ci/src/replay + decompose",
     description:
       "Syscall-traced local & CI replay using smthrs-observe, lockfile-safe caching, monorepo task decomposition (tsc, Vitest, vp, nx, hereby), and predictive failure-first ordering.",
-    demoIds: [],
+    demoIds: ["predictor-sgrd-walkthrough"],
     plannedDemoIds: ["03-walkthrough-build-cache-soundness", "ci-replay-live"],
     pillars: {
       A_docs: {
@@ -664,8 +664,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/sh",
     description:
       "Public developer funnel on smithers.sh: zero-signup local quickstart, transparent per-second /pricing calculator, GitHub OAuth sign-in, and /cloud?gift=1 deferred 30-day team gifts.",
-    demoIds: [],
-    plannedDemoIds: ["01-flagship-onboarding-to-paying-customer", "05-walkthrough-sh-cloud-billing-gifts"],
+    demoIds: ["onboarding-to-paying-funnel", "gifts-lean-fuzz-walkthrough"],
+    plannedDemoIds: ["05-walkthrough-sh-cloud-billing-gifts"],
     pillars: {
       A_docs: {
         status: "partial",
@@ -729,8 +729,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/mvp/worker/billing + apps/sh/worker/cloud/Cost.ts",
     description:
       "Self-serve prepaid credit packs via Stripe Checkout, HMAC-SHA256 webhook verification, idempotent micro-USD Postgres ledger credits, rate-locked cloud leases, and honest per-second refunds.",
-    demoIds: [],
-    plannedDemoIds: ["01-flagship-onboarding-to-paying-customer", "05-walkthrough-sh-cloud-billing-gifts"],
+    demoIds: ["onboarding-to-paying-funnel"],
+    plannedDemoIds: ["05-walkthrough-sh-cloud-billing-gifts"],
     pillars: {
       A_docs: {
         status: "partial",
@@ -789,7 +789,7 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/sh/worker/cloud + packages/ci/src/mcp + packages/smithers/mcp",
     description:
       "Rate-locked Cloudflare Sandbox forks, live streaming /ci DAG status, SQLite-leased saved runs, and redacted stdio/hosted MCP servers for agentic red -> fix -> green iteration.",
-    demoIds: [],
+    demoIds: ["onboarding-to-paying-funnel"],
     plannedDemoIds: ["mcp-agentic-loop", "sh-cloud-ci-live"],
     pillars: {
       A_docs: {

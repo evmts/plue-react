@@ -1,0 +1,15 @@
+{
+  "id": "gifts-lean-fuzz-walkthrough",
+  "title": "Code Walkthrough — Lane F Lean 4 Proofs & SQLite Fuzz Oracle",
+  "summary": "Engineering walkthrough of Lane F formal verification and fuzzing for deferred 30-day team gifts: Lean 4 invariants, phase monotonicity, and dual-check clock activation theorems in CloudGifts.lean paired with the 4,370-trace stateful SQLite differential oracle in CloudGift.fuzz.test.ts.",
+  "lane": "formal-fuzz",
+  "category": "code-walkthrough",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+    "apps/sh/test/CloudGift.fuzz.test.ts",
+    "apps/sh/worker/cloud/Gifts.ts"
+  ]
+}

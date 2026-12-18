@@ -1,0 +1,32 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Clear, rigorous formal verification engineer walking through the Lane F Lean 4 proofs and SQLite differential fuzzer during a release review.",
+  "cues": [
+    {
+      "id": "lean-invariant",
+      "atSeconds": 0.2,
+      "text": "Here is how Lane F formally verifies money and gift state machines before they touch real users. In CloudGifts.lean, nine invariants lock down ownership, 30-day activation expiry, fork caps, and the 20 percent spendable holdback."
+    },
+    {
+      "id": "lean-monotone",
+      "atSeconds": 13.0,
+      "text": "Next, phase_monotone_run, expired_is_absorbing, and active_never_regresses_to_pending prove by induction over arbitrary action lists that gifts move strictly forward and can never resurrect once expired."
+    },
+    {
+      "id": "lean-deferred",
+      "atSeconds": 25.0,
+      "text": "Two dedicated theorems prove the deferred clock promise: confirming only one check leaves expiresAt as none, while confirming the second check immediately stamps activatedAt and starts the exact 30-day window."
+    },
+    {
+      "id": "fuzz-oracle",
+      "atSeconds": 37.0,
+      "text": "To bridge Lean proofs to production SQLite, CloudGift.fuzz.test.ts runs 4,370 stateful traces with clock jumps, withdrawals, and hub restarts, checking live SQLite status and funding against the Lean reference oracle after every single step."
+    },
+    {
+      "id": "fuzz-wallet",
+      "atSeconds": 50.0,
+      "text": "Finally, full HTTP stack fuzzing drives cloudSessions, agentCi, and cloudGifts together, proving seed.wallet stays empty and dueMicroUsd stays zero so sponsored gifts can never accidentally bill a customer's wallet."
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "id": "gbdt-monotone-splits",
+      "cueId": "monotone-splits",
+      "file": "packages/ci/src/predictive/Gbdt.ts",
+      "startLine": 290,
+      "endLine": 313,
+      "contextLines": 1,
+      "badge": "Lane A · Monotone GBDT",
+      "title": "Monotone Split Constraints in Histogram Newton GBDT",
+      "what": "Clamps candidate leaf weights into [minVal, maxVal] and rejects any split violating MONOTONE_CONSTRAINTS (+1 for risk signals like direct import hits, -1 for distance and comment-only edits).",
+      "why": "Sparse CI histories easily overfit inverted splits that assign lower risk to directly impacted tests. Hard monotonicity guarantees stronger failure signals never reduce predicted failure probability."
+    },
+    {
+      "id": "gbdt-child-bounds",
+      "cueId": "child-bounds",
+      "file": "packages/ci/src/predictive/Gbdt.ts",
+      "startLine": 331,
+      "endLine": 343,
+      "contextLines": 2,
+      "badge": "Lane A · Bound Propagation",
+      "title": "Midpoint Bound Propagation Across Deeper Subtrees",
+      "what": "Splits the parent value interval at the midpoint of bestLeftVal and bestRightVal, passing tightened [leftMin, leftMax] and [rightMin, rightMax] constraints recursively to both child subtrees.",
+      "why": "Local split checks alone fail when deeper descendants cross sibling predictions. Propagating midpoint bounds preserves global monotonicity across the entire depth of every regression tree."
+    },
+    {
+      "id": "policy-submodular-cofail",
+      "cueId": "submodular-cofail",
+      "file": "packages/ci/src/predictive/Policy.ts",
+      "startLine": 311,
+      "endLine": 334,
+      "contextLines": 1,
+      "badge": "Lane A · Submodular Dispatch",
+      "title": "Family & Co-Failure Submodular Risk Discounting",
+      "what": "Greedily selects checks by dividing schedulingDensity by sibling family rank and multiplying by (1 - maxCoFailAlpha), discounting redundant matrix shards and historically co-failing targets.",
+      "why": "Running five matrix variants of the same test back-to-back wastes early slots on duplicate signal. Submodular discounting spreads early runner slots across independent failure modes."
+    },
+    {
+      "id": "policy-sgrd-makespan",
+      "cueId": "sgrd-makespan",
+      "file": "packages/ci/src/predictive/Policy.ts",
+      "startLine": 433,
+      "endLine": 461,
+      "contextLines": 0,
+      "badge": "Lane A · SGRD Makespan Guard",
+      "title": "Slack-Guarded Risk-Density (SGRD) Straggler Promotion",
+      "what": "Promotes any long target whose guarded finish time t + guardDurationMs hits makespanBound, while protecting elevated fast checks (<=25% makespan, >1.5x density) from displacement.",
+      "why": "Pure risk-density ordering pushes slow green monoliths to the tail, inflating parallel wall time. SGRD guards makespan on W >= 2 runners and cut green regressions from 8/18 down to 1/18 repos."
+    },
+    {
+      "id": "calibrate-obs-barrier",
+      "cueId": "obs-barrier",
+      "file": "packages/ci/src/predictive/Calibrate.ts",
+      "startLine": 254,
+      "endLine": 268,
+      "contextLines": 1,
+      "badge": "Lane A · Causal Integrity",
+      "title": "Per-Observation Completion-Time Partition Barrier",
+      "what": "Filters fit and calibration rows using each observation's own completion timestamp (obsCompletedAt < cutoff) instead of discarding an entire CI run when one slow job straddles a split.",
+      "why": "Run-level barriers threw away early completed failures whenever a slow passing job crossed the split boundary, starving training data while maintaining strict zero-leakage chronology."
+    },
+    {
+      "id": "calibrate-val-failopen",
+      "cueId": "val-failopen",
+      "file": "packages/ci/src/predictive/Calibrate.ts",
+      "startLine": 375,
+      "endLine": 389,
+      "contextLines": 1,
+      "badge": "Lane A · 100% Recall Gate",
+      "title": "Validation Fail-Open & Low-Diversity Cutoff Reset",
+      "what": "Resets score, density, and count cutoffs to zero (full run) whenever held-out validation recall misses the stage bar or calibration diversity has under three failing changes or two targets.",
+      "why": "Failing open on sparse or under-performing validation slices drove benchmark recall to 100% (90 out of 90 failing changes caught) with zero silent skips when evidence is thin."
+    }
+  ]
+}

@@ -67,10 +67,13 @@ const KEYWORDS = new Set([
   "class",
   "const",
   "continue",
+  "def",
   "default",
+  "deriving",
   "effect",
   "else",
   "enum",
+  "exact",
   "export",
   "extends",
   "false",
@@ -84,17 +87,24 @@ const KEYWORDS = new Set([
   "impl",
   "import",
   "in",
+  "inductive",
   "interface",
   "let",
   "match",
+  "namespace",
   "new",
   "null",
+  "omega",
   "provide",
   "pub",
+  "rcases",
   "readonly",
   "return",
+  "simp",
   "struct",
+  "structure",
   "switch",
+  "theorem",
   "throw",
   "true",
   "try",
@@ -169,8 +179,8 @@ export const renderWalkthroughSlideHtml = (input: {
   const totalLines = Math.max(1, input.lines.length)
   const fontByWidth = Math.floor(1040 / (maxCols * 0.61))
   const fontByHeight = Math.floor(630 / (totalLines * 1.44))
-  const codeFontSize = Math.max(13, Math.min(18, fontByWidth, fontByHeight))
-  const codeLineHeight = totalLines > 24 ? 1.36 : 1.48
+  const codeFontSize = Math.max(12, Math.min(18, fontByWidth, fontByHeight))
+  const codeLineHeight = totalLines > 24 ? 1.34 : 1.46
   const codeRows = input.lines
     .map((line) => {
       const rowClass = line.highlighted ? "code-row active" : "code-row dim"

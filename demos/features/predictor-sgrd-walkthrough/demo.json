@@ -1,0 +1,15 @@
+{
+  "id": "predictor-sgrd-walkthrough",
+  "title": "Code Walkthrough — Lane A Monotone GBDT, SGRD & Calibration",
+  "summary": "Engineering walkthrough of the Lane A predictive CI overhaul across Gbdt.ts, Policy.ts, and Calibrate.ts: monotone tree constraints, submodular co-failure dispatch, SGRD makespan guards, and per-observation barriers achieving 100% recall (90/90) and cutting green regressions from 8/18 to 1/18.",
+  "lane": "predictive",
+  "category": "code-walkthrough",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/ci/src/predictive/Gbdt.ts",
+    "packages/ci/src/predictive/Policy.ts",
+    "packages/ci/src/predictive/Calibrate.ts"
+  ]
+}

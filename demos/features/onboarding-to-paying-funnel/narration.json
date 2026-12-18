@@ -1,0 +1,37 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Clear, confident product and systems architect walking through the end-to-end onboarding to paying customer funnel during a release review.",
+  "cues": [
+    {
+      "id": "landing",
+      "atSeconds": 0.2,
+      "text": "Welcome to the end-to-end Smithers onboarding to paying customer funnel. Stage one begins at smithers.sh: developers inspect transparent pricing and launch Smithers CI's Copy Prompt flow locally with zero signup friction."
+    },
+    {
+      "id": "inventory",
+      "atSeconds": 11.0,
+      "text": "Stage two runs smithers-ci inventory inside the developer's repository. It validates GitHub Actions workflows against the Inventory contract statically, proving reuse opportunities without running untrusted code."
+    },
+    {
+      "id": "apply-check",
+      "atSeconds": 22.0,
+      "text": "Next, smithers-ci apply generates the Smithers workspace files. Every path is pre-checked for safety, and apply --check acts as a byte-exact drift gate that exits non-zero on mismatch without touching disk."
+    },
+    {
+      "id": "deferred-gift",
+      "atSeconds": 33.0,
+      "text": "Stage three moves teams into hosted trials via Gifts.ts. Redeeming a gift enters pending activation, and the thirty-day clock starts only after both local agent and hosted GitHub checks are confirmed in SQLite."
+    },
+    {
+      "id": "cloud-fork",
+      "atSeconds": 45.0,
+      "text": "Stage four reserves hosted sandboxes in Cloud.ts. Paid forks must match the displayed hourly micro-USD rate or return 409 rate changed, active sessions are capped at two, and credit holds settle atomically before boot."
+    },
+    {
+      "id": "stripe-ledger",
+      "atSeconds": 57.0,
+      "text": "Finally, stage five converts usage into prepaid revenue in BillingFlows.vibe. Verified Stripe Checkout webhooks run a durable CreditTopUp flow keyed by stripe event ID, crediting exact integer micro-USD with zero double-billing."
+    }
+  ]
+}

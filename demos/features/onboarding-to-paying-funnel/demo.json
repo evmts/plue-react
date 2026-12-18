@@ -1,0 +1,18 @@
+{
+  "id": "onboarding-to-paying-funnel",
+  "title": "Flagship Funnel — User Onboarding to Paying Customer",
+  "summary": "End-to-end architecture and source walkthrough of Smithers' user acquisition to monetization funnel: smithers.sh landing & Copy Prompt, static smithers-ci inventory/apply/check, deferred 30-day team gifts requiring local_agent + hosted_github, rate-capped cloud fork reservations, and idempotent Stripe micro-USD ledger settlement.",
+  "lane": "funnel",
+  "category": "funnel",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "apps/sh/index.html",
+    "packages/ci/src/cli/Cli.vibe",
+    "packages/ci/src/apply/Check.vibe",
+    "apps/sh/worker/cloud/Gifts.ts",
+    "apps/sh/worker/cloud/Cloud.ts",
+    "apps/mvp/worker/billing/BillingFlows.vibe"
+  ]
+}

@@ -61,6 +61,60 @@ const ciCliWalkthrough = SmithersDemo({
 })
 
 /**
+ * Flagship Funnel Video: End-to-end narrated walkthrough of the real user
+ * onboarding -> paying customer funnel across smithers.sh, smithers-ci,
+ * deferred 30-day team gifts, rate-capped cloud forks, and Stripe billing.
+ *
+ * @since 1.0.0
+ */
+const onboardingToPayingFunnel = SmithersDemo({
+  id: "onboarding-to-paying-funnel",
+  summary: "Render 1080p narrated flagship onboarding-to-paying-customer funnel walkthrough.",
+  featureSrcs: [
+    "apps/sh/index.html",
+    "packages/ci/src/cli/Cli.vibe",
+    "packages/ci/src/apply/Check.vibe",
+    "apps/sh/worker/cloud/Gifts.ts",
+    "apps/sh/worker/cloud/Cloud.ts",
+    "apps/mvp/worker/billing/BillingFlows.vibe"
+  ]
+})
+
+/**
+ * Lane A Predictor & SGRD Walkthrough: Syntax-highlighted 1080p walkthrough of
+ * monotone GBDT constraints, submodular co-failure dispatch, SGRD makespan
+ * guards, and per-observation calibration fail-open.
+ *
+ * @since 1.0.0
+ */
+const predictorSgrdWalkthrough = SmithersDemo({
+  id: "predictor-sgrd-walkthrough",
+  summary: "Render 1080p narrated code-walkthrough video for Lane A monotone GBDT, SGRD, and calibration.",
+  featureSrcs: [
+    "packages/ci/src/predictive/Gbdt.ts",
+    "packages/ci/src/predictive/Policy.ts",
+    "packages/ci/src/predictive/Calibrate.ts"
+  ]
+})
+
+/**
+ * Lane F Formal Verification & Fuzzing Walkthrough: Syntax-highlighted 1080p
+ * walkthrough of CloudGifts.lean deferred-clock/monotonicity proofs and the
+ * 4,370-trace stateful SQLite differential oracle.
+ *
+ * @since 1.0.0
+ */
+const giftsLeanFuzzWalkthrough = SmithersDemo({
+  id: "gifts-lean-fuzz-walkthrough",
+  summary: "Render 1080p narrated code-walkthrough video for Lane F Lean 4 gift proofs and SQLite fuzz oracle.",
+  featureSrcs: [
+    "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+    "apps/sh/test/CloudGift.fuzz.test.ts",
+    "apps/sh/worker/cloud/Gifts.ts"
+  ]
+})
+
+/**
  * Compiles all recorded demo manifests into `demos/out/catalog.json` for
  * direct mounting in the Company Brain Release Review App.
  *
@@ -69,7 +123,10 @@ const ciCliWalkthrough = SmithersDemo({
 const catalog = SmithersDemoCatalog({
   demos: [
     { id: "ci-inventory", target: ciInventory },
-    { id: "ci-cli-walkthrough", target: ciCliWalkthrough }
+    { id: "ci-cli-walkthrough", target: ciCliWalkthrough },
+    { id: "onboarding-to-paying-funnel", target: onboardingToPayingFunnel },
+    { id: "predictor-sgrd-walkthrough", target: predictorSgrdWalkthrough },
+    { id: "gifts-lean-fuzz-walkthrough", target: giftsLeanFuzzWalkthrough }
   ]
 })
 
@@ -135,6 +192,9 @@ export const Package = Smithers.Package({
   targets: {
     ciInventory,
     ciCliWalkthrough,
+    onboardingToPayingFunnel,
+    predictorSgrdWalkthrough,
+    giftsLeanFuzzWalkthrough,
     catalog,
     verificationMatrix,
     r2Manifest,

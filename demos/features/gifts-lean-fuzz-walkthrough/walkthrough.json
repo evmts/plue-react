@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "id": "lean-gift-invariant",
+      "cueId": "lean-invariant",
+      "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+      "startLine": 215,
+      "endLine": 238,
+      "contextLines": 1,
+      "badge": "Lane F · Lean 4 Invariant",
+      "title": "Formal Money & Gift State-Machine Invariant",
+      "what": "Encodes nine safety invariants over CloudGifts.State: clean unredeemed state, immutable owner, exact 30-day activation expiry, dual-check activation, fork/CI spend caps, and aligned budget expiry.",
+      "why": "Specifying money and gift invariants directly in Lean 4 turns prose requirements into machine-checked theorems proven over every reachable trace of arbitrary length with zero sorry axioms."
+    },
+    {
+      "id": "lean-phase-monotonicity",
+      "cueId": "lean-monotone",
+      "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+      "startLine": 548,
+      "endLine": 573,
+      "contextLines": 0,
+      "badge": "Lane F · Monotonicity Proof",
+      "title": "Phase Monotonicity & Irreversible Expiry Theorems",
+      "what": "Proves phase_monotone_run, expired_is_absorbing, and active_never_regresses_to_pending by induction over arbitrary action lists: unredeemed -> pendingActivation -> active -> expired never moves backward.",
+      "why": "Guarantees no sequence of retries, duplicate check confirmations, or clock jumps can ever resurrect an expired sponsor gift or reset an active 30-day clock back to pending."
+    },
+    {
+      "id": "lean-deferred-clock",
+      "cueId": "lean-deferred",
+      "file": "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean",
+      "startLine": 613,
+      "endLine": 633,
+      "contextLines": 1,
+      "badge": "Lane F · Deferred Clock Proof",
+      "title": "Deferred 30-Day Clock Activation Theorems",
+      "what": "Proves deferred_clock_single_check_keeps_none (one check leaves expiresAt = none) and deferred_clock_both_checks_activates (the second check stamps activatedAt = now and expiresAt = now + period).",
+      "why": "Formally verifies the exact business contract of Smithers team gifts: a single passing check never burns trial days early, while the second check deterministically locks the 30-day window."
+    },
+    {
+      "id": "fuzz-sqlite-oracle",
+      "cueId": "fuzz-oracle",
+      "file": "apps/sh/test/CloudGift.fuzz.test.ts",
+      "startLine": 622,
+      "endLine": 644,
+      "contextLines": 1,
+      "badge": "Lane F · Differential Oracle",
+      "title": "4,370-Trace Stateful SQLite Differential Oracle",
+      "what": "After every fuzzed command (redeem, checks, forks, clock jumps, withdrawals, restarts), compares live SQLite status() and funding() byte-for-byte against the pure Lean-mirrored reference model.",
+      "why": "Lean proofs verify the abstract state machine; stateful differential fuzzing bridges the gap to real SQLite by proving the production TypeScript worker matches the model across thousands of traces."
+    },
+    {
+      "id": "fuzz-wallet-isolation",
+      "cueId": "fuzz-wallet",
+      "file": "apps/sh/test/CloudGift.fuzz.test.ts",
+      "startLine": 995,
+      "endLine": 1015,
+      "contextLines": 1,
+      "badge": "Lane F · Zero Wallet Leak",
+      "title": "Full HTTP Stack Audit: Zero Customer Wallet Charges",
+      "what": "Drives randomized HTTP requests through cloudSessions, agentCi, and cloudGifts, asserting seed.wallet stays empty, dueMicroUsd stays zero, forks and checks obey caps, and expiresAt never drifts.",
+      "why": "Full-stack HTTP fuzzing catches integration bugs across headers, retries, and failed sandbox boots — proving sponsored team gifts can never accidentally bill a customer's paid wallet."
+    }
+  ]
+}
