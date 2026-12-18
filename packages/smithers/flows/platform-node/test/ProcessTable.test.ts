@@ -8,7 +8,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { tableFor } from "../src/ProcessProgress.ts"
 
 const denied = (method: string) => PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method })
@@ -62,46 +62,63 @@ describe.each(["linux", "darwin"])("the table read the way %s reads it", (host) 
   })
 })
 
-it("rechecks sampled ancestors and the leaf before signaling", async () => {
-  const rows = [{ pid: 701, parent: 0, started: 1, cpuMs: 0 }, { pid: 702, parent: 701, started: 2, cpuMs: 0 }, {
-    pid: 703,
-    parent: 702,
-    started: 3,
-    cpuMs: 0
-  }]
-  const signal = vi.spyOn(process, "kill").mockReturnValue(true)
+it("refuses to signal a real child when procfs can no longer confirm the sampled ancestry", async () => {
+  const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: ["pipe", "ignore", "ignore"] })
+  const ended = new Promise((resolve) => child.once("exit", resolve))
   try {
-    for (
-      const kind of ["ok", "gone", "reused root", "gone leaf", "reused leaf", "moved", "cycle", "outside", "unsampled"]
-    ) {
-      const live = new Map(rows.map((row) => [row.pid, { ...row }]))
-      if (kind === "gone") live.delete(702)
-      if (kind === "gone leaf") live.delete(703)
-      if (kind === "reused root") live.get(701)!.started++
-      if (kind === "reused leaf") live.get(703)!.started++
-      if (kind === "moved") live.get(703)!.parent = 701
-      if (kind === "cycle") live.get(702)!.parent = 702
-      if (kind === "outside") live.get(702)!.parent = 0
-      const fs = FileSystem.layerNoop({
-        readFileString: (path: string) => {
-          const row = live.get(Number(path.split("/")[2]))
-          return Effect.succeed(
-            row === undefined ? "" : `${row.pid} (test) S ${row.parent} ${Array(17).fill("0").join(" ")} ${row.started}`
-          )
+    const root = process.pid
+    const middle = 2_147_483_646
+    const leaf = child.pid!
+    const rows = [
+      { pid: root, parent: 0, started: 1 },
+      { pid: middle, parent: root, started: 2 },
+      { pid: leaf, parent: middle, started: 3 }
+    ]
+    const table = tableFor("linux")
+    // An inconsistent procfs snapshot: the sampled lineage is stale before the final check.
+    const live = new Map(rows.map((row) => [row.pid, { ...row }]))
+    const fs = FileSystem.layerNoop({
+      readDirectory: () => Effect.succeed(rows.map((row) => String(row.pid))),
+      readFileString: (path: string) => {
+        const row = live.get(Number(path.split("/")[2]))
+        return Effect.succeed(
+          row === undefined ? "" : `${row.pid} (test) S ${row.parent} ${Array(17).fill("0").join(" ")} ${row.started}`
+        )
+      }
+    })
+    const sampled = await onNode(table.read.pipe(Effect.provide(fs)))
+    expect(sampled).toHaveLength(3)
+    for (const kind of ["gone", "reused root", "gone leaf", "reused leaf", "moved", "cycle", "outside", "unsampled"]) {
+      for (const row of rows) live.set(row.pid, { ...row })
+      if (kind === "gone") live.delete(middle)
+      if (kind === "gone leaf") live.delete(leaf)
+      if (kind === "reused root") live.get(root)!.started++
+      if (kind === "reused leaf") live.get(leaf)!.started++
+      if (kind === "moved") {
+        live.get(leaf)!.parent = root
+        // The shell can still enumerate this PID after its old ancestry ceased to be valid.
+        if (process.platform === "darwin" || listsChildren) {
+          const current = await onNode(table.under!(leaf).pipe(Effect.provide(fs)))
+          expect(current?.find((entry) => entry.pid === leaf)?.parent).toBe(root)
         }
-      })
-      const sampled = kind === "unsampled" ? rows.filter((entry) => entry.pid !== 702) : rows
-      await onNode(tableFor("linux").stop([703], 701, sampled).pipe(Effect.provide(fs)))
-      expect(signal.mock.calls, kind).toEqual(kind === "ok" ? [[703, "SIGKILL"]] : [])
-      signal.mockClear()
+      }
+      if (kind === "cycle") live.get(middle)!.parent = middle
+      if (kind === "outside") live.get(middle)!.parent = 0
+      const observed = kind === "unsampled" ? sampled?.filter((entry) => entry.pid !== middle) : sampled
+      await onNode(table.stop([leaf], root, observed).pipe(Effect.provide(fs)))
+      expect(process.kill(leaf, 0), kind).toBe(true)
     }
+    // A PID can briefly survive a fatal signal. Require the worker to exit normally on EOF too.
+    child.stdin.end()
+    expect(await ended).toBe(0)
   } finally {
-    signal.mockRestore()
+    child.kill()
+    await ended
   }
 })
 
 it("leaves a live child alone when its sampled start time differs", async () => {
-  const child = spawn("sleep", ["60"], { stdio: "ignore" })
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" })
   const ended = new Promise((resolve) => child.once("exit", resolve))
   try {
     const pid = child.pid!
@@ -139,6 +156,11 @@ describe.skipIf(process.platform !== "linux")("the table of Linux where no progr
 const listsChildren = existsSync(`/proc/${process.pid}/task/${process.pid}/children`)
 
 describe("the processes under one process", () => {
+  it.skipIf(process.platform === "win32")("distinguishes a vanished root from an unreadable process tree", async () => {
+    const under = tableFor("linux").under!
+    expect(await onNode(under(2_147_483_647))).toEqual([])
+  })
+
   it.skipIf(!listsChildren)(
     "are read by walking down from it, and no other process of the machine with them",
     async () => {
@@ -155,7 +177,11 @@ describe("the processes under one process", () => {
       expect(entries?.[0]?.pid).toBe(child.pid)
       const started = entries?.[1]?.pid as number
       const ended = new Promise((resolve) => child.once("exit", resolve))
-      process.kill(started, "SIGKILL")
+      // Revalidate the complete chain from this test through the shell to its sleeping child.
+      const table = tableFor("linux")
+      const observed = await onNode(table.read)
+      expect(observed?.some((entry) => entry.pid === process.pid)).toBe(true)
+      await onNode(table.stop([started], process.pid, observed))
       await ended
       // A process that is gone has nothing under it, and that is an answer.
       expect(await onNode(under(child.pid as number))).toEqual([])

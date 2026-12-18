@@ -35,7 +35,7 @@ const assertPassed = <A, E>(report: Fuzz.Report<A, E>): void => {
   expect(report._tag).toBe("Passed")
 }
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "smthrs-pnode-w9-rn-")))
+const root = realpathSync(mkdtempSync(join(process.platform === "darwin" ? "/tmp" : tmpdir(), "smthrs-pnode-w9-rn-")))
 afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
@@ -295,7 +295,7 @@ process.stdin.on("data", (chunk) => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function*() {
-            const iso = yield* DestinationProxy.isolated(["example.com:443"], ws)
+            const iso = yield* DestinationProxy.isolated(["example.com:443"], ws, join(root, "broker"))
             expect(iso.socket).toContain("p.sock")
             const wrapped = DestinationProxy.wrap(["echo", "hi"], iso.socket)
             expect(wrapped.length).toBeGreaterThan(0)

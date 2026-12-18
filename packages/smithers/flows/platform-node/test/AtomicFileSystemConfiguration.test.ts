@@ -40,9 +40,14 @@ describe("atomic helper configuration admission", () => {
       const host = { ...Native.nodeHost, platform }
       let settled = false
       const event = Effect.runPromise(
-        Effect.flatMap(FileSystem.FileSystem, (fileSystem) => Stream.runHead(Native.watch(host, fileSystem)(named)))
+        Effect.flatMap(FileSystem.FileSystem, (fileSystem) =>
+          Stream.runHead(
+            // FSEvents can deliver the watched directory's own creation before the first file write.
+            Native.watch(host, fileSystem)(named).pipe(Stream.filter((entry) => entry.path !== "long"))
+          ))
           .pipe(
-            Effect.provide(NodeFileSystem.layer)
+            Effect.provide(NodeFileSystem.layer),
+            Effect.timeout("10 seconds")
           )
       ).finally(() => {
         settled = true

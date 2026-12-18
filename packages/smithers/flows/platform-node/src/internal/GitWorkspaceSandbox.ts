@@ -4,7 +4,7 @@
  * @since 1.0.0
  */
 
-import { spawnSync } from "node:child_process"
+import { spawnSync, type SpawnSyncOptions } from "node:child_process"
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -36,10 +36,19 @@ const profile = `${macBaseProfile}
   (subpath (param "ROOT")) (subpath (param "SCRATCH")))
 (deny file-write* (literal (param "GIT")))`
 
-const linux = (root: string): Array<string> => {
+interface Runtime {
+  readonly platform: NodeJS.Platform
+  readonly exists: (path: string) => boolean
+  readonly launch: (engine: string, args: ReadonlyArray<string>, options: SpawnSyncOptions) => {
+    readonly status: number | null
+    readonly error?: Error | undefined
+  }
+}
+
+const linux = (root: string, exists: Runtime["exists"]): Array<string> => {
   const flags = ["--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
   for (const path of ["/usr", "/bin", "/lib", "/lib64"]) {
-    if (existsSync(path)) flags.push("--ro-bind", path, path)
+    if (exists(path)) flags.push("--ro-bind", path, path)
   }
   return [
     ...flags,
@@ -68,19 +77,24 @@ const linux = (root: string): Array<string> => {
  * @category commands
  * @since 1.0.0
  */
-export const isolated = (root: string, command: ReadonlyArray<string>, workers: number): number => {
-  const darwin = process.platform === "darwin"
+export const isolated = (
+  root: string,
+  command: ReadonlyArray<string>,
+  workers: number,
+  { platform, exists, launch }: Runtime = { platform: process.platform, exists: existsSync, launch: spawnSync }
+): number => {
+  const darwin = platform === "darwin"
   const engine = darwin ? "/usr/bin/sandbox-exec" : "/usr/bin/bwrap"
-  if ((!darwin && process.platform !== "linux") || !existsSync(engine)) {
+  if ((!darwin && platform !== "linux") || !exists(engine)) {
     throw new Error("No local isolation runtime. Use macOS sandbox-exec or install bubblewrap on Linux.")
   }
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "smithers-sandbox-")))
   try {
     const flags = darwin
       ? ["-D", "ROOT=" + root, "-D", "SCRATCH=" + scratch, "-D", "GIT=" + join(root, ".git"), "-p", profile]
-      : linux(root)
+      : linux(root, exists)
     const home = darwin ? scratch : "/tmp"
-    const result = spawnSync(engine, [...flags, ...command], {
+    const result = launch(engine, [...flags, ...command], {
       cwd: root,
       env: {
         HOME: home,

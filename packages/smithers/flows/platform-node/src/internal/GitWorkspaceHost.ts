@@ -101,12 +101,17 @@ export const canRemove = (
   !view.started && !view.edits && !view.ignoredFiles && view.head === view.base &&
   !view.index.some((entry) => /^[a-zS] /.test(entry)) && !view.status
 
+const volume = (path: string) => {
+  const fs = statfsSync(path)
+  return { platform: process.platform, type: fs.type, free: fs.bavail * fs.bsize }
+}
+
 /**
  * Open the calling checkout without creating state until the first write.
  * @category adapters
  * @since 1.0.0
  */
-export const openRepository = (cwd: string) => {
+export const openRepository = (cwd: string, probe = volume) => {
   const repo = realpathSync(query(cwd, "rev-parse", "--show-toplevel"))
   const common = realpathSync(resolve(repo, query(repo, "rev-parse", "--git-common-dir")))
   const state = join(common, "smithers-ci")
@@ -189,12 +194,12 @@ export const openRepository = (cwd: string) => {
     if (existsSync(baseFile(name)) || existsSync(path)) throw new Error("Worktree name already in use.")
     const base = query(repo, "rev-parse", "--verify", "--end-of-options", from + "^{commit}")
     const baseDir = join(bases, base)
-    const fs = statfsSync(views)
-    const mac = process.platform === "darwin"
-    if ((mac && fs.type !== 26) || (!mac && process.platform !== "linux")) {
+    const { platform, type, free } = probe(views)
+    const mac = platform === "darwin"
+    if ((mac && type !== 26) || (!mac && platform !== "linux")) {
       throw new Error("Local worktrees require APFS on macOS or a reflink-capable Linux volume.")
     }
-    return { name, path, base, baseDir, fresh: !existsSync(baseDir), free: fs.bavail * fs.bsize, mac }
+    return { name, path, base, baseDir, fresh: !existsSync(baseDir), free, mac }
   }
 
   type Checkout = ReturnType<typeof plan>

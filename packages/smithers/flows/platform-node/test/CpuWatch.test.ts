@@ -22,6 +22,15 @@ const work = `const start = process.cpuUsage()
 while (process.cpuUsage(start).user < 600000) Math.sqrt(Math.random())`
 const idleCommand = "setTimeout(() => {}, 2000)"
 
+// The test worker has no children during these measurements. Node exposes its CPU counters
+// directly, including on hosts where reading another process requires launching ps.
+const workerReading = (pid: number) =>
+  Effect.sync(() => {
+    if (pid !== process.pid) return undefined
+    const { system, user } = process.cpuUsage()
+    return [{ pid, parent: process.ppid, cpuMs: (user + system) / 1000 }]
+  })
+
 describe("the CPU time of a running process", { timeout: 300_000 }, () => {
   it("distinguishes work from elapsed time where the host exposes process readings", async () => {
     const children = `const { spawn } = require("node:child_process")
@@ -36,6 +45,36 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
     expect(busy).toBeGreaterThan((idle as number) * 3)
   })
 
+  it.skipIf(process.platform === "win32")("charges a persistent worker only for each request's CPU delta", async () => {
+    await Effect.runPromise(
+      Effect.scoped(Effect.gen(function*() {
+        // Read both meters from the same snapshot, even on machines with a per-process reader.
+        const { read, stop } = tableFor()
+        let samples = 0
+        const watch = yield* cpuWatch({
+          read: Effect.tap(read, (entries) =>
+            Effect.sync(() => {
+              if (entries?.some((entry) => entry.pid === process.pid)) samples++
+            })),
+          stop
+        }, "50 millis")
+        const begin = watch.session(process.pid)
+        expect(begin()()).toBeUndefined()
+        const total = watch.track(process.pid)
+        const first = begin()
+        while (samples < 1) yield* Effect.sleep("10 millis")
+        const firstMs = first()
+        const second = begin()
+        const atStart = samples
+        while (samples === atStart) yield* Effect.sleep("10 millis")
+        const secondMs = second()
+        expect(firstMs).toBeGreaterThan(0)
+        expect(secondMs).toBeGreaterThanOrEqual(0)
+        expect(firstMs! + secondMs!).toBeCloseTo(total()!)
+      })).pipe(Effect.timeout("15 seconds"), Effect.provide(NodeServices.layer))
+    )
+  })
+
   it("is unknown on a machine whose processes cannot be read", async () => {
     const unread = Effect.succeed(undefined)
     const unreadable: Table = { ...tableFor(), read: unread, under: () => unread }
@@ -45,30 +84,33 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
   it("reads the processes under a step alone, and the whole machine never, where the machine can", async () => {
     let whole = 0
     const roots: Array<number> = []
-    // A machine with one process under each step, which has used 40 ms more at each reading.
+    const native = tableFor()
+    let latest: number | undefined
     const table: Table = {
-      ...tableFor(),
-      read: Effect.sync(() => {
-        whole += 1
-        return []
-      }),
-      under: (root) =>
+      ...native,
+      read: Effect.tap(native.read, () =>
         Effect.sync(() => {
-          roots.push(root)
-          return [{ pid: root, parent: 1, cpuMs: roots.length * 40, ownMs: roots.length * 40, waitedMs: 0, started: 7 }]
-        })
+          whole += 1
+        })),
+      under: (root) =>
+        Effect.tap(workerReading(root), (rows) =>
+          Effect.sync(() => {
+            roots.push(root)
+            latest = rows?.[0]?.cpuMs
+          }))
     }
     const seen = await Effect.runPromise(
       Effect.scoped(Effect.gen(function*() {
         const watch = yield* cpuWatch(table, "100 millis")
-        const ended = watch.track(4242)
+        const ended = watch.track(process.pid)
         yield* Effect.sleep("600 millis")
         return ended()
       })).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<number | undefined>
     )
     expect(whole).toBe(0)
-    expect(new Set(roots)).toEqual(new Set([4242]))
-    expect(seen).toBe(roots.length * 40)
+    expect(new Set(roots)).toEqual(new Set([process.pid]))
+    expect(seen).toBeGreaterThan(0)
+    expect(seen).toBe(latest)
     // A young step is read more often than the longest time between readings allows alone: six times in 600 ms.
     expect(roots.length).toBeGreaterThan(6)
   })
@@ -78,16 +120,16 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
     const table: Table = {
       ...tableFor(),
       under: (root) =>
-        Effect.sync(() => {
-          at.push(Date.now())
-          return [{ pid: root, parent: 1, cpuMs: 1, ownMs: 1, waitedMs: 0, started: 7 }]
-        })
+        Effect.tap(workerReading(root), () =>
+          Effect.sync(() => {
+            at.push(Date.now())
+          }))
     }
     const started = Date.now()
     await Effect.runPromise(
       Effect.scoped(Effect.gen(function*() {
         const watch = yield* cpuWatch(table)
-        watch.track(4242)
+        watch.track(process.pid)
         yield* Effect.sleep("6500 millis")
       })).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<void>
     )
@@ -103,12 +145,13 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
   it("reads every process of the machine from then on when one step's processes cannot be read alone", async () => {
     let whole = 0
     let asked = 0
+    const native = tableFor()
     const table: Table = {
-      ...tableFor(),
-      read: Effect.sync(() => {
-        whole += 1
-        return [{ pid: 4242, parent: 1, cpuMs: 70 }]
-      }),
+      ...native,
+      read: Effect.tap(native.read, () =>
+        Effect.sync(() => {
+          whole += 1
+        })),
       // A kernel that lists no process's children.
       under: () =>
         Effect.sync(() => {
@@ -119,14 +162,15 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
     const seen = await Effect.runPromise(
       Effect.scoped(Effect.gen(function*() {
         const watch = yield* cpuWatch(table, "50 millis")
-        const ended = watch.track(4242)
-        yield* Effect.sleep("600 millis")
+        const ended = watch.track(process.pid)
+        while (whole < 2) yield* Effect.sleep("10 millis")
         return ended()
-      })).pipe(Effect.provide(NodeServices.layer)) as Effect.Effect<number | undefined>
+      })).pipe(Effect.timeout("15 seconds"), Effect.provide(NodeServices.layer)) as Effect.Effect<number | undefined>
     )
     expect(asked).toBe(1)
     expect(whole).toBeGreaterThan(1)
-    expect(seen).toBe(70)
+    if (process.platform === "win32") expect(seen).toBeUndefined()
+    else expect(seen).toBeGreaterThan(0)
   })
 
   it("is unknown for a process whose count ends before the processes were read once", async () => {
@@ -154,12 +198,13 @@ for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work
 
   it("reads nothing while it counts no process", async () => {
     let reads = 0
+    const native = tableFor()
     const counting: Table = {
-      ...tableFor(),
-      read: Effect.sync(() => {
-        reads += 1
-        return []
-      })
+      stop: native.stop,
+      read: Effect.tap(native.read, () =>
+        Effect.sync(() => {
+          reads += 1
+        }))
     }
     await Effect.runPromise(
       Effect.scoped(Effect.gen(function*() {

@@ -5,7 +5,16 @@ import { Fuzz } from "@smthrs/fuzz"
 import { Destination } from "@smthrs/kernel/HttpClient"
 import { Arbitrary, Effect, Exit, FileSystem, Layer, Logger, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs"
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http"
 import { tmpdir } from "node:os"
 import { delimiter as pathDelimiter } from "node:path"
@@ -361,7 +370,7 @@ process.stdin.on("data", (chunk) => {
     expect(linuxRefusal === undefined || typeof linuxRefusal === "string").toBe(true)
 
     // Exercise DestinationBrokerRoot.createBrokerDirectory (valid and invalid owner)
-    const brokerParent = join(base, "broker-root")
+    const brokerParent = join(realpathSync(base), "broker-root")
     if (process.platform !== "win32") {
       const validBroker = await Effect.runPromise(createBrokerDirectory(brokerParent, process.getuid?.()))
       expect(validBroker.startsWith(brokerParent)).toBe(true)

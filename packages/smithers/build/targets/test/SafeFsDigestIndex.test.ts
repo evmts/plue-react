@@ -285,3 +285,22 @@ describe("SafeFs digest index", () => {
     }
   })
 })
+
+it("caches a missing parent but retries a failed directory resolution", async () => {
+  const digests = SafeFs.makeDigestIndex()
+  const missing = NodePath.join(root, "missing")
+  const options = { root, digests }
+  expect(await SafeFs.resolveFile(NodePath.join(missing, "entry"), options)).toBeUndefined()
+  expect(await digests.directories.get(missing)).toBeUndefined()
+  expect(digests.directories.has(missing)).toBe(true)
+
+  const parent = NodePath.join(root, "loop")
+  const file = NodePath.join(parent, "entry")
+  await Fs.symlink("loop", parent, "dir")
+  await expect(SafeFs.resolveFile(file, options)).rejects.toMatchObject({ code: "ELOOP" })
+  expect(digests.directories.has(parent)).toBe(false)
+  await Fs.unlink(parent)
+  await Fs.mkdir(parent)
+  await Fs.writeFile(file, "recovered")
+  expect(await digest(file, SafeFs.defaultIo, digests)).toBe(sha256("recovered"))
+})

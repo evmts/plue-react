@@ -1012,7 +1012,7 @@ describe("Wave 10 Boost2: SandboxedFlow error paths, limits, ceiling mismatch & 
 
 describe("Wave 10 Boost2: ProcessSandbox docker/diagnose/broker, ProcessReaper windows/proc & PipedProcess", () => {
   it("fuzzes ProcessSandbox.docker, diagnose, environment, wrap & broker alias refusal", async () => {
-    const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "w10-psb-diag-"))
+    const dir = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), "w10-psb-diag-")))
     const ws = nodePath.join(dir, "ws,comma")
     const outside = nodePath.join(dir, "outside")
     fs.mkdirSync(nodePath.join(ws, "src"), { recursive: true })

@@ -33,8 +33,10 @@
  */
 
 import { execFile } from "node:child_process"
-import { readdirSync, readFileSync, readlinkSync } from "node:fs"
 import * as Fs from "node:fs/promises"
+import { procfs } from "./internal/JobProcfs.ts"
+
+const system = procfs("/proc")
 
 /**
  * The name of the keeper's socket, in the job's directory. Both sides use it
@@ -564,23 +566,18 @@ export const cwdsFromLsof = (text: string): ReadonlyMap<number, string> => {
 
 /**
  * The working directory of each of `pids` that can be read: from `/proc` on
- * Linux, from `lsof` elsewhere (macOS).
+ * Linux, from `lsof` elsewhere (macOS). The read-only Linux queries also
+ * accept a separate procfs mount or a saved snapshot as `procRoot`.
  *
  * @category running
  * @since 0.1.0
  */
 export const cwds = async (
   pids: ReadonlyArray<number>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  procRoot = "/proc"
 ): Promise<ReadonlyMap<number, string>> => {
-  if (platform === "linux") {
-    const found = new Map<number, string>()
-    for (const pid of pids) {
-      const cwd = await Fs.readlink(`/proc/${pid}/cwd`).catch(() => undefined)
-      if (cwd !== undefined) found.set(pid, cwd)
-    }
-    return found
-  }
+  if (platform === "linux") return procfs(procRoot).cwds(pids)
   return new Promise((resolve) => {
     // lsof answers 1 when one of the processes has ended; what it printed for the others holds.
     execFile(
@@ -628,8 +625,11 @@ export const orphansIn = async (
     const cwd = where.get(pid)
     return cwd !== undefined && (cwd === root || cwd.startsWith(`${root}/`))
   })
-  return Promise.all(inside.map(async (pid) => ({ pid, command: await commandOf(pid) })))
+  return named(inside)
 }
+
+const named = (pids: ReadonlyArray<number>): Promise<ReadonlyArray<Left>> =>
+  Promise.all(pids.map(async (pid) => ({ pid, command: await commandOf(pid) })))
 
 const commandOf = (pid: number): Promise<string> =>
   new Promise((resolve) =>
@@ -667,12 +667,15 @@ export const endOrphans = async (
  * @category running
  * @since 0.1.0
  */
-export const childrenOf = (pid: number): ReadonlyArray<number> => {
+export const childrenOf = system.childrenOf
+
+// Without procfs a process still exists when signal 0 succeeds or permission is denied.
+const aliveBySignal = (pid: number): boolean => {
   try {
-    return readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").split(" ").filter((each) => each.trim() !== "")
-      .map(Number)
-  } catch {
-    return []
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM"
   }
 }
 
@@ -689,58 +692,20 @@ export const childrenOf = (pid: number): ReadonlyArray<number> => {
 export const allEnded = async (
   pids: ReadonlyArray<number>,
   limitMs = 10_000,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  procRoot = "/proc"
 ): Promise<boolean> => {
   const until = Date.now() + limitMs
+  const linux = procfs(procRoot)
   const running = (pid: number): boolean => {
-    // Without /proc (macOS), a process is there while it can be signalled; one of another user is there too.
-    if (platform !== "linux") {
-      try {
-        process.kill(pid, 0)
-        return true
-      } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "EPERM"
-      }
-    }
-    // A process holds its files, a listening socket among them, until its last thread has ended: its first thread
-    // can be a zombie while another still runs.
-    return threadsOf(pid).some((thread) => {
-      const stat = textOf(`/proc/${pid}/task/${thread}/stat`)
-      const state = stat?.slice(stat.lastIndexOf(")") + 2)[0]
-      return state !== undefined && state !== "Z" && state !== "X"
-    })
+    if (platform !== "linux") return aliveBySignal(pid)
+    return linux.running(pid)
   }
   while (pids.some(running)) {
     if (Date.now() > until) return false
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   return true
-}
-
-const textOf = (path: string, encoding: BufferEncoding = "latin1"): string | undefined => {
-  try {
-    return readFileSync(path, encoding)
-  } catch {
-    return undefined
-  }
-}
-
-const entriesOf = (path: string): ReadonlyArray<string> => {
-  try {
-    return readdirSync(path)
-  } catch {
-    return []
-  }
-}
-
-const threadsOf = (pid: number): ReadonlyArray<string> => entriesOf(`/proc/${pid}/task`)
-
-const namespaceOf = (pid: number): string | undefined => {
-  try {
-    return readlinkSync(`/proc/${pid}/ns/pid`)
-  } catch {
-    return undefined
-  }
 }
 
 /**
@@ -751,8 +716,7 @@ const namespaceOf = (pid: number): string | undefined => {
  * @category running
  * @since 0.1.0
  */
-export const commandLineOf = (pid: number): string =>
-  (textOf(`/proc/${pid}/cmdline`, "utf8") ?? "").split("\0").filter((word) => word !== "").join(" ").slice(0, 200)
+export const commandLineOf = system.commandLineOf
 
 /**
  * What still runs where `first` are the first processes of namespaces: every
@@ -764,33 +728,31 @@ export const commandLineOf = (pid: number): string =>
  * @category running
  * @since 0.1.0
  */
-export const stillIn = (
-  first: ReadonlyArray<number>,
-  readNamespace: (pid: number) => string | undefined = namespaceOf
-): ReadonlyArray<Left> => {
-  const own = readNamespace(process.pid)
-  if (own === undefined) return []
-  const spaces = new Set(first.map(readNamespace).filter((space) => space !== undefined && space !== own))
-  const pids = first.filter((pid) => readNamespace(pid) === own)
-  if (spaces.size > 0) {
-    for (const entry of entriesOf("/proc")) {
-      if (/^[0-9]+$/.test(entry) && spaces.has(readNamespace(Number(entry)))) pids.push(Number(entry))
-    }
-  }
-  return pids.map((pid) => ({ pid, command: commandLineOf(pid) }))
-}
+export const stillIn = system.stillIn
 
 /**
  * Waits until each of `first`, the first process of a job's namespace, has
  * ended ({@link allEnded}): nothing, or, where one has not within `limitMs`,
- * the line that says so and names what still runs, by id and command.
+ * the line that says so and names what still runs, by id and command when available.
  *
  * @category running
  * @since 0.1.0
  */
-export const endedOrNamed = async (first: ReadonlyArray<number>, limitMs = 10_000): Promise<string | undefined> => {
-  if (await allEnded(first, limitMs)) return undefined
-  const still = stillIn(first).map((each) => `${each.pid} ${each.command}`).join("; ")
+export const endedOrNamed = async (
+  first: ReadonlyArray<number>,
+  limitMs = 10_000,
+  platform: NodeJS.Platform = process.platform,
+  procRoot = "/proc"
+): Promise<string | undefined> => {
+  if (await allEnded(first, limitMs, platform, procRoot)) return undefined
+  let left: ReadonlyArray<Left>
+  if (platform === "linux") {
+    left = procfs(procRoot).stillIn(first)
+  } else {
+    const alive = first.filter(aliveBySignal)
+    left = platform === "darwin" ? await named(alive) : alive.map((pid) => ({ pid, command: "" }))
+  }
+  const still = left.map((each) => `${each.pid} ${each.command}`.trimEnd()).join("; ")
   return `what a step left running did not end within ${limitMs / 1000} seconds and still runs: ${still}`
 }
 

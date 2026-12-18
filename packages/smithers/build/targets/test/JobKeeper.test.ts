@@ -5,18 +5,26 @@
  */
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import { procfs } from "../src/internal/JobProcfs.ts"
 import * as JobKeeper from "../src/JobKeeper.ts"
 
 it("returns an empty process list when the host refuses spawn synchronously", async () => {
   expect((await JobKeeper.processes("invalid\0program")).size).toBe(0)
 })
 
+const posixHost = process.platform === "darwin" || process.platform === "linux"
 const made: Array<string> = []
 const keepers: Array<ChildProcess> = []
+const directory = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "job-keeper-"))
+  made.push(root)
+  return root
+}
+
 afterAll(() => {
   for (const keeper of keepers) keeper.kill("SIGKILL")
   for (const directory of made) rmSync(directory, { recursive: true, force: true })
@@ -285,9 +293,6 @@ describe.runIf(bwrap !== undefined)("a step's CPU time, as its keeper counts it"
     // What it left runs on: none of it counts for a later step.
     const later = await step(directory, "true")
     expect(later.cpuMs).toBeLessThan(500)
-    expect(await JobKeeper.cpuAt(join(directory, "never-written.json"))).toBeUndefined()
-    writeFileSync(join(directory, "garbled.json.cpu"), "many")
-    expect(await JobKeeper.cpuAt(join(directory, "garbled.json"))).toBeUndefined()
   }, 60_000)
 })
 
@@ -339,6 +344,26 @@ describe.runIf(bwrap !== undefined)("a job's keeper, asked by its owner", () => 
 })
 
 describe("the file a client writes what a step left to", () => {
+  it("consumes the CPU sidecar once, removing malformed records as well", async () => {
+    const file = join(directory(), "left.json")
+    writeFileSync(`${file}.cpu`, "12.5")
+    expect(await JobKeeper.cpuAt(file)).toBe(12.5)
+    expect(await JobKeeper.cpuAt(file)).toBeUndefined()
+    writeFileSync(`${file}.cpu`, "many")
+    expect(await JobKeeper.cpuAt(file)).toBeUndefined()
+    expect(existsSync(`${file}.cpu`)).toBe(false)
+  })
+
+  it.runIf(posixHost)("never signals a host PID when its keeper socket is already gone", async () => {
+    const child = spawn("sleep", ["60"], { stdio: "ignore" })
+    try {
+      await JobKeeper.end(process.execPath, directory(), [{ pid: child.pid!, command: "sleep 60" }])
+      expect(await JobKeeper.allEnded([child.pid!], 20)).toBe(false)
+    } finally {
+      await ended(child)
+    }
+  })
+
   it("is read and removed, and a missing one is none", async () => {
     const directory = mkdtempSync(join(tmpdir(), "job-keeper-left-"))
     made.push(directory)
@@ -351,11 +376,6 @@ describe("the file a client writes what a step left to", () => {
 })
 
 describe("what a step left in its directory where nothing keeps it", () => {
-  const directory = (): string => {
-    const made_ = mkdtempSync(join(tmpdir(), "orphans-"))
-    made.push(made_)
-    return made_
-  }
   const sleeping = (line: string): ReadonlyArray<number> =>
     spawnSync("pgrep", ["-u", String(process.getuid?.()), "-x", "-f", line], { encoding: "utf8" }).stdout
       .split("\n").filter((pid) => pid !== "").map(Number)
@@ -363,7 +383,7 @@ describe("what a step left in its directory where nothing keeps it", () => {
     for (let waited = 0; !done() && waited < 10_000; waited += 50) await new Promise((r) => setTimeout(r, 50))
   }
 
-  it("lists this user's processes with their parents, and none where ps cannot run", async () => {
+  it.runIf(posixHost)("lists this user's processes with their parents, and none where ps cannot run", async () => {
     const listed = await JobKeeper.processes()
     expect(listed.get(process.pid)).toBe(process.ppid)
     expect((await JobKeeper.processes(join(directory(), "no-ps"))).size).toBe(0)
@@ -386,6 +406,33 @@ describe("what a step left in its directory where nothing keeps it", () => {
     const lsof = spawnSync("lsof", ["-v"]).error === undefined
     if (!lsof) expect((await JobKeeper.cwds([process.pid], "darwin")).size).toBe(0)
   })
+
+  it.runIf(posixHost)(
+    "ends only new processes in the job tree, including subdirectories",
+    async () => {
+      const root = directory()
+      const subdirectory = join(root, "a step")
+      mkdirSync(subdirectory)
+      const older = spawn("sleep", ["61"], { cwd: root, stdio: "ignore" })
+      const before = await JobKeeper.processes()
+      const step = spawn("sleep", ["62"], { cwd: subdirectory, stdio: "ignore" })
+      const other = spawn("sleep", ["63"], { cwd: directory(), stdio: "ignore" })
+      try {
+        expect(before.has(older.pid!)).toBe(true)
+        // A direct child isn't an orphan during execution. At job end it must go.
+        expect(await JobKeeper.orphansIn(before, root)).toEqual([])
+        // For a different owner, the parent of this step predates the job.
+        const expected = [{ pid: step.pid, command: "sleep 62" }]
+        expect(await JobKeeper.orphansIn(before, root, process.platform, process.ppid)).toEqual(expected)
+        expect(await JobKeeper.endOrphans(before, root)).toEqual(expected)
+        expect(await JobKeeper.allEnded([step.pid!])).toBe(true)
+        expect(await JobKeeper.allEnded([older.pid!], 20)).toBe(false)
+        expect(await JobKeeper.allEnded([other.pid!], 20)).toBe(false)
+      } finally {
+        await Promise.all([older, step, other].map(ended))
+      }
+    }
+  )
 
   it.runIf(process.platform === "linux")(
     "ends a program that left the step's process tree and works in its directory, and nothing else",
@@ -419,6 +466,92 @@ describe("what a step left in its directory where nothing keeps it", () => {
     },
     60_000
   )
+})
+
+describe("a job's process records on a separate procfs mount", () => {
+  it("tracks a live thread even after its leader became a zombie, until the last thread exits", async () => {
+    const root = directory()
+    const tasks = join(root, "41/task")
+    for (const thread of ["41", "42", "43"]) mkdirSync(join(tasks, thread), { recursive: true })
+    writeFileSync(join(tasks, "41/children"), "48 49 ")
+    writeFileSync(join(tasks, "41/stat"), "41 (leader) Z 1 41\n")
+    writeFileSync(join(tasks, "42/stat"), "42 (worker ) task) S 1 41\n")
+    // Thread 43 disappeared between listing its directory and reading stat.
+    const cwd = join(root, "step")
+    mkdirSync(cwd)
+    symlinkSync(cwd, join(root, "41/cwd"), "junction")
+    expect(procfs(root).childrenOf(41)).toEqual([48, 49])
+    expect(procfs(root).childrenOf(49)).toEqual([])
+    expect([...await JobKeeper.cwds([41, 49], "linux", root)]).toEqual([[41, cwd]])
+    expect(await JobKeeper.allEnded([41], 20, "linux", root)).toBe(false)
+    writeFileSync(join(tasks, "42/stat"), "42 (worker ) task) X 1 41\n")
+    expect(await JobKeeper.allEnded([41, 49], 20, "linux", root)).toBe(true)
+  })
+
+  it("names the whole job namespace, but only requested processes in the owner's namespace", async () => {
+    const root = directory()
+    const record = (pid: number, space: number, command: string) => {
+      const dir = join(root, String(pid))
+      mkdirSync(join(dir, "ns"), { recursive: true })
+      const target = join(root, `namespace-${space}`)
+      mkdirSync(target, { recursive: true })
+      symlinkSync(target, join(dir, "ns/pid"), "junction")
+      writeFileSync(join(dir, "cmdline"), command)
+    }
+    const first = process.pid + 1
+    const worker = first + 1
+    const sibling = worker + 1
+    record(process.pid, 1, "owner\0")
+    record(first, 2, "init\0")
+    record(worker, 2, "node\0server.js\0")
+    record(sibling, 1, "sibling\0")
+    writeFileSync(join(root, "stat"), "cpu 0 0 0 0\n")
+    mkdirSync(join(root, String(first), "task", String(first)), { recursive: true })
+    writeFileSync(join(root, String(first), "task", String(first), "stat"), `${first} (init) S 1 1\n`)
+    expect(procfs(root).stillIn([sibling])).toEqual([{ pid: sibling, command: "sibling" }])
+    expect(procfs(root).stillIn([first, sibling + 1]).toSorted((a, b) => a.pid - b.pid)).toEqual([
+      { pid: first, command: "init" },
+      { pid: worker, command: "node server.js" }
+    ])
+    const timeout = await JobKeeper.endedOrNamed([first], 20, "linux", root)
+    expect(timeout).toContain(`${first} init`)
+    expect(timeout).toContain(`${worker} node server.js`)
+    expect(timeout).not.toContain("sibling")
+    rmSync(join(root, String(process.pid), "ns/pid"))
+    expect(procfs(root).stillIn([first])).toEqual([])
+    expect(procfs(root).commandLineOf(sibling + 1)).toBe("")
+  })
+})
+
+describe("reporting a process that outlives the job", () => {
+  it("reports survivors by PID on hosts without procfs or ps", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" })
+    try {
+      expect(await JobKeeper.endedOrNamed([child.pid!, 2 ** 22 + 1], 20, "win32")).toBe(
+        `what a step left running did not end within 0.02 seconds and still runs: ${child.pid}`
+      )
+    } finally {
+      await ended(child)
+    }
+    expect(await JobKeeper.endedOrNamed([child.pid!], 20, "win32")).toBeUndefined()
+  })
+
+  it.runIf(posixHost)("names only survivors and stops warning once the child exits", async () => {
+    const child = spawn("sleep", ["60"], { stdio: "ignore" })
+    const lines: Array<string> = []
+    const said = (line: string) => lines.push(line)
+    const timeout = `what a step left running did not end within 0.02 seconds and still runs: ${child.pid} sleep 60`
+    try {
+      expect(await JobKeeper.endedOrNamed([child.pid!, 2 ** 22 + 1], 20, "darwin")).toBe(timeout)
+      await JobKeeper.endsOrSays([child.pid!], said, "runner: ", 20)
+      expect(lines).toEqual([`runner: ${timeout}`])
+    } finally {
+      await ended(child)
+    }
+    expect(await JobKeeper.endedOrNamed([child.pid!])).toBeUndefined()
+    await JobKeeper.endsOrSays([child.pid!], said, "runner: ")
+    expect(lines).toHaveLength(1)
+  })
 })
 
 describe.runIf(process.platform === "linux")("the processes a namespace's holder started, and their end", () => {

@@ -40,7 +40,11 @@ const lease = (claim: () => ReturnType<Repository["lock"]>) =>
 const staging = (repo: Repository) =>
   acquireRelease(attempt(() => repo.stage()), (dir) => orDie(attempt(() => repo.discard(dir))))
 
-const operations = (repo: Repository) => {
+/** Bind workspace operations to their local host probes.
+ * @category constructors
+ * @since 1.0.0
+ */
+export const operations = (repo: Repository, runtime?: Parameters<typeof isolated>[3]) => {
   const locked = <A>(name: string, work: A!NamedWorkspace.WorkspaceFailure!Scope.Scope) =>
     scoped(effect {
       try lease(() => repo.lock(name))
@@ -98,7 +102,7 @@ const operations = (repo: Repository) => {
       if (!Number.isSafeInteger(workers) || workers < 1 || workers > 128) {
         throw new WorkspaceFailure({ message: "Choose between 1 and 128 workers." })
       }
-      if ((try attempt(() => isolated(path, ["/usr/bin/true"], workers))) !== 0) {
+      if ((try attempt(() => isolated(path, ["/usr/bin/true"], workers, runtime))) !== 0) {
         throw new WorkspaceFailure({ message: "Local isolation unavailable. No command ran." })
       }
       try attempt(() => repo.start(name, workers))
@@ -108,7 +112,7 @@ const operations = (repo: Repository) => {
       const workers = try attempt(() => repo.workers(name))
       if (workers === undefined) throw new WorkspaceFailure({ message: "Start the local sandbox first." })
       if (!command[0] || command[0].startsWith("-")) throw new WorkspaceFailure({ message: "Pass an executable after --." })
-      return try attempt(() => isolated(path, command, workers))
+      return try attempt(() => isolated(path, command, workers, runtime))
     }),
     stop: (name: string) => locked(name, effect {
       try attempt(() => repo.prepared(name))

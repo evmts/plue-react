@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import YAML from 'yaml'
+import { checkNativeCoverage } from './native-coverage.mjs'
 
 const portableSuites = [
   {
@@ -104,3 +105,52 @@ ${step.run}`], {
     }
   })
 }
+
+test('native Node host coverage requires both complete suites and their reports', async () => {
+  const { jobs } = YAML.parse(await readFile(new URL('../../../.github/workflows/native-windows.yml', import.meta.url), 'utf8'))
+  assert.deepEqual(jobs.coverage.needs, ['filesystem', 'macos'])
+  assert.equal(jobs.coverage.if, undefined)
+  assert.equal(jobs.coverage['continue-on-error'], undefined)
+  for (const [job, name] of [[jobs.filesystem, 'node-host-coverage'], [jobs.macos, 'macos-host-coverage']]) {
+    const suite = job.steps.find(step => step.name === 'Test the complete Node host suite')
+    assert.equal(suite.run, 'pnpm --dir packages/smithers/flows/platform-node exec vitest run --config scripts/native-coverage.config.ts --coverage.reportOnFailure --coverage.reportsDirectory "${{ runner.temp }}/node-host-coverage"')
+    assert.equal(suite.if, undefined)
+    assert.equal(suite['continue-on-error'], undefined)
+    assert.ok(job.steps.some(step => step.uses?.startsWith('actions/upload-artifact@') && step.with.name === name))
+  }
+  assert.equal(jobs.coverage.steps.at(-1).run, 'node packages/repo-targets/contracts/native-coverage.mjs "$RUNNER_TEMP/native"')
+})
+
+test('native coverage matches exact locations and requires every statement, function and branch arm', () => {
+  const report = (prefix, hits) => {
+    const path = prefix + '/packages/smithers/flows/platform-node/src/example.ts'
+    const loc = { start: { line: 4, column: 0 }, end: { line: 5, column: 0 } }
+    return { [path]: {
+      path, statementMap: { 0: loc, 1: loc }, fnMap: { 0: { loc } }, branchMap: { 0: { locations: [loc, loc] } },
+      s: { 0: hits, 1: 1 }, f: { 0: hits }, b: { 0: [hits, 1 - hits] }
+    } }
+  }
+  const windows = report('D:/checkout', 0)
+  const macos = report('/checkout', 1)
+  const check = (other = macos) => checkNativeCoverage(windows, other, ['example.ts'])
+  assert.deepEqual(check(), { statements: 2, functions: 1, branches: 2 })
+  assert.throws(() => checkNativeCoverage(macos, macos, ['example.ts']), /Windows source/)
+  const empty = structuredClone(windows)
+  Object.values(empty)[0].s[1] = 0
+  assert.throws(() => checkNativeCoverage(empty, macos, ['example.ts']), /must execute statements/)
+  assert.throws(() => check({}), /inventories/)
+  assert.throws(() => checkNativeCoverage({}, {}, ['example.ts']), /Missing coverage/)
+  for (const [mutate, error] of [
+    [file => { file.s[0] = 0 }, /statements 0/],
+    [file => { file.f[0] = 0 }, /functions 0/],
+    [file => { file.b[0][0] = 0 }, /branches 0/],
+    [file => { file.b[0].pop() }, /Missing branches/],
+    [file => { file.f[1] = 0 }, /Unexpected functions counters/],
+    [file => { file.s[0] = -1 }, /Invalid statements/],
+    [file => { file.statementMap[0].start.line++ }, /Different statements/]
+  ]) {
+    const other = structuredClone(macos)
+    mutate(Object.values(other)[0])
+    assert.throws(() => check(other), error)
+  }
+})
