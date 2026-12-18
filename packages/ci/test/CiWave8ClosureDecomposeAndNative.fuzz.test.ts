@@ -1562,7 +1562,7 @@ describe("packages/ci Wave-8 Replay, NativeReplay, Decompose, Zig Closure & Plan
             "choco install -y nodejs",
             "sudo env FOO=1 apt-get install -y make",
             "rustup default stable",
-            "corepack enable"
+            "corepack disable"
           ]
           for (const cmd of mcCommands) {
             expect(MachineChanges.changesIn(cmd)).toBeDefined()

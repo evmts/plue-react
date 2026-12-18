@@ -47,6 +47,7 @@ import {
   workflowPath,
   workspacePath
 } from "../src/generate/Render.ts"
+import { isTrustedGeneratedDeclaration } from "../src/replay/CoordinatorTrust.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
 
 const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
@@ -1576,6 +1577,85 @@ describe("the size limit", () => {
     const failure = failureOf(inventory([job("a", [step("a:1", `echo ${"x".repeat(1024 * 1024)}`)])]))
     expect(failure).toMatchObject({ code: "unsupported", part: "generate" })
     expect(failure.message).toContain("1048576 bytes")
+  })
+
+  it("deduplicates repeated bash runner harnesses across 200 targets so WORKSPACE.smithers stays well under 1 MiB", () => {
+    const sharedPreamble = Array.from(
+      { length: 120 },
+      (_, index) =>
+        `__ci_helper_${index}() { echo "shared runner boilerplate line ${index} with padding ${"a".repeat(32)}"; }`
+    ).join("\n")
+    const sharedFooter = Array.from(
+      { length: 40 },
+      (_, index) => `export __CI_TAIL_${index}="footer boilerplate line ${index} ${"b".repeat(32)}"`
+    ).join("\n")
+    // 200 targets x ~8.5 KB each = ~1.7 MB raw, which previously overflowed the 1 MiB cap.
+    const steps = Array.from({ length: 200 }, (_, index) =>
+      step(`ci:${index}`, `echo step-${index}`, {
+        runner:
+          `__smithers_ci_run() {\n${sharedPreamble}\n__step_id=${index}\n${sharedFooter}\n__ci_run "STEP_${index}" "$1"\n}`
+      }))
+    const document = inventory([job("ci", steps)])
+    const generated = generate(document)
+    const source = content(generated, workspacePath)
+    const bytes = new TextEncoder().encode(source).length
+    expect(bytes).toBeLessThan(256 * 1024)
+    expect(source).toContain("const _s0 = ")
+    expect(isTrustedGeneratedDeclaration(source)).toBe(true)
+
+    // Evaluate the deduplicated declarations and verify every target reconstructs its exact script bit-for-bit.
+    const captured: Array<string> = []
+    const stubS = {
+      Workspace: () => ({}),
+      Cache: () => ({}),
+      Host: () => ({}),
+      Filegroup: () => ({}),
+      glob: () => ({}),
+      Package: () => ({}),
+      Shell: {
+        Test: (spec: { readonly shell: string }) => {
+          captured.push(spec.shell)
+          return spec
+        },
+        Build: (spec: { readonly shell: string }) => {
+          captured.push(spec.shell)
+          return spec
+        }
+      }
+    }
+    const executable = source
+      .replace(/^import \{ Smithers as S \} from "@smthrs\/targets"$/m, "")
+      .replace(/^export const /gm, "const ")
+    new Function("S", executable)(stubS)
+    expect(captured).toHaveLength(200)
+    for (let index = 0; index < 200; index += 1) {
+      const expected = `${shell.join(" ")} '${script(steps[index]!).replaceAll("'", "'\\''")}'`
+      expect(captured[index]).toBe(expected)
+    }
+  })
+
+  it("renders setup steps for deno and biome pinned to the repository refs", () => {
+    const document = inventory([job("ci", [step("ci:1", "deno test && biome ci")])], {
+      toolchains: [
+        {
+          name: "deno",
+          version: "2.4.5",
+          source: "workflow",
+          job: "ci",
+          action: "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282"
+        },
+        {
+          name: "biome",
+          source: "workflow",
+          job: "ci",
+          action: "biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7"
+        }
+      ]
+    })
+    const workflow = content(generate(document), workflowPath)
+    expect(workflow).toContain("uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282")
+    expect(workflow).toContain("deno-version: 2.4.5")
+    expect(workflow).toContain("uses: biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7")
   })
 })
 

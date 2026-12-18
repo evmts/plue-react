@@ -293,6 +293,54 @@ describe("apply, when Smithers build refuses", { timeout: 600_000 }, () => {
     expect(readFileSync(join(root, ".smithers/WORKSPACE.smithers"), "utf8")).toContain("ci.yml-good")
   })
 
+  it("plans and runs apply --check on a partial/shallow promisor clone even when origin is offline", async () => {
+    const hostRunner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
+    const hostWorkflow = (command: string): string =>
+      [
+        "name: CI",
+        "on: [push]",
+        "jobs:",
+        "  build:",
+        `    runs-on: ${hostRunner}`,
+        "    steps:",
+        "      - uses: actions/checkout@v4",
+        `      - run: ${JSON.stringify(command)}`,
+        ""
+      ].join("\n")
+    const stage = temporary("apply-planned-partial")
+    made.push(stage)
+    const bare = join(stage, "origin.git")
+    const seed = join(stage, "seed")
+    const partial = join(stage, "partial")
+    mkdirSync(bare)
+    mkdirSync(seed)
+    git(bare, "init", "--bare", "--quiet", "--initial-branch=main")
+    git(bare, "config", "uploadpack.allowFilter", "true")
+    git(seed, "init", "--quiet", "--initial-branch=main")
+    commit(seed, "v1", { "README.md": "v1\n", ".github/workflows/ci.yml": hostWorkflow("echo v1") })
+    git(seed, "tag", "v1")
+    commit(seed, "v2", { "README.md": "v2\n", ".github/workflows/ci.yml": hostWorkflow("echo v2") })
+    git(seed, "remote", "add", "origin", bare)
+    git(seed, "push", "--quiet", "origin", "main", "--tags")
+    git(stage, "clone", "--quiet", "--filter=blob:none", "--depth=2", `file://${bare}`, partial)
+    // Remove the promisor remote to prove planning never calls git-upload-pack or fetches historical blobs.
+    remove(bare)
+
+    const files = await generated(partial)
+    const found = await Effect.runPromise(
+      refusals([process.execPath, smthrs], partial, files).pipe(
+        Effect.provide(NodeServices.layer)
+      ) as Effect.Effect<ReadonlyArray<unknown>, Failure>
+    )
+    expect(found).toEqual([])
+
+    const sink = recorder()
+    const code = await inProcess(["apply", "--check"], partial, parts, sink.service as never, environment)
+    expect(code, sink.stderr()).toBe(exitCodes.mismatch)
+    expect(sink.stdout()).toContain(".smithers/WORKSPACE.smithers")
+    expect(git(partial, "status", "--porcelain")).toBe("")
+  })
+
   it("writes nothing, and runs nothing of the repository, when it holds a build file of its own", async () => {
     // A PACKAGE.ts anywhere in the tree is a module Smithers build loads to plan: its code would run on this
     // machine, in no jail. The real program, as a person starts it, for apply and for its check.

@@ -24,7 +24,11 @@ describe("readSetup", () => {
       path === ".tool-versions" ? "nodejs 24.21.0\nbun  1.2.19\ndeno 2.4.5\npnpm 12.6.0\n" : undefined
     expect(readSetup(uses, inputs, read)).toEqual({ tools: [{ name: "deno", version: "2.4.5" }] })
     expect(readSetup(uses, inputs)?.problem).toContain("deno-version-file")
-    expect(readSetup("denoland/setup-deno@v2", inputs, read)?.problem).toBeDefined()
+    expect(readSetup("denoland/setup-deno@v2", inputs, read)).toEqual({ tools: [{ name: "deno", version: "2.4.5" }] })
+    expect(readSetup("denoland/setup-deno@v2", { ...inputs, cache: false }, read)).toEqual({
+      tools: [{ name: "deno", version: "2.4.5" }]
+    })
+    expect(readSetup("denoland/setup-deno@v1", inputs, read)?.problem).toBeDefined()
     for (
       const text of [
         "nodejs 24.21.0",
@@ -157,6 +161,8 @@ describe("readSetup", () => {
         tools: [{ name: "bun", version: "1.2.19" }]
       })
     }
+    expect(readSetup("actions/setup-node@v6", { "node-version-file": ".tool-versions" }, () => "node 24.22.0\n"))
+      .toEqual({ tools: [{ name: "node", version: "24.22.0" }] })
     expect(readSetup("actions/setup-node@v6", { "node-version-file": ".nvmrc", "node-version": 22 }, read))
       .toEqual({ tools: [{ name: "node", version: "22" }] })
   })
@@ -567,6 +573,18 @@ describe("readSetup", () => {
     ) {
       expect(readSetup("voidzero-dev/setup-vp@v1", bad, read)?.problem, JSON.stringify(bad)).toBeDefined()
     }
+  })
+
+  it("reads biomejs/setup-biome with optional version and rejects unmodeled inputs", () => {
+    expect(readSetup("biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7", undefined)).toEqual({
+      tools: [{ name: "biome" }]
+    })
+    expect(readSetup("biomejs/setup-biome@v2", { version: "2.0.0" })).toEqual({
+      tools: [{ name: "biome", version: "2.0.0" }]
+    })
+    expect(readSetup("biomejs/setup-biome@v2", { version: "2.0.0", "custom-flag": true })?.problem).toContain(
+      "setup-biome"
+    )
   })
 
   it("unwraps vendored upstream setup actions while leaving unmodeled vendored actions blocked", () => {

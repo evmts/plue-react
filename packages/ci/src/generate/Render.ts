@@ -205,7 +205,9 @@ export const contentStore = "cas"
 const stepTimeout = `${stepTimeoutHours}h`
 
 const setupActions: ReadonlyMap<string, { readonly uses: string; readonly input: string }> = new Map([
+  ["biome", { uses: "biomejs/setup-biome@v2", input: "version" }],
   ["bun", { uses: "oven-sh/setup-bun@v2", input: "bun-version" }],
+  ["deno", { uses: "denoland/setup-deno@v2", input: "deno-version" }],
   ["go", { uses: "actions/setup-go@v5", input: "go-version" }],
   ["just", { uses: "extractions/setup-just@v3", input: "just-version" }],
   ["node", { uses: "actions/setup-node@v4", input: "node-version" }],
@@ -322,9 +324,200 @@ const observation = (target: StepTarget): string =>
       }`
   } }`
 
+const splitScriptLines = (script: string): ReadonlyArray<string> => script.match(/[^\n]*\n|[^\n]+/g) ?? [""]
+
+interface DeduplicatedScripts {
+  readonly declarations: ReadonlyArray<string>
+  readonly expressions: ReadonlyArray<string>
+}
+
+// Factors repeated multi-line and long single-line bash harness chunks across
+// targets into top-level string constants so large matrix plans stay well
+// within Smithers build's 1 MiB WORKSPACE.smithers file limit while evaluating
+// to the exact bit-for-bit script strings at runtime (using only declarative
+// array `.join("")` calls accepted by `CoordinatorTrust`).
+const deduplicateScripts = (scripts: ReadonlyArray<string>): DeduplicatedScripts => {
+  if (scripts.length < 2) {
+    return { declarations: [], expressions: scripts.map(text) }
+  }
+  const minBlockBytes = 120
+  const minNetSavings = 160
+  const lineToId = new Map<string, number>()
+  const idToLine: Array<string> = []
+  const idSerializedBytes: Array<number> = []
+  const tokens: Array<number> = []
+  const targetOffsets: Array<number> = []
+  const targetLengths: Array<number> = []
+
+  for (let targetIndex = 0; targetIndex < scripts.length; targetIndex += 1) {
+    const lines = splitScriptLines(scripts[targetIndex]!)
+    targetOffsets.push(tokens.length)
+    targetLengths.push(lines.length)
+    for (const line of lines) {
+      let id = lineToId.get(line)
+      if (id === undefined) {
+        id = idToLine.length
+        lineToId.set(line, id)
+        idToLine.push(line)
+        // Serialized byte length contributed inside a JSON double-quoted string.
+        idSerializedBytes.push(new TextEncoder().encode(JSON.stringify(line)).length - 2)
+      }
+      tokens.push(id)
+    }
+    // Unique negative sentinel separates targets so extracted blocks never cross target boundaries.
+    tokens.push(-(targetIndex + 1))
+  }
+
+  const seedMap = new Map<string, Array<number>>()
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    const a = tokens[i]!
+    const b = tokens[i + 1]!
+    const c = tokens[i + 2]!
+    if (a < 0 || b < 0 || c < 0) continue
+    const key = `${a},${b},${c}`
+    const list = seedMap.get(key)
+    if (list === undefined) seedMap.set(key, [i])
+    else list.push(i)
+  }
+
+  const used = new Uint8Array(tokens.length)
+  const blockAt = new Map<number, { readonly id: number; readonly length: number }>()
+  const blocks: Array<string> = []
+
+  const nonOverlapping = (positions: ReadonlyArray<number>, length: number): ReadonlyArray<number> => {
+    const kept: Array<number> = []
+    let lastEnd = -1
+    for (const pos of positions) {
+      if (pos >= lastEnd) {
+        kept.push(pos)
+        lastEnd = pos + length
+      }
+    }
+    return kept
+  }
+
+  // Pass 1: extract maximal repeated contiguous multi-line blocks (>= 3 lines).
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    if (used[i] === 1) continue
+    const a = tokens[i]!
+    const b = tokens[i + 1]!
+    const c = tokens[i + 2]!
+    if (a < 0 || b < 0 || c < 0) continue
+    const seedPositions = seedMap.get(`${a},${b},${c}`)
+    if (seedPositions === undefined || seedPositions.length < 2) continue
+    let active = seedPositions.filter((pos) => used[pos] === 0 && used[pos + 1] === 0 && used[pos + 2] === 0)
+    if (active.length < 2) continue
+
+    let blockBytes = idSerializedBytes[a]! + idSerializedBytes[b]! + idSerializedBytes[c]!
+    let len = 3
+    let bestLen = 0
+    let bestOccs: ReadonlyArray<number> = []
+    let bestSavings = 0
+
+    while (active.length >= 2) {
+      if (blockBytes >= minBlockBytes) {
+        const occs = nonOverlapping(active, len)
+        if (occs.length >= 2) {
+          const defOverhead = 16 + String(blocks.length).length
+          const refOverhead = 7 + String(blocks.length).length
+          const savings = (occs.length - 1) * blockBytes - defOverhead - occs.length * refOverhead
+          if (savings >= minNetSavings && savings > bestSavings) {
+            bestSavings = savings
+            bestLen = len
+            bestOccs = occs
+          }
+        }
+      }
+      const nextIndex = i + len
+      const nextToken = tokens[nextIndex]
+      if (nextToken === undefined || nextToken < 0 || used[nextIndex] === 1) break
+      const nextActive: Array<number> = []
+      for (const pos of active) {
+        const end = pos + len
+        if (used[end] === 0 && tokens[end] === nextToken) nextActive.push(pos)
+      }
+      active = nextActive
+      blockBytes += idSerializedBytes[nextToken]!
+      len += 1
+    }
+
+    if (bestSavings > 0) {
+      const blockId = blocks.length
+      let content = ""
+      for (let k = 0; k < bestLen; k += 1) content += idToLine[tokens[i + k]!]!
+      blocks.push(content)
+      for (const pos of bestOccs) {
+        blockAt.set(pos, { id: blockId, length: bestLen })
+        for (let k = 0; k < bestLen; k += 1) used[pos + k] = 1
+      }
+      i += bestLen - 1
+    }
+  }
+
+  // Pass 2: extract any remaining unconsumed repeated long single lines.
+  const singleMap = new Map<number, Array<number>>()
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (used[i] === 1) continue
+    const token = tokens[i]!
+    if (token < 0 || idSerializedBytes[token]! < minBlockBytes) continue
+    const list = singleMap.get(token)
+    if (list === undefined) singleMap.set(token, [i])
+    else list.push(i)
+  }
+  for (const [token, positions] of singleMap) {
+    if (positions.length < 2) continue
+    const lineBytes = idSerializedBytes[token]!
+    const defOverhead = 16 + String(blocks.length).length
+    const refOverhead = 7 + String(blocks.length).length
+    const savings = (positions.length - 1) * lineBytes - defOverhead - positions.length * refOverhead
+    if (savings < minNetSavings) continue
+    const blockId = blocks.length
+    blocks.push(idToLine[token]!)
+    for (const pos of positions) {
+      blockAt.set(pos, { id: blockId, length: 1 })
+      used[pos] = 1
+    }
+  }
+
+  if (blocks.length === 0) {
+    return { declarations: [], expressions: scripts.map(text) }
+  }
+
+  const declarations = blocks.map((content, id) => `const _s${id} = ${text(content)}`)
+  const expressions: Array<string> = []
+  for (let targetIndex = 0; targetIndex < scripts.length; targetIndex += 1) {
+    const offset = targetOffsets[targetIndex]!
+    const length = targetLengths[targetIndex]!
+    const parts: Array<string> = []
+    let literal = ""
+    let k = 0
+    while (k < length) {
+      const match = blockAt.get(offset + k)
+      if (match !== undefined) {
+        if (literal !== "") {
+          parts.push(text(literal))
+          literal = ""
+        }
+        parts.push(`_s${match.id}`)
+        k += match.length
+      } else {
+        literal += idToLine[tokens[offset + k]!]!
+        k += 1
+      }
+    }
+    if (literal !== "") parts.push(text(literal))
+    expressions.push(
+      parts.length === 0 ? text("") : parts.length === 1 ? parts[0]! : `[${parts.join(", ")}].join("")`
+    )
+  }
+
+  return { declarations, expressions }
+}
+
 const renderTarget = (
   step: StepTarget,
   index: number,
+  shellExpression: string,
   variables: ReadonlyMap<string, string>,
   narrowed: boolean,
   passed: ReadonlyArray<string>,
@@ -346,7 +539,7 @@ const renderTarget = (
   const buildOutputs = builds(target, narrowed) ? target.outputs : undefined
   const build = buildOutputs !== undefined
   const fields = [
-    `shell: ${text(target.script)}`,
+    `shell: ${shellExpression}`,
     ...(buildOutputs !== undefined ? outputsOf(buildOutputs) : uncached ? [`cache: false`] : []),
     ...(Object.keys(target.env).length === 0 ? [] : [`env: ${JSON.stringify(target.env)}`]),
     ...(inheritEnv.length === 0 ? [] : [`inheritEnv: ${JSON.stringify(inheritEnv)}`]),
@@ -390,6 +583,7 @@ const renderDeclaration = (
     (entry) => entry.label,
     ranks
   )
+  const deduped = deduplicateScripts(plan.targets.map((target) => target.script))
   return [
     comment(generated),
     ...(plan.notes.length === 0 ? [] : [comment(`Not reproduced from the original CI: see ${notesPath}`)]),
@@ -407,12 +601,14 @@ const renderDeclaration = (
     ),
     `const repository = ${shared ? `S.Filegroup({ srcs: [S.glob("//**")] })` : `S.glob("//**")`}`,
     ``,
+    ...(deduped.declarations.length === 0 ? [] : [...deduped.declarations, ``]),
     ...plan.targets.map((target, index) => {
       const measuredMs = durations?.get(target.label)
       const shortUnwrapped = minWrapMs > 0 && measuredMs !== undefined && measuredMs < minWrapMs
       return renderTarget(
         target,
         index,
+        deduped.expressions[index]!,
         variables,
         narrowed,
         passed,

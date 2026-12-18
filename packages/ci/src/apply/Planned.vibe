@@ -2,9 +2,12 @@
  * Whether Smithers build plans the targets of the files `apply` writes,
  * before any is written.
  *
- * It plans them in a copy of the repository at the commit `HEAD` names, made
- * with `git clone --shared`, that holds the generated files, with a home and
- * a cache of its own: nothing is written into the repository or the home. A job whose targets it refuses to plan
+ * It plans them in a disposable copy of the repository at the commit `HEAD`
+ * names, initialized against the repository's object store via Git alternates
+ * (avoiding `git clone` / `git-upload-pack` so partial and promisor clones
+ * never fail on unfetched historical blobs), that holds the generated files,
+ * with a home and a cache of its own: nothing is written into the repository
+ * or the home. A job whose targets it refuses to plan
  * stays in the repository's own workflow and is named with
  * Smithers build's words, as every job left out is. So `apply` never writes a
  * job Smithers build will not run. When every target plans at once, no job is
@@ -220,7 +223,36 @@ export effect function refusals(
     // `home` or `cache` is then never the directory Smithers build is given as its home or its cache.
     const copy = path.join(work, "repository", path.basename(root))
     const commit = (try git(root, ["rev-parse", "--verify", "HEAD"])).trim()
-    try git(work, ["clone", "--quiet", "--shared", "--no-checkout", root, copy])
+    const commonDir = path.resolve(root, (try git(root, ["rev-parse", "--git-common-dir"])).trim())
+    const objectFormat = runGit(root, root, ["rev-parse", "--show-object-format"]) catch () => ({
+      code: 1,
+      text: "",
+      diagnostic: ""
+    })
+    const format = objectFormat.code === 0 ? objectFormat.text.trim() : ""
+    const initArgs = format !== "" && format !== "sha1"
+      ? ["init", "--quiet", "--template=", `--object-format=${format}`, copy]
+      : ["init", "--quiet", "--template=", copy]
+    const objectsDir = path.join(commonDir, "objects")
+    const alternateLine = /^["#]|[\r\n\\]/.test(objectsDir) ? `${JSON.stringify(objectsDir)}\n` : `${objectsDir}\n`
+    const alternatesPath = path.join(copy, ".git", "objects", "info", "alternates")
+    const shallowSource = path.join(commonDir, "shallow")
+    const created = effect {
+      try fs.makeDirectory(copy, { recursive: true })
+    }
+    created catch effect (cause) => {
+      throw failed("command-failed", `could not make a directory: ${errorLine(cause)}`)
+    }
+    try git(work, initArgs)
+    const linked = effect {
+      try fs.makeDirectory(path.dirname(alternatesPath), { recursive: true })
+      try fs.writeFile(alternatesPath, new TextEncoder().encode(alternateLine))
+      const hasShallow = fs.exists(shallowSource) catch () => false
+      if (hasShallow) try fs.copyFile(shallowSource, path.join(copy, ".git", "shallow"))
+    }
+    linked catch effect (cause) => {
+      throw failed("command-failed", `could not prepare a copy of the repository: ${errorLine(cause)}`)
+    }
     try git(copy, ["checkout", "--quiet", "--detach", commit])
     // Every build file of the commit, which Smithers build would read. One the working tree no longer holds, in
     // any way, a link to nowhere included, goes from the copy: the plan is of the files the person has, and removing

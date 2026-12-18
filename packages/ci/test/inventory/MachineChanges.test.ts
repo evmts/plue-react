@@ -161,7 +161,7 @@ describe("a command that changes the machine", () => {
     ["npm i --global x", "runs npm i -g"],
     ["npm uninstall --location=global x", "runs npm uninstall -g"],
     ["npm link", "runs npm link"],
-    ["corepack enable", "runs corepack enable"],
+    ["corepack disable", "runs corepack disable"],
     ["gem install x", "runs gem install"],
     ["pip install --break-system-packages x", "runs pip install --break-system-packages"],
     ["pip3.12 uninstall --break-system-packages x", "runs pip uninstall --break-system-packages"],
@@ -303,6 +303,8 @@ describe("a command that leaves the machine alone", () => {
     "yarn global add x",
     "cargo install x",
     "go install ./...",
+    "corepack enable",
+    "corepack enable pnpm",
     "corepack prepare",
     "corepack",
     "gem install --user-install x",
@@ -599,7 +601,7 @@ describe("commands within shell words", () => {
     expect(withInstalled(allInstalls, everywhere, () => true).jobs[0]?.steps.map((step) => step.command)).toEqual([
       "test"
     ])
-    for (const read of [source(["test", "brew install a"]), source(["test", "brew update", "corepack enable"])]) {
+    for (const read of [source(["test", "brew install a"]), source(["test", "brew update", "corepack disable"])]) {
       expect(read.jobs[0]?.unsupported.length).toBeGreaterThan(0)
       expect(withInstalled(read, everywhere, () => true)).toEqual(read)
     }

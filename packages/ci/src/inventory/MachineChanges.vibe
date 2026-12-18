@@ -342,7 +342,8 @@ const ofPip = (
  *
  * - `npm -g` writes beside Node, and `npm link` with no package links the
  *   checkout there.
- * - `corepack enable` writes `pnpm` and `yarn` beside Node.
+ * - `corepack disable` removes `pnpm` and `yarn` shims beside Node; `corepack enable`
+ *   is treated as benign package-manager setup.
  * - `gem install` writes Ruby's own directory, unless `--user-install`,
  *   `--install-dir` or `GEM_HOME` says where.
  * - `uv pip --system` writes the system's Python.
@@ -353,7 +354,7 @@ const languageRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
     if (args.length === 1 && verb === "link") return "npm link"
     return verb !== undefined && npmInstallWords.includes(verb) && isGlobal(args) ? `npm ${verb} -g` : undefined
   }],
-  ["corepack", (args) => ["enable", "disable"].includes(args[0] as string) ? `corepack ${args[0]}` : undefined],
+  ["corepack", (args) => args[0] === "disable" ? "corepack disable" : undefined],
   ["gem", (args, env) => {
     const verb = verbOf(args, [])?.verb
     const elsewhere = ["--user-install", "--user", "-i", "--install-dir"].some((flag) => args.includes(flag))

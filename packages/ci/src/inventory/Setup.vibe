@@ -123,7 +123,8 @@ const modeled = new Set([
   "docker/setup-buildx-action", "docker/setup-compose-action", "bufbuild/buf-setup-action", "snok/install-poetry",
   "determinatesystems/nix-installer-action", "dtolnay/rust-toolchain", "r-lib/actions/setup-r", "supabase/setup-cli",
   "actions-rust-lang/setup-rust-toolchain", "homebrew/actions/setup-homebrew", "hashicorp/setup-terraform",
-  "mlugg/setup-zig", "gradle/actions/setup-gradle", "nubjs/setup-nub", "voidzero-dev/setup-vp"
+  "mlugg/setup-zig", "gradle/actions/setup-gradle", "nubjs/setup-nub", "voidzero-dev/setup-vp",
+  "biomejs/setup-biome"
 ])
 
 /** The tool an action's name says it sets up, or `undefined` when its name says no such thing. */
@@ -212,6 +213,10 @@ const nubSetupInputs: ReadonlySet<string> = new Set([
   "nub-version", "version", "node-version", "node-version-file",
   "cache", "package-manager-cache", "cache-dependency-path", "cache-key-prefix",
   "check-latest", "architecture", "token", "working-directory", "registry-url", "always-auth"
+])
+
+const biomeSetupInputs: ReadonlySet<string> = new Set([
+  "version", "biome-version", "token", "github-token"
 ])
 
 const vpSetupInputs: ReadonlySet<string> = new Set([
@@ -332,6 +337,12 @@ const alsoDoes = (
     }
     if (!isOff(inputs["always-auth"])) {
       return { problem: "configures registry authentication (always-auth)" }
+    }
+    return {}
+  }
+  if (action === "biomejs/setup-biome") {
+    if (Object.keys(inputs).some((key) => !biomeSetupInputs.has(key))) {
+      return { problem: "uses setup-biome options that were not read" }
     }
     return {}
   }
@@ -496,10 +507,13 @@ const asdfVersion = (tool: "nodejs" | "bun" | "deno", text: string): string | un
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === "") continue
     const match = /^([a-z][a-z0-9_-]*) +([\d.]+)$/.exec(line)
-    if (match === null || (tool === "nodejs" && match[1] === "node")) return undefined
+    if (match === null) return undefined
     // setup-bun reads the first line starting with "bun", even a preceding "bundler".
     if (tool === "bun" && found === undefined && line.startsWith("bun") && match[1] !== tool) return undefined
-    if (match[1] !== tool) continue
+    const matchesTool = tool === "nodejs"
+      ? match[1] === "nodejs" || match[1] === "node"
+      : match[1] === tool
+    if (!matchesTool) continue
     const version = match[2] as string
     if (found !== undefined || !numericVersion.test(version)) return undefined
     found = version
@@ -587,10 +601,13 @@ export const readSetup = (
       return { tools, problem: "requires an exact checked-out Node pin (node-version-file)" }
     }
   }
-  // This setup-deno revision reads the first deno line and defaults to no cache.
-  // Require a single exact release and no other inputs, including case aliases.
-  if (unwrapped === "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282" &&
-    given["deno-version-file"] === ".tool-versions" && isRecord(inputs) && Object.keys(inputs).length === 1) {
+  // setup-deno v2 (and pinned SHAs) read the deno line from .tool-versions and default to no cache.
+  // Require a single exact release and no conflicting options or case aliases.
+  if (/^denoland\/setup-deno@(?:v2(?:\.\d+){0,2}|[0-9a-f]{40})$/i.test(unwrapped) &&
+    given["deno-version-file"] === ".tool-versions" &&
+    isRecord(inputs) &&
+    keys.length === Object.keys(inputs).length &&
+    keys.every((key) => key === "deno-version-file" || (key === "cache" && isOff(given["cache"])))) {
     const text = read?.(".tool-versions")
     const version = text === undefined ? undefined : asdfVersion("deno", text)
     if (version !== undefined && version.split(".").length === 3) return { tools: [{ name: "deno", version }] }

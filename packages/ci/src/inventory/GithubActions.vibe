@@ -182,6 +182,8 @@ interface JobState extends Shape {
    * is read when the step runs.
    */
   ran: boolean
+  /** True once a non-setup shell command has run and could have edited checked-out version files. */
+  userRan: boolean
   /** True once an unconditional checkout has made the repository's files available to setup actions. */
   checkedOut: boolean
   /** Variables a setup action that ran would have set. */
@@ -649,7 +651,8 @@ const addRun = (
   script: Entry,
   start: ReadonlyArray<string>,
   cwd: string,
-  directory?: Entry
+  directory?: Entry,
+  fromSetup = false
 ): void => {
   const { env, state, where } = context
   const { job } = state
@@ -752,7 +755,10 @@ const addRun = (
     runner: written.text
   })
   if (job.steps.length > before) {
-    if (!context.store) state.ran = true
+    if (!context.store) {
+      state.ran = true
+      if (!fromSetup) state.userRan = true
+    }
     state.apart = apart
     if (apart) return
     if (first) {
@@ -1148,8 +1154,7 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     note(job, hostAction, `${uses} has no command to run`)
     return recordOf(ran, fields((name) => name === "cache-hit" ? value("") : noOutput), undefined)
   }
-  // A generated runner cannot reproduce a file-based Deno setup. Only resolve it for local replay.
-  const canRead = state.checkedOut && !state.ran && !(state.facts.applied && action === "denoland/setup-deno")
+  const canRead = state.checkedOut && !state.userRan
   const resolvedWith = resolveSetupInputs(raw["with"], reads)
   const guarded = action === "denoland/setup-deno" ? matrixDeno(context, unwrapped, resolvedWith) : undefined
   const setup: Setup | undefined = guarded === undefined
@@ -1208,7 +1213,7 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
       return recordOf({ kind: "problem", why: "" }, notRun, undefined)
     }
     const shell = setup.composite ? ["bash", "--noprofile", "--norc", "-eo", "pipefail"] : ["bash", "-e"]
-    addRun({ ...context, name: context.name ?? uses }, [setup.command], shell, "")
+    addRun({ ...context, name: context.name ?? uses }, [setup.command], shell, "", undefined, true)
     return recordOf(ran, notRun, () => variable(`outcome:${context.key}`, `how ${where} ended`))
   }
   // A missing required artifact fails at this point in the job. Never reuse a previous presence check.
@@ -1838,6 +1843,7 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
         })
     },
     ran: false,
+    userRan: false,
     checkedOut: false,
     placed: 0,
     keys: [],

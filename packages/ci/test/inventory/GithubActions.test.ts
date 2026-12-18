@@ -1363,7 +1363,7 @@ jobs:
   })
 })
 
-it("keeps Deno setup from a version file out of generated workflows", () => {
+it("supports Deno setup from a version file in both replay and generated workflows", () => {
   const steps = withSteps(`      - uses: actions/checkout@v4
       - uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282
         with: { deno-version-file: .tool-versions }
@@ -1373,13 +1373,71 @@ it("keeps Deno setup from a version file out of generated workflows", () => {
       read: (path) => path === ".tool-versions" ? "deno 2.4.5" : undefined,
       applied
     })])
-  expect(ci(inventory(false)).jobs).toHaveLength(1)
-  const generated = inventory(true)
-  expect(generated.jobs[0]?.unsupported).toContainEqual({
-    feature: "uses",
-    detail: expect.stringContaining("reads its tool version from a file (deno-version-file)")
-  })
-  expect(ci(generated).jobs).toEqual([])
+  for (const applied of [false, true]) {
+    const parsed = inventory(applied)
+    expect(ci(parsed).jobs).toHaveLength(1)
+    expect(parsed.toolchains).toContainEqual(expect.objectContaining({
+      name: "deno",
+      version: "2.4.5",
+      action: "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282"
+    }))
+  }
+})
+
+it("reads .tool-versions after pnpm/action-setup run_install but still blocks after user shell steps", () => {
+  const afterSetupInstall = withSteps(`      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+          run_install: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.tool-versions'
+      - run: pnpm test`)
+  const afterUserRun = withSteps(`      - uses: actions/checkout@v4
+      - run: echo "nodejs 22.0.0" > .tool-versions
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.tool-versions'
+      - run: pnpm test`)
+  const read = (path: string) => path === ".tool-versions" ? "nodejs 24.21.0\npnpm 12.6.0\n" : undefined
+  for (const applied of [false, true]) {
+    const ok = assemble("r", "c", [readWorkflow(file, afterSetupInstall, { read, applied })])
+    expect(ci(ok).jobs).toHaveLength(1)
+    expect(ok.toolchains).toContainEqual(expect.objectContaining({ name: "node", version: "24.21.0" }))
+
+    const blocked = assemble("r", "c", [readWorkflow(file, afterUserRun, { read, applied })])
+    expect(ci(blocked).jobs).toEqual([])
+    expect(blocked.jobs[0]?.unsupported).toContainEqual({
+      feature: "uses",
+      detail: expect.stringContaining("node-version-file")
+    })
+  }
+})
+
+it("models biomejs/setup-biome so dependent lint jobs stay eligible", () => {
+  const workflow = `
+on: [push]
+jobs:
+  biome-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7
+      - run: biome ci
+  lint:
+    runs-on: ubuntu-latest
+    needs: biome-lint
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm run lint
+`
+  const parsed = assemble("r", "c", [readWorkflow(file, workflow, { applied: true })])
+  expect(ci(parsed).jobs.map((job) => job.id).sort()).toEqual(["ci.yml:biome-lint", "ci.yml:lint"])
+  expect(parsed.toolchains).toContainEqual(expect.objectContaining({
+    name: "biome",
+    action: "biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7"
+  }))
 })
 
 describe("a matrix version passed through a guarded Deno setup", () => {
