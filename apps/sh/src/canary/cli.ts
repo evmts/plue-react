@@ -7,14 +7,15 @@
  *   node apps/sh/src/canary/cli.ts --json
  *   node apps/sh/src/canary/cli.ts --group homepage,cloud-api --json
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { DatabaseSync } from "node:sqlite"
+import { appendFileSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { dirname } from "node:path"
 import * as tls from "node:tls"
 import { fileURLToPath } from "node:url"
-import { dispatchAlerts } from "./alerts.ts"
+import { drainAlerts } from "./alerts.ts"
 import { formatCanaryMarkdown, formatCanaryText, runCanarySuite } from "./runner.ts"
-import { evaluateTransitions, type CanaryStateSnapshot } from "./state.ts"
-import type { AlertDeliveryOutcome, CanaryGroup, CanaryReport, ProbeAlertState, TlsProbeResult } from "./types.ts"
+import { SqliteCanaryStore } from "./state.ts"
+import type { AlertDeliveryOutcome, CanaryGroup, CanaryReport, TlsProbeResult } from "./types.ts"
 
 const VALID_GROUPS = new Set<CanaryGroup>([
   "homepage",
@@ -91,7 +92,7 @@ Options:
   --no-tls                     Skip node:tls peer certificate expiry probes
   --out <path>                 Write JSON report to file
   --markdown <path>            Write Markdown summary table to file
-  --state-file <path>          Persist anti-flap alert state JSON across CLI runs
+  --state-file <path>          Persist anti-flap state and channel outbox SQLite across CLI runs
   --notify                     Send transition alerts to configured Webhook/Slack/Telegram env vars
   --fail-threshold <n>         Consecutive failures before firing alert when using --state-file (default: 2)
   --recover-threshold <n>      Consecutive passes before firing recovery alert (default: 1)
@@ -231,32 +232,13 @@ export const parseCliArgs = (argv: ReadonlyArray<string>): ParsedArgs => {
   }
 }
 
-const readStateFile = (path: string): Map<string, ProbeAlertState> => {
-  if (!existsSync(path)) return new Map()
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as CanaryStateSnapshot
-    const entries = Object.entries(parsed.probes ?? {})
-    return new Map(entries)
-  } catch {
-    return new Map()
-  }
-}
-
-const writeStateFile = (path: string, lastTickAt: number, states: ReadonlyMap<string, ProbeAlertState>): void => {
-  mkdirSync(dirname(path), { recursive: true })
-  const snapshot: CanaryStateSnapshot = {
-    lastTickAt,
-    probes: Object.fromEntries(states),
-  }
-  writeFileSync(path, JSON.stringify(snapshot, null, 2) + "\n", "utf8")
-}
-
 export const runCli = async (argv: ReadonlyArray<string>): Promise<number> => {
   const args = parseCliArgs(argv)
   if (args.help) {
     console.log(USAGE.trimEnd())
     return 0
   }
+  if (args.notify && !args.stateFile) throw new Error("--notify requires --state-file for durable incident and delivery continuity")
   const report: CanaryReport = await runCanarySuite({
     groups: args.groups,
     probeIds: args.probeIds,
@@ -268,31 +250,37 @@ export const runCli = async (argv: ReadonlyArray<string>): Promise<number> => {
     githubToken: process.env["GITHUB_TOKEN"] || process.env["GH_TOKEN"],
   })
 
+  let pendingAlertCount = 0
   let alertDeliveries: ReadonlyArray<AlertDeliveryOutcome> = []
-  if (args.stateFile || args.notify) {
-    const previous = args.stateFile ? readStateFile(args.stateFile) : new Map<string, ProbeAlertState>()
-    const threshold = args.stateFile ? args.failThreshold : 1
-    const evaluated = evaluateTransitions(previous, report, {
-      failThreshold: threshold,
-      recoverThreshold: args.recoverThreshold,
-    })
-    if (args.stateFile) {
-      writeStateFile(args.stateFile, report.timestampMs, evaluated.nextStates)
-    }
-    if (args.notify && evaluated.alertBatch) {
-      alertDeliveries = await dispatchAlerts(evaluated.alertBatch, report, {
-        webhookUrl: process.env["CANARY_WEBHOOK_URL"],
-        webhookSecret: process.env["CANARY_WEBHOOK_SECRET"],
-        slackWebhookUrl: process.env["CANARY_SLACK_WEBHOOK_URL"],
-        telegramBotToken: process.env["CANARY_TELEGRAM_BOT_TOKEN"],
-        telegramChatId: process.env["CANARY_TELEGRAM_CHAT_ID"],
-      })
-    }
+  if (args.stateFile) {
+    mkdirSync(dirname(args.stateFile), { recursive: true })
+    const lock = `${args.stateFile}.lock`
+    mkdirSync(lock) // Fail closed on concurrent invocations or an unreconciled crashed owner.
+    const db = new DatabaseSync(args.stateFile)
+    try {
+      db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE")
+      const store = new SqliteCanaryStore({ exec(query, ...values) {
+        const rows = db.prepare(query).all(...values as Array<string | number | null>)
+        return { toArray: () => rows }
+      } }, { failThreshold: args.failThreshold, recoverThreshold: args.recoverThreshold, maxHistoryRuns: 3 })
+      store.recordRun(report)
+      db.exec("COMMIT")
+      if (args.notify) {
+        alertDeliveries = await drainAlerts(store, report.timestampMs, {
+          webhookUrl: process.env["CANARY_WEBHOOK_URL"],
+          webhookSecret: process.env["CANARY_WEBHOOK_SECRET"],
+          slackWebhookUrl: process.env["CANARY_SLACK_WEBHOOK_URL"],
+          telegramBotToken: process.env["CANARY_TELEGRAM_BOT_TOKEN"],
+          telegramChatId: process.env["CANARY_TELEGRAM_CHAT_ID"],
+        })
+      }
+      pendingAlertCount = store.pendingCount()
+    } finally { db.close(); rmSync(lock, { recursive: true }) }
   }
 
   if (args.outPath) {
     mkdirSync(dirname(args.outPath), { recursive: true })
-    writeFileSync(args.outPath, JSON.stringify(report, null, 2) + "\n", "utf8")
+    writeFileSync(args.outPath, JSON.stringify({ ...report, alertDeliveries, pendingAlertCount }, null, 2) + "\n", "utf8")
   }
 
   const markdown = formatCanaryMarkdown(report)
@@ -307,13 +295,13 @@ export const runCli = async (argv: ReadonlyArray<string>): Promise<number> => {
   }
 
   if (args.json) {
-    console.log(JSON.stringify({ ...report, ...(alertDeliveries.length > 0 ? { alertDeliveries } : {}) }, null, 2))
+    console.log(JSON.stringify({ ...report, pendingAlertCount, alertDeliveries }, null, 2))
   } else {
     console.log(formatCanaryText(report))
   }
 
   if (args.advisoryExitZero) return 0
-  return report.overall === "green" ? 0 : 1
+  return report.overall === "green" && pendingAlertCount === 0 && alertDeliveries.every((d) => d.ok) ? 0 : 1
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]

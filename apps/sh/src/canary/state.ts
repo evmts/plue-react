@@ -1,4 +1,5 @@
 import type {
+  AlertDeliveryOutcome,
   AlertPolicyConfig,
   CanaryAlertBatch,
   CanaryReport,
@@ -22,6 +23,7 @@ export interface SqlCursor {
 
 export interface CanarySql {
   exec(query: string, ...args: Array<unknown>): SqlCursor
+  transactionSync?<T>(body: () => T): T
 }
 
 export interface CanaryStateSnapshot {
@@ -256,7 +258,14 @@ export class SqliteCanaryStore {
       payload_json TEXT NOT NULL,
       delivery_status TEXT NOT NULL
     )`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS canary_delivery (
+      alert_id TEXT NOT NULL, channel TEXT NOT NULL, accepted INTEGER NOT NULL,
+      attempts INTEGER NOT NULL, attempted_at INTEGER NOT NULL, status INTEGER,
+      PRIMARY KEY (alert_id, channel)
+    )`)
     this.sql.exec("CREATE INDEX IF NOT EXISTS canary_alerts_at ON canary_alerts(at DESC)")
+    // Legacy aggregate success already means every configured channel accepted.
+    this.sql.exec("UPDATE canary_alerts SET delivery_status = 'accepted' WHERE delivery_status = 'delivered'")
   }
 
   getLastTickAt(): number {
@@ -299,6 +308,11 @@ export class SqliteCanaryStore {
     readonly transitions: ReadonlyArray<ProbeStateTransition>
     readonly alertBatch: CanaryAlertBatch | null
   } {
+    if (this.sql.transactionSync) return this.sql.transactionSync(() => this.recordRunInner(report))
+    return this.recordRunInner(report)
+  }
+
+  private recordRunInner(report: CanaryReport) {
     if (this.isDuplicateTick(report.timestampMs)) {
       return { duplicate: true, transitions: [], alertBatch: null }
     }
@@ -338,6 +352,7 @@ export class SqliteCanaryStore {
     }
 
     if (evaluated.alertBatch) {
+      this.sql.exec("INSERT OR REPLACE INTO canary_meta (k, v) VALUES (?, ?)", `alert-report:${evaluated.alertBatch.alertId}`, JSON.stringify(report))
       this.sql.exec(
         `INSERT OR IGNORE INTO canary_alerts (alert_id, at, kind, summary, payload_json, delivery_status)
          VALUES (?, ?, ?, ?, ?, ?)`,
@@ -358,17 +373,58 @@ export class SqliteCanaryStore {
       maxRuns,
     )
     this.sql.exec(
-      `DELETE FROM canary_alerts WHERE alert_id NOT IN (
+      `DELETE FROM canary_alerts WHERE delivery_status = 'accepted' AND alert_id NOT IN (
          SELECT alert_id FROM canary_alerts ORDER BY at DESC LIMIT ?
        )`,
       maxRuns,
     )
 
+    this.sql.exec("DELETE FROM canary_delivery WHERE alert_id NOT IN (SELECT alert_id FROM canary_alerts)")
     return {
       duplicate: false,
       transitions: evaluated.transitions,
       alertBatch: evaluated.alertBatch,
     }
+  }
+
+  pendingCount(): number {
+    return Number(this.sql.exec("SELECT count(*) AS n FROM canary_alerts WHERE delivery_status != 'accepted'").toArray()[0]?.["n"] ?? 0)
+  }
+
+  pendingAlerts(): Array<{ batch: CanaryAlertBatch; report: CanaryReport }> {
+    return this.sql.exec("SELECT payload_json FROM canary_alerts WHERE delivery_status != 'accepted' ORDER BY at ASC LIMIT 8").toArray().flatMap((row) => {
+      const batch = JSON.parse(String(row["payload_json"])) as CanaryAlertBatch
+      const run = this.sql.exec("SELECT report_json FROM canary_runs WHERE at = ? LIMIT 1", batch.at).toArray()[0]
+      // Retain the original report with each outbox row, independent of history pruning.
+      const saved = this.sql.exec("SELECT v FROM canary_meta WHERE k = ?", `alert-report:${batch.alertId}`).toArray()[0]
+      const raw = saved?.["v"] ?? run?.["report_json"]
+      return typeof raw === "string" ? [{ batch, report: JSON.parse(raw) as CanaryReport }] : []
+    })
+  }
+
+  requireChannels(alertId: string, channels: ReadonlyArray<string>): void {
+    for (const channel of channels) {
+      this.sql.exec(`INSERT OR IGNORE INTO canary_delivery
+        (alert_id, channel, accepted, attempts, attempted_at, status) VALUES (?, ?, 0, 0, 0, NULL)`, alertId, channel)
+    }
+  }
+
+  acceptedChannels(alertId: string): Set<string> {
+    return new Set(this.sql.exec("SELECT channel FROM canary_delivery WHERE alert_id = ? AND accepted = 1", alertId).toArray().map((row) => String(row["channel"])))
+  }
+
+  recordDeliveries(alertId: string, outcomes: ReadonlyArray<AlertDeliveryOutcome>, at: number): void {
+    for (const outcome of outcomes) {
+      this.sql.exec(`INSERT INTO canary_delivery (alert_id, channel, accepted, attempts, attempted_at, status)
+        VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(alert_id, channel) DO UPDATE SET
+        accepted = excluded.accepted, attempts = attempts + 1, attempted_at = excluded.attempted_at, status = excluded.status`,
+        alertId, outcome.channel, Number(outcome.ok), at, outcome.status)
+    }
+    // Dropping a failing destination from configuration is not delivery.
+    const failed = this.sql.exec("SELECT 1 FROM canary_delivery WHERE alert_id = ? AND accepted = 0 LIMIT 1", alertId).toArray()
+    const accepted = outcomes.length > 0 && failed.length === 0
+    this.markAlertDelivery(alertId, outcomes.length === 0 ? "unconfigured" : accepted ? "accepted" : "pending")
+    if (accepted) this.sql.exec("DELETE FROM canary_meta WHERE k = ?", `alert-report:${alertId}`)
   }
 
   markAlertDelivery(alertId: string, status: string): void {

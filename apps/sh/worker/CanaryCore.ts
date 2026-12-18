@@ -1,4 +1,4 @@
-import { dispatchAlerts } from "../src/canary/alerts.ts"
+import { drainAlerts } from "../src/canary/alerts.ts"
 import { runCanarySuite } from "../src/canary/runner.ts"
 import { SqliteCanaryStore, type CanarySql } from "../src/canary/state.ts"
 import type {
@@ -56,6 +56,7 @@ export interface CanaryWorkerEnv extends CanaryMonitorEnv {
 export interface CanaryTickOutcome {
   readonly duplicate: boolean
   readonly report: CanaryReport | null
+  readonly pendingAlertCount?: number
   readonly transitionCount: number
   readonly alertId: string | null
   readonly deliveries: ReadonlyArray<AlertDeliveryOutcome>
@@ -146,10 +147,11 @@ export class CanaryMonitorCore {
     if (this.store.isDuplicateTick(at)) {
       return {
         duplicate: true,
-        report: null,
+        report: this.store.getLatestRun(),
         transitionCount: 0,
         alertId: null,
-        deliveries: [],
+        deliveries: await this.drainOutbox(at),
+        pendingAlertCount: this.store.pendingCount(),
       }
     }
 
@@ -171,37 +173,15 @@ export class CanaryMonitorCore {
     if (recorded.duplicate) {
       return {
         duplicate: true,
-        report: null,
+        report: this.store.getLatestRun(),
         transitionCount: 0,
         alertId: null,
-        deliveries: [],
+        deliveries: await this.drainOutbox(at),
+        pendingAlertCount: this.store.pendingCount(),
       }
     }
 
-    let deliveries: ReadonlyArray<AlertDeliveryOutcome> = []
-    if (recorded.alertBatch) {
-      deliveries = await dispatchAlerts(
-        recorded.alertBatch,
-        report,
-        {
-          webhookUrl: this.env.CANARY_WEBHOOK_URL,
-          webhookSecret: this.env.CANARY_WEBHOOK_SECRET,
-          slackWebhookUrl: this.env.CANARY_SLACK_WEBHOOK_URL,
-          telegramBotToken: this.env.CANARY_TELEGRAM_BOT_TOKEN,
-          telegramChatId: this.env.CANARY_TELEGRAM_CHAT_ID,
-        },
-        this.fetchImpl,
-      )
-      const statusLabel =
-        deliveries.length === 0
-          ? "unconfigured"
-          : deliveries.every((d) => d.ok)
-            ? "delivered"
-            : deliveries.some((d) => d.ok)
-              ? "partial"
-              : "failed"
-      this.store.markAlertDelivery(recorded.alertBatch.alertId, statusLabel)
-    }
+    const deliveries = await this.drainOutbox(at)
 
     if (this.env.CANARY_HISTORY) {
       const ttl = 7 * 86_400
@@ -215,10 +195,21 @@ export class CanaryMonitorCore {
     return {
       duplicate: false,
       report,
+      pendingAlertCount: this.store.pendingCount(),
       transitionCount: recorded.transitions.length,
       alertId: recorded.alertBatch?.alertId ?? null,
       deliveries,
     }
+  }
+
+  private async drainOutbox(at: number): Promise<ReadonlyArray<AlertDeliveryOutcome>> {
+    return drainAlerts(this.store, at, {
+      webhookUrl: this.env.CANARY_WEBHOOK_URL,
+      webhookSecret: this.env.CANARY_WEBHOOK_SECRET,
+      slackWebhookUrl: this.env.CANARY_SLACK_WEBHOOK_URL,
+      telegramBotToken: this.env.CANARY_TELEGRAM_BOT_TOKEN,
+      telegramChatId: this.env.CANARY_TELEGRAM_CHAT_ID,
+    }, this.fetchImpl)
   }
 
   async latestStatus(): Promise<CanaryReport | null> {
@@ -249,10 +240,13 @@ export const handleCanaryFetch = async (request: Request, env: CanaryWorkerEnv):
   const method = request.method.toUpperCase()
 
   if (path === "/healthz" && (method === "GET" || method === "HEAD")) {
-    const body = { ok: true, service: "smithers-canary", schedule: "*/5 * * * *" }
+    const latest = await env.CANARY_MONITOR.getByName("smithers-canary").latestStatus()
+    const age = latest ? Date.now() - latest.timestampMs : NaN
+    const status = Number.isSafeInteger(latest?.timestampMs) && age >= 0 && age < 7 * 60_000 ? 200 : 503
+    const body = { ok: status === 200, service: "smithers-canary", schedule: "*/5 * * * *" }
     return method === "HEAD"
-      ? new Response(null, { status: 200, headers: { "cache-control": "no-store" } })
-      : json(body, 200)
+      ? new Response(null, { status, headers: { "cache-control": "no-store" } })
+      : json(body, status)
   }
 
   if ((path === "/status" || path === "/api/canary/status") && method === "GET") {
@@ -267,7 +261,9 @@ export const handleCanaryFetch = async (request: Request, env: CanaryWorkerEnv):
     if (!latest) {
       return json({ overall: "unknown", report: null }, 200)
     }
-    return json({ overall: latest.overall, report: latest }, 200)
+    const age = Date.now() - latest.timestampMs
+    const fresh = Number.isSafeInteger(latest?.timestampMs) && age >= 0 && age < 7 * 60_000
+    return json({ overall: fresh ? latest.overall : "unknown", evidence: fresh ? "current" : "expired", report: latest }, 200)
   }
 
   if ((path === "/history" || path === "/api/canary/history") && method === "GET") {
@@ -313,6 +309,8 @@ export const handleCanaryScheduled = async (
       passed: outcome.report?.counts.passed ?? null,
       total: outcome.report?.counts.total ?? null,
       transitions: outcome.transitionCount,
+      pending: outcome.pendingAlertCount ?? null,
+      deliveries: outcome.deliveries.map(({ channel, ok, status }) => ({ channel, ok, status })),
       alertId: outcome.alertId,
     }),
   )

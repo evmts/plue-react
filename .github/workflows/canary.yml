@@ -5,6 +5,10 @@ on:
     - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
+      bootstrap_state:
+        description: 'Explicitly initialize missing durable state (reconcile prior alerts first)'
+        type: boolean
+        default: false
       group:
         description: 'Optional comma-separated probe group filter (e.g. homepage,pricing-ci,docs,github,npm,cloud-api,tls)'
         type: string
@@ -16,13 +20,15 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: canary-monitor
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   canary:
+    if: github.ref == 'refs/heads/main'
     name: always-on canary (external vantage)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -33,6 +39,39 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
+      - name: Restore durable state from trusted main run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BOOTSTRAP: ${{ inputs.bootstrap_state && 'true' || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p canary-state
+          # Artifacts expire: absence is a monitoring failure, never an empty healthy baseline.
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/canary.yml/runs?branch=main&status=completed&per_page=100")
+          restored=false
+          first_use=true
+          while read -r run; do
+            artifact=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name == "canary-state" and .expired == false) | .id' | head -1)
+            if [ -n "$artifact" ]; then
+              gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > state.zip
+              unzip -p state.zip state.sqlite > canary-state/state.sqlite
+              test -s canary-state/state.sqlite
+              restored=true
+              break
+            fi
+            sha=$(jq -r --argjson id "$run" '.workflow_runs[] | select(.id == $id) | .head_sha' <<< "$runs")
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/.github/workflows/canary.yml?ref=$sha" > previous-workflow.yml
+            if grep -q 'name: Preserve durable outbox' previous-workflow.yml; then
+              first_use=false
+            fi
+            break
+          done < <(jq -r --arg repo "$GH_REPO" '.workflow_runs[] | select(.head_repository.full_name == $repo and .head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch")) | .id' <<< "$runs")
+          if [ "$restored" != true ] && [ "$BOOTSTRAP" != true ] && [ "$first_use" != true ]; then
+            echo 'Durable canary state unavailable; reconcile alerts and explicitly bootstrap.' >&2
+            exit 1
+          fi
       - name: Run shared canary suite
         id: canary
         env:
@@ -46,7 +85,10 @@ jobs:
           CANARY_TELEGRAM_CHAT_ID: ${{ secrets.CANARY_TELEGRAM_CHAT_ID }}
         run: |
           set -euo pipefail
-          args=(apps/sh/src/canary/cli.ts --vantage github-actions --out canary-report.json --markdown canary-summary.md --notify)
+          args=(apps/sh/src/canary/cli.ts --vantage github-actions --out canary-report.json --markdown canary-summary.md)
+          if [ -z "${CANARY_GROUP_FILTER}" ]; then
+            args+=(--state-file canary-state/state.sqlite --notify)
+          fi
           if [ -n "${CANARY_GROUP_FILTER}" ]; then
             args+=(--group "${CANARY_GROUP_FILTER}")
           fi
@@ -55,6 +97,14 @@ jobs:
           fi
           node "${args[@]}"
         shell: bash
+      - name: Preserve durable outbox even on probe or delivery failure
+        if: always() && hashFiles('canary-state/state.sqlite') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: canary-state
+          path: canary-state/state.sqlite
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload canary report artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

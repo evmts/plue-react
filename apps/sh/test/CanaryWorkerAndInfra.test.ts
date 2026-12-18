@@ -156,8 +156,8 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
 
     // Healthz
     const healthRes = await handleCanaryFetch(new Request("https://canary.test/healthz"), workerEnv)
-    expect(healthRes.status).toBe(200)
-    expect(await healthRes.json()).toMatchObject({ ok: true, schedule: "*/5 * * * *" })
+    expect(healthRes.status).toBe(503)
+    expect(await healthRes.json()).toMatchObject({ ok: false, schedule: "*/5 * * * *" })
 
     // Admin run rejected without bearer token
     const unauthRun = await handleCanaryFetch(new Request("https://canary.test/run", { method: "POST" }), workerEnv)
@@ -177,7 +177,7 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
     const statusRes = await handleCanaryFetch(new Request("https://canary.test/status"), workerEnv)
     expect(statusRes.status).toBe(200)
     const statusJson = (await statusRes.json()) as { overall: string }
-    expect(statusJson.overall).toBe("red")
+    expect(statusJson.overall).toBe("unknown")
 
     const historyRes = await handleCanaryFetch(new Request("https://canary.test/history"), workerEnv)
     const historyJson = (await historyRes.json()) as { runs: Array<unknown>; alerts: Array<unknown> }
@@ -247,7 +247,7 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
 
     expect(yml.on.schedule).toEqual([{ cron: "*/5 * * * *" }])
     expect(yml.on.workflow_dispatch).toBeDefined()
-    expect(yml.permissions).toEqual({ contents: "read" })
+    expect(yml.permissions).toEqual({ contents: "read", actions: "read" })
 
     const canaryJob = yml.jobs["canary"]
     expect(canaryJob).toBeDefined()
@@ -256,7 +256,6 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
     const runStep = canaryJob?.steps.find((s) => s.run?.includes("apps/sh/src/canary/cli.ts"))
     expect(runStep).toBeDefined()
 
-    const flowSource = readFileSync(resolve(root, ".smithers/workflows/canary.ts"), "utf8")
-    expect(flowSource).toContain("apps/sh/src/canary/cli.ts")
+    expect(runStep?.run).toContain("--state-file canary-state/state.sqlite --notify")
   })
 })

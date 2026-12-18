@@ -18,6 +18,7 @@ const canarySources = [
 
 const canaryTests = [
   Smithers.glob("//apps/sh/test/Canary*.test.ts"),
+  Smithers.glob("//apps/sh/test/Canary*.test.mjs"),
   Smithers.file("//apps/sh/vitest.canary.config.ts"),
   Smithers.file("//apps/sh/eslint.config.js"),
 ]
@@ -44,7 +45,7 @@ const canary = Smithers.ToolRun({
  * @category test
  */
 const canaryTest = Smithers.Vitest({
-  tests: [Smithers.glob("test/Canary*.test.ts")],
+  tests: [Smithers.glob("test/Canary*.test.ts"), Smithers.glob("test/Canary*.test.mjs")],
   sources: [...canarySources, ...canaryTests, Smithers.file("//.github/workflows/canary.yml")],
   config: Smithers.file("vitest.canary.config.ts"),
   environment: "node",

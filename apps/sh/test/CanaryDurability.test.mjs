@@ -1,0 +1,86 @@
+// Synthetic transports exercise failure paths without contacting notification destinations.
+import { test } from 'vitest'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { CanaryMonitorCore, handleCanaryFetch } from '../worker/CanaryCore.ts'
+
+const adapter = db => ({ exec(query, ...args) { const rows = db.prepare(query).all(...args); return { toArray: () => rows } } })
+
+test('status and sensor health expire stale, missing and future evidence', async () => {
+  for (const timestampMs of [null, Date.now() - 86400000, Date.now() + 86400000, NaN]) {
+    const env = { CANARY_MONITOR: { getByName: () => ({ latestStatus: async () => timestampMs === null ? null : ({ timestampMs, overall: 'green' }) }) } }
+    assert.equal((await (await handleCanaryFetch(new Request('https://canary.test/status'), env)).json()).overall, 'unknown')
+    assert.equal((await handleCanaryFetch(new Request('https://canary.test/healthz'), env)).status, 503)
+  }
+})
+
+test('reconstructed monitor retries only failed channels with original payload', async t => {
+  const db = new DatabaseSync(':memory:'); t.onTestFinished(() => db.close())
+  const requests = []
+  const env = { CANARY_WEBHOOK_URL: 'https://notify.invalid/webhook', CANARY_SLACK_WEBHOOK_URL: 'https://notify.invalid/slack', CANARY_FAIL_THRESHOLD: '1' }
+  const deps = { fetch: async (url, init) => {
+    if (url.startsWith('https://notify.invalid/')) {
+      requests.push({ url, body: init.body })
+      return new Response(null, { status: url.endsWith('/webhook') && requests.filter(x => x.url === url).length === 1 ? 503 : 204 })
+    }
+    return new Response('unavailable', { status: 503 })
+  } }
+  const start = Date.now()
+  await new CanaryMonitorCore(adapter(db), env, deps).tick(start)
+  await new CanaryMonitorCore(adapter(db), env, deps).tick(start + 300000)
+  assert.equal(requests.filter(x => x.url.endsWith('/slack')).length, 1)
+  const webhook = requests.filter(x => x.url.endsWith('/webhook'))
+  assert.equal(webhook.length, 2)
+  assert.equal(webhook[0].body, webhook[1].body)
+  assert.equal((await new CanaryMonitorCore(adapter(db), env).history()).alerts[0].deliveryStatus, 'accepted')
+})
+
+test('separate CLI processes retain one incident and its recovery with delivery receipts', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'canary-continuity-')); t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const preload = join(dir, 'transport.mjs')
+  writeFileSync(preload, `globalThis.fetch = async (url) => url === 'https://notify.invalid/' ? new Response(null, {status:204}) : new Response(JSON.stringify({ok:true, service:'smithers-sh'}), {status:process.env.CANARY_TEST_FAIL === '1' ? 503 : 200});`)
+  const state = join(dir, 'state.sqlite')
+  const out = join(dir, 'report.json')
+  for (const fail of ['1', '1', '0']) {
+    const child = spawnSync(process.execPath, ['--import', preload, resolve(import.meta.dirname, '../src/canary/cli.ts'), '--no-tls', '--probe', 'api:smithers-sh-health', '--state-file', state, '--notify', '--fail-threshold', '1', '--out', out], { env: { CANARY_TEST_FAIL: fail, CANARY_WEBHOOK_URL: 'https://notify.invalid/' }, encoding: 'utf8' })
+    assert.equal(child.status, fail === '1' ? 1 : 0, child.stderr)
+    assert.ok(Array.isArray(JSON.parse(readFileSync(out, 'utf8')).alertDeliveries))
+  }
+  const db = new DatabaseSync(state); t.onTestFinished(() => db.close())
+  assert.deepEqual(db.prepare('SELECT kind FROM canary_alerts ORDER BY at').all().map(x => x.kind), ['degraded', 'recovery'])
+  assert.equal(db.prepare('SELECT count(*) AS n FROM canary_delivery WHERE accepted = 1').get().n, 2)
+})
+
+test('a recovery waits for its incident on a failed channel while other destinations advance', async t => {
+  const { SqliteCanaryStore } = await import('../src/canary/state.ts')
+  const { drainAlerts } = await import('../src/canary/alerts.ts')
+  const db = new DatabaseSync(':memory:')
+  t.onTestFinished(() => db.close())
+  const store = new SqliteCanaryStore(adapter(db), { failThreshold: 1 })
+  for (const ok of [false, true]) {
+    const at = Date.now() + (ok ? 300000 : 0)
+    store.recordRun({ timestampMs: at, runId: String(at), startedAt: new Date(at).toISOString(),
+      overall: ok ? 'green' : 'red', vantage: 'github-actions', durationMs: 10,
+      probes: [{ id: 'example', name: 'example', group: 'cloud-api', ok, durationMs: 10, status: ok ? 200 : 503 }],
+      counts: { total: 1, passed: Number(ok), failed: Number(!ok) } })
+  }
+  const calls = []
+  const config = { webhookUrl: 'https://notify.invalid/hook', slackWebhookUrl: 'https://notify.invalid/slack' }
+  let available = false
+  const fetch = async (url, init) => {
+    const webhook = url.endsWith('hook')
+    calls.push(webhook ? JSON.parse(init.body).event : 'slack')
+    return new Response(null, { status: webhook && !available ? 503 : 204 })
+  }
+  await drainAlerts(store, Date.now(), config, fetch)
+  assert.deepEqual(calls, ['degraded', 'slack', 'slack'])
+  assert.equal(store.pendingCount(), 2)
+  available = true
+  await drainAlerts(store, Date.now(), config, fetch)
+  assert.deepEqual(calls.slice(3), ['degraded', 'recovery'])
+  assert.equal(store.pendingCount(), 0)
+})

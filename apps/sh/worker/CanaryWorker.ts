@@ -16,7 +16,10 @@ export class CanaryMonitor extends DurableObject<CanaryWorkerEnv> {
 
   constructor(ctx: DurableObjectState, env: CanaryWorkerEnv) {
     super(ctx, env)
-    this.core = new CanaryMonitorCore(ctx.storage.sql, env)
+    this.core = new CanaryMonitorCore({
+      exec: (query, ...args) => ctx.storage.sql.exec(query, ...args as Array<string | number | null>),
+      transactionSync: (body) => ctx.storage.transactionSync(body),
+    }, env)
   }
 
   tick(at: number): Promise<CanaryTickOutcome> {

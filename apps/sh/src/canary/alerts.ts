@@ -1,3 +1,4 @@
+import type { SqliteCanaryStore } from "./state.ts"
 import type {
   AlertDeliveryOutcome,
   AlertSinkConfig,
@@ -16,16 +17,6 @@ const defaultAlertFetch: CanaryFetch = (url, init) => {
   if (init?.redirect !== undefined) requestInit.redirect = init.redirect
   if (init?.signal !== undefined) requestInit.signal = init.signal
   return fetch(url, requestInit)
-}
-
-const redactError = (err: unknown, secrets: ReadonlyArray<string | undefined>): string => {
-  let msg = err instanceof Error ? err.message : String(err)
-  for (const secret of secrets) {
-    if (secret && secret.length > 0) {
-      msg = msg.replaceAll(secret, "[REDACTED]")
-    }
-  }
-  return msg
 }
 
 const cancelQuietly = async (res: { readonly body?: { cancel(): Promise<unknown> } | null | undefined }): Promise<void> => {
@@ -81,10 +72,11 @@ export const dispatchAlerts = async (
   report: CanaryReport,
   config: AlertSinkConfig,
   fetchImpl: CanaryFetch = defaultAlertFetch,
+  acceptedChannels: ReadonlySet<string> = new Set(),
 ): Promise<ReadonlyArray<AlertDeliveryOutcome>> => {
   const tasks: Array<Promise<AlertDeliveryOutcome>> = []
 
-  if (config.webhookUrl && config.webhookUrl.trim() !== "") {
+  if (!acceptedChannels.has("webhook") && config.webhookUrl && config.webhookUrl.trim() !== "") {
     const webhookUrl = config.webhookUrl.trim()
     tasks.push(
       (async (): Promise<AlertDeliveryOutcome> => {
@@ -121,19 +113,19 @@ export const dispatchAlerts = async (
             status: res.status,
             ...(ok ? {} : { error: `Webhook returned HTTP ${res.status}` }),
           }
-        } catch (err) {
+        } catch {
           return {
             channel: "webhook",
             ok: false,
             status: null,
-            error: redactError(err, [config.webhookUrl, config.webhookSecret]),
+            error: "Notification transport failed [REDACTED]",
           }
         }
       })(),
     )
   }
 
-  if (config.slackWebhookUrl && config.slackWebhookUrl.trim() !== "") {
+  if (!acceptedChannels.has("slack") && config.slackWebhookUrl && config.slackWebhookUrl.trim() !== "") {
     const slackUrl = config.slackWebhookUrl.trim()
     tasks.push(
       (async (): Promise<AlertDeliveryOutcome> => {
@@ -153,19 +145,19 @@ export const dispatchAlerts = async (
             status: res.status,
             ...(ok ? {} : { error: `Slack webhook returned HTTP ${res.status}` }),
           }
-        } catch (err) {
+        } catch {
           return {
             channel: "slack",
             ok: false,
             status: null,
-            error: redactError(err, [config.slackWebhookUrl]),
+            error: "Notification transport failed [REDACTED]",
           }
         }
       })(),
     )
   }
 
-  if (config.telegramBotToken && config.telegramBotToken.trim() !== "" && config.telegramChatId && config.telegramChatId.trim() !== "") {
+  if (!acceptedChannels.has("telegram") && config.telegramBotToken && config.telegramBotToken.trim() !== "" && config.telegramChatId && config.telegramChatId.trim() !== "") {
     const token = config.telegramBotToken.trim()
     const chatId = config.telegramChatId.trim()
     const telegramUrl = `https://api.telegram.org/bot${token}/sendMessage`
@@ -191,12 +183,12 @@ export const dispatchAlerts = async (
             status: res.status,
             ...(ok ? {} : { error: `Telegram Bot API returned HTTP ${res.status}` }),
           }
-        } catch (err) {
+        } catch {
           return {
             channel: "telegram",
             ok: false,
             status: null,
-            error: redactError(err, [token, chatId]),
+            error: "Notification transport failed [REDACTED]",
           }
         }
       })(),
@@ -204,4 +196,30 @@ export const dispatchAlerts = async (
   }
 
   return Promise.all(tasks)
+}
+
+// Preserve incident → recovery order independently on each channel. An outage
+// at one destination must not prevent the others from receiving transitions.
+export async function drainAlerts(
+  store: SqliteCanaryStore,
+  at: number,
+  config: AlertSinkConfig,
+  fetchImpl?: CanaryFetch,
+): Promise<ReadonlyArray<AlertDeliveryOutcome>> {
+  const deliveries: AlertDeliveryOutcome[] = []
+  const required: string[] = []
+  if (config.webhookUrl?.trim()) required.push("webhook")
+  if (config.slackWebhookUrl?.trim()) required.push("slack")
+  if (config.telegramBotToken?.trim() && config.telegramChatId?.trim()) required.push("telegram")
+  const blocked = new Set<string>()
+  for (const { batch, report } of store.pendingAlerts()) {
+    store.requireChannels(batch.alertId, required)
+    const skip = store.acceptedChannels(batch.alertId)
+    for (const channel of blocked) skip.add(channel)
+    const outcomes = await dispatchAlerts(batch, report, config, fetchImpl, skip)
+    for (const outcome of outcomes) if (!outcome.ok) blocked.add(outcome.channel)
+    if (blocked.size === 0 || outcomes.length) store.recordDeliveries(batch.alertId, outcomes, at)
+    deliveries.push(...outcomes)
+  }
+  return deliveries
 }

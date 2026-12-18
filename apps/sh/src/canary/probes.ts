@@ -7,7 +7,7 @@ const DEFAULT_API_TIMEOUT_MS = 8_000
 const DEFAULT_EXTERNAL_SLA_MS = 5_000
 const DEFAULT_EXTERNAL_TIMEOUT_MS = 10_000
 
-const STATUS_FRESHNESS_MAX_AGE_MS = 10 * 60_000
+const STATUS_FRESHNESS_MAX_AGE_MS = 5 * 60_000
 
 interface HtmlRouteSpec {
   readonly id: string
@@ -126,7 +126,7 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
       }
       const record = data as Record<string, unknown>
       if (record["overall"] !== "passing" && record["overall"] !== "degraded" && record["overall"] !== "unknown") {
-        return `Unexpected overall status: ${String(record["overall"])}`
+        return "Unexpected overall status"
       }
       if (!Array.isArray(record["checks"]) || record["checks"].length === 0) {
         return "Expected non-empty checks array in /api/status"
@@ -135,8 +135,16 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
       if (typeof at !== "number" || !Number.isFinite(at)) {
         return "Missing or non-numeric snapshot timestamp `at` in /api/status"
       }
+      if (record["overall"] !== "passing") return `CI status verdict is ${String(record["overall"])}`
+      const names = new Set<string>()
+      for (const check of record["checks"]) {
+        if (typeof check?.name !== "string" || !check.name || names.has(check.name) || check.ok !== 1)
+          return "Invalid or failing CI status check"
+        names.add(check.name)
+      }
       const ageMs = ctx.now() - at
-      if (ageMs > STATUS_FRESHNESS_MAX_AGE_MS) {
+      if (ageMs < 0) return "CI status snapshot is from the future"
+      if (ageMs >= STATUS_FRESHNESS_MAX_AGE_MS) {
         return `CI status snapshot is stale (${Math.round(ageMs / 1000)}s old, max ${STATUS_FRESHNESS_MAX_AGE_MS / 1000}s)`
       }
       return null

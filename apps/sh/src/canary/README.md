@@ -1,0 +1,44 @@
+# Canary state and delivery
+
+This monitor measures URL and package contracts. Hosted CI needs its own completion receipt.
+`/status` returns `unknown` for missing, future or older than seven minute evidence.
+`/healthz` returns 503 when ticks are absent or expired. An independent heartbeat
+watcher must poll that route and verify its own destination. Deploying this code
+alone does not establish that watcher or recipient delivery.
+
+Worker transitions and their outbox commit together in Durable Object SQLite.
+Each channel records attempts, HTTP status, acceptance and attempt time separately.
+Failed and unconfigured batches remain pending across ticks and restarts. A tick reads the oldest eight pending alerts. A recovery waits for the incident on each failed channel. Retries
+retain the original batch and report. Accepted channels are excluded. HTTP success
+means provider acceptance, never human acknowledgement. Reconcile ambiguous Slack
+and Telegram requests privately. Those providers offer no idempotency contract.
+
+The CLI requires `--state-file <sqlite-path>` with `--notify`. An exclusive lock
+directory rejects concurrent invocations. After a crashed CLI, reconcile pending
+provider attempts before removing its `.lock` directory. JSON state files from the
+old implementation are incompatible. Reconcile their outstanding alerts before
+initializing SQLite. No added library is needed (Node's built-in SQLite, existing
+canary state/transport modules).
+
+GitHub Actions serializes full runs without cancelling active runs. It restores
+only the latest completed trusted main run's state artifact, including failed runs,
+and uploads the updated database even when probes or notifications fail. Filtered
+manual diagnostic runs do not mutate alert state. State artifacts retain seven days.
+Missing or expired state after adoption fails closed. First adoption (no previous
+trusted run, or a previous workflow without the durable outbox) initializes state
+automatically. After adoption, manually dispatch `bootstrap_state=true` only after
+reconciling outstanding alerts. This deliberately starts a new incident baseline.
+Do not silently fall back to an older artifact. A terminated runner before upload
+requires reconciliation. Keep artifact access private. Reports contain operational
+probe details, while credentials are never persisted in this database.
+
+Run offline regressions from repository root with Node 26:
+
+```sh
+(cd apps/sh && node node_modules/vitest/vitest.mjs run --config vitest.canary.config.ts --coverage.enabled=false)
+```
+
+The API health probe is owned by `apps/sh/worker/Router.ts` at `/api/health`.
+A 502 remains a failed upstream health observation.
+Live destination acceptance, recipient acknowledgement, deployment identity and
+independent heartbeat coverage require separately authorized operational checks.
