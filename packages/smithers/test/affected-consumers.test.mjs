@@ -337,7 +337,7 @@ test("the declaration graph of Effect keeps its reviewed rules", () => {
   assert.deepEqual(Object.keys(syntax("packages/effect/src/input.ts", "export const a = 1", true)).sort(), ["dynamic", "edges", "open", "symbols"])
 })
 
-test("the command reads the change from git and reports one plan", { skip: process.platform === "win32" }, async t => {
+test("the command reads the change from git and reports one plan", async t => {
   const { write } = t3code(t)
   const mobile = translations("mobile")[0]
   const de = translations("web")[0]
@@ -345,6 +345,7 @@ test("the command reads the change from git and reports one plan", { skip: proce
   write("package.json", JSON.stringify({ name: "@t3tools/monorepo", scripts: { test: "vp test" }, smithers: { example: "t3code" } }))
   write(".gitignore", "node_modules\n")
   execFileSync("git", ["init", "-q"])
+  execFileSync("git", ["config", "core.autocrlf", "false"])
   execFileSync("git", ["add", "."])
   execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "Base"])
   const lines = []

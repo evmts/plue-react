@@ -5,7 +5,9 @@ import { syntax } from "./syntax.mjs"
 import { createHash } from "node:crypto"
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { dirname, join, relative, resolve } from "node:path"
+import { join as nativeJoin, relative, resolve, sep } from "node:path"
+// Graph keys come from git ls-files and use forward slashes on every host.
+import { dirname, join } from "node:path/posix"
 
 export { syntax }
 const hash = text => createHash("sha256").update(text).digest("hex")
@@ -57,7 +59,7 @@ function cachedSyntax(symbols) {
   const own = name => hash(readFileSync(new URL(name, import.meta.url)))
   const version = own("./workspace.mjs") + own("./syntax.mjs") + (symbols ? own("./symbols.mjs") : "")
   const dir = "node_modules/.cache/smithers"
-  const path = join(dir, "syntax.json")
+  const path = nativeJoin(dir, "syntax.json")
   let prev = {}
   if (existsSync(path)) {
     try {
@@ -344,7 +346,7 @@ export async function workspace(example, options) {
   if (result.error) throw result.error
   process.exitCode = result.status ?? 1
   if (process.exitCode === 0 && options.report) {
-    const ran = new Set(read(options.report).testResults.map(row => relative(".", row.name)))
+    const ran = new Set(read(options.report).testResults.map(row => relative(".", row.name).split(sep).join("/")))
     for (const file of selected) if (!ran.has(file)) throw Error("Vitest omitted " + file)
   }
 }
