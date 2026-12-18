@@ -189,14 +189,31 @@ const raw = (
     (response) => Effect.promise(async () => ({ status: response.status, body: await response.text() }))
   )
 
-const pgrep = (pattern: string) => spawnSync("pgrep", ["-f", pattern]).status === 0
+const pgrep = (pattern: string) => {
+  const result = spawnSync("pgrep", ["-f", pattern])
+  if (result.status !== 0 && result.status !== 1) throw result.error ?? new Error("Could not observe the sleeper")
+  return result.status === 0
+}
 
-/** Waits until no process matches `pattern`, at most five seconds. */
-const gone = (pattern: string) =>
+/** Allow up to five seconds for exec or cleanup. */
+const observe = (pattern: string, present: boolean) =>
   Effect.gen(function*() {
-    for (let attempt = 0; attempt < 100 && pgrep(pattern); attempt += 1) yield* Effect.sleep("50 millis")
-    return !pgrep(pattern)
+    for (let attempt = 0; attempt < 100 && pgrep(pattern) !== present; attempt += 1) yield* Effect.sleep("50 millis")
+    return pgrep(pattern) === present
   })
+
+// Concurrent Node and Bun workers need distinct sleepers. Only the actual
+// executable proves startup. Cleanup also checks for a surviving launcher.
+const sleeper = (slot: number) => {
+  const seconds = `308${slot}.${process.pid}`
+  const pattern = `[s]leep ${seconds.replace(".", "[.]")}`
+  return {
+    seconds,
+    command: `exec sleep ${seconds}`,
+    running: observe(`^([^[:space:]]*/)?${pattern}$`, true),
+    gone: observe(`${pattern}([^0-9]|$)`, false)
+  }
+}
 
 describe("HttpSandbox", () => {
   it.live("conforms to the session contract over the in-process service", () =>
@@ -766,12 +783,13 @@ describe("HttpSandbox", () => {
       const session = yield* client(HttpSandbox.serve({ provider: machines(), token }), {
         processDirectory: processes
       }).acquire("scope-close")
+      const sleep = sleeper(0)
       yield* Effect.scoped(Effect.gen(function*() {
-        const child = yield* session.spawn("echo up; exec sleep 3017", {})
+        const child = yield* session.spawn(`echo up; ${sleep.command}`, {})
         yield* Stream.runHead(child.stdout)
-        expect(pgrep("sleep 301[7]")).toBe(true)
+        expect(yield* sleep.running).toBe(true)
       }))
-      expect(yield* gone("sleep 301[7]")).toBe(true)
+      expect(yield* sleep.gone).toBe(true)
       expect(readdirSync(processes)).toEqual([])
     }).pipe(Effect.scoped), 120_000)
 
@@ -781,8 +799,9 @@ describe("HttpSandbox", () => {
       const session = yield* client(HttpSandbox.serve({ provider: machines(), token }), {
         processDirectory: processes
       }).acquire("runner-lost")
+      const sleep = sleeper(1)
       const exit = yield* Effect.scoped(Effect.gen(function*() {
-        const child = yield* session.spawn("echo up; exec sleep 3018", {})
+        const child = yield* session.spawn(`echo up; ${sleep.command}`, {})
         yield* Stream.runHead(child.stdout)
         const [directory] = readdirSync(processes)
         process.kill(Number(readFileSync(join(processes, directory!, "runner"), "utf8")), "SIGKILL")
@@ -791,7 +810,7 @@ describe("HttpSandbox", () => {
       expect(exit.code).toBe("unavailable")
       expect(exit.message).toContain("ended without recording its exit")
       // The scope's close still signals the orphaned command.
-      expect(yield* gone("sleep 301[8]")).toBe(true)
+      expect(yield* sleep.gone).toBe(true)
     }).pipe(Effect.scoped), 120_000)
 
   it.live(
@@ -818,12 +837,14 @@ describe("HttpSandbox", () => {
       const session = yield* client(HttpSandbox.serve({ provider: machines(), token }), {
         fault: failing.fault
       }).acquire("unobservable")
-      const error = yield* failureOf(runIn(session, "exec sleep 3019"))
+      const sleep = sleeper(2)
+      const error = yield* failureOf(runIn(session, sleep.command))
       expect(error.code).toBe("unknown")
       expect(error.message).toContain("could not be observed")
       expect(error.message).not.toContain("poll broke")
-      expect(error.message).not.toContain("3019")
-      expect(yield* gone("sleep 301[9]")).toBe(true)
+      expect(error.message).not.toContain("sleep")
+      expect(error.message).not.toContain(sleep.seconds)
+      expect(yield* sleep.gone).toBe(true)
     }).pipe(Effect.scoped), 120_000)
 
   it.live(
@@ -839,13 +860,14 @@ describe("HttpSandbox", () => {
         const session = yield* client(handler, {
           fault: (request, forward, lose) => killFails.fault(request, pingFails.fault(request, forward, lose), lose)
         }).acquire("refusals")
+        const sleep = sleeper(3)
         yield* Effect.scoped(Effect.gen(function*() {
-          const child = yield* session.spawn("echo up; exec sleep 3020", {})
+          const child = yield* session.spawn(`echo up; ${sleep.command}`, {})
           yield* Stream.runHead(child.stdout)
           const error = yield* failureOf(session.kill!(child, "SIGTERM"))
           expect(error.message).toContain("signal SIGTERM could not be delivered")
         }))
-        expect(yield* gone("sleep 302[0]")).toBe(true)
+        expect(yield* sleep.gone).toBe(true)
         expect((yield* failureOf(session.ping!)).code).toBe("unavailable")
         const unstartable = yield* client(handler, { processDirectory: "/proc/smthrs-http-sandbox" }).acquire(
           "refusals"
@@ -860,15 +882,16 @@ describe("HttpSandbox", () => {
       const provider = client(HttpSandbox.serve({ provider: machines(), token }))
       const owner = yield* provider.acquire("signal-owner")
       const stranger = yield* provider.acquire("signal-stranger")
+      const sleep = sleeper(4)
       yield* Effect.scoped(Effect.gen(function*() {
-        const child = yield* owner.spawn("echo up; exec sleep 3021", {})
+        const child = yield* owner.spawn(`echo up; ${sleep.command}`, {})
         yield* Stream.runHead(child.stdout)
         const error = yield* failureOf(stranger.kill!(child, "SIGKILL"))
         expect(error.code).toBe("unknown")
         expect(error.message).toBe("unrecognized process")
-        expect(pgrep("sleep 302[1]")).toBe(true)
+        expect(yield* sleep.running).toBe(true)
       }))
-      expect(yield* gone("sleep 302[1]")).toBe(true)
+      expect(yield* sleep.gone).toBe(true)
     }).pipe(Effect.scoped), 120_000)
 
   it.live("destroys a machine idempotently", () =>

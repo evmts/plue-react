@@ -6,7 +6,7 @@ import { layerRepositoryMutation } from "@smthrs/jj/node/NodeJj"
 import { Arbitrary, Effect, Exit, FileSystem, Layer, Logger, Schema, Stream } from "effect"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -70,6 +70,13 @@ describe("@smthrs/sandbox LinuxBatch, CiJob.Graph, SandboxMerge.resolveWith & Re
                 const session = yield* provider.acquire(`b-${seq}`)
                 const batch = LinuxBatch.batchedFiles(session, "linux")
 
+                // Helper predicates
+                expect(LinuxBatch.fileType(0o100644)).toBe("File")
+                expect(LinuxBatch.fileType(0o040755)).toBe("Directory")
+                expect(LinuxBatch.fileType(0o120777)).toBe("SymbolicLink")
+                expect(LinuxBatch.statAbsent("stat: cannot stat 'x': No such file or directory")).toBe(true)
+                expect(LinuxBatch.statAbsent("Permission denied")).toBe(false)
+
                 const pA = `${session.workdir}/a.txt`
                 const pB = `${session.workdir}/sub/b.txt`
                 const pMissing = `${session.workdir}/missing.txt`
@@ -83,12 +90,53 @@ describe("@smthrs/sandbox LinuxBatch, CiJob.Graph, SandboxMerge.resolveWith & Re
                   { path: pA, version: snap0[0]!.version, content: new TextEncoder().encode(tc.bodyA) },
                   { path: pB, version: snapB[0]!.version, content: new TextEncoder().encode(tc.bodyB) }
                 ])
+                // DirectorySandbox runs the guest scripts with the host's tools.
+                // BSD mv has no -T. Verify the actual refusal and cleanup there,
+                // without allowing a failed commit to select the expected result.
+                if (process.platform === "darwin") {
+                  const probe = yield* session.spawn(
+                    ": > .mv-source && LC_ALL=C mv -f -T -- .mv-source .mv-target; rc=$?; " +
+                      "rm -f .mv-source .mv-target; exit $rc",
+                    {}
+                  )
+                  const diagnostic = yield* Stream.mkString(Stream.decodeText(probe.stderr))
+                  if ((yield* probe.exitCode) !== 0) {
+                    expect(diagnostic).toContain("illegal option -- T")
+                    expect(c1).toMatchObject({
+                      applied: 0,
+                      stopped: {
+                        index: 0,
+                        reason: { reason: { method: "rename", pathOrDescriptor: pA } }
+                      }
+                    })
+                    expect(readdirSync(session.workdir)).toEqual(["sub"])
+                    expect(readdirSync(join(session.workdir, "sub"))).toEqual([])
+                    yield* session.writeFile(pA, new TextEncoder().encode(tc.bodyB))
+                    const stale = yield* batch.commit([
+                      { path: pA, version: snap0[0]!.version, content: new TextEncoder().encode(tc.bodyA) }
+                    ])
+                    expect(stale).toEqual({ applied: 0, stopped: { index: 0, reason: "changed" } })
+                    expect(new TextDecoder().decode(yield* session.readFile(pA))).toBe(tc.bodyB)
+                    const names = (yield* batch.list(session.workdir)).map((entry) => entry.name)
+                    expect(names.sort()).toEqual(["a.txt", "sub"])
+                    if (tc.deleteAfter) {
+                      const [current] = yield* batch.snapshot([pA])
+                      const removed = yield* batch.commit([{ path: pA, version: current!.version, content: null }])
+                      expect(removed.applied).toBe(1)
+                      expect(readdirSync(session.workdir)).toEqual(["sub"])
+                    }
+                    return true
+                  }
+                }
                 expect(c1.applied).toBe(2)
+                expect(c1.stopped).toBeUndefined()
 
                 const snap1 = yield* batch.snapshot([pA, pB], { read: [pA, pB], maxBytes: 65536 })
-                expect(snap1[0]!.info._tag).toBe("Success")
-                if (snap1[0]!.content?._tag === "Success") {
-                  expect(new TextDecoder().decode(snap1[0]!.content.success)).toBe(tc.bodyA)
+                for (const [index, body] of [tc.bodyA, tc.bodyB].entries()) {
+                  expect(snap1[index]!.info._tag).toBe("Success")
+                  const content = snap1[index]!.content
+                  expect(content?._tag).toBe("Success")
+                  if (content?._tag === "Success") expect(new TextDecoder().decode(content.success)).toBe(body)
                 }
 
                 const listed = yield* batch.list(session.workdir)
@@ -109,12 +157,6 @@ describe("@smthrs/sandbox LinuxBatch, CiJob.Graph, SandboxMerge.resolveWith & Re
                   expect(snap2[0]!.info._tag).toBe("Failure")
                 }
 
-                // Helper predicates
-                expect(LinuxBatch.fileType(0o100644)).toBe("File")
-                expect(LinuxBatch.fileType(0o040755)).toBe("Directory")
-                expect(LinuxBatch.fileType(0o120777)).toBe("SymbolicLink")
-                expect(typeof LinuxBatch.statAbsent("stat: cannot stat 'x': No such file or directory")).toBe("boolean")
-                expect(LinuxBatch.statAbsent("Permission denied")).toBe(false)
                 return true
               })
             ).pipe(Effect.provide(silentLogger)),
