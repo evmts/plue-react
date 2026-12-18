@@ -1545,6 +1545,7 @@ struct group {
    * was at its look, which the call may since have changed. */
   struct { uint64_t taking; long place; } *uncertain;
   int uncertainCount, uncertainRoom;
+  int uncertainChange; /* a path-based write may have reached a different file */
 };
 
 /*
@@ -1745,6 +1746,7 @@ static void resolveIn(struct group *g, struct change **order, struct ident *afte
 static int ended(struct change *c);
 static void settleName(const char *name);
 static void whereNow(const struct group *g, struct ident *after);
+static void resolveLookups(struct group *g, const struct ident *after);
 
 /* Every call of a group has ended: `after` is what is at the name now. */
 static void resolve(struct group *g) {
@@ -1758,15 +1760,22 @@ static void resolve(struct group *g) {
   }
   resolveIn(g, order, &after);
   free(order);
+  resolveLookups(g, &after);
+}
+
+static void resolveLookups(struct group *g, const struct ident *after) {
   if (g->uncertainCount == 0) return;
   /* A lookup under way with a call that made, removed or replaced the name may have found it either way: its line is
    * left out. The name is then the run's own, which a record holds in either state. */
-  int touched = !sameIdent(&g->start, &after);
+  int touched = !sameIdent(&g->start, after);
   for (struct change *m = g->members; m != NULL && !touched; m = m->nextInGroup) {
     int value = m->line->settledBy > 0 ? m->line->answer : m->predicted;
     if (value == 0 && (m->renaming || (m->effect == MAKES ? !m->before.there : m->before.there))) touched = 1;
   }
   if (!touched) return;
+  /* A chmod, truncate or similar call also looks up the name, but dropping its line would lose a possible write. */
+  if (g->uncertainChange)
+    unknownChange(g->name, "was created, removed or replaced during a call that could modify it");
   for (int i = 0; i < g->uncertainCount; i++)
     if (!setAnswer(g->uncertain[i].taking, g->uncertain[i].place, 0, NULL)) unrecorded(lateAnswer);
 }
@@ -1798,6 +1807,13 @@ static void uncertainIn(struct group *g, uint64_t taking, long place) {
   g->uncertain[g->uncertainCount].taking = taking;
   g->uncertain[g->uncertainCount].place = place;
   g->uncertainCount++;
+}
+
+/* A name change can start on either side of the lookup. In both orders remember whether the lookup writes. */
+static void uncertainCall(struct group *g, uint64_t taking, long place, const struct call *call) {
+  if (g == NULL || place < 0) return;
+  if (call != NULL && call->kind == K_CHANGE) g->uncertainChange = 1;
+  uncertainIn(g, taking, place);
 }
 
 /* Before the lines are taken (a step ended): each call surely past has ended, so its line says what it did. */
@@ -2001,7 +2017,7 @@ static struct change *changing(pid_t tid, int nr, const char *spelled, enum effe
       at = &l->next;
       continue;
     }
-    uncertainIn(g, l->taking, l->place);
+    uncertainCall(g, l->taking, l->place, callOf(l->nr));
     uncertainIn(g, l->taking, l->place2);
     *at = l->next;
     l->used = 0;
@@ -4069,7 +4085,7 @@ static void serve(const struct seccomp_notif *req) {
     starting->place = place;
     starting->taking = taking;
   }
-  uncertainIn(busy, taking, place);
+  uncertainCall(busy, taking, place, c);
   if (looking != NULL) {
     looking->taking = taking;
     looking->place = place;

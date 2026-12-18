@@ -942,8 +942,13 @@ describe("recorders and threads that change the same names at once", () => {
               const exclusiveLinkReplaced = label === "strace" && name === "exclusive" &&
                 raced.refusal.startsWith(Path.join(base, "exclusive-")) &&
                 raced.refusal.endsWith("/ws/s was replaced while it was used")
-              expect(exclusiveLinkReplaced || unknowable.some((reason) => reason.test(raced.refusal!)), raced.refusal)
-                .toBe(true)
+              const uncertainChange = label === "smthrs-observe" && name === "look" &&
+                raced.refusal.startsWith(Path.join(base, "look-")) &&
+                raced.refusal.endsWith("/ws/y was created, removed or replaced during a call that could modify it")
+              expect(
+                exclusiveLinkReplaced || uncertainChange || unknowable.some((reason) => reason.test(raced.refusal!)),
+                raced.refusal
+              ).toBe(true)
               continue
             }
             expect(raced).toEqual({ status: 0 })

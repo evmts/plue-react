@@ -44,3 +44,28 @@ uint64_t fuzz_observe_full_hash(const char *name) {
 const char *fuzz_observe_errno_name(int err) {
   return errnoName(err);
 }
+
+/* Exercise the recorder's decision without depending on which thread wins a race on Linux. */
+int test_observe_uncertain_change(void) {
+  struct line line = {0};
+  struct lines saved = all;
+  all = (struct lines){.items = &line, .count = 1};
+  int before = reasonCount;
+  struct group g = {.name = "y"};
+  struct ident created = {.there = 1};
+  struct call readCall = {.kind = K_LOOK}, writeCall = {.kind = K_CHANGE};
+  uncertainCall(&g, linesTaken, 0, &readCall);
+  resolveLookups(&g, &created);
+  int ok = (line.sub & LEFT_OUT) && reasonCount == before;
+  line.sub = 0;
+  uncertainCall(&g, linesTaken, 0, &writeCall);
+  resolveLookups(&g, &g.start);
+  ok = ok && !line.sub && reasonCount == before;
+  resolveLookups(&g, &created);
+  ok = ok && reasonCount == before + 1 &&
+    strcmp(reasons[before], "y was created, removed or replaced during a call that could modify it") == 0;
+  while (reasonCount > before) free(reasons[--reasonCount]);
+  free(g.uncertain);
+  all = saved;
+  return ok;
+}

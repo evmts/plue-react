@@ -6,6 +6,11 @@ extern fn fuzz_observe_number_of(part: [*]const u8, len: usize, val_out: *c_long
 extern fn fuzz_observe_pseudo(path: [*:0]const u8) c_int;
 extern fn fuzz_observe_full_hash(name: [*:0]const u8) u64;
 extern fn fuzz_observe_errno_name(err: c_int) ?[*:0]const u8;
+extern fn test_observe_uncertain_change() c_int;
+
+test "a racing write prevents storage only when the name changed" {
+    try std.testing.expectEqual(@as(c_int, 1), test_observe_uncertain_change());
+}
 
 test "regression: observe.c keyOf respects capacity 0 and 1 without buffer overflow" {
     var out: [8]u8 = @splat(0xAA);
