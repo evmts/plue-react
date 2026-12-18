@@ -88,6 +88,8 @@ body.pricing {
   letter-spacing: -.04em;
   color: var(--ink);
 }
+.pricing .rate p + .action { margin-top: 24px; }
+.pricing footer { flex-wrap: wrap; }
 .pricing .rate p, .pricing .rate li { text-wrap: pretty; }
 .pricing .rate ul {
   margin: 20px 0 28px;

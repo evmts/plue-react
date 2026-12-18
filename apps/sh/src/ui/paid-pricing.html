@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Smithers Cloud pricing · {{minute}} per minute</title>
+    <meta name="description" content="Estimate a Smithers Cloud session at {{minute}} per minute, billed by the second. See how much credit is reserved, how much you pay and what goes back to your balance." />
+    <link rel="canonical" href="https://smithers.sh/pricing" />
+    <meta property="og:title" content="Smithers Cloud pricing" />
+    <meta property="og:description" content="{{minute}} per minute, billed by the second. Estimate the cost of a Cloud workspace." />
+    <meta property="og:url" content="https://smithers.sh/pricing" />
+    <meta property="og:image" content="https://smithers.sh/social-card.png" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/styles.css" />
+    <link rel="stylesheet" href="/src/ui/pricing.css" />
+    <script type="module" src="/src/ui/pricing.ts"></script>
+  </head>
+  <body class="pricing">
+    <header>
+      <div class="masthead">
+        <a class="logo" href="/" aria-label="Smithers home">{{mark}}</a>
+        <nav aria-label="Site">
+          <a href="/docs">Docs</a>
+          <span aria-current="page">Pricing</span>
+          <a class="open-cloud" href="/cloud">Open Cloud <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+      <h1>Smithers Cloud pricing</h1>
+      <p>A Cloud fork is a separate copy of your workspace. It costs {{minute}} per minute, including idle time. Local checks are free.</p>
+    </header>
+    <main>
+      <section>
+        <h2>Compute rates</h2>
+        <div class="rates">
+          <section class="rate">
+            <h3>Smithers Cloud</h3>
+            <p class="price"><strong>{{minute}}</strong> / min</p>
+            <p>Billed by the second</p>
+            <ul>
+              <li>Session limits of {{short}} or {{long}} minutes</li>
+              <li>{{machine}}</li>
+              <li>Build cache included</li>
+            </ul>
+            <a class="action primary" href="/cloud">Check Cloud access <span aria-hidden="true">→</span></a>
+            <p class="note">Paid forks require an enabled account. Credit packs cost {{packs}}.</p>
+          </section>
+          <section class="rate">
+            <h3>Local</h3>
+            <p class="price"><strong>$0</strong> / min</p>
+            <p>Run checks on your machine</p>
+            <ul>
+              <li>Check edits before you push</li>
+              <li>Use your own CPU, memory and disk</li>
+              <li>No Cloud credits required</li>
+            </ul>
+            <a class="action" href="https://ci.smithers.sh/docs/getting-started/affected">Run locally <span aria-hidden="true">→</span></a>
+            <p class="note">Your AI provider bills model usage separately.</p>
+          </section>
+        </div>
+      </section>
+
+      <form id="estimate" aria-labelledby="estimate-title">
+        <h2 id="estimate-title">Estimate a session</h2>
+        <div class="calculator">
+          <p id="example">Example for a {{short}}-minute limit, stopped after 10 minutes.</p>
+          <div id="controls" hidden>
+            <fieldset>
+              <legend>Session limit</legend>
+              <label><input name="limit" type="radio" value="{{short}}" checked /><span>{{short}} min · {{held}} max</span></label>
+              <label><input name="limit" type="radio" value="{{long}}" /><span>{{long}} min · {{longHold}} max</span></label>
+            </fieldset>
+            <label class="elapsed" for="elapsed">Stop after <strong id="duration" aria-hidden="true">10 min</strong></label>
+            <input id="elapsed" type="range" min="0" max="{{short}}" value="10" step="1" />
+          </div>
+          <dl>
+            <div><dt>Credit reserved</dt><dd id="held">{{held}}</dd></div>
+            <div><dt>Returned to balance</dt><dd id="returned">{{returned}}</dd></div>
+            <div class="total" aria-live="polite" aria-atomic="true"><dt>Compute cost</dt><dd id="used">{{used}}</dd></div>
+          </dl>
+        </div>
+        <p class="note">Estimate in USD. AI model usage is billed separately.</p>
+      </form>
+
+      <section class="billing">
+        <h2>How billing works</h2>
+        <ol>
+          <li><h3>Add credit</h3><p>Sign in to <a href="/cloud">Cloud</a> to check whether your account can buy compute credits. Each purchase is one-time. Credit does not activate team CI or renew an invitation. Unused credit stays in your balance.</p></li>
+          <li><h3>Choose a time limit</h3><p>From a ready workspace, select <strong>Start a cloud fork</strong>. We reserve {{held}} for {{short}} minutes or {{longHold}} for {{long}} minutes. Billing starts when the terminal is ready. Failed starts cost $0.</p></li>
+          <li><h3>Stop when you’re done</h3><p>Save changes with <code>sfs commit</code> before the time limit. Choose <strong>Stop session</strong> in <a href="/cloud">Cloud</a> to finish early. The timer stops when we accept your request. We return unused credit after shutdown is confirmed. Closing the tab keeps the clock running until the limit.</p></li>
+        </ol>
+      </section>
+
+      <section class="questions">
+        <h2>What else is billed?</h2>
+        <div>
+          <details>
+            <summary>Do I pay for each agent or check?</summary>
+            <p>One fork has one clock. Two checks running together for 10 minutes on the same fork cost {{used}} in total. A second fork has its own clock. Your AI provider bills model usage separately.</p>
+          </details>
+          <details>
+            <summary>Why are there two entries for one session?</summary>
+            <p>Recent activity shows the credit reserved at the start and any credit returned at the end. For example, a {{short}}-minute limit reserves {{held}}. If you stop after 10 minutes, {{returned}} comes back. The difference is your {{used}} compute cost.</p>
+          </details>
+          <details>
+            <summary>Does a cache hit lower the charge?</summary>
+            <p>Matching builds can reuse cached results at no extra charge. If a build finishes faster, stop the session sooner to save credit. An idle session still uses credit.</p>
+          </details>
+          <details>
+            <summary>Does this rate apply to GitHub Actions?</summary>
+            <p>This price covers interactive forks on smithers.sh. A GitHub-hosted runner follows your GitHub plan. Automated jobs on a Smithers deployment use the machine and rate configured for that deployment.</p>
+          </details>
+          <details>
+            <summary>What if my compute is sponsored?</summary>
+            <p>If <a href="/cloud">your Cloud account</a> shows sponsored compute, you’ll see the list price for reference. We reserve and charge $0 for that compute. Model usage is still separate.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a href="/terms/">Terms of Service</a>
+      <a href="/refunds/">Refunds</a>
+      <a href="mailto:support@smithers.sh">Billing support</a>
+    </footer>
+  </body>
+</html>

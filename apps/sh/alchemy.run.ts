@@ -40,6 +40,7 @@ export default Alchemy.Stack(
       () => (dev ? "" : "smithers-mvp-chatapi-prod-64oro5spovmjtjc2"),
     )
 
+    const sales = yield* Config.String("SH_CLOUD_SALES").pipe(Config.withDefault("waitlist"), Effect.orDie)
     const publicApprovedSlugs = yield* Config.String("SH_PUBLIC_APPROVED_REPOSITORIES").pipe(Config.withDefault(""), Effect.orDie)
     const provisioners = yield* Config.String("SH_REPOSITORY_PROVISIONERS").pipe(Config.withDefault(""), Effect.orDie)
     const shApiBase = ShApi.pipe(
@@ -47,9 +48,17 @@ export default Alchemy.Stack(
       Effect.provideService(DevelopmentLogin, { enabled: dev }),
       Effect.provideService(PublicRepositoryHosting, { slugs: publicApprovedSlugs, provisioners }),
     )
-    const shApi = yield* (resolvedChatApi
-      ? shApiBase.pipe(Effect.provideService(ChatApiService, { service: resolvedChatApi }))
-      : shApiBase)
+    // A site-only deploy must bind the last deployed API, never publish a new
+    // sandbox image or treat omitted resources as deletions on a full apply.
+    const siteOnly = !dev && process.env.SH_SITE_ONLY === "1"
+    if (siteOnly && !process.argv.some((arg, i) => arg === "--include" && process.argv[i + 1] === "smithers-sh")) {
+      return yield* Effect.die(new Error("SH_SITE_ONLY=1 requires --include smithers-sh"))
+    }
+    const shApi = siteOnly
+      ? yield* Cloudflare.Worker.ref("ShApi")
+      : yield* (resolvedChatApi
+          ? shApiBase.pipe(Effect.provideService(ChatApiService, { service: resolvedChatApi }))
+          : shApiBase)
 
     const domainName = Option.match(appDomain, {
       onNone: () => undefined,
@@ -80,8 +89,9 @@ export default Alchemy.Stack(
       },
       env: {
         SH_API: shApi,
+        SH_CLOUD_SALES: sales,
       },
-      ...domainProp,
+      ...(siteOnly ? {} : domainProp),
       observability: {
         enabled: true,
         logs: { enabled: true, invocationLogs: true, persist: true },

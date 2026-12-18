@@ -4,7 +4,7 @@
  *    backed by real `Router.handleRequest`, `HubCore`, `cloudGifts`, `cloudSessions`,
  *    `agentCi`, cookie auth (`/api/auth/sign-in` + `/api/auth/session`), and `WebSocketServer`.
  * 2. Drives Chromium through `/` -> `/pricing` calculator -> `/cloud` -> `/cloud?gift=1` ->
- *    real 302 GitHub sign-in flow -> wrong/valid gift code -> `Start 15 min · $0` ->
+ *    real 302 GitHub sign-in flow -> wrong/valid gift code -> `Start 15 min · Sponsored` ->
  *    real forked `/example/sdk/cloud-*` SPA page -> real `agentCi` local check ->
  *    time-gated clock non-expiry -> `hosted_github` confirmation -> explicit `Stop session` ->
  *    30-day expiry at 390px mobile with zero wallet charges.
@@ -342,13 +342,19 @@ describe("smithers.sh real-backend Gift + Pricing + Cloud onboarding E2E", () =>
       if (parsed.pathname.startsWith("/api/")) apiUrls.push(req.url())
     })
 
-    // 1. Public marketing funnel: / -> /pricing calculator -> /cloud?gift=1
+    // 1. Public marketing funnel: / -> /pricing waitlist -> /cloud?gift=1
     await page.goto(base + "/", { waitUntil: "networkidle" })
-    await page.getByRole("link", { name: "Pricing" }).click()
-    await see(page.getByRole("heading", { name: "Smithers Cloud pricing" })).toBeVisible()
-    await page.getByRole("radio", { name: /60 min/ }).check()
-    await see(page.locator("#held")).toHaveText("$0.36")
-    await page.getByRole("link", { name: "Check Cloud access" }).click()
+    await page.getByRole("link", { name: /Pricing|Waitlist/ }).click()
+    if (process.env.SH_CLOUD_SALES === "enabled") {
+      await see(page.getByRole("heading", { name: "Smithers Cloud pricing" })).toBeVisible()
+      await page.getByRole("radio", { name: /60 min/ }).check()
+      await see(page.locator("#held")).toHaveText("$0.36")
+      await page.getByRole("link", { name: "Check Cloud access" }).click()
+    } else {
+      await see(page.getByRole("heading", { name: "Smithers Cloud waitlist" })).toBeVisible()
+      await see(page.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute("href", "https://ci.smithers.sh/invite")
+      await page.getByRole("link", { name: "My account" }).click()
+    }
     await see(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible()
 
     // 2. Visit Team CI gift page, sign in via real 302 cookie auth flow.
@@ -371,11 +377,11 @@ describe("smithers.sh real-backend Gift + Pricing + Cloud onboarding E2E", () =>
     await input.fill(code)
     await input.press("Enter")
     await see(page.getByText("Gift redeemed · Clock pending")).toBeVisible()
-    await see(page.getByText(/\$0 due/)).toBeVisible()
+    await see(page.getByText(/No card · No automatic renewal/)).toBeVisible()
     await see(page.getByText("Pending", { exact: true })).toHaveCount(2)
 
     // 4. Launch real sponsored fork and land on the real SPA workspace URL.
-    await page.getByRole("button", { name: "Start 15 min · $0" }).click()
+    await page.getByRole("button", { name: "Start 15 min · Sponsored" }).click()
     await page.waitForURL(`${base}/example/sdk/cloud-*`)
     const forkBoxId = new URL(page.url()).pathname.split("/").pop()!
     expect(forkBoxId.startsWith("cloud-")).toBe(true)

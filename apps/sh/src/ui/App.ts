@@ -1,3 +1,4 @@
+import { cloudSalesEnabled } from "../protocol/CloudAccess.ts"
 import { Command, Head, Mount, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Layer, Schema } from "effect"
@@ -1006,7 +1007,8 @@ export const App = Html.component({
           ? h.div.class("sh-section").children(
               h.a.class("sh-btn").attr("target", "_self")
                 .attr("href", "/cloud?source=" + encodeURIComponent(active.id))
-                .children(active.id.startsWith("cloud-") ? "Cloud usage & credits" : "Start a cloud fork"),
+                .children(!cloudSalesEnabled(import.meta.env.SH_CLOUD_SALES) ? "Cloud access" :
+                  active.id.startsWith("cloud-") ? "Cloud usage & credits" : "Start a cloud fork"),
               active.id.startsWith("cloud-") ? h.a.class("sh-btn").attr("target", "_self")
                 .attr("href", "/ci?sandboxId=" + encodeURIComponent(active.id))
                 .children("View CI run") : null,

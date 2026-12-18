@@ -152,11 +152,11 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
   },
   makeHtmlProbe({
     id: "pricing:sh",
-    name: "Smithers Cloud pricing (smithers.sh/pricing)",
+    name: "Smithers Cloud waitlist (smithers.sh/pricing)",
     group: "pricing-ci",
     url: "https://smithers.sh/pricing",
-    mustContain: ["<title>Smithers Cloud pricing", "$0.006", "Smithers Cloud pricing"],
-    mustNotContain: ["{{"],
+    mustContain: ["<title>Smithers Cloud waitlist", "Join the waitlist", "https://ci.smithers.sh/invite"],
+    mustNotContain: ["{{", "$0.", "credit packs", "checkout.stripe.com"],
   }),
   makeHtmlProbe({
     id: "ci:sh",

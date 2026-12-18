@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-test("shows the cap before spending, retains the start key on retry and rejects off-site checkout", async ({ page }) => {
+if (process.env.SH_CLOUD_SALES === "enabled") test("shows the cap before spending, retains the start key on retry and rejects off-site checkout", async ({ page }) => {
   const attempts: string[] = []
   await page.route("**/api/**", async route => {
     const req = route.request()

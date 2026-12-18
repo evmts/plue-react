@@ -1,3 +1,4 @@
+import { cloudSalesEnabled, cloudWaitlist } from "../protocol/CloudAccess.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
 import { purchaseKeys } from "../../../mvp/src/features/billing/browserNav.ts"
 import { giftActivatePath, giftForkPath, redeemGiftPath, type CloudGift, type CloudGiftCheck } from "../protocol/CloudGift.ts"
@@ -13,7 +14,7 @@ const workspace = (sandbox: Sandbox) => {
   return (isRepositoryOwnerRoute(org) ? "/" : "/app/repos/") + org + "/" + repo + "/" + sandbox.id
 }
 
-export async function mountCloud(root: HTMLElement) {
+export async function mountCloud(root: HTMLElement, sales = cloudSalesEnabled(import.meta.env.SH_CLOUD_SALES)) {
   document.title = "Smithers Cloud"
   const keys = purchaseKeys()
   const params = new URLSearchParams(location.search)
@@ -40,14 +41,21 @@ export async function mountCloud(root: HTMLElement) {
   }
   link(main, "← Smithers", "/", "cloud-back")
   node(main, "h1", giftPage ? "Team CI gift" : "Smithers Cloud")
-  if (!giftPage) node(main, "p", "Fork a workspace, run your build, and reuse matching results. Local workflows stay free.")
-  const plan = section("Cloud fork")
-  node(plan, "strong", money(cloudForkChargeMicroUsd(60)) + " / min")
-  const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
-  node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
-  const terms = node(plan, "p", "Billed by the second from when the terminal is ready until we accept Stop or the time limit expires. Idle time counts. We reserve the maximum and return unused credit after shutdown is confirmed. Closing the tab leaves the session running. Model usage is separate.")
-  link(plan, "Pricing and cost calculator", source ? "/pricing#source=" + encodeURIComponent(source) : "/pricing")
+  let terms: HTMLParagraphElement | undefined
+  const plan = section(sales ? "Cloud fork" : "Private waitlist")
   if (giftPage) plan.remove()
+  else if (sales) {
+    node(plan, "strong", money(cloudForkChargeMicroUsd(60)) + " / min")
+    const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
+    node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
+    terms = node(plan, "p", "Billed by the second from when the terminal is ready until we accept Stop or the time limit expires. Idle time counts. We reserve the maximum and return unused credit after shutdown is confirmed. Closing the tab leaves the session running. Model usage is separate.")
+    link(plan, "Pricing and cost calculator", source ? "/pricing#source=" + encodeURIComponent(source) : "/pricing")
+  } else {
+    node(plan, "p", "Smithers Cloud is invite-only. Local and self-hosted CI are free.")
+    link(plan, "Join the waitlist", cloudWaitlist, "cloud-action")
+    link(main, "Support and cancellation", "mailto:support@smithers.sh")
+    link(main, "Refunds", "/refunds/")
+  }
   const message = node(main, "p", "Checking your account…")
   message.setAttribute("role", "status")
   const button = (target: HTMLElement, name: string, action: () => Promise<void>) => {
@@ -63,26 +71,27 @@ export async function mountCloud(root: HTMLElement) {
   }
   try {
     const order = params.get("order")
-    const result = await fetch(giftPage ? "/api/cloud" : "/api/billing/account", {
+    const sessionsOnly = giftPage || !sales && !order
+    const result = await fetch(sessionsOnly ? "/api/cloud" : "/api/billing/account", {
       cache: "no-store", headers: !giftPage && order ? { "x-smithers-order": order } : {},
     })
     if (result.status === 401) {
       const authCard = document.createElement("div")
       authCard.className = "cloud-auth"
-      message.textContent = giftPage ? "Sign in with your invited GitHub account." : "Sign in to see your balance and workspaces."
+      message.textContent = giftPage ? "Sign in with your invited GitHub account." : sales ? "Sign in to see your balance and workspaces." : "Already have access? Sign in to manage your sessions."
       authCard.append(message)
       link(authCard, "Sign in with GitHub", "/api/auth/sign-in?return=" + encodeURIComponent(location.pathname + location.search), "cloud-action")
       main.append(authCard)
       return
     }
     if (!result.ok) {
-      message.textContent = giftPage ? "Team gifts are currently unavailable." : "Cloud purchases are currently unavailable."
-      link(main, "Open the sandbox preview", "/app")
+      message.textContent = giftPage ? "Team gifts are currently unavailable." : "Cloud account information is currently unavailable."
+      if (sales) link(main, "Open the sandbox preview", "/app")
       return
     }
-    message.textContent = !giftPage && params.get("billing") === "success"
+    message.textContent = !sessionsOnly && params.get("billing") === "success"
       ? "Checkout returned. Your balance updates after payment confirmation." : ""
-    const [list, roster] = await Promise.all([giftPage ? result : fetch("/api/cloud"), fetch("/api/sandboxes")])
+    const [list, roster] = await Promise.all([sessionsOnly ? result : fetch("/api/cloud"), fetch("/api/sandboxes")])
     if (!list.ok || !roster.ok) throw new Error()
     const { sessions, gift } = await list.json() as { sessions: Session[]; gift?: CloudGift }
     const { sandboxes } = await roster.json() as { sandboxes: Sandbox[] }
@@ -107,7 +116,7 @@ export async function mountCloud(root: HTMLElement) {
         } else {
           node(panel, "p", (gift.state === "active" ? "Ends " : "Ended ") + formatDate(gift.expiresAt ?? gift.redeemBy))
         }
-        node(panel, "p", "$0 due · No card · No automatic renewal")
+        node(panel, "p", "No card · No automatic renewal")
         for (const [name, count, limit] of [
           ["15-minute forks", gift.forks, gift.forkLimit],
           ["Agent CI checks", gift.checks, gift.checkLimit],
@@ -143,7 +152,7 @@ export async function mountCloud(root: HTMLElement) {
           })
           input.onkeydown = event => { if (event.key === "Enter") redeem.click() }
         } else if (gift.state === "expired") {
-          node(panel, "p", "Ask your team for another gift or choose a paid plan separately.")
+          node(panel, "p", "Ask your team for another invitation.")
         } else {
           if (gift.forks >= gift.forkLimit) {
             node(panel, "p", "All sponsored forks have been used.")
@@ -154,7 +163,7 @@ export async function mountCloud(root: HTMLElement) {
             if (box && matching(box) && !box.id.startsWith("cloud-") && box.status === "ready") {
               const attempt = crypto.randomUUID()
               node(panel, "p", "Workspace · " + box.branch)
-              button(panel, "Start 15 min · $0", async () => {
+              button(panel, "Start 15 min · Sponsored", async () => {
                 message.textContent = "Starting your sponsored fork…"
                 const res = await fetch(giftForkPath, { method: "POST", headers: {
                   "idempotency-key": attempt, "x-smithers-source": box.id, "x-smithers-seconds": "900",
@@ -203,11 +212,12 @@ export async function mountCloud(root: HTMLElement) {
         location.reload()
       })
     }
-    if (giftPage) return
+    if (sessionsOnly) return
     const account: BillingAccountState = await result.json()
     if (account.receipt && account.receipt.order === order) {
       message.textContent = "Order " + order + " · " + account.receipt.status
     }
+    if (!sales || !terms) return
     const balance = section("Available credit")
     node(balance, "strong", money(account.balanceMicroUsd))
     if (account.sponsored) {

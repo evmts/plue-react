@@ -61,7 +61,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
     await page.keyboard.press("Tab")
-    await expect(page.getByRole("link", { name: "Pricing" })).toBeFocused()
+    await expect(page.getByRole("link", { name: process.env.SH_CLOUD_SALES === "enabled" ? "Pricing" : "Waitlist" })).toBeFocused()
     await page.keyboard.press("Tab")
     await page.keyboard.press("Tab")
     await page.keyboard.press("Tab")

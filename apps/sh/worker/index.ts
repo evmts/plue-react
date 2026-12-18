@@ -1,3 +1,4 @@
+import { blocksCloudPurchase, waitlistResponse } from "../src/protocol/CloudAccess.ts"
 import { canonicalSlug, isRepositoryOwnerRoute } from "../src/protocol/Repository.ts"
 import { requestIdOf } from "./RequestId.ts"
 import { logRequestOutcome, observedSiteBody } from "./RequestTelemetry.ts"
@@ -15,6 +16,7 @@ export interface SiteFetcher {
 }
 
 export interface SiteEnv {
+  readonly SH_CLOUD_SALES?: string
   readonly ASSETS: SiteFetcher
   readonly SH_API: SiteFetcher
 }
@@ -106,6 +108,12 @@ export const handleSiteRequest = async (request: Request, env: SiteEnv): Promise
     const started = Date.now()
     const isUpgrade = request.headers.get("upgrade")?.toLowerCase() === "websocket"
     try {
+      if (blocksCloudPurchase(request, env.SH_CLOUD_SALES)) {
+        const response = waitlistResponse()
+        response.headers.set("x-smithers-request-id", requestId)
+        logRequestOutcome("site", request, response.status, started, false, requestId)
+        return response
+      }
       const forwarded = isUpgrade
         ? request
         : (() => {

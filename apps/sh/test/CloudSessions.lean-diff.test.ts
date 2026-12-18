@@ -227,6 +227,7 @@ async function runSessionTraceAgainstCloud(actions: ReadonlyArray<SessionAction>
 
   const boot = () =>
     cloudSessions({
+      sales: "enabled",
       gifts,
       hub: proxiedHub,
       sql,
@@ -1044,6 +1045,7 @@ describe("cloud sessions & hosted fencing against Lean 4 specification", () => {
     let stopDelayGate: DeferredGate<void> | undefined
 
     const cloud = cloudSessions({
+      sales: "enabled",
       hub,
       sql,
       secret,
@@ -1124,6 +1126,7 @@ describe("cloud sessions & hosted fencing against Lean 4 specification", () => {
     const holdGate2 = makeGate<number>()
     stopDelayGate = makeGate<void>()
     const cloud2 = cloudSessions({
+      sales: "enabled",
       hub,
       sql,
       secret,

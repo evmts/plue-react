@@ -82,7 +82,7 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
         return makeResponse(200, "<html><head><title>Smithers · Optimizing agentic workflows</title></head><body><main>Smithers CI</main></body></html>")
       }
       if (path === "/pricing") {
-        return makeResponse(200, "<html><head><title>Smithers Cloud pricing · $0.006 per minute</title></head><body>Smithers Cloud pricing $0.006</body></html>")
+        return makeResponse(200, "<html><head><title>Smithers Cloud waitlist</title></head><body>Join the waitlist https://ci.smithers.sh/invite</body></html>")
       }
       if (path === "/ci") {
         return makeResponse(200, '<html><head><title>Smithers</title></head><body><div id="root"></div></body></html>')

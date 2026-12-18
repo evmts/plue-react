@@ -12,7 +12,7 @@ function database() {
     return { toArray: () => rows }
   } }
 }
-async function setup({ failBoot = false, hold = 200, failSettlement = false } = {}) {
+async function setup({ sales = "enabled", failBoot = false, hold = 200, failSettlement = false } = {}) {
   let time = 1000000
   const hub = new HubCore({ store: makeMemoryHubStore(), now: () => time })
   const personId = crypto.randomUUID()
@@ -23,7 +23,8 @@ async function setup({ failBoot = false, hold = 200, failSettlement = false } = 
   const alarms: number[] = []
   const secret = "a".repeat(64)
   const sql = database()
-  const restart = (leaseKey = secret) => cloudSessions({
+  const restart = (leaseKey = secret, policy: unknown = sales) => cloudSessions({
+    sales: policy,
     hub, sql, secret: leaseKey, now: () => time, schedule: async at => { alarms.push(at) },
     auth: { allowDevLogin: false, sessionSecret: secret, maintainerLogins: new Set(),
       chatApi: { async fetch(input) {
@@ -221,4 +222,27 @@ it("counts handled admission and growing wallet settlement backlog without priva
     expect(lines.join()).not.toContain(id)
     expect(lines.join()).not.toContain("private.example")
   } finally { capture.mockRestore(); captureError.mockRestore() }
+})
+
+it("denies direct checkout and paid starts without touching the wallet while sales are closed", async () => {
+  const t = await setup({ sales: "waitlist" })
+  expect((await t.start()).status).toBe(403)
+  const checkout = await Effect.runPromise(t.cloud.route(new Request("https://smithers.sh/api/billing/checkout", {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+  })))
+  expect(checkout.status).toBe(403)
+  expect(await checkout.json()).toEqual({ code: "waitlist_only", waitlist: "https://ci.smithers.sh/invite" })
+  expect(t.calls).toEqual([])
+  expect(t.alarms).toEqual([])
+})
+
+it("closing sales after a paid start leaves its stop and settlement operational", async () => {
+  const t = await setup()
+  const { id } = await (await t.start()).json() as { id: string }
+  t.advance(2000)
+  const paused = t.restart("a".repeat(64), "waitlist")
+  await Effect.runPromise(paused.stopped(id))
+  t.advance(15000)
+  await Effect.runPromise(paused.sweep())
+  expect(t.calls).toEqual([null, 2])
 })

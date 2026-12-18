@@ -1,4 +1,5 @@
 import { giftActivatePath, giftForkPath, redeemGiftPath } from "../../src/protocol/CloudGift.ts"
+import { blocksCloudPurchase, waitlistResponse } from "../../src/protocol/CloudAccess.ts"
 import { canonicalSlug } from "../../src/protocol/Repository.ts"
 import type { cloudGifts } from "./Gifts.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
@@ -29,6 +30,7 @@ interface Reservation {
 const expires = (r: Reservation) => Math.min(r.giftExpires ?? Infinity, (r.started ?? r.created) + r.seconds * 1000)
 const boxId = (r: Reservation) => "cloud-" + r.lease
 interface Ports<R> {
+  sales?: unknown
   gifts?: ReturnType<typeof cloudGifts>
   sql: Sql
   auth: AuthConfig
@@ -42,7 +44,7 @@ interface Ports<R> {
 
 /** The Hub serializes admission, the shared Postgres wallet owns the money,
  * and the existing per-box stop flow owns checkpointing and confirmed shutdown. */
-export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule, prepare, stop }: Ports<R>) {
+export function cloudSessions<R>({ sales, gifts, sql, auth, secret, hub, now, schedule, prepare, stop }: Ports<R>) {
   sql.exec(`CREATE TABLE IF NOT EXISTS sh_cloud (
     id TEXT PRIMARY KEY, owner TEXT, attempt TEXT, record TEXT, due INTEGER,
     UNIQUE(owner,attempt))`)
@@ -159,6 +161,7 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
     return Effect.gen(function* () {
     const url = new URL(request.url)
     const path = url.pathname
+    if (blocksCloudPurchase(request, sales)) return waitlistResponse()
     // Billing callbacks and outstanding payments must survive a pause in new machine admission.
     if (!auth.chatApi) return response(503, { code: "not_configured" })
     const api = auth.chatApi

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-test("pricing is public, quoted in the HTML and adjustable without an account or purchase", async ({ page, baseURL }) => {
+if (process.env.SH_CLOUD_SALES === "enabled") test("pricing is public, quoted in the HTML and adjustable without an account or purchase", async ({ page, baseURL }) => {
   const requests: string[] = []
   page.on("request", req => {
     const url = new URL(req.url())
@@ -55,7 +55,7 @@ test("pricing is public, quoted in the HTML and adjustable without an account or
   expect(requests).toEqual([])
 })
 
-test("the homepage and Cloud link to pricing and retain a selected workspace", async ({ page }) => {
+if (process.env.SH_CLOUD_SALES === "enabled") test("the homepage and Cloud link to pricing and retain a selected workspace", async ({ page }) => {
   await page.goto("/", { waitUntil: "networkidle" })
   await page.getByRole("link", { name: "Pricing" }).click()
   await expect(page.getByRole("heading", { name: "Smithers Cloud pricing" })).toBeVisible()
@@ -67,7 +67,7 @@ test("the homepage and Cloud link to pricing and retain a selected workspace", a
   await expect(page).toHaveURL(/\/cloud\?source=sb-1$/)
 })
 
-test.describe("pricing without JavaScript", () => {
+if (process.env.SH_CLOUD_SALES === "enabled") test.describe("pricing without JavaScript", () => {
   test.use({ javaScriptEnabled: false })
 
   test("local and Cloud rates, links and a worked example are readable before scripts load", async ({ page }) => {
@@ -95,3 +95,36 @@ test.describe("pricing without JavaScript", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   })
 })
+
+if (process.env.SH_CLOUD_SALES !== "enabled") {
+  test("the homepage and Cloud offer invitations alone", async ({ page }) => {
+    await page.goto("/", { waitUntil: "networkidle" })
+    await page.getByRole("link", { name: "Waitlist" }).click()
+    await expect(page.getByRole("heading", { name: "Smithers Cloud waitlist" })).toBeVisible()
+    await page.route("**/api/cloud", route => route.fulfill({ status: 401 }))
+    await page.goto("/cloud?source=sb-1")
+    await expect(page.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute("href", "https://ci.smithers.sh/invite")
+    await expect(page.getByRole("link", { name: "Refunds" })).toHaveAttribute("href", "/refunds/")
+    await expect(page.locator("body")).not.toContainText(/\$\d|checkout|add credit|start a cloud fork/i)
+  })
+
+  test.describe("private waitlist without JavaScript", () => {
+    test.use({ javaScriptEnabled: false })
+    test("publishes no paid offers in the document or its metadata", async ({ page }) => {
+      const html = await (await page.goto("/pricing"))!.text()
+      expect(html).not.toMatch(/\$\d|checkout|\{\{|billed by|credit packs|per minute/i)
+      await expect(page).toHaveTitle("Smithers Cloud waitlist")
+      const invite = page.getByRole("link", { name: "Join the waitlist" })
+      await expect(invite).toHaveAttribute("href", "https://ci.smithers.sh/invite")
+      await expect(page.getByRole("link", { name: "Try the local benchmark" })).toHaveAttribute("href", "https://ci.smithers.sh/docs/getting-started/quickstart")
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 760 })
+        await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+        await expect(invite).toBeVisible()
+      }
+      await invite.focus()
+      await expect(invite).toHaveCSS("outline-style", "solid")
+    })
+  })
+}

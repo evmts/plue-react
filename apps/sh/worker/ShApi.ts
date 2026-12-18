@@ -855,6 +855,7 @@ export const shHubObjectLive = ShHubObject.make(
       const alarms = rawStorage as unknown as { getAlarm(): Promise<number | null>; setAlarm(time: number): Promise<void> }
       const gifts = cloudGifts(rawSql, env["CLOUD_CI_GIFT"], admission, body => rawStorage.transactionSync(body))
       const cloud = cloudSessions({
+        sales: env["SH_CLOUD_SALES"],
         gifts,
         sql: rawSql, hub, auth: workerAuthConfig(env), now: Date.now,
         secret: typeof env["CLOUD_LEASE_KEY"] === "string" ? env["CLOUD_LEASE_KEY"] : "",
@@ -1254,6 +1255,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     const hosting = yield* Effect.serviceOption(PublicRepositoryHosting)
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.slugs : ""), "SH_PUBLIC_APPROVED_REPOSITORIES")
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.provisioners : ""), "SH_REPOSITORY_PROVISIONERS")
+    yield* Config.option(Config.String("SH_CLOUD_SALES")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_LEASE_KEY")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_CI_GIFT")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_CI_TEAMS")).pipe(Effect.orDie)
