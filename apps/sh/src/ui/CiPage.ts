@@ -1,10 +1,11 @@
-import { Subscription, UiSchema } from "@effect/ui"
+import { Command, Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { tokens } from "../../../../packages/ci/scripts/site/theme.ts"
 import license from "../../../../packages/ci/scripts/site/fonts/OFL.txt?url"
 import { CiRun, type CiResult } from "../protocol/CiRun.ts"
 import { adjacent, duration, layout, previousWork, selectedResult } from "./CiLayout.ts"
+import { fileRows, inputsFor, InputIndex, readIndex, type RunFiles } from "./CiFiles.ts"
 import { renderWordmark } from "./LandingView.ts"
 import "./ci.css"
 
@@ -14,6 +15,15 @@ const Message = UiSchema.TaggedEnum({
   Unavailable: { problem: Problem },
   Select: { label: Schema.String },
   Follow: {},
+  Panel: { files: Schema.Boolean },
+  CheckFiles: { label: Schema.String },
+  Load: { file: Schema.instanceOf(File) },
+  Loaded: { id: Schema.String, index: Schema.NullOr(InputIndex) },
+  Query: { value: Schema.String },
+  Folder: { path: Schema.String },
+  Path: { path: Schema.String },
+  More: {},
+  Indirect: { checked: Schema.Boolean },
   Focused: {},
   Resize: { vertical: Schema.Boolean },
 })
@@ -21,6 +31,14 @@ type H = Html.H<typeof Message.Type>
 const Check = Html.ref("ci-check", "button")
 const Model = Schema.Struct({
   run: Schema.NullOr(CiRun),
+  files: Schema.Boolean,
+  indirect: Schema.Boolean,
+  query: Schema.String,
+  folders: Schema.Array(Schema.String),
+  path: Schema.String,
+  limit: Schema.Number,
+  index: Schema.NullOr(InputIndex),
+  loadError: Schema.Boolean,
   selected: Schema.NullOr(Schema.String),
   problem: Schema.NullOr(Problem),
   vertical: Schema.Boolean,
@@ -153,7 +171,89 @@ function summary(h: H, run: CiRun) {
   )
 }
 
-function view(h: H, model: Model, example: boolean) {
+const initialFiles = { files: false, query: "", folders: [] as string[], path: "", indirect: false, limit: 160 }
+const loadIndex = Command.make("CI.ReadLocalIndex", {
+  args: { file: Schema.instanceOf(File), id: Schema.String },
+}, ({ file, id }) => Effect.tryPromise(async () => {
+  if (file.size > 24 * 1024 * 1024) throw new Error("Index too large")
+  return Message.Loaded({ id, index: readIndex(await file.text()) })
+}).pipe(Effect.catch(() => Effect.succeed(Message.Loaded({ id, index: null })))))
+
+const fileIcons = {
+  graph: "M3 3h6v6H3zM15 15h6v6h-6zM6 9v9h9",
+  folder: "M2 6V4h8l2 3h10v13H2z",
+  file: "M5 2h9l5 5v15H5z M14 2v6h5",
+  down: "m6 9 6 6 6-6", right: "m9 6 6 6-6 6",
+}
+function glyph(h: H, name: keyof typeof fileIcons) {
+  return h.svg.class("ci-glyph").attr("viewBox", "0 0 24 24").attr("aria-hidden", "true")
+    .children(h.path.attr("d", fileIcons[name]))
+}
+
+function inputPanel(h: H, model: Model, run: CiRun, current: CiResult, preset?: RunFiles) {
+  const index = preset?.index ?? model.index
+  const target = preset?.targets?.get(current.label) ?? current.label
+  const entries = index && inputsFor(index, target, model.indirect)
+  const query = model.query.trim().toLowerCase()
+  const matches = entries?.filter(e => e.path.toLowerCase().includes(query)) ?? []
+  const rows = fileRows(matches, model.folders, !!query)
+  const selected = matches.find(e => e.path === model.path)
+  const owners = new Map<string, string[]>()
+  for (const { label, input } of selected?.owners ?? []) {
+    const patterns = owners.get(label) ?? []
+    if (input.pattern && input.pattern !== selected?.path) patterns.push("Matches " + input.pattern)
+    for (const pattern of input.exclude ?? []) patterns.push("Excludes " + pattern)
+    owners.set(label, patterns)
+  }
+  const openFile = !preset ? h.label.class("ci-load").children("Open target index",
+    h.input.attr("type", "file").attr("accept", ".json").value("")
+      .on("change", ({ files }) => files[0] ? Message.Load({ file: files[0] }) : undefined)) : null
+  return h.section.class("ci-files").attr("aria-label", "Dependency files").children(
+    h.div.class("ci-tools").children(
+      h.select.attr("aria-label", "Check").value(current.label)
+        .on("change", ({ value }) => Message.CheckFiles({ label: value })).children(
+          run.results.map(r => h.option.key(r.label).attr("value", r.label).children(r.label))),
+      h.input.attr("type", "search").attr("placeholder", "Find a file or folder").attr("aria-label", "Find a file or folder")
+        .value(model.query).on("input", ({ value }) => Message.Query({ value })),
+      h.label.children(h.input.attr("type", "checkbox").checked(model.indirect)
+        .on("change", ({ checked }) => Message.Indirect({ checked })), "Include dependencies"),
+      openFile,
+    ),
+    model.loadError ? h.p.class("ci-input-error").attr("role", "alert").children("Choose a valid target-index.json up to 24 MiB.") : null,
+    !index ? h.p.class("ci-none").children("Open ", h.code(".smithers/target-index.json"),
+      " from the matching checkout. Paths stay in this tab.") :
+      h.div.class("ci-browser").children(
+        h.div.class("ci-tree").key(target + ":" + model.indirect).children(
+          h.div.class("ci-caption").children("Declared inputs", h.span.attr("aria-live", "polite").children(String(matches.length))),
+          !matches.length ? h.p.class("ci-none").children(!entries ? "Check missing from this index." :
+            !entries.length ? "No file inputs declared." : "No matching paths.") : null,
+          rows.slice(0, model.limit).map(row => {
+            const button = h.button.key(row.path).attr("title", row.path).attr("type", "button")
+              .style({ paddingLeft: 12 + 16 * Math.min(row.depth, 6) + "px" })
+            return row.count ? button.attr("aria-expanded", String(row.open)).on("click", Message.Folder({ path: row.path }))
+              .children(glyph(h, row.open ? "down" : "right"), glyph(h, "folder"), h.span(row.name), h.small(String(row.count)))
+              : button.attr("aria-pressed", String(row.path === selected?.path)).on("click", Message.Path({ path: row.path }))
+                .children(glyph(h, "file"), h.span(row.name))
+          }),
+          rows.length > model.limit ? h.button.on("click", Message.More()).children("Show more") : null,
+        ),
+        h.div.class("ci-file-detail").children(
+          h.div.class("ci-caption").children(selected ? "Input details" : "Selected check"),
+          h.code(selected?.path ?? target),
+          selected ? [...owners].map(([label, patterns]) => h.div.class("ci-owner").key(label).children(
+            h.p(label === target || target.startsWith(label + "#") ? "Declared by" : "Via dependency"),
+            h.code(label),
+            patterns.map(pattern => h.p.children(h.code(pattern))),
+          )) : h.p("Select a path to see which target declares it. Actual file reads can differ from the plan."),
+          selected && preset?.source && !selected.owners.every(o => o.input.pattern === selected.path)
+            ? h.a.attr("href", preset.source(selected.path)).attr("target", "_blank").attr("rel", "noopener noreferrer")
+              .children("View source ↗") : null,
+        ),
+      ),
+  )
+}
+
+function view(h: H, model: Model, example: boolean, preset?: RunFiles) {
   const { run, selected, problem, vertical } = model
   const current = selectedResult(run?.results ?? [], selected)
   const status = run?.status === "passed" ? "hit" : run?.status === "interrupted" ? "skipped" : run?.status
@@ -169,12 +269,16 @@ function view(h: H, model: Model, example: boolean) {
       ) : null,
     ),
     run ? h.div.class("ci-body").key(run.id).children(
-      h.div.class("ci-title").children(h.h1(run.title), h.code.attr("title", run.id).children(run.id)),
+      h.div.class("ci-title").children(h.h1(run.title), h.code.attr("title", run.id).children(run.id),
+        current ? h.div.class("ci-modes").attr("role", "group").attr("aria-label", "Run view").children(
+          h.button.attr("aria-pressed", String(!model.files)).on("click", Message.Panel({ files: false })).children(glyph(h, "graph"), "Graph"),
+          h.button.attr("aria-pressed", String(model.files)).on("click", Message.Panel({ files: true })).children(glyph(h, "folder"), "Files"),
+        ) : null),
       h.div.class("ci-frame").children(
         summary(h, run),
-        current ? graph(h, run, current, vertical) : h.div.class("ci-empty").children(
+        current && model.files ? inputPanel(h, model, run, current, preset) : current ? graph(h, run, current, vertical) : h.div.class("ci-empty").children(
           run.status === "running" ? "Waiting for checks…" : "No checks recorded"),
-        current ? inspect(h, run, current, selected !== null) : null,
+        current && !model.files ? inspect(h, run, current, selected !== null) : null,
       ),
     ) : h.div.class("ci-empty").attr("role", "status").children(
       problem === "signin" ? h.a.attr("href", "/api/auth/sign-in?return=" + encodeURIComponent(location.pathname + location.search)).children("Sign in with GitHub")
@@ -185,7 +289,7 @@ function view(h: H, model: Model, example: boolean) {
   )
 }
 
-export function mountCi(root: HTMLElement, example?: Stream.Stream<CiRun>) {
+export function mountCi(root: HTMLElement, example?: Stream.Stream<CiRun>, preset?: RunFiles) {
   document.title = "Smithers CI"
   if (!document.getElementById("ci-theme")) {
     const style = document.createElement("style")
@@ -202,22 +306,40 @@ export function mountCi(root: HTMLElement, example?: Stream.Stream<CiRun>) {
     Check.at(result.label), () => Message.Focused(), { block: "nearest", inline: "nearest" },
   )
   const Page = Html.component({ name: "CiRun", model: Model, message: Message }).make({
-    init: () => ({ run: null, selected: null, problem: null, vertical: false }),
+    init: () => ({ ...initialFiles, index: null, loadError: false, run: null, selected: null, problem: null, vertical: false }),
     update: {
+      Panel: ($, { files }) => {
+        // Keep a moving run from replacing the tree while someone reads it.
+        const check = selectedResult($.model.run?.results ?? [], $.model.selected)
+        const next = $.evolve({ files, selected: check?.label ?? null })
+        return !files && check ? next.run(reveal(check)) : next
+      },
+      CheckFiles: ($, { label }) => $.evolve({ ...initialFiles, files: true, selected: label }),
+      Load: ($, { file }) => $.model.run ? $.run(loadIndex.make({ file, id: $.model.run.id })) : $.model,
+      Loaded: ($, { id, index }) => $.model.run?.id !== id ? $.model :
+        $.evolve({ ...initialFiles, files: $.model.files, index, loadError: !index }),
+      Query: ($, { value }) => $.evolve({ query: value, folders: [], limit: 160 }),
+      Indirect: ($, { checked }) => $.evolve({ indirect: checked, folders: [], limit: 160 }),
+      Folder: ($, { path }) => $.evolve({ folders: $.model.folders.includes(path)
+        ? $.model.folders.filter(p => p !== path) : [...$.model.folders, path] }),
+      Path: ($, { path }) => $.evolve({ path }),
+      More: $ => $.evolve({ limit: $.model.limit + 160 }),
       Resize: ($, { vertical }) => $.evolve({ vertical }),
       Received: ($, { run }) => {
         const previous = $.model.run
         const same = previous?.id === run.id
         if (same && (previous.revision ?? 0) > (run.revision ?? 0)) return $.model
         const selected = same && run.results.some(r => r.label === $.model.selected) ? $.model.selected : null
-        const next = $.evolve({ run, selected, problem: null })
+        const reset = same ? {} : { ...initialFiles, index: null, loadError: false }
+        const next = $.evolve({ ...reset, run, selected, problem: null })
         const result = selectedResult(run.results, selected)
-        return result && (!same || selectedResult(previous.results, $.model.selected)?.label !== result.label)
+        if (!result || (same && $.model.files)) return next
+        return !same || selectedResult(previous.results, $.model.selected)?.label !== result.label
           ? next.run(reveal(result)) : next
       },
       Unavailable: ($, { problem }) => problem === "offline" ? $.evolve({ problem })
-        : $.evolve({ run: null, selected: null, problem }),
-      Select: ($, { label }) => $.evolve({ selected: label }).run(HtmlCommand.focus(Check.at(label), () => Message.Focused())),
+        : $.evolve({ ...initialFiles, index: null, loadError: false, run: null, selected: null, problem }),
+      Select: ($, { label }) => $.evolve({ ...initialFiles, selected: label }).run(HtmlCommand.focus(Check.at(label), () => Message.Focused())),
       Follow: $ => {
         const result = selectedResult($.model.run?.results ?? [], null)
         const next = $.evolve({ selected: null })
@@ -229,7 +351,7 @@ export function mountCi(root: HTMLElement, example?: Stream.Stream<CiRun>) {
       Subscription.make("ci", source),
       HtmlSubscription.onMediaQuery("(max-width: 962px)", vertical => Message.Resize({ vertical })),
     ],
-    view: (h, model) => view(h, model, !!example),
+    view: (h, model) => view(h, model, !!example, preset),
   })
   return Layer.launch(BrowserHost.mount(Page, {}, root)).pipe(Effect.runFork)
 }

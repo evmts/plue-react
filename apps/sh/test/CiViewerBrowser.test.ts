@@ -79,6 +79,30 @@ it("follows the live SQLite projection and lets the keyboard inspect a blocked c
     await browserExpect(page.locator("#ci-inspector")).toContainText("Blocked by")
     await page.keyboard.press("Escape")
     await browserExpect(selected).toContainText(build)
+    const files = page.getByRole("button", { name: "Files", exact: true })
+    const search = page.getByRole("searchbox")
+    await files.click()
+    const picker = page.locator("input[type=file]")
+    const load = (text: string) => picker.setInputFiles({
+      name: "target-index.json", mimeType: "application/json", buffer: Buffer.from(text),
+    })
+    await load("broken")
+    await browserExpect(page.getByRole("alert")).toContainText("valid target-index.json")
+    await load(JSON.stringify([
+      { label: schema, inputs: [{ kind: "file", path: "schema/cart.json" }], dependencies: [] },
+      { label: build, inputs: [{ kind: "glob", pattern: "src/**/*.ts", exclude: ["src/gen/**"] }], dependencies: [schema] },
+    ]))
+    await page.getByRole("button", { name: "*.ts", exact: true }).click()
+    await browserExpect(page.locator(".ci-file-detail")).toContainText("Excludes src/gen/**")
+    await page.getByLabel("Include dependencies").check()
+    await search.fill("CART")
+    await page.getByText("cart.json", { exact: true }).click()
+    await browserExpect(page.locator(".ci-file-detail")).toContainText("Via dependency")
+    await browserExpect(page.locator(".ci-owner")).toContainText(schema)
+    await page.getByRole("combobox").selectOption(test)
+    await browserExpect(page.locator(".ci-tree")).toContainText("Check missing")
+    await page.getByRole("button", { name: "Graph", exact: true }).click()
+    await browserExpect(selected).toContainText(test)
     await page.goto(url + "test/ci/?at=7")
     await browserExpect(page.locator(".ci-example")).toHaveText("Example")
     await browserExpect(page.locator(".ci-summary")).toContainText("55.1s of previous work reused")
@@ -88,6 +112,11 @@ it("follows the live SQLite projection and lets the keyboard inspect a blocked c
     expect(await page.locator(".ci-stage").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true)
     await page.locator(".ci-needs button").first().click()
     await browserExpect(selected).toContainText("web:build")
+    await files.click()
+    await page.getByRole("combobox").selectOption("web:test")
+    await page.getByRole("button", { name: "cart.test.tsx", exact: true }).click()
+    await browserExpect(page.locator(".ci-file-detail")).toContainText("test/web/cart.test.tsx")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
     expect(errors).toEqual([])
   } finally {
     await browser.close()

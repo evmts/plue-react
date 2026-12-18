@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { expect, it } from "vitest"
 import { CiRun, type CiResult } from "../src/protocol/CiRun.ts"
 import { adjacent, duration, layout, previousWork, selectedResult } from "../src/ui/CiLayout.ts"
+import { inputsFor, fileRows, readIndex } from "../src/ui/CiFiles.ts"
 import { endpoint } from "../src/ui/CiPage.ts"
 
 it("only forwards run selectors and validates measured times", () => {
@@ -45,4 +46,30 @@ it("follows an active check, prefers a failure and preserves a manual selection"
   const failure: CiResult = { label: "lint", status: "failed" }
   expect(selectedResult([...results, failure], null)).toBe(failure)
   expect(selectedResult([...results, failure], "test")).toBe(results[0])
+})
+
+it("groups declared paths, follows dependencies once and distinguishes missing checks", () => {
+  const index = readIndex(JSON.stringify([
+    { label: "//:app", dependencies: ["//:lib", "//:missing"], inputs: [
+      { kind: "file", path: "src/checkout/cart.ts" },
+      { kind: "file", path: "../private" },
+      { kind: "file", path: "/outside/workspace" },
+      { kind: "glob", pattern: "test/**/*.ts", exclude: ["test/tmp/**"] },
+    ] },
+    { label: "//:lib", dependencies: ["//:app"], inputs: [
+      { kind: "file", path: "src/checkout/cart.ts" }, { kind: "file", path: "src/shared/cart.ts" },
+    ] },
+    { label: "//:empty", dependencies: [], inputs: [] },
+  ]))
+  expect(inputsFor(index, "//:missing", true)).toBeUndefined()
+  expect(inputsFor(index, "//:empty", true)).toEqual([])
+  const direct = inputsFor(index, "//:app#test/cart.ts", false)!
+  expect(direct.map(e => e.path)).toEqual(["src/checkout/cart.ts", "test/**/*.ts"])
+  expect(direct[1]!.owners[0]!.input.exclude).toEqual(["test/tmp/**"])
+  const all = inputsFor(index, "//:app", true)!
+  expect(all).toHaveLength(3)
+  expect(all[0]!.owners.map(o => o.label)).toEqual(["//:app", "//:lib"])
+  expect(fileRows(all, [], false).filter(row => row.name === "cart.ts")).toHaveLength(2)
+  expect(fileRows(all, ["src/"], false).filter(row => row.name === "cart.ts")).toHaveLength(0)
+  expect(() => readIndex('[{"label":"//:broken"}]')).toThrow()
 })

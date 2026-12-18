@@ -39,4 +39,17 @@ const example = params.has("at") ? Stream.make(snapshot(Number(params.get("at"))
     Stream.map(() => snapshot((performance.now() - start) / 1000)),
     Stream.takeUntil(run => run.status !== "running"),
   )
-mountCi(document.getElementById("root")!, example)
+const files: Record<string, string[]> = {
+  schema: ["schema/cart.json"],
+  types: ["src/types/cart.ts", "tsconfig.json"],
+  "web:build": ["src/cart.tsx", "src/components/Button.tsx", "vite.config.ts"],
+  lint: ["src/cart.tsx", "eslint.config.js"],
+  "api:test": ["src/api/cart.ts", "test/api/cart.test.ts"],
+  "web:test": ["src/cart.tsx", "test/web/cart.test.tsx", "test/fixtures/products.json"],
+  checkout: ["e2e/checkout.spec.ts", "playwright.config.ts"],
+}
+mountCi(document.getElementById("root")!, example, {
+  index: frame(11, false).results.map(({ label, needs }) => ({
+    label, dependencies: needs ?? [], inputs: files[label]!.map(path => ({ path })),
+  })),
+})

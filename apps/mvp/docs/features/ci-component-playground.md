@@ -7,6 +7,20 @@ and full width. The link button preserves the component, state, theme and
 width. Editable field labels stay local. Select a token to copy its CSS
 variable or use the source link to find the renderer.
 
+## Inspect a check’s inputs
+
+Select a check on the run graph and choose **Files**. Expand a folder or
+search for a path, then select a file to see the declaring target. Turn on
+**Include dependencies** to follow prerequisite targets. A shared path
+appears once with each of its declarations.
+
+The playground includes a sample index. On a live run, open the matching
+checkout’s `.smithers/target-index.json` in the Files tab. The browser reads
+it locally and clears it when the run changes. The journal carries no file
+paths. Check that the index comes from the revision you want to inspect.
+Patterns and exclusions describe declared inputs. Actual reads can differ.
+Recorded views can supply expanded paths from the matching Git tree.
+
 ## What the UI review changed
 
 | Finding | Where to make the next change |

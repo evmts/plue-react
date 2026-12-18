@@ -216,3 +216,51 @@ body:has(.ci) { margin: 0 }
 @media (prefers-reduced-motion: reduce) {
   .ci * { transition: none !important; animation: none !important }
 }
+
+.ci-glyph { width: 16px; height: 16px; flex: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; fill: none }
+.ci-modes, .ci-modes button, .ci-tools, .ci-tools label, .ci-caption, .ci-tree button {
+  display: flex; align-items: center; gap: var(--space-2);
+}
+.ci-modes { margin-left: auto; padding: 3px; gap: 2px; border: 1px solid var(--line); background: var(--wash); border-radius: var(--r-2) }
+.ci-modes button { font-size: 14px; font-weight: 550; color: var(--muted); border: 0; padding: 7px 12px; border-radius: var(--r-1); background: none }
+.ci-modes button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px var(--shadow), 0 0 0 1px var(--line) }
+.ci-files { border-top: 1px solid var(--line); font-size: 14px }
+.ci-tools { padding: 14px 20px; gap: 12px; flex-wrap: wrap; background: var(--wash); border-bottom: 1px solid var(--line) }
+.ci-tools select, .ci-tools input[type=search], .ci-load {
+  min-width: 0; max-width: 100%; border: 1px solid var(--rule); border-radius: var(--r-2); padding: 8px 10px;
+  font: inherit; color: var(--ink); background: var(--surface);
+}
+.ci-tools select { flex: 1 1 180px; text-overflow: ellipsis }
+.ci-tools input[type=search] { flex: 2 1 180px }
+.ci-tools label { cursor: pointer }
+.ci-tools input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; margin: 0 }
+.ci-load { position: relative; overflow: hidden }
+.ci-load input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer }
+.ci-load:focus-within { outline: 2px solid var(--focus) }
+.ci-input-error, .ci-none { padding: 24px; color: var(--muted) }
+.ci-input-error { color: var(--bad) }
+.ci-browser { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) }
+.ci-tree, .ci-file-detail { height: clamp(350px, 49dvh, 620px); overflow: auto; overscroll-behavior: contain; padding: 0 10px 12px; scroll-padding-top: 48px }
+.ci-caption { position: sticky; top: 0; padding: 14px 12px; justify-content: space-between; font-weight: 600; background: var(--paper) }
+.ci-tree button { width: 100%; background: none; border: 0; padding-block: 8px; padding-right: 12px; text-align: left; border-radius: var(--r-1) }
+.ci-tree button:hover { background: var(--wash) }
+.ci-tree button[aria-pressed=true] { color: var(--green); background: var(--soft) }
+.ci-tree button[aria-pressed] .ci-glyph { margin-left: 24px }
+.ci-tree .ci-glyph { color: var(--muted) }
+.ci-tree .ci-glyph + .ci-glyph { color: var(--ran); fill: color-mix(in srgb, currentColor 12%, transparent) }
+.ci-tree button span { overflow-wrap: anywhere; font: 470 13px/1.5 var(--mono) }
+.ci-tree small, .ci-caption span { color: var(--muted); margin-left: auto; font: 450 12px var(--mono) }
+.ci-file-detail { border-left: 1px solid var(--line); padding-inline: 22px; overflow-wrap: anywhere }
+.ci-file-detail .ci-caption { padding-inline: 0 }
+.ci-file-detail code { color: var(--ink); font-size: 13px; line-height: 1.6; user-select: all }
+.ci-file-detail p { color: var(--muted); margin: 12px 0 4px; line-height: 1.55 }
+.ci-owner { border-top: 1px solid var(--line); margin-top: 14px }
+.ci-file-detail a { display: inline-block; margin-top: 18px; color: var(--green); text-underline-offset: 3px }
+@media (max-width: 700px) {
+  .ci-tools { padding: 12px }
+  .ci-modes { margin-left: 0 }
+  .ci-browser { grid-template-columns: minmax(0, 1fr) }
+  .ci-tree { height: 38dvh }
+  .ci-file-detail { border: none; border-top: 1px solid var(--line); padding-inline: 14px; height: auto; max-height: 34dvh }
+  .ci-tree button, .ci-tools label { min-height: var(--target) }
+}
