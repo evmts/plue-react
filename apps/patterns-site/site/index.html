@@ -89,6 +89,7 @@
       <button data-action="undo" title="Undo" data-icon="undo" disabled></button>
       <button data-action="redo" title="Redo" data-icon="redo" disabled></button>
     </div>
+    <button class="btn" data-action="play" data-icon="play" title="Play flow"><span>Play</span></button>
     <button class="btn" data-action="preview" data-icon="code" title="Preview skill"><span>Preview</span></button>
     <button class="btn primary" data-action="export" data-icon="download">Export<span> skill</span></button>
   </header>
@@ -119,6 +120,7 @@
     <aside id="inspector" aria-label="Block settings" hidden></aside>
   </div>
   <input type="file" accept=".json,application/json" id="import" hidden>
+  <dialog id="playback" aria-label="Run flow"></dialog>
   <dialog id="popup"></dialog>
   <dialog id="guide" aria-label="Pattern library">
     <div class="heading"><h2>Pattern library</h2><button data-action="close" data-icon="close" title="Close guide"></button></div>

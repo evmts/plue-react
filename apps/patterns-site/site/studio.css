@@ -288,3 +288,46 @@ button.port.connected, .bindings button.connected { background: #175e47; color: 
 .bindings [role=alert]:not(:empty) { font-weight: 600; color: var(--ink) }
 .wires { overflow: visible }
 .connection { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4 }
+#top [data-action=play] { color: var(--accent) }
+[data-action=play] svg, #start-run svg { fill: currentColor }
+#playback { inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; width: min(420px, 96vw); border-radius: 0; padding: 0 22px 22px }
+#playback::backdrop { background: #0b241807 }
+#playback > .heading { padding: 18px 0 12px }
+#run-setup { display: grid; gap: 12px; margin: 12px 0 22px }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px }
+.check input { width: auto; accent-color: var(--accent) }
+.run-controls { position: sticky; top: 0; z-index: 1; display: flex; padding: 13px 0; border-block: 1px solid var(--line); justify-content: space-between; align-items: center; gap: 8px; background: var(--surface) }
+#run-status { font-size: 14px; overflow-wrap: anywhere; font-weight: 550 }
+#trace details { border-bottom: 1px solid var(--line); padding: 13px 0; overflow-wrap: anywhere }
+#trace summary { display: flex; align-items: center; gap: 8px; cursor: pointer }
+#trace summary::before { content: "›"; color: var(--muted) }
+#trace [open] summary::before { transform: rotate(90deg) }
+#trace small { margin-left: auto; color: var(--accent); text-transform: capitalize }
+#trace details > div, #trace p { white-space: pre-wrap; font-size: 13px; margin-top: 10px; max-height: 36vh; overflow-y: auto }
+#trace .question { max-height: none }
+#trace .question > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+#trace .question textarea { margin-top: 10px }
+#trace .question button { white-space: normal; height: auto; min-height: 36px }
+#trace [data-status=failed] small { color: #b64736 }
+.node[data-status]::after { content: attr(data-status); position: absolute; right: 10px; top: -13px; font-size: 13px; background: #186849; color: white; padding: 2px 8px; border-radius: 5px; text-transform: capitalize }
+.node:is([data-status=running],[data-status=writing],[data-status=decision],[data-status=waiting]) { outline: 3px solid var(--accent); outline-offset: 4px }
+.node:is([data-status=running],[data-status=writing],[data-status=decision])::after { background: #244e89 }
+.node[data-status=waiting]::after { background: #795208 }
+.node:is([data-status=failed],[data-status=stopped])::after { background: #a43b31 }
+body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { display: none }
+@media (min-width: 761px) {
+  body:has(#playback[open]) #studio { margin-right: 420px }
+}
+@media (max-width: 760px) {
+  [data-action=play] span { display: none }
+}
+@media (max-width: 410px) {
+  #top .brand svg { width: 77px }
+  #top .btn { padding-inline: 6px }
+}
+@media (max-width: 350px) {
+  #top { gap: 3px; padding-inline: 6px }
+  #top .brand svg { width: 68px }
+  #top .btn { padding-inline: 5px }
+  .history button[title] { min-width: 27px }
+}

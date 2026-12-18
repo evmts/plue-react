@@ -1,0 +1,102 @@
+// The browser host compiles the same outline as skill export to a Smithers
+// plan. The engine owns dependencies, execution, fan-out and branch selection.
+import { FlowEngine } from "@smthrs/engine"
+import { Action, Flow, Interpreter } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as Schema from "effect/Schema"
+import * as Digest from "effect/crypto/Digest"
+import * as SecureRandom from "effect/crypto/SecureRandom"
+
+const Run = Action.make("patterns/Step", {
+  payload: { id: Schema.Number, phase: Schema.String, state: Schema.String,
+    parts: Schema.Record(Schema.String, Schema.String) },
+  success: Schema.String,
+  error: Schema.String
+})
+
+export function plan(steps, input) {
+  const scope = { run: crypto.randomUUID(), implementationVersion: "play/v1" }
+  let position = 0
+  const bind = (source, body) => Node.bindPlanned(source, Node.capture({ ...scope, position: ++position }, body))
+  const order = []
+  let size = 0
+  function visit(list, times = 1) {
+    for (const step of list) {
+      const count = step.kind === "repeat" ? Number(step.limit) : 1
+      size += times * (step.lists.length ? 2 + (step.kind === "repeat" ? count : 0) : 1)
+      if (size > 512) throw new Error("This run expands to more than 512 actions. Reduce the repeat limits or run a smaller section.")
+      order.push(step)
+      for (const child of step.lists) visit(child, times * count)
+    }
+  }
+  visit(steps)
+  function call(step, state, phase = "run", parts = {}) {
+    return Run.call({ id: order.indexOf(step) + 1, phase, state, parts })
+  }
+  function sequence(list, prior) {
+    let result = prior
+    for (const step of list) {
+      const start = bind(result, state => call(step, state))
+      if (step.kind === "parallel") {
+        result = bind(start, state => {
+          const lanes = step.lists.map((items, i) => [String(i), sequence(items, Node.succeed(state))])
+          return bind(Node.all(Object.fromEntries(lanes)), parts => call(step, state, "join", parts))
+        })
+      } else if (step.kind === "branch") {
+        function choose(source, i) {
+          if (i === step.lists.length - 1) return sequence(step.lists[i], source)
+          return Node.branch(source, {
+            if: Node.capture({ route: i }, state => JSON.parse(state).choice === i),
+            then: state => sequence(step.lists[i], Node.succeed(state)),
+            else: state => choose(Node.succeed(state), i + 1)
+          })
+        }
+        result = bind(choose(start, 0), state => call(step, state, "finish"))
+      } else if (step.kind === "repeat") {
+        function iterate(source, remaining) {
+          const body = sequence(step.lists[0], source)
+          const test = bind(body, state => call(step, state, "test"))
+          if (remaining <= 1) return test
+          return Node.branch(test, {
+            if: Node.capture({ stop: 0 }, state => JSON.parse(state).choice === 0),
+            then: state => Node.succeed(state),
+            else: state => iterate(Node.succeed(state), remaining - 1)
+          })
+        }
+        result = bind(iterate(start, Number(step.limit)), state => call(step, state, "finish"))
+      } else result = start
+    }
+    return result
+  }
+  const body = sequence(steps, Node.succeed(JSON.stringify({ value: input, values: { input } })))
+  return { body, steps: order }
+}
+
+export async function execute(steps, input, action, signal) {
+  signal.throwIfAborted()
+  const compiled = plan(steps, input)
+  const program = Flow.make("patterns/Play", {
+    payload: { id: Schema.String }, success: Schema.String, error: Schema.String,
+    idempotencyKey: ({ id }) => id,
+    body: Node.capture({ version: "v1", run: crypto.randomUUID() }, () => compiled.body)
+  })
+  const impl = Run.toLayer(({ id, phase, state, parts }) => Effect.tryPromise({
+    try: async interrupted => {
+      const active = AbortSignal.any([signal, interrupted])
+      active.throwIfAborted()
+      const value = await action(compiled.steps[id - 1], phase, JSON.parse(state),
+        Object.values(parts).map(part => JSON.parse(part).value), active)
+      active.throwIfAborted()
+      return JSON.stringify(value)
+    },
+    catch: e => e.message || "Step failed."
+  }))
+  const layer = Interpreter.layerWithImplementations(program, impl).pipe(
+    Layer.provideMerge(FlowEngine.layerMemory),
+    Layer.provideMerge(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto))
+  )
+  const result = await Effect.runPromise(program.execute({ id: crypto.randomUUID() }).pipe(Effect.provide(layer)), { signal })
+  return JSON.parse(result).value
+}

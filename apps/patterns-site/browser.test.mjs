@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
-import { exportSkill, readDraft, walk } from "./site/flow.mjs"
+import { block as runBlock, exportSkill, readDraft, walk } from "./site/flow.mjs"
 
 const types = { html: "text/html", css: "text/css", mjs: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2" }
 const server = createServer((req, res) => {
@@ -18,6 +18,7 @@ const server = createServer((req, res) => {
 let browser, url = process.env.PATTERNS_URL
 before(async () => {
   if (!url) {
+    await (await import("./build.mjs")).bundle()
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
     url = "http://127.0.0.1:" + server.address().port
   }
@@ -262,4 +263,150 @@ test("wire an output by dragging, undo it and insert a reference at the text cur
   await action(page, "redo")
   assert.deepEqual(await draft(page), inserted)
   assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
+})
+
+async function prepareRun(page, steps, input) {
+  const flow = { name: "Human driven engine test", trigger: runBlock("manual"), steps }
+  await action(page, "templates")
+  await page.locator("#import").setInputFiles({
+    name: "engine-test.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(flow))
+  })
+  await page.waitForSelector("#popup", { state: "hidden" })
+  await action(page, "play")
+  await page.locator("#playback").waitFor({ state: "visible" })
+  await page.locator("#run-input").fill(input)
+  if (await page.locator("#manual-paths").count()) await page.locator("#manual-paths").check()
+  await page.locator("#start-run").click()
+}
+
+async function toolResult(page, text, value) {
+  const question = page.locator("#trace .question").filter({ hasText: text })
+  await question.locator("textarea").fill(value)
+  await question.getByRole("button", { name: "Continue", exact: true }).click()
+}
+
+async function runStatus(page, text) {
+  await page.waitForFunction(expected => document.querySelector("#run-status")?.textContent.includes(expected), text)
+}
+
+test("live engine substitutes actual outputs and executes only the selected branch", async t => {
+  const page = await open(t)
+  await prepareRun(page, [
+    runBlock("tool", "Read request", { key: "request", text: "Read {{input}}" }),
+    runBlock("branch", "Route request", { text: "Route {{request}}", lists: [
+      [runBlock("tool", "Chosen action", { text: "Handle {{request}} for {{input}}" })],
+      [runBlock("tool", "Untaken action", { text: "Never execute this path." })]
+    ] })
+  ], "actual-input-947")
+  await toolResult(page, "Read actual-input-947", "actual-output-285")
+  const route = page.locator("#trace .question").filter({ hasText: "Route actual-output-285" })
+  await route.getByRole("button", { name: "Yes", exact: true }).click()
+  await toolResult(page, "Handle actual-output-285 for actual-input-947", "handled-result")
+  await runStatus(page, "Completed")
+  assert.equal(await page.locator("#trace .question").count(), 0)
+  assert.doesNotMatch(await page.locator("#trace").textContent(), /Never execute this path/)
+  assert.ok(await page.locator('#trace details[data-status="done"]').count() >= 3)
+  assert.ok((await page.locator("#trace").textContent()).includes("handled-result"))
+})
+
+test("live engine repeats real tool work and exits before the configured limit", async t => {
+  const page = await open(t)
+  await prepareRun(page, [
+    runBlock("repeat", "Revise until ready", { limit: "4", text: "Is the result ready?", lists: [
+      [runBlock("tool", "Revise", { text: "Produce the next revision." })]
+    ] }),
+    runBlock("tool", "After repeat", { text: "Read the final revision." })
+  ], "initial-revision")
+  await toolResult(page, "Produce the next revision.", "revision-one")
+  await page.locator("#trace .question").getByRole("button", { name: "No", exact: true }).click()
+  await toolResult(page, "Produce the next revision.", "revision-two")
+  await page.locator("#trace .question").getByRole("button", { name: "Yes", exact: true }).click()
+  const finalQuestion = page.locator("#trace .question").filter({ hasText: "Read the final revision." })
+  await finalQuestion.waitFor({ state: "visible" })
+  assert.ok((await finalQuestion.textContent()).includes("revision-two"))
+  await toolResult(page, "Read the final revision.", "finished-with-two-passes")
+  await runStatus(page, "Completed")
+  assert.equal(await page.locator("#trace .question").count(), 0)
+  assert.doesNotMatch(await page.locator("#trace").textContent(), /Pass 3|Pass 4/)
+})
+
+test("live engine stops a paused tool and declining approval protects subsequent actions and private data", async t => {
+  const page = await open(t)
+  await prepareRun(page, [runBlock("tool", "Paused tool", { text: "Wait for a real result." })], "stop-input-secret-927")
+  await page.locator("#trace .question textarea").waitFor({ state: "visible" })
+  await page.locator("#stop-run").click()
+  await runStatus(page, "Stopped")
+  assert.equal(await page.locator("#trace .question").count(), 0)
+  await page.keyboard.press("Escape")
+  await prepareRun(page, [
+    runBlock("tool", "Read confidential data", { text: "Read only the supplied data." }),
+    runBlock("approve", "Authorize action", { text: "Approve the next action?" }),
+    runBlock("tool", "Protected action", { text: "Protected action must not start after decline." })
+  ], "private-run-input-753")
+  await toolResult(page, "Read only the supplied data.", "private-run-output-864")
+  await page.locator("#trace .question").getByRole("button", { name: "Decline", exact: true }).click()
+  await runStatus(page, "declined")
+  assert.doesNotMatch(await page.locator("#trace").textContent(), /Protected action must not start/)
+  assert.equal(await page.locator("#trace .question").count(), 0)
+  const stored = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }))
+  assert.doesNotMatch(stored, /private-run-input-753|private-run-output-864|stop-input-secret-927/)
+  await page.keyboard.press("Escape")
+  const saved = JSON.stringify(await draft(page))
+  assert.doesNotMatch(saved, /private-run-input-753|private-run-output-864|stop-input-secret-927/)
+  await page.reload()
+  await page.waitForSelector("#world .node")
+  assert.doesNotMatch(await page.locator("body").textContent(), /private-run-input-753|private-run-output-864/)
+})
+
+if (process.env.SMITHERS_LIVE_MODEL_TESTS === "1") {
+  test("real on-device agent streams text and a second agent receives its named output", async t => {
+    const page = await open(t)
+    page.setDefaultTimeout(240000)
+    await prepareRun(page, [
+      runBlock("agent", "Extract", { key: "fruit", text: "Reply only with the fruit name from the data, in uppercase." }),
+      runBlock("agent", "Echo", { text: "Repeat this word exactly: {{fruit}}" })
+    ], "The fruit is APRICOT.")
+    await page.locator('#trace [data-status="writing"]').first().waitFor()
+    await runStatus(page, "Completed")
+    const rows = page.locator('#trace details[data-status="done"]')
+    assert.equal(await rows.count(), 3)
+    assert.match(await rows.nth(1).textContent(), /apricot/i)
+    assert.match(await rows.nth(2).textContent(), /apricot/i)
+  })
+}
+
+test("run history is downloadable and a second run uses fresh input", async t => {
+  const page = await open(t, 390)
+  await prepareRun(page, [runBlock("approve", "Review", { text: "Review {{input}}" })], "first example")
+  await page.locator(".question button").first().click()
+  await runStatus(page, "Completed")
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#save-run").click()])
+  const run = JSON.parse(readFileSync(await file.path(), "utf8"))
+  assert.equal(run.status, "Completed")
+  assert.equal(run.events.at(-1).text, "first example")
+  await page.locator("#another-run").click()
+  await page.locator("#run-input").fill("a different example")
+  await page.locator("#start-run").click()
+  await page.locator(".question").waitFor()
+  assert.match(await page.locator(".question").textContent(), /a different example/)
+  assert.doesNotMatch(await page.locator("#trace").textContent(), /first example/)
+})
+
+test("a deeply repeated flow is rejected before the first action", async t => {
+  const page = await open(t)
+  const repeat = inner => runBlock("repeat", "Loop", { limit: "20", lists: [[inner]] })
+  await prepareRun(page, [repeat(repeat(runBlock("tool", "Never start")))], "test")
+  await runStatus(page, "512 actions")
+  assert.equal(await page.locator(".question").count(), 0)
+})
+
+test("replacing a flow with a downstream block selected clears stale output controls", async t => {
+  const page = await open(t)
+  await page.locator('[data-node="2"]').click()
+  await page.locator('[data-bind="1"]').waitFor()
+  await action(page, "new")
+  assert.equal(await page.locator("#name").inputValue(), "Untitled flow")
+  assert.equal(await page.locator("#inspector").isVisible(), false)
+  await action(page, "undo")
+  assert.equal(await page.locator("#world .node").count(), 5)
 })

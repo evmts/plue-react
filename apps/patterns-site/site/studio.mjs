@@ -1,3 +1,4 @@
+import { openRun } from "./playback.mjs"
 import { bindings, connect, highlight } from "./connections.mjs"
 import { patternFlow } from "./patterns.mjs"
 import { block, cloneStep, exportSkill, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
@@ -89,10 +90,10 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
   camera()
 }
 
-function paint() {
+function paint(refresh = true) {
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
-  highlight(flow, selected, view.nodes)
+  if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
   $("#name").value = flow.name
 }
@@ -109,7 +110,7 @@ function select(step) {
 }
 
 function update(step) {
-  paint()
+  paint(false)
   select(step)
   persist()
   fit()
@@ -200,6 +201,7 @@ function browse(slot, insertOnly = false) {
 }
 
 const actions = {
+  play: () => { select(null); openRun(flow, notify, download) },
   undo: () => history(past, future),
   redo: () => history(future, past),
   rename: () => { $("#name").focus(); $("#name").select() },

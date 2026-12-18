@@ -17,6 +17,7 @@ export default Stack(
   "patterns-site",
   { providers: Cloudflare.providers(), state: Cloudflare.state() },
   Effect.gen(function*() {
+    yield* Effect.promise(async () => (await import("./build.mjs")).bundle())
     return yield* Cloudflare.Worker("patterns-site", yield* deployment.pipe(Effect.orDie))
   })
 )
