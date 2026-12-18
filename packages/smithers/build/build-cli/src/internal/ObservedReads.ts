@@ -6296,8 +6296,12 @@ export const wholeLength = (file: string): number => {
  * Where a step's own lines end in the trace strace writes on into
  * ({@link command} with `keep`): after the line where the step's shell opens
  * the status file to write the command's exit status, which it does once the
- * command has ended. Every later line is of a program the step left running.
- * Where no such line is written yet, the end of the last whole line.
+ * command has ended — and once any `<unfinished ...>` system call that was
+ * open at that line (from a background process starting concurrently, or the
+ * status open itself) has resumed, so splitting the trace never turns an
+ * `ENOENT` lookup into an uncompleted call with no answer. Every later line is
+ * of a program the step left running. Where no such line is written yet, the
+ * end of the last whole line.
  *
  * @category tracing
  * @since 1.0.0
@@ -6312,8 +6316,41 @@ export const stepLength = (traceFile: string): number => {
   // The shell names the file in its own command line too: the line that opens it to write is the one.
   const at = data.indexOf(`"${traceFile}.status", O_`)
   if (at < 0) return data.lastIndexOf(0x0a) + 1
-  const end = data.indexOf(0x0a, at)
-  return end < 0 ? data.lastIndexOf(0x0a) + 1 : end + 1
+  const statusEnd = data.indexOf(0x0a, at)
+  if (statusEnd < 0) return data.lastIndexOf(0x0a) + 1
+  const open = new Set<string>()
+  let offset = 0
+  let pastStatus = false
+  while (offset < data.length) {
+    const nl = data.indexOf(0x0a, offset)
+    if (nl < 0) break
+    const lineEnd = nl + 1
+    const line = data.toString("utf8", offset, nl)
+    const match = /^(\d+)\s+(.*)$/.exec(line)
+    if (match !== null) {
+      const pid = match[1]!
+      let rest = match[2]!
+      if (rest.endsWith(detachedMark)) rest = rest.slice(0, -detachedMark.length)
+      const superseded = /^\+\+\+ superseded by execve in pid (\d+) \+\+\+$/.exec(rest)
+      if (superseded !== null) {
+        const thread = superseded[1]!
+        if (open.delete(thread)) open.add(pid)
+        else open.delete(pid)
+      } else if (rest.startsWith("+++ exited ") || rest.startsWith("+++ killed ")) {
+        open.delete(pid)
+      } else if (rest.startsWith("???(") || rest.startsWith("<... ??? resumed>")) {
+        open.delete(pid)
+      } else if (/^<\.\.\. \w+ resumed>/.test(rest)) {
+        open.delete(pid)
+      } else if (rest.endsWith("<unfinished ...>")) {
+        open.add(pid)
+      }
+    }
+    if (!pastStatus && offset <= at && at < lineEnd) pastStatus = true
+    if (pastStatus && open.size === 0) return lineEnd
+    offset = lineEnd
+  }
+  return statusEnd + 1
 }
 
 /**

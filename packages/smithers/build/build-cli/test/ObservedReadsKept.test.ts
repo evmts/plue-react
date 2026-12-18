@@ -49,6 +49,78 @@ describe("the lines of a trace a recorder still writes", () => {
     NodeFs.writeFileSync(file, `9 one\n${opened}`)
     expect(ObservedReads.stepLength(file)).toBe(6)
   })
+
+  it("waits past the status open until concurrent unfinished calls resume so ENOENT lookups are not cut off", () => {
+    const root = directory()
+    const file = Path.join(root, "trace")
+    const missing = Path.join(root, "pyvenv.cfg")
+    const served = Path.join(root, "site.txt")
+    NodeFs.writeFileSync(served, "ok\n")
+    // Background process 12 starts an ENOENT stat right before shell 9 opens the status file, and resumes right after.
+    const text = [
+      `9 execve("/bin/sh", ["/bin/sh", "-c", "x", "${file}.status"], 0x1) = 0`,
+      `12 newfstatat(AT_FDCWD, "${missing}", <unfinished ...>`,
+      `9 openat(AT_FDCWD, "${file}.status", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3`,
+      "12 <... newfstatat resumed>0x7ff0, 0) = -1 ENOENT (No such file or directory)",
+      `12 openat(AT_FDCWD, "${served}", O_RDONLY) = 4`
+    ].join("\n") + "\n"
+    NodeFs.writeFileSync(file, text)
+    const cut = ObservedReads.stepLength(file)
+    expect(cut).toBe(text.indexOf(`12 openat(AT_FDCWD, "${served}"`))
+    // Parsing [0, cut) records `missing` as missing (not found -> "was removed while it ran"), so observe() succeeds.
+    const own = ObservedReads.read(ObservedReads.wholeLinesOf(file, 0, cut), root)
+    expect(own.refusals).toEqual([])
+    expect(own.missing.has(missing)).toBe(true)
+    expect(own.found.has(missing)).toBe(false)
+    const observed = ObservedReads.observe(own, {
+      root,
+      ignore: [file, `${file}.status`],
+      startedMs: Date.now() + 10_000
+    })
+    expect("refusal" in observed).toBe(false)
+    // And servedBy starts cleanly at `cut` with no orphan `<... resumed>` line.
+    const after = ObservedReads.servedBy(
+      ObservedReads.wholeLinesOf(file, 0, cut),
+      ObservedReads.wholeLinesOf(file, cut),
+      root
+    )
+    expect(after.refusals).toEqual([])
+    expect([...after.found.keys()]).toEqual([served])
+  })
+
+  it("handles an unfinished status open, overlapping unfinished calls, and permanently open calls", () => {
+    const file = Path.join(directory(), "trace")
+    // 1. The status open itself is `<unfinished ...>` and resumes after a background call.
+    const splitStatus = [
+      `9 openat(AT_FDCWD, "${file}.status", O_WRONLY|O_CREAT|O_TRUNC, 0666 <unfinished ...>`,
+      "12 newfstatat(AT_FDCWD, \"/nope\", 0x1, 0) = -1 ENOENT (No such file or directory)",
+      `9 <... openat resumed>) = 3<${file}.status>`,
+      "12 openat(AT_FDCWD, \"/after\", O_RDONLY) = 4"
+    ].join("\n") + "\n"
+    NodeFs.writeFileSync(file, splitStatus)
+    expect(ObservedReads.stepLength(file)).toBe(splitStatus.indexOf("12 openat(AT_FDCWD, \"/after\""))
+
+    // 2. Two overlapping unfinished calls across the status open settle at the first clean boundary.
+    const overlapping = [
+      "12 openat(AT_FDCWD, \"/a\", O_RDONLY <unfinished ...>",
+      `9 openat(AT_FDCWD, "${file}.status", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3`,
+      "13 newfstatat(AT_FDCWD, \"/b\", <unfinished ...>",
+      "12 <... openat resumed>) = -1 ENOENT (No such file or directory)",
+      "13 <... newfstatat resumed>0x1, 0) = -1 ENOENT (No such file or directory)",
+      "12 openat(AT_FDCWD, \"/after\", O_RDONLY) = 4"
+    ].join("\n") + "\n"
+    NodeFs.writeFileSync(file, overlapping)
+    expect(ObservedReads.stepLength(file)).toBe(overlapping.indexOf("12 openat(AT_FDCWD, \"/after\""))
+
+    // 3. A call that never resumes in the file falls back to the end of the status open line.
+    const blocked = [
+      "12 openat(AT_FDCWD, \"/tmp/fifo\", O_RDONLY <unfinished ...>",
+      `9 openat(AT_FDCWD, "${file}.status", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3`,
+      "13 openat(AT_FDCWD, \"/after\", O_RDONLY) = 4"
+    ].join("\n") + "\n"
+    NodeFs.writeFileSync(file, blocked)
+    expect(ObservedReads.stepLength(file)).toBe(blocked.indexOf("13 openat(AT_FDCWD, \"/after\""))
+  })
 })
 
 describe("what a program a step left read while the steps after it ran", () => {

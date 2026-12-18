@@ -1167,7 +1167,9 @@ describe("a program a step leaves running, where its job cannot keep it", () => 
         await write("site/x.txt", "bad\n")
         await Fs.writeFile(Path.join(fake, "refuse"), "")
         expect(await run(["ask"])).toEqual({ serve: "ran", ask: "failed" })
-        expect(logs).toContain("//:serve  runs again for //:ask: it left a program running for the steps after it")
+        expect(logs, logs.join("\n")).toContain(
+          "//:serve  runs again for //:ask: it left a program running for the steps after it"
+        )
         expect(logs.filter((line) => line.startsWith(said))).toHaveLength(1)
         expect(running(`python3 -m http.server ${port} --bind 127.0.0.1 --directory site`)).toEqual([])
       },
