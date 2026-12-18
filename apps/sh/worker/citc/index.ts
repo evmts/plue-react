@@ -14,7 +14,13 @@ export {
   sha1Hex,
   sha256Hex,
 } from "./GitFormat.ts"
-export { handleHubRequest, type HubHttpOptions } from "./Http.ts"
+export {
+  authenticateHubRequest,
+  errorToStatus as citcErrorToStatus,
+  handleHubRequest,
+  type AuthenticatedPrincipal,
+  type HubHttpOptions,
+} from "./Http.ts"
 export {
   Hub,
   HubLive,
@@ -64,6 +70,7 @@ export {
 } from "./MetadataStore.ts"
 export {
   DEFAULT_MAX_BLOB_BYTES,
+  DEFAULT_MAX_STREAM_BLOB_BYTES,
   ObjectStore,
   ObjectStoreMemory,
   ObjectStoreR2,
@@ -71,4 +78,6 @@ export {
   type ObjectStoreService,
   type ObjectStoreWriteError,
   type R2BucketBinding,
+  type R2ObjectHandle,
+  type StreamingR2BucketBinding,
 } from "./ObjectStore.ts"

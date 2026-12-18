@@ -186,13 +186,16 @@ export const repositorySources = (
           if (!owner || !repo || canonicalSlug(owner, repo) !== slug || (!operator && !admission.isApproved(owner, repo))) return yield* Effect.fail(forbidden())
           const record = yield* read(slug)
           if (!record || (record.state === "ready" && !admission.isApproved(owner, repo))) {
-            const visible = yield* hub
-              .listRepos(user.login)
-              .pipe(
-                Effect.mapError(() => unavailable("source_status_unavailable", "Repository status unavailable.")),
-              )
+            const existing = yield* hub.getRepo(user.login, slug).pipe(
+              Effect.as(true),
+              Effect.catch((error) =>
+                error._tag === "HubNotFoundError" || error._tag === "HubPermissionError"
+                  ? Effect.succeed(false)
+                  : Effect.fail(unavailable("source_status_unavailable", "Repository status unavailable.")),
+              ),
+            )
             return {
-              state: visible.some((r) => r.id === slug) ? "existing" : "unadded",
+              state: existing ? "existing" : "unadded",
               canAdd: operator,
               canResume: false,
             } satisfies Status
@@ -219,12 +222,16 @@ export const repositorySources = (
             const prior = yield* journal.get(sourceRequestKey(slug))
             const previous = prior ? (JSON.parse(prior) as ImportRecord) : null
             if (previous && !canReplace(user, previous)) return yield* status(user, slug)
-            const visible = yield* hub
-              .listRepos(user.login)
+            const workspaceAvailable = previous?.workspaceAvailable ?? (yield* hub
+              .getRepo(user.login, slug)
               .pipe(
-                Effect.mapError(() => unavailable("source_status_unavailable", "Repository status unavailable.")),
-              )
-            const workspaceAvailable = previous?.workspaceAvailable ?? visible.some((r) => r.id === slug)
+                Effect.as(true),
+                Effect.catch((error) =>
+                  error._tag === "HubNotFoundError" || error._tag === "HubPermissionError"
+                    ? Effect.succeed(false)
+                    : Effect.fail(unavailable("source_status_unavailable", "Repository status unavailable.")),
+                ),
+              ))
             const input: RepositorySourceInput = {
               operationId: crypto.randomUUID(),
               actorId: user.id,

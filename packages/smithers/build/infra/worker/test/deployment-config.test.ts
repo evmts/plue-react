@@ -223,6 +223,8 @@ describe("cache credential verification", () => {
     expect(Number.isInteger(findMissingBudget.simple.limit)).toBe(true)
     // One findMissing fans out to up to a thousand metered probes, so its
     // budget is the tighter one, counted in its own namespace.
+    expect(credentialRequestBudget.simple.limit).toBeGreaterThanOrEqual(120_000)
+    expect(findMissingBudget.simple.limit).toBeGreaterThanOrEqual(6_000)
     expect(findMissingBudget.simple.limit).toBeLessThan(credentialRequestBudget.simple.limit)
   })
 

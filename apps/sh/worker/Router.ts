@@ -34,6 +34,12 @@ import { forwardWaitlistJoin, isWaitlistJoin } from "./WaitlistProxy.ts"
 
 import { canonicalSlug } from "./RepositoryAdmission.ts"
 import type { RepositorySources } from "./RepositorySource.ts"
+import {
+  classifyRouterRateRoute,
+  clientRateIdentity,
+  type EdgeRateLimiter,
+  rateLimitedResponse,
+} from "./RateLimit.ts"
 
 export interface SandboxWebSocketHandler {
   readonly upgrade: (request: Request, sandboxId: string, user: User) => Effect.Effect<Response>
@@ -56,6 +62,7 @@ export interface RouterDeps {
   readonly ws: SandboxWebSocketHandler
   readonly sources?: RepositorySources
   readonly citc?: CitcHubBridge
+  readonly rateLimit?: EdgeRateLimiter
 }
 
 const json = (body: unknown, status = 200, headers?: Record<string, string>): Response =>
@@ -151,14 +158,26 @@ export const handleRequest = (
       return json(user && deps.hub.admission.canProvision(user.login) ? { approved, canAdd: true } : { approved })
     }
 
-    // --- Health check (unauthenticated) ---
+    const enforceRateLimit = (userId?: string) =>
+      Effect.gen(function* () {
+        if (!deps.rateLimit) return undefined
+        const route = classifyRouterRateRoute(method, path)
+        if (!route) return undefined
+        const key = clientRateIdentity(request, userId)
+        if (!key) return undefined
+        const verdict = yield* Effect.promise(() => deps.rateLimit!.check(route, key))
+        return verdict.allowed ? undefined : rateLimitedResponse(verdict.retryAfterSeconds)
+      })
+
+    // --- Health check (unauthenticated, O(1)) ---
     if (path === "/api/health" && method === "GET") {
-      const health = yield* Effect.result(deps.hub.listSandboxes(
-        { id: "health", login: "health", avatarUrl: "", role: "user" },
-        { kind: "empty" },
-      ))
-      if (Result.isFailure(health)) return errorResponse(health.failure)
+      yield* deps.hub.ping()
       return json({ ok: true, service: "smithers-sh" })
+    }
+
+    if (path.startsWith("/auth/") || path.startsWith("/api/auth/")) {
+      const throttled = yield* enforceRateLimit()
+      if (throttled) return throttled
     }
 
     // --- Hosted GitHub App OAuth pass-through via CHAT_API (smithers.sh) ---
@@ -259,12 +278,16 @@ export const handleRequest = (
     if (deps.citc && (path.startsWith("/api/hub/v1/") || path.startsWith("/v1/"))) {
       // Authenticate optional smithers.sh session cookie / bearer token (direct `sh1.` tokens verify inside `handleHubRequest`)
       const maybeShUser = yield* authenticateRequest(request, deps.auth)
+      const throttled = yield* enforceRateLimit(maybeShUser?.id)
+      if (throttled) return throttled
       const person = yield* authenticatePersonMergeRequest(request, deps.auth)
       return yield* deps.citc.handleHttp(request, maybeShUser?.login, person && person.id === maybeShUser?.id && person.login === maybeShUser.login ? { personAction: true } : undefined)
     }
 
     // --- Session info ---
     if (path === "/api/session" && method === "GET") {
+      const throttled = yield* enforceRateLimit()
+      if (throttled) return throttled
       const maybeUser = yield* lookupSession(request, deps.auth)
       if (maybeUser === undefined) return json({ error: "session_unavailable", message: "Could not check your account. Try again." }, 503)
       if (!maybeUser && !deps.auth.chatApi && !deps.auth.githubClientId && !deps.auth.allowDevLogin) {
@@ -284,6 +307,8 @@ export const handleRequest = (
     const userRes = yield* Effect.result(requireUser(yield* authenticateRequest(request, deps.auth)))
     if (Result.isFailure(userRes)) return errorResponse(userRes.failure)
     const user = userRes.success
+    const throttled = yield* enforceRateLimit(user.id)
+    if (throttled) return throttled
 
     const sourceRoute = /^\/api\/repos\/([^/]+)\/([^/]+)\/(source|add|add\/launch)$/.exec(path)
     if (sourceRoute) {
@@ -494,6 +519,7 @@ export const handleRequest = (
         if (Result.isFailure(bodyRes)) {
           return json({ error: "bad_request", message: bodyRes.failure.message }, 400)
         }
+        yield* deps.hub.recordComputeActivity(sandboxId)
         const execRes = yield* Effect.result(
           deps.terminal.exec(sandboxId, bodyRes.success.command, bodyRes.success.timeoutMs),
         )
@@ -513,6 +539,7 @@ export const handleRequest = (
           const access = yield* Effect.result(deps.citc.ensureSandbox(user.login, sbRes.success))
           if (Result.isFailure(access)) return errorResponse(access.failure)
         }
+        yield* deps.hub.recordComputeActivity(sandboxId)
         return yield* deps.ws.upgrade(request, sandboxId, user)
       }
     }

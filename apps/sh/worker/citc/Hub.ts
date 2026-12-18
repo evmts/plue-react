@@ -181,6 +181,12 @@ export interface HubService {
 
   readonly getRole: (actor: string, repoId: string) => Effect.Effect<RepoRole | undefined, HubError>
 
+  readonly getRepo: (
+    actor: string,
+    repoId: string,
+    allowedRepos?: ReadonlyArray<string>,
+  ) => Effect.Effect<RepoRecord, HubError>
+
   readonly listRepos: (
     actor: string,
     allowedRepos?: ReadonlyArray<string>,
@@ -217,11 +223,35 @@ export interface HubService {
     sandboxScope?: string,
   ) => Effect.Effect<string, HubError>
 
+  readonly checkBlobPutAccess?: (
+    actor: string,
+    sandboxScope?: string,
+  ) => Effect.Effect<void, HubError>
+
+  readonly checkBlobReadAccess?: (
+    actor: string,
+    sha256: string,
+    allowedRepos?: ReadonlyArray<string>,
+    sandboxScope?: string,
+    isRepoAllowed?: (repo: RepoRecord) => boolean,
+  ) => Effect.Effect<void, HubError>
+
+  readonly recordVerifiedBlob?: (
+    actor: string,
+    input: {
+      readonly sha256: string
+      readonly gitOid: string
+      readonly byteLength: number
+      readonly sandboxScope?: string
+    },
+  ) => Effect.Effect<void, HubError>
+
   readonly getBlob: (
     actor: string,
     sha256: string,
     allowedRepos?: ReadonlyArray<string>,
     sandboxScope?: string,
+    isRepoAllowed?: (repo: RepoRecord) => boolean,
   ) => Effect.Effect<Uint8Array, HubError>
 
   readonly getBlobsBatch: (
@@ -229,6 +259,7 @@ export interface HubService {
     sha256s: ReadonlyArray<string>,
     allowedRepos?: ReadonlyArray<string>,
     sandboxScope?: string,
+    isRepoAllowed?: (repo: RepoRecord) => boolean,
   ) => Effect.Effect<ReadonlyArray<BatchBlobEntry>, HubError>
 
   readonly commit: (input: CommitInput) => Effect.Effect<CommitRecord & { readonly sandboxGeneration?: number }, HubError>
@@ -343,7 +374,7 @@ interface VerifiedGitBlob { readonly sha256: string; readonly gitOid: string; re
 const NS_BLOB_SCOPE = "blob_scope"
 
 const MAX_BATCH_BLOBS = 128
-const MAX_BATCH_BYTES = 32 * 1024 * 1024
+const MAX_BATCH_BYTES = 8 * 1024 * 1024
 const CAS_MAX_RETRIES = 16
 
 interface BlobScopeRecord {
@@ -563,9 +594,32 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
       sha256: string,
       allowedRepos?: ReadonlyArray<string>,
       sandboxScope?: string,
+      isRepoAllowed?: (repo: RepoRecord) => boolean,
     ): Effect.Effect<void, HubError> =>
       Effect.gen(function* () {
-        const raw = yield* meta.get(NS_BLOB_SCOPE, sha256)
+        const clean = sha256.toLowerCase()
+        if (!/^[0-9a-f]{64}$/.test(clean)) {
+          return yield* Effect.fail(new HubInvalidInputError({ field: "sha256", message: `invalid sha256 hex digest: ${sha256}` }))
+        }
+        const repoCache = new Map<string, RepoRecord | null>()
+        const loadOptionalRepo = (repoId: string): Effect.Effect<RepoRecord | null, HubError> =>
+          Effect.gen(function* () {
+            if (repoCache.has(repoId)) return repoCache.get(repoId)!
+            const rawRepo = yield* meta.get(NS_REPO, repoId)
+            const parsed = rawRepo === undefined ? null : (JSON.parse(rawRepo) as RepoRecord)
+            repoCache.set(repoId, parsed)
+            return parsed
+          })
+        const checkRepoAllowed = (repoId: string): Effect.Effect<RepoRecord | null, HubError> =>
+          Effect.gen(function* () {
+            if (allowedRepos !== undefined && !allowedRepos.includes(repoId)) return null
+            const repo = yield* loadOptionalRepo(repoId)
+            if (repo === null) return null
+            if (isRepoAllowed !== undefined && !isRepoAllowed(repo)) return null
+            return repo
+          })
+
+        const raw = yield* meta.get(NS_BLOB_SCOPE, clean)
         const scope = parseBlobScope(raw)
         if (scope.publicStore) return
         if (sandboxScope !== undefined) {
@@ -573,17 +627,19 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
           const sandbox = sandboxRaw === undefined ? undefined : JSON.parse(sandboxRaw) as SandboxRecord
           if (sandbox && canAccessSandbox(actor, sandbox)) {
             if (scope.sandboxUploads.includes(sandboxScope)) return
-            if (sandbox.overlay.some((entry) => entry.op === "put" && entry.sha256 === sha256 &&
-                (allowedRepos === undefined || allowedRepos.includes(entry.repoId)))) return
+            for (const entry of sandbox.overlay) {
+              if (entry.op !== "put" || entry.sha256 !== clean) continue
+              if ((yield* checkRepoAllowed(entry.repoId)) !== null) return
+            }
             for (const mount of sandbox.mounts) {
-              if (allowedRepos !== undefined && !allowedRepos.includes(mount.repoId)) continue
+              if ((yield* checkRepoAllowed(mount.repoId)) === null) continue
               for (const commitId of new Set([mount.baseCommitId, ...Object.values(sandbox.commitReceipts ?? {})])) {
                 const rawCommit = yield* meta.get(NS_COMMIT, commitKey(mount.repoId, commitId))
                 if (rawCommit === undefined) continue
                 const commit = JSON.parse(rawCommit) as CommitRecord
-                if (commit.manifestSha256 === sha256) return
+                if (commit.manifestSha256 === clean) return
                 const entries = yield* decodeCommitEntries(mount.repoId, commitId)
-                if (entries.some((entry) => entry.sha256 === sha256)) return
+                if (entries.some((entry) => entry.sha256 === clean)) return
               }
             }
           }
@@ -592,17 +648,15 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
           }))
         }
         if (scope.uploaders.includes(actor)) {
-          if (allowedRepos === undefined) return
-          const allowedFreshOrInScope =
-            (scope.repos.length === 0 && scope.sandboxes.length === 0) ||
-            scope.repos.some((r) => allowedRepos.includes(r))
-          if (allowedFreshOrInScope) return
+          if (allowedRepos === undefined && isRepoAllowed === undefined) return
+          if (scope.repos.length === 0 && scope.sandboxes.length === 0) return
+          for (const repoId of scope.repos) {
+            if ((yield* checkRepoAllowed(repoId)) !== null) return
+          }
         }
         for (const repoId of scope.repos) {
-          if (allowedRepos !== undefined && !allowedRepos.includes(repoId)) continue
-          const rawRepo = yield* meta.get(NS_REPO, repoId)
-          if (rawRepo === undefined) continue
-          const repo = JSON.parse(rawRepo) as RepoRecord
+          const repo = yield* checkRepoAllowed(repoId)
+          if (repo === null) continue
           const role = yield* resolveActorRole(actor, repo)
           if (role !== undefined) return
         }
@@ -611,12 +665,10 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
           if (sbxRaw === undefined) continue
           const sbx = JSON.parse(sbxRaw) as SandboxRecord
           if (!canAccessSandbox(actor, sbx)) continue
-          const hit = sbx.overlay.find((e) => e.op === "put" && e.sha256 === sha256)
+          const hit = sbx.overlay.find((e) => e.op === "put" && e.sha256 === clean)
           if (hit === undefined) continue
-          if (allowedRepos !== undefined && !allowedRepos.includes(hit.repoId)) continue
-          const rawRepo = yield* meta.get(NS_REPO, hit.repoId)
-          if (rawRepo === undefined) continue
-          const repo = JSON.parse(rawRepo) as RepoRecord
+          const repo = yield* checkRepoAllowed(hit.repoId)
+          if (repo === null) continue
           const role = yield* resolveActorRole(actor, repo)
           if (role !== undefined) return
         }
@@ -1372,6 +1424,12 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
           return yield* resolveActorRole(actor, repo)
         }).pipe(Effect.withSpan("Hub.getRole")),
 
+      getRepo: (actor, repoId, allowedRepos) =>
+        requireRead(actor, repoId, allowedRepos).pipe(
+          Effect.map(({ repo }) => repo),
+          Effect.withSpan("Hub.getRepo"),
+        ),
+
       listRepos: (actor, allowedRepos) =>
         Effect.gen(function* () {
           const allRaw = yield* meta.list(NS_REPO)
@@ -1407,6 +1465,55 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
       getTreeSfs1: (actor, repoId, commitId) =>
         readTreeSfs1Internal(actor, repoId, commitId).pipe(Effect.withSpan("Hub.getTreeSfs1")),
 
+      checkBlobPutAccess: (actor, sandboxScope) =>
+        Effect.gen(function* () {
+          if (sandboxScope !== undefined) {
+            const raw = yield* meta.get(NS_SANDBOX, sandboxScope)
+            const sandbox = raw === undefined ? undefined : JSON.parse(raw) as SandboxRecord
+            if (!sandbox || !canAccessSandbox(actor, sandbox)) {
+              return yield* Effect.fail(new HubPermissionError({
+                actor, repo: "sandbox", action: "write", message: "Sandbox access denied.",
+              }))
+            }
+          }
+        }).pipe(Effect.withSpan("Hub.checkBlobPutAccess")),
+
+      checkBlobReadAccess: (actor, sha256, allowedRepos, sandboxScope, isRepoAllowed) =>
+        requireBlobReadAccess(actor, sha256, allowedRepos, sandboxScope, isRepoAllowed).pipe(
+          Effect.withSpan("Hub.checkBlobReadAccess"),
+        ),
+
+      recordVerifiedBlob: (actor, info) =>
+        Effect.gen(function* () {
+          const cleanSha = info.sha256.toLowerCase()
+          const cleanOid = info.gitOid.toLowerCase()
+          if (!/^[0-9a-f]{64}$/.test(cleanSha) || !/^[0-9a-f]{40}$/.test(cleanOid) || !Number.isSafeInteger(info.byteLength) || info.byteLength < 0) {
+            return yield* Effect.fail(new HubInvalidInputError({ field: "blob", message: "Invalid verified blob metadata" }))
+          }
+          if (info.sandboxScope !== undefined) {
+            const raw = yield* meta.get(NS_SANDBOX, info.sandboxScope)
+            const sandbox = raw === undefined ? undefined : JSON.parse(raw) as SandboxRecord
+            if (!sandbox || !canAccessSandbox(actor, sandbox)) {
+              return yield* Effect.fail(new HubPermissionError({
+                actor, repo: "sandbox", action: "write", message: "Sandbox access denied.",
+              }))
+            }
+          }
+          const verified: VerifiedGitBlob = { sha256: cleanSha, gitOid: cleanOid, byteLength: info.byteLength }
+          const verifiedJson = JSON.stringify(verified)
+          const existing = yield* meta.get(NS_BLOB_GIT_OID, cleanSha)
+          const previousVerified = yield* meta.get(NS_VERIFIED_BLOB, cleanSha)
+          if ((existing !== undefined && existing !== JSON.stringify(cleanOid)) || (previousVerified !== undefined && previousVerified !== verifiedJson)) {
+            return yield* Effect.fail(new HubStorageError({ operation: "blob.verify", message: "Immutable blob identity conflict" }))
+          }
+          yield* meta.createIfAbsent(NS_BLOB_GIT_OID, cleanSha, JSON.stringify(cleanOid))
+          yield* meta.createIfAbsent(NS_VERIFIED_BLOB, cleanSha, verifiedJson)
+          yield* recordBlobScope(cleanSha, {
+            uploader: actor,
+            ...(info.sandboxScope !== undefined ? { sandboxUploader: info.sandboxScope } : {}),
+          })
+        }).pipe(Effect.withSpan("Hub.recordVerifiedBlob")),
+
       putBlob: (actor, bytes, expectedSha256, sandboxScope) =>
         Effect.gen(function* () {
           if (sandboxScope !== undefined) {
@@ -1417,19 +1524,19 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
             }))
           }
           return yield* storeBlobWithGitOid(bytes, {
-          ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
-          uploader: actor,
-          ...(sandboxScope !== undefined ? { sandboxUploader: sandboxScope } : {}),
-        })
+            ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
+            uploader: actor,
+            ...(sandboxScope !== undefined ? { sandboxUploader: sandboxScope } : {}),
+          })
         }).pipe(Effect.withSpan("Hub.putBlob")),
 
-      getBlob: (actor, sha256, allowedRepos, sandboxScope) =>
+      getBlob: (actor, sha256, allowedRepos, sandboxScope, isRepoAllowed) =>
         Effect.gen(function* () {
-          yield* requireBlobReadAccess(actor, sha256, allowedRepos, sandboxScope)
+          yield* requireBlobReadAccess(actor, sha256, allowedRepos, sandboxScope, isRepoAllowed)
           return yield* objects.get(sha256)
         }).pipe(Effect.withSpan("Hub.getBlob")),
 
-      getBlobsBatch: (actor, sha256s, allowedRepos, sandboxScope) =>
+      getBlobsBatch: (actor, sha256s, allowedRepos, sandboxScope, isRepoAllowed) =>
         Effect.gen(function* () {
           if (sha256s.length > MAX_BATCH_BLOBS) {
             return yield* Effect.fail(
@@ -1442,7 +1549,7 @@ export const HubLive: Layer.Layer<Hub, never, ObjectStore | MetadataStore> = Lay
           const results: Array<BatchBlobEntry> = []
           let totalBytes = 0
           for (const h of sha256s) {
-            yield* requireBlobReadAccess(actor, h, allowedRepos, sandboxScope)
+            yield* requireBlobReadAccess(actor, h, allowedRepos, sandboxScope, isRepoAllowed)
             const bytes = yield* objects.get(h)
             totalBytes += bytes.byteLength
             if (totalBytes > MAX_BATCH_BYTES) {

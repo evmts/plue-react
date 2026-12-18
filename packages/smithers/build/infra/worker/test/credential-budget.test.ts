@@ -285,4 +285,91 @@ describe("Rate Limiting bindings", () => {
     expect(requests.keys).toEqual(["dev_alice/digest-1"])
     expect(probes.keys).toEqual(["dev_alice/digest-2"])
   })
+
+  it("partitions rate-limit keys when a partitionKey is provided", async () => {
+    const requests = binding(true)
+    const probes = binding(true)
+    const budget = makeCredentialBudget(requests, probes, "prod")
+
+    expect(await budget.charge("digest-1", "request", undefined, "iphash-a")).toBe(true)
+    expect(await budget.charge("digest-1", "findMissing", undefined, "iphash-b")).toBe(true)
+
+    expect(requests.keys).toEqual(["prod/digest-1/iphash-a"])
+    expect(probes.keys).toEqual(["prod/digest-1/iphash-b"])
+  })
+
+  it("fails open with safe warnings when the Rate Limiting binding throws or returns invalid outcomes", async () => {
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      const throwing: RateLimit = {
+        limit: async () => {
+          throw Object.assign(new Error("secret-binding-token"), { code: "ERATE_INTERNAL" })
+        }
+      }
+      const returningNull: RateLimit = {
+        limit: async () => null as unknown as RateLimitOutcome
+      }
+      const returningPrimitive: RateLimit = {
+        limit: async () => "invalid" as unknown as RateLimitOutcome
+      }
+      const returningMalformed: RateLimit = {
+        limit: async () => ({ success: "yes" }) as unknown as RateLimitOutcome
+      }
+
+      const throwBudget = makeCredentialBudget(throwing, throwing, "prod")
+      expect(await throwBudget.charge("digest-1", "request")).toBe(true)
+
+      const nullBudget = makeCredentialBudget(returningNull, returningNull, "prod")
+      expect(await nullBudget.charge("digest-1", "findMissing")).toBe(true)
+
+      const primitiveBudget = makeCredentialBudget(returningPrimitive, returningPrimitive, "prod")
+      expect(await primitiveBudget.charge("digest-1", "request")).toBe(true)
+
+      const malformedBudget = makeCredentialBudget(returningMalformed, returningMalformed, "prod")
+      expect(await malformedBudget.charge("digest-1", "findMissing")).toBe(true)
+
+      expect(warnings).toHaveBeenCalledTimes(4)
+      expect(String(warnings.mock.calls[0]?.[0])).toContain("code=RATE_LIMIT_FAILED")
+      expect(String(warnings.mock.calls[0]?.[0])).not.toContain("secret-binding-token")
+      expect(String(warnings.mock.calls[1]?.[0])).toContain("code=RATE_LIMIT_INVALID")
+    } finally {
+      warnings.mockRestore()
+    }
+  })
+
+  it("passes cf-connecting-ip digest partitionKey only when header is non-empty", async () => {
+    const calls: Array<readonly [string, CredentialBudgetRoute, string | undefined]> = []
+    const { handler } = makeHandler({
+      async charge(credentialDigest, route, _signal, partitionKey) {
+        calls.push([credentialDigest, route, partitionKey])
+        return true
+      }
+    })
+
+    await handler(
+      request(`/ac/${keyDigest}`, readToken, {
+        headers: { "cf-connecting-ip": " 203.0.113.10 " }
+      })
+    )
+    await handler(
+      request("/cas/findMissing", readToken, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
+        body: JSON.stringify({ digests: [digest] })
+      })
+    )
+    await handler(
+      request(`/ac/${keyDigest}`, readToken, {
+        headers: { "cf-connecting-ip": "   " }
+      })
+    )
+
+    const expectedIpPartition = sha256("203.0.113.10").slice(0, 16)
+    expect(calls).toEqual([
+      [sha256(readToken), "request", expectedIpPartition],
+      [sha256(readToken), "request", expectedIpPartition],
+      [sha256(readToken), "findMissing", expectedIpPartition],
+      [sha256(readToken), "request", undefined]
+    ])
+  })
 })

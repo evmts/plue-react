@@ -378,7 +378,7 @@ export const sandboxToken: Config.Config<Redacted.Redacted<string>> = Config.Red
  * @since 0.1.0
  */
 export const credentialRequestBudget = {
-  simple: { limit: 12_000, period: 60 }
+  simple: { limit: 120_000, period: 60 }
 } as const
 
 /**
@@ -394,7 +394,7 @@ export const credentialRequestBudget = {
  * @since 0.1.0
  */
 export const findMissingBudget = {
-  simple: { limit: 600, period: 60 }
+  simple: { limit: 6_000, period: 60 }
 } as const
 
 /**
@@ -588,7 +588,7 @@ export const sandboxImageRepository = "smithers-sandbox"
  * @category constants
  * @since 0.1.0
  */
-export const maxSandboxInstances = 20
+export const maxSandboxInstances = 250
 
 /**
  * The container application behind one instance type.

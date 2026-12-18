@@ -1407,7 +1407,7 @@ describe("findMissing", () => {
     const response = await handler(jsonRequest("/cas/findMissing", { digests }, { method: "POST" }))
 
     expect(response.status).toBe(413)
-    expect((await response.json()).error).toContain("1000")
+    expect((await response.json()).error).toContain(String(maxFindMissingDigests))
   })
 
   test("accepts exactly the digest bound", async () => {

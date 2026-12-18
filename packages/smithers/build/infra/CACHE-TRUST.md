@@ -300,7 +300,7 @@ The read credential is public within the organization, so the question is not
 whether it leaks but what a holder can make the service spend. Two reader
 routes are metered out of proportion to their request size:
 
-- `POST /cas/findMissing` probes up to 1000 digests per request, one R2 `HEAD`
+- `POST /cas/findMissing` probes up to 256 digests per request, one R2 `HEAD`
   each, so one 67 KB request is a thousand Class B operations.
 - `GET /ac/{key}` maintains the `last_accessed_at` the retention sweep orders
   by. It reads the row and writes it only when the last access is more than
@@ -319,8 +319,8 @@ and the method authorized, and before any store is touched:
 
 | Budget                  | Binding                     | Per credential, per minute, per Cloudflare location |
 | ----------------------- | --------------------------- | --------------------------------------------------- |
-| Every cache request     | `CACHE_REQUEST_BUDGET`      | 12000 requests                                      |
-| `POST /cas/findMissing` | `CACHE_FIND_MISSING_BUDGET` | 600 findMissing probes, on top of the request       |
+| Every cache request     | `CACHE_REQUEST_BUDGET`      | 120000 requests                                     |
+| `POST /cas/findMissing` | `CACHE_FIND_MISSING_BUDGET` | 6000 findMissing probes, on top of the request      |
 
 A request over budget is answered `429` with `Retry-After: 10` and its body is
 discarded unread; the CLI treats it as a miss for that target or drops that
@@ -332,9 +332,12 @@ artifact references needs eight probes. A 520-file publication needs five.
 Concurrent publishers share the limits; sufficiently large bursts can receive
 `429` and skip a publication while retaining subsequent cache reads.
 
-What the budget bounds is the bill. At the deployed limits one credential can
-drive at most 600 x 1000 = 600000 R2 `HEAD` operations a minute at one
-location, about 36 million an hour, plus 12000 other metered operations a
+When `cf-connecting-ip` is present, counters partition further by a short
+client-IP digest so a single noisy caller sharing a credential does not exhaust
+the POP for every other job. Binding errors fail open with diagnostic logging
+so transient Rate Limiting outages do not take down the cache. What the budget
+bounds per partition at one location is 6000 x 256 = 1536000 R2 `HEAD`
+operations a minute, about 92 million an hour, plus 120000 other metered operations a
 minute. Multiply by the Cloudflare locations the holder can reach and by the
 read credentials issued; that product is what a leaked read token can cost
 until it is rotated.

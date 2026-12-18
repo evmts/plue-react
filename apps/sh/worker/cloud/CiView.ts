@@ -4,7 +4,8 @@ import { digest, type Sql } from "./Cache.ts"
 import type { TeamClassifierRow } from "./TeamClassifier.ts"
 
 const noStore = { "cache-control": "private, no-store" }
-const empty = (status: number) => new Response(null, { status, headers: noStore })
+const empty = (status: number, headers?: Record<string, string>) =>
+  new Response(null, { status, headers: headers ? { ...noStore, ...headers } : noStore })
 
 /** Only the host supplies box identity. This projection has no path to scheduling,
  * the verdict, machine lifecycle or the billing ledger. */
@@ -28,10 +29,48 @@ export function ciViews(sql: Sql, now: () => number) {
   const upload = async (box: string, run: string, request: Request) => {
     const length = Number(request.headers.get("content-length"))
     if (request.method !== "POST" || !Number.isSafeInteger(length) || length <= 0 || length > maxProgressBytes) return empty(400)
-    const current = sql.exec(`SELECT bytes,updated FROM sh_ci_views JOIN sh_ci_runs USING(run)
+    const offsetHeader = request.headers.get("x-progress-offset")
+    const incremental = offsetHeader !== null
+    let offset = 0
+    if (incremental) {
+      if (!/^\d+$/.test(offsetHeader)) return empty(400)
+      offset = Number(offsetHeader)
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset + length > maxProgressBytes) return empty(400)
+    }
+
+    const current = sql.exec(`SELECT bytes,updated,rows FROM sh_ci_views JOIN sh_ci_runs USING(run)
       WHERE box=? AND run=? AND receipt IS NULL AND deadline>=?`, box, run, now()).toArray()[0]
     if (!current) return empty(404)
-    if (length <= Number(current.bytes)) return empty(204)
+    const currentBytes = Number(current.bytes)
+
+    if (incremental) {
+      if (offset < currentBytes && offset + length <= currentBytes) {
+        return empty(204, { "x-progress-next-offset": String(currentBytes) })
+      }
+      if (offset !== currentBytes) {
+        return empty(409, { "x-progress-next-offset": String(currentBytes) })
+      }
+      if (now() - Number(current.updated) < 500) {
+        return empty(429, { "x-progress-next-offset": String(currentBytes) })
+      }
+      const text = await request.text()
+      if (!text.endsWith("\n") || new TextEncoder().encode(text).length !== length) return empty(400)
+      const existingRows = current.rows ? (JSON.parse(String(current.rows)) as CiResult[]) : undefined
+      const rows = progress(text, existingRows)
+      if (!rows) return empty(400)
+      const nextBytes = offset + length
+      const updated = now()
+      sql.exec(`UPDATE sh_ci_views SET rows=?, bytes=?, updated=? WHERE run=? AND bytes=?
+        AND EXISTS (SELECT 1 FROM sh_ci_runs WHERE run=? AND box=? AND receipt IS NULL AND deadline>=?)`,
+        JSON.stringify(rows), nextBytes, updated, run, currentBytes, run, box, updated)
+      const after = sql.exec("SELECT bytes FROM sh_ci_views WHERE run=?", run).toArray()[0]
+      if (Number(after?.bytes ?? -1) !== nextBytes) {
+        return empty(409, { "x-progress-next-offset": String(Number(after?.bytes ?? currentBytes)) })
+      }
+      return empty(204, { "x-progress-next-offset": String(nextBytes) })
+    }
+
+    if (length <= currentBytes) return empty(204)
     if (now() - Number(current.updated) < 500) return empty(429)
     const text = await request.text()
     const rows = progress(text)
@@ -75,11 +114,23 @@ function tick() {
     fd = fs.openSync(file, fs.constants.O_NOFOLLOW | fs.constants.O_RDONLY | fs.constants.O_NONBLOCK)
     const info = fs.fstatSync(fd)
     if (!info.isFile() || info.size > 524288 || info.size <= sent) return
-    const body = Buffer.alloc(info.size)
-    if (fs.readSync(fd, body, 0, body.length, 0) !== body.length || body.at(-1) !== 10) return
+    const deltaLen = info.size - sent
+    const chunk = Buffer.allocUnsafe(deltaLen)
+    const n = fs.readSync(fd, chunk, 0, deltaLen, sent)
+    if (n <= 0) return
+    const endIdx = chunk.lastIndexOf(10, n - 1)
+    if (endIdx < 0) return
+    const body = chunk.subarray(0, endIdx + 1)
     const req = http.request({hostname:"169.254.1.1", port:80, method:"POST", path:"/ci-progress/"+run,
-      headers:{"content-length":body.length}}, res => {
-      if (res.statusCode === 204) sent = body.length
+      headers:{"content-length":body.length, "x-progress-offset":sent}}, res => {
+      if (res.statusCode === 204) {
+        const next = Number(res.headers["x-progress-next-offset"])
+        sent = Number.isSafeInteger(next) && next > sent ? next : sent + body.length
+      }
+      else if (res.statusCode === 409) {
+        const next = Number(res.headers["x-progress-next-offset"])
+        if (Number.isSafeInteger(next) && next >= 0) sent = next
+      }
       res.resume()
     })
     pending = true

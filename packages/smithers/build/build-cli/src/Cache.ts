@@ -2233,13 +2233,14 @@ class RemoteStore {
     digests: ReadonlyArray<string>,
     cobuild?: CachePutCobuild
   ): Promise<{ readonly ok: boolean; readonly leaseLost?: boolean | undefined; readonly uploadedBytes: number }> {
+    const findMissingBatchSize = 128
     let uploadedBytes = 0
-    for (let offset = 0; offset < digests.length; offset += 128) {
+    for (let offset = 0; offset < digests.length; offset += findMissingBatchSize) {
       if (!canPublishRemote(this.circuit)) return { ok: false, uploadedBytes }
       if (offset > 0 && cobuild !== undefined && !holdsCobuildLease(cobuild)) {
         return { ok: false, leaseLost: true, uploadedBytes }
       }
-      const batch = digests.slice(offset, offset + 128)
+      const batch = digests.slice(offset, offset + findMissingBatchSize)
       const batchSet = new Set(batch)
       // Bulk probes can perform one backend lookup per digest. Keep requests
       // small and allow 25ms per lookup above the metadata publication budget,

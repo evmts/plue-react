@@ -90,14 +90,13 @@ export const prepareCitcRepository = (
   yield* requireRepositoryAdmission(admission, org, name)
   const actor = normalizeCitcActor(actorLogin)
   const hub = admittedCitcHub(yield* Hub, admission)
-  const visible = yield* hub.listRepos(actor).pipe(Effect.mapError((error) =>
+  const repoId = canonicalSlug(org, name)
+  if (!repoId) return yield* Effect.fail(hostingRefusal())
+  yield* hub.getRepo(actor, repoId).pipe(Effect.mapError((error) =>
     error._tag === "HubPermissionError" || error._tag === "HubNotFoundError"
       ? hostingRefusal()
       : new HubTransportError({ message: "Repository service unavailable.", status: 503 }),
   ))
-  const repoId = canonicalSlug(org, name)
-  if (!repoId) return yield* Effect.fail(hostingRefusal())
-  if (!visible.some((repo) => repo.id === repoId)) return yield* Effect.fail(hostingRefusal())
   yield* hub.getPublicSandboxCommit(actor, `main-${repoId.replace("/", "-")}`, repoId).pipe(Effect.mapError((error) =>
     error._tag === "HubStorageError" ? new HubTransportError({ message: "Repository service unavailable.", status: 503 }) : hostingRefusal(),
   ))
@@ -218,9 +217,13 @@ export const changesetStorageCallbacks = (
     yield* requireRepositoryAdmission(admission, org, name)
     const slug = canonicalSlug(org, name)
     if (!slug) return yield* Effect.fail(new ForbiddenError({ code: "repository_not_added", message: "Repository not added." }))
-    const repos = yield* hub.listRepos(normalizeCitcActor(user.login)).pipe(Effect.mapError(storageError))
-    const record = repos.find((entry) => entry.id === slug)
-    if (!record) return yield* Effect.fail(new ForbiddenError({ code: "repository_not_added", message: "Repository not added." }))
+    const record = yield* hub.getRepo(normalizeCitcActor(user.login), slug).pipe(
+      Effect.mapError((error) =>
+        error._tag === "HubNotFoundError" || error._tag === "HubPermissionError"
+          ? new ForbiddenError({ code: "repository_not_added", message: "Repository not added." })
+          : storageError(error),
+      ),
+    )
     return { org: record.org, repo: record.name, defaultBranch: record.defaultBranch }
   })
   return {
@@ -276,8 +279,8 @@ export const changesetStorageCallbacks = (
       const actor = normalizeCitcActor(sandbox.ownerLogin)
       const repoId = canonicalSlug(sandbox.repo.org, sandbox.repo.repo)
       if (!repoId) return yield* Effect.fail(refuse())
-      const visible = yield* hub.listRepos(actor).pipe(Effect.mapError(refuse))
-      if (!visible.some(repo => repo.id === repoId && repo.visibility === "public")) return yield* Effect.fail(new ForbiddenError({ code: "repository_not_added", message: "Repository not added." }))
+      const repo = yield* hub.getRepo(actor, repoId).pipe(Effect.mapError(refuse))
+      if (repo.visibility !== "public") return yield* Effect.fail(new ForbiddenError({ code: "repository_not_added", message: "Repository not added." }))
       const record = yield* hub.getSandbox(actor, sandbox.id).pipe(Effect.mapError(refuse))
       const mount = record.mounts[0]
       if (record.sandboxId !== sandbox.id || record.owner !== actor || record.mounts.length !== 1 || mount?.repoId !== repoId) return yield* Effect.fail(refuse())

@@ -1,6 +1,7 @@
 import { Effect } from "effect"
-import { HubPermissionError } from "./citc/Errors.ts"
+import { type HubError, HubPermissionError } from "./citc/Errors.ts"
 import type { HubService } from "./citc/Hub.ts"
+import type { RepoRecord } from "./citc/MetadataStore.ts"
 import type { RepositoryAdmission } from "./RepositoryAdmission.ts"
 
 /** App policy wraps the public Hub service; the storage SDK keeps its independent ACLs. */
@@ -10,21 +11,28 @@ export const admittedCitcHub = (hub: HubService, admission: RepositoryAdmission)
     const parts = repoId.split("/")
     return parts.length === 2 && admission.isApproved(parts[0]!, parts[1]!)
   }
+  const isApprovedPublicRepo = (repo: RepoRecord) => repo.visibility === "public" && approvedSlug(repo.id)
   const approvedRepos = (actor: string, scope?: ReadonlyArray<string>) => hub.listRepos(actor, scope).pipe(
-    Effect.map((repos) => repos.filter((repo) => repo.visibility === "public" && approvedSlug(repo.id))),
+    Effect.map((repos) => repos.filter(isApprovedPublicRepo)),
   )
-  const requireRepo = (actor: string, repoId: string) => Effect.gen(function* () {
+  const requireRepo = (actor: string, repoId: string): Effect.Effect<RepoRecord, HubError> => Effect.gen(function* () {
     if (!approvedSlug(repoId)) return yield* Effect.fail(denied(actor, repoId))
-    const repos = yield* approvedRepos(actor)
-    if (!repos.some((repo) => repo.id === repoId)) return yield* Effect.fail(denied(actor, repoId))
+    const repo = yield* hub.getRepo(actor, repoId).pipe(
+      Effect.mapError((error): HubError =>
+        error._tag === "HubNotFoundError" || error._tag === "HubPermissionError"
+          ? denied(actor, repoId)
+          : error,
+      ),
+    )
+    if (!isApprovedPublicRepo(repo)) return yield* Effect.fail(denied(actor, repoId))
+    return repo
   })
   const requireMounts = (actor: string, mounts: ReadonlyArray<{ readonly repoId: string }>) =>
     Effect.forEach(mounts, (mount) => requireRepo(actor, mount.repoId), { discard: true })
-  const scopeFor = (actor: string, scope?: ReadonlyArray<string>) => approvedRepos(actor, scope).pipe(Effect.map((repos) => repos.map((repo) => repo.id)))
+  const filterScope = (scope?: ReadonlyArray<string>) => scope?.filter(approvedSlug)
   const publicMainCommit = (actor: string, sandboxId: string, repoId: string) => Effect.gen(function* () {
-    yield* requireRepo(actor, repoId)
-    const repo = (yield* approvedRepos(actor)).find((repo) => repo.id === repoId)
-    if (!repo || sandboxId !== `main-${repo.org}-${repo.name}`) return yield* Effect.fail(denied(actor, repoId))
+    const repo = yield* requireRepo(actor, repoId)
+    if (sandboxId !== `main-${repo.org}-${repo.name}`) return yield* Effect.fail(denied(actor, repoId))
     return yield* hub.getPublicSandboxCommit(actor, sandboxId, repoId, { isTrustedOwner: admission.canProvision, expectedRef: repo.defaultBranch })
   })
   const sandboxFor = (actor: string, sandboxId: string, scope?: ReadonlyArray<string>) => Effect.gen(function* () {
@@ -52,8 +60,12 @@ export const admittedCitcHub = (hub: HubService, admission: RepositoryAdmission)
       const created = yield* Effect.result(hub.createRepo({ ...input, org, name }))
       const repo = created._tag === "Success" ? created.success : yield* Effect.gen(function* () {
         if (created.failure._tag !== "HubConflictError") return yield* Effect.fail(created.failure)
-        const existing = (yield* hub.listRepos(input.actor)).find((repo) => repo.id === `${org}/${name}` && repo.visibility === "public")
-        if (!existing || (yield* hub.getRole(input.actor, existing.id)) !== "maintainer") return yield* Effect.fail(denied(input.actor, `${org}/${name}`))
+        const existing = yield* hub.getRepo(input.actor, `${org}/${name}`).pipe(
+          Effect.catch(() => Effect.fail(denied(input.actor, `${org}/${name}`))),
+        )
+        if (existing.visibility !== "public" || (yield* hub.getRole(input.actor, existing.id)) !== "maintainer") {
+          return yield* Effect.fail(denied(input.actor, `${org}/${name}`))
+        }
         return existing
       })
       // Shared main is provisioned by this explicit operator action, never by its first viewer.
@@ -65,6 +77,7 @@ export const admittedCitcHub = (hub: HubService, admission: RepositoryAdmission)
       }
       return repo
     }),
+    getRepo: (actor, repoId, allowedRepos) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getRepo(actor, repoId, allowedRepos))),
     listRepos: approvedRepos,
     getRole: (actor, repoId) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getRole(actor, repoId))),
     grantRole: (input) => requireRepo(input.actor, input.repoId).pipe(Effect.andThen(hub.grantRole(input))),
@@ -72,8 +85,14 @@ export const admittedCitcHub = (hub: HubService, admission: RepositoryAdmission)
     getCommit: (actor, repoId, commitId) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getCommit(actor, repoId, commitId))),
     getTree: (actor, repoId, commitId) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getTree(actor, repoId, commitId))),
     getTreeSfs1: (actor, repoId, commitId) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getTreeSfs1(actor, repoId, commitId))),
-    getBlob: (actor, sha, scope, sandboxScope) => scopeFor(actor, scope).pipe(Effect.flatMap((allowed) => hub.getBlob(actor, sha, allowed, sandboxScope))),
-    getBlobsBatch: (actor, shas, scope, sandboxScope) => scopeFor(actor, scope).pipe(Effect.flatMap((allowed) => hub.getBlobsBatch(actor, shas, allowed, sandboxScope))),
+    ...(hub.checkBlobReadAccess
+      ? {
+        checkBlobReadAccess: (actor: string, sha: string, scope?: ReadonlyArray<string>, sandboxScope?: string) =>
+          hub.checkBlobReadAccess!(actor, sha, filterScope(scope), sandboxScope, isApprovedPublicRepo),
+      }
+      : {}),
+    getBlob: (actor, sha, scope, sandboxScope) => hub.getBlob(actor, sha, filterScope(scope), sandboxScope, isApprovedPublicRepo),
+    getBlobsBatch: (actor, shas, scope, sandboxScope) => hub.getBlobsBatch(actor, shas, filterScope(scope), sandboxScope, isApprovedPublicRepo),
     commit: (input) => requireRepo(input.actor, input.repoId).pipe(Effect.andThen(hub.commit(input))),
     createStack: (input) => requireRepo(input.actor, input.repoId).pipe(Effect.andThen(hub.createStack(input))),
     getStack: (actor, repoId, stackId) => requireRepo(actor, repoId).pipe(Effect.andThen(hub.getStack(actor, repoId, stackId))),

@@ -44,11 +44,10 @@ export const resolveSandboxExecution = (
     const repoId = canonicalSlug(sandbox.repo.org, sandbox.repo.repo)
     if (!repoId || repoIds.length !== 1 || repoIds[0] !== repoId) return yield* Effect.fail(refuse())
     const hub = yield* Hub
-    const visible = yield* hub.listRepos(value.owner).pipe(Effect.mapError(refuse))
-    if (!visible.some((repo) => repo.id === repoId && repo.visibility === "public")) return yield* Effect.fail(refuse())
+    const repo = yield* hub.getRepo(value.owner, repoId).pipe(Effect.mapError(refuse))
+    if (repo.visibility !== "public") return yield* Effect.fail(refuse())
     if (sandbox.isMain && sandbox.id !== `main-${repoId.replace("/", "-")}`) return yield* Effect.fail(refuse())
     if (sandbox.isMain) {
-      const repo = visible.find((repo) => repo.id === repoId)!
       yield* hub.getPublicSandboxCommit(value.owner, sandbox.id, repoId, { isTrustedOwner: admission.canProvision, expectedRef: repo.defaultBranch }).pipe(Effect.mapError(refuse))
     }
   } else if (repoIds.length !== 0 || sandbox.isMain) return yield* Effect.fail(refuse())

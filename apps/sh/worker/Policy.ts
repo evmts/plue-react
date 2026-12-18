@@ -6,12 +6,16 @@ export interface QuotaLimits {
   readonly maxSandboxes: number
   readonly maxForksPerDay: number
   readonly maxComputeMinutesPerDay: number
+  readonly maxGlobalActiveSandboxes?: number
 }
+
+export const DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES = 500
 
 export const DEFAULT_QUOTA_LIMITS: QuotaLimits = {
   maxSandboxes: 2,
   maxForksPerDay: 5,
   maxComputeMinutesPerDay: 120,
+  maxGlobalActiveSandboxes: DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES,
 }
 
 export const quotaLimitsConfig = Effect.gen(function* () {
@@ -24,7 +28,10 @@ export const quotaLimitsConfig = Effect.gen(function* () {
   const maxComputeMinutesPerDay = yield* Config.Number("NON_MAINTAINER_MAX_COMPUTE_MINUTES_PER_DAY").pipe(
     Config.withDefault(DEFAULT_QUOTA_LIMITS.maxComputeMinutesPerDay),
   )
-  return { maxSandboxes, maxForksPerDay, maxComputeMinutesPerDay } satisfies QuotaLimits
+  const maxGlobalActiveSandboxes = yield* Config.Number("MAX_GLOBAL_ACTIVE_SANDBOXES").pipe(
+    Config.withDefault(DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES),
+  )
+  return { maxSandboxes, maxForksPerDay, maxComputeMinutesPerDay, maxGlobalActiveSandboxes } satisfies QuotaLimits
 })
 
 export const isMaintainer = (user: User): boolean => user.role === "maintainer"
@@ -130,6 +137,20 @@ export const checkForkQuota = (
       )
     }
   })
+
+export const checkGlobalSandboxCapacity = (
+  activeGlobalSandboxes: number,
+  maxGlobalActiveSandboxes: number = DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES,
+): Effect.Effect<void, HubTransportError> =>
+  activeGlobalSandboxes >= maxGlobalActiveSandboxes
+    ? Effect.fail(
+      new HubTransportError({
+        status: 503,
+        code: "sandbox_capacity_reached",
+        message: "Sandbox capacity is temporarily full. Stop an active sandbox or try again shortly.",
+      }),
+    )
+    : Effect.void
 
 export const buildQuotaUsage = (
   user: User,

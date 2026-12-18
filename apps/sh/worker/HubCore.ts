@@ -29,7 +29,9 @@ import { noRepositoryAdmission, requireRepositoryAdmission, type RepositoryAdmis
 import {
   buildQuotaUsage,
   checkForkQuota,
+  checkGlobalSandboxCapacity,
   checkSandboxCreateQuota,
+  DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES,
   DEFAULT_QUOTA_LIMITS,
   type QuotaLimits,
   requireDriveSandbox,
@@ -43,8 +45,26 @@ export interface UserUsageCounters {
   readonly dayKey: string
 }
 
+export interface VisibleSandboxQuery {
+  readonly userId: string
+  readonly isMaintainer: boolean
+  readonly kind?: "empty" | "repo"
+  readonly repoSlug?: string
+}
+
 export interface HubStore {
+  readonly ping?: () => Effect.Effect<void>
   readonly listSandboxes: () => Effect.Effect<ReadonlyArray<Sandbox>>
+  readonly listVisibleSandboxes?: (query: VisibleSandboxQuery) => Effect.Effect<ReadonlyArray<Sandbox>>
+  readonly countActiveSandboxesForUser?: (
+    userId: string,
+    isRepoApproved: (org: string, repo: string) => boolean,
+  ) => Effect.Effect<number>
+  readonly countGlobalActiveSandboxes?: () => Effect.Effect<number>
+  readonly findActiveEmptySandbox?: (ownerId: string) => Effect.Effect<Sandbox | null>
+  readonly findActiveRepoSandbox?: (slug: string, isMain: boolean, branch?: string) => Effect.Effect<Sandbox | null>
+  readonly accrueUserCompute?: (userId: string, nowMs: number) => Effect.Effect<UserUsageCounters>
+  readonly accrueSandboxCompute?: (sandboxId: string, nowMs: number, stopped: boolean) => Effect.Effect<void>
   readonly getSandbox: (id: string) => Effect.Effect<Sandbox | null>
   readonly saveSandbox: (sandbox: Sandbox) => Effect.Effect<void>
   readonly insertSandboxIfAbsent: (sandbox: Sandbox) => Effect.Effect<Sandbox>
@@ -63,23 +83,153 @@ export interface HubStore {
   readonly saveUsage: (userId: string, usage: UserUsageCounters) => Effect.Effect<void>
 }
 
+export const utcDayStartMs = (nowMs: number): number => Math.floor(nowMs / 86_400_000) * 86_400_000
+
+const isComputeAccruable = (sb: Sandbox): boolean =>
+  !sb.isMain && !sb.id.startsWith("cloud-") && (sb.status === "starting" || sb.status === "ready" || sb.status === "stopping")
+
 export const makeMemoryHubStore = (): HubStore => {
   const sandboxes = new Map<string, Sandbox>()
+  const accruedAt = new Map<string, number>()
   const changesets = new Map<string, Changeset>()
   const usage = new Map<string, UserUsageCounters>()
   const journal = new Map<string, string>()
 
+  const getUsageSync = (userId: string, dayKey: string): UserUsageCounters => {
+    const current = usage.get(userId)
+    if (!current || current.dayKey !== dayKey) return { forksToday: 0, computeMinutesToday: 0, dayKey }
+    return current
+  }
+
+  const addComputeMinutesSync = (userId: string, nowMs: number, minutes: number): UserUsageCounters => {
+    const dayKey = dayKeyOf(nowMs)
+    const current = getUsageSync(userId, dayKey)
+    if (minutes <= 0) return current
+    const next: UserUsageCounters = {
+      ...current,
+      computeMinutesToday: current.computeMinutesToday + minutes,
+    }
+    usage.set(userId, next)
+    return next
+  }
+
+  const accrueSandboxSync = (sb: Sandbox, nowMs: number, stopped: boolean): void => {
+    if (sb.isMain || sb.id.startsWith("cloud-")) return
+    if (!stopped && !isComputeAccruable(sb)) return
+    const dayStart = utcDayStartMs(nowMs)
+    const last = accruedAt.get(sb.id) ?? sb.updatedAt
+    const start = Math.max(last, dayStart)
+    const elapsedMs = Math.max(0, nowMs - start)
+    const minutes = stopped ? (elapsedMs >= 1000 ? Math.ceil(elapsedMs / 60_000) : 0) : Math.floor(elapsedMs / 60_000)
+    if (stopped) {
+      if (minutes > 0) addComputeMinutesSync(sb.ownerId, nowMs, minutes)
+      accruedAt.set(sb.id, nowMs)
+    } else if (minutes >= 1) {
+      addComputeMinutesSync(sb.ownerId, nowMs, minutes)
+      accruedAt.set(sb.id, start + minutes * 60_000)
+    }
+  }
+
   return {
+    ping: () => Effect.void,
     listSandboxes: () => Effect.sync(() => [...sandboxes.values()]),
+    listVisibleSandboxes: (query) =>
+      Effect.sync(() =>
+        [...sandboxes.values()].filter((s) => {
+          if (s.status === "stopped") return false
+          if (s.id.startsWith("cloud-") && s.ownerId !== query.userId) return false
+          if (query.kind && s.kind !== query.kind) return false
+          if (query.repoSlug) {
+            return s.repo !== null && repoSlug(s.repo.org, s.repo.repo) === query.repoSlug
+          }
+          if (s.kind === "empty") return s.ownerId === query.userId || query.isMaintainer
+          return true
+        }),
+      ),
+    countActiveSandboxesForUser: (userId, isRepoApproved) =>
+      Effect.sync(() => {
+        let count = 0
+        for (const s of sandboxes.values()) {
+          if (
+            s.ownerId === userId &&
+            !s.isMain &&
+            s.status !== "stopped" &&
+            s.status !== "recovery-required" &&
+            (s.repo === null || isRepoApproved(s.repo.org, s.repo.repo))
+          ) {
+            count += 1
+          }
+        }
+        return count
+      }),
+    countGlobalActiveSandboxes: () =>
+      Effect.sync(() => {
+        let count = 0
+        for (const s of sandboxes.values()) {
+          if (!s.isMain && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required") {
+            count += 1
+          }
+        }
+        return count
+      }),
+    findActiveEmptySandbox: (ownerId) =>
+      Effect.sync(() => {
+        let best: Sandbox | null = null
+        for (const s of sandboxes.values()) {
+          if (
+            s.kind === "empty" &&
+            !s.id.startsWith("cloud-") &&
+            s.ownerId === ownerId &&
+            s.status !== "stopped" &&
+            s.status !== "stopping" &&
+            s.status !== "recovery-required"
+          ) {
+            if (!best || s.updatedAt > best.updatedAt) best = s
+          }
+        }
+        return best
+      }),
+    findActiveRepoSandbox: (slug, isMain, branch) =>
+      Effect.sync(() => {
+        for (const s of sandboxes.values()) {
+          if (
+            s.kind === "repo" &&
+            !s.id.startsWith("cloud-") &&
+            s.repo !== null &&
+            repoSlug(s.repo.org, s.repo.repo) === slug &&
+            (isMain ? s.isMain : s.branch === branch) &&
+            s.status !== "stopped" &&
+            s.status !== "stopping" &&
+            s.status !== "recovery-required"
+          ) {
+            return s
+          }
+        }
+        return null
+      }),
+    accrueUserCompute: (userId, nowMs) =>
+      Effect.sync(() => {
+        for (const s of sandboxes.values()) {
+          if (s.ownerId === userId) accrueSandboxSync(s, nowMs, false)
+        }
+        return getUsageSync(userId, dayKeyOf(nowMs))
+      }),
+    accrueSandboxCompute: (sandboxId, nowMs, stopped) =>
+      Effect.sync(() => {
+        const s = sandboxes.get(sandboxId)
+        if (s) accrueSandboxSync(s, nowMs, stopped)
+      }),
     getSandbox: (id) => Effect.sync(() => sandboxes.get(id) ?? null),
     saveSandbox: (sb) =>
       Effect.sync(() => {
         sandboxes.set(sb.id, sb)
+        if (!accruedAt.has(sb.id)) accruedAt.set(sb.id, sb.updatedAt)
       }),
     insertSandboxIfAbsent: (sandbox) => Effect.sync(() => {
       const existing = sandboxes.get(sandbox.id)
       if (existing) return existing
       sandboxes.set(sandbox.id, sandbox)
+      accruedAt.set(sandbox.id, sandbox.updatedAt)
       return sandbox
     }),
     modifySandbox: (id, update) => Effect.try({
@@ -230,19 +380,36 @@ export class HubCore {
     })
   }
 
+  ping(): Effect.Effect<void> {
+    return this.#store.ping ? this.#store.ping() : Effect.void
+  }
+
+  recordComputeActivity(sandboxId: string): Effect.Effect<void> {
+    return this.#store.accrueSandboxCompute
+      ? this.#store.accrueSandboxCompute(sandboxId, this.#now(), false)
+      : Effect.void
+  }
+
   quotaOf(user: User): Effect.Effect<QuotaUsage> {
     const self = this
     return Effect.gen(function* () {
       const now = self.#now()
       const dayKey = dayKeyOf(now)
-      const [allSandboxes, counters] = yield* Effect.all([
-        self.#store.listSandboxes(),
-        self.#store.getUsage(user.id, dayKey),
+      const [activeSandboxes, counters] = yield* Effect.all([
+        self.#store.countActiveSandboxesForUser
+          ? self.#store.countActiveSandboxesForUser(user.id, (org, repo) => self.admission.isApproved(org, repo))
+          : self.#store.listSandboxes().pipe(
+            Effect.map((all) =>
+              all.filter(
+                (s) => s.ownerId === user.id && !s.isMain && s.status !== "stopped" && s.status !== "recovery-required" &&
+                  (s.repo === null || self.admission.isApproved(s.repo.org, s.repo.repo)),
+              ).length,
+            ),
+          ),
+        self.#store.accrueUserCompute
+          ? self.#store.accrueUserCompute(user.id, now)
+          : self.#store.getUsage(user.id, dayKey),
       ])
-      const activeSandboxes = allSandboxes.filter(
-        (s) => s.ownerId === user.id && !s.isMain && s.status !== "stopped" && s.status !== "recovery-required" &&
-          (s.repo === null || self.admission.isApproved(s.repo.org, s.repo.repo)),
-      ).length
       return buildQuotaUsage(
         user,
         {
@@ -291,17 +458,22 @@ export class HubCore {
   ): Effect.Effect<ReadonlyArray<Sandbox>, ForbiddenError | HubTransportError> {
     const self = this
     return Effect.gen(function* () {
-      const all = yield* self.#store.listSandboxes()
-      const visible = all
+      const targetSlug = filter?.org && filter?.repo ? repoSlug(filter.org, filter.repo) : undefined
+      const candidate = self.#store.listVisibleSandboxes
+        ? yield* self.#store.listVisibleSandboxes({
+          userId: user.id,
+          isMaintainer: user.role === "maintainer",
+          ...(filter?.kind !== undefined ? { kind: filter.kind } : {}),
+          ...(targetSlug !== undefined ? { repoSlug: targetSlug } : {}),
+        })
+        : yield* self.#store.listSandboxes()
+      const visible = candidate
         .filter((s) => {
           if (s.status === "stopped" || (s.id.startsWith("cloud-") && s.ownerId !== user.id)) return false
           if (s.repo && !self.admission.isApproved(s.repo.org, s.repo.repo)) return false
           if (filter?.kind && s.kind !== filter.kind) return false
-          if (filter?.org && filter?.repo) {
-            return (
-              s.repo !== null &&
-              repoSlug(s.repo.org, s.repo.repo) === repoSlug(filter.org, filter.repo)
-            )
+          if (targetSlug !== undefined) {
+            return s.repo !== null && repoSlug(s.repo.org, s.repo.repo) === targetSlug
           }
           if (s.kind === "empty") return s.ownerId === user.id || user.role === "maintainer"
           return true
@@ -330,6 +502,22 @@ export class HubCore {
     })
   }
 
+  #checkGlobalCapacity(): Effect.Effect<void, HubTransportError> {
+    const self = this
+    const limit = self.#limits.maxGlobalActiveSandboxes ?? DEFAULT_MAX_GLOBAL_ACTIVE_SANDBOXES
+    if (self.#store.countGlobalActiveSandboxes) {
+      return self.#store.countGlobalActiveSandboxes().pipe(
+        Effect.flatMap((count) => checkGlobalSandboxCapacity(count, limit)),
+      )
+    }
+    return self.#store.listSandboxes().pipe(
+      Effect.map((all) =>
+        all.filter((s) => !s.isMain && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required").length,
+      ),
+      Effect.flatMap((count) => checkGlobalSandboxCapacity(count, limit)),
+    )
+  }
+
   openSandbox(
     user: User,
     req: OpenSandboxRequest,
@@ -337,17 +525,19 @@ export class HubCore {
     const self = this
     return Effect.gen(function* () {
       const now = self.#now()
-      const all = yield* self.#store.listSandboxes()
 
       if (req.kind === "empty") {
         // Reuse the user's most recent active empty sandbox if one already exists
-        const existing = all.find(
-          (s) => s.kind === "empty" && !s.id.startsWith("cloud-") && s.ownerId === user.id && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
-        )
+        const existing = self.#store.findActiveEmptySandbox
+          ? yield* self.#store.findActiveEmptySandbox(user.id)
+          : (yield* self.#store.listSandboxes()).find(
+            (s) => s.kind === "empty" && !s.id.startsWith("cloud-") && s.ownerId === user.id && s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
+          ) ?? null
         if (existing) return existing
 
         const quota = yield* self.quotaOf(user)
         yield* checkSandboxCreateQuota(user, quota)
+        yield* self.#checkGlobalCapacity()
 
         const sandbox: Sandbox = {
           id: randomId("sb"),
@@ -387,14 +577,16 @@ export class HubCore {
       const isMain = targetBranch === repository.defaultBranch
       const slug = repoSlug(org, repo)
 
-      const existing = all.find(
-        (s) =>
-          s.kind === "repo" && !s.id.startsWith("cloud-") &&
-          s.repo !== null &&
-          repoSlug(s.repo.org, s.repo.repo) === slug &&
-          (isMain ? s.isMain : s.branch === targetBranch) &&
-          s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
-      )
+      const existing = self.#store.findActiveRepoSandbox
+        ? yield* self.#store.findActiveRepoSandbox(slug, isMain, isMain ? undefined : targetBranch)
+        : (yield* self.#store.listSandboxes()).find(
+          (s) =>
+            s.kind === "repo" && !s.id.startsWith("cloud-") &&
+            s.repo !== null &&
+            repoSlug(s.repo.org, s.repo.repo) === slug &&
+            (isMain ? s.isMain : s.branch === targetBranch) &&
+            s.status !== "stopped" && s.status !== "stopping" && s.status !== "recovery-required",
+        ) ?? null
       if (existing) {
         if (existing.isMain && (existing.branch !== repository.defaultBranch || existing.repo?.defaultBranch !== repository.defaultBranch)) {
           return yield* self.#store.modifySandbox(existing.id, (current) => current.repo?.defaultBranch === repository.defaultBranch && current.branch === repository.defaultBranch
@@ -409,6 +601,7 @@ export class HubCore {
       if (!isMain) {
         const quota = yield* self.quotaOf(user)
         yield* checkSandboxCreateQuota(user, quota)
+        yield* self.#checkGlobalCapacity()
       }
 
       const sandbox: Sandbox = {
@@ -444,6 +637,7 @@ export class HubCore {
       yield* requireRunningSandbox(source)
       const quota = yield* self.quotaOf(user)
       yield* checkForkQuota(user, quota)
+      yield* self.#checkGlobalCapacity()
 
       const now = self.#now()
       const dayKey = dayKeyOf(now)
@@ -524,11 +718,16 @@ export class HubCore {
         ? JSON.stringify({ sandboxId, operationId: receipt.operationId, outcome: "compute-absent", computeStopped: true, absenceVerified: true, checkpointAvailable: false })
         : JSON.stringify({ sandboxId, operationId: receipt.operationId, checkpointKind: receipt.checkpointKind, checkpointId: receipt.checkpointId, ...(receipt.checkpointImage === undefined ? {} : { checkpointImage: receipt.checkpointImage }), ...(receipt.checkpointSize === undefined ? {} : { checkpointSize: receipt.checkpointSize }), computeStopped: true })
       if (!(yield* self.#store.journal.compareAndSwap(key, null, encoded)) && (yield* self.#store.journal.get(key)) !== encoded) return yield* Effect.fail(new ChangesetConflictError({ message: "Stop completion identity changed." }))
+      const wasStopping = observed.status === "stopping"
+      const now = self.#now()
       const completed = yield* self.#store.modifySandbox(sandboxId, current => {
         if (current.stopOperationId !== receipt.operationId || (current.status !== "stopping" && current.status !== completionStatus)) throw new ChangesetConflictError({ message: "Stop request changed." })
-        return { ...current, status: completionStatus, lease: emptyLease(), updatedAt: self.#now() }
+        return { ...current, status: completionStatus, lease: emptyLease(), updatedAt: now }
       })
       if (completed.status !== completionStatus || completed.stopOperationId !== receipt.operationId) return yield* Effect.fail(new ChangesetConflictError({ message: "Stop request changed." }))
+      if (wasStopping && self.#store.accrueSandboxCompute) {
+        yield* self.#store.accrueSandboxCompute(sandboxId, now, true)
+      }
       return completed
     })
   }
@@ -580,6 +779,9 @@ export class HubCore {
         }
       })
 
+      if (self.#store.accrueSandboxCompute) {
+        yield* self.#store.accrueSandboxCompute(sb.id, now, false)
+      }
       return { sandbox: nextSandbox, commit }
     })
   }
@@ -590,15 +792,20 @@ export class HubCore {
   ): Effect.Effect<Sandbox, SandboxNotFoundError | ForbiddenError | HubTransportError | ChangesetConflictError> {
     const self = this
     return Effect.gen(function* () {
-      yield* self.getSandbox(sandboxId, false)
-      return yield* self.#store.modifySandbox(sandboxId, (current) => {
+      const sb = yield* self.getSandbox(sandboxId, false)
+      const now = self.#now()
+      const updated = yield* self.#store.modifySandbox(sandboxId, (current) => {
         const lease = updater(current.lease)
         if (!sandboxIsRunnable(current)) {
           if (lease.driver !== null || lease.viewers.length !== 0) throw new ChangesetConflictError({ message: "Sandbox is no longer running." })
           return { ...current, lease: emptyLease() }
         }
-        return { ...current, lease, updatedAt: self.#now() }
+        return { ...current, lease, updatedAt: now }
       })
+      if (self.#store.accrueSandboxCompute && sandboxIsRunnable(sb)) {
+        yield* self.#store.accrueSandboxCompute(sandboxId, now, false)
+      }
+      return updated
     })
   }
 

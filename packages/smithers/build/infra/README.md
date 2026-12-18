@@ -856,7 +856,7 @@ chunks and an index for large files. One cold publication of 5000 distinct
 blobs across entries costs 5000 artifact uploads, at least 40
 `findMissing` requests (128 digests per batch; entry boundaries can add probes), and one `/ac` request per
 entry. Entries are limited to 1000 direct artifact references. Concurrent jobs
-share the credential's 12000-request and 600-probe per-minute location budgets
+share the credential's 120000-request and 6000-probe per-minute location budgets
 in `deployment.ts`; bursts can receive `429`. The client retries each refused
 exchange briefly within a bounded budget, then skips that publication or
 restore and rebuilds locally. It never raises those budgets.
@@ -870,7 +870,7 @@ seconds. That is a limit of the service, not a fault, so the CLI gives a probe
 11.2 seconds, tries it three times, and then skips only that entry's
 publication. A publisher of 4,061 files sends 32 probes one at a time per
 entry, and at most eight entries probe at once, which matches the isolate's
-eight-probe ceiling and stays well inside the 600-probe per-minute budget.
+eight-probe ceiling and stays well inside the 6000-probe per-minute budget.
 
 Every chunk and index is declared directly in the publication's artifact
 references, so the self-hosted reference accounting retains both while the entry

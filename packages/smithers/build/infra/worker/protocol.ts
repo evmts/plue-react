@@ -81,10 +81,13 @@ export const maxFindMissingBodyBytes = 256 * 1024
 /**
  * The most digests one `findMissing` request may probe.
  *
+ * Bounded below Cloudflare Workers' 1,000-subrequest limit (each request runs
+ * up to two budget checks plus one R2 `HEAD` per unique digest).
+ *
  * @category constants
  * @since 0.1.0
  */
-export const maxFindMissingDigests = 1000
+export const maxFindMissingDigests = 256
 
 /**
  * The longest action-cache key the service stores.
@@ -462,12 +465,14 @@ export type CredentialBudgetRoute = "request" | "findMissing"
 export interface CredentialBudget {
   /**
    * Draws one unit from `route`'s budget for the credential whose SHA-256 is
-   * `credentialDigest`. Resolves `false` once that budget is spent.
+   * `credentialDigest` (optionally partitioned per client IP digest). Resolves
+   * `false` once that budget is spent.
    */
   readonly charge: (
     credentialDigest: string,
     route: CredentialBudgetRoute,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    partitionKey?: string
   ) => Promise<boolean>
 }
 
@@ -1091,6 +1096,14 @@ const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.to
 const sha256Hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   hexOf(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
 
+const budgetPartitionKey = async (request: Request): Promise<string | undefined> => {
+  const header = request.headers.get("cf-connecting-ip")
+  if (header === null) return undefined
+  const clientIp = header.trim()
+  if (clientIp.length === 0) return undefined
+  return hexOf(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(clientIp)))).slice(0, 16)
+}
+
 const bearerScheme = /^Bearer +/i
 
 /** What the credential a request presented is allowed to do. */
@@ -1644,7 +1657,10 @@ const normalizeDependencies = (value: ProtocolDependencies): NormalizedProtocolD
   const configuredBudget = read("credentialBudget")
   const charge = configuredBudget === undefined
     ? async (): Promise<boolean> => true
-    : serviceMethod<[credentialDigest: string, route: CredentialBudgetRoute, signal?: AbortSignal], Promise<boolean>>(
+    : serviceMethod<
+      [credentialDigest: string, route: CredentialBudgetRoute, signal?: AbortSignal, partitionKey?: string],
+      Promise<boolean>
+    >(
       configuredBudget,
       "charge",
       "credentialBudget"
@@ -1817,18 +1833,27 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
       maxConcurrentCobuildRequests,
       admission.dependencies
     )
-  const budgetCharge = boundedOperation<[string, CredentialBudgetRoute], boolean>(
+  const rawCharge = normalized.credentialBudget.charge
+  const budgetCharge = boundedOperation<[string, CredentialBudgetRoute, string | undefined], boolean>(
     "credentialBudget.charge",
-    normalized.credentialBudget.charge,
+    (credentialDigest, route, partitionKey, cancellation) =>
+      partitionKey === undefined
+        ? rawCharge(credentialDigest, route, cancellation)
+        : rawCharge(credentialDigest, route, cancellation, partitionKey),
     maxConcurrentCacheRequests,
     admission.dependencies
   )
   // A budget that cannot answer, or a request already cancelled when it is
   // asked, still owes the body a cancellation: the failure path below answers
   // 503 without touching it.
-  const charge = async (request: Request, credentialDigest: string, route: CredentialBudgetRoute): Promise<boolean> => {
+  const charge = async (
+    request: Request,
+    credentialDigest: string,
+    route: CredentialBudgetRoute,
+    partitionKey: string | undefined
+  ): Promise<boolean> => {
     try {
-      return await budgetCharge(request.signal, credentialDigest, route)
+      return await budgetCharge(request.signal, credentialDigest, route, partitionKey)
     } catch (cause) {
       await discardBody(request.body)
       throw cause
@@ -1943,7 +1968,8 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
         // authorized, and before any route touches a store: a refused request
         // costs nothing metered, and a caller without a credential has no key
         // to spend.
-        if (!(await charge(request, credential.digest, "request"))) {
+        const partitionKey = await budgetPartitionKey(request)
+        if (!(await charge(request, credential.digest, "request", partitionKey))) {
           await discardBody(request.body)
           return throttled("this credential's request budget is spent")
         }
@@ -1986,7 +2012,7 @@ export const createHandler = (dependencies: ProtocolDependencies, admission = ma
           // checks cannot all claim the same remaining materialization slot.
           admission.activeFindMissingRequests += 1
           try {
-            if (!(await charge(request, credential.digest, "findMissing"))) {
+            if (!(await charge(request, credential.digest, "findMissing", partitionKey))) {
               await discardBody(request.body)
               return throttled("this credential's findMissing budget is spent")
             }

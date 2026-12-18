@@ -14,23 +14,44 @@ import { ShBlobs, shWorkerBuild } from "../infra/HubStorage.ts"
 import { ShSandboxContainer } from "../infra/SandboxContainer.ts"
 import type { Sandbox, SandboxExecResponse, User } from "../src/protocol/Schemas.ts"
 import { HubTransportError, UnauthorizedError } from "../src/protocol/Errors.ts"
-import { type AuthUpstreamFetcher, authenticateRequest, isAuthFetcher, workerAuthConfig } from "./Auth.ts"
+import { createHash } from "node:crypto"
+import { type AuthUpstreamFetcher, authenticateRequest, isAuthFetcher, lookupSession, workerAuthConfig } from "./Auth.ts"
+import { admittedCitcHub } from "./CitcAdmission.ts"
 import {
   authorizeCitcSandboxRead,
+  deriveCitcHubSecret,
   ensureCitcSandbox,
   forkCitcSandbox,
   handleCitcHubHttp,
+  normalizeCitcActor,
   prepareCitcRepository,
   changesetStorageCallbacks,
 } from "./CitcBridge.ts"
 import {
+  authenticateHubRequest,
+  citcErrorToStatus,
+  DEFAULT_MAX_BLOB_BYTES,
+  DEFAULT_MAX_STREAM_BLOB_BYTES,
   Hub,
   HubLive,
   makeDoSqlExecutor,
   MetadataStoreSql,
   ObjectStoreR2,
+  type AuthenticatedPrincipal,
   type R2BucketBinding,
+  type R2ObjectHandle,
+  type StreamingR2BucketBinding,
+  verifyAuthToken,
 } from "./citc/index.ts"
+import {
+  classifyRouterRateRoute,
+  clientRateIdentity,
+  createEdgeRateLimiter,
+  type EdgeRateLimiter,
+  type RateLimitBindingLike,
+  rateLimitedResponse,
+  type ShRateRoute,
+} from "./RateLimit.ts"
 import type { SandboxTerminalBridge } from "./CodeModeMcp.ts"
 import { HubCore } from "./HubCore.ts"
 import { FetchHttpClient } from "effect/http"
@@ -85,6 +106,151 @@ interface LoopbackExports {
 const BOX_PROP = "shBoxId"
 const HUB_INTERCEPT_ADDR = "169.254.1.1:80"
 const MAX_EXEC_OUTPUT_BYTES = 256 * 1024
+const MAX_BATCH_BLOBS = 128
+const MAX_STREAM_BATCH_BYTES = 32 * 1024 * 1024
+const MAX_BATCH_JSON_BYTES = 16 * 1024
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/
+const edgeEncoder = new TextEncoder()
+
+const isRateLimitBinding = (value: unknown): value is RateLimitBindingLike =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { limit?: unknown }).limit === "function"
+
+const isStreamingR2BucketBinding = (value: unknown): value is StreamingR2BucketBinding =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { get?: unknown }).get === "function" &&
+  typeof (value as { put?: unknown }).put === "function" &&
+  typeof (value as { head?: unknown }).head === "function"
+
+const edgeLimiterCache = new Map<string, EdgeRateLimiter>()
+
+const edgeRateLimiterFor = (env: Readonly<Record<string, unknown>>): EdgeRateLimiter => {
+  const bindings: Partial<Record<ShRateRoute, RateLimitBindingLike | undefined>> = {
+    sandbox_create: isRateLimitBinding(env["SH_LIMIT_SANDBOX_CREATE"]) ? env["SH_LIMIT_SANDBOX_CREATE"] : undefined,
+    sandbox_write: isRateLimitBinding(env["SH_LIMIT_SANDBOX_WRITE"]) ? env["SH_LIMIT_SANDBOX_WRITE"] : undefined,
+    blob_io: isRateLimitBinding(env["SH_LIMIT_BLOB_IO"]) ? env["SH_LIMIT_BLOB_IO"] : undefined,
+    auth: isRateLimitBinding(env["SH_LIMIT_AUTH"]) ? env["SH_LIMIT_AUTH"] : undefined,
+  }
+  const cacheKey = [
+    bindings.sandbox_create ? "1" : "0",
+    bindings.sandbox_write ? "1" : "0",
+    bindings.blob_io ? "1" : "0",
+    bindings.auth ? "1" : "0",
+  ].join("")
+  let limiter = edgeLimiterCache.get(cacheKey)
+  if (!limiter) {
+    limiter = createEdgeRateLimiter({ bindings })
+    edgeLimiterCache.set(cacheKey, limiter)
+  }
+  return limiter
+}
+
+const localRateUserId = (
+  request: Request,
+  env: Readonly<Record<string, unknown>>,
+): Effect.Effect<string | undefined> => {
+  const secret = typeof env["SESSION_SECRET"] === "string" ? env["SESSION_SECRET"] : undefined
+  if (!secret) return Effect.succeed(undefined)
+  const authz = request.headers.get("authorization")
+  if (authz && authz.startsWith("Bearer sh1.")) {
+    const verified = verifyAuthToken(deriveCitcHubSecret(secret), authz.slice("Bearer ".length).trim(), Date.now())
+    return Effect.succeed(verified.ok ? `citc:${verified.payload.actor}` : undefined)
+  }
+  const authCfg = workerAuthConfig(env)
+  const localAuthCfg = {
+    sessionSecret: authCfg.sessionSecret,
+    maintainerLogins: authCfg.maintainerLogins,
+    allowDevLogin: authCfg.allowDevLogin,
+    ...(authCfg.githubClientId !== undefined ? { githubClientId: authCfg.githubClientId } : {}),
+    ...(authCfg.githubClientSecret !== undefined ? { githubClientSecret: authCfg.githubClientSecret } : {}),
+  }
+  return lookupSession(request, localAuthCfg).pipe(
+    Effect.map((user) => user?.id),
+    Effect.catchCause(() => Effect.succeed(undefined)),
+  )
+}
+
+type ParsedBlobRoute =
+  | { readonly kind: "batch" }
+  | { readonly kind: "blob"; readonly sha256: string }
+  | { readonly invalid: true }
+
+const parseHubBlobRoute = (pathname: string): ParsedBlobRoute | undefined => {
+  let rawSegs: Array<string>
+  try {
+    rawSegs = pathname.split("/").filter((s) => s.length > 0).map(decodeURIComponent)
+  } catch {
+    return pathname.includes("/blobs/") ? { invalid: true } : undefined
+  }
+  const segs = rawSegs[0] === "api" && rawSegs[1] === "hub" ? rawSegs.slice(2) : rawSegs
+  if (segs[0] !== "v1" || segs[1] !== "blobs" || segs.length !== 3) return undefined
+  const target = segs[2]!
+  return target === "batch" ? { kind: "batch" } : { kind: "blob", sha256: target }
+}
+
+const hexOfBytes = (bytes: Uint8Array): string => {
+  let out = ""
+  for (const b of bytes) out += b.toString(16).padStart(2, "0")
+  return out
+}
+
+const readBoundedBodyInWorker = async (
+  request: Request,
+  maxBytes: number,
+): Promise<{ readonly ok: true; readonly bytes: Uint8Array } | { readonly ok: false; readonly response: Response }> => {
+  const cl = request.headers.get("content-length")
+  if (cl !== null) {
+    const parsed = Number.parseInt(cl, 10)
+    if (Number.isFinite(parsed) && parsed > maxBytes) {
+      return {
+        ok: false,
+        response: Response.json({ error: `PAYLOAD_TOO_LARGE:${parsed}:${maxBytes}`, tag: "HubStorageError" }, { status: 413 }),
+      }
+    }
+  }
+  if (!request.body) {
+    const arr = new Uint8Array(await request.arrayBuffer())
+    if (arr.byteLength > maxBytes) {
+      return {
+        ok: false,
+        response: Response.json({ error: `PAYLOAD_TOO_LARGE:${arr.byteLength}:${maxBytes}`, tag: "HubStorageError" }, { status: 413 }),
+      }
+    }
+    return { ok: true, bytes: arr }
+  }
+  const reader = request.body.getReader()
+  const chunks: Array<Uint8Array> = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value && value.byteLength > 0) {
+        total += value.byteLength
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {})
+          return {
+            ok: false,
+            response: Response.json({ error: `PAYLOAD_TOO_LARGE:${total}:${maxBytes}`, tag: "HubStorageError" }, { status: 413 }),
+          }
+        }
+        chunks.push(value)
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  if (chunks.length === 1) return { ok: true, bytes: chunks[0]! }
+  const out = new Uint8Array(total)
+  let off = 0
+  for (const chunk of chunks) {
+    out.set(chunk, off)
+    off += chunk.byteLength
+  }
+  return { ok: true, bytes: out }
+}
 
 const logStructured = (
   level: "info" | "warn" | "error",
@@ -775,8 +941,72 @@ export const shHubObjectLive = ShHubObject.make(
               yield* requireRunningSandbox(sandbox)
               yield* ensureCitcSandbox(user.login, sandbox, admission).pipe(Effect.provide(citcLayer))
               const execution = yield* resolveSandboxExecution(sandbox, admission).pipe(Effect.provide(citcLayer))
+              yield* hub.recordComputeActivity(sandboxId)
               return { sandbox: { ...sandbox, ownerLogin: execution.actor }, execution }
             })
+
+            if (url.pathname.startsWith("/internal/citc/blobs/") && request.method.toUpperCase() === "POST") {
+              const bodyRes = yield* Effect.tryPromise({
+                try: () => request.json() as Promise<Record<string, unknown>>,
+                catch: () => new HubTransportError({ status: 400, message: "Invalid CitC blob metadata payload." }),
+              }).pipe(Effect.result)
+              if (bodyRes._tag === "Failure") {
+                return HttpServerResponse.raw(Response.json({ error: bodyRes.failure.message, tag: "HubInvalidInputError" }, { status: 400 }))
+              }
+              const data = bodyRes.success
+              const actor = typeof data["actor"] === "string" ? data["actor"] : ""
+              const sandboxScope = typeof data["sandboxScope"] === "string" ? data["sandboxScope"] : undefined
+              const allowedRepos = Array.isArray(data["allowedRepos"])
+                ? data["allowedRepos"].filter((v): v is string => typeof v === "string")
+                : undefined
+              const rpcRes = yield* Effect.gen(function* () {
+                const rawHub = yield* Hub
+                const admitted = admittedCitcHub(rawHub, admission)
+                if (url.pathname === "/internal/citc/blobs/authorize-put") {
+                  if (admitted.checkBlobPutAccess) {
+                    yield* admitted.checkBlobPutAccess(actor, sandboxScope)
+                  }
+                  return { status: 200 as const, body: { ok: true } }
+                }
+                if (url.pathname === "/internal/citc/blobs/authorize-read") {
+                  if (!Array.isArray(data["sha256s"]) || !data["sha256s"].every((v) => typeof v === "string")) {
+                    return { status: 400 as const, body: { error: "sha256s array is required", tag: "HubInvalidInputError" } }
+                  }
+                  const sha256s = data["sha256s"] as ReadonlyArray<string>
+                  for (const h of sha256s) {
+                    if (admitted.checkBlobReadAccess) {
+                      yield* admitted.checkBlobReadAccess(actor, h, allowedRepos, sandboxScope)
+                    }
+                  }
+                  return { status: 200 as const, body: { ok: true } }
+                }
+                if (url.pathname === "/internal/citc/blobs/commit-put") {
+                  const sha256 = typeof data["sha256"] === "string" ? data["sha256"] : ""
+                  const gitOid = typeof data["gitOid"] === "string" ? data["gitOid"] : ""
+                  const byteLength = typeof data["byteLength"] === "number" ? data["byteLength"] : -1
+                  if (admitted.recordVerifiedBlob) {
+                    yield* admitted.recordVerifiedBlob(actor, {
+                      sha256,
+                      gitOid,
+                      byteLength,
+                      ...(sandboxScope !== undefined ? { sandboxScope } : {}),
+                    })
+                  }
+                  return { status: 200 as const, body: { ok: true } }
+                }
+                return { status: 404 as const, body: { error: "not found" } }
+              }).pipe(Effect.provide(citcLayer), Effect.result)
+              if (rpcRes._tag === "Failure") {
+                const err = rpcRes.failure
+                const status = citcErrorToStatus(err)
+                return HttpServerResponse.raw(
+                  Response.json({ error: err.message, tag: err._tag }, { status, headers: { "cache-control": "no-store" } }),
+                )
+              }
+              return HttpServerResponse.raw(
+                Response.json(rpcRes.success.body, { status: rpcRes.success.status, headers: { "cache-control": "no-store" } }),
+              )
+            }
 
             // Service-only path: the public site forwards only /api/* and /auth/*.
             const executionMatch = url.pathname.match(/^\/internal\/sandbox-execution\/([^/]+)$/)
@@ -1016,6 +1246,666 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     const hubNamespace = yield* ShHubObject
     const sandboxNamespace = yield* ShBoxObject
     const workerEnv = yield* Cloudflare.WorkerEnvironment
+
+    const hubBlobRpc = (rpcPath: string, payload: unknown, requestId: string): Effect.Effect<Response> =>
+      hubNamespace
+        .getByName("hub")
+        .fetch(
+          HttpServerRequest.fromWeb(
+            new Request(`https://hub/internal/citc/blobs/${rpcPath}`, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-smithers-request-id": requestId,
+              },
+              body: JSON.stringify(payload),
+            }),
+          ),
+        )
+        .pipe(Effect.map(HttpServerResponse.toWeb), Effect.orDie)
+
+    const attachRequestId = (res: Response, requestId: string): HttpServerResponse.HttpServerResponse => {
+      const headers = new Headers(res.headers)
+      headers.set("x-smithers-request-id", requestId)
+      return HttpServerResponse.raw(
+        new Response(res.body, {
+          status: res.status,
+          statusText: res.statusText,
+          headers,
+        }),
+      )
+    }
+
+    const handleEdgeBlobRequest = (
+      blobRequest: Request,
+      parsed: Exclude<ParsedBlobRoute, { readonly invalid: true }>,
+      r2: StreamingR2BucketBinding,
+      env: Readonly<Record<string, unknown>>,
+      requestId: string,
+      fromSandbox: boolean,
+      edgeLimiter: EdgeRateLimiter,
+      edgeRateAlreadyChecked: boolean,
+    ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+      Effect.gen(function* () {
+        const method = blobRequest.method.toUpperCase()
+        const auth = workerAuthConfig(env)
+
+        // Check max Content-Length early before touching auth or DO
+        if (parsed.kind === "blob" && method === "PUT") {
+          const isAuto = parsed.sha256 === "auto"
+          const maxBytes = isAuto ? DEFAULT_MAX_BLOB_BYTES : DEFAULT_MAX_STREAM_BLOB_BYTES
+          const clHeader = blobRequest.headers.get("content-length")
+          if (clHeader !== null) {
+            const declared = Number.parseInt(clHeader, 10)
+            if (Number.isFinite(declared) && declared > maxBytes) {
+              return attachRequestId(
+                Response.json({ error: `PAYLOAD_TOO_LARGE:${declared}:${maxBytes}`, tag: "HubStorageError" }, { status: 413 }),
+                requestId,
+              )
+            }
+          }
+        }
+
+        // Resolve principal identically to Router.ts + citc/Http.ts
+        const hasHubBearer = blobRequest.headers.get("authorization")?.startsWith("Bearer sh1.") === true
+        const shUser = fromSandbox || hasHubBearer ? null : yield* authenticateRequest(blobRequest, auth)
+        const verifiedActor = shUser ? normalizeCitcActor(shUser.login) : undefined
+        const authRes = yield* Effect.result(
+          authenticateHubRequest(
+            blobRequest,
+            {
+              authSecret: deriveCitcHubSecret(auth.sessionSecret),
+              ...(verifiedActor !== undefined ? { verifiedActor } : {}),
+            },
+            Date.now(),
+          ),
+        )
+        if (authRes._tag === "Failure") {
+          return attachRequestId(
+            Response.json(
+              { error: authRes.failure.message, tag: authRes.failure._tag },
+              { status: citcErrorToStatus(authRes.failure), headers: { "cache-control": "no-store" } },
+            ),
+            requestId,
+          )
+        }
+        const principal: AuthenticatedPrincipal = authRes.success
+
+        // If external call had no IP / local JWT, enforce actor-keyed blob rate limit once
+        if (!fromSandbox && !edgeRateAlreadyChecked) {
+          const rateKey = clientRateIdentity(blobRequest, shUser?.id ?? `citc:${principal.actor}`)
+          if (rateKey !== undefined) {
+            const verdict = yield* Effect.promise(() => edgeLimiter.check("blob_io", rateKey))
+            if (!verdict.allowed) {
+              return attachRequestId(rateLimitedResponse(verdict.retryAfterSeconds), requestId)
+            }
+          }
+        }
+
+        if (parsed.kind === "blob" && method === "PUT") {
+          const targetSha = parsed.sha256 === "auto" ? undefined : parsed.sha256.toLowerCase()
+          if (targetSha !== undefined && !SHA256_HEX_RE.test(targetSha)) {
+            return attachRequestId(
+              Response.json(
+                { error: `Invalid sha256: expected 64 hex chars, got ${parsed.sha256}`, tag: "HubInvalidInputError" },
+                { status: 400 },
+              ),
+              requestId,
+            )
+          }
+
+          const clHeader = blobRequest.headers.get("content-length")
+          let declaredLen: number | undefined
+          if (clHeader !== null) {
+            const trimmedCl = clHeader.trim()
+            if (!/^\d+$/.test(trimmedCl)) {
+              return attachRequestId(
+                Response.json({ error: "Invalid content-length header", tag: "HubInvalidInputError" }, { status: 400 }),
+                requestId,
+              )
+            }
+            declaredLen = Number(trimmedCl)
+            if (!Number.isSafeInteger(declaredLen) || declaredLen < 0) {
+              return attachRequestId(
+                Response.json({ error: "Invalid content-length header", tag: "HubInvalidInputError" }, { status: 400 }),
+                requestId,
+              )
+            }
+          }
+
+          const authPut = yield* hubBlobRpc(
+            "authorize-put",
+            {
+              actor: principal.actor,
+              ...(principal.sandbox !== undefined ? { sandboxScope: principal.sandbox } : {}),
+            },
+            requestId,
+          )
+          if (!authPut.ok) {
+            yield* Effect.promise(() => blobRequest.body?.cancel?.().catch(() => {}) ?? Promise.resolve())
+            return attachRequestId(authPut, requestId)
+          }
+
+          let storedSha: string
+          let gitOid: string
+          let byteLength: number
+
+          if (targetSha !== undefined && declaredLen === 0) {
+            const checkRes = yield* Effect.promise(() => readBoundedBodyInWorker(blobRequest, 0))
+            if (!checkRes.ok) return attachRequestId(checkRes.response, requestId)
+            const shaHex = createHash("sha256").digest("hex")
+            if (shaHex !== targetSha) {
+              return attachRequestId(
+                Response.json(
+                  { error: `sha256 mismatch on put: expected ${targetSha}, got ${shaHex}`, tag: "HubCorruptionError" },
+                  { status: 500 },
+                ),
+                requestId,
+              )
+            }
+            gitOid = createHash("sha1").update(edgeEncoder.encode("blob 0\0")).digest("hex")
+            storedSha = targetSha
+            byteLength = 0
+            yield* Effect.tryPromise({
+              try: () => r2.put(`blobs/${storedSha}`, new Uint8Array(0), { sha256: storedSha }),
+              catch: (cause) => cause,
+            }).pipe(Effect.catch(() => Effect.void))
+          } else if (
+            targetSha !== undefined &&
+            declaredLen !== undefined &&
+            declaredLen > 0 &&
+            blobRequest.body !== null &&
+            typeof FixedLengthStream === "function"
+          ) {
+            const streamOutcome = yield* Effect.promise(async (): Promise<
+              | { readonly ok: true; readonly storedSha: string; readonly gitOid: string; readonly byteLength: number }
+              | { readonly ok: false; readonly response: Response }
+            > => {
+              const fixed = new FixedLengthStream(declaredLen)
+              const writer = fixed.writable.getWriter()
+              const sha256Hash = createHash("sha256")
+              const gitHash = createHash("sha1")
+              gitHash.update(edgeEncoder.encode(`blob ${declaredLen}\0`))
+
+              let putError: unknown
+              const putPromise = r2
+                .put(
+                  `blobs/${targetSha}`,
+                  fixed.readable as unknown as ReadableStream<Uint8Array>,
+                  { sha256: targetSha },
+                )
+                .catch((err) => {
+                  putError = err
+                  return null
+                })
+
+              const reader = blobRequest.body!.getReader()
+              let received = 0
+              let hashVerified = false
+              let mismatchMsg: string | undefined
+              let lengthMismatchMsg: string | undefined
+              let readFailure: unknown
+
+              try {
+                for (;;) {
+                  const { done, value } = await reader.read()
+                  if (done) break
+                  if (!value || value.byteLength === 0) continue
+                  received += value.byteLength
+                  if (received > declaredLen) {
+                    lengthMismatchMsg = `Content-Length mismatch: received > ${declaredLen} bytes`
+                    await reader.cancel().catch(() => {})
+                    await writer.abort(new Error(lengthMismatchMsg)).catch(() => {})
+                    break
+                  }
+                  sha256Hash.update(value)
+                  gitHash.update(value)
+                  if (received === declaredLen && !hashVerified) {
+                    hashVerified = true
+                    const actualSha = sha256Hash.digest("hex")
+                    if (actualSha !== targetSha) {
+                      mismatchMsg = `sha256 mismatch on put: expected ${targetSha}, got ${actualSha}`
+                      await writer.abort(new Error(mismatchMsg)).catch(() => {})
+                      await reader.cancel().catch(() => {})
+                      break
+                    }
+                  }
+                  await writer.write(value)
+                }
+              } catch (err) {
+                readFailure = err
+                await writer.abort(err).catch(() => {})
+              } finally {
+                reader.releaseLock()
+              }
+
+              if (mismatchMsg) {
+                await putPromise
+                return { ok: false, response: Response.json({ error: mismatchMsg, tag: "HubCorruptionError" }, { status: 500 }) }
+              }
+              if (lengthMismatchMsg) {
+                await putPromise
+                return { ok: false, response: Response.json({ error: lengthMismatchMsg, tag: "HubInvalidInputError" }, { status: 400 }) }
+              }
+              if (readFailure !== undefined) {
+                await putPromise
+                return { ok: false, response: Response.json({ error: String(readFailure), tag: "HubStorageError" }, { status: 400 }) }
+              }
+              if (received !== declaredLen) {
+                const shortMsg = `Content-Length mismatch: expected ${declaredLen} bytes, received ${received}`
+                await writer.abort(new Error(shortMsg)).catch(() => {})
+                await putPromise
+                return { ok: false, response: Response.json({ error: shortMsg, tag: "HubInvalidInputError" }, { status: 400 }) }
+              }
+
+              try {
+                await writer.close()
+              } catch (err) {
+                await putPromise
+                return { ok: false, response: Response.json({ error: String(err), tag: "HubStorageError" }, { status: 400 }) }
+              }
+              await putPromise
+              if (putError !== undefined) {
+                return { ok: false, response: Response.json({ error: String(putError), tag: "HubStorageError" }, { status: 400 }) }
+              }
+              return {
+                ok: true,
+                storedSha: targetSha,
+                gitOid: gitHash.digest("hex"),
+                byteLength: declaredLen,
+              }
+            })
+            if (!streamOutcome.ok) return attachRequestId(streamOutcome.response, requestId)
+            storedSha = streamOutcome.storedSha
+            gitOid = streamOutcome.gitOid
+            byteLength = streamOutcome.byteLength
+          } else {
+            // Bounded stateless Worker fallback (`sha256 === "auto"` or missing Content-Length): still avoids Hub DO
+            const bodyRead = yield* Effect.promise(() => readBoundedBodyInWorker(blobRequest, DEFAULT_MAX_BLOB_BYTES))
+            if (!bodyRead.ok) return attachRequestId(bodyRead.response, requestId)
+            const bytes = bodyRead.bytes
+            const actualSha = createHash("sha256").update(bytes).digest("hex")
+            if (targetSha !== undefined && targetSha !== actualSha) {
+              return attachRequestId(
+                Response.json(
+                  { error: `sha256 mismatch on put: expected ${targetSha}, got ${actualSha}`, tag: "HubCorruptionError" },
+                  { status: 500 },
+                ),
+                requestId,
+              )
+            }
+            const hGit = createHash("sha1")
+            hGit.update(edgeEncoder.encode(`blob ${bytes.byteLength}\0`))
+            hGit.update(bytes)
+            storedSha = actualSha
+            gitOid = hGit.digest("hex")
+            byteLength = bytes.byteLength
+            const r2PutRes = yield* Effect.tryPromise({
+              try: () => r2.put(`blobs/${storedSha}`, bytes, { sha256: storedSha }),
+              catch: (cause) => Response.json({ error: String(cause), tag: "HubStorageError" }, { status: 400 }),
+            }).pipe(Effect.result)
+            if (r2PutRes._tag === "Failure") {
+              return attachRequestId(r2PutRes.failure, requestId)
+            }
+          }
+
+          const commitRes = yield* hubBlobRpc(
+            "commit-put",
+            {
+              actor: principal.actor,
+              ...(principal.sandbox !== undefined ? { sandboxScope: principal.sandbox } : {}),
+              sha256: storedSha,
+              gitOid,
+              byteLength,
+            },
+            requestId,
+          )
+          if (!commitRes.ok) return attachRequestId(commitRes, requestId)
+          return attachRequestId(
+            Response.json(
+              { sha256: storedSha, size: byteLength },
+              { status: 201, headers: { "cache-control": "private, no-store" } },
+            ),
+            requestId,
+          )
+        }
+
+        if (parsed.kind === "blob" && method === "GET") {
+          const cleanSha = parsed.sha256.toLowerCase()
+          if (!SHA256_HEX_RE.test(cleanSha)) {
+            return attachRequestId(
+              Response.json(
+                { error: `Invalid sha256: expected 64 hex chars, got ${parsed.sha256}`, tag: "HubInvalidInputError" },
+                { status: 400 },
+              ),
+              requestId,
+            )
+          }
+          const authRead = yield* hubBlobRpc(
+            "authorize-read",
+            {
+              actor: principal.actor,
+              ...(principal.sandbox !== undefined ? { sandboxScope: principal.sandbox } : {}),
+              ...(principal.allowedRepos !== undefined ? { allowedRepos: principal.allowedRepos } : {}),
+              sha256s: [cleanSha],
+            },
+            requestId,
+          )
+          if (!authRead.ok) return attachRequestId(authRead, requestId)
+
+          const getOutcome = yield* Effect.promise(async (): Promise<Response> => {
+            const obj = await r2.get(`blobs/${cleanSha}`)
+            if (obj === null) {
+              return Response.json(
+                { error: `blob ${cleanSha} not found in R2`, tag: "HubNotFoundError" },
+                { status: 404 },
+              )
+            }
+            if (typeof obj.size === "number" && obj.size > DEFAULT_MAX_STREAM_BLOB_BYTES) {
+              await obj.body?.cancel?.().catch(() => {})
+              return Response.json(
+                { error: `PAYLOAD_TOO_LARGE:${obj.size}:${DEFAULT_MAX_STREAM_BLOB_BYTES}`, tag: "HubStorageError" },
+                { status: 413 },
+              )
+            }
+            if (obj.checksums?.sha256) {
+              const storedHex = hexOfBytes(new Uint8Array(obj.checksums.sha256))
+              if (storedHex !== cleanSha) {
+                await obj.body?.cancel?.().catch(() => {})
+                return Response.json(
+                  { error: `blob ${cleanSha} integrity check failed: expected ${cleanSha}, got ${storedHex}`, tag: "HubCorruptionError" },
+                  { status: 500 },
+                )
+              }
+            }
+            if (obj.body) {
+              const verifierHash = createHash("sha256")
+              const verifier = new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, controller) {
+                  verifierHash.update(chunk)
+                  controller.enqueue(chunk)
+                },
+                flush(controller) {
+                  const actual = verifierHash.digest("hex")
+                  if (actual !== cleanSha) {
+                    controller.error(new Error(`blob ${cleanSha} integrity check failed: got ${actual}`))
+                  }
+                },
+              })
+              return new Response(obj.body.pipeThrough(verifier), {
+                status: 200,
+                headers: {
+                  "content-type": "application/octet-stream",
+                  "cache-control": "private, no-store",
+                  ...(typeof obj.size === "number" ? { "content-length": String(obj.size) } : {}),
+                },
+              })
+            }
+            const bytes = new Uint8Array(await obj.arrayBuffer())
+            if (bytes.byteLength > DEFAULT_MAX_STREAM_BLOB_BYTES) {
+              return Response.json(
+                { error: `PAYLOAD_TOO_LARGE:${bytes.byteLength}:${DEFAULT_MAX_STREAM_BLOB_BYTES}`, tag: "HubStorageError" },
+                { status: 413 },
+              )
+            }
+            const actual = createHash("sha256").update(bytes).digest("hex")
+            if (actual !== cleanSha) {
+              return Response.json(
+                { error: `blob ${cleanSha} integrity check failed: got ${actual}`, tag: "HubCorruptionError" },
+                { status: 500 },
+              )
+            }
+            return new Response(bytes, {
+              status: 200,
+              headers: {
+                "content-type": "application/octet-stream",
+                "cache-control": "private, no-store",
+                "content-length": String(bytes.byteLength),
+              },
+            })
+          })
+          return attachRequestId(getOutcome, requestId)
+        }
+
+        if (parsed.kind === "batch" && method === "POST") {
+          const jsonRead = yield* Effect.promise(() => readBoundedBodyInWorker(blobRequest, MAX_BATCH_JSON_BYTES))
+          if (!jsonRead.ok) return attachRequestId(jsonRead.response, requestId)
+          let parsedBody: unknown
+          try {
+            parsedBody = JSON.parse(new TextDecoder().decode(jsonRead.bytes))
+          } catch (cause) {
+            return attachRequestId(
+              Response.json({ error: String(cause), tag: "HubStorageError" }, { status: 400 }),
+              requestId,
+            )
+          }
+          const rawList =
+            typeof parsedBody === "object" && parsedBody !== null
+              ? (parsedBody as { readonly sha256s?: unknown }).sha256s
+              : undefined
+          if (!Array.isArray(rawList)) {
+            return attachRequestId(
+              Response.json({ error: "sha256s must be an array", tag: "HubInvalidInputError" }, { status: 400 }),
+              requestId,
+            )
+          }
+          if (rawList.length > MAX_BATCH_BLOBS) {
+            return attachRequestId(
+              Response.json(
+                { error: `batch size ${rawList.length} exceeds max ${MAX_BATCH_BLOBS}`, tag: "HubInvalidInputError" },
+                { status: 400 },
+              ),
+              requestId,
+            )
+          }
+          const normalized: Array<string> = []
+          for (const entry of rawList) {
+            if (typeof entry !== "string" || !SHA256_HEX_RE.test(entry.toLowerCase())) {
+              return attachRequestId(
+                Response.json(
+                  { error: `Invalid sha256 in batch: ${String(entry)}`, tag: "HubInvalidInputError" },
+                  { status: 400 },
+                ),
+                requestId,
+              )
+            }
+            normalized.push(entry.toLowerCase())
+          }
+
+          const uniqueShas = [...new Set(normalized)]
+          const authRead = yield* hubBlobRpc(
+            "authorize-read",
+            {
+              actor: principal.actor,
+              ...(principal.sandbox !== undefined ? { sandboxScope: principal.sandbox } : {}),
+              ...(principal.allowedRepos !== undefined ? { allowedRepos: principal.allowedRepos } : {}),
+              sha256s: uniqueShas,
+            },
+            requestId,
+          )
+          if (!authRead.ok) return attachRequestId(authRead, requestId)
+
+          // Inspect sizes and checksums via R2 head BEFORE emitting HTTP 200 stream
+          const metaBySha = new Map<string, { readonly size: number }>()
+          const headRes = yield* Effect.promise(async (): Promise<Response | undefined> => {
+            for (let i = 0; i < uniqueShas.length; i += 16) {
+              const slice = uniqueShas.slice(i, i + 16)
+              const heads = await Promise.all(slice.map((h) => r2.head(`blobs/${h}`)))
+              for (let j = 0; j < slice.length; j++) {
+                const h = slice[j]!
+                const head = heads[j] as { readonly size?: number; readonly checksums?: { readonly sha256?: ArrayBuffer } } | null
+                if (head === null) {
+                  return Response.json({ error: `blob ${h} not found in R2`, tag: "HubNotFoundError" }, { status: 404 })
+                }
+                if (head.checksums?.sha256) {
+                  const storedHex = hexOfBytes(new Uint8Array(head.checksums.sha256))
+                  if (storedHex !== h) {
+                    return Response.json(
+                      { error: `blob ${h} integrity check failed: expected ${h}, got ${storedHex}`, tag: "HubCorruptionError" },
+                      { status: 500 },
+                    )
+                  }
+                }
+                if (typeof head.size === "number") {
+                  metaBySha.set(h, { size: head.size })
+                }
+              }
+            }
+            let totalBytes = 0
+            for (const h of normalized) {
+              const meta = metaBySha.get(h)
+              if (!meta) return undefined
+              totalBytes += meta.size
+              if (totalBytes > MAX_STREAM_BATCH_BYTES) {
+                return Response.json(
+                  { error: `batch aggregate payload exceeds ${MAX_STREAM_BATCH_BYTES} bytes`, tag: "HubInvalidInputError" },
+                  { status: 400 },
+                )
+              }
+            }
+            return undefined
+          })
+          if (headRes) return attachRequestId(headRes, requestId)
+
+          // Fallback to DO if any R2 head omitted size (e.g., synthetic mock bucket)
+          if (metaBySha.size !== uniqueShas.length) {
+            return yield* hubNamespace.getByName("hub").fetch(HttpServerRequest.fromWeb(blobRequest)).pipe(Effect.orDie)
+          }
+
+          // Stream "BCH1" framing incrementally one object at a time with full backpressure
+          let idx = 0
+          let cancelled = false
+          let current:
+            | {
+                readonly shaHex: string
+                readonly expectedLen: number
+                readonly hash: ReturnType<typeof createHash>
+                byteCount: number
+                readonly reader: ReadableStreamDefaultReader<Uint8Array>
+              }
+            | undefined
+
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const hdr = new Uint8Array(8)
+              hdr[0] = 0x42
+              hdr[1] = 0x43
+              hdr[2] = 0x48
+              hdr[3] = 0x31
+              new DataView(hdr.buffer).setUint32(4, normalized.length, true)
+              controller.enqueue(hdr)
+              if (normalized.length === 0) controller.close()
+            },
+            async pull(controller) {
+              while (!cancelled) {
+                if (!current) {
+                  if (idx >= normalized.length) {
+                    controller.close()
+                    return
+                  }
+                  const shaHex = normalized[idx]!
+                  const expectedLen = metaBySha.get(shaHex)!.size
+                  const obj: R2ObjectHandle | null = await r2.get(`blobs/${shaHex}`)
+                  if (cancelled) {
+                    await obj?.body?.cancel?.().catch(() => {})
+                    return
+                  }
+                  if (obj === null) {
+                    controller.error(new Error(`blob ${shaHex} missing during batch stream`))
+                    return
+                  }
+                  if (obj.checksums?.sha256) {
+                    const storedHex = hexOfBytes(new Uint8Array(obj.checksums.sha256))
+                    if (storedHex !== shaHex) {
+                      await obj.body?.cancel?.().catch(() => {})
+                      controller.error(new Error(`blob ${shaHex} integrity mismatch`))
+                      return
+                    }
+                  }
+                  const itemHeader = new Uint8Array(68)
+                  itemHeader.set(edgeEncoder.encode(shaHex), 0)
+                  new DataView(itemHeader.buffer).setUint32(64, expectedLen, true)
+                  controller.enqueue(itemHeader)
+
+                  if (!obj.body) {
+                    const bytes = new Uint8Array(await obj.arrayBuffer())
+                    if (cancelled) return
+                    const actual = createHash("sha256").update(bytes).digest("hex")
+                    if (bytes.byteLength !== expectedLen || actual !== shaHex) {
+                      controller.error(new Error(`blob ${shaHex} corrupt during batch read`))
+                      return
+                    }
+                    if (bytes.byteLength > 0) controller.enqueue(bytes)
+                    idx += 1
+                    if (idx >= normalized.length) controller.close()
+                    return
+                  }
+
+                  current = {
+                    shaHex,
+                    expectedLen,
+                    hash: createHash("sha256"),
+                    byteCount: 0,
+                    reader: obj.body.getReader(),
+                  }
+                }
+
+                const { done, value } = await current.reader.read()
+                if (cancelled) return
+                if (!done) {
+                  if (value && value.byteLength > 0) {
+                    current.byteCount += value.byteLength
+                    if (current.byteCount > current.expectedLen) {
+                      await current.reader.cancel().catch(() => {})
+                      controller.error(new Error(`blob ${current.shaHex} length overflow`))
+                      return
+                    }
+                    current.hash.update(value)
+                    controller.enqueue(value)
+                    return
+                  }
+                  continue
+                }
+
+                current.reader.releaseLock()
+                const actual = current.hash.digest("hex")
+                if (current.byteCount !== current.expectedLen || actual !== current.shaHex) {
+                  controller.error(new Error(`blob ${current.shaHex} corrupt during batch stream`))
+                  return
+                }
+                current = undefined
+                idx += 1
+                if (idx >= normalized.length) {
+                  controller.close()
+                  return
+                }
+              }
+            },
+            async cancel() {
+              cancelled = true
+              if (current) {
+                await current.reader.cancel().catch(() => {})
+                current = undefined
+              }
+            },
+          })
+
+          return attachRequestId(
+            new Response(body, {
+              status: 200,
+              headers: {
+                "content-type": "application/octet-stream",
+                "cache-control": "private, no-store",
+              },
+            }),
+            requestId,
+          )
+        }
+
+        // Unrecognized method on blob route: let DO Hub return canonical 404
+        return yield* hubNamespace.getByName("hub").fetch(HttpServerRequest.fromWeb(blobRequest)).pipe(Effect.orDie)
+      })
+
     return {
       fetch: Effect.gen(function* () {
         const httpReq = yield* HttpServerRequest.HttpServerRequest
@@ -1038,12 +1928,17 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
             ))
           }
 
+          const rawBucket = env["ShBlobs"]
+          const r2Bucket = isStreamingR2BucketBinding(rawBucket) ? rawBucket : undefined
+          const blobRoute = parseHubBlobRoute(url.pathname)
+          const edgeLimiter = edgeRateLimiterFor(env)
+
           if (fromSandbox) {
             const binding = executionFromProps(props ?? {})
             if (binding && paidBox(binding.sandboxId) && (url.pathname.startsWith("/cache/") || /^\/ci-progress\/[a-f0-9]{64}$/.test(url.pathname))) {
               const target = new URL("https://hub/internal" + url.pathname + url.search)
               const headers = new Headers({ "x-sh-box": binding.sandboxId })
-              for (const name of ["content-type", "content-length", "content-range"]) {
+              for (const name of ["content-type", "content-length", "content-range", "x-progress-offset"]) {
                 const value = request.headers.get(name)
                 if (value !== null) headers.set(name, value)
               }
@@ -1052,10 +1947,41 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
             }
             const delegated = binding ? delegateStorageRequest(request, binding, workerAuthConfig(env).sessionSecret) : undefined
             if (!delegated) return HttpServerResponse.raw(Response.json({ error: "sandbox_scope_required" }, { status: 403 }))
+            if (blobRoute && "invalid" in blobRoute) {
+              return attachRequestId(Response.json({ error: "invalid URL encoding" }, { status: 400 }), requestId)
+            }
+            if (blobRoute && r2Bucket && !("invalid" in blobRoute)) {
+              return yield* handleEdgeBlobRequest(delegated, blobRoute, r2Bucket, env, requestId, true, edgeLimiter, true)
+            }
             return yield* hubNamespace.getByName("hub").fetch(HttpServerRequest.fromWeb(delegated))
           }
 
           if (url.pathname.startsWith("/internal/")) return HttpServerResponse.raw(new Response(null, { status: 404 }))
+
+          // Stateless /api/health at the Worker edge without waking the singleton Hub DO
+          if (url.pathname === "/api/health" && request.method.toUpperCase() === "GET") {
+            return attachRequestId(
+              Response.json(
+                { ok: true, service: "smithers-sh" },
+                { headers: { "cache-control": "no-store" } },
+              ),
+              requestId,
+            )
+          }
+
+          const rateRoute = classifyRouterRateRoute(request.method, url.pathname)
+          let edgeRateChecked = false
+          if (rateRoute !== undefined) {
+            const quickUserId = yield* localRateUserId(request, env)
+            const rateKey = clientRateIdentity(request, quickUserId)
+            if (rateKey !== undefined) {
+              edgeRateChecked = true
+              const verdict = yield* Effect.promise(() => edgeLimiter.check(rateRoute, rateKey))
+              if (!verdict.allowed) {
+                return attachRequestId(rateLimitedResponse(verdict.retryAfterSeconds), requestId)
+              }
+            }
+          }
 
           // Proxy /api/auth/* directly to CHAT_API without a Durable Object hop so all Set-Cookie headers stay intact.
           if (url.pathname.startsWith("/api/auth/") && isAuthFetcher(env["CHAT_API"])) {
@@ -1069,6 +1995,22 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
               status: authRes.status,
             })
             return HttpServerResponse.raw(authRes)
+          }
+
+          if (blobRoute && "invalid" in blobRoute) {
+            return attachRequestId(Response.json({ error: "invalid URL encoding" }, { status: 400 }), requestId)
+          }
+          if (blobRoute && r2Bucket && !("invalid" in blobRoute)) {
+            return yield* handleEdgeBlobRequest(
+              request,
+              blobRoute,
+              r2Bucket,
+              env,
+              requestId,
+              false,
+              edgeLimiter,
+              edgeRateChecked,
+            )
           }
 
           // Forward WebSocket upgrades directly to ShBoxObject without converting a 101 response through toWeb().
@@ -1113,6 +2055,12 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
                   },
                 ),
               )
+            }
+            if (!edgeRateChecked) {
+              const verdict = yield* Effect.promise(() => edgeLimiter.check("sandbox_write", `u:${user.id}`))
+              if (!verdict.allowed) {
+                return attachRequestId(rateLimitedResponse(verdict.retryAfterSeconds), requestId)
+              }
             }
             const lookupHeaders = new Headers({ "x-smithers-request-id": requestId })
             const cookie = request.headers.get("cookie")

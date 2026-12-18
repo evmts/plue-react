@@ -57,7 +57,7 @@ export const maxActionCacheBodyBytes = 1024 * 1024
 export const maxFindMissingBodyBytes = 256 * 1024
 
 /** The most digests one `findMissing` request may probe. */
-export const maxFindMissingDigests = 1000
+export const maxFindMissingDigests = 256
 
 /** The longest action-cache key the service stores. */
 export const maxKeyDigestLength = 512

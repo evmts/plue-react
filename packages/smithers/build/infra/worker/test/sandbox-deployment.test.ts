@@ -99,6 +99,7 @@ describe("sandbox service deployment", () => {
       }
     })))
     expect(sandboxContainerOptions(sandboxInstanceTypes[0]).instanceType).toBe("standard-4")
+    expect(maxSandboxInstances).toBeGreaterThanOrEqual(250)
 
     const withoutMetrics = sandboxWorkerOptions({
       container: (id) => `container:${id}`

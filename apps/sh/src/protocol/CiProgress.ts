@@ -7,10 +7,16 @@ export const maxProgressBytes = 512 * 1024
 /** Fold complete lines of the optional CLI journal. Only a projection is retained.
  * Guest progress cannot determine a verdict or affect scheduling.
  */
-export function progress(text: string): CiResult[] | undefined {
+export function progress(text: string, initial?: ReadonlyArray<CiResult>): CiResult[] | undefined {
   if (text.length > maxProgressBytes) return
   const seen = new Map<string, CiResult>()
   let edges = 0
+  if (initial) {
+    for (const row of initial) {
+      seen.set(row.label, row)
+      edges += row.needs?.length ?? 0
+    }
+  }
   try {
     for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
       if (!line) continue
@@ -18,8 +24,9 @@ export function progress(text: string): CiResult[] | undefined {
       if (Array.isArray(event.plan)) {
         for (const { label, needs } of event.plan) {
           if (!valid(label) || (needs !== undefined && (!Array.isArray(needs) || !needs.every(valid)))) return
-          edges += needs?.length ?? 0
-          if (edges > 8192 || seen.size >= 2000) return
+          const prevEdges = seen.get(label)?.needs?.length ?? 0
+          edges += (needs?.length ?? 0) - prevEdges
+          if (edges > 8192 || (!seen.has(label) && seen.size >= 2000)) return
           seen.set(label, { ...(seen.get(label) ?? { label, status: "waiting" }), ...(needs ? { needs } : {}) })
         }
         continue

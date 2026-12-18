@@ -25,7 +25,7 @@ export interface HubHttpOptions {
   readonly storageBackend?: string
 }
 
-const DEFAULT_MAX_HTTP_BODY_BYTES = 128 * 1024 * 1024
+const DEFAULT_MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024
 
 function readBoundedBodyBytes(
   request: Request,
@@ -67,6 +67,7 @@ function readBoundedBodyBytes(
       } finally {
         reader.releaseLock()
       }
+      if (chunks.length === 1) return chunks[0]!
       const out = new Uint8Array(total)
       let off = 0
       for (const chunk of chunks) {
@@ -79,13 +80,13 @@ function readBoundedBodyBytes(
   })
 }
 
-interface AuthenticatedPrincipal {
+export interface AuthenticatedPrincipal {
   readonly actor: string
   readonly sandbox?: string
   readonly allowedRepos?: ReadonlyArray<string>
 }
 
-function errorToStatus(e: HubError): number {
+export function errorToStatus(e: HubError): number {
   switch (e._tag) {
     case "HubNotFoundError":
       return 404
@@ -132,7 +133,7 @@ function encodeBatchResponse(
   return out
 }
 
-function authenticateHubRequest(
+export function authenticateHubRequest(
   request: Request,
   options: HubHttpOptions,
   nowMs: number,

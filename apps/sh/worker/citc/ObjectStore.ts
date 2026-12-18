@@ -8,7 +8,8 @@ import { Context, Effect, Layer } from "effect"
 import { HubCorruptionError, HubNotFoundError, HubStorageError } from "./Errors.ts"
 import { sha256Hex } from "./GitFormat.ts"
 
-export const DEFAULT_MAX_BLOB_BYTES = 128 * 1024 * 1024
+export const DEFAULT_MAX_BLOB_BYTES = 16 * 1024 * 1024
+export const DEFAULT_MAX_STREAM_BLOB_BYTES = 128 * 1024 * 1024
 
 function validateSha256(hex: string): string {
   const clean = hex.toLowerCase()
@@ -18,10 +19,23 @@ function validateSha256(hex: string): string {
   return clean
 }
 
+export interface R2ObjectHandle {
+  readonly size?: number
+  readonly body?: ReadableStream<Uint8Array>
+  readonly checksums?: { readonly sha256?: ArrayBuffer }
+  arrayBuffer(): Promise<ArrayBuffer>
+}
+
 export interface R2BucketBinding {
-  get(key: string): Promise<{ size?: number; arrayBuffer(): Promise<ArrayBuffer> } | null>
-  put(key: string, value: Uint8Array): Promise<unknown>
-  head(key: string): Promise<unknown | null>
+  get(key: string): Promise<R2ObjectHandle | null>
+  put(key: string, value: Uint8Array, options?: unknown): Promise<unknown>
+  head(key: string): Promise<{ readonly size?: number; readonly key?: string } | unknown | null>
+}
+
+export interface StreamingR2BucketBinding {
+  get(key: string): Promise<R2ObjectHandle | null>
+  put(key: string, value: Uint8Array | ReadableStream<Uint8Array>, options?: unknown): Promise<unknown>
+  head(key: string): Promise<{ readonly size?: number; readonly key?: string } | unknown | null>
 }
 
 export type ObjectStoreReadError = HubNotFoundError | HubCorruptionError | HubStorageError

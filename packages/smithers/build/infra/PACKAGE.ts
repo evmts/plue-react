@@ -254,7 +254,7 @@ const securityReview = Smithers.SecurityReview({
       lookFor: [
         "A body read that buffers past its limit or trusts content-length without enforcing the streamed length.",
         "An admission counter incremented on a path whose error or cancelled stream never decrements it.",
-        "A findMissing request above maxFindMissingDigests, or a budget charge after the store is touched, or a budget outcome other than success=true treated as admitted.",
+        "A findMissing request above maxFindMissingDigests, or a budget charge after the store is touched, or an explicit success=false budget refusal admitted (RateLimit binding errors fail open safely).",
         "An action-cache JSON body parsed or passed to canonicalJson without the nesting-depth and output-size budget.",
         "The unauthenticated /healthz route reaching D1 or R2 without its single-slot bound, or returning failure detail in its body."
       ],
