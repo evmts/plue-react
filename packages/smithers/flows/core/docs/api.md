@@ -471,13 +471,14 @@ const validateSkillFrontmatter: (
 ) => Result.Result<SkillFrontmatter, MarkdownError>
 ```
 
-Checks already-parsed frontmatter against the specification's intrinsic rules:
-`name` is 1 to 64 lowercase ASCII letters, digits, or single hyphens and cannot
-start or end with a hyphen; `description` is 1 to 1024 characters counted in
-code points; `allowed-tools` and `license` are scalars; `compatibility` is 1 to
-500 characters; `metadata` maps string keys to scalar values. A field that is
-absent reports a `missing` code, and a field that is present but malformed
-reports its own `invalid` code without echoing the offending value.
+Checks already-parsed frontmatter. A name must contain 1 to 64 lowercase ASCII
+letters, digits or single hyphens and cannot start or end with a hyphen.
+Both text limits count Unicode code points. A description takes 1 to 1024
+and optional `compatibility` takes 1 to 500. The optional `allowed-tools` and
+`license` fields are scalars and `metadata` maps string keys to scalar values.
+
+An absent or blank name or description reports a `missing` code. Other malformed
+fields report their own `invalid` code without echoing the offending value.
 
 ### Markdown.isSkillName
 

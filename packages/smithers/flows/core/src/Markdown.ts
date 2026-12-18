@@ -359,10 +359,15 @@ const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
  */
 export const isSkillName = (name: string): boolean => name.length <= 64 && skillNamePattern.test(name)
 
-// The specification measures a field in characters. Counting UTF-16 units
-// would reject a 600-emoji description the specification accepts, so the
-// count walks code points.
-const codePoints = (value: string): number => [...value].length
+// String iteration counts Unicode code points. Stop at the first excess
+// character so oversized fields never need a full array of code points.
+const exceedsCodePointLimit = (value: string, limit: number): boolean => {
+  let count = 0
+  for (const _ of value) {
+    if (++count > limit) return true
+  }
+  return false
+}
 
 const isBlank = (value: string): boolean => value.trim() === ""
 
@@ -381,8 +386,9 @@ const isScalarMapping = (value: unknown): boolean => {
  * cannot start or end with a hyphen. `description` is 1 to 1024 characters.
  * `allowed-tools`, when present, is one space-separated scalar. `license` is
  * a scalar, `compatibility` is 1 to 500 characters, and `metadata` maps
- * string keys to scalar values. A field that is absent reports a `missing`
- * code; a field that is present but malformed reports its own `invalid` code
+ * string keys to scalar values. Character limits count Unicode code points.
+ * An absent or blank name or description reports a `missing` code.
+ * Other malformed fields report their own `invalid` code
  * without echoing the offending value. The registry keeps the one rule that
  * needs the file system: `name` must equal the skill directory name.
  *
@@ -407,7 +413,7 @@ export const validateSkillFrontmatter = (
   if (description === undefined || (typeof description === "string" && isBlank(description))) {
     return fail("skill_missing_description", "SKILL.md requires a non-empty frontmatter description")
   }
-  if (typeof description !== "string" || codePoints(description) > 1024) {
+  if (typeof description !== "string" || exceedsCodePointLimit(description, 1024)) {
     return fail("skill_invalid_description", "SKILL.md description must be a scalar of 1 to 1024 characters")
   }
 
@@ -427,7 +433,7 @@ export const validateSkillFrontmatter = (
   const compatibility = fields.compatibility
   if (
     compatibility !== undefined &&
-    (typeof compatibility !== "string" || codePoints(compatibility) < 1 || codePoints(compatibility) > 500)
+    (typeof compatibility !== "string" || compatibility === "" || exceedsCodePointLimit(compatibility, 500))
   ) {
     return fail("skill_invalid_compatibility", "SKILL.md compatibility must be a scalar of 1 to 500 characters")
   }

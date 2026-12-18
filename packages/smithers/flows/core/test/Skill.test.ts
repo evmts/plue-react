@@ -145,6 +145,15 @@ describe("Skill", () => {
     expect(errorCode(document(["name: pdf", "description:", "  nested: value"]))).toBe("skill_invalid_description")
   })
 
+  it("counts a supplementary character as one code point at the compatibility limit", () => {
+    const compatibility = "c".repeat(499) + "\u{1F600}"
+    const fields = { name: "pdf", description: "d", compatibility }
+    expect(Result.isSuccess(Markdown.validateSkillFrontmatter(fields))).toBe(true)
+    expect(Markdown.validateSkillFrontmatter({ ...fields, compatibility: compatibility + "c" })).toMatchObject({
+      failure: { code: "skill_invalid_compatibility" }
+    })
+  })
+
   it("checks compatibility length at the 500 character boundary when present", () => {
     const boundary = "c".repeat(500)
 
