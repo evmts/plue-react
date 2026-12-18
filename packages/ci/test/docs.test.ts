@@ -127,6 +127,27 @@ describe("quickstart report", () => {
     }
   })
 
+  it("flags missing totals even on ten otherwise complete pairs", () => {
+    const missing = { ...normal, counts: { ...normal.counts, hit: undefined } }
+    const result = run(JSON.stringify({ ...report, commits: commits.map((c) => ({ ...c, normal: missing })) }))
+    expect(result.stdout).toContain("INCOMPLETE")
+    expect(result.stdout).not.toContain("Zero hits")
+  })
+
+  it("diagnoses zero normal hits using only recorded reasons from measured commits", () => {
+    const withReason = { ...baseline, notReused: [{ reason: "private path" }] }
+    const zero = commits.map((c) => ({ ...c, baseline: withReason, normal: baseline }))
+    const firstRun = { ...report.firstRun, normal: withReason }
+    const unknown = run(JSON.stringify({ ...report, firstRun, commits: zero }))
+    expect(unknown.stdout).toContain("Zero hits. No rerun reason recorded. Cause unknown.")
+    const explained = run(
+      JSON.stringify({ ...report, commits: [{ ...zero[0], normal: withReason }, ...zero.slice(1)] })
+    )
+    expect(explained.stdout).toContain("Zero hits. Check normal.notReused")
+    expect(explained.stdout).not.toContain("private path")
+    expect(explained.stdout).not.toContain("INCOMPLETE")
+  })
+
   it("handles failed attempts without printing the input", () => {
     for (const input of ["", "private output", "{}"]) {
       const result = run(input)

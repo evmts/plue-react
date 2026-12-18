@@ -31,6 +31,8 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.doesNotMatch(dryRun, /--commits|pnpm install|pnpm smithers|smthrs check/)
   assert.match(prompt, /^Benchmark the last 10 commits with Smithers CI\./)
   assert.match(prompt, /trust this TypeScript repository.*history.*stop before cloning, setup or execution.*Cloudflare Container.*docs\/about\/untrusted.*Inspect history/)
+  assert.match(prompt, /If trust is unclear, stop before cloning, setup or execution\. Ask whether I trust this repository and its history, including the warmup and all 10 measured commits\. Wait for explicit confirmation\./)
+  assert.match(prompt, /normal has zero hits.*recorded reasons.*private data.*cause is unknown/)
   assert.match(prompt, /preceding commit for warmup/)
   assert.match(prompt, /git rev-list --first-parent --count --max-count=11 HEAD.*11 first-parent commits/)
   assert.match(prompt, /Report any shortfall in history/)
