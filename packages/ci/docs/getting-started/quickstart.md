@@ -679,9 +679,10 @@ keep them out of the comparison.
 ### One report per pull request
 
 On a trusted repository, preview `smithers-ci setup --check`, then run
-`smithers-ci setup` and review the workflow before committing. The workflow
-requires a published `smithers-ci` build with `github start` and `github finish`.
-The source currently pins `1.0.0-rc.24`. Check availability before enabling it.
+`smithers-ci setup`. Before committing, open `.github/workflows/smithers-ci.yml`
+and find the `smithers-ci@` version in the install step. Check that npm has
+published that version and that it supports `github start` and `github finish`.
+
 If your project has no Smithers workspace, setup can also add
 `.smithers/WORKSPACE.smithers` for supported root scripts. Keep your original
 checks required. To roll back, revert the files that setup added.
