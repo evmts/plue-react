@@ -334,8 +334,8 @@ step. Use HTTPS except on the loopback addresses listed above.
 the `SMITHERS_CACHE_TOKEN` environment variable:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.26 --cache https://cache.example.com
-bunx smithers-ci@1.0.0-rc.26 replay --cache https://cache.example.com
+bunx smithers-ci@1.0.0-rc.27 --cache https://cache.example.com
+bunx smithers-ci@1.0.0-rc.27 replay --cache https://cache.example.com
 ```
 
 ## Across machines

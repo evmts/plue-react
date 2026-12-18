@@ -78,6 +78,7 @@ import {
 import { macProgram } from "../../src/worktree/Sandbox.ts"
 import { inventoryWith, job, linkTargets, smthrs } from "./fixture.ts"
 import { placeIn } from "./place.ts"
+import { smallDisk } from "./SmallDisk.vibe"
 import { parts } from "./TestParts.vibe"
 
 const created: Array<string> = []
@@ -141,6 +142,8 @@ const replay = async (
 ) => {
   const said: Array<string> = []
   const host = Layer.mergeAll(
+    // Keep these small replay fixtures independent of the host volume's free space.
+    smallDisk(10_000_000_000, () => false),
     Layer.succeed(Options, {
       smthrs: [smthrs],
       reruns: 1,

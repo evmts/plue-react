@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/targets",
   "type": "module",
-  "version": "1.0.0-rc.26",
+  "version": "1.0.0-rc.27",
   "license": "MIT",
   "smthrs": {
     "group": "tooling"
@@ -1208,13 +1208,13 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/build": "1.0.0-rc.26",
-    "@smthrs/flow": "1.0.0-rc.26",
-    "@smthrs/model": "1.0.0-rc.26",
-    "@smthrs/plan": "1.0.0-rc.26",
-    "@smthrs/platform-node": "1.0.0-rc.26",
-    "@smthrs/triggers": "1.0.0-rc.26",
-    "@smthrs/views": "1.0.0-rc.26",
+    "@smthrs/build": "1.0.0-rc.27",
+    "@smthrs/flow": "1.0.0-rc.27",
+    "@smthrs/model": "1.0.0-rc.27",
+    "@smthrs/plan": "1.0.0-rc.27",
+    "@smthrs/platform-node": "1.0.0-rc.27",
+    "@smthrs/triggers": "1.0.0-rc.27",
+    "@smthrs/views": "1.0.0-rc.27",
     "ignore": "7.0.8",
     "minimatch": "10.2.6",
     "smol-toml": "1.8.0",

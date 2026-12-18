@@ -5,7 +5,44 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## 1.0.0-rc.27 (2026-12-18)
+
+This release includes the unpublished RC.26 changes. Bun setup now pins the
+build CLI and targets to the same version as Smithers CI.
+
+The existing one-argument `startProxy(vault)` call still works. The proxy now
+restricts forwarding and tunnels by default. An optional second argument
+configures permitted destinations. CI replay also checks generated declarations
+before running them and uses the persistent coordinator only when isolated.
+
+<!-- commits:1.0.0-rc.27 -->
+
+13 commits since [v1.0.0-rc.26](https://github.com/smithersai/smithers/commit/4e810c668a).
+
+### 🐛 Bug fixes
+
+- **ci:** re-mask credentials under readable home mounts and drop work visibility (P1-3) ([dde8bc3c4b](https://github.com/smithersai/smithers/commit/dde8bc3c4bd9b952d6bc590747431175f31a3946))
+- **ci:** verify generated declarations before cold and unjailed execution (P0-3) ([504f3f12b6](https://github.com/smithersai/smithers/commit/504f3f12b63dfdf8b54f34a7efeb772f73b63c9a))
+- **ci:** reject unjailed and .smithers/config.* replay coordinators (P0-3) ([5796dd425f](https://github.com/smithersai/smithers/commit/5796dd425ff058b29cbd9574e9efdecd37f771fe))
+- **build-cli:** skip Mount on --workspace-file and bound ancestor walks (P0-3) ([fa94652898](https://github.com/smithersai/smithers/commit/fa9465289881e99ee3d978346f167b575fec1516))
+- **chain:** bound QuickJS string/error host transfers (P1-4) ([2607b69e05](https://github.com/smithersai/smithers/commit/2607b69e05115fb8dd6cd55fc08a3cb9a48e9ad3))
+- **targets:** block SecretProxy SSRF/CONNECT bypass and Range oracle (P0-4, P1-1) ([7854837cac](https://github.com/smithersai/smithers/commit/7854837cacc2eeeb7c725ee77eb504069dec4903))
+- **build-cli:** resolve vibelang/register strictly from CLI root ([226dfd7eaa](https://github.com/smithersai/smithers/commit/226dfd7eaa058aca5ad6d66068ee5963cf08758a))
+- **sh:** enforce OAuth CSRF state, POST logout, and session-purpose token checks ([acc667f8d0](https://github.com/smithersai/smithers/commit/acc667f8d0cc82aa35769133365306102854a2e2))
+- **sh:** isolate CodeModeMcp in QuickJS WASM realm and fail-close dev login ([d860150ff3](https://github.com/smithersai/smithers/commit/d860150ff329972c2fc1fbfdd9d372695adaae2e))
+
+### 📦 Other changes
+
+- Require two passing canary samples before recovery and retry a failed collector startup once ([49a1ec7d3e](https://github.com/smithersai/smithers/commit/49a1ec7d3ec240a9b1f9017924bedff3f5a65d44))
+- **test(sh):** load bundled wasm modules recursively in ScalingHardeningWorkerd ([9ed3fb7a56](https://github.com/smithersai/smithers/commit/9ed3fb7a568cedbb5811f3a3c6f0590d0b660fdf))
+- **test(sh):** load workerd wasm assets in Miniflare worker bundles ([38df5888da](https://github.com/smithersai/smithers/commit/38df5888da73c5887e81dc618ea448479ee8212f))
+- **style(ui):** 3-model UI & CSS polish relay (Fable -> Neon -> Astra) ([56a01bbf52](https://github.com/smithersai/smithers/commit/56a01bbf52a038a926a69120b5367271a771d4b7))
+
+<!-- /commits:1.0.0-rc.27 -->
+
 ## 1.0.0-rc.26 (2026-12-17)
+
+This candidate was tagged but never published to npm. Its changes are included in 1.0.0-rc.27.
 
 <!-- commits:1.0.0-rc.26 -->
 

@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/plugin",
   "type": "module",
-  "version": "1.0.0-rc.26",
+  "version": "1.0.0-rc.27",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -256,9 +256,9 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.26",
-    "@smthrs/flow": "1.0.0-rc.26",
-    "@smthrs/registry": "1.0.0-rc.26"
+    "@smthrs/canonical": "1.0.0-rc.27",
+    "@smthrs/flow": "1.0.0-rc.27",
+    "@smthrs/registry": "1.0.0-rc.27"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

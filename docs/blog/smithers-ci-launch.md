@@ -64,5 +64,5 @@ Local caching stops at one machine. **Smithers Cloud** shares warm reuse across 
 For a local benchmark without signup, use a trusted TypeScript repository with at least 11 first-parent commits on Linux with working bubblewrap. The [quickstart](/docs/getting-started/quickstart) explains how to check coverage after one warmup commit. Ignore speedup claims from a partial run.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.26 --commits 10
+npx --yes smithers-ci@1.0.0-rc.27 --commits 10
 ```
