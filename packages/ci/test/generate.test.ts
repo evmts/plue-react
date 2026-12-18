@@ -49,7 +49,7 @@ import {
 } from "../src/generate/Render.ts"
 import { isTrustedGeneratedDeclaration } from "../src/replay/CoordinatorTrust.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
-import { smthrsRun } from "./generate/workflow.ts"
+import { ciSteps, smthrsRun } from "./generate/workflow.ts"
 
 const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
@@ -1961,11 +1961,17 @@ describe("the workspace and workflow", () => {
       ]
     }))
     expect(second).toEqual(first)
-    expect(content(first, workflowPath)).toContain(
-      `          node-version: 26\n      - name: Generated files are up to date\n` +
-        `        run: >-\n          ${launcher}\n          --package=smithers-ci@${releaseVersion} smithers-ci apply --check\n` +
-        `      - uses: extractions/setup-just@v3\n`
-    )
+    const steps = ciSteps(content(first, workflowPath))
+    const node = steps.findIndex((step) => step.uses === "actions/setup-node@v4")
+    expect(node).toBeGreaterThanOrEqual(0)
+    expect(steps.slice(node, node + 3)).toEqual([
+      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
+      {
+        name: "Generated files are up to date",
+        run: `${launcher} --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
+      },
+      { uses: "extractions/setup-just@v3" }
+    ])
   })
 
   it("installs the read sandbox on the runner when a target is held to its inputs, and only then", () => {

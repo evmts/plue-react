@@ -114,13 +114,21 @@ describe("every workflow", () => {
   it("runs on the repository's pinned Node, but for the release's two floor steps and the soak's own matrix", () => {
     const pinned = readFileSync(join(root, ".node-version"), "utf8").trim()
     const setups = steps.filter(({ step }) => step.uses?.startsWith("actions/setup-node@"))
-    const other = setups.filter(({ step }) =>
+    // Check the two explicit floors even when the repository pin happens to match them.
+    const publish = setups.filter(({ file, job }) => file === "release" && job === "publish")
+    const floor = "26.15.1"
+    expect(
+      publish.map(({ step }) => [step.name ?? step.uses, step.with?.["node-version"], step.with?.["node-version-file"]])
+    )
+      .toEqual([
+        ["actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", floor, undefined],
+        ["Select the repository's pinned Node", undefined, ".node-version"],
+        ["Install the supported Node floor", floor, undefined]
+      ])
+    const other = setups.filter((entry) => !publish.includes(entry)).filter(({ step }) =>
       step.with?.["node-version-file"] !== ".node-version" && String(step.with?.["node-version"]) !== pinned
     )
     expect(other.map((entry) => `${at(entry)} = ${String(entry.step.with?.["node-version"])}`).sort()).toEqual([
-      // The publish job starts its gates on the floor (pack-release.test.mjs) and packs and smokes on it.
-      "release.yml publish: Install the supported Node floor = 26.4.0",
-      "release.yml publish: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 = 26.4.0",
       "reliability.yml sync-long-soak: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 = ${{ matrix.node }}"
     ])
   })
@@ -289,48 +297,35 @@ describe("npm-dist-tag.yml", () => {
   })
 
   // R2-Neon-D3-003: dist-tag-request.mjs, a script of the checkout, ran with NPM_TOKEN in its environment.
-  it("uses OIDC trusted publishing first and limits NPM_TOKEN to the write step after the checkout's one script", () => {
+  it("grants OIDC only to the protected move job and never configures token auth", () => {
+    const distTag = workflow("npm-dist-tag")
+    expect(distTag).toHaveProperty("permissions", { contents: "read" })
+    expect(Object.keys(distTag.jobs).sort()).toEqual(["move", "preflight"])
+    expect(move).toHaveProperty("environment", "npm-publish")
     expect(move.permissions).toEqual({ contents: "read", "id-token": "write" })
+    expect(JSON.stringify(distTag)).not.toMatch(credential)
+    for (const step of Object.values(distTag.jobs).flatMap((job) => job.steps)) {
+      expect(JSON.stringify(step.with ?? {}), step.name ?? step.uses).not.toMatch(/registry-url|token|secrets\./)
+    }
     const script = move.steps.findIndex(runsRepositoryScript)
     expect(move.steps[script]?.run).toBe("node .smithers/flows/release/dist-tag-request.mjs")
     expect(move.steps.filter(runsRepositoryScript)).toHaveLength(1)
-    // The job hands every step its inputs and no secret.
-    expect(JSON.stringify(move.env)).not.toMatch(credential)
-    // Up to and including that script: no credential in any environment, and no .npmrc that would send one.
-    for (const step of move.steps.slice(0, script + 1)) {
-      expect(JSON.stringify(step.env ?? {}), step.name ?? step.uses).not.toMatch(credential)
-      expect(JSON.stringify(step.with ?? {}), step.name ?? step.uses).not.toMatch(/registry-url|token|secrets\./)
-    }
-    // After it: configure the fallback registry, install OIDC-capable npm 11.21.3, read unauthenticated, and write
-    // via OIDC first with NPM_TOKEN only on the write step as fallback.
     const later = move.steps.slice(script + 1)
-    const registry = later.findIndex((step) => step.with?.["registry-url"] !== undefined)
-    const installNpm = later.findIndex((step) => step.name === "Install OIDC-capable npm")
-    const npm = later.filter((step) => /\bnpm (view|dist-tag)\b/.test(step.run ?? ""))
-    expect(later[registry]?.with?.["registry-url"]).toBe("https://registry.npmjs.org")
-    expect(installNpm).toBeGreaterThan(registry)
-    expect(later[installNpm]?.env).toEqual({ NPM_CONFIG_USERCONFIG: "/dev/null" })
-    expect(later[installNpm]?.run).toContain("npm@11.21.3")
-    expect(later[installNpm]?.run).toContain("--ignore-scripts")
-    expect(npm.map((step) => step.name)).toEqual([
+    expect(later.map((step) => step.name)).toEqual([
+      "Install OIDC-capable npm",
       "Check the registry",
       "Move the dist-tag",
       "Show the dist-tags after"
     ])
-    for (const step of npm) {
-      expect(later.indexOf(step), step.name).toBeGreaterThan(installNpm)
-    }
-    const check = stepOf(move, "Check the registry")
-    const write = stepOf(move, "Move the dist-tag")
-    const after = stepOf(move, "Show the dist-tags after")
-    expect(check.env).toEqual({ NPM_CONFIG_USERCONFIG: "/dev/null" })
-    expect(after.env).toEqual({ NPM_CONFIG_USERCONFIG: "/dev/null" })
-    expect(write.env).toEqual({ NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}" })
-    const holders = move.steps.filter((step) => credential.test(JSON.stringify(step.env ?? {})))
-    expect(holders).toEqual([write])
+    for (const step of later) expect(step.env).toEqual({ NPM_CONFIG_USERCONFIG: "/dev/null" })
+    expect(later[0]?.run).toContain("npm@11.21.3")
+    expect(later[0]?.run).toContain("--ignore-scripts")
+    const npm = move.steps.filter((step) => /\bnpm (view|dist-tag)\b/.test(step.run ?? ""))
+    expect(npm).toEqual(later.slice(1))
+    expect(npm.filter((step) => step.run?.includes("npm dist-tag add"))).toEqual([stepOf(move, "Move the dist-tag")])
   })
 
-  it("moves a dist-tag with OIDC first (excluding NODE_AUTH_TOKEN) and falls back to NPM_TOKEN only when OIDC is refused", () => {
+  it("requires both OIDC inputs and propagates a failed dist-tag write without retrying", () => {
     const write = stepOf(move, "Move the dist-tag")
     const bin = realpathSync(mkdtempSync(join(tmpdir(), "npm-dist-tag-bin-")))
     created.push(bin)
@@ -340,64 +335,43 @@ describe("npm-dist-tag.yml", () => {
       fakeNpm,
       `#!/usr/bin/env bash
 printf 'token=%s|userconfig=%s|args=%s\\n' "\${NODE_AUTH_TOKEN:-}" "\${NPM_CONFIG_USERCONFIG:-}" "$*" >> "${logFile}"
-if [ -z "\${NODE_AUTH_TOKEN:-}" ] && [ "\${FAKE_OIDC_FAIL:-}" = "1" ]; then
-  echo "E403 OIDC not configured" >&2
-  exit 1
-fi
-exit 0
+exit "\${FAKE_NPM_EXIT:-0}"
 `,
       { mode: 0o755 }
     )
     const baseEnv = {
+      ...write.env,
       PATH: `${bin}:${process.env["PATH"] as string}`,
       PACKAGE: "smithers-ci",
-      VERSION: "1.0.0-rc.24",
-      TAG: "latest",
-      NPM_CONFIG_USERCONFIG: "/tmp/setup-node.npmrc"
+      VERSION: "1.0.0",
+      TAG: "latest"
     }
-
-    // 1. OIDC succeeds: npm runs once with NODE_AUTH_TOKEN stripped and userconfig=/dev/null.
-    writeFileSync(logFile, "")
-    const oidcOk = run(write, {
-      ...baseEnv,
+    const oidc = {
       ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example/token",
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc-req-token",
-      NODE_AUTH_TOKEN: "secret-fallback"
-    })
-    expect(oidcOk.status, oidcOk.stderr).toBe(0)
-    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual([
-      "token=|userconfig=/dev/null|args=dist-tag add smithers-ci@1.0.0-rc.24 latest --registry https://registry.npmjs.org --loglevel error"
-    ])
-
-    // 2. OIDC refused, NPM_TOKEN present: falls back to token auth with setup-node's userconfig.
-    writeFileSync(logFile, "")
-    const fallbackOk = run(write, {
-      ...baseEnv,
-      ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example/token",
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc-req-token",
-      NODE_AUTH_TOKEN: "secret-fallback",
-      FAKE_OIDC_FAIL: "1"
-    })
-    expect(fallbackOk.status, fallbackOk.stderr).toBe(0)
-    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual([
-      "token=|userconfig=/dev/null|args=dist-tag add smithers-ci@1.0.0-rc.24 latest --registry https://registry.npmjs.org --loglevel error",
-      "token=secret-fallback|userconfig=/tmp/setup-node.npmrc|args=dist-tag add smithers-ci@1.0.0-rc.24 latest --registry https://registry.npmjs.org --loglevel error"
-    ])
-
-    // 3. OIDC refused and no NPM_TOKEN: fails with a clear error without retrying.
-    writeFileSync(logFile, "")
-    const oidcOnlyFail = run(write, {
-      ...baseEnv,
-      ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example/token",
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc-req-token",
-      NODE_AUTH_TOKEN: "",
-      FAKE_OIDC_FAIL: "1"
-    })
-    expect(oidcOnlyFail.status).toBe(1)
-    expect(oidcOnlyFail.stdout).toContain(
-      "::error::OIDC trusted publishing failed for smithers-ci and NPM_TOKEN is not configured."
-    )
-    expect(readFileSync(logFile, "utf8").trim().split("\n")).toHaveLength(1)
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc-req-token"
+    }
+    const incomplete: Array<Record<string, string>> = [
+      {},
+      // A leftover registry token must never substitute for the runner's OIDC inputs.
+      { NODE_AUTH_TOKEN: "unused-test-value", NPM_TOKEN: "unused-test-value" },
+      { ACTIONS_ID_TOKEN_REQUEST_URL: oidc.ACTIONS_ID_TOKEN_REQUEST_URL },
+      { ACTIONS_ID_TOKEN_REQUEST_TOKEN: oidc.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+    ]
+    for (const inputs of incomplete) {
+      writeFileSync(logFile, "")
+      const missing = run(write, { ...baseEnv, ...inputs })
+      expect(missing.status).toBe(1)
+      expect(missing.stdout).toContain("::error::npm dist-tag requires GitHub Actions OIDC (id-token: write).")
+      expect(readFileSync(logFile, "utf8")).toBe("")
+    }
+    for (const status of [0, 17]) {
+      writeFileSync(logFile, "")
+      const result = run(write, { ...baseEnv, ...oidc, FAKE_NPM_EXIT: String(status) })
+      expect(result.status, result.stderr).toBe(status)
+      expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual([
+        "token=|userconfig=/dev/null|args=dist-tag add smithers-ci@1.0.0 latest --registry https://registry.npmjs.org --loglevel error"
+      ])
+    }
   })
 })
 

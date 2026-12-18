@@ -464,6 +464,12 @@ describe("Portable compiler-syntax, import-closure, target-graph and test-unit i
     expect(analyze(["data/change.txt"], 0)[0]?.affectedTestPaths).toHaveLength(7)
   })
 
+  it("does not infer a file read from inspecting a reader's name at the start of a module", () => {
+    const syntax = analyzeModuleSyntax("readFile.name")
+    expect(syntax.hasOpenImport).toBe(false)
+    expect(syntax.imports).toEqual([])
+  })
+
   it("keeps indirect file access open and follows module-relative scripts transitively", () => {
     const indirect = [
       "const { readFile: load } = require('node:fs'); load(path)",
