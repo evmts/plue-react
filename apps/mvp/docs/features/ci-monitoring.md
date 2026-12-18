@@ -16,7 +16,7 @@ wrangler kv key get heartbeat --namespace-id "$STREAM_ID" --remote --text | node
 ```
 
 The reader exits 2 if the sample is five minutes old or the clock is implausible.
-It shows today's [site counts](ci-site-measurement.md), checks, mail states,
+It shows [measurement availability](ci-site-measurement.md), checks, mail states,
 the last 50 events and the latest daily report. Older entries use the prefix
 `event:` and expire after 90 days. Monitor heartbeat freshness independently.
 If stale, check the scheduler, bindings, storage and Worker exceptions before
@@ -50,9 +50,14 @@ A publish removed between scans can be missed. Rebuild when the roster changes.
 
 The daily report runs at or after 16:00 UTC for the preceding UTC date,
 catching up one missed day per invocation. It counts samples, failures, worst
-latency, receipt and release events, browser stages, voluntary answers and
+latency, receipt and release events, failures by route and
 npm downloads. Check the sample denominator. First-day coverage is partial.
-Probe history lasts nine days and site counts cover 30 complete days. Older
+The public measurement check tests summary storage. Browser collection is
+disabled. Empty storage cannot measure demand. The stream carries 503 counts
+by route in the current and preceding quarter-hour buckets, independent of the
+last 50 events. Legacy counters use the bucket start until a precise timestamp
+is available. A missing read is unknown. Check `ci.failure.unrecorded` if writing
+the counter itself failed. Probe history lasts nine days and site counts cover 30 complete days. Older
 backfills can be incomplete. The flow retains execution history for seven days.
 Confirmed, mirrored events age out of the ledger after 91 days. Unresolved mail
 persists until reconciliation. Receipt identifiers remain private.
@@ -150,7 +155,9 @@ node apps/ci-site/ops/cloud-health.mjs --history
 
 The first command writes one SQLite observation per UTC five-minute interval.
 Exit 1 means open findings, including coverage gaps. A duplicate skips the
-write. Exit 2 means an older interval arrived after a newer one. Treat a
+write and preserves the previous verdict. A missing UTC slot opens a gap even
+when jitter makes the elapsed time shorter than ten minutes. A missing, future
+or ten-minute-old latest reading exits 1. Exit 2 means an older interval arrived after a newer one. Treat a
 command error or a missing record as a monitoring failure. The other commands
 read the latest report or summarize the last 24 observations. SQLite retains
 up to 2,016 intervals (one week). Times are Unix milliseconds. `source` gives
@@ -160,9 +167,9 @@ times. `lastDeploy` is historical when a read fails. Never assume a commit
 shipped based on timing alone.
 
 The external hosted canary can atomically replace
-`~/.smithers/ci-health/hosted.json` after each synthetic run with
-`{"at":<completion time in Unix milliseconds>,"ok":true}` or the corresponding
-failure. Only report success for a verified end-to-end result. A missing,
+`~/.smithers/ci-health/hosted.json` after each synthetic run with a completed receipt.
+Require `at` in Unix milliseconds, `ok`, the full `sha`, distinct `steps`, identical
+`completedSteps`, a terminal `verdict` and matching `github.sha` and `github.verdict`. Only report success for a verified end-to-end result. A missing,
 invalid, future or ten-minute-old receipt leaves hosted execution unknown.
 Keep the hosted check independent of the public nine-probe status, the
 hub database read, the expected unauthenticated 401 and the build cache
@@ -170,11 +177,13 @@ readiness check. None of those proves checkout, execution or cache correctness.
 
 ### Agent instructions
 
-Review `opened`, unresolved `open`, `changed`, `gapMs` and `recovered` each
+Review `opened`, unresolved `open`, `worsened`, `changed`, `missedSlots` and `recovered` each
 time. Use history to compare the ten-minute Worker request and error totals,
 latencies and pending mail. Zero sampled requests leave the error rate
-unknown. Worker errors exclude handled HTTP failures. Two consecutive slow
-reads above one second and three times the recent median warrant investigation.
+unknown. Worker errors exclude handled HTTP failures. Inspect `http5xx` separately.
+Status zero is expected for scheduled invocations. Compare the independent
+Cloud API with the Hub. Two successive reads above one second open a latency
+incident and two at or below one second close it.
 The private heartbeat also reports recent write incidents, rejected and
 parked mail, pending delivery and missing mirrors. Public and private
 snapshots expire after five minutes. A blind interval cannot close an outage.

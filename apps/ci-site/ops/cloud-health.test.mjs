@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { assess, canary, deployment, metrics, probes, record } from "./cloud-health.mjs"
+import { assess, canary, deployment, metrics, probes, record, latest } from "./cloud-health.mjs"
 
 const start = Date.parse("2026-12-18T05:00Z")
 const step = 300_000
@@ -13,18 +13,25 @@ const checks = [
   "bug inbox", "inquiry inbox", "write error counters"
 ].map(name => ({ name, ok: 1, ms: 40 }))
 
+function receipt(at = start, ok = true) {
+  return { at, ok, sha: "a".repeat(40), steps: ["build", "test"], completedSteps: ["build", "test"],
+    verdict: ok ? "success" : "failure", github: { sha: "a".repeat(40), verdict: ok ? "success" : "failure" } }
+}
+
 function sample(i = 0) {
   const at = start + i * step
-  const reply = { at, checks, overall: "passing", mailMode: "live", queued: 0, review: 0, unmirrored: 0, statuses: [], recent: [] }
+  const reply = { at, checks, overall: "passing", mailMode: "live", queued: 0, review: 0, unmirrored: 0, statuses: [], sender: { configured: true, held: false, verified: true, attempted: 1, accepted: 1,
+    lastAttemptAt: at, lastAcceptedAt: at, oldestOutstandingAt: null },
+    writeErrors: { at, routes: ["inquiry", "invitation", "measurement"].map(route => ({ route, count: 0, lastFailureAt: null })) } }
   return {
-    at, source: { head: "a".repeat(40) }, hosted: canary({ at, ok: true }, at),
+    at, source: { head: "a".repeat(40) }, hosted: canary(receipt(at), at),
     checks: {
-      public: probes(reply, at), hub: { ok: true, ms: 110 }, sessions: { ok: true, ms: 60 }, cache: { ok: true, ms: 250 }
+      public: probes(reply, at), cloudApi: { ok: true, ms: 120 }, hub: { ok: true, ms: 110 }, sessions: { ok: true, ms: 60 }, cache: { ok: true, ms: 250 }
     },
     provider: {
       observer: probes(reply, at, true),
       deployments: Object.fromEntries(roles.map(role => [role, { at: start, id }])),
-      totals: Object.fromEntries(roles.map(role => [role, { requests: 40, errors: 0 }]))
+      totals: Object.fromEntries(roles.map(role => [role, { requests: 40, errors: 0, http5xx: 0, httpUnknown: 0 }]))
     }
   }
 }
@@ -45,12 +52,13 @@ test("an HTTP success cannot hide stale, future, partial or duplicate samples", 
   assert.equal(partial.checks.measurement, null)
   assert.equal(canary({ at: start, ok: "true" }, start), null)
   assert.equal(canary({ at: start - 2 * step, ok: true }, start), null)
-  assert.deepEqual(canary({ at: start, ok: false, text: "private" }, start), { at: start, ok: false })
+  assert.deepEqual(canary({ ...receipt(start, false), text: "private" }, start), receipt(start, false))
 })
 
 test("only closed aggregates and deployment traffic weights survive projection", () => {
   const raw = {
     at: start, queued: 5, review: 2, unmirrored: 1, mailMode: "held", checks, current: "secret",
+    writeErrors: { at: start, routes: ["inquiry", "invitation", "measurement"].map((route, i) => ({ route, count: i === 0 ? 1 : 0, lastFailureAt: i === 0 ? start : null })) },
     statuses: [{ status: "rejected", n: 3 }], recent: [{ id: "write:secret", kind: "incident", at: start, detail: "secret" }]
   }
   const heartbeat = probes(raw, start, true)
@@ -66,10 +74,10 @@ test("only closed aggregates and deployment traffic weights survive projection",
   assert.equal(deployment(data, start), null)
   row.versions.push({ version_id: "secret", percentage: 50 })
   assert.equal(deployment(data, start), null)
-  const sums = [{ dimensions: { scriptName: "web" }, sum: { requests: 4, errors: 1, secret: 4 } }]
+  const sums = [{ dimensions: { scriptName: "web", httpResponseStatus: 503 }, sum: { requests: 4, errors: 1, secret: 4 } }]
   const query = { data: { viewer: { accounts: [{ workersInvocationsAdaptive: sums }] } } }
   const totals = metrics(query, { web: "web" })
-  assert.deepEqual(totals.web, { requests: 4, errors: 1 })
+  assert.deepEqual(totals.web, { requests: 4, errors: 1, http5xx: 4, httpUnknown: 0 })
   assert.equal(totals.hub, null)
   assert.equal(metrics({ ...query, errors: [{}] }, {}), null)
 })
@@ -77,11 +85,11 @@ test("only closed aggregates and deployment traffic weights survive projection",
 test("real SQLite keeps incidents across a blind interval and only recovers on a positive sample", t => {
   const db = memory(t)
   const bad = sample()
-  bad.hosted.ok = false
+  bad.hosted = receipt(bad.at, false)
   bad.provider.totals.hub.errors = 1
   assert.deepEqual(record(db, bad).opened.sort(), ["errors/hub", "hosted"])
-  assert.deepEqual(record(db, sample()), { skipped: "duplicate" })
-  assert.deepEqual(record(db, sample(-1)), { skipped: "out-of-order" })
+  assert.equal(record(db, sample()).skipped, "duplicate")
+  assert.equal(record(db, sample(-1)).skipped, "out-of-order")
   const blind = record(db, { ...sample(2), hosted: null, provider: null, source: null })
   assert.equal(blind.gapMs, 2 * step)
   assert.equal(blind.lastDeploy.web.id, id)
@@ -103,7 +111,7 @@ test("flag sustained latency, stalled delivery and gaps independently from Worke
   const past = Array.from({ length: 8 }, (_, i) => sample(-1 - i))
   const current = sample()
   current.checks.cache.ms = 2200
-  assert.equal(assess(current, past)["slow/cache"], false)
+  assert.equal(assess(current, past)["slow/cache"], undefined)
   past[0].checks.cache.ms = 1900
   for (const s of [current, ...past]) s.provider.observer.mail.queued = 3
   current.provider.totals.hub.requests = 0
@@ -128,4 +136,112 @@ test("an uninterrupted week keeps 2,016 observations and deduplicates repeat fai
   }
   assert.equal(db.prepare("SELECT count(*) n FROM observations").get().n, 2016)
   t.diagnostic("2,017 synthetic reviews in local SQLite took " + Math.round(performance.now() - began) + " ms")
+})
+
+
+test("flat slow reads never recover and two healthy reads close the incident", t => {
+  const db = memory(t)
+  for (let i = 0; i < 12; i++) record(db, sample(i))
+  for (let i = 12; i < 30; i++) {
+    const next = sample(i)
+    next.checks.hub.ms = 4000
+    const report = record(db, next)
+    if (i > 12) assert.ok(report.open["slow/hub"])
+    assert.ok(!report.recovered.some(row => row.key === "slow/hub"))
+  }
+  assert.ok(record(db, sample(30)).open["slow/hub"])
+  assert.ok(!record(db, sample(31)).open["slow/hub"])
+})
+
+test("UTC gaps, duplicate verdicts and stale latest reads remain actionable", t => {
+  const db = memory(t)
+  const first = sample()
+  first.at += 30_000
+  first.checks.hub.ok = false
+  record(db, first)
+  const duplicate = record(db, sample())
+  assert.equal(duplicate.skipped, "duplicate")
+  assert.ok(duplicate.open.hub)
+  const gap = record(db, sample(2))
+  assert.equal(gap.missedSlots, 1)
+  assert.ok(gap.open["missing/collector"])
+  assert.equal(latest(db, sample(2).at).stale, false)
+  assert.ok(latest(db, sample(4).at).open["missing/collector"])
+  assert.ok(latest(db, sample(1).at).open["missing/collector"])
+})
+
+test("hosted evidence requires terminal steps, exact SHA and matching publication", () => {
+  for (const change of [{ sha: "bad" }, { completedSteps: ["build"] }, { github: { sha: "b".repeat(40), verdict: "success" } },
+    { verdict: "pending" }, { ok: false }, { at: start + 1 }, { at: start - 2 * step }]) {
+    assert.equal(canary({ ...receipt(), ...change }, start), null)
+  }
+  assert.equal(canary({ at: start, ok: true }, start), null)
+  const current = sample()
+  current.hosted = receipt(start - 2 * step)
+  assert.equal(assess(current)["missing/hosted"], true)
+})
+
+test("mail needs sender evidence and new rejections remain visible in an open finding", t => {
+  const db = memory(t)
+  const first = sample()
+  first.provider.observer.mail.rejected = 1
+  first.provider.observer.mail.queued = 1
+  record(db, first)
+  const next = sample(1)
+  next.provider.observer.mail.rejected = 2
+  next.provider.observer.mail.queued = 2
+  const report = record(db, next)
+  assert.deepEqual(report.worsened, ["mail/rejected"])
+  assert.equal(report.open["mail/rejected"], start)
+  const raw = { at: start, checks, queued: 0, review: 0, unmirrored: 0, statuses: [], mailMode: "standard" }
+  assert.equal(probes(raw, start, true).mail.live, false)
+  assert.equal(probes(raw, start, true).mail.sender, null)
+  for (const change of [{ configured: false }, { verified: false }, { held: true }, { lastAcceptedAt: start + 1 }]) {
+    const sender = { ...sample().provider.observer.mail.sender, ...change }
+    assert.equal(probes({ ...raw, sender }, start, true).mail.live, false)
+  }
+})
+
+test("write totals survive event bursts while stale and malformed counters stay unknown", () => {
+  const raw = { at: start, checks, recent: Array.from({ length: 50 }, () => ({ kind: "receipt" })),
+    writeErrors: { at: start, routes: ["inquiry", "invitation", "measurement"].map(route => ({ route, count: 21, lastFailureAt: start })) } }
+  assert.equal(probes(raw, start, true).writeErrors, 63)
+  for (const change of [{ at: start - step }, { at: start + 1 }, { routes: [] }]) {
+    assert.equal(probes({ ...raw, writeErrors: { ...raw.writeErrors, ...change } }, start, true).writeErrors, undefined)
+  }
+  assert.equal(probes({ at: start, checks, recent: [] }, start, true).writeErrors, undefined)
+})
+
+test("HTTP 5xx, invocation failures and unknown HTTP outcomes stay separate bounded totals", () => {
+  const rows = [200, 503, 0].map(httpResponseStatus => ({ dimensions: { scriptName: "web", httpResponseStatus },
+    sum: { requests: 3, errors: httpResponseStatus === 0 ? 1 : 0 } }))
+  const raw = rows => ({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: rows }] } } })
+  const totals = metrics(raw(rows), { web: "web" })
+  assert.deepEqual(totals.web, { requests: 9, errors: 1, http5xx: 3, httpUnknown: 3 })
+  assert.equal(metrics(raw([...rows, rows[0]]), { web: "web" }).web, null)
+  assert.equal(metrics(raw([{ ...rows[0], dimensions: { scriptName: "web", httpResponseStatus: 999 } }]), { web: "web" }).web, null)
+  assert.equal(metrics(raw(Array(5000).fill(rows[0])), { web: "web" }), null)
+  const current = sample()
+  current.provider.totals.web = totals.web
+  const flags = assess(current)
+  for (const key of ["errors/web", "http5xx/web", "http-outcome/web"]) assert.equal(flags[key], true)
+})
+
+
+test("malformed mail status collections stay unknown and old unauthorized rows count as refusal", () => {
+  const base = { at: start, checks, queued: 2, review: 0, unmirrored: 0, mailMode: "standard" }
+  assert.equal(probes({ ...base, statuses: {} }, start, true).mail, undefined)
+  assert.equal(probes({ ...base, statuses: [{ status: "unauthorized", n: 2 }] }, start, true).mail.rejected, 2)
+  assert.equal(probes({ ...base, statuses: [{ status: "rejected", n: 1 }, { status: "rejected", n: 1 }] }, start, true).mail, undefined)
+})
+
+test("a healthy Hub cannot mask the API and cron ticks do not have HTTP responses", () => {
+  const current = sample()
+  current.checks.cloudApi = { ok: false, status: 502, ms: 88 }
+  current.provider.totals.observer.httpUnknown = 40
+  const flags = assess(current)
+  assert.equal(flags.cloudApi, true)
+  assert.equal(flags.hub, false)
+  assert.equal(flags["http-outcome/observer"], undefined)
+  assert.equal(flags["errors/observer"], false)
 })

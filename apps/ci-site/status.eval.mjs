@@ -62,6 +62,7 @@ test("a reader can check CI from the guides without scripts or exposing operator
   await page.getByRole("link", { name: "CI status", exact: true }).click()
   assert.equal(page.url(), origin + "/status")
   assert.equal(await page.getByRole("rowheader").count(), checks.length)
+  assert.equal(await page.getByRole("rowheader", { name: "Summary storage readable" }).count(), 1)
   assert.equal(await page.getByRole("cell", { name: "Passed" }).count(), checks.length)
   assert.doesNotMatch(await page.content(), /private/)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

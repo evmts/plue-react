@@ -11,21 +11,27 @@ export class FunnelStore extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ci_write_failures (
       bucket INTEGER NOT NULL, route TEXT NOT NULL, count INTEGER NOT NULL,
       PRIMARY KEY(bucket,route)) WITHOUT ROWID`)
+    // Keep the original counter table compatible with rolling releases.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ci_write_latest(route TEXT PRIMARY KEY, at INTEGER NOT NULL)")
     this.sql.exec("DELETE FROM ci_write_failures WHERE bucket < ?", Date.now() - 31 * 86400000)
   }
 
   async failure(route: WriteFailure["route"]) {
-    if (route !== "inquiry" && route !== "measurement") throw Error("Unknown route")
+    if (route !== "inquiry" && route !== "invitation" && route !== "measurement") throw Error("Unknown route")
     this.prepareFailures()
-    const bucket = Math.floor(Date.now() / 900000) * 900000
+    const at = Date.now()
+    const bucket = Math.floor(at / 900000) * 900000
     this.sql.exec(`INSERT INTO ci_write_failures VALUES(?,?,1)
       ON CONFLICT(bucket,route) DO UPDATE SET count=count+1`, bucket, route)
+    this.sql.exec("INSERT OR REPLACE INTO ci_write_latest VALUES(?,?)", route, at)
   }
 
   async failures(since: number) {
     this.prepareFailures()
     return this.sql.exec<WriteFailure>(
-      "SELECT bucket,route,count FROM ci_write_failures WHERE bucket>=? ORDER BY bucket,route", since
+      `SELECT bucket,route,count,coalesce(at,bucket) AS lastFailureAt
+       FROM ci_write_failures LEFT JOIN ci_write_latest USING(route)
+       WHERE bucket>=? ORDER BY bucket,route`, since
     ).toArray()
   }
 

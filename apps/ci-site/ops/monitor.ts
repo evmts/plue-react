@@ -220,6 +220,17 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     ])
     await test("write error counters", async () => {
       const recent = await env.FUNNEL_DB.getByName("ci-write-errors").failures(now - day)
+      // Include both overlapping buckets so the last fifteen minutes are
+      // covered even immediately after a boundary. Counters outlive the event list.
+      const routes = ["inquiry", "invitation", "measurement"].map((route) => {
+        const rows = recent.filter((r) => r.route === route && r.bucket + 15 * minute > now - 15 * minute)
+        return {
+          route,
+          count: rows.reduce((sum, r) => sum + r.count, 0),
+          lastFailureAt: rows.length ? Math.max(...rows.map((r) => r.lastFailureAt ?? r.bucket)) : null
+        }
+      })
+      save("write-errors", JSON.stringify({ at: now, routes }))
       for (const { bucket, route } of recent) {
         event(
           "write:" + route + ":" + bucket,
@@ -230,8 +241,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       return true
     })
     await test("measurement", async () => {
-      const snapshot = await funnelSummary(env, date(now))
-      save("today", JSON.stringify({ day: date(now), ...snapshot }))
+      await funnelSummary(env, date(now))
       return true
     })
     return "ok"
@@ -256,7 +266,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       "Smithers CI • " + yesterday + " UTC",
       start > end - day ? "Partial coverage. Monitoring began " + new Date(start).toISOString() : "",
       "Failed probes / samples and maximum elapsed milliseconds",
-      ...states.map((r) => r.name + " " + r.errors + "/" + r.tests + " · " + r.peak + " ms"),
+      ...states.map((r) => (r.name === "measurement" ? "summary storage" : r.name) + " " + r.errors + "/" + r.tests + " · " + r.peak + " ms"),
       "Expected scheduled samples per continuous minute probe: 1440/day.",
       "Tracked npm names: " + read("npm-count"),
       "Events by receipt or observation time"
@@ -267,27 +277,15 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const failures = await Promise.resolve()
       .then(() => env.FUNNEL_DB.getByName("ci-write-errors").failures(from))
       .catch(() => null)
-    for (const route of ["inquiry", "measurement"]) {
+    for (const route of ["inquiry", "measurement", "invitation"]) {
       const errors = failures?.filter((r) => r.route === route && r.bucket < end).reduce((sum, r) => sum + r.count, 0)
       lines.push(route + " HTTP 503 responses " + (errors ?? "unavailable"))
     }
     const stats = await funnelSummary(env, yesterday).catch(() => null)
-    if (stats) {
-      lines.push("Daily anonymous browsers " + stats.visitors, "Stage · browsers / events")
-      for (const [stage, r] of Object.entries(stats.stages)) lines.push(stage + " " + r.visitors + " / " + r.events)
-      const prior = start <= from - 7 * day ? await funnelSummary(env, date(from - 7 * day)).catch(() => null) : null
-      if (prior)
-        lines.push(
-          "Previous week, same weekday: " +
-            prior.visitors +
-            " browsers, " +
-            prior.stages.docs.visitors +
-            " docs visitors, " +
-            prior.stages.prompt_copy.visitors +
-            " prompt copies (unique browsers)."
-        )
-      lines.push("Outcomes are voluntary. Returns cover opt-in browsers. Offline product retention is unknown.")
-    } else lines.push("Site metrics unavailable. No visitor counts inferred.")
+    // Current public pages deliberately ship no browser measurement producer.
+    // Empty storage cannot establish traffic or conversion.
+    lines.push("Browser measurement disabled. Visitor counts and conversions unknown.")
+    lines.push(stats ? "Summary storage readable." : "Site metrics unavailable.")
     const downloads = await get("https://api.npmjs.org/downloads/point/" + yesterday + "/smithers-ci")
       .then((r) => r.json() as Promise<{ downloads?: number; start?: string }>)
       .catch(() => null)
@@ -425,8 +423,11 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       oldestOutstandingAt: oldest ?? null,
       lastRefusal: read("last-refusal") ?? null
     }
+    const writes = JSON.parse(read("write-errors") ?? "null")
     const heartbeat = {
       sender,
+      writeErrors: writes?.at === now ? writes : null,
+      browserMeasurement: "disabled",
       at: now,
       since: start,
       mailMode,
@@ -446,8 +447,6 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const checks = sql
       .exec<{ name: string; ok: number; ms: number }>("SELECT name,ok,ms FROM ci_checks WHERE at=? ORDER BY name", now)
       .toArray()
-    const today = JSON.parse(read("today") ?? "null")
-    const current = today?.day === date(now) && checks.some((c) => c.name === "measurement" && c.ok) ? today : null
     const scan = { unavailable: Number(read("npm-unavailable") ?? 0), offset: Number(read("npm-offset") ?? 0) }
     const publicChecks = checks.filter((c) =>
       [
@@ -471,7 +470,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     check("publish CI status", published, 0)
     await env.STREAM.put(
       "heartbeat",
-      JSON.stringify({ ...heartbeat, checks, statuses, recent, lastReport, current, scan }),
+      JSON.stringify({ ...heartbeat, checks, statuses, recent, lastReport, current: null, scan }),
       { expirationTtl: 7 * 86400 }
     )
     sql.exec("DELETE FROM ci_checks WHERE at<?", now - 9 * day)

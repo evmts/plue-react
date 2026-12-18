@@ -17,6 +17,7 @@ const publicChecks = [
 const privateChecks = [...publicChecks, "bug inbox", "inquiry inbox", "write error counters"]
 const endpoints = {
   hub: "https://smithers.sh/api/health",
+  cloudApi: "https://api.smithers.sh/api/health",
   sessions: "https://smithers.sh/api/cloud",
   cache: "https://build.smithers.sh/healthz",
   public: "https://ci.smithers.sh/api/status"
@@ -40,16 +41,31 @@ export function probes(raw, now, internal = false) {
   }
   const report = { at: raw.at, checks }
   if (!internal) return { ...report, overall: ["passing", "degraded"].includes(raw.overall) ? raw.overall : null }
-  const { queued, review, unmirrored, mailMode } = raw
-  if ([queued, review, unmirrored].every(count) && review <= queued) {
-    const rejected = raw.statuses?.find(row => row?.status === "rejected")?.n ?? 0
-    if (count(rejected) && Array.isArray(raw.statuses) && typeof mailMode === "string") {
-      report.mail = { queued, review, rejected, unmirrored, live: ["standard", "live"].includes(mailMode) }
-    }
+  const { queued, review, unmirrored, mailMode, sender } = raw
+  const rejectedRows = Array.isArray(raw.statuses) ? raw.statuses.filter(row => ["rejected", "unauthorized"].includes(row?.status)) : []
+  const rejected = rejectedRows.every(row => count(row.n)) ? rejectedRows.reduce((n, row) => n + row.n, 0) : null
+  if ([queued, review, unmirrored, rejected].every(count) && review + rejected <= queued &&
+      Array.isArray(raw.statuses) && new Set(rejectedRows.map(row => row.status)).size === rejectedRows.length && typeof mailMode === "string") {
+    const validSender = sender && [sender.configured, sender.held, sender.verified].every(v => typeof v === "boolean") &&
+      [sender.attempted, sender.accepted].every(count) && sender.accepted <= sender.attempted &&
+      [sender.lastAttemptAt, sender.lastAcceptedAt, sender.oldestOutstandingAt].every(v => v === null || count(v) && v <= now)
+    report.mail = { queued, review, rejected, unmirrored,
+      live: Boolean(validSender && sender.configured && !sender.held && sender.verified && sender.accepted > 0 && sender.lastAcceptedAt !== null),
+      sender: validSender ? { configured: sender.configured, held: sender.held, verified: sender.verified,
+        attempted: sender.attempted, accepted: sender.accepted, lastAttemptAt: sender.lastAttemptAt,
+        lastAcceptedAt: sender.lastAcceptedAt, oldestOutstandingAt: sender.oldestOutstandingAt } : null }
   }
-  if (Array.isArray(raw.recent)) {
-    report.writeErrors = raw.recent.filter(e => e?.kind === "incident" && typeof e.id === "string" &&
-      e.id.startsWith("write:") && fresh(e.at, now, 3 * interval)).length
+  const writes = raw.writeErrors
+  const routeNames = ["inquiry", "invitation", "measurement"]
+  if (fresh(writes?.at, now) && Array.isArray(writes.routes) && writes.routes.length === routeNames.length &&
+      routeNames.every(route => writes.routes.filter(row => row?.route === route).length === 1) &&
+      writes.routes.every(row => count(row.count) && (row.lastFailureAt === null && row.count === 0 ||
+        count(row.lastFailureAt) && row.lastFailureAt <= now))) {
+    const total = writes.routes.reduce((n, row) => n + row.count, 0)
+    if (count(total)) {
+      report.writeErrors = total
+      report.writeRoutes = writes.routes.map(({ route, count, lastFailureAt }) => ({ route, count, lastFailureAt }))
+    }
   }
   return report
 }
@@ -71,12 +87,23 @@ export function deployment(raw, now) {
 export function metrics(raw, workers) {
   if (raw?.errors?.length) return null
   const rows = raw?.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive
-  if (!Array.isArray(rows)) return null
+  if (!Array.isArray(rows) || rows.length >= 5000) return null
   return Object.fromEntries(roles.map(role => {
     const found = rows.filter(r => r?.dimensions?.scriptName === workers[role])
-    const sum = found[0]?.sum
-    return [role, found.length === 1 && count(sum?.requests) && count(sum.errors)
-      ? { requests: sum.requests, errors: sum.errors } : null]
+    const statuses = new Set()
+    const total = { requests: 0, errors: 0, http5xx: 0, httpUnknown: 0 }
+    for (const row of found) {
+      const status = row.dimensions.httpResponseStatus
+      const sum = row.sum
+      if (!Number.isInteger(status) || !(status === 0 || status >= 100 && status <= 599) || statuses.has(status) ||
+          !count(sum?.requests) || !count(sum.errors) || sum.errors > sum.requests) return [role, null]
+      statuses.add(status)
+      total.requests += sum.requests
+      total.errors += sum.errors
+      if (status >= 500) total.http5xx += sum.requests
+      if (status === 0) total.httpUnknown += sum.requests
+    }
+    return [role, found.length && Object.values(total).every(count) ? total : null]
   }))
 }
 
@@ -102,7 +129,7 @@ async function live(name) {
   const ms = Math.round(performance.now() - start)
   if (name === "public") return probes(data, Date.now())
   const ok = name === "sessions" ? status === 401 :
-    status === 200 && data?.ok === true && (name === "cache" || data.service === "smithers-sh")
+    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh")
   return { ok, status, ms }
 }
 
@@ -124,9 +151,9 @@ async function cloud(config, dir, now) {
   const root = "accounts/" + account + "/"
   const from = now - 2 * interval
   const query = `{viewer{accounts(filter:{accountTag:"${account}"}){
-    workersInvocationsAdaptive(limit:100,filter:{datetime_geq:"${new Date(from).toISOString()}",
+    workersInvocationsAdaptive(limit:5000,filter:{datetime_geq:"${new Date(from).toISOString()}",
     datetime_lt:"${new Date(now).toISOString()}",scriptName_in:${JSON.stringify(roles.map(k => workers[k]))}}){
-      dimensions{scriptName} sum{requests errors}
+      dimensions{scriptName httpResponseStatus} sum{requests errors}
     }}}}`
   const [observer, totals, deployments] = await Promise.all([
     optional(async () => probes(await api(root + "storage/kv/namespaces/" + stream + "/values/heartbeat"), Date.now(), true)),
@@ -156,8 +183,16 @@ async function commits() {
 
 // A producer writes only its completed synthetic run, never a planned tick.
 export function canary(raw, now) {
-  if (!fresh(raw?.at, now, 2 * interval) || ![true, false].includes(raw.ok)) return null
-  return { at: raw.at, ok: raw.ok }
+  if (!fresh(raw?.at, now, 2 * interval) || ![true, false].includes(raw.ok) ||
+      !/^[0-9a-f]{40}$/.test(raw.sha) || !Array.isArray(raw.steps) || !raw.steps.length ||
+      raw.steps.length > 32 || raw.steps.some(v => typeof v !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(v)) ||
+      new Set(raw.steps).size !== raw.steps.length || !Array.isArray(raw.completedSteps) ||
+      raw.completedSteps.length !== raw.steps.length || !raw.steps.every(v => raw.completedSteps.includes(v)) ||
+      !["success", "failure", "cancelled"].includes(raw.verdict) || raw.github?.sha !== raw.sha ||
+      raw.github?.verdict !== raw.verdict || raw.ok !== (raw.verdict === "success")) return null
+  return { at: raw.at, ok: raw.ok, sha: raw.sha, steps: raw.steps, completedSteps: [...raw.steps], verdict: raw.verdict,
+    github: { sha: raw.sha, verdict: raw.verdict } }
+
 }
 
 export async function observe(dir) {
@@ -181,20 +216,25 @@ export function assess(sample, previous = []) {
     if (ok != null) flags[name] = !ok
   }
   flags["missing/main"] = !sample.source
-  check("hosted", hosted?.ok)
-  for (const name of ["hub", "sessions", "cache"]) {
+  check("hosted", canary(hosted, sample.at)?.ok)
+  for (const name of ["hub", "cloudApi", "sessions", "cache"]) {
     const row = checks[name]
     check(name, row?.ok)
-    const history = previous.slice(0, 12).map(p => p.checks[name]).filter(p => p?.ok).map(p => p.ms).sort((a, b) => a - b)
-    if (row?.ok && history.length >= 5) {
-      const limit = Math.max(1000, history[Math.floor(history.length / 2)] * 3)
-      flags["slow/" + name] = row.ms > limit && previous[0]?.checks[name]?.ms > limit
+    // An absolute objective cannot learn an outage into its baseline. Missing
+    // or failed reads never establish either latency failure or recovery.
+    const prior = previous[0]?.checks[name]
+    if (row?.ok && prior?.ok) {
+      if (row.ms > 1000 && prior.ms > 1000) flags["slow/" + name] = true
+      else if (row.ms <= 1000 && prior.ms <= 1000) flags["slow/" + name] = false
     }
   }
   for (const role of roles) {
-    flags["missing/deployment/" + role] = !provider?.deployments[role]
+    flags["missing/deployment/" + role] = !provider?.deployments?.[role]
     const total = provider?.totals?.[role]
     check("errors/" + role, total?.requests ? total.errors === 0 : null)
+    check("http5xx/" + role, total?.requests && count(total.http5xx) ? total.http5xx === 0 : null)
+    // The observer has only a scheduled entry point, so status zero is expected.
+    if (role !== "observer") check("http-outcome/" + role, total?.requests && count(total.httpUnknown) ? total.httpUnknown === 0 : null)
   }
   const observer = provider?.observer
   for (const [origin, report, names] of [["public", checks.public, publicChecks], ["private", observer, privateChecks]]) {
@@ -205,7 +245,10 @@ export function assess(sample, previous = []) {
   const mail = observer?.mail
   flags["missing/mail"] = !mail
   if (mail) {
-    flags["mail/held"] = !mail.live
+    flags["missing/sender"] = !mail.sender
+    if (mail.sender) check("mail/oldest", mail.queued && mail.sender.oldestOutstandingAt == null
+      ? null : !mail.queued || sample.at - mail.sender.oldestOutstandingAt < 2 * interval)
+    if (mail.sender) flags["mail/held"] = !mail.live
     flags["mail/review"] = mail.review > 0
     flags["mail/rejected"] = mail.rejected > 0
     flags["mail/unmirrored"] = mail.unmirrored > 0
@@ -231,18 +274,20 @@ export function record(db, sample) {
     const last = db.prepare("SELECT slot,report FROM observations ORDER BY slot DESC LIMIT 13").all()
     if (last[0]?.slot >= slot) {
       db.exec("ROLLBACK")
-      return { skipped: last[0].slot === slot ? "duplicate" : "out-of-order" }
+      return { ...JSON.parse(last[0].report), skipped: last[0].slot === slot ? "duplicate" : "out-of-order" }
     }
     const history = last.map(row => JSON.parse(row.report))
     const previous = history[0]
     const contiguous = []
     let at = sample.at
     for (const prior of history) {
-      if (at - prior.at >= 2 * interval) break
+      if (Math.floor(at / interval) - Math.floor(prior.at / interval) !== 1) break
       contiguous.push(prior)
       at = prior.at
     }
     const flags = assess(sample, contiguous)
+    const missedSlots = previous ? Math.max(0, slot - Math.floor(previous.at / interval) - 1) : 0
+    flags["missing/collector"] = missedSlots > 0
     const open = { ...previous?.open }
     const opened = [], recovered = [], changed = []
     for (const [key, bad] of Object.entries(flags)) {
@@ -256,13 +301,18 @@ export function record(db, sample) {
     }
     const lastDeploy = { ...previous?.lastDeploy }
     for (const role of roles) {
-      const next = sample.provider?.deployments[role]
+      const next = sample.provider?.deployments?.[role]
       if (!next) continue
       if (lastDeploy[role] && lastDeploy[role].id !== next.id) changed.push({ role, before: lastDeploy[role], after: next })
       lastDeploy[role] = next
     }
     const gapMs = previous && sample.at - previous.at >= interval * 2 ? sample.at - previous.at : null
-    const report = { ...sample, gapMs, open, opened, recovered, changed, lastDeploy }
+    // New failures within an already-open mail finding must remain actionable.
+    const worsened = ["rejected", "review", "unmirrored"].filter(key => {
+      const before = previous?.provider?.observer?.mail?.[key]
+      return count(before) && sample.provider?.observer?.mail?.[key] > before
+    }).map(key => "mail/" + key)
+    const report = { ...sample, gapMs, missedSlots, open, opened, recovered, worsened, changed, lastDeploy }
     db.prepare("INSERT INTO observations VALUES (?,?)").run(slot, JSON.stringify(report))
     db.prepare("DELETE FROM observations WHERE slot <= ?").run(slot - 2016)
     db.exec("COMMIT")
@@ -273,6 +323,15 @@ export function record(db, sample) {
   }
 }
 
+// Reading history must never present an old green report as current coverage.
+export function latest(db, now = Date.now()) {
+  const row = db.prepare("SELECT report FROM observations ORDER BY slot DESC LIMIT 1").get()
+  if (!row) return { at: null, open: { "missing/collector": now }, stale: true }
+  const report = JSON.parse(row.report)
+  const stale = !fresh(report.at, now, 2 * interval)
+  return { ...report, stale, open: { ...report.open, ...(stale ? { "missing/collector": report.at } : {}) } }
+}
+
 if (import.meta.main) {
   process.umask(0o077)
   const dir = join(homedir(), ".smithers", "ci-health")
@@ -280,13 +339,16 @@ if (import.meta.main) {
   const db = new DatabaseSync(join(dir, "history.sqlite"))
   try {
     if (process.argv[2] === "--latest") {
-      console.log(db.prepare("SELECT report FROM observations ORDER BY slot DESC LIMIT 1").get()?.report ?? "null")
+      db.exec("CREATE TABLE IF NOT EXISTS observations(slot INTEGER PRIMARY KEY, report TEXT)")
+      const report = latest(db)
+      console.log(JSON.stringify(report))
+      if (Object.keys(report.open).length) process.exitCode = 1
     } else if (process.argv[2] === "--history") {
       const rows = db.prepare("SELECT report FROM observations ORDER BY slot DESC LIMIT 24").all()
       for (const row of rows) {
-        const { at, source, open, recovered, changed, provider, checks, hosted } = JSON.parse(row.report)
-        console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, totals: provider?.totals,
-          mail: provider?.observer?.mail, hub: checks.hub, cache: checks.cache, hosted }))
+        const { at, source, open, recovered, changed, provider, checks, hosted, missedSlots, worsened } = JSON.parse(row.report)
+        console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, missedSlots, worsened, totals: provider?.totals,
+          mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, cache: checks.cache, hosted }))
       }
     } else {
       const report = record(db, await observe(dir))

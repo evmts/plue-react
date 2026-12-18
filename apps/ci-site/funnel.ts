@@ -17,7 +17,7 @@ export type Stage = typeof stages[number]
 type Count = { visitors: number, events: number }
 export type FunnelSummary = { visitors: number, stages: Record<Stage, Count> }
 
-export type WriteFailure = { bucket: number, route: "inquiry" | "measurement", count: number }
+export type WriteFailure = { bucket: number, route: "inquiry" | "invitation" | "measurement", count: number, lastFailureAt?: number }
 export interface FunnelStorage {
   FUNNEL_DB: {
     getByName(name: string): {

@@ -36,7 +36,7 @@ export async function renderStatus(report: Snapshot) {
           ),
           h.tbody.children(...report.checks.map(({ name, ok, ms }) =>
             h.tr.children(
-              h.th.attr("scope", "row").children(name),
+              h.th.attr("scope", "row").children(name === "measurement" ? "Summary storage readable" : name),
               h.td.children(ok === null ? "Unknown" : ok ? "Passed" : "Failed"),
               h.td.children(ms === null ? "—" : ms + " ms")
             )

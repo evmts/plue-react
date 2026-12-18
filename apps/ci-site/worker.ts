@@ -76,7 +76,7 @@ const inviteFeedback = {
 }
 
 type Background = { waitUntil(work: Promise<unknown>): void }
-async function recordFailure(env: Bindings, route: "inquiry" | "measurement") {
+async function recordFailure(env: Bindings, route: "inquiry" | "invitation" | "measurement") {
   try {
     await env.FUNNEL_DB.getByName("ci-write-errors").failure(route)
   } catch {
@@ -96,7 +96,7 @@ export default {
     const invite = pathname === "/api/invitations"
     if (!invite && pathname !== "/api/inquiries") return new Response("Not found", { status: 404 })
     const status = await receive(request, env, invite).catch(() => 503 as const)
-    if (status === 503) context.waitUntil(recordFailure(env, "inquiry"))
+    if (status === 503) context.waitUntil(recordFailure(env, invite ? "invitation" : "inquiry"))
     const headers = new Headers({ "Cache-Control": "no-store" })
     if (status === 405) headers.set("Allow", "POST")
     if (status === 429) headers.set("Retry-After", "60")

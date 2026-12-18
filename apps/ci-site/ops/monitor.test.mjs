@@ -156,7 +156,10 @@ test("a one-day gap is backfilled, missing metrics are unknown, and delivered co
   assert.equal(await report.digest(), "ok")
   assert.equal(await report.digest(), "not-due")
   await report.delivery()
-  assert.match(stream.get("heartbeat").lastReport.detail, /docs 13 \/ 28/)
+  const heartbeat = stream.get("heartbeat")
+  assert.match(heartbeat.lastReport.detail, /Browser measurement disabled/)
+  assert.doesNotMatch(heartbeat.lastReport.detail, /docs 13|Daily anonymous browsers/)
+  assert.equal(heartbeat.current, null)
   env.FUNNEL_DB.getByName = () => {
     throw Error("missing")
   }
@@ -385,4 +388,28 @@ test("an empty outbox cannot certify sender configuration or verification", asyn
   assert.equal(h.sender.held, true)
   assert.equal(h.sender.verified, false)
   assert.equal(h.sender.lastAcceptedAt, null)
+})
+
+test("per-route counters survive a full receipt window and expire on a failed read", async (t) => {
+  const { tick, stream, env, keys } = fixture(t)
+  const store = env.FUNNEL_DB.getByName()
+  const rows = [{ route: "inquiry", bucket: now, count: 21, lastFailureAt: now + 14 * minute },
+    { route: "invitation", bucket: now + 15 * minute, count: 3, lastFailureAt: now + 15 * minute }]
+  env.FUNNEL_DB.getByName = () => ({ ...store, failures: async () => rows })
+  const first = tick(now + 15 * minute)
+  await first.health()
+  for (let i = 0; i < 50; i++) keys.push({ name: "inquiry:" + i.toString(16).padStart(64, "0") })
+  const next = tick(now + 16 * minute)
+  await next.intake()
+  await next.health()
+  await next.delivery()
+  const h = stream.get("heartbeat")
+  assert.equal(h.recent.length, 50)
+  assert.deepEqual(h.writeErrors.routes.map(r => r.count), [21, 3, 0])
+  assert.equal(h.writeErrors.routes[0].lastFailureAt, now + 14 * minute)
+  env.FUNNEL_DB.getByName = () => { throw Error("missing") }
+  const blind = tick(now + 17 * minute)
+  await blind.health()
+  await blind.delivery()
+  assert.equal(stream.get("heartbeat").writeErrors, null)
 })
