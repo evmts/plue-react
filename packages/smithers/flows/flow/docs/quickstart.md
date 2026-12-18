@@ -151,12 +151,12 @@ joined.
 
 ## The same walkthrough in VibeLang
 
-In [VibeLang](https://github.com/smithersai/vibelang) the declarations and the
-layer composition are unchanged, and the implementation is an `effect` arrow
-rather than `Effect.succeed`. `provide` supplies `GreetingLayer` around both
-runs, and `try` replaces `yield*`, so `twice` needs no `Effect.gen`. The test
-also reuses the execution id for a different payload and reads the refusal with
-`catch`.
+In [VibeLang](https://github.com/smithersai/vibelang), the implementation is
+an `effect` arrow. Each `|>` passes the preceding layer into the `%` position
+in `Layer.provideMerge`. The `provide` block supplies `GreetingLayer` around
+both runs, and `try` replaces `yield*`, so `twice` needs no `Effect.gen`. The
+test also reuses the execution id for a different payload and reads the
+refusal with `catch`.
 
 This is `examples/quickstart.vibe`. `test/quickstart.test.vibe` runs it, and
 the package's docs check fails if this block and the file differ.
@@ -186,10 +186,9 @@ export const Greeting = Flow.make("examples/Greeting", {
 export const GreetingLayer = Interpreter.layerWithImplementations(
   Greeting,
   Greet.toLayer(effect ({ name }) => `Hello, ${name}.`)
-).pipe(
-  Layer.provideMerge(FlowEngine.layerMemory),
-  Layer.provideMerge(NodeCrypto.layer)
 )
+  |> Layer.provideMerge(%, FlowEngine.layerMemory)
+  |> Layer.provideMerge(%, NodeCrypto.layer)
 
 /** Runs `greeting-ada-1` twice; the second call answers with the settled run's result. */
 export effect function twice() {

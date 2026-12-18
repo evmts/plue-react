@@ -159,11 +159,10 @@ export effect function runQuickstart() {
       return `${target}.js`
     }),
     Interpreter.layer(Build)
-  ).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provideMerge(NodeCrypto.layer)
   )
+    |> Layer.provideMerge(%, Action.layerImplementations)
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provideMerge(%, NodeCrypto.layer)
 
   provide BuildLayer {
     const first = try Build.execute({ target: "app" }, { executionId: "build-app-1" })

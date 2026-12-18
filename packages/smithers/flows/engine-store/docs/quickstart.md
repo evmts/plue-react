@@ -199,10 +199,10 @@ the package's test suite runs it on every change.
 
 ## The same walkthrough in VibeLang
 
-In [VibeLang](https://github.com/smithersai/vibelang) the declarations and the
-layers are unchanged, and `main` becomes an `effect` function: `try` replaces
-each `yield*`, the step body is an `effect` arrow rather than `Effect.sync`,
-and each run is the execution piped through `Effect.provide` and `scoped`. The
+In [VibeLang](https://github.com/smithersai/vibelang), the same declarations
+and layers use `|>` to pass each result into the next `%` position. In the
+`effect` function `main`, `try` replaces each `yield*`. An `effect` arrow
+implements the step. Each run passes through `Effect.provide` and `scoped`. The
 caller provides Node's services once, so `main` names no host for the file
 system.
 
@@ -228,7 +228,7 @@ import { SqlJournal } from "@smthrs/journal"
 import * as Workspace from "@smthrs/kernel/Workspace"
 import { HostLiveness, NodeHost } from "@smthrs/platform-node"
 import * as AtomicFileSystem from "@smthrs/platform-node/AtomicFileSystem"
-import { AttemptStore, Ownership, RunStore } from "@smthrs/run-store"
+import { AttemptStore, RunStore } from "@smthrs/run-store"
 import { CacheStore } from "@smthrs/step-cache"
 
 /** A sealed action: its result is addressable, so a later run can replay it. */
@@ -261,7 +261,7 @@ const stores = (filename: string, root: string) =>
     OwnerIdentity.layer,
     Workspace.layer(root),
     ArtifactStore.layerFileSystem({ directory: `${root}/.flows/objects` })
-  ).pipe(Layer.provideMerge(database(filename)))
+  ) |> Layer.provideMerge(%, database(filename))
 
 /** One engine owner over the file: the step boundary, the sandbox, and the Node host. */
 const engine = (filename: string, root: string, hostId: string) =>
@@ -269,11 +269,10 @@ const engine = (filename: string, root: string, hostId: string) =>
     owner: { hostId },
     journalSource: `${hostId}-engine`,
     isAlive: HostLiveness.sameHostPidProbe
-  }).pipe(
-    Layer.provideMerge(Layer.mergeAll(StepBoundary.layer, WorkspaceSandbox.layerFileSystem(), NodeHost.layer)),
-    Layer.provideMerge(stores(filename, root)),
-    Layer.provideMerge(Layer.mergeAll(NodeCrypto.layer, AtomicFileSystem.layer, NodePath.layer))
-  )
+  })
+    |> Layer.provideMerge(%, Layer.mergeAll(StepBoundary.layer, WorkspaceSandbox.layerFileSystem(), NodeHost.layer))
+    |> Layer.provideMerge(%, stores(filename, root))
+    |> Layer.provideMerge(%, Layer.mergeAll(NodeCrypto.layer, AtomicFileSystem.layer, NodePath.layer))
 
 /** Runs `analyse-1` on one engine, then on a second engine over the same file, counting executions. */
 export effect function main(filename: string, root: string) {
@@ -286,13 +285,12 @@ export effect function main(filename: string, root: string) {
     executions += 1
     return "42"
   }, { implementationVersion: "measure/v1" })
-  const flow = Layer.mergeAll(implementation, Interpreter.layer(Analyse)).pipe(
-    Layer.provideMerge(Action.layerImplementations)
-  )
+  const flow = Layer.mergeAll(implementation, Interpreter.layer(Analyse))
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
   const run = (hostId: string) =>
     Analyse.execute({}, { executionId: "analyse-1" })
-      |> Effect.provide(%, flow.pipe(Layer.provideMerge(engine(filename, root, hostId))))
+      |> Effect.provide(%, flow |> Layer.provideMerge(%, engine(filename, root, hostId)))
       |> scoped(%)
 
   const first = try run("worker-a")

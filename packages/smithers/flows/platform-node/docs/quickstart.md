@@ -170,11 +170,10 @@ export effect function buildWorkspace(container: string) {
 
 /** The five host tags behind capability checks, confined to `workspace`, with every grant allowed. */
 export const guarded = (workspace: string) =>
-  HostServices.layer.pipe(
-    Layer.provide(NodeHost.layer),
-    Layer.provide(Workspace.layer(workspace)),
-    Layer.provide(GrantStore.layerNoop)
-  )
+  HostServices.layer
+    |> Layer.provide(%, NodeHost.layer)
+    |> Layer.provide(%, Workspace.layer(workspace))
+    |> Layer.provide(%, GrantStore.layerNoop)
 
 /** Reads the ordinary file, then keeps the failure of the read through the symlink. */
 export effect function readBoth(workspace: string) {

@@ -156,12 +156,11 @@ host supplies through a layer.
 
 ## The same walkthrough in VibeLang
 
-In [VibeLang](https://github.com/smithersai/vibelang) the declarations and the
-plan read the same, because planning runs no Effect: `Flow.make`, `Node.all`,
-`Node.bindPlanned` and `Graph.build` are plain calls in a `.vibe` file. What
-changes is the host side. The action's implementation is an `effect` arrow, so
-a handler that loads, retries or fails writes `try` and `throw` instead of
-`Effect.gen` and `Effect.fail`.
+In [VibeLang](https://github.com/smithersai/vibelang), planning still runs no
+Effect. The `|>` operator passes the result of `Node.all` into the `%` position
+in `Node.bindPlanned`. On the host side, the action's implementation is an
+`effect` arrow, so a handler that loads, retries or fails can use `try` and
+`throw`.
 
 This is `examples/quickstart.vibe`. `test/quickstart.test.vibe` runs it, and
 the package's docs check fails if this block and the file differ.
@@ -187,9 +186,8 @@ export const Report = Flow.make("report", {
 export const plan = Node.all({
   api: Review.call({ path: "src/api.ts" }),
   cli: Review.call({ path: "src/cli.ts" })
-}).pipe(
-  Node.bindPlanned((reviews) => Report.call({ notes: reviews.api.notes }))
-)
+})
+  |> Node.bindPlanned(%, (reviews) => Report.call({ notes: reviews.api.notes }))
 
 /** Planning walks the declaration once; nothing executes. */
 export const graph = Graph.build(plan)

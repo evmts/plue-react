@@ -257,14 +257,13 @@ export const ReadNoteFlow = Flow.make("quickstart/ReadNoteFlow", {
 
 /** The registration phase: the implementation, then the flow's interpreter. */
 const flows = (workspaceRoot: string) =>
-  Interpreter.layer(ReadNoteFlow).pipe(
-    Layer.provideMerge(ReadNote.toLayer(effect ({ path }) => {
+  Interpreter.layer(ReadNoteFlow)
+    |> Layer.provideMerge(%, ReadNote.toLayer(effect ({ path }) => {
       // Under `layerHost`, FileSystem is the kernel's guarded host surface, not raw Node.
       const files = try FileSystem.FileSystem
       return try orDie(files.readFileString(`${workspaceRoot}/${path}`))
-    }, { implementationVersion: "v1" })),
-    Layer.provideMerge(Action.layerImplementations)
-  )
+    }, { implementationVersion: "v1" }))
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 /** The one capability the body needs: `fs:read` under the workspace, and nothing else. */
 const allowWorkspaceReads = (workspaceRoot: string) =>

@@ -177,10 +177,9 @@ export const CommentFlow = Flow.make("comment-flow", {
 })
 
 const layer = (env: Environment) =>
-  Layer.mergeAll(GitHub.Actions.layer, Interpreter.layer(CommentFlow)).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-    Layer.provideMerge(Layer.mergeAll(FlowEngine.layerMemory, GitHub.GitHubClient.layer({}, env), NodeCrypto.layer))
-  )
+  Layer.mergeAll(GitHub.Actions.layer, Interpreter.layer(CommentFlow))
+    |> Layer.provideMerge(%, Action.layerImplementations)
+    |> Layer.provideMerge(%, Layer.mergeAll(FlowEngine.layerMemory, GitHub.GitHubClient.layer({}, env), NodeCrypto.layer))
 
 /** Posts the comment; the engine journals the result under `executionId`. */
 export effect function comment(env: Environment, input: typeof GitHub.Actions.CommentOnIssuePayload.Type) {
