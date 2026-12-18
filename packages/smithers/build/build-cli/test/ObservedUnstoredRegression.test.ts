@@ -312,6 +312,37 @@ describe("closing unevidenced cached greens on observed targets", () => {
     expect((await run()).statuses).toEqual(fresh)
   })
 
+  posixIt("keeps a terminal step's files when its record answers after another step ran", async () => {
+    // A plain step cannot be answered together with the observed step. The second run finds the hit on the machine.
+    const prepare = S.Shell.Test({ sandbox: "none", machine: "ci", shell: "true" })
+    const upload = S.Shell.Test({
+      sandbox: "none",
+      machine: "ci",
+      data: [prepare],
+      shell: "echo covered > coverage.txt",
+      observe: true
+    })
+    const fx = await makeFixture({ prepare, upload })
+    const tracer = await fx.makeTracer(
+      `echo '1 openat(AT_FDCWD, "coverage.txt", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3' > "$out"\nexec "$@"`
+    )
+    const kept = Path.join(fx.base, "kept")
+    const run = () =>
+      fx.run(["upload"], { ...executionServicesLive, observer: () => ({ tracer }) }, {
+        SMTHRS_MACHINES: Path.join(fx.base, "machines"),
+        SMTHRS_KEEP_MACHINES: JSON.stringify({ ci: kept })
+      })
+    expect((await run()).statuses).toEqual({ prepare: "ran", upload: "ran" })
+    const coverage = Path.join(kept, "coverage.txt")
+    expect(await Fs.readFile(coverage, "utf8")).toBe("covered\n")
+    const archives = await Fs.readdir(Path.join(fx.root, ".flows", "kept"))
+    expect(archives.filter((name) => name.endsWith(".tar"))).toHaveLength(1)
+    await Fs.writeFile(coverage, "stale\n")
+    expect((await run()).statuses).toEqual({ prepare: "ran", upload: "hit" })
+    expect(await Fs.readFile(coverage, "utf8")).toBe("covered\n")
+    await expect(Fs.stat(Path.join(fx.root, "coverage.txt"))).rejects.toMatchObject({ code: "ENOENT" })
+  })
+
   posixIt("keeps declared outputs private to their machine", async () => {
     const job = S.Shell.Test({
       sandbox: "none",

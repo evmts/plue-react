@@ -1136,6 +1136,10 @@ const executeWith = (
     /** The machines made so far, by name, and the ones being made. */
     const madeMachines = new Map<string, Machine.Machine>()
     const makingMachines = new Map<string, Promise<Machine.Machine>>()
+    // An upload after the build reads the kept checkout, including what the final target wrote.
+    const wantedMachines = Machine.toKeep(hostEnvironment)
+    const keptForWorkflow = (node: PackageNode): boolean =>
+      node.machine !== undefined && !("problem" in wantedMachines) && wantedMachines.has(node.machine)
     let machineStart: Promise<Machine.Start> | undefined
     /** What every machine of this build starts from, asked of git and of the host once. */
     const startOf = (): Promise<Machine.Start> =>
@@ -1371,8 +1375,7 @@ const executeWith = (
       await Promise.all([endJob(name), endKept(name)])
       // A machine the caller asked to keep stays for keepMachines, which puts it where it was asked when the build
       // ends: the workflow apply writes runs its kept steps on what the job left there.
-      const wanted = Machine.toKeep(hostEnvironment)
-      if ("problem" in wanted || wanted.has(name)) return
+      if ("problem" in wantedMachines || wantedMachines.has(name)) return
       const made = madeMachines.get(name)
       if (made === undefined) return
       madeMachines.delete(name)
@@ -3853,7 +3856,7 @@ const executeWith = (
     const ranOnMachine = new Set<string>()
     /** The observed targets answered together before any target ran, each with the ids of the records that answer it. */
     let answered: ReadonlyMap<string, ReadonlySet<string>> = new Map()
-    /** Of those, the ones that left files: the record whose kept files are put back when a target after it runs. */
+    /** Records whose files a later target or a workflow step needs, including hits found on a made machine. */
     const leftBy = new Map<string, ObservedReads.Record>()
     /** Of those, the ones whose run left a program running: they run again before a target after them that runs. */
     const runningBy = new Map<string, ObservedReads.Record>()
@@ -4037,10 +4040,8 @@ const executeWith = (
       Effect.gen(function*() {
         const { left, record } = observation
         if (left === undefined) return record
-        // What a run left is put back for a target that waits for it. Where no target waits for this one, in
-        // this build or in the declarations, the archive would only be carried from run to run, and what a tool
-        // wrote in its own cache while the step ran is most of it: nothing is kept.
-        if (!awaitedBy(node) && !declaredWaiter(node)) return record
+        // Keep an archive only for another target or a workflow step that reads the machine after the build.
+        if (!keptForWorkflow(node) && !awaitedBy(node) && !declaredWaiter(node)) return record
         if ("refusal" in left) {
           log(`${node.label}  what it left is not kept: ${left.refusal}; it runs again when a step after it runs`)
           return record
@@ -4756,6 +4757,9 @@ const executeWith = (
                 : `a step after it runs, and what this one left cannot be put back: ${declined}`
               continue
             }
+          } else if (stored.left === true && keptForWorkflow(node)) {
+            // This hit was found after answerTogether. The final checkout still needs its files.
+            leftBy.set(node.label, stored)
           }
           // The steps it read from ran again here and left what it read: its record now holds for their new records.
           const anchored = ObservedReads.anchored(stored, (label) => wroteHere.get(label)?.id)
@@ -7562,9 +7566,10 @@ const executeWith = (
      */
     const keepMachines = (): Effect.Effect<void, unknown> =>
       Effect.gen(function*() {
-        const wanted = Machine.toKeep(hostEnvironment)
-        if ("problem" in wanted) return yield* Effect.fail(new MachineKeepError({ message: wanted.problem }))
-        for (const [name, directory] of wanted) {
+        if ("problem" in wantedMachines) {
+          return yield* Effect.fail(new MachineKeepError({ message: wantedMachines.problem }))
+        }
+        for (const [name, directory] of wantedMachines) {
           const nodes = inOrder.filter((node) => node.machine === name)
           const [first] = nodes
           if (first === undefined) {
