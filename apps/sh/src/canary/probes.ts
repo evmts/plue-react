@@ -84,14 +84,32 @@ const HOMEPAGE_PROBES: ReadonlyArray<ProbeDefinition> = [
   }),
 ]
 
+// Check the offer as well as the link. Dollar-prefixed commands and shell
+// variables are valid in the Cloud guide, so require a number after currency.
+const makeWaitlistProbe = (spec: HtmlRouteSpec): ProbeDefinition => ({
+  ...makeHtmlProbe(spec),
+  mustNotContain: [...(spec.mustNotContain ?? []), "{{", "credit packs", "checkout.stripe.com", "buy.stripe.com"],
+  mustMatch: [
+    /^(?![\s\S]*(?:[$€£]|&#0*36;|&#x0*24;|&dollar;|\bUSD)(?:\s|&nbsp;|<[^<>]*>)*\d)/i,
+    /^(?![\s\S]*\b\d+(?:[.,]\d+)?\s*USD\b)/i,
+    /^(?![\s\S]*\b(?:start (?:your |a )?free trial|trial without a charge|get instant access|requests are automatically approved)\b)/i,
+  ],
+})
+
 const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
-  makeHtmlProbe({
+  makeWaitlistProbe({
     id: "pricing:ci",
-    name: "CI Pricing page (ci.smithers.sh/pricing)",
+    name: "Local CI and Cloud waitlist (ci.smithers.sh/pricing)",
     group: "pricing-ci",
     url: "https://ci.smithers.sh/pricing",
-    mustContain: ["Smithers", "Pricing", "invite-only private alpha", 'href="/invite"', "without a charge"],
-    diagnosticHint: "Check the CI site pricing article, invitation link and trial terms.",
+    mustContain: [
+      "Local and self-hosted Smithers CI are free",
+      "invite-only private alpha",
+      'href="/invite"',
+      "private waitlist",
+      "Joining the waitlist does not grant access",
+    ],
+    diagnosticHint: "Check free local access, the invitation link and the private waitlist notice.",
   }),
   makeHtmlProbe({
     id: "ci:ci",
@@ -150,13 +168,12 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
       return null
     },
   },
-  makeHtmlProbe({
+  makeWaitlistProbe({
     id: "pricing:sh",
     name: "Smithers Cloud waitlist (smithers.sh/pricing)",
     group: "pricing-ci",
     url: "https://smithers.sh/pricing",
     mustContain: ["<title>Smithers Cloud waitlist", "Join the waitlist", "https://ci.smithers.sh/invite"],
-    mustNotContain: ["{{", "$0.", "credit packs", "checkout.stripe.com"],
   }),
   makeHtmlProbe({
     id: "ci:sh",
@@ -165,12 +182,12 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
     url: "https://smithers.sh/ci",
     mustContain: ["<title>Smithers", "<div id=\"root\""],
   }),
-  makeHtmlProbe({
+  makeWaitlistProbe({
     id: "pricing:ci-cloud-docs",
-    name: "Smithers Cloud tiers & docs (ci.smithers.sh/docs/cloud)",
+    name: "Smithers Cloud access guide (ci.smithers.sh/docs/cloud)",
     group: "pricing-ci",
     url: "https://ci.smithers.sh/docs/cloud",
-    mustContain: ["<title>Smithers CI · Smithers Cloud</title>", "Smithers Cloud", "Shared remote cache"],
+    mustContain: ["<title>Smithers CI · Smithers Cloud</title>", "Shared remote cache", "private waitlist", 'href="/invite"'],
   }),
   makeHtmlProbe({
     id: "ci:contact",
@@ -179,12 +196,12 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
     url: "https://ci.smithers.sh/contact",
     mustContain: ["Work with us", "/api/inquiries"],
   }),
-  makeHtmlProbe({
+  makeWaitlistProbe({
     id: "ci:invite",
     name: "CI Cloud Invite page (ci.smithers.sh/invite)",
     group: "pricing-ci",
     url: "https://ci.smithers.sh/invite",
-    mustContain: ["Smithers Cloud invite", "/api/invitations"],
+    mustContain: ["Smithers Cloud invite", "/api/invitations", "private waitlist", "https://smithers.sh/privacy/"],
   }),
 ]
 

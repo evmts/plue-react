@@ -34,7 +34,7 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
         return makeResponse(200, "<html><head><title>Smithers CI · Fail fast</title></head><body><main>Smithers CI npx smithers-ci@1.0.0-rc.25 --commits 10</main></body></html>")
       }
       if (path === "/pricing") {
-        return makeResponse(200, "<html><head><title>Smithers CI Pricing</title></head><body>Pricing Smithers invite-only private alpha <a href=\"/invite\">Trial without a charge</a></body></html>")
+        return makeResponse(200, "<html><head><title>Smithers CI · Local and Cloud access</title></head><body>Local and self-hosted Smithers CI are free. Cloud is an invite-only private alpha. <a href=\"/invite\">Request an invite</a> to join the private waitlist. Joining the waitlist does not grant access.</body></html>")
       }
       if (path === "/ci") {
         return makeResponse(200, "<html><head><title>Smithers CI</title></head><body>Smithers CI <a href=\"https://smithers.sh/ci\">Runs</a> <a href=\"/docs/getting-started/quickstart\">Start</a></body></html>")
@@ -46,13 +46,13 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
         return makeResponse(200, JSON.stringify({ overall: "passing", at: nowMs - 30_000, checks: [{ name: "homepage", ok: 1, ms: 42 }] }), { "content-type": "application/json" })
       }
       if (path === "/docs/cloud") {
-        return makeResponse(200, "<html><head><title>Smithers CI · Smithers Cloud</title></head><body>Smithers Cloud Shared remote cache</body></html>")
+        return makeResponse(200, "<html><head><title>Smithers CI · Smithers Cloud</title></head><body>Smithers Cloud Shared remote cache Join the private waitlist <a href=\"/invite\">Request an invite</a></body></html>")
       }
       if (path === "/contact") {
         return makeResponse(200, "<html><body>Work with us /api/inquiries</body></html>")
       }
       if (path === "/invite") {
-        return makeResponse(200, "<html><body>Smithers Cloud invite /api/invitations</body></html>")
+        return makeResponse(200, "<html><body>Smithers Cloud invite /api/invitations Join the private waitlist https://smithers.sh/privacy/</body></html>")
       }
       if (path === "/benchmarks") {
         return makeResponse(302, "", { location: "https://ci.smithers.sh/docs/about/benchmarks" })
@@ -165,6 +165,35 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
 }
 
 describe("CanaryRunner", () => {
+  it.each(["pricing:ci", "pricing:sh", "pricing:ci-cloud-docs", "ci:invite"])(
+    "rejects sales on %s even when the waitlist link is still present",
+    async (id) => {
+      const page = DEFAULT_CANARY_PROBES.find((probe) => probe.id === id)!
+      const body = await (await makeHealthyFetch(0)(page.url)).text()
+      for (const offer of [
+        "$0.006/min", "$50 monthly", "USD 25", "&#36;15", "$<!-- -->50", "<span>$</span>50",
+        "$&nbsp;50", "50 USD", "€50", "£50", "&#x24;5", "&dollar;5", "credit packs", "{{price}}",
+        "checkout.stripe.com", "buy.stripe.com", "Start your free trial", "Trial without a charge",
+        "Get instant access", "Requests are automatically approved",
+      ]) {
+        const report = await runCanarySuite({ probeIds: [id], fetch: async () => makeResponse(200, body + offer) })
+        expect(report.probes[0]?.failureKind, offer).toBe("content_mismatch")
+      }
+    },
+  )
+
+  it("requires free local use and a working waitlist path without promising automatic admission", async () => {
+    const body = await (await makeHealthyFetch(0)("https://ci.smithers.sh/pricing")).text()
+    const check = async (html: string) => (await runCanarySuite({
+      probeIds: ["pricing:ci"],
+      fetch: async () => makeResponse(200, html),
+    })).probes[0]
+    expect((await check(body + 'Use $smithers-ci <img src="data:image/png;base64,XYZ4usD+4jm">'))?.ok).toBe(true)
+    for (const marker of ["are free", "invite-only private alpha", 'href="/invite"', "private waitlist", "does not grant access"]) {
+      expect((await check(body.replace(marker, "")))?.failureKind, marker).toBe("content_mismatch")
+    }
+  })
+
   it("passes the entire canonical probe catalog when all endpoints are healthy", async () => {
     const nowMs = Date.parse("2026-12-18T06:00:00Z")
     const report = await runCanarySuite({

@@ -80,15 +80,15 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
       if (url === "https://smithers.sh/ci") {
         return mockResp(200, '<html><title>Smithers</title><div id="root"></div></html>')
       }
-      if (url === "https://ci.smithers.sh/pricing") return mockResp(200, "<html>Pricing Smithers invite-only private alpha <a href=\"/invite\">Trial without a charge</a></html>")
+      if (url === "https://ci.smithers.sh/pricing") return mockResp(200, "<html>Local and self-hosted Smithers CI are free. Cloud is an invite-only private alpha. <a href=\"/invite\">Request an invite</a> to join the private waitlist. Joining the waitlist does not grant access.</html>")
       if (url === "https://ci.smithers.sh/ci") return mockResp(200, "<html>Smithers CI <a href=\"https://smithers.sh/ci\">Runs</a> <a href=\"/docs/getting-started/quickstart\">Start</a></html>")
       if (url === "https://ci.smithers.sh/status") return mockResp(200, "<html><title>Smithers CI and Cloud status</title><h1>Smithers CI and Cloud status</h1><table><tr><th>billing sign-in required</th></tr></table></html>")
       if (url === "https://ci.smithers.sh/api/status") {
         return mockResp(200, JSON.stringify({ overall: "passing", at: 1_797_573_000_000, checks: [{ name: "a", ok: 1, ms: 10 }] }))
       }
-      if (url === "https://ci.smithers.sh/docs/cloud") return mockResp(200, "<title>Smithers CI · Smithers Cloud</title>Smithers Cloud Shared remote cache")
+      if (url === "https://ci.smithers.sh/docs/cloud") return mockResp(200, "<title>Smithers CI · Smithers Cloud</title>Smithers Cloud Shared remote cache Join the private waitlist <a href=\"/invite\">Request an invite</a>")
       if (url === "https://ci.smithers.sh/contact") return mockResp(200, "Work with us /api/inquiries")
-      if (url === "https://ci.smithers.sh/invite") return mockResp(200, "Smithers Cloud invite /api/invitations")
+      if (url === "https://ci.smithers.sh/invite") return mockResp(200, "Smithers Cloud invite /api/invitations Join the private waitlist https://smithers.sh/privacy/")
       if (url === "https://ci.smithers.sh/api/inquiries" || url === "https://ci.smithers.sh/api/invitations") {
         return mockResp(400, JSON.stringify({ received: false }))
       }
