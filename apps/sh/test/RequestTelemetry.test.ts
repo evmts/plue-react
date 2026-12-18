@@ -50,6 +50,8 @@ it("site proxy strips private URLs, headers and upstream errors from persisted d
   expect(lines).toHaveLength(2)
   expect(lines.join()).not.toContain(marker)
   expect(lines.map(line => JSON.parse(line).category)).toEqual(["infrastructure", "transport_failure"])
+  expect(lines.map(line => JSON.parse(line).event)).toEqual(["site.api_5xx", "site.api_exception"])
+  expect(lines.map(line => JSON.parse(line).path)).toEqual(["/api/*", "/api/*"])
 })
 
 

@@ -4,7 +4,7 @@ import { requestIdOf } from "./RequestId.ts"
 // Only literal route templates cross the diagnostic boundary. Never fall back to
 // a pathname: unknown and malformed routes can contain customer content.
 const routes = new Set([
-  "/api/health", "/api/cloud", "/api/billing/account", "/api/billing/checkout", "/api/billing/webhook",
+  "/api/health", "/api/cloud", "/api/waitlist/join", "/api/billing/account", "/api/billing/checkout", "/api/billing/webhook",
   "/api/cloud/gift", "/api/cloud/gift/activate", "/api/cloud/gift/fork",
 ])
 export const requestRoute = (pathname: string): string => {
@@ -39,7 +39,16 @@ export function logRequestOutcome(stage: "sh_api" | "sh_hub" | "site" | "cloud_h
     completion: status === 101 ? "upgraded" : "headers",
   }
   const line = JSON.stringify(record)
-  if (status >= 500) console.error(line)
+  if (stage === "site" && status >= 500) {
+    // Keep existing alert filters alive. The legacy path is always an
+    // allowlisted template. Only the request_outcome event is a denominator.
+    console.error(JSON.stringify({
+      ...record, event: exception ? "site.api_exception" : "site.api_5xx",
+      path: record.route, ts: new Date().toISOString(), level: "error",
+      ...(exception ? { outcome: "transport_failed" } : {}),
+    }))
+    console.info(line)
+  } else if (status >= 500) console.error(line)
   else console.info(line)
 }
 

@@ -6,6 +6,9 @@ elapsed time and validated/generated request UUID. Exception names, messages,
 causes, URL hosts, parameters, query strings, headers and customer identifiers
 are excluded. Unknown routes use a fixed fallback, never the concrete path.
 
+The existing `site.api_exception` and `site.api_5xx` alert filters still work.
+Their `path` field now contains the same fixed route template as `route`.
+
 Count `*.request_outcome` once per stage to retain request denominators, including
 early returns and handled 4xx/5xx responses. Do not sum site, edge API, Hub and
 `cloud_http` records into one denominator. A single request can cross all three boundaries. Categories distinguish policy, quota, invalid input and infrastructure.

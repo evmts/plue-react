@@ -206,8 +206,8 @@ export async function drainAlerts(
   config: AlertSinkConfig,
   fetchImpl?: CanaryFetch,
 ): Promise<ReadonlyArray<AlertDeliveryOutcome>> {
-  const deliveries: AlertDeliveryOutcome[] = []
-  const required: string[] = []
+  const deliveries: Array<AlertDeliveryOutcome> = []
+  const required: Array<string> = []
   if (config.webhookUrl?.trim()) required.push("webhook")
   if (config.slackWebhookUrl?.trim()) required.push("slack")
   if (config.telegramBotToken?.trim() && config.telegramChatId?.trim()) required.push("telegram")
