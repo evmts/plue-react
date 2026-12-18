@@ -5,28 +5,29 @@ import { readFileSync } from "node:fs"
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
 const page = (name) => read(`../docs/app/pages/${name}.md`)
 
-test("the quickstart follows the terminal landing, sign-in and repository admission controls", () => {
+test("the CI guides start with free Linux replay and keep Cloud access invitation-only", () => {
   const guide = page("quickstart")
-  const landing = read("../../sh/src/ui/LandingView.ts")
-  const app = read("../../sh/src/ui/App.ts")
-  const routes = read("../../sh/src/ui/routes.ts")
-  const links = new Map(
-    [...landing.matchAll(/\.attr\("href", "([^"]+)"\)\s*\.children\("([^"]+)"\)/g)]
-      .map(([, path, label]) => [label, path])
-  )
-  for (const [route, label] of [["/app", "Open a sandbox"], ["/host", "Host a repo"]]) {
-    assert.ok(guide.includes(`[${label}](https://smithers.sh${route})`))
-    assert.equal(links.get(label), route)
-    assert.ok(routes.includes(`Route.make("${route}")`))
+  const inventory = "npx --yes smithers-ci@1.0.0-rc.28 inventory"
+  const replay = "npx --yes smithers-ci@1.0.0-rc.28 --commits 10"
+  const steps = ["bwrap --ro-bind / / true", "git rev-list --first-parent --count --max-count=11 HEAD", inventory, replay]
+  const benchmark = read("../../../packages/ci/docs/getting-started/quickstart.md")
+  for (const [i, step] of steps.entries()) {
+    assert.ok(benchmark.includes(step), step)
+    assert.ok(guide.includes(step), step)
+    if (i) assert.ok(guide.indexOf(steps[i - 1]) < guide.indexOf(step), step)
   }
-  assert.match(guide, /Hosted Sandbox Preview[\s\S]*Sign in with GitHub[\s\S]*Drive/)
-  assert.match(guide, /public GitHub repositories under 100 files and 4 MiB/i)
-  assert.match(landing, /Public GitHub repositories under 100 files and 4 MiB/)
-  for (const label of ["Sign in with GitHub", "Drive", "Release", "Continue", "Request to add repo", "Add repo", "Fork"]) {
-    assert.ok(guide.includes(`**${label}**`), label)
-    assert.ok(app.includes(`"${label}"`), label)
+  for (const text of [guide, page("welcome"), page("self-host"), read("../docs/installation.mdx")]) {
+    assert.match(text, /Linux/)
+    assert.match(text, /bubblewrap/)
+    assert.match(text, /free.*no signup/i)
+    assert.match(text, /smithers-ci@1\.0\.0-rc\.28 --commits 10/)
+    assert.match(text, /invite-only.*private waitlist.*https:\/\/ci\.smithers\.sh\/invite/i)
+    assert.doesNotMatch(text, /Hosted Sandbox Preview|Open a sandbox|Sign in with GitHub|smithers-ci@1\.0\.0-rc\.23/)
   }
-  assert.doesNotMatch(guide + page("welcome"), /Get started for free|\*\*Home\*\*|Sign in to clone|Optional to read/)
+  assert.match(guide, /Node\.js 26\.4/)
+  assert.match(guide, /history you trust/)
+  assert.match(page("self-host"), /Homebrew host package is unreleased/)
+  assert.match(page("local-quickstart"), /Linux VM or runner/)
 })
 
 test("personal flows, settings and chat belong to the separate web app", () => {

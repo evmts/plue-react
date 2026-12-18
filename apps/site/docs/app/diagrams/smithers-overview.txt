@@ -1,6 +1,6 @@
 +-----------------------+    reads    +-------------------------------+    +-----------------------------------+
-| GitHub (Truth)        | ----------> | Smithers Engine               | -> | Hosted: smithers.sh               |
-| - main (append-only)  |             | .smithers/flows/<name>/flow.ts|    | Terminal with GitHub sign-in      |
+| GitHub (Truth)        | ----------> | Smithers Engine               | -> | Smithers Cloud: private waitlist  |
+| - main (append-only)  |             | .smithers/flows/<name>/flow.ts|    | Access by invitation              |
 | - Issues & PRs        | <---------- | [Button] [/cmd] [Agent]       |    +-----------------------------------+
 | - People merge        |   draft PR  | All run the same typed flow   | -> | Local: smthrs CLI                 |
 +-----------------------+             | with durable SQLite journal   |    | Runs on your Mac & subscription   |

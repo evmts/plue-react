@@ -1,42 +1,42 @@
 # Quickstart
 
-> Sign in to the Hosted Sandbox Preview, try a terminal command, and check whether a GitHub repository is available.
+> Compare checks across ten commits with Smithers CI on your own Linux machine or self-hosted runner.
 
-You need a browser and a GitHub account to open a terminal on [smithers.sh](https://smithers.sh). You can start with an empty sandbox while you wait for repository access.
+Run Smithers CI locally or on a self-hosted Linux runner for free. No signup or GitHub sign-in is required.
 
-## Open a terminal
+## Check your environment
 
-Under **Hosted Sandbox Preview**, choose [Open a sandbox](https://smithers.sh/app).
+Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
 
-![Hosted Sandbox Preview on the Smithers landing page with Open a sandbox](https://smithers.sh/images/docs/welcome-home.light.webp)
+Replay executes repository commands in temporary copies. Start in a clean TypeScript checkout whose code and history you trust. For untrusted code, follow the [isolated workflow](https://ci.smithers.sh/docs/about/untrusted).
 
-Choose **Sign in with GitHub** and complete sign-in. You'll return to the sandbox.
-
-![The terminal sandbox sign-in screen](https://smithers.sh/images/docs/quickstart-sign-in.light.webp)
-
-In the sidebar, check **Control**. When the connection is **live**, choose **Drive** if available. Once you see **Driving**, click the terminal and run:
+Run these checks as the user who will run CI.
 
 ```sh
-pwd
-ls -a
+bwrap --ro-bind / / true
+git rev-list --first-parent --count --max-count=11 HEAD
 ```
 
-The first command prints your working directory. The second lists its contents, including hidden files. Only one person can type at a time. Choose **Release** to let someone else drive.
+The first command should succeed silently. If it fails, stop and fix bubblewrap or use another Linux runner. The second should print `11`. Fetch more history if needed for one warmup commit and ten measured commits.
 
-## Open a repository
+## Inspect the jobs
 
-The preview supports public GitHub repositories under 100 files and 4 MiB. For larger projects, [run Smithers locally](https://smithers.sh/docs/local-quickstart/).
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 inventory
+```
 
-Choose [Host a repo](https://smithers.sh/host), enter `owner/repo` or a GitHub repository URL, then choose **Continue**. Smithers checks whether a hosting operator has approved that repository.
+Review the jobs and any unsupported steps. If a job needs credentials, stop before setup and [review the prerequisites](https://ci.smithers.sh/docs/getting-started/quickstart). Install the project tools and dependencies the selected jobs need.
 
-- **Request to add repo** submits a repository request. A **Requested** message with a number confirms your place in the queue. Return to the same repository address later to check access.
-- **Awaiting setup** means an operator still needs to choose **Add repo**. During import, use **Refresh** to check progress.
-- When the repository is ready, sign in if prompted. In the terminal, the source files are under `/s/owner/repo`. Replace `owner/repo` with your repository name.
+## Compare ten commits
 
-![A repository awaiting approval with Request to add repo](https://smithers.sh/images/docs/quickstart-request.light.webp)
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+```
 
-Only maintainers can drive the repository's main sandbox. Choose **Fork** under **Sandboxes** to work in a separate copy, then check **Control** before typing.
+Check which jobs ran and whether the baseline and cached results agree. Compare times only for a complete run with matching results and tool versions. Keep your existing required checks enabled. The [benchmark guide](https://ci.smithers.sh/docs/getting-started/quickstart) covers partial reports and troubleshooting.
 
-## Where to go next
+## Other ways to use Smithers
 
-For local workflows, see [How durable flows work](https://smithers.sh/docs/durable-flows/). If your organization runs the separate Smithers web app (`apps/mvp`), use that deployment's address for [Settings](https://smithers.sh/docs/settings/), [personal flows](https://smithers.sh/docs/flows/), and [Chat commands](https://smithers.sh/docs/commands/).
+- Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Joining does not start a run or grant access.
+- For coding flows on macOS, follow [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/).
+- If your organization runs the separate Smithers web app (`apps/mvp`), use its address for [Settings](https://smithers.sh/docs/settings/), [personal flows](https://smithers.sh/docs/flows/) and [Chat commands](https://smithers.sh/docs/commands/).

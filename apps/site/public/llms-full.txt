@@ -5,6 +5,28 @@ https://smithers.sh/docs/installation/
 
 Smithers maintains your codebase. It turns issues into tested changes for you to review. Flows beside your code define how.
 
+## Run Smithers CI on Linux
+
+Run CI locally or on a self-hosted runner for free. No signup or global install is required. Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project's tools. On macOS or Windows, use a Linux VM or runner.
+
+Only replay a TypeScript repository and history you trust. Follow the [quickstart](/docs/quickstart/) to check bubblewrap and confirm you have 11 first-parent commits. Inspect the jobs before replaying them.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 inventory
+```
+
+After checking the jobs and installing their dependencies, measure ten commits after one warmup.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+```
+
+Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Local runs work independently of Cloud.
+
+## Install the CLI
+
+For coding flows, use the separate `@smthrs/cli` package. You can skip this section for Smithers CI.
+
 ```text
 [AVAILABLE NOW] CLI from npm (1.0):
   Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.23 --> smthrs --version & smthrs doctor
@@ -13,9 +35,7 @@ Smithers maintains your codebase. It turns issues into tested changes for you to
   1. Address -> 2. GitHub App -> 3. Owner sign-in -> 4. Repository -> 5. Model access
 ```
 
-_Install the smthrs CLI from npm today; the Homebrew Mac host ships next and follows the five-step setup order._
-
-## Install the CLI
+_The coding CLI is available from npm. The Mac team host is planned._
 
 Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command. Require **Node.js 22.19.0 or later**, Jujutsu (`jj`), and `jq`.
 
@@ -232,14 +252,18 @@ Replace `/path/to/your/origin.git` with your repository's remote URL, and push t
 # Welcome to Smithers
 https://smithers.sh/docs/
 
-Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](https://smithers.sh/docs/local-quickstart/)). You can also [open a hosted terminal](https://smithers.sh/docs/quickstart/) or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+[Smithers CI](https://ci.smithers.sh) replays recent commits to show which checks it can reuse. Local and self-hosted runs are free and require no signup.
 
-[Smithers CI](https://ci.smithers.sh) replays recent commits to measure which checks it can reuse. Replay runs code from your Git history. Use a TypeScript checkout whose history you trust on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools. A full run needs at least 11 first-parent commits, one for warmup and ten to measure. With Bun installed, run `bunx smithers-ci@1.0.0-rc.23 --commits 10`.
+[Start the Linux quickstart](https://smithers.sh/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.4 or newer, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
+
+Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. A request does not grant access.
+
+For coding flows, [install the separate `@smthrs/cli` package](https://smithers.sh/docs/installation/#install-the-cli) or [run agents on your Mac](https://smithers.sh/docs/local-quickstart/).
 
 ```text
 +-----------------------+    reads    +-------------------------------+    +-----------------------------------+
-| GitHub (Truth)        | ----------> | Smithers Engine               | -> | Hosted: smithers.sh               |
-| - main (append-only)  |             | .smithers/flows/<name>/flow.ts|    | Terminal with GitHub sign-in      |
+| GitHub (Truth)        | ----------> | Smithers Engine               | -> | Smithers Cloud: private waitlist  |
+| - main (append-only)  |             | .smithers/flows/<name>/flow.ts|    | Access by invitation              |
 | - Issues & PRs        | <---------- | [Button] [/cmd] [Agent]       |    +-----------------------------------+
 | - People merge        |   draft PR  | All run the same typed flow   | -> | Local: smthrs CLI                 |
 +-----------------------+             | with durable SQLite journal   |    | Runs on your Mac & subscription   |
@@ -256,13 +280,13 @@ _How Smithers sits beside GitHub, runs typed flows through three doors, and keep
 2. **People merge; agents propose.** An agent writes code, runs tests, and attaches evidence. A person approves and merges every change to `main`. System flows are protected actions and cannot be replaced by personal revisions.
 3. **Every action is a durable flow.** A UI button, a chat `/` command, and an agent tool call all invoke the same typed program. Every step is journaled to SQLite, so a crash resumes rather than starts over.
 
-The Hosted Sandbox Preview at [smithers.sh](https://smithers.sh) opens a terminal. For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
+For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
 
 ## Pick your starting point
 
 | If you want to... | Run on | Sign-in required | Start with |
 | --- | --- | --- | --- |
-| Open a terminal or request a repository | Hosted at `smithers.sh` | GitHub to open a terminal | [Quickstart](https://smithers.sh/docs/quickstart/) |
+| Benchmark CI on a trusted TypeScript project | Linux machine or self-hosted runner | None | [Quickstart](https://smithers.sh/docs/quickstart/) |
 | Configure personal model keys, spend alerts, or sandbox limits | Web app (`apps/mvp`) | Member / Admin | [Settings](https://smithers.sh/docs/settings/) |
 | Have a coding agent edit a local project on your Codex subscription | Your Mac (`smthrs` CLI) | Local Codex login only | [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/) |
 | Understand why flows plan before running and survive crashes | Concepts | None | [How durable flows work](https://smithers.sh/docs/durable-flows/) |
@@ -277,44 +301,44 @@ The Hosted Sandbox Preview at [smithers.sh](https://smithers.sh) opens a termina
 # Quickstart
 https://smithers.sh/docs/quickstart/
 
-You need a browser and a GitHub account to open a terminal on [smithers.sh](https://smithers.sh). You can start with an empty sandbox while you wait for repository access.
+Run Smithers CI locally or on a self-hosted Linux runner for free. No signup or GitHub sign-in is required.
 
-## Open a terminal
+## Check your environment
 
-Under **Hosted Sandbox Preview**, choose [Open a sandbox](https://smithers.sh/app).
+Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
 
-![Hosted Sandbox Preview on the Smithers landing page with Open a sandbox](https://smithers.sh/images/docs/welcome-home.light.webp)
+Replay executes repository commands in temporary copies. Start in a clean TypeScript checkout whose code and history you trust. For untrusted code, follow the [isolated workflow](https://ci.smithers.sh/docs/about/untrusted).
 
-Choose **Sign in with GitHub** and complete sign-in. You'll return to the sandbox.
-
-![The terminal sandbox sign-in screen](https://smithers.sh/images/docs/quickstart-sign-in.light.webp)
-
-In the sidebar, check **Control**. When the connection is **live**, choose **Drive** if available. Once you see **Driving**, click the terminal and run:
+Run these checks as the user who will run CI.
 
 ```sh
-pwd
-ls -a
+bwrap --ro-bind / / true
+git rev-list --first-parent --count --max-count=11 HEAD
 ```
 
-The first command prints your working directory. The second lists its contents, including hidden files. Only one person can type at a time. Choose **Release** to let someone else drive.
+The first command should succeed silently. If it fails, stop and fix bubblewrap or use another Linux runner. The second should print `11`. Fetch more history if needed for one warmup commit and ten measured commits.
 
-## Open a repository
+## Inspect the jobs
 
-The preview supports public GitHub repositories under 100 files and 4 MiB. For larger projects, [run Smithers locally](https://smithers.sh/docs/local-quickstart/).
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 inventory
+```
 
-Choose [Host a repo](https://smithers.sh/host), enter `owner/repo` or a GitHub repository URL, then choose **Continue**. Smithers checks whether a hosting operator has approved that repository.
+Review the jobs and any unsupported steps. If a job needs credentials, stop before setup and [review the prerequisites](https://ci.smithers.sh/docs/getting-started/quickstart). Install the project tools and dependencies the selected jobs need.
 
-- **Request to add repo** submits a repository request. A **Requested** message with a number confirms your place in the queue. Return to the same repository address later to check access.
-- **Awaiting setup** means an operator still needs to choose **Add repo**. During import, use **Refresh** to check progress.
-- When the repository is ready, sign in if prompted. In the terminal, the source files are under `/s/owner/repo`. Replace `owner/repo` with your repository name.
+## Compare ten commits
 
-![A repository awaiting approval with Request to add repo](https://smithers.sh/images/docs/quickstart-request.light.webp)
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+```
 
-Only maintainers can drive the repository's main sandbox. Choose **Fork** under **Sandboxes** to work in a separate copy, then check **Control** before typing.
+Check which jobs ran and whether the baseline and cached results agree. Compare times only for a complete run with matching results and tool versions. Keep your existing required checks enabled. The [benchmark guide](https://ci.smithers.sh/docs/getting-started/quickstart) covers partial reports and troubleshooting.
 
-## Where to go next
+## Other ways to use Smithers
 
-For local workflows, see [How durable flows work](https://smithers.sh/docs/durable-flows/). If your organization runs the separate Smithers web app (`apps/mvp`), use that deployment's address for [Settings](https://smithers.sh/docs/settings/), [personal flows](https://smithers.sh/docs/flows/), and [Chat commands](https://smithers.sh/docs/commands/).
+- Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Joining does not start a run or grant access.
+- For coding flows on macOS, follow [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/).
+- If your organization runs the separate Smithers web app (`apps/mvp`), use its address for [Settings](https://smithers.sh/docs/settings/), [personal flows](https://smithers.sh/docs/flows/) and [Chat commands](https://smithers.sh/docs/commands/).
 
 ---
 
@@ -358,6 +382,8 @@ https://smithers.sh/docs/ecosystem/
 
 Smithers (`smithersai/smithers`) is a general-purpose platform for durable agent workflows, content-addressed build caching, and coding-factory automation. Companion repositories under `smithersai/*` supply the language layer, incremental CI tooling, VCS/sandbox coordination, and native terminal and browser runtime primitives.
 
+[Smithers CI](https://smithers.sh/docs/quickstart/) runs for free on your own Linux machine or self-hosted runner without signup. Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access.
+
 ## How the layers compose
 
 ```text
@@ -393,7 +419,7 @@ Incremental CI & automation      VCS & sandbox hub          Agent runtime primit
 | Project | Links | Role |
 | --- | --- | --- |
 | **Smithers CI** | [ci.smithers.sh](https://ci.smithers.sh), [GitHub](https://github.com/smithersai/smithers-ci) | Kernel-recorded incremental CI (`smthrs-observe`, Linux 5.19+), replay benchmarking, generated cached GitHub Actions workflows, and Lighthouse backpressure. |
-| **Smithers Action** | [GitHub](https://github.com/smithersai/action) | Official GitHub Action that dispatches repository workflows to Smithers Cloud and monitors their durable runs. |
+| **Smithers Action** | [GitHub](https://github.com/smithersai/action) | For invited teams, this GitHub Action dispatches workflows to Smithers Cloud and monitors their runs. |
 | **Hub** | [GitHub](https://github.com/smithersai/hub) | Platform-agnostic Layer 1 CitC VCS Hub and sandbox coordination layer (content-addressed blobs, stacked changesets, overlays, Hub-to-Hub sync, Lean 4 verified invariants). |
 
 ## Agent runtime primitives and interfaces
@@ -420,6 +446,8 @@ Smithers is general-purpose and runs across languages and build systems. Alongsi
 
 # Run agents on your Mac
 https://smithers.sh/docs/local-quickstart/
+
+This guide uses the coding CLI on macOS. For Smithers CI replay, use the [Linux quickstart](https://smithers.sh/docs/quickstart/) on a Linux VM or runner with working bubblewrap. The [Mac team host](https://smithers.sh/docs/self-host/) is still planned.
 
 Suppose you want a coding agent to implement a real function with unit tests in a local repository, using your existing Codex subscription instead of juggling API keys, and without ever letting the agent touch `git push` or move `main`.
 
@@ -577,17 +605,23 @@ If your repository requires pull requests before `main`, push to a feature bookm
 
 - Understand why flows plan first and skip unchanged steps on rerun: [How durable flows work](https://smithers.sh/docs/durable-flows/).
 - Learn how to edit, pin, and test custom flows in `.smithers/flows/`: [Flows reference](https://smithers.sh/docs/flows/).
-- Explore repositories in the hosted web app: [Quickstart](https://smithers.sh/docs/quickstart/).
+- Benchmark your project on Linux with the [Smithers CI quickstart](https://smithers.sh/docs/quickstart/).
 
 ---
 
 # Self-host Smithers
 https://smithers.sh/docs/self-host/
 
-This guide sets up one Smithers install on an Apple Silicon Mac for your team: start the host, finish onboarding, merge your first TODO, invite teammates, and harden access with HTTPS and backups.
+## Self-host Smithers CI on Linux
+
+Use your own Linux machine or runner for free with no signup. The [CI quickstart](https://smithers.sh/docs/quickstart/) walks through checking bubblewrap, inspecting a trusted TypeScript repository and running `npx --yes smithers-ci@1.0.0-rc.28 --commits 10`. On a Mac, use a Linux VM or runner for replay.
+
+Smithers Cloud is invite-only. You can [join the private waitlist](https://ci.smithers.sh/invite) separately.
+
+## Mac team host (planned)
 
 :::caution[Planned feature]
-**Planned.** The Homebrew host package is not released yet; the procedures below apply once it ships. To run coding agents on your Mac today, follow [Run agents on your Mac](https://smithers.sh/docs/local-quickstart/).
+The Homebrew host package is unreleased. All remaining sections describe the proposed Mac team host. You can already [run coding agents on your Mac](https://smithers.sh/docs/local-quickstart/) with the separate coding CLI.
 :::
 
 ```text

@@ -114,7 +114,7 @@ export function checkLandingActions(root) {
   if (!html.includes("implementationVersion") || !html.includes("Flow.make(")) {
     failures.push("index.html: missing the versioned SDK example")
   }
-  if (!/bunx smithers-ci@1\.0\.0-rc\.23 replay --commits 10\b/.test(html)) {
+  if (!/npx --yes smithers-ci@1\.0\.0-rc\.28 --commits 10\b/.test(html)) {
     failures.push("index.html: missing the CI replay command")
   }
   return failures

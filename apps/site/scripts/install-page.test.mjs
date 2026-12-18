@@ -179,6 +179,7 @@ test("the published docs tree holds the app's pages, installation, the CLI refer
     }
   }
   for (const [, destination] of installation.matchAll(/\]\(([^)]+)\)/g)) {
+    if (destination === "/docs/quickstart/" || destination === "https://ci.smithers.sh/invite") continue
     assert.ok(destination.startsWith("https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/"), `unexpected install guide destination: ${destination}`)
     const sourcePath = destination.split("/blob/main/")[1].split("#")[0]
     assert.ok(existsSync(join(root, sourcePath)), `missing canonical guide: ${destination}`)

@@ -1,11 +1,15 @@
 ---
 title: "Welcome to Smithers"
-summary: "What Smithers is, how it layers on GitHub, and where to start."
+summary: "Run Smithers CI on your Linux machine or self-hosted runner, or start a local coding flow on a Mac."
 ---
 
-Automate maintaining your codebase with durable flows beside your code. Start by installing `@smthrs/cli` ([Install Smithers](https://smithers.sh/docs/installation/)) or running a local coding flow on your own subscription ([Run agents on your Mac](local-quickstart.md)). You can also [open a hosted terminal](quickstart.md) or attach your coding agent (Claude Code, Codex, Antigravity, Cursor) over BYOA MCP.
+[Smithers CI](https://ci.smithers.sh) replays recent commits to show which checks it can reuse. Local and self-hosted runs are free and require no signup.
 
-[Smithers CI](https://ci.smithers.sh) replays recent commits to measure which checks it can reuse. Replay runs code from your Git history. Use a TypeScript checkout whose history you trust on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools. A full run needs at least 11 first-parent commits, one for warmup and ten to measure. With Bun installed, run `bunx smithers-ci@1.0.0-rc.23 --commits 10`.
+[Start the Linux quickstart](quickstart.md) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.4 or newer, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
+
+Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. A request does not grant access.
+
+For coding flows, [install the separate `@smthrs/cli` package](https://smithers.sh/docs/installation/#install-the-cli) or [run agents on your Mac](local-quickstart.md).
 
 ![How Smithers sits beside GitHub, runs typed flows through three doors, and keeps humans as the merge boundary](diagrams/smithers-overview.svg)
 
@@ -15,13 +19,13 @@ Automate maintaining your codebase with durable flows beside your code. Start by
 2. **People merge; agents propose.** An agent writes code, runs tests, and attaches evidence. A person approves and merges every change to `main`. System flows are protected actions and cannot be replaced by personal revisions.
 3. **Every action is a durable flow.** A UI button, a chat `/` command, and an agent tool call all invoke the same typed program. Every step is journaled to SQLite, so a crash resumes rather than starts over.
 
-The Hosted Sandbox Preview at [smithers.sh](https://smithers.sh) opens a terminal. For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
+For Chat, personal flows, and Settings, use the address of a separate Smithers web app deployment (`apps/mvp`) provided by your organization.
 
 ## Pick your starting point
 
 | If you want to... | Run on | Sign-in required | Start with |
 | --- | --- | --- | --- |
-| Open a terminal or request a repository | Hosted at `smithers.sh` | GitHub to open a terminal | [Quickstart](quickstart.md) |
+| Benchmark CI on a trusted TypeScript project | Linux machine or self-hosted runner | None | [Quickstart](quickstart.md) |
 | Configure personal model keys, spend alerts, or sandbox limits | Web app (`apps/mvp`) | Member / Admin | [Settings](settings.md) |
 | Have a coding agent edit a local project on your Codex subscription | Your Mac (`smthrs` CLI) | Local Codex login only | [Run agents on your Mac](local-quickstart.md) |
 | Understand why flows plan before running and survive crashes | Concepts | None | [How durable flows work](durable-flows.md) |

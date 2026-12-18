@@ -4,6 +4,8 @@
 
 Smithers (`smithersai/smithers`) is a general-purpose platform for durable agent workflows, content-addressed build caching, and coding-factory automation. Companion repositories under `smithersai/*` supply the language layer, incremental CI tooling, VCS/sandbox coordination, and native terminal and browser runtime primitives.
 
+[Smithers CI](https://smithers.sh/docs/quickstart/) runs for free on your own Linux machine or self-hosted runner without signup. Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access.
+
 ## How the layers compose
 
 ```text
@@ -39,7 +41,7 @@ Incremental CI & automation      VCS & sandbox hub          Agent runtime primit
 | Project | Links | Role |
 | --- | --- | --- |
 | **Smithers CI** | [ci.smithers.sh](https://ci.smithers.sh), [GitHub](https://github.com/smithersai/smithers-ci) | Kernel-recorded incremental CI (`smthrs-observe`, Linux 5.19+), replay benchmarking, generated cached GitHub Actions workflows, and Lighthouse backpressure. |
-| **Smithers Action** | [GitHub](https://github.com/smithersai/action) | Official GitHub Action that dispatches repository workflows to Smithers Cloud and monitors their durable runs. |
+| **Smithers Action** | [GitHub](https://github.com/smithersai/action) | For invited teams, this GitHub Action dispatches workflows to Smithers Cloud and monitors their runs. |
 | **Hub** | [GitHub](https://github.com/smithersai/hub) | Platform-agnostic Layer 1 CitC VCS Hub and sandbox coordination layer (content-addressed blobs, stacked changesets, overlays, Hub-to-Hub sync, Lean 4 verified invariants). |
 
 ## Agent runtime primitives and interfaces

@@ -6,20 +6,20 @@
 
 ## Start here
 
-- [Install Smithers](https://smithers.sh/docs/installation/): Install the smthrs CLI from npm today, or review the planned single-Mac host setup.
+- [Install Smithers](https://smithers.sh/docs/installation/): Run Smithers CI on Linux without signup, install the coding CLI, or review the planned Mac host.
 - [Change your code with a flow](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/guides/change-code.md): Run a coding agent on your subscription, review its diff, and commit it yourself.
 
 ## Get started
 
-- [Welcome to Smithers](https://smithers.sh/docs/index.md): What Smithers is, how it layers on GitHub, and where to start.
-- [Quickstart](https://smithers.sh/docs/quickstart.md): Sign in to the Hosted Sandbox Preview, try a terminal command, and check whether a GitHub repository is available.
+- [Welcome to Smithers](https://smithers.sh/docs/index.md): Run Smithers CI on your Linux machine or self-hosted runner, or start a local coding flow on a Mac.
+- [Quickstart](https://smithers.sh/docs/quickstart.md): Compare checks across ten commits with Smithers CI on your own Linux machine or self-hosted runner.
 - [Settings](https://smithers.sh/docs/settings.md): Choose your models, alert destinations and sandbox limits.
 - [The Smithers ecosystem](https://smithers.sh/docs/ecosystem.md): How smithersai/* repositories compose around Smithers 1.0: VibeLang, Smithers CI, Action, Hub, zmux, claude-p, Dub, and ghostty-effect.
 
 ## On your own Mac
 
 - [Run agents on your Mac](https://smithers.sh/docs/local-quickstart.md): Hands-on tutorial: install smthrs, let a coding agent build and test a feature on your Codex subscription, inspect the diff, and push it yourself.
-- [Self-host Smithers](https://smithers.sh/docs/self-host.md): Run a single-Mac team install: set up the host, merge stacked TODOs, manage members and secrets, and put HTTPS in front.
+- [Self-host Smithers](https://smithers.sh/docs/self-host.md): Run free self-hosted CI on Linux. The separate Mac team host is planned.
 
 ## Flows
 

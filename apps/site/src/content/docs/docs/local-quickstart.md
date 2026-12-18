@@ -11,6 +11,8 @@ head:
       href: /docs/local-quickstart.md
 ---
 
+This guide uses the coding CLI on macOS. For Smithers CI replay, use the [Linux quickstart](/docs/quickstart/) on a Linux VM or runner with working bubblewrap. The [Mac team host](/docs/self-host/) is still planned.
+
 Suppose you want a coding agent to implement a real function with unit tests in a local repository, using your existing Codex subscription instead of juggling API keys, and without ever letting the agent touch `git push` or move `main`.
 
 That is what we are building in this tutorial. You will create a tiny Node project (`slug`), drop a Smithers coding flow into it, launch a durable run, inspect the working-copy diff, run the tests, and commit the result yourself.
@@ -204,4 +206,4 @@ If your repository requires pull requests before `main`, push to a feature bookm
 
 - Understand why flows plan first and skip unchanged steps on rerun: [How durable flows work](/docs/durable-flows/).
 - Learn how to edit, pin, and test custom flows in `.smithers/flows/`: [Flows reference](/docs/flows/).
-- Explore repositories in the hosted web app: [Quickstart](/docs/quickstart/).
+- Benchmark your project on Linux with the [Smithers CI quickstart](/docs/quickstart/).

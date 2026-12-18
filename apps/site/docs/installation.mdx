@@ -1,6 +1,6 @@
 ---
 title: "Install Smithers"
-description: "Install the smthrs CLI from npm today, or review the planned single-Mac host setup."
+description: "Run Smithers CI on Linux without signup, install the coding CLI, or review the planned Mac host."
 ---
 
 {/* generated:project-description start. Edit apps/site/src/data/project.json; do not edit. */}
@@ -13,14 +13,34 @@ import SvgDiagram from "../../../components/SvgDiagram.astro"
 import installPathsSvg from "../../../../docs/app/diagrams/install-paths.svg?raw"
 import installPathsText from "../../../../docs/app/diagrams/install-paths.txt?raw"
 
+## Run Smithers CI on Linux
+
+Run CI locally or on a self-hosted runner for free. No signup or global install is required. Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project's tools. On macOS or Windows, use a Linux VM or runner.
+
+Only replay a TypeScript repository and history you trust. Follow the [quickstart](/docs/quickstart/) to check bubblewrap and confirm you have 11 first-parent commits. Inspect the jobs before replaying them.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 inventory
+```
+
+After checking the jobs and installing their dependencies, measure ten commits after one warmup.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+```
+
+Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Local runs work independently of Cloud.
+
+## Install the CLI
+
+For coding flows, use the separate `@smthrs/cli` package. You can skip this section for Smithers CI.
+
 <SvgDiagram
   title="Smithers installation paths"
-  caption="Install the smthrs CLI from npm today; the Homebrew Mac host ships next and follows the five-step setup order."
+  caption="The coding CLI is available from npm. The Mac team host is planned."
   svg={installPathsSvg}
   text={installPathsText}
 />
-
-## Install the CLI
 
 Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command. Require **Node.js 22.19.0 or later**, Jujutsu (`jj`), and `jq`.
 

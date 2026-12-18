@@ -105,9 +105,9 @@ console.log(\`\${ran} of \${planned.length} steps ran\`)`,
   ci: {
     label: "smithers-ci",
     filename: "Linux shell",
-    code: "bunx smithers-ci@1.0.0-rc.23 replay --commits 10 --out replay.html",
-    note: "Use a trusted TypeScript checkout on Linux with bubblewrap. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
-    href: "https://github.com/smithersai/smithers/blob/main/packages/ci/docs/reference/cli.md"
+    code: "npx --yes smithers-ci@1.0.0-rc.28 --commits 10",
+    note: "Free local and self-hosted CI with no signup. Use a trusted TypeScript checkout and history on Linux with working bubblewrap, Git and Node.js 26.4+. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
+    href: "https://ci.smithers.sh/docs/getting-started/quickstart"
   },
   docs: { label: "Docs", href: "/docs/installation/" },
   source: { label: "Source", href: "https://github.com/smithersai/smithers" }
