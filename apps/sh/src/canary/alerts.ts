@@ -198,6 +198,14 @@ export const dispatchAlerts = async (
   return Promise.all(tasks)
 }
 
+export function configuredChannels(config: AlertSinkConfig): Array<string> {
+  const required: Array<string> = []
+  if (config.webhookUrl?.trim()) required.push("webhook")
+  if (config.slackWebhookUrl?.trim()) required.push("slack")
+  if (config.telegramBotToken?.trim() && config.telegramChatId?.trim()) required.push("telegram")
+  return required
+}
+
 // Preserve incident → recovery order independently on each channel. An outage
 // at one destination must not prevent the others from receiving transitions.
 export async function drainAlerts(
@@ -207,10 +215,7 @@ export async function drainAlerts(
   fetchImpl?: CanaryFetch,
 ): Promise<ReadonlyArray<AlertDeliveryOutcome>> {
   const deliveries: Array<AlertDeliveryOutcome> = []
-  const required: Array<string> = []
-  if (config.webhookUrl?.trim()) required.push("webhook")
-  if (config.slackWebhookUrl?.trim()) required.push("slack")
-  if (config.telegramBotToken?.trim() && config.telegramChatId?.trim()) required.push("telegram")
+  const required = configuredChannels(config)
   const blocked = new Set<string>()
   for (const { batch, report } of store.pendingAlerts()) {
     store.requireChannels(batch.alertId, required)

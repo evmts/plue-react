@@ -1,9 +1,10 @@
-import { drainAlerts } from "../src/canary/alerts.ts"
+import { configuredChannels, drainAlerts } from "../src/canary/alerts.ts"
 import { runCanarySuite } from "../src/canary/runner.ts"
 import { SqliteCanaryStore, type CanarySql } from "../src/canary/state.ts"
 import type {
   AlertDeliveryOutcome,
   AlertPolicyConfig,
+  AlertSinkConfig,
   CanaryFetch,
   CanaryReport,
   CanaryRunSummary,
@@ -36,6 +37,8 @@ export interface CanaryMonitorStub {
   tick(at: number): Promise<CanaryTickOutcome>
   latestStatus(): Promise<CanaryReport | null>
   history(limit?: number): Promise<{
+    readonly pendingAlertCount: number
+    readonly configuredChannelCount: number
     readonly runs: ReadonlyArray<CanaryRunSummary>
     readonly alerts: ReadonlyArray<{
       readonly alertId: string
@@ -203,13 +206,17 @@ export class CanaryMonitorCore {
   }
 
   private async drainOutbox(at: number): Promise<ReadonlyArray<AlertDeliveryOutcome>> {
-    return drainAlerts(this.store, at, {
+    return drainAlerts(this.store, at, this.sinks(), this.fetchImpl)
+  }
+
+  private sinks(): AlertSinkConfig {
+    return {
       webhookUrl: this.env.CANARY_WEBHOOK_URL,
       webhookSecret: this.env.CANARY_WEBHOOK_SECRET,
       slackWebhookUrl: this.env.CANARY_SLACK_WEBHOOK_URL,
       telegramBotToken: this.env.CANARY_TELEGRAM_BOT_TOKEN,
       telegramChatId: this.env.CANARY_TELEGRAM_CHAT_ID,
-    }, this.fetchImpl)
+    }
   }
 
   async latestStatus(): Promise<CanaryReport | null> {
@@ -217,6 +224,8 @@ export class CanaryMonitorCore {
   }
 
   async history(limit = 50): Promise<{
+    readonly pendingAlertCount: number
+    readonly configuredChannelCount: number
     readonly runs: ReadonlyArray<CanaryRunSummary>
     readonly alerts: ReadonlyArray<{
       readonly alertId: string
@@ -227,6 +236,8 @@ export class CanaryMonitorCore {
     }>
   }> {
     return {
+      pendingAlertCount: this.store.pendingCount(),
+      configuredChannelCount: configuredChannels(this.sinks()).length,
       runs: this.store.listRuns(limit),
       alerts: this.store.listAlerts(limit),
     }

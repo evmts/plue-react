@@ -181,6 +181,7 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
 
     const historyRes = await handleCanaryFetch(new Request("https://canary.test/history"), workerEnv)
     const historyJson = (await historyRes.json()) as { runs: Array<unknown>; alerts: Array<unknown> }
+    expect(historyJson).toMatchObject({ pendingAlertCount: 0, configuredChannelCount: 1 })
     expect(historyJson.runs).toHaveLength(2)
     expect(historyJson.alerts).toHaveLength(1)
     expect(kvData.has("latest")).toBe(true)

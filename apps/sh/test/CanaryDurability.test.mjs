@@ -97,3 +97,15 @@ test('manual diagnostics cannot become the latest state owner or mask a failed s
   assert.throws(() => previousRun({ ...page(diagnostic), total_count: 101 }, repo))
   assert.throws(() => previousRun({}, repo))
 })
+
+test('history reports the entire backlog even when only the newest alert is requested', async t => {
+  const db = new DatabaseSync(':memory:'); t.onTestFinished(() => db.close())
+  const core = new CanaryMonitorCore(adapter(db), { CANARY_FAIL_THRESHOLD: '1', CANARY_REPEAT_ALERT_AFTER_MS: '10000' },
+    { fetch: async () => new Response('', { status: 503 }) })
+  await core.tick(Date.now() - 600000)
+  await core.tick(Date.now() - 300000)
+  const history = await core.history(1)
+  assert.equal(history.configuredChannelCount, 0)
+  assert.equal(history.pendingAlertCount, 2)
+  assert.equal(history.alerts.length, 1)
+})
