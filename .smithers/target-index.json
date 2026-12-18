@@ -55405,6 +55405,10 @@
         "path": "apps/patterns-site/flow.test.mjs"
       },
       {
+        "kind": "file",
+        "path": "apps/patterns-site/mcp.test.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/patterns-site/site/**",
         "exclude": []
@@ -55415,7 +55419,27 @@
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/catalog-data.mjs"
+      },
+      {
+        "kind": "file",
         "path": "apps/patterns-site/export.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/mcp.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/session-core.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/worker-handler.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/bench/mutations/flow.ts"
       },
       {
         "kind": "file",
@@ -55455,6 +55479,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/evals/customer-onboarding/flow.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/issue-sweep/flow.ts"
       },
       {
@@ -55467,7 +55495,15 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/learning/flow.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/lint/flow.mdx"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/memory/calibrate/flow.ts"
       },
       {
         "kind": "file",
@@ -55515,6 +55551,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/triage-publish/flow.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/wiki/flow.ts"
       },
       {
@@ -55527,7 +55567,23 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/chain/docs/guides/sub-chains.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/chain/examples/run-a-chain.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/docs/concepts/seats.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/docs/guides/external-agents.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/docs/guides/promote-flows.md"
       },
       {
         "kind": "file",
@@ -55540,6 +55596,10 @@
       {
         "kind": "file",
         "path": "packages/smithers/agent/evals/docs/guides/author-a-suite.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/evals/src/Optimize.ts"
       },
       {
         "kind": "file",
@@ -55559,7 +55619,15 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/examples/25-agent-tools-in-sandbox.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/examples/26-memory-recall.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/examples/36-detached-children.ts"
       },
       {
         "kind": "file",
@@ -55899,6 +55967,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/harness/docs/concepts.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/harness/docs/external-transcripts.md"
       },
       {
@@ -55919,6 +55991,18 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/src/Checkpointed.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/src/QuotaPolicy.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/src/RunawayGuard.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/std/examples/32-intervene.ts"
       },
       {
@@ -55935,6 +56019,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/triggers/src/Overlap.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/control/docs/guides/approvals.md"
       },
       {
@@ -55943,11 +56031,23 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/control/docs/guides/steer-a-run.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/docs/guides/launch-a-detached-run.md"
       },
       {
         "kind": "file",
         "path": "packages/smithers/docs/reference/cli/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/artifacts/docs/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine/docs/concepts/capability-ceilings.md"
       },
       {
         "kind": "file",
@@ -55967,6 +56067,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/examples/06-time-travel-rewind.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/examples/10-telemetry-export.ts"
       },
       {
@@ -55980,6 +56084,10 @@
       {
         "kind": "file",
         "path": "packages/smithers/flows/examples/18-approval-and-signal.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/examples/19-cancel-and-child-cleanup.ts"
       },
       {
         "kind": "file",
@@ -56015,6 +56123,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/examples/42-placed-deploy.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"
       },
       {
@@ -56031,11 +56143,23 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/inspect-the-plan.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/docs/guides/poll-until-ready.md"
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/queue-work-to-a-worker.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/docs/guides/retry-a-failing-action.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/retry-from-a-step.md"
       },
       {
         "kind": "file",
@@ -56047,6 +56171,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/run-an-external-job.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/docs/guides/wait-for-a-deadline.md"
       },
       {
@@ -56055,11 +56183,39 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/src/Action/once.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/Action/raceAll.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/DurableDeferred.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/DurableQueue.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/ExternalJob.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/Fault.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/src/HumanTask.ts"
       },
       {
         "kind": "file",
         "path": "packages/smithers/flows/flow/src/RetryPolicy.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/Stall.ts"
       },
       {
         "kind": "file",
@@ -56147,6 +56303,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/patterns/src/Recursion.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/patterns/src/ReviewLoop.vibe"
       },
       {
@@ -56175,6 +56335,26 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/plan/src/Node.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/src/PlanDiff.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/src/Scheduling.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/sandbox/src/Sandbox/fanOut.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/time-travel/docs/guides/rewind-a-run.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/mcp/examples/22-mcp-tools.ts"
       },
       {
@@ -56184,6 +56364,10 @@
       {
         "kind": "file",
         "path": "packages/smithers/migrate/docs/guides/run-as-a-durable-flow.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/notifications/docs/guides/raise-an-alert-from-a-step.md"
       }
     ],
     "outputs": [],
