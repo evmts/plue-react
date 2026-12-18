@@ -50,6 +50,14 @@ the policy would have omitted, including heuristic suggestions before training.
 Compare those labels with the failed checks.
 A missing prediction leaves the regular run in place.
 
+If you trained a model with `predictive-features-v2`, run
+`smithers-ci predict train` again before evaluating it. The preview now uses
+`predictive-features-v3` and rejects weights trained on the old inputs.
+If your code checks `FEATURE_VERSION` or `FEATURE_COUNT`, update those checks
+for v3 and 51 features. The previous model used 48. If you map
+every `FeatureName`, add `prior_target_failed`, `target_transition_rate`,
+and `surface_affinity` at indices 48, 49, and 50 respectively.
+
 After collecting a history of passes and failures, train the local model.
 Retrain after collecting more results. Evaluate it before relying on its
 recommendations.
