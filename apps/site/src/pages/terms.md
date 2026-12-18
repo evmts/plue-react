@@ -21,11 +21,11 @@ We are not accepting new payments. Joining the waitlist does not authorize a cha
 
 ### Existing accounts and credits
 
-If you already have a paid plan or prepaid credit, the rates and billing period you accepted still apply. For help with your balance, a missing billing portal or cancellation, email [support@smithers.sh](mailto:support@smithers.sh).
+If you already have a paid plan or prepaid credit, the rates and billing period you accepted still apply. For help with your balance or cancellation, email [support@smithers.sh](mailto:support@smithers.sh).
 
 Prepaid compute credit belongs to the purchasing account and is separate from model credit. Opening a repository does not spend it. For an existing cloud fork, time runs from terminal readiness until we accept your Stop request or you reach the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
 
-- **Existing Pro subscriptions** renew monthly until canceled. **Cancel anytime** in the billing portal (`/billing.portal` in the app). Cancellation stops the next renewal. Pro stays active until the end of the period you paid for.
+- **Existing Pro subscriptions** renew monthly until canceled. **Cancel anytime** by contacting [support@smithers.sh](mailto:support@smithers.sh) or through your billing portal if available. Cancellation stops the next renewal. Pro stays active until the end of the period you paid for.
 - **Model credit** pays for model calls during the billing period it covers. Unused credit does not roll over. A refund, a dispute, or the end of your subscription removes it. Credit has no cash value, cannot be transferred, and is not refunded on its own. When credit runs out, new model calls stop until more credit arrives.
 - We will email you at least 30 days before a price change applies to you.
 - Refunds follow our [Refund Policy](/refunds/).
