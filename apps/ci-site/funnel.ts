@@ -97,7 +97,12 @@ export async function funnelSummary(env: FunnelStorage, day: string): Promise<Fu
 
 // Private RPC only. Missing bindings or read failures must never become zero counts.
 export async function journeyReport(env: FunnelStorage & { CI_VOLUNTARY_RUNS?: string }, day: string) {
-  if (env.CI_VOLUNTARY_RUNS !== "enabled") return { status: "disabled" } as const
+  const observedAt = new Date().toISOString()
+  const window = { day, observedAt, partial: day === observedAt.slice(0, 10), collectionCoverage: "unknown" } as const
+  if (env.CI_VOLUNTARY_RUNS !== "enabled") return { status: "disabled", ...window } as const
   const totals = await env.FUNNEL_DB.getByName("ci-voluntary-v1").totals(day)
-  return { status: "observed", ...aggregate(day, totals) } as const
+  // Reader configuration alone says nothing about the producer. An accepted
+  // opt-in is the only evidence of collection, and never proves uptime.
+  if (totals.interest === 0) return { status: "no-data", ...window } as const
+  return { status: "observed", ...window, ...aggregate(totals) } as const
 }

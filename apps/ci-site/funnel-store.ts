@@ -37,8 +37,9 @@ export class FunnelStore extends DurableObject {
   }
 
   private prepare() {
-    const today = new Date().toISOString().slice(0, 10)
-    const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+    const now = Date.now()
+    const today = new Date(now).toISOString().slice(0, 10)
+    const cutoff = new Date(now - 30 * 86400000).toISOString().slice(0, 10)
     if (today !== this.initializedDay) {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS ci_funnel (
         day TEXT NOT NULL, visitor TEXT NOT NULL, stage TEXT NOT NULL, events INTEGER NOT NULL,
@@ -80,8 +81,10 @@ export class FunnelStore extends DurableObject {
   }
 
   async participate(day: string, visitor: string, stage: Step) {
-    const { today } = this.prepare()
-    if (day !== today || !steps.includes(stage)) return false
+    // The HTTP handler has already validated the UTC day and hashed the ID
+    // against it. Preserve that day if the internal RPC crosses midnight.
+    this.validateDay(day)
+    if (!steps.includes(stage)) return false
     // Synchronous within one object. Repeated deliveries never increment counts.
     if (stage !== "interest") {
       const seen = new Set(this.sql.exec<{ stage: Step }>(

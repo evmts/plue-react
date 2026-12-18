@@ -16,7 +16,7 @@ export function mountJourney(container) {
   const note = document.createElement("p")
   note.textContent = "Optional. Share prompt copies and waitlist clicks, submissions and confirmations on this site. " +
     "Share local starts and results only with the buttons below. A random ID lasts in this tab until midnight UTC. " +
-    "We keep daily records for up to 31 days of activity. Stop sharing at any time to prevent future events."
+    "On access we remove records older than the previous 30 UTC days. Stop sharing at any time to prevent future events."
   const status = document.createElement("p")
   status.role = "status"
   container.append(note, status)

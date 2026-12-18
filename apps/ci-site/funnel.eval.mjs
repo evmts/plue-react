@@ -13,7 +13,15 @@ import { outcomes, stages } from "./funnel.ts"
 import { mountJourney } from "./journey-preview.js"
 
 const { Miniflare } = createRequire(new URL("../sh/package.json", import.meta.url))("miniflare")
+const instant = "2026-12-18T12:00:00.000Z"
+const day = instant.slice(0, 10)
 const script = await build({
+  // Keep the browser, collector and SQLite fixture on one UTC day even in midnight CI runs.
+  define: { Date: "FixtureDate" },
+  banner: { js: `class FixtureDate extends Date {
+    static now() { return ${Date.parse(instant)} }
+    constructor(value = FixtureDate.now()) { super(value) }
+  }` },
   bundle: true, write: false, format: "esm", external: ["cloudflare:*"],
   stdin: {
     resolveDir: import.meta.dirname,
@@ -23,7 +31,16 @@ const script = await build({
     export default {
       async fetch(request, env) {
         const url = new URL(request.url)
-        if (url.pathname === "/journey") return Response.json(await journeyReport(env, new Date().toISOString().slice(0, 10)))
+        if (url.pathname === "/journey") {
+          const reader = url.searchParams.has("readerOnly") ? { ...env, CI_VOLUNTARY_RUNS: "enabled" } : env
+          try { return Response.json(await journeyReport(reader, url.searchParams.get("day") ?? "${day}")) }
+          catch { return new Response(null, { status: 503 }) }
+        }
+        // Simulate an event already validated by the site just before midnight.
+        if (url.pathname === "/delayed") {
+          const store = env.FUNNEL_DB.getByName("ci-voluntary-v1")
+          return Response.json(await store.participate("2026-12-17", "synthetic", "interest"))
+        }
         if (url.pathname === "/api/funnel") return funnel(request, env)
         if (url.pathname === "/counts") {
           const day = url.searchParams.get("day") ?? new Date().toISOString().slice(0, 10)
@@ -177,19 +194,22 @@ test("all replay outcomes require explicit consent, including concurrent retries
 })
 
 test("isolated opt-in report deduplicates overlapping paths and distinguishes missing results", async t => {
-  const day = new Date().toISOString().slice(0, 10)
   const ids = Array.from({ length: 4 }, () => crypto.randomUUID())
   const payload = (i, stage, extra) => JSON.stringify({ visitor: ids[i], day, stage, consent: true, ...extra })
   const off = await start(t)
   assert.equal((await off.post(payload(0, "interest"))).status, 400)
-  assert.deepEqual(await off.report(), { status: "disabled" })
+  const window = { observedAt: instant, day, partial: true, collectionCoverage: "unknown" }
+  assert.deepEqual(await off.report(), { status: "disabled", ...window })
+  assert.deepEqual(await (await fetch(off.origin + "/journey?readerOnly")).json(), { status: "no-data", ...window })
   const { post, report, counts } = await start(t, { preview: true })
-  assert.equal((await report()).coverage.reportedResultsPerStart, null)
+  assert.deepEqual(await report(), { status: "no-data", ...window })
   for (const extra of [{ consent: false }, { consent: undefined }, { day: "2000-01-01" }, { repo: "x" }]) {
     assert.equal((await post(payload(0, "interest", extra))).status, 400)
   }
   assert.equal((await post(payload(0, "interest"), { "Sec-GPC": "1" })).status, 403)
+  assert.equal((await post(payload(0, "interest"), { DNT: "1" })).status, 403)
   assert.equal((await post(payload(0, "local_success"))).status, 409)
+  assert.deepEqual(await report(), { status: "no-data", ...window })
   const record = async (i, ...stages) => {
     for (const stage of stages) assert.equal((await post(payload(i, stage))).status, 204)
   }
@@ -202,6 +222,10 @@ test("isolated opt-in report deduplicates overlapping paths and distinguishes mi
   await Promise.all([record(0, "local_success"), record(0, "local_success", "waitlist_receipt")])
   assert.equal((await post(payload(0, "local_blocked"))).status, 409)
   const summary = await report()
+  assert.equal(summary.status, "observed")
+  assert.equal(summary.observedAt, instant)
+  assert.equal(summary.partial, true)
+  assert.equal(summary.collectionCoverage, "unknown")
   assert.equal(summary.counts.interest, 4)
   assert.equal(summary.counts.local_success, 1)
   assert.equal(summary.counts.successAndReceipt, 1)
@@ -214,12 +238,29 @@ test("isolated opt-in report deduplicates overlapping paths and distinguishes mi
   assert.equal((await counts()).visitors, 0)
 })
 
+test("late delivery preserves the validated day and reports respect the retention boundary", async t => {
+  const { origin } = await start(t, { preview: true })
+  const read = date => fetch(origin + "/journey?day=" + date)
+  assert.equal(await (await fetch(origin + "/delayed")).json(), true)
+  const yesterday = await (await read("2026-12-17")).json()
+  assert.equal(yesterday.status, "observed")
+  assert.equal(yesterday.partial, false)
+  assert.equal(yesterday.counts.interest, 1)
+  assert.equal(yesterday.coverage.reportedResultsPerStart, null)
+  assert.equal((await (await read(day)).json()).status, "no-data")
+  assert.equal((await (await read("2026-11-18")).json()).status, "no-data")
+  assert.equal((await read("2026-11-17")).status, 503)
+  const missing = await start(t, { enabled: false, preview: true })
+  assert.equal((await fetch(missing.origin + "/journey")).status, 503)
+})
+
 test("local preview shares only after consent and stops across navigation", async t => {
   const { origin, endpoint, report } = await start(t, { browser: true, preview: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
   t.after(() => browser.close())
   const page = await browser.newPage({ permissions: ["clipboard-write"] })
   page.setDefaultTimeout(6000)
+  await page.clock.setFixedTime(new Date(instant))
   const events = []
   page.on("request", req => {
     if (req.url() === endpoint) events.push(req)

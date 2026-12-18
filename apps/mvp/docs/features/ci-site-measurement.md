@@ -68,8 +68,17 @@ day, tab ID and stage, and rejects a conflicting result with HTTP 409.
 
 The private observer's `voluntaryReport(day)` returns the
 [aggregate](../../../ci-site/journey.ts) as JSON-compatible data. The
-reader also requires the opt-in binding. Disabled returns a disabled status.
-Storage failures propagate. The local test fixture alone exposes a read URL.
+reader also requires the opt-in binding. A disabled reader returns
+`disabled`. An enabled reader with no accepted opt-in for that day returns
+`no-data`, including when the site producer is off. Neither returns counts.
+Storage failures propagate. Only a stored opt-in permits `observed`.
+The local test fixture alone exposes a read URL.
+
+Every report identifies the UTC day and read time (`observedAt`).
+`partial` flags the current UTC day. A closed day can still have gaps.
+`collectionCoverage` remains unknown because accepted events cannot
+establish when the producer was active. An internal write crossing midnight
+retains the day validated on receipt. The collector rejects stale browser dates.
 
 Counts represent consenting tab-days. Missing steps use same-ID set
 differences, independent of event order. A missing answer can mean loss of

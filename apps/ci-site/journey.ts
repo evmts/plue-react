@@ -13,10 +13,10 @@ export type Totals = Record<Step, number> & {
   submittedAndReceived: number
 }
 
-export function aggregate(day: string, counts: Totals) {
+export function aggregate(counts: Totals) {
   const answered = counts.startedAndSucceeded + counts.startedAndBlocked
   return {
-    day, unit: "consenting tab-day", counts,
+    unit: "consenting tab-day", counts,
     coverage: {
       allVisitors: null,
       reportedResultsPerStart: counts.local_start ? answered / counts.local_start : null,
