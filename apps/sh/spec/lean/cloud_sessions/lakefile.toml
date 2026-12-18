@@ -1,0 +1,11 @@
+name = "cloud_sessions"
+version = "0.1.0"
+defaultTargets = ["CloudSessionsSpec", "cloud-sessions-spec"]
+
+[[lean_lib]]
+name = "CloudSessionsSpec"
+roots = ["SessionLifecycle", "HostedFencing"]
+
+[[lean_exe]]
+name = "cloud-sessions-spec"
+root = "Main"

@@ -76,32 +76,60 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
     const next = sql.exec("SELECT min(due) AS due FROM sh_cloud").toArray()[0]?.due
     if (typeof next === "number") await schedule(Math.max(now() + 1000, next))
   })
-  const closing = (r: Reservation) => {
-    r.ended ??= now()
-    r.phase = "closing"
-    save(r)
+  // Track active boot fibers in this isolate so sweep() cannot prematurely
+  // void and close a reservation while hub.forkSandbox() / prepare() is still in flight.
+  const booting = new Set<string>()
+  const reconcileLocks = new Map<string, Promise<void>>()
+  const closing = (id: string) => {
+    const cur = get(id)
+    if (!cur || cur.phase === "closed") return undefined
+    cur.ended ??= now()
+    cur.phase = "closing"
+    save(cur)
+    return cur
   }
-  const reconcile = (id: string) => Effect.gen(function* () {
+  const reconcileOnce = (id: string) => Effect.gen(function* () {
     const r = get(id)
     if (!r || r.phase === "closed") return
-    if (r.phase !== "closing") closing(r)
+    if (r.phase !== "closing") {
+      if (!closing(id)) return
+    }
+    const cur0 = get(id)
+    if (!cur0 || cur0.phase === "closed") return
     // Startup never became billable. Release the hold even if the host
     // needs additional attempts to finish cleanup.
-    const voided = r.started === undefined ? yield* bill(r, 0) : undefined
-    const workspace = yield* Effect.result(hub.requestStopSandbox(r.owner, id, r.lease))
+    const voided = cur0.started === undefined ? yield* bill(cur0, 0) : undefined
+    const workspace = yield* Effect.result(hub.requestStopSandbox(cur0.owner, id, cur0.lease))
     if (workspace._tag === "Success") {
       const pending = workspace.success
       if (pending.status !== "stopped" && pending.status !== "recovery-required") {
         if (!pending.stopOperationId) return
         const receipt = yield* stop(id, pending.stopOperationId)
-        yield* hub.finalizeStopSandbox(r.owner, id, receipt, r.lease)
+        yield* hub.finalizeStopSandbox(cur0.owner, id, receipt, cur0.lease)
       }
     } else if (workspace.failure._tag !== "SandboxNotFoundError") return
-    const used = r.started === undefined ? 0 : Math.max(0, Math.min(r.seconds, Math.ceil((r.ended! - r.started) / 1000)))
-    if ((voided ?? (yield* bill(r, used))) === 200) {
-      r.phase = "closed"
-      save(r)
+    const cur1 = get(id)
+    if (!cur1 || cur1.phase === "closed") return
+    const used = cur1.started === undefined ? 0 : Math.max(0, Math.min(cur1.seconds, Math.ceil((cur1.ended! - cur1.started) / 1000)))
+    if ((voided ?? (yield* bill(cur1, used))) === 200) {
+      cur1.phase = "closed"
+      save(cur1)
     }
+  })
+  const reconcile = (id: string) => Effect.gen(function* () {
+    if (booting.has(id)) return
+    const prev = reconcileLocks.get(id)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    reconcileLocks.set(id, gate)
+    if (prev) yield* Effect.promise(() => prev)
+    return yield* Effect.gen(function* () {
+      if (booting.has(id)) return
+      return yield* reconcileOnce(id)
+    }).pipe(Effect.ensuring(Effect.sync(() => {
+      if (reconcileLocks.get(id) === gate) reconcileLocks.delete(id)
+      release()
+    })))
   })
   const sweep = () => Effect.gen(function* () {
     const due = sql.exec("SELECT id FROM sh_cloud WHERE due<=? ORDER BY due LIMIT 8", now()).toArray()
@@ -110,11 +138,7 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
     yield* arm()
   })
   const stopped = (id: string) => Effect.gen(function* () {
-    const r = get(id)
-    if (r && r.phase !== "closed") {
-      closing(r)
-      yield* arm()
-    }
+    if (closing(id)) yield* arm()
   })
   const status = (r: Reservation) => ({ id: boxId(r), phase: r.phase, source: r.source,
     ...(r.giftId !== undefined ? { sponsored: true } : {}),
@@ -231,33 +255,50 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
         insert()
       })) return response(403)
     } else insert()
-    yield* arm()
-    const held = yield* bill(r, null)
-    if (held !== 200) {
-      if (held === 402 || held === 403) sql.exec("DELETE FROM sh_cloud WHERE id=?", id)
-      else closing(r)
+    booting.add(id)
+    return yield* Effect.gen(function* () {
       yield* arm()
-      return response(held === 403 ? 503 : held)
-    }
-    if (get(id)?.phase !== "pending") return response(409)
-    const boot = yield* Effect.result(Effect.gen(function* () {
-      const fork = yield* hub.forkSandbox(person, { sourceSandboxId: source }, id)
-      if (r.giftId !== undefined && (!fork.repo || canonicalSlug(fork.repo.org, fork.repo.repo) !== r.giftRepo ||
-        !gifts?.funding(r.giftId, person.personId!, r.giftRepo!, now()))) {
-        return yield* Effect.fail(new Error("Gift unavailable"))
+      const held = yield* bill(r, null)
+      if (held !== 200) {
+        booting.delete(id)
+        if (held === 402 || held === 403) {
+          const cur = get(id)
+          if (cur && cur.started === undefined) sql.exec("DELETE FROM sh_cloud WHERE id=?", id)
+        } else {
+          closing(id)
+        }
+        yield* arm()
+        return response(held === 403 ? 503 : held)
       }
-      yield* prepare(fork, person)
-    }).pipe(Effect.timeout("120 seconds")))
-    if (boot._tag === "Failure" || get(id)?.phase !== "pending") {
-      yield* Effect.result(reconcile(id))
+      if (get(id)?.phase !== "pending") {
+        booting.delete(id)
+        yield* Effect.result(reconcile(id))
+        yield* arm()
+        return response(409)
+      }
+      const boot = yield* Effect.result(Effect.gen(function* () {
+        const fork = yield* hub.forkSandbox(person, { sourceSandboxId: source }, id)
+        if (r.giftId !== undefined && (!fork.repo || canonicalSlug(fork.repo.org, fork.repo.repo) !== r.giftRepo ||
+          !gifts?.funding(r.giftId, person.personId!, r.giftRepo!, now()))) {
+          return yield* Effect.fail(new Error("Gift unavailable"))
+        }
+        yield* prepare(fork, person)
+      }).pipe(Effect.timeout("120 seconds")))
+      booting.delete(id)
+      const cur = get(id)
+      const startedAt = now()
+      const expiredAtStart = cur !== undefined && startedAt >= expires({ ...cur, started: startedAt })
+      if (boot._tag === "Failure" || cur?.phase !== "pending" || expiredAtStart) {
+        yield* Effect.result(reconcile(id))
+        yield* arm()
+        return response(boot._tag === "Failure" && (boot.failure as { _tag?: string })?._tag === "QuotaExceededError" ? 429 : 503)
+      }
+      cur.started = startedAt
+      cur.phase = "running"
+      save(cur)
       yield* arm()
-      return response(boot._tag === "Failure" && (boot.failure as { _tag?: string })?._tag === "QuotaExceededError" ? 429 : 503)
-    }
-    r.started = now()
-    r.phase = "running"
-    save(r)
-    yield* arm()
-    return response(201, status(r))
+      return response(201, status(cur))
+    }).pipe(Effect.ensuring(Effect.sync(() => { booting.delete(id) })))
   })
   return { route, active, sweep, stopped, get }
 }

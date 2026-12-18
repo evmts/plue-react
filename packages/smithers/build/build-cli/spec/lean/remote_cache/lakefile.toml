@@ -1,0 +1,11 @@
+name = "remote_cache"
+version = "0.1.0"
+defaultTargets = ["RemoteCacheSpec", "remote-cache-spec"]
+
+[[lean_lib]]
+name = "RemoteCacheSpec"
+roots = ["RemoteCircuit", "OperationGroup"]
+
+[[lean_exe]]
+name = "remote-cache-spec"
+root = "Main"

@@ -34,6 +34,21 @@ import { isCobuildId, isOwnerNonce } from "./internal/CobuildProtocol.ts"
 import { errorCode, failureMessage, optionalOpenFlag } from "./internal/Fs.ts"
 import * as OutputCas from "./internal/OutputCas.ts"
 import {
+  canPublishRemote,
+  canReadRemote,
+  createRemoteCircuitState,
+  findMissingTimeoutLimit as remoteFindMissingTimeoutLimit,
+  recordBusyWarning,
+  recordConflictWarning,
+  recordDegrade,
+  recordFindMissingOutcome,
+  recordLimitWarning,
+  recordPublishDenied,
+  recordPutEntryStatus,
+  recordSlowWarning,
+  shouldAbortHydrationSiblings
+} from "./internal/RemoteCacheCircuit.ts"
+import {
   type AdaptiveRestoreOptions,
   type CacheEconomicsStore,
   type CacheExecutionObservation,
@@ -334,7 +349,7 @@ export const remoteTransferRetry = {
  * @category constants
  * @since 1.0.0
  */
-export const findMissingTimeoutLimit = 3
+export const findMissingTimeoutLimit = remoteFindMissingTimeoutLimit
 
 /**
  * The stored entry shape both stores decode through.
@@ -1830,13 +1845,7 @@ class RemoteStore {
   private readonly artifactTimeouts: { readonly get: number; readonly put: number }
   private readonly economics: CacheEconomicsStore
   private readonly telemetry: TelemetryCollector
-  private degraded = false
-  private publishDenied = false
-  private conflictWarned = false
-  private busyWarned = false
-  private limitWarned = false
-  private findMissingTimeouts = 0
-  private slowWarned = false
+  private readonly circuit = createRemoteCircuitState()
   // Every content-store exchange of this handle, across all target workers,
   // shares one adaptive bound with slow-start and AIMD congestion avoidance.
   private readonly transfers: FastAdaptiveLimiter
@@ -1856,13 +1865,11 @@ class RemoteStore {
   private restores = 0
 
   private skipLimit(): void {
-    if (this.limitWarned) return
-    this.limitWarned = true
+    if (!recordLimitWarning(this.circuit)) return
     this.warn("smthrs: remote cache entry exceeds limits; skipped one entry")
   }
   private skipSlow(): void {
-    if (this.slowWarned) return
-    this.slowWarned = true
+    if (!recordSlowWarning(this.circuit)) return
     this.warn("smthrs: remote cache findMissing timed out; skipped one publication")
   }
 
@@ -1926,7 +1933,7 @@ class RemoteStore {
         return outcome
       }
       if (signal?.aborted) return "aborted"
-      if (this.degraded) return outcome
+      if (!canReadRemote(this.circuit)) return outcome
       const policy = outcome === "timeout" ? remoteTransferRetry.slow : remoteTransferRetry.busy
       const next = RetryPolicy.nextDelay(policy, attempt, { random: Math.random(), elapsedMs: waited })
       if (Option.isNone(next) || retryAfterMs > remoteTransferRetryBudgetMs - waited) return outcome
@@ -2085,10 +2092,10 @@ class RemoteStore {
           downloadedCount += 1
           return true
         }
-        // A missing (404) or busy (429) blob dooms this restore; abort sibling
-        // downloads belonging solely to this restore immediately when the remote
-        // is still healthy, freeing transfer permits and sockets.
-        if (!this.degraded && abortReason === undefined) {
+        // Any failed blob (404, 429, or degraded 5xx/transport) dooms this restore;
+        // abort sibling downloads belonging solely to this restore immediately, freeing
+        // transfer permits, sockets, and pending retry sleeps.
+        if (shouldAbortHydrationSiblings(hydrationFailed, abortReason !== undefined)) {
           hydrationFailed = true
           // Abort dispatch is synchronous. Only writes whose transfer lost its last
           // waiter here must finish cleanup before the miss reaches the caller.
@@ -2152,7 +2159,7 @@ class RemoteStore {
     priority: number,
     groupSignal: AbortSignal
   ): Promise<DownloadOutcome> {
-    if (this.degraded || groupSignal.aborted) return { ok: false, bytes: 0 }
+    if (!canReadRemote(this.circuit) || groupSignal.aborted) return { ok: false, bytes: 0 }
     const endSpan = this.telemetry.beginRemoteSpan()
     let downloadedBytes = 0
     try {
@@ -2228,7 +2235,7 @@ class RemoteStore {
   ): Promise<{ readonly ok: boolean; readonly leaseLost?: boolean | undefined; readonly uploadedBytes: number }> {
     let uploadedBytes = 0
     for (let offset = 0; offset < digests.length; offset += 128) {
-      if (this.degraded || this.publishDenied) return { ok: false, uploadedBytes }
+      if (!canPublishRemote(this.circuit)) return { ok: false, uploadedBytes }
       if (offset > 0 && cobuild !== undefined && !holdsCobuildLease(cobuild)) {
         return { ok: false, leaseLost: true, uploadedBytes }
       }
@@ -2280,36 +2287,35 @@ class RemoteStore {
       } finally {
         endProbeSpan()
       }
-      if (status === "timeout") {
+      const probeDecision = recordFindMissingOutcome(this.circuit, status)
+      if (probeDecision === "degrade_timeout") {
         // A slow batch is a busy server, not a dead one: it costs this entry.
         // Only a run of them with no answer between disables the remote.
-        this.findMissingTimeouts += 1
-        if (this.findMissingTimeouts >= findMissingTimeoutLimit) {
-          this.degrade("PUT", {
-            cause: new RemoteCasFailure({
-              message: `remote cache findMissing timed out ${findMissingTimeoutLimit} publications in a row`
-            })
+        this.degrade("PUT", {
+          cause: new RemoteCasFailure({
+            message: `remote cache findMissing timed out ${findMissingTimeoutLimit} publications in a row`
           })
-        } else {
-          this.skipSlow()
-        }
+        })
         return { ok: false, uploadedBytes }
       }
-      if (status === 429) {
+      if (probeDecision === "slow") {
+        this.skipSlow()
+        return { ok: false, uploadedBytes }
+      }
+      if (probeDecision === "busy") {
         this.skipBusy()
         return { ok: false, uploadedBytes }
       }
-      if (status === 401 || status === 403) {
+      if (probeDecision === "denied") {
         this.denyPublication()
         return { ok: false, uploadedBytes }
       }
-      if (status !== 200) {
+      if (probeDecision === "degrade") {
         this.degrade("PUT", { status: status as number })
         return { ok: false, uploadedBytes }
       }
-      this.findMissingTimeouts = 0
       for (let index = 0; index < missing.length; index += 1) {
-        if (this.degraded || this.publishDenied) return { ok: false, uploadedBytes }
+        if (!canPublishRemote(this.circuit)) return { ok: false, uploadedBytes }
         if (index > 0 && cobuild !== undefined && !holdsCobuildLease(cobuild)) {
           return { ok: false, leaseLost: true, uploadedBytes }
         }
@@ -2433,8 +2439,7 @@ class RemoteStore {
    * from a network outage.
    */
   private degrade(operation: "GET" | "PUT", failure?: { readonly status: number } | { readonly cause: unknown }): void {
-    if (this.degraded) return
-    this.degraded = true
+    if (!recordDegrade(this.circuit)) return
     const detail = failure === undefined
       ? "request failed"
       : "status" in failure
@@ -2483,8 +2488,7 @@ class RemoteStore {
    * in the run, so only publication stops.
    */
   private denyPublication(): void {
-    if (this.publishDenied) return
-    this.publishDenied = true
+    if (!recordPublishDenied(this.circuit)) return
     this.warn("smthrs: remote cache publication refused; this credential may only read")
   }
 
@@ -2497,9 +2501,13 @@ class RemoteStore {
    * instead would let one busy isolate switch the cache off for the whole run.
    */
   private skipBusy(): void {
-    if (this.busyWarned) return
-    this.busyWarned = true
+    if (!recordBusyWarning(this.circuit)) return
     this.warn("smthrs: remote cache busy (HTTP 429); skipped one request")
+  }
+
+  private skipConflict(): void {
+    if (!recordConflictWarning(this.circuit)) return
+    this.warn("smthrs: remote cache conflict; keeping the first published result")
   }
 
   private url(key: string): string {
@@ -2529,11 +2537,11 @@ class RemoteStore {
   }
 
   async get(key: string, waiter: SharedWaiterOptions = {}): Promise<RemoteGetOutcome> {
-    if (this.degraded || !remoteKeySupported(key)) return { _tag: "miss", coalesced: false }
+    if (!canReadRemote(this.circuit) || !remoteKeySupported(key)) return { _tag: "miss", coalesced: false }
     const joined = await this.metadataGets.runOrJoin(
       key,
       async (groupSignal): Promise<Fetched> => {
-        if (this.degraded) return { _tag: "miss" }
+        if (!canReadRemote(this.circuit)) return { _tag: "miss" }
         if (groupSignal.aborted) return { _tag: "aborted" }
         const endSpan = this.telemetry.beginRemoteSpan()
         const reqStart = performance.now()
@@ -2679,7 +2687,7 @@ class RemoteStore {
     cobuild?: CachePutCobuild
   ): Promise<RemotePublication> {
     const published = this.publishedKey(key)
-    if (this.degraded || this.publishDenied || !remoteKeySupported(published)) return "unpublished"
+    if (!canPublishRemote(this.circuit) || !remoteKeySupported(published)) return "unpublished"
     if (cobuild !== undefined && !holdsCobuildLease(cobuild)) return "lease_lost"
     try {
       // The envelope names the key it is filed under, which is the namespaced
@@ -2732,7 +2740,7 @@ class RemoteStore {
         const casDir = cas
         const prepareStart = this.telemetry.enabled ? performance.now() : 0
         prepared = await this.work(async () => {
-          if (this.degraded || this.publishDenied) return undefined
+          if (!canPublishRemote(this.circuit)) return undefined
           const value = await OutputCas.prepare(casDir, result.output)
           const remoteResult = value.digests.length === 0 ? result : {
             ...result,
@@ -2743,11 +2751,11 @@ class RemoteStore {
         })
         if (this.telemetry.enabled) this.telemetry.addPhaseMs("prepareMs", performance.now() - prepareStart)
       }
-      if (prepared === undefined || this.degraded || this.publishDenied) return "unpublished"
+      if (prepared === undefined || !canPublishRemote(this.circuit)) return "unpublished"
       if (prepared.digests.length > 0) {
         const uploaded = await this.upload(cas!, prepared.digests, cobuild)
         if (uploaded.leaseLost) return "lease_lost"
-        if (!uploaded.ok || this.degraded || this.publishDenied) return "unpublished"
+        if (!uploaded.ok || !canPublishRemote(this.circuit)) return "unpublished"
         this.economics.recordPublicationShape(
           key,
           result.target,
@@ -2796,18 +2804,25 @@ class RemoteStore {
       } finally {
         endPutSpan()
       }
-      if (status === 200 || status === 201) return "published"
-      // The service refuses a fenced result whose lease another runner now
-      // holds. That runner publishes instead, so nothing is wrong here.
-      if (status === "lease_lost" || (status === 412 && cobuild !== undefined)) return "lease_lost"
-      if (status === 401 || status === 403) this.denyPublication()
-      else if (status === 429) this.skipBusy()
-      else if (status === 409) {
-        if (!this.conflictWarned) {
-          this.conflictWarned = true
-          this.warn("smthrs: remote cache conflict; keeping the first published result")
-        }
-      } else this.degrade("PUT", { status })
+      // A 412 against a fenced cobuild lease means another runner now owns it.
+      switch (recordPutEntryStatus(status, cobuild !== undefined)) {
+        case "published":
+          return "published"
+        case "lease_lost":
+          return "lease_lost"
+        case "denied":
+          this.denyPublication()
+          break
+        case "busy":
+          this.skipBusy()
+          break
+        case "conflict":
+          this.skipConflict()
+          break
+        case "degrade":
+          this.degrade("PUT", { status: status as number })
+          break
+      }
     } catch (cause) {
       if (cause instanceof ReadOnlyPublication) return "unpublished"
       if (cause instanceof OutputCas.OutputLimitError) this.skipLimit()
