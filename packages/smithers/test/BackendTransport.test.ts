@@ -2,7 +2,6 @@ import { execFile } from "node:child_process"
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
 import * as tar from "tar"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -145,10 +144,12 @@ describe("workspace archive boundaries", () => {
     await symlink(outside, join(output, "source"))
     await writeFile(join(source, "file"), "attack")
     await expect(
-      pipeline(
-        tar.c({ cwd: home }, ["source/file"]),
-        tar.x({ cwd: output, strict: true, filter: archiveFilter("source") })
-      )
+      tar.x({
+        input: tar.c({ cwd: home }, ["source/file"]),
+        cwd: output,
+        strict: true,
+        filter: archiveFilter("source")
+      })
     ).rejects.toThrow()
     await expect(readFile(join(outside, "file"))).rejects.toThrow()
   })

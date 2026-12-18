@@ -175,6 +175,7 @@ export const copy: Handler = async (c, a, o) => {
         let archiveError: unknown
         const validate = archiveFilter(source.contents ? "" : name)
         const unpacked = tar.x({
+          input: child.stdout!,
           cwd: scratch!,
           strict: true,
           preservePaths: false,
@@ -187,7 +188,7 @@ export const copy: Handler = async (c, a, o) => {
               return false
             }
           },
-          onReadEntry: (entry) => {
+          onEntry: (entry) => {
             if (["File", "OldFile", "Link"].includes(entry.type)) {
               stats.files++
               stats.bytes += entry.type === "Link" ? 0 : entry.size
@@ -195,7 +196,7 @@ export const copy: Handler = async (c, a, o) => {
           }
         })
         await Promise.all([
-          pipeline(child.stdout!, unpacked).catch((error) => {
+          unpacked.catch((error) => {
             transferError = error
           }),
           exited
