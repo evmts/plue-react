@@ -104,6 +104,13 @@ describe("the limits", () => {
 })
 
 describe("admission", () => {
+  test("a missing wallet never grants deployment membership", async () => {
+    expect(await run(Budget.admit(slot("no-wallet", crypto.randomUUID())))).toMatchObject({
+      _tag: "Waiting", scope: "person",
+    })
+    expect(await slots()).toEqual([])
+  })
+
   test("a machine is admitted while fewer than the limit are awake, then a new one waits", async () => {
     await run(Budget.setLimits({ awake: 2, perPerson: 2, monthlyAlertUsd: 100 }, "a"))
     expect(await run(Budget.admit(slot("one", "maya")))).toEqual({ _tag: "Admitted", awake: 1 })

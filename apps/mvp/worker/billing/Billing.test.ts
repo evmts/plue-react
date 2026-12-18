@@ -214,6 +214,7 @@ describe("StripeProvider", () => {
 
     const layer = StripeProvider.make(
       {
+        sales: { enabled: true, buyers: "77001" },
         secretKey: Redacted.make("sk_test_key"),
         webhookSecret: Option.some(Redacted.make(secret)),
         apiUrl: "https://api.stripe.test",
@@ -416,7 +417,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
       expect(yield* BillingStore.meteredOwner(owner).pipe(Effect.provideService(ConfigProvider.ConfigProvider, disable))).toBe(false)
       yield* Effect.gen(function* () {
         expect(yield* BillingStore.meteredOwner(guest)).toBe(false)
-        expect(yield* BillingStore.cloudLease(guest, lease, 900, null)).toBe(402)
+        expect(yield* BillingStore.cloudLease(guest, lease, 900, null)).toBe(403)
         const actor: Actor = { subject: { kind: "person", id: owner }, role: null, login: "renamed-owner" }
         expect((yield* ComputeAccess.check(actor)).mode).toBe("deployment")
         expect(yield* BillingStore.cloudLease(owner, lease, 900, null)).toBe(200)
@@ -549,6 +550,28 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           )
           expect(topUp2.exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD }))
 
+          const deniedSlot = { branchId: "blocked", personId, kind: "branch" } as const
+          expect(yield* Budget.admit(deniedSlot)).toMatchObject({ _tag: "Admitted" })
+          for (const config of [
+            { COMPUTE_BUYER_GITHUB_IDS: "77001" },
+            { COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: "77002" },
+          ]) {
+            yield* Effect.gen(function* () {
+              expect(yield* ComputeAccess.canRunMachine(guestActor)).toBe(false)
+              expect(yield* ComputeAccess.sessionSummary(guestActor)).toMatchObject({ computeAccess: "none" })
+              expect(yield* Budget.admit(deniedSlot)).toMatchObject({ _tag: "Waiting", scope: "person" })
+              expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(403)
+              expect(yield* ComputeAccess.canRunMachine(memberActor)).toBe(true)
+            }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(config)))
+          }
+          yield* Budget.release("blocked")
+          const pausedGrant = yield* Effect.promise(() =>
+            runFlow(BillingFlows.AdminGrant, {
+              grantId: "paused", personId, grantedByLogin: "maint-bob", amountMicroUsd: MICRO_USD_PER_USD, note: "",
+            }, BillingFlows.registration(sharedDb)),
+          )
+          expect(pausedGrant.exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD }))
+
           // Non-positive / non-safe-integer credit amounts and invalid cloudLease args are rejected cleanly
           expect(
             yield* BillingStore.credit({
@@ -595,7 +618,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
                 amountMicroUsd: 5 * MICRO_USD_PER_USD,
                 note: "OSS contributor",
               },
-              BillingFlows.registration(sharedDb),
+              BillingFlows.registration(sharedDb, undefined, true),
             ),
           )
           expect(grant1.exit).toEqual(Exit.succeed({ applied: true, balanceMicroUsd: 15 * MICRO_USD_PER_USD }))
@@ -610,7 +633,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
                 amountMicroUsd: 1 * MICRO_USD_PER_USD,
                 note: "",
               },
-              BillingFlows.registration(sharedDb),
+              BillingFlows.registration(sharedDb, undefined, true),
             ),
           )
           expect(grant2.exit).toEqual(Exit.succeed({ applied: true, balanceMicroUsd: 16 * MICRO_USD_PER_USD }))
@@ -731,7 +754,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           expect(MIN_ADMIT_MICRO_USD).toBe(50_000)
 
           // 7. BillingFlows error path maps DB failures to BillingStoreUnavailable
-          const brokenSteps = BillingFlows.steps(brokenSqlLayer)
+          const brokenSteps = BillingFlows.steps(brokenSqlLayer, true)
           const failedTopUp = yield* Effect.result(
             brokenSteps.applyTopUp({
               eventId: "evt_fail",
@@ -755,7 +778,11 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           )
           expect(failedGrant._tag).toBe("Failure")
         }),
-      ).pipe(Effect.provide(dbLayer)),
+      ).pipe(
+        Effect.provideService(ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: "77001,77002" })),
+        Effect.provide(dbLayer),
+      ),
     )
   }, 60_000)
 })
@@ -793,6 +820,7 @@ describe("BillingApi routes", () => {
           })
           const providerLayer = StripeProvider.make(
             {
+              sales: { enabled: true, buyers: "78001" },
               secretKey: Redacted.make("sk_test_api"),
               webhookSecret: Option.some(Redacted.make(webhookSecret)),
               apiUrl: "https://api.stripe.test",
@@ -816,18 +844,20 @@ describe("BillingApi routes", () => {
 
           const leaseKey = "a".repeat(64)
           const api = yield* BillingApi.make(sharedDb).pipe(
-            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey, COMPUTE_OWNER_GITHUB_ID: "78005", COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "78001" })),
+            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", CLOUD_LEASE_KEY: leaseKey, COMPUTE_OWNER_GITHUB_ID: "78005", COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "78001" })),
           )
-          const brokenApi = yield* BillingApi.make(brokenSqlLayer)
+          const brokenApi = yield* BillingApi.make(brokenSqlLayer).pipe(
+            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true" })),
+          )
 
           const call = (
             who: Actor | undefined,
             req: Request,
-            opts: { provider?: Layer.Layer<BillingProvider>; useBrokenDb?: boolean } = {},
+            opts: { provider?: Layer.Layer<BillingProvider>; useBrokenDb?: boolean; override?: typeof api } = {},
           ) =>
             Effect.promise(() =>
               HttpEffect.toWebHandler(
-                (opts.useBrokenDb ? brokenApi : api).fetch.pipe(
+                (opts.override ?? (opts.useBrokenDb ? brokenApi : api)).fetch.pipe(
                   Effect.provide(sessionOf(who)),
                   Effect.provide(opts.provider ?? providerLayer),
                   Effect.provide(starterLayer),
@@ -892,7 +922,7 @@ describe("BillingApi routes", () => {
 
           // The old branch admission threshold cannot fund even the shortest public fork.
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 89999 WHERE person_id = ${personId}::uuid`
-          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(402)
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(403)
           const cloud = yield* call(contribActor, new Request("https://smithers.sh/api/billing/account", {
             headers: { "x-smithers-cloud": "1" },
           }))
@@ -966,6 +996,30 @@ describe("BillingApi routes", () => {
           expect((yield* checkout()).status).toBe(403)
           expect(yield* sql`SELECT id FROM compute_orders`).toEqual([])
           yield* sql`UPDATE compute_audit_progress SET last_reconciled=now(), last_page=now(), last_complete=now()`
+          for (const flag of [undefined, "false", "TRUE", "1"]) {
+            const override = yield* BillingApi.make(sharedDb).pipe(
+              Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({
+                ...(flag === undefined ? {} : { COMPUTE_SALES_ENABLED: flag }),
+                CLOUD_LEASE_KEY: leaseKey, COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "78001",
+              })),
+            )
+            for (const [actor, route, body] of [
+              [contribActor, BILLING_CHECKOUT_ROUTE, { packId: "pack_10" }],
+              [adminActor, BILLING_ADMIN_GRANT_ROUTE, { login: contribActor.login, amountUsd: 10 }],
+            ] as const) {
+              const denied = yield* call(actor, new Request("https://smithers.sh" + route, {
+                method: "POST", headers: { "idempotency-key": id }, body: JSON.stringify(body),
+              }), { override })
+              expect(denied.status).toBe(403)
+              expect(yield* Effect.promise(() => denied.json())).toEqual({ code: "sales_paused" })
+            }
+            const paused = yield* call(contribActor, new Request("https://smithers.sh" + BILLING_ACCOUNT_ROUTE), { override })
+            expect(yield* Effect.promise(() => paused.json())).toMatchObject({
+              stripeConfigured: false, packs: [], rates: [], computeAccess: "none",
+            })
+          }
+          expect(started).toEqual([])
+          expect(yield* sql`SELECT id FROM compute_orders`).toEqual([])
           expect((yield* checkout("pack_10", "invalid")).status).toBe(400)
           starterMode = "unavailable"
           expect((yield* checkout()).status).toBe(503)

@@ -14,8 +14,7 @@ import "./first-run.css"
 const MARK = { done: "success", next: "default", later: "muted" } as const
 
 // The first run's steps (decision 0121, 0175), just above the composer's place on `/app` until the person has a
-// conversation of their own. For a 3rd-party contributor without a role on the deployment repo, it surfaces their two
-// clear paths: fork a repo and bring their own agent for free over MCP, or add prepaid credits for cloud sandboxes.
+// conversation of their own. Existing paid users can check their balance in settings.
 export function FirstRunSteps() {
   const { queries, actions } = useFirstRun()
   const { data: session } = useLiveQuery(useAuth().queries.session)
@@ -93,11 +92,11 @@ export function FirstRunSteps() {
                 <Button asChild size="sm" variant="outline">
                   <Link to="/app/settings">Connect your agent (Free)</Link>
                 </Button>
-                <Button asChild size="sm" variant={hasPaidCompute ? "outline" : "solid"}>
-                  <Link to="/app/settings">
-                    {hasPaidCompute ? `Cloud credits (${formatUsd(balance)})` : "Add cloud credits"}
-                  </Link>
-                </Button>
+                {hasPaidCompute ? (
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/app/settings">Cloud credits ({formatUsd(balance)})</Link>
+                  </Button>
+                ) : null}
               </div>
             </div>
           ) : null}

@@ -46,6 +46,7 @@ export const AccountStateSchema = Schema.Struct({
   computeAccess: Schema.Literals(COMPUTE_ACCESS_MODES),
   isDeploymentMember: Schema.Boolean,
   minAdmitMicroUsd: Schema.Number,
+  salesEnabled: Schema.optionalKey(Schema.Boolean),
   stripeConfigured: Schema.Boolean,
   receipt: Schema.optionalKey(Schema.Struct({ order: Schema.String, status: Schema.String })),
   priceMultiplier: Schema.Number,

@@ -1,6 +1,12 @@
 # Cloud Compute Billing & Prepaid Credits
 
-Hosted team CI is invite-only. There is no self-serve team subscription or automatic trial conversion here. Approved contributors can either bring their own agent for free over MCP ([0173](../decisions/0173-byoa-only-mcp-attach-and-jev-config.md)) or purchase prepaid compute credits to run Cloudflare branch sandboxes, terminals, sandbox tools, TODO runs, and CI jobs on repositories and forks where they hold Member+ permission ([0175](../decisions/0175-third-party-contributors-paid-compute-and-forks.md)).
+Cloud is on a private waitlist. Local and self-hosted use remains free. This backend has no self-serve team subscription or automatic trial conversion. The metering and recovery details below describe existing obligations and the disabled purchase path.
+
+## Pausing sales
+
+Leave `COMPUTE_SALES_ENABLED` unset on ChatApi and its execution host. Leave the independent `SH_CLOUD_SALES` switch unset on ShApi as well. A pause rejects new checkout links, paid machine admission, paid fork reservations and credit grants, including queued work. An existing wallet alone grants no access. Explicit deployment membership, sponsored owner access and separately invited repositories retain their existing limits.
+
+Keep webhook, inventory, support, refund and settlement services running. A pause cannot revoke a link already issued by Stripe or stop subscriptions managed outside this service. Check outstanding provider sessions and external recurring charges separately. Unissued orders marked `sales_paused` stop retrying. Reconcile them against Stripe before considering a replacement order.
 
 ## Deployment branch pricing and metering
 
@@ -11,7 +17,7 @@ Hosted team CI is invite-only. There is no self-serve team subscription or autom
 
 ## smithers.sh cloud forks
 
-The public Cloud page uses the same Postgres balance as ChatApi. Preview access is independent. An explicit same-origin `POST /api/cloud` reserves 900 or 3600 seconds with a per-person idempotency key. The [launch rate](../decisions/0175-third-party-contributors-paid-compute-and-forks.md#public-cloud-forks) is $0.36 per hour, independent of the deployment multiplier. A 15-minute hold requires $0.09 and a 60-minute hold requires $0.36. The browser sends the quoted hourly price in `x-smithers-hourly-micro-usd`. Both services reject mismatched quotes for new reservations. Settlement prorates the original hold and rounds the total up once to the next micro-dollar. The Hub starts the clock after the fork is ready and maintains an alarm for timeout, shutdown and settlement retries. Once the Hub accepts Stop, it records the end time and schedules recovery before checkpointing. A failed snapshot or delayed wallet cannot extend that time. The unused part of the hold returns after confirmed shutdown and successful settlement. Startup failure costs zero. The ledger has one hold and one settlement for each funded lease.
+When enabled, Cloud uses the same Postgres balance as ChatApi. Preview access is independent. An explicit same-origin `POST /api/cloud` reserves 900 or 3600 seconds with a per-person idempotency key. The [launch rate](../decisions/0175-third-party-contributors-paid-compute-and-forks.md#public-cloud-forks) is $0.36 per hour, independent of the deployment multiplier. A 15-minute hold requires $0.09 and a 60-minute hold requires $0.36. The browser sends the quoted hourly price in `x-smithers-hourly-micro-usd`. Both services reject mismatched quotes for new reservations. Settlement prorates the original hold and rounds the total up once to the next micro-dollar. The Hub starts the clock after the fork is ready and maintains an alarm for timeout, shutdown and settlement retries. Once the Hub accepts Stop, it records the end time and schedules recovery before checkpointing. A failed snapshot or delayed wallet cannot extend that time. The unused part of the hold returns after confirmed shutdown and successful settlement. Startup failure costs zero. The ledger has one hold and one settlement for each funded lease.
 
 For activation, configure the following in the deployment environments.
 
@@ -46,7 +52,8 @@ Checkout starts disabled. Use distinct databases, Stripe credentials, webhook se
 |---|---|
 | `STRIPE_SECRET_KEY` | Create, list and retrieve Checkout Sessions, read expanded charges and list disputes |
 | `STRIPE_WEBHOOK_SECRET` | Verify callbacks at `https://smithers.sh/api/billing/webhook` |
-| `COMPUTE_BUYER_GITHUB_IDS` | Comma-separated numeric GitHub account IDs approved to buy compute. Empty pauses new checkout requests |
+| `COMPUTE_SALES_ENABLED` | Only the exact string `true` permits sales. Missing or any other value keeps sales paused |
+| `COMPUTE_BUYER_GITHUB_IDS` | Comma-separated numeric GitHub account IDs approved for checkout and paid admission. Empty admits none |
 | `COMPUTE_TAX_MODE` | Set `automatic` after configuring Stripe Tax or `manual` only after finance approves collecting no tax in Checkout. Other values close sales |
 | `COMPUTE_CHECKOUT_ORIGIN` | Trusted HTTPS origin without a trailing slash. Defaults to `https://smithers.sh` |
 | `COMPUTE_PRICE_MULTIPLIER` | Deployment sandbox multiplier. Defaults to 2 |

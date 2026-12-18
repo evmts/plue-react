@@ -26,6 +26,7 @@ import * as DomainsConfig from "./domains/Config.vibe"
 import { DomainProvider } from "./domains/Provider.vibe"
 import { recorded } from "./DurableObjectFailure.vibe"
 import { codeOf } from "./ErrorCode.ts"
+import * as Sales from "./billing/Sales.vibe"
 import * as StripeProvider from "./billing/StripeProvider.vibe"
 import * as ExecutionHost from "./ExecutionHost.vibe"
 import * as Flows from "./Flows.vibe"
@@ -281,6 +282,7 @@ const object = <E, R>(
       // (docs/features/spend-alerts.md#channels).
       const alertChannels = try AlertChannels.channelsConfig(options).pipe(Effect.orDie)
       // `ops/DatabaseLoad` reads Hyperdrive's pools too when the deployment has an analytics token (decision 0150).
+      const sales = try Sales.read.pipe(Effect.orDie)
       const billing = StripeProvider.fromOption(try StripeProvider.configFromEnv.pipe(Effect.orDie))
       const poolOptions = try HyperdrivePool.fromConfig.pipe(Effect.orDie)
       const pool = Option.isSome(poolOptions)
@@ -450,7 +452,7 @@ const object = <E, R>(
             alertChannels
           ),
           appDatabase
-        ), appDatabase), appDatabase, billing, alertChannels)
+        ), appDatabase), appDatabase, billing, alertChannels, sales.enabled)
         // Use the deployment's metered seat only. This never looks up a
         // customer's model or sends a checkout or run log to the judge.
         const base = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>
@@ -624,7 +626,7 @@ const object = <E, R>(
           options.repoFlows === true && options.hostedPerHour !== undefined && options.hostedPerHour > 0
             ? { hosted: {
               perHour: options.hostedPerHour,
-              mayAct: (id: string) => ready.mayAct(id) && options.hostedRepositoryAllowed?.(id) !== false &&
+              mayAct: (id: string) => ready.mayAct(id) && options.hostedRepositoryAllowed?.(id) === true &&
                 !options.manualRepositories?.has(id.slice("github/".length)),
             } }
             : {}

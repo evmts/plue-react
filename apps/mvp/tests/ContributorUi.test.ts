@@ -73,14 +73,15 @@ describe("3rd-party contributor UI surfaces", () => {
         ),
       )
       expect(html).toContain("Members can ask Smithers.")
-      expect(html).toContain("Connect agent or add credits")
+      expect(html).toContain("Connect your agent")
+      expect(html).not.toContain("add credits")
       expect(html).not.toContain("<textarea")
     } finally {
       await app.dispose()
     }
   }, 60_000)
 
-  test("BillingSettings renders prepaid packs, balance, and admin grant form cleanly", async () => {
+  test.each([true, false, undefined])("BillingSettings keeps the ledger and gates offers on salesEnabled=%s", async (salesEnabled) => {
     const http = HttpClient.make((req) => {
       if (req.url.endsWith(BILLING_ACCOUNT_ROUTE)) {
         return Effect.succeed(
@@ -94,6 +95,7 @@ describe("3rd-party contributor UI surfaces", () => {
                 computeAccess: "paid",
                 isDeploymentMember: false,
                 minAdmitMicroUsd: 50_000,
+                salesEnabled,
                 stripeConfigured: true,
                 priceMultiplier: 2,
                 defaultInstance: "standard-1",
@@ -131,10 +133,10 @@ describe("3rd-party contributor UI surfaces", () => {
       )
       expect(html).toContain("Cloud compute &amp; credits")
       expect(html).toContain("$10.00")
-      expect(html).toContain("Add $10")
-      expect(html).toContain("Add $25")
-      expect(html).toContain("Add $50")
-      expect(html).toContain("Grant credits")
+      expect(html).toContain("Cloud credit top-up")
+      for (const offer of ["Add $10", "Add $25", "Add $50", "Grant credits", "/hr"]) {
+        expect(html.includes(offer)).toBe(salesEnabled === true)
+      }
     } finally {
       await rt.dispose()
     }

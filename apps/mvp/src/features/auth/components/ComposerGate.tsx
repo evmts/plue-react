@@ -19,7 +19,7 @@ export function ComposerGate({ children, member }: { readonly children: ReactNod
           title={MEMBERS_ASK}
           action={
             <Button asChild size="sm" variant="outline">
-              <Link to="/app/settings">Connect agent or add credits</Link>
+              <Link to="/app/settings">Connect your agent</Link>
             </Button>
           }
         />

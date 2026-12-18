@@ -71,10 +71,10 @@ export function TerminalPanel({ canOpen, deploymentMember = true }: { readonly c
           </Suspense>
         ) : screen.kind === "open" ? openButton : view.badge === "Members can run machines." ? (
           <EmptyState
-            title="Cloud sandboxes need credits"
+            title="Cloud sandboxes are invite-only"
             action={
               <Button asChild size="sm" variant="solid">
-                <Link to="/app/settings">Add cloud credits</Link>
+                <Link to="/app/settings">Connect your agent</Link>
               </Button>
             }
           />

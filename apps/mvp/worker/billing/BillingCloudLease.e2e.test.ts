@@ -101,6 +101,7 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             const leaseSecret = "b".repeat(64)
 
             const providerLayer = StripeProvider.make({
+              sales: { enabled: true, buyers: "91001" },
               secretKey: Redacted.make("sk_test_e2e_billing"),
               webhookSecret: Option.some(Redacted.make(webhookSecret)),
               apiUrl: stripeUrl
@@ -133,15 +134,16 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
               })
             )
 
-            const billingApi = yield* BillingApi.make(sharedDb).pipe(
+            const buildApi = (enabled: boolean) => BillingApi.make(sharedDb).pipe(
               Effect.provideService(
                 ConfigProvider.ConfigProvider,
                 ConfigProvider.fromUnknown({
-                  CLOUD_LEASE_KEY: leaseSecret, COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "91001"
+                  COMPUTE_SALES_ENABLED: String(enabled), CLOUD_LEASE_KEY: leaseSecret, COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "91001"
                 })
               )
             )
 
+            let billingApi = yield* buildApi(true)
             const callBilling = (req: Request, withSession: boolean) =>
               HttpEffect.toWebHandler(
                 billingApi.fetch.pipe(
@@ -171,6 +173,8 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             const sourceBox = yield* hub.openSandbox(shUser, { kind: "repo", org: "example", repo: "app" })
 
             const cloud = cloudSessions({
+              // Exercise the inner policy even if a front-end deployment still allows sales.
+              sales: "enabled",
               sql: shSql,
               hub,
               secret: leaseSecret,
@@ -256,10 +260,14 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             expect(stripeRequests[1]!.auth).toBe("Bearer sk_test_e2e_billing")
             expect(stripeRequests[1]!.body).toContain("unit_amount%5D=1000")
 
+            billingApi = yield* buildApi(false)
+            expect((yield* checkout()).status).toBe(403)
+            billingApi = yield* buildApi(true)
             // A stalled scheduler blocks checkout while allowing prior links to settle.
             yield* sql`UPDATE compute_audit_progress SET last_reconciled=now()-interval '16 minutes'`
             expect((yield* checkout()).status).toBe(403)
 
+            billingApi = yield* buildApi(false)
             // 3. Deliver signed Stripe checkout.session.completed webhook -> durable Flow tops up Postgres.
             const webhookBody = JSON.stringify({
               id: "evt_e2e_topup_1",
@@ -300,7 +308,11 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
               (await Effect.runPromise(cloudReq("/api/billing/account"))).json()
             )) as { readonly balanceMicroUsd: number; readonly computeAccess: string }
             expect(acctAfterTopup.balanceMicroUsd).toBe(10 * MICRO_USD_PER_USD)
-            expect(acctAfterTopup.computeAccess).toBe("paid")
+            expect(acctAfterTopup).toMatchObject({ computeAccess: "none", stripeConfigured: false, rates: [], packs: [] })
+            expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(403)
+            billingApi = yield* buildApi(true)
+            const reopened = yield* cloudReq("/api/billing/account")
+            expect(yield* Effect.promise(() => reopened.json())).toMatchObject({ computeAccess: "paid" })
 
             // 4. Stale hourly quote is refused with 409 without touching balance.
             const staleRateRes = yield* cloudReq("/api/cloud", {
@@ -333,6 +345,7 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             expect(startedFork.phase).toBe("running")
             expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000 - 90_000)
 
+            billingApi = yield* buildApi(false)
             // 6. Stop after 120s -> stopped sets due = now + 15s, keeping ended pinned at 120s; sweep settles 12,000 and refunds 78,000.
             nowMs += 120_000
             yield* cloud.stopped(startedFork.id)

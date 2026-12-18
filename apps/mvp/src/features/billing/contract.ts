@@ -155,6 +155,7 @@ export interface BillingAccountState {
   readonly computeAccess: ComputeAccessMode
   readonly isDeploymentMember: boolean
   readonly minAdmitMicroUsd: number
+  readonly salesEnabled?: boolean
   readonly stripeConfigured: boolean
   readonly priceMultiplier: number
   readonly defaultInstance: string

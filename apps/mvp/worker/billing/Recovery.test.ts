@@ -1,4 +1,4 @@
-import { Effect, Exit, Layer, Option, Redacted } from "effect"
+import { ConfigProvider, Effect, Exit, Layer, Option, Redacted } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { SqlClient } from "effect/sql"
@@ -17,7 +17,7 @@ const person = crypto.randomUUID()
 const order = crypto.randomUUID()
 const secret = "local-signature-fixture"
 const provider = (get: (url: string) => unknown) => Stripe.make({
-  apiUrl: "https://stripe.test", secretKey: Redacted.make("local"), webhookSecret: Option.some(Redacted.make(secret)),
+  sales: { enabled: true, buyers: "77221" }, apiUrl: "https://stripe.test", secretKey: Redacted.make("local"), webhookSecret: Option.some(Redacted.make(secret)),
 }, HttpClient.make(req => Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(get(req.url))))))
 const paid = (refunded = 0, disputed = false) => ({
   id: "cs_checkout", status: "complete", mode: "payment", currency: "usd", payment_status: "paid",
@@ -50,6 +50,28 @@ test("verified lifecycle events persist only normalized references", async () =>
     expect(event.kind).toBe(type === "checkout.session.completed" ? "checkout.completed" : "lifecycle")
     expect(JSON.stringify(event)).not.toContain("discard")
   }
+})
+
+test("a pause prevents queued and scheduled creates while provider inventory still runs", async () => {
+  const requests: string[] = []
+  const paused = Stripe.make({
+    apiUrl: "https://stripe.test", secretKey: Redacted.make("local"), webhookSecret: Option.some(Redacted.make(secret)),
+  }, HttpClient.make(req => {
+    requests.push(req.method)
+    return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json({ has_more: false, data: [] })))
+  }))
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`INSERT INTO people (id,github_id,github_login) VALUES (${person}::uuid,77221,'paused-buyer')`
+    yield* Recovery.order(order, person, "pack_10", "https://test.invalid/cloud", true)
+    yield* Recovery.create(order)
+    yield* Recovery.reconcile("")
+    expect(requests).toEqual(["GET"])
+    expect(yield* sql`SELECT problem, session_id, next_check FROM compute_orders`).toEqual([
+      { problem: "sales_paused", session_id: null, next_check: null },
+    ])
+    expect(yield* sql`SELECT id FROM compute_checkout_sessions`).toEqual([])
+  })).pipe(Effect.provide(paused), Effect.provide(Db.layer("payment-pause"))))
 })
 
 test("lost delivery, duplicate events, stale reads, spent funds, refunds, restoration and account closure", async () => {
@@ -123,14 +145,19 @@ test("lost delivery, duplicate events, stale reads, spent funds, refunds, restor
     expect(yield* sql`SELECT person_id, checkout_url FROM compute_orders`).toEqual([{person_id:null,checkout_url:null}])
     expect(yield* sql`SELECT person_id,status FROM compute_checkout_sessions`).toEqual([{person_id:null,status:"completed"}])
     expect(yield* sql`SELECT sum(amount_micro_usd)::int AS sum FROM compute_ledger WHERE person_id IS NULL`).toEqual([{sum:9_940_000}])
-  })).pipe(Effect.provide(stripe), Effect.provide(Db.layer("payment-recovery"))))
+  })).pipe(
+    Effect.provide(stripe),
+    Effect.provideService(ConfigProvider.ConfigProvider,
+      ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: "77221" })),
+    Effect.provide(Db.layer("payment-recovery")),
+  ))
 }, 60000)
 
 
 test("a failed read cannot starve expiry or restart a stale order", async () => {
   let creations = 0
   const api = Stripe.make({
-    apiUrl: "https://stripe.test", secretKey: Redacted.make("local"), webhookSecret: Option.some(Redacted.make(secret)),
+    sales: { enabled: true, buyers: "77221" }, apiUrl: "https://stripe.test", secretKey: Redacted.make("local"), webhookSecret: Option.some(Redacted.make(secret)),
   }, HttpClient.make(req => {
     if (req.method === "POST") creations++
     return Effect.succeed(HttpClientResponse.fromWeb(req, req.url.includes("cs_expire")

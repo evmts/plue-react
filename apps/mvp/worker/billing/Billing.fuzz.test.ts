@@ -633,7 +633,7 @@ describe("apps/mvp billing heavy stateful & property fuzzing", () => {
                   eff.pipe(
                     Effect.provideService(
                       ConfigProvider.ConfigProvider,
-                      ConfigProvider.fromUnknown(ownerGithubId === "" ? {} : { COMPUTE_OWNER_GITHUB_ID: ownerGithubId }),
+                      ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: [gh1,gh2].join(","), COMPUTE_OWNER_GITHUB_ID: ownerGithubId }),
                     ),
                   )
 
@@ -894,7 +894,13 @@ describe("apps/mvp billing heavy stateful & property fuzzing", () => {
 
           expect(Fuzz.formatReport(report)).toBeUndefined()
         }),
-      ).pipe(Effect.provide(dbLayer)),
+      ).pipe(
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({
+          COMPUTE_SALES_ENABLED: "true",
+          COMPUTE_BUYER_GITHUB_IDS: Array.from({ length: RACE_EXECUTIONS + 1 }, (_, i) => [800_000 + i, 850_000 + i]).flat().join(","),
+        })),
+        Effect.provide(dbLayer),
+      ),
     )
   }, 120_000)
 })

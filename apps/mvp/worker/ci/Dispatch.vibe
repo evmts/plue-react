@@ -69,7 +69,7 @@ export const hostedSettings = Effect.gen(function* () {
   const scope = yield* repositorySet("REPO_FLOWS_HOSTED_CI_REPOSITORIES")
   return {
     perHour: scoped > 0 ? scoped : global,
-    mayAct: (id: string) => scoped === 0 || (id.startsWith("github/") && scope.has(id.slice("github/".length).toLowerCase())),
+    mayAct: (id: string) => id.startsWith("github/") && scope.has(id.slice("github/".length).toLowerCase()),
   }
 })
 

@@ -84,7 +84,7 @@ export const AdminGrant = Flow.make("billing/AdminGrant", {
 export const topUpExecutionId = (eventId: string) => `billing-topup:${eventId}`
 export const grantExecutionId = (grantId: string) => `billing-grant:${grantId}`
 
-export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
+export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, salesEnabled = false) => {
   const applyTopUp = (input: typeof topUpPayload extends Record<string, Schema.Top> ? typeof ApplyTopUp.payloadSchema.Type : never) =>
     effect {
       const outcome = try BillingStore.credit({
@@ -122,6 +122,10 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
 
   const applyGrant = (input: typeof ApplyGrant.payloadSchema.Type) =>
     effect {
+      if (!salesEnabled) {
+        try Effect.logWarning("billing.grant.paused")
+        return { applied: false, balanceMicroUsd: try BillingStore.balanceOf(input.personId) }
+      }
       const outcome = try BillingStore.credit({
         personId: input.personId,
         kind: "admin_grant",
@@ -165,6 +169,7 @@ export const Payment = Flow.make("billing/Payment", {
 export const registration = <E, R>(
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
   provider: Layer.Layer<BillingProvider> = disabledLayer,
+  salesEnabled = false,
 ) => {
   const payment = Interpreter.layerWithImplementations(Payment, ProcessPayment.toLayer(input =>
     (input.operation === "create" ? Recovery.create(input.id) : Recovery.reconcile(input.id)).pipe(
@@ -173,7 +178,7 @@ export const registration = <E, R>(
       Effect.mapError(() => new BillingStoreUnavailable()),
     )
   ))
-  const s = steps(database)
+  const s = steps(database, salesEnabled)
   const topUpLayer = Interpreter.layerWithImplementations(
     CreditTopUp,
     ApplyTopUp.toLayer(s.applyTopUp),

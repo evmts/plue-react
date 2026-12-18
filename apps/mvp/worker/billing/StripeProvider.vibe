@@ -16,12 +16,15 @@ import {
   timingSafeEqualHex,
 } from "./StripeCrypto.ts"
 
+import * as Sales from "./Sales.vibe"
+
 const DEFAULT_STRIPE_API_URL = "https://api.stripe.com"
 
 export interface StripeConfig {
   readonly secretKey: Redacted.Redacted<string>
   readonly webhookSecret: Option.Option<Redacted.Redacted<string>>
   readonly apiUrl: string
+  readonly sales?: Sales.Policy
 }
 
 /** Reads Stripe configuration from Effect Config; None when STRIPE_SECRET_KEY is unset or blank. */
@@ -34,6 +37,7 @@ export const configFromEnv = effect {
   }
   const webhookSecret = Option.filter(webhookOpt, (s) => Redacted.value(s).trim() !== "")
   return Option.some<StripeConfig>({
+    sales: try Sales.read,
     secretKey: secretOpt.value,
     webhookSecret,
     apiUrl: apiUrl.replace(/\/+$/, ""),
@@ -52,6 +56,9 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
 
   const createCheckoutSession = (req: CheckoutRequest): Effect.Effect<CheckoutSession, BillingProviderError> =>
     effect {
+      if (!cfg.sales?.enabled || Option.isNone(cfg.webhookSecret)) {
+        throw new BillingProviderError({ code: "not_configured" })
+      }
       const client = try HttpClient.HttpClient
       const body = formEncode([
         ["mode", "payment"],
@@ -181,6 +188,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
     BillingProvider,
     BillingProvider.of({
       configured: Option.isSome(cfg.webhookSecret),
+      sales: cfg.sales ?? Sales.closed,
       inventory: after => runHttp(listPaid(after)),
       inspect,
       createCheckoutSession,

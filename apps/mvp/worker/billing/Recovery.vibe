@@ -1,6 +1,7 @@
 import { SqlClient } from "effect/sql"
 import { packById, type ComputePackId } from "../../src/features/billing/contract.ts"
 import { BillingProvider } from "./BillingProvider.ts"
+import * as Sales from "./Sales.vibe"
 import * as Store from "./BillingStore.vibe"
 import type { Receipt, Settlement } from "./PaymentFacts.ts"
 
@@ -51,6 +52,12 @@ export const create = effect (id: string) => {
   if (row.stale || !pack || pack.amountMicroUsd !== Number(row.amount)) {
     try sql`UPDATE compute_orders SET problem='verify_original_order',next_check=NULL WHERE id=${id}::uuid AND session_id IS NULL`
     try Effect.logError("billing.order.review")
+    return
+  }
+  // A queued create or a scheduled retry can outlive the request's policy.
+  // Do not generate new links after a pause or invitation withdrawal.
+  if (!provider.configured || !(try Sales.invited(row.person, provider.sales ?? Sales.closed))) {
+    try sql`UPDATE compute_orders SET problem='sales_paused',next_check=NULL WHERE id=${id}::uuid AND session_id IS NULL`
     return
   }
   const session = try provider.createCheckoutSession({

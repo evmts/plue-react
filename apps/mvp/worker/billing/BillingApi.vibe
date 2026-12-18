@@ -25,6 +25,7 @@ import * as Flows from "../Flows.vibe"
 import * as BillingFlows from "./BillingFlows.vibe"
 import { BillingProvider } from "./BillingProvider.ts"
 import * as BillingStore from "./BillingStore.vibe"
+import * as Sales from "./Sales.vibe"
 import * as Recovery from "./Recovery.vibe"
 import { timingSafeEqualHex } from "./StripeCrypto.ts"
 
@@ -74,11 +75,11 @@ export const handles = (path: string): boolean =>
 const uuid = Schema.is(Schema.String.check(Schema.isUUID()))
 
 export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
-  const buyers = try Config.withDefault(Config.String("COMPUTE_BUYER_GITHUB_IDS"), "")
+  const policy = try Sales.read
   const checkoutOrigin = try Config.withDefault(Config.String("COMPUTE_CHECKOUT_ORIGIN"), "https://smithers.sh")
   const taxMode = try Config.withDefault(Config.String("COMPUTE_TAX_MODE"), "")
-  const sales = (taxMode === "automatic" || taxMode === "manual") && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/i.test(checkoutOrigin)
-  const allowed = (id: string) => sales ? Recovery.eligible(id, buyers).pipe(
+  const sales = policy.enabled && (taxMode === "automatic" || taxMode === "manual") && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/i.test(checkoutOrigin)
+  const allowed = (id: string) => sales ? Recovery.eligible(id, policy.buyers).pipe(
     Effect.provide(database), Effect.orElseSucceed(() => false),
   ) : Effect.succeed(false)
   const leaseKey = try Config.option(Config.Redacted("CLOUD_LEASE_KEY"))
@@ -114,7 +115,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       if (used === null && request.headers[CLOUD_FORK_RATE_HEADER] !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
         return json(409, { code: "rate_changed" })
       }
-      const status = try BillingStore.cloudLease(personId, lease, seconds, used, ownerGithubId).pipe(
+      const status = try BillingStore.cloudLease(personId, lease, seconds, used, ownerGithubId, policy).pipe(
         Effect.provide(database), Effect.catchCause(() => Effect.succeed(503)),
       )
       return json(status, { ok: status === 200 })
@@ -199,7 +200,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         personId: actor.subject.id,
         ownerGithubId,
         isDeploymentMember: canAsk(actor),
-        stripeConfigured: provider.configured && (try allowed(actor.subject.id)),
+        policy,
+        stripeConfigured: provider.configured && provider.sales?.enabled === true && (try allowed(actor.subject.id)),
         multiplier,
         defaultInstance,
       }).pipe(Effect.provide(database), Effect.result)
@@ -212,32 +214,39 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         Effect.provide(database), Effect.orElseSucceed(() => undefined),
       ) : undefined
       try record("account", "ok", startedAt)
+      const account = policy.enabled ? { ...state.success, salesEnabled: true } : {
+        ...state.success, salesEnabled: false, packs: [], rates: [], priceMultiplier: 0, minAdmitMicroUsd: 0,
+      }
       if (request.headers["x-smithers-cloud"] === "1") {
         const minAdmitMicroUsd = cloudForkChargeMicroUsd(900)
         return json(200, {
-          ...state.success, receipt,
+          ...account, receipt,
           defaultInstance: "cloud-fork",
-          minAdmitMicroUsd: state.success.sponsored ? 0 : minAdmitMicroUsd,
-          computeAccess: state.success.sponsored ? "deployment" : state.success.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
-          rates: [{
+          minAdmitMicroUsd: !policy.enabled || state.success.sponsored ? 0 : minAdmitMicroUsd,
+          computeAccess: account.sponsored ? "deployment" : account.computeAccess === "paid" && account.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
+          rates: !policy.enabled ? [] : [{
             instance: "cloud-fork", vcpu: CLOUD_FORK_INSTANCE.vcpu, memoryGib: CLOUD_FORK_INSTANCE.memoryMib / 1024,
             hourlyUsd: CLOUD_FORK_HOURLY_MICRO_USD / MICRO_USD_PER_USD,
           }],
         })
       }
-      return json(200, { ...state.success, receipt })
+      return json(200, { ...account, receipt })
     }
 
     if (path === BILLING_CHECKOUT_ROUTE) {
       if (request.method !== "POST") {
         return HttpServerResponse.empty({ status: 405, headers: { ...noStore, allow: "POST" } })
       }
+      if (!policy.enabled) {
+        try record("checkout", "paused", startedAt)
+        return json(403, { code: "sales_paused" })
+      }
       if (try refusesPersonOnly(actor, "billing/checkout")) {
         try record("checkout", "person_only", startedAt)
         return json(403, { code: "person_only" })
       }
       const provider = try BillingProvider
-      if (!provider.configured) {
+      if (!provider.configured || !provider.sales?.enabled) {
         try record("checkout", "not_configured", startedAt)
         return json(503, { code: "not_configured" })
       }
@@ -291,6 +300,10 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     if (path === BILLING_ADMIN_GRANT_ROUTE) {
       if (request.method !== "POST") {
         return HttpServerResponse.empty({ status: 405, headers: { ...noStore, allow: "POST" } })
+      }
+      if (!policy.enabled) {
+        try record("grant", "paused", startedAt)
+        return json(403, { code: "sales_paused" })
       }
       if (try refusesPersonOnly(actor, "billing/grant")) {
         try record("grant", "person_only", startedAt)

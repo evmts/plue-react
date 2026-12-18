@@ -326,7 +326,7 @@ A local `.env` that raises a limit for development, such as `MODEL_DAILY_TOKEN_B
 | `REPO_FLOWS_REPOSITORIES` | no | ChatApi | Comma-separated repository names admitted for manual runs, GitHub dispatch and schedules. Defaults empty. |
 | `REPO_FLOWS_HOSTED_CI_PER_HOUR` | no | ChatApi | Generated CI runs per repository and installation per hour. Zero disables it by default. Maximum 60. |
 | `REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR` | no | ChatApi | A positive value up to 60 overrides the global quota and requires the hosted repository list. Defaults to zero. |
-| `REPO_FLOWS_HOSTED_CI_REPOSITORIES` | no | ChatApi | Comma-separated owner/repository names for scoped generated CI only. A missing or empty list admits none in scoped mode. |
+| `REPO_FLOWS_HOSTED_CI_REPOSITORIES` | no | ChatApi | Comma-separated invited owner/repository names for generated CI. A missing or empty list admits none under either quota. |
 | `REPO_FLOWS_MANUAL_REPOSITORIES` | no | ChatApi | Additional comma-separated repository names admitted for manual runs only. Defaults empty. |
 | `TODO_RUNS` | no | ChatApi | `false` switches the coding factory's `todo` run off, so every TODO stays Queued; on otherwise, with the GitHub App ([todos.md](features/todos.md#the-run)) |
 | `SANDBOX_SECRETS` | no | ChatApi, SandboxObject | `true` routes branch sandbox requests through repository-secret egress; off by default. Enabling requires the authorized deployment decision and the real proof in [secrets.md](features/secrets.md#tests). It does not relax the deployment-repository write fence. |
@@ -347,7 +347,8 @@ A local `.env` that raises a limit for development, such as `MODEL_DAILY_TOKEN_B
 | `GITHUB_APP_SLUG`, `GITHUB_TOKEN`, `CODE_STORAGE_API_URL`, `REPO_MAX_REPOSITORIES`, `REPO_MAX_STORED_GB`, `REPO_MAX_READ_GB_PER_MONTH`, `REPO_MAX_SIZE_MB`, `REPO_BUDGET_USD`, `REPO_TREE_MAX_PATHS`, `REPO_CLONE_DEADLINE` | no | ChatApi, FlowExecution | [repo.md](features/repo.md#configuration) |
 | `COMPUTE_OWNER_GITHUB_ID` | optional | ChatApi, FlowExecution | Single numeric GitHub account ID whose new compute usage is recorded at list price and sponsored by this deployment. Unset by default. |
 | `CLOUD_LEASE_KEY` | for Smithers Cloud | ChatApi | Private service binding authentication shared only with ShApi, minimum 32 random bytes |
-| `COMPUTE_BUYER_GITHUB_IDS`, `COMPUTE_TAX_MODE`, `COMPUTE_CHECKOUT_ORIGIN` | for new purchases | ChatApi | Approved numeric GitHub IDs, reviewed tax mode and trusted HTTPS return origin. Checkout stays closed without buyers and a tax mode. See [compute billing](features/compute-billing.md#enabling-a-compute-purchase) |
+| `COMPUTE_SALES_ENABLED`, `COMPUTE_BUYER_GITHUB_IDS` | optional | ChatApi, FlowExecution | Sales default to off. Paid admission and checkout require the exact value `true` and an invited numeric GitHub ID. Keep Stripe configured for existing receipts and settlements. |
+| `COMPUTE_TAX_MODE`, `COMPUTE_CHECKOUT_ORIGIN` | for new purchases | ChatApi | Reviewed tax mode and trusted HTTPS return origin. Checkout stays closed without buyers and a tax mode. See [compute billing](features/compute-billing.md#enabling-a-compute-purchase) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_API_URL`, `COMPUTE_PRICE_MULTIPLIER` | for paid compute | ChatApi, FlowExecution | Stripe Checkout API key, webhook signing secret, optional API origin, and Cloudflare sandbox price multiplier (default `2`) for third-party prepaid compute credits ([compute-billing.md](features/compute-billing.md)) |
 
 Leave `SECRETS_KEY` unset: Alchemy generates it once (`infra/Secrets.ts`) and binds it to ChatApi; its absence from a deployment wrapper does not mean repository secrets are unconfigured.

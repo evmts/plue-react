@@ -1,4 +1,5 @@
 import { Config, Effect, Metric, Option } from "effect"
+import * as Sales from "./Sales.vibe"
 import { SqlClient } from "effect/sql"
 import {
   type BillingAccountState,
@@ -307,6 +308,7 @@ export const findPersonByLogin = effect (login: string) => {
 
 /** Reads the full BillingAccountState for Settings UI. */
 export const accountState = effect (input: {
+  readonly policy?: Sales.Policy
   readonly personId: string
   readonly ownerGithubId?: string
   readonly isDeploymentMember: boolean
@@ -335,7 +337,7 @@ export const accountState = effect (input: {
       AND metadata ? 'listMicroUsd'`
   const computeAccess: ComputeAccessMode = sponsored || input.isDeploymentMember
     ? "deployment"
-    : balanceMicroUsd >= MIN_ADMIT_MICRO_USD
+    : balanceMicroUsd >= MIN_ADMIT_MICRO_USD && (try Sales.invited(input.personId, input.policy))
     ? "paid"
     : "none"
   const ledgerRows = try sql<{
@@ -391,12 +393,13 @@ export const accountState = effect (input: {
 // Reserve the provider-enforced upper bound before allocating a machine. The account
 // lock also serializes this with purchases, other workspaces and generation charges.
 // A settlement is a terminal fence, even when cancellation beat the original hold.
-export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null, ownerGithubId?: string) => {
+export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null, ownerGithubId?: string, policy?: Sales.Policy) => {
   if ((seconds !== 900 && seconds !== 3600) || (used !== null && (!Number.isInteger(used) || used < 0 || used > seconds))) {
     return 400
   }
   const sql = try SqlClient.SqlClient
   return try sql.withTransaction(effect {
+    if (used === null && !(try meteredOwner(personId, ownerGithubId)) && !(try Sales.invited(personId, policy))) return 403
     const account = try lockAccount(sql, personId)
     const key = "cloud:" + personId + ":" + lease
     const closed = key + ":closed"

@@ -5,6 +5,7 @@ import {
   type SandboxBillingMode,
 } from "../../src/features/billing/contract.ts"
 import { type Actor, canAsk } from "../Actor.vibe"
+import * as Sales from "./Sales.vibe"
 import * as BillingStore from "./BillingStore.vibe"
 
 // Single source of truth for Cloudflare machine & remote job authorization (decision 0175).
@@ -30,7 +31,7 @@ export const check = effect (actor: Actor): ComputeDecision!unknown!SqlClient.Sq
     } satisfies ComputeDecision
   }
   const balanceMicroUsd = try BillingStore.balanceOf(actor.subject.id)
-  if (balanceMicroUsd >= MIN_ADMIT_MICRO_USD) {
+  if (balanceMicroUsd >= MIN_ADMIT_MICRO_USD && (try Sales.invited(actor.subject.id))) {
     return {
       allowed: true,
       mode: "paid",
@@ -63,7 +64,7 @@ export const sessionSummary = effect (actor: Actor) => {
   }
   const balanceMicroUsd = try BillingStore.balanceOf(actor.subject.id)
   return {
-    computeAccess: (balanceMicroUsd >= MIN_ADMIT_MICRO_USD ? "paid" : "none") as ComputeAccessMode,
+    computeAccess: (balanceMicroUsd >= MIN_ADMIT_MICRO_USD && (try Sales.invited(actor.subject.id)) ? "paid" : "none") as ComputeAccessMode,
     computeBalanceMicroUsd: balanceMicroUsd,
   }
 }

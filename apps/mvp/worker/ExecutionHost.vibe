@@ -414,9 +414,10 @@ export const withBilling = <ROut, E, R, DE, DR>(
   database: Layer.Layer<SqlClient.SqlClient, DE, DR>,
   provider: Layer.Layer<BillingProvider> = billingDisabled,
   channels?: Layer.Layer<Channels.Channels>,
+  salesEnabled = false,
 ) => ({
   flows: [...flows.flows, BillingFlows.CreditTopUp, BillingFlows.AdminGrant, BillingFlows.Payment, PaymentWatch.Watch],
-  registration: Layer.mergeAll(flows.registration, BillingFlows.registration(database, provider), PaymentWatch.registration(database, channels)),
+  registration: Layer.mergeAll(flows.registration, BillingFlows.registration(database, provider, salesEnabled), PaymentWatch.registration(database, channels)),
 })
 
 export const withDomains = <ROut, E, R, DE, DR>(

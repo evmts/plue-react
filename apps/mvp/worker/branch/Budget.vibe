@@ -2,6 +2,7 @@ import { Effect, type Layer, Metric } from "effect"
 import { SqlClient } from "effect/sql"
 import { MIN_ADMIT_MICRO_USD, type SandboxBillingMode } from "../../src/features/billing/contract.ts"
 import { DEFAULT_SANDBOX_LIMITS, type SandboxLimits } from "../../src/features/spend/contract.ts"
+import * as Sales from "../billing/Sales.vibe"
 import * as BillingStore from "../billing/BillingStore.vibe"
 import { codeOf } from "../ErrorCode.ts"
 import { CI_OWNER } from "../flows/CiJobMachine.vibe"
@@ -108,6 +109,13 @@ export const admit = effect (slot: Slot) => {
     const [open] = try sql<{ readonly id: string; readonly live: boolean }>`
       SELECT id::text AS id, seen_at > now() - make_interval(secs => ${LEASE_SECONDS}) AS live
       FROM sandbox_generations WHERE branch_id = ${slot.branchId} AND ended_at IS NULL`
+    const billingMode = slot.billingMode ?? (try resolveBillingMode(sql, slot.personId))
+    // Recheck paid admission even on a warm machine. Shutdown and final
+    // metering use separate paths and must continue throughout a pause.
+    if (billingMode === "paid" && (!slot.personId ||
+      (!(try BillingStore.meteredOwner(slot.personId)) && !(try Sales.invited(slot.personId))))) {
+      return { _tag: "Waiting", scope: "person", awake: (try awakeNow(sql, slot.personId)).awake, limit: 0 } satisfies Admission
+    }
     if (open?.live === true) {
       try sql`UPDATE sandbox_generations SET seen_at = now() WHERE id = ${open.id}::bigint`
       return { _tag: "Admitted", awake: (try awakeNow(sql, slot.personId)).awake } satisfies Admission
@@ -121,7 +129,6 @@ export const admit = effect (slot: Slot) => {
     if (slot.kind === "branch" && slot.personId !== null && counted.mine >= limit.perPerson) {
       return { _tag: "Waiting", scope: "person", awake: counted.awake, limit: limit.perPerson } satisfies Admission
     }
-    const billingMode = slot.billingMode ?? (try resolveBillingMode(sql, slot.personId))
     if (billingMode === "paid" && slot.personId !== null && PERSON_UUID_RE.test(slot.personId) && !(try BillingStore.meteredOwner(slot.personId))) {
       const balance = try BillingStore.balanceOf(slot.personId)
       if (balance < MIN_ADMIT_MICRO_USD) {
@@ -269,9 +276,8 @@ const resolveBillingMode = effect (sql: SqlClient.SqlClient, personId: string | 
       AND role IN ('admin', 'maintainer', 'member')
     LIMIT 1`
   if (member !== undefined) return "deployment"
-  const [acct] = try sql<{ readonly ok: number }>`
-    SELECT 1 AS ok FROM compute_accounts WHERE person_id = ${personId}::uuid LIMIT 1`
-  return acct === undefined ? "deployment" : "paid"
+  // A missing wallet is not a deployment membership.
+  return "paid"
 }
 
 /** Renews generation `generation`'s slot and settles incremental paid compute usage (decision 0175). */

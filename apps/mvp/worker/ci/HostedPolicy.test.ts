@@ -73,7 +73,10 @@ test("an explicit hosted scope limits admission without granting custom dispatch
   ))
   const global = await read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: "2" })
   expect(global.perHour).toBe(2)
-  expect(global.mayAct("github/acme/widgets")).toBe(true)
+  expect(global.mayAct("github/acme/widgets")).toBe(false)
+  const invited = await read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: "2", REPO_FLOWS_HOSTED_CI_REPOSITORIES: "Acme/Widgets" })
+  expect(invited.mayAct("github/acme/widgets")).toBe(true)
+  expect(invited.mayAct("github/acme/other")).toBe(false)
   const scoped = { REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "5" }
   expect((await read(scoped)).mayAct("github/acme/widgets")).toBe(false)
   await expect(read({ REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "61" })).rejects.toBeDefined()

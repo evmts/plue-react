@@ -2,7 +2,7 @@ import { Badge, Button, Field, Input, Label, RelativeTime } from "@smthrs/ui"
 import { useLiveQuery } from "@tanstack/react-db"
 import { useLocation } from "@tanstack/react-router"
 import type { FormEvent } from "react"
-import { COMPUTE_PACKS, formatUsd } from "../contract"
+import { formatUsd } from "../contract"
 import { useBillingOptional } from "./BillingContext"
 import "./billing.css"
 
@@ -39,12 +39,18 @@ function BillingSettingsInner({
   const checkoutPackId = state?.checkoutPackId ?? null
   const checkoutError = state?.checkoutError ?? null
 
+  const salesEnabled = state?.status === "ready" && account?.salesEnabled === true
+  const canBuy = salesEnabled && account?.stripeConfigured === true
+  const showBalance = account !== null && (canBuy || account.balanceMicroUsd !== 0 || account.lifetimeSpentMicroUsd > 0)
+
   const badge =
     account?.computeAccess === "deployment"
       ? { label: "Included (maintainer)", variant: "success" as const }
+      : !salesEnabled
+      ? { label: "Cloud private waitlist", variant: "muted" as const }
       : account?.computeAccess === "paid"
       ? { label: "Cloud sandboxes active", variant: "success" as const }
-      : { label: "BYOA free · Add credits for cloud", variant: "muted" as const }
+      : { label: "Local and self-hosted", variant: "muted" as const }
 
   const standardRate = account?.rates.find((r) => r.instance === account.defaultInstance)
 
@@ -74,58 +80,51 @@ function BillingSettingsInner({
         <p className="billing-note" role="status">
           {account?.receipt && account.receipt.order === searchParams.get("order")
             ? `Order ${account.receipt.order} · ${account.receipt.status}`
-            : "Checkout returned. Refresh to check your balance before buying again."}
+            : "Refresh to check your order status and balance."}
         </p>
       ) : null}
 
-      <div className="billing-balance-row">
-        <div>
-          <span className="billing-balance-amount">
-            {account === null ? "—" : formatUsd(account.balanceMicroUsd)}
-          </span>
-          {account?.sponsored ? (
-            <span className="billing-note"> Sponsored usage at list price {formatUsd(account.sponsoredUsageMicroUsd ?? 0)} · Charged $0</span>
-          ) : null}
-          {account !== null && account.lifetimeSpentMicroUsd > 0 ? (
-            <span className="billing-note" style={{ marginLeft: "0.75rem" }}>
-              Spent {formatUsd(account.lifetimeSpentMicroUsd)}
-            </span>
+      {showBalance ? (
+        <div className="billing-balance-row">
+          <div>
+            <span className="billing-balance-amount">{formatUsd(account.balanceMicroUsd)}</span>
+            {account.lifetimeSpentMicroUsd > 0 ? (
+              <span className="billing-note" style={{ marginLeft: "0.75rem" }}>
+                Spent {formatUsd(account.lifetimeSpentMicroUsd)}
+              </span>
+            ) : null}
+          </div>
+          {canBuy && standardRate !== undefined ? (
+            <div className="billing-rates">
+              <span>{standardRate.instance} ({standardRate.vcpu} vCPU · {standardRate.memoryGib} GiB) · ${standardRate.hourlyUsd.toFixed(2)}/hr</span>
+            </div>
           ) : null}
         </div>
-        <div className="billing-rates">
-          <span>
-            {standardRate !== undefined
-              ? `${standardRate.instance} (${standardRate.vcpu} vCPU · ${standardRate.memoryGib} GiB): ~$${standardRate.hourlyUsd.toFixed(2)}/hr`
-              : "standard-1: ~$0.15/hr"}
-          </span>
-          <span>· Hard cap at $0</span>
+      ) : null}
+
+      <p className="billing-note"><a href="/terms/">Terms</a> · <a href="/refunds/">Refunds</a></p>
+      {canBuy ? (
+        <div className="billing-packs" aria-label="Top up compute credits">
+          {account.packs.map((pack) => (
+            <Button
+              key={pack.id}
+              size="sm"
+              variant="solid"
+              disabled={checkoutPackId !== null}
+              onClick={() => void actions.checkout(pack.id)}
+            >
+              {checkoutPackId === pack.id ? "Opening checkout…" : `Add ${pack.label}`}
+            </Button>
+          ))}
         </div>
-      </div>
+      ) : null}
 
-      <p className="billing-note">One-time compute credit. Team CI access is separate. <a href="/terms/">Terms</a> · <a href="/refunds/">Refunds</a></p>
-      <div className="billing-packs" aria-label="Top up compute credits">
-        {(account?.packs ?? COMPUTE_PACKS).map((pack) => (
-          <Button
-            key={pack.id}
-            size="sm"
-            variant="solid"
-            disabled={checkoutPackId !== null || !account?.stripeConfigured}
-            onClick={() => void actions.checkout(pack.id)}
-          >
-            {checkoutPackId === pack.id ? "Opening checkout…" : `Add ${pack.label}`}
-          </Button>
-        ))}
-        {account !== null && !account.stripeConfigured ? (
-          <span className="billing-note" role="status">Checkout is unavailable for this account.</span>
-        ) : null}
-      </div>
-
-      {checkoutError !== null ? (
+      {canBuy && checkoutError !== null ? (
         <p className="billing-note" role="status">{CHECKOUT_ERROR_COPY[checkoutError] ?? `Checkout error (${checkoutError}).`}</p>
       ) : null}
 
       <p className="billing-note">
-        Free alternative: attach your own agent locally via MCP (<code>smthrs node serve</code>) above — no cloud credits needed.
+        Use your own agent locally for free via MCP (<code>smthrs node serve</code>).
       </p>
 
       {account !== null && account.ledger.length > 0 ? (
@@ -147,7 +146,7 @@ function BillingSettingsInner({
         </ul>
       ) : null}
 
-      {admin ? (
+      {admin && salesEnabled ? (
         <form className="billing-grant-form" aria-label="Grant compute credits" onSubmit={submitGrant}>
           <Field>
             <Label htmlFor="billing-grant-login">GitHub login</Label>

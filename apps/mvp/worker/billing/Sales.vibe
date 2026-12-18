@@ -1,0 +1,27 @@
+import { Config, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+
+// Sales and admission are deployment decisions. Credentials stay usable for
+// signed callbacks, refunds and reconciliation during a sales pause.
+export interface Policy {
+  readonly enabled: boolean
+  readonly buyers: string
+}
+
+export const closed: Policy = { enabled: false, buyers: "" }
+
+export const read = effect {
+  const enabled = (try Config.withDefault(Config.String("COMPUTE_SALES_ENABLED"), "")) === "true"
+  const buyers = try Config.withDefault(Config.String("COMPUTE_BUYER_GITHUB_IDS"), "")
+  return { enabled, buyers } satisfies Policy
+}
+
+const uuid = Schema.is(Schema.String.check(Schema.isUUID()))
+
+export const invited = effect (person: string, bound?: Policy) => {
+  const policy = bound ?? (try read)
+  if (!policy.enabled || !policy.buyers || !uuid(person)) return false
+  const sql = try SqlClient.SqlClient
+  const [row] = try sql<{ id: string }>`SELECT github_id::text AS id FROM people WHERE id=${person}::uuid`
+  return !!row && /^[1-9][0-9]*$/.test(row.id) && policy.buyers.split(",").some(id => id.trim() === row.id)
+}

@@ -1,3 +1,4 @@
+import type { Policy } from "./Sales.vibe"
 import type { InventoryPage, Receipt, Settlement } from "./PaymentFacts.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { ComputePackId } from "../../src/features/billing/contract.ts"
@@ -59,6 +60,7 @@ export type VerifiedWebhookEvent = TopUpWebhookEvent | IgnoredWebhookEvent | (Re
 
 export interface BillingProviderService {
   readonly configured: boolean
+  readonly sales?: Policy
   readonly inventory: (after: string | null) => Effect.Effect<InventoryPage, BillingProviderError>
   readonly inspect: (id: string) => Effect.Effect<Settlement, BillingProviderError>
   readonly createCheckoutSession: (
