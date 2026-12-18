@@ -281,19 +281,30 @@ describe("packages/ci Wave 10: Kept, DiskSpace long paths, Stall procfs descenda
         // Second pass hits `if (try fs.exists(target)) return`
         await runNode(Kept.addEntries(from, to))
 
-        // DiskSpace.heldUnder with deep path > 1024 bytes on platform="darwin" (perl fallback) & linux
+        // Construct the path one component at a time. On macOS an absolute
+        // mkdir fails at PATH_MAX before heldUnder can exercise its fallback.
         const deepRoot = join(dir, "deep")
-        let cur = deepRoot
-        for (let i = 0; i < 14; i++) {
-          cur = join(cur, "segment_" + String(i).padStart(2, "0") + "_" + "a".repeat(72))
-          mkdirSync(cur, { recursive: true })
+        mkdirSync(deepRoot)
+        try {
+          const bytes = Number(execFileSync(process.execPath, [
+            "-e",
+            [
+              "const fs = require('node:fs'), name = 'a'.repeat(84)",
+              "for (let i = 0; i < 14; i++) { fs.mkdirSync(name); process.chdir(name) }",
+              "fs.writeFileSync('leaf.txt', Buffer.alloc(65536))",
+              "console.log(fs.lstatSync('leaf.txt').blocks * 512)"
+            ].join("\n")
+          ], { cwd: deepRoot, encoding: "utf8" }))
+          expect(bytes).toBeGreaterThan(0)
+          expect(await DiskSpace.heldUnder(deepRoot, undefined, "darwin")).toBe(bytes)
+          // The Linux implementation needs /proc/self/fd, unavailable on Darwin.
+          if (process.platform === "linux") {
+            expect(await DiskSpace.heldUnder(deepRoot, undefined, "linux")).toBe(bytes)
+          }
+        } finally {
+          // Node's recursive removal also builds absolute paths.
+          execFileSync("rm", ["-rf", deepRoot])
         }
-        writeFileSync(join(cur, "leaf.txt"), "deep-bytes")
-
-        const heldDarwin = await DiskSpace.heldUnder(deepRoot, undefined, "darwin")
-        expect(heldDarwin).toBeGreaterThanOrEqual(0)
-        const heldLinux = await DiskSpace.heldUnder(deepRoot, undefined, "linux")
-        expect(heldLinux).toBeGreaterThanOrEqual(0)
 
         // Stall.tableFor("linux") read + under + stop on a real child sleep process
         const child = nodeSpawn("sleep", ["30"], { stdio: "ignore" })
