@@ -17,6 +17,7 @@ const canarySources = [
 ]
 
 const canaryTests = [
+  Smithers.file("//apps/sh/src/canary/previous-run.mjs"),
   Smithers.glob("//apps/sh/test/Canary*.test.ts"),
   Smithers.glob("//apps/sh/test/Canary*.test.mjs"),
   Smithers.file("//apps/sh/vitest.canary.config.ts"),

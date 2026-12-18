@@ -56132,8 +56132,17 @@
         "path": "apps/sh/worker/tsconfig.json"
       },
       {
+        "kind": "file",
+        "path": "apps/sh/src/canary/previous-run.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/sh/test/Canary*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.mjs",
         "exclude": []
       },
       {
@@ -56168,6 +56177,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "apps/sh/src/canary/**/*.ts",
         "exclude": []
       },
@@ -56192,8 +56206,17 @@
         "path": "apps/sh/worker/tsconfig.json"
       },
       {
+        "kind": "file",
+        "path": "apps/sh/src/canary/previous-run.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/sh/test/Canary*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.mjs",
         "exclude": []
       },
       {
