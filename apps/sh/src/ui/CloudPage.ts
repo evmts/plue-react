@@ -1,5 +1,5 @@
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "@smthrs/mvp/contracts/billing"
-import { giftForkPath, redeemGiftPath, type CloudGift } from "../protocol/CloudGift.ts"
+import { giftActivatePath, giftForkPath, redeemGiftPath, type CloudGift, type CloudGiftCheck } from "../protocol/CloudGift.ts"
 import { canonicalSlug, isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
 import { money, sessionMinutes } from "./CloudPricing.ts"
@@ -84,9 +84,18 @@ export async function mountCloud(root: HTMLElement) {
       } else {
         const panel = section(gift.team + " · " + gift.repo)
         panel.className = "cloud-gift"
-        node(panel, "strong", gift.state === "available" ? "30 days of Cloud CI" : gift.state === "active" ? "Gift active" : "Gift expired")
-        const date = new Date(gift.expiresAt ?? gift.redeemBy).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" })
-        node(panel, "p", (gift.state === "available" ? "Redeem by " : gift.state === "active" ? "Ends " : "Ended ") + date)
+        const formatDate = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" })
+        node(panel, "strong", gift.state === "available" ? "30 days of Cloud CI"
+          : gift.state === "pending_activation" ? "Gift redeemed · Clock pending"
+          : gift.state === "active" ? "Gift active" : "Gift expired")
+        if (gift.state === "available") {
+          node(panel, "p", "Redeem by " + formatDate(gift.redeemBy) + " · 30-day clock starts once local agent checks and hosted GitHub checks both work.")
+        } else if (gift.state === "pending_activation") {
+          node(panel, "p", "30-day clock starts once local agent checks and hosted GitHub checks both work."
+            + (gift.activateBy !== null ? " Activate by " + formatDate(gift.activateBy) + "." : ""))
+        } else {
+          node(panel, "p", (gift.state === "active" ? "Ends " : "Ended ") + formatDate(gift.expiresAt ?? gift.redeemBy))
+        }
         node(panel, "p", "$0 due · No card · No automatic renewal")
         for (const [name, count, limit] of [
           ["15-minute forks", gift.forks, gift.forkLimit],
@@ -96,6 +105,16 @@ export async function mountCloud(root: HTMLElement) {
           node(line, "span", name)
           node(line, "b", count + " / " + limit + " used")
         }
+        if (gift.state === "pending_activation" && gift.checksReady) {
+          for (const [name, ready] of [
+            ["Local agent checks", gift.checksReady.localAgent],
+            ["Hosted GitHub checks", gift.checksReady.hostedGitHub],
+          ] as const) {
+            const line = node(panel, "div", "")
+            node(line, "span", name)
+            node(line, "b", ready ? "Working" : "Pending")
+          }
+        }
         node(panel, "p", "Shared by your team. Each start counts, even if it fails. GitHub runners and model usage are separate.")
         if (gift.state === "available") {
           const label = node(panel, "label", "One-use gift code")
@@ -103,7 +122,7 @@ export async function mountCloud(root: HTMLElement) {
           input.type = "password"
           input.autocomplete = "off"
           input.spellcheck = false
-          const redeem = button(panel, "Activate for the team", async () => {
+          const redeem = button(panel, "Redeem for the team", async () => {
             const code = input.value.trim()
             input.value = ""
             const res = await fetch(redeemGiftPath, { method: "POST", headers: { "content-type": "text/plain" },
@@ -114,28 +133,40 @@ export async function mountCloud(root: HTMLElement) {
           input.onkeydown = event => { if (event.key === "Enter") redeem.click() }
         } else if (gift.state === "expired") {
           node(panel, "p", "Ask your team for another gift or choose a paid plan separately.")
-        } else if (gift.forks >= gift.forkLimit) {
-          node(panel, "p", "All sponsored forks have been used.")
-        } else if (!gift.canStart) {
-          node(panel, "p", "Less than 18 minutes left. There isn’t time to start another fork.")
         } else {
-          const box = source ? selected || undefined : sandboxes.find(b => b.isMain && matching(b))
-          if (box && matching(box) && !box.id.startsWith("cloud-") && box.status === "ready") {
-            const attempt = crypto.randomUUID()
-            node(panel, "p", "Workspace · " + box.branch)
-            button(panel, "Start 15 min · $0", async () => {
-              message.textContent = "Starting your sponsored fork…"
-              const res = await fetch(giftForkPath, { method: "POST", headers: {
-                "idempotency-key": attempt, "x-smithers-source": box.id, "x-smithers-seconds": "900",
-              } })
-              if (!res.ok) { message.textContent = "Sponsored fork unavailable. Refresh to check team limits."; return }
-              const session: Session = await res.json()
-              if (session.phase !== "running") { location.reload(); return }
-              location.assign(workspace({ ...box, id: session.id }))
-            })
+          if (gift.forks >= gift.forkLimit) {
+            node(panel, "p", "All sponsored forks have been used.")
+          } else if (!gift.canStart) {
+            node(panel, "p", "Less than 18 minutes left. There isn’t time to start another fork.")
           } else {
-            const prefix = isRepositoryOwnerRoute(gift.repo.split("/")[0]!) ? "/" : "/app/repos/"
-            link(panel, "Open " + gift.repo, prefix + gift.repo)
+            const box = source ? selected || undefined : sandboxes.find(b => b.isMain && matching(b))
+            if (box && matching(box) && !box.id.startsWith("cloud-") && box.status === "ready") {
+              const attempt = crypto.randomUUID()
+              node(panel, "p", "Workspace · " + box.branch)
+              button(panel, "Start 15 min · $0", async () => {
+                message.textContent = "Starting your sponsored fork…"
+                const res = await fetch(giftForkPath, { method: "POST", headers: {
+                  "idempotency-key": attempt, "x-smithers-source": box.id, "x-smithers-seconds": "900",
+                } })
+                if (!res.ok) { message.textContent = "Sponsored fork unavailable. Refresh to check team limits."; return }
+                const session: Session = await res.json()
+                if (session.phase !== "running") { location.reload(); return }
+                location.assign(workspace({ ...box, id: session.id }))
+              })
+            } else {
+              const prefix = isRepositoryOwnerRoute(gift.repo.split("/")[0]!) ? "/" : "/app/repos/"
+              link(panel, "Open " + gift.repo, prefix + gift.repo)
+            }
+          }
+          if (gift.state === "pending_activation" && gift.checksReady) {
+            const confirmCheck = (check: CloudGiftCheck, label: string) => button(panel, label, async () => {
+              const res = await fetch(giftActivatePath, { method: "POST", headers: { "content-type": "application/json" },
+                body: JSON.stringify({ check }), redirect: "error", cache: "no-store" })
+              if (res.ok) { location.reload(); return }
+              message.textContent = "Could not update gift readiness. Refresh to see if a teammate already updated it."
+            })
+            if (!gift.checksReady.localAgent) confirmCheck("local_agent", "Confirm local agent checks work")
+            if (!gift.checksReady.hostedGitHub) confirmCheck("hosted_github", "Confirm hosted GitHub checks work")
           }
         }
       }

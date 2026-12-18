@@ -111,8 +111,12 @@ ledger cannot cap unmetered third-party costs or guarantee a profit.
 Open `/cloud?gift=1` and sign in with an invited GitHub account.
 The `smithers-sh gift` command prints this link. Enter the code only in the browser. Check the
 team, repository and shared limits. One teammate enters the private code once.
-Refresh this page to see the whole team's usage, end time and $0 due. The
-clock starts on redemption and runs for 30 × 24 hours. Open the approved
+Refresh this page to see the whole team's usage, readiness status, end time and $0 due.
+Redeeming the single-use code enters `pending_activation` without starting the 30-day
+countdown. The 30 × 24 hour clock starts only once **both** local agent checks and hosted
+GitHub checks work for the team. A passing agent CI check (`exitCode: 0`) on a sponsored
+fork automatically marks local agent checks ready, and teammates (or deployment maintainers)
+can confirm local agent checks or hosted GitHub checks on the gift page. Open the approved
 workspace, then choose **Start 15 min · $0** on the gift page. Only its owner
 can run the agent checks in that fork. Follow the setup above. A normal
 prepaid fork uses the normal payment and plan rules.
@@ -145,6 +149,7 @@ in the binding. Share the code separately through approved secure delivery.
 | `fundingId` | New immutable sponsor allocation ID for this period. Only one Hub may use it. |
 | `codeHash` | 64 lowercase hexadecimal characters, SHA-256 of the exact code text. |
 | `redeemBy` | Exclusive redemption deadline in Unix milliseconds. |
+| `activateBy` | Optional exclusive activation deadline in Unix milliseconds (`>= redeemBy`) before which an unactivated gift expires. |
 | `forkMicroUsd`, `ciMicroUsd` | Separate, already funded sponsor budgets in micro-USD. Each must cover at least one reservation. |
 | `overheadMicroUsd` | Reviewed positive upper bound per fork or check, including storage, requests, orchestration and egress. |
 
@@ -160,14 +165,18 @@ admission. Stop open sessions and verify provider shutdown. Keep the Hub
 database and lease bindings intact. Changing pinned terms disables the offer.
 Never restore an old database snapshot to reissue spent capacity.
 
-Reconcile `sh_ci_gifts` with `sh_cloud` lease records and the `gift/` funding
+Reconcile `sh_ci_gifts` (`redeemed`, `local_ready`, `hosted_ready`, `activated`,
+`expires` and `forks`) with `sh_cloud` lease records and the `gift/` funding
 namespace in `sh_ci_budget` and `sh_ci_runs`. These are internal reservations,
 not sales. Check actual provider invoices separately. The browser uses
-same-origin person-only POSTs to `/api/cloud/gift` and `/api/cloud/gift/fork`.
-The second route has no paid fallback. `GET /api/cloud` reports counters
+same-origin person-only POSTs to `/api/cloud/gift`, `/api/cloud/gift/fork` and
+`/api/cloud/gift/activate` (`{"check":"local_agent"}` or `{"check":"hosted_github"}`
+for members or maintainers, and operator-only `{"action":"activate"}` for
+maintainers). The fork route has no paid fallback. `GET /api/cloud` reports counters
 only to current members. Rehearse locally with the CloudGift tests in
 `apps/sh/test`. Setting `SH_GIFT_SCREENSHOTS` to a local directory during
-the browser test captures synthetic sign-in, redemption, usage and expiry.
+the browser test captures synthetic sign-in, redemption, pending activation,
+usage, active clock and expiry.
 
 ## Measuring performance
 

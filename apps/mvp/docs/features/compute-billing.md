@@ -23,9 +23,10 @@ For activation, configure the following in the deployment environments.
 ## Sponsored team CI
 
 A [team gift](../../../sh/AGENT-CI.md#sponsored-team-gifts) funds 15-minute
-Cloud forks and automated checks for one approved repository for 30 days.
+Cloud forks and automated checks for one approved repository for 30 days once
+both local agent checks and hosted GitHub checks work for the team.
 The Hub keeps separate capped sponsor reservations and records the person who
-redeemed the gift, team, repository, expiry and usage. Gift starts never request
+redeemed the gift, team, repository, activation state, expiry and usage. Gift starts never request
 a wallet hold, settlement, Stripe checkout or subscription. A gift creates no
 repository rights and supplies no settled revenue. It is disabled by default.
 

@@ -1,4 +1,4 @@
-import { giftForkPath, redeemGiftPath } from "../../src/protocol/CloudGift.ts"
+import { giftActivatePath, giftForkPath, redeemGiftPath } from "../../src/protocol/CloudGift.ts"
 import { canonicalSlug } from "../../src/protocol/Repository.ts"
 import type { cloudGifts } from "./Gifts.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
@@ -153,6 +153,44 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
       }).pipe(Effect.orElseSucceed(() => ""))
       return gifts.redeem(person.personId, code, now()) ? response(201) : response(403)
     }
+    if (path === giftActivatePath) {
+      if (!gifts || request.method !== "POST") return response(404)
+      if (url.search || request.headers.get("content-type") !== "application/json") return response(400)
+      const raw = yield* Effect.tryPromise(async () => {
+        const stream = request.body?.getReader()
+        if (!stream) return ""
+        const chunks: Uint8Array[] = []
+        let total = 0
+        for (;;) {
+          const chunk = await stream.read()
+          if (chunk.done) break
+          total += chunk.value.byteLength
+          if (total > 256) { await stream.cancel(); return "" }
+          chunks.push(chunk.value)
+        }
+        const bytes = new Uint8Array(total)
+        let offset = 0
+        for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength }
+        return new TextDecoder().decode(bytes)
+      }).pipe(Effect.orElseSucceed(() => ""))
+      let body: Record<string, unknown>
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return response(400)
+        body = parsed as Record<string, unknown>
+      } catch { return response(400) }
+      const keys = Object.keys(body)
+      const isOperator = auth.maintainerLogins.has(person.login.toLowerCase())
+      if (keys.length === 1 && keys[0] === "check" && (body.check === "local_agent" || body.check === "hosted_github")) {
+        if (!gifts.recordCheck(body.check, now(), { person: person.personId, operator: isOperator })) return response(403)
+        return response(200, { gift: gifts.status(person.personId, now(), isOperator) })
+      }
+      if (keys.length === 1 && keys[0] === "action" && body.action === "activate") {
+        if (!isOperator || !gifts.activate(now())) return response(403)
+        return response(200, { gift: gifts.status(person.personId, now(), true) })
+      }
+      return response(400)
+    }
     const sponsored = path === giftForkPath
     if (sponsored ? !gifts || request.method !== "POST" : path !== "/api/cloud") return response(404)
     if (read) {
@@ -186,7 +224,7 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
     if (sponsored) {
       if (!gifts?.reserve(person.personId, repo!, now(), (funding, end) => {
         r.giftId = funding
-        r.giftExpires = end
+        if (end !== undefined) r.giftExpires = end
         r.giftRepo = repo!
         insert()
       })) return response(403)

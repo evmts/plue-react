@@ -48,7 +48,28 @@ it("routes team redemption through the bundled ShApi and the single SQLite Hub",
     expect(race.map(r => r.status).sort()).toEqual([201, 403])
     const status = await fetch(origin + "/api/cloud", { headers })
     expect(status.headers.get("cache-control")).toBe("no-store")
-    expect(await status.json()).toMatchObject({ gift: { state: "active", dueMicroUsd: 0, forkLimit: 1, checkLimit: 1 } })
+    expect(await status.json()).toMatchObject({
+      gift: {
+        state: "pending_activation", activatedAt: null, expiresAt: null,
+        checksReady: { localAgent: false, hostedGitHub: false },
+        dueMicroUsd: 0, forkLimit: 1, checkLimit: 1,
+      },
+    })
+    const jsonHeaders = { cookie: "person=test", origin, "content-type": "application/json" }
+    const localRes = await fetch(origin + "/api/cloud/gift/activate", {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify({ check: "local_agent" }),
+    })
+    expect(localRes.status).toBe(200)
+    expect(await localRes.json()).toMatchObject({
+      gift: { state: "pending_activation", activatedAt: null, expiresAt: null, checksReady: { localAgent: true, hostedGitHub: false } },
+    })
+    const hostedRes = await fetch(origin + "/api/cloud/gift/activate", {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify({ check: "hosted_github" }),
+    })
+    expect(hostedRes.status).toBe(200)
+    const activeBody = await hostedRes.json() as { gift: { state: string; activatedAt: number; expiresAt: number } }
+    expect(activeBody.gift).toMatchObject({ state: "active", checksReady: { localAgent: true, hostedGitHub: true } })
+    expect(activeBody.gift.expiresAt - activeBody.gift.activatedAt).toBe(30 * 86400000)
     expect(new Set(calls)).toEqual(new Set(["/api/auth/session"]))
   } finally {
     await mf?.dispose()

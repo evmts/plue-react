@@ -154,13 +154,14 @@ interface Ports {
   sql: Sql
   transaction: <A>(body: () => A) => A
   giftFunding?: GiftFunding
+  onGiftCheckPassed?: (fundingId: string, now: number) => void
   plans: unknown
   now: () => number
   active: (sandboxId: string) => Fork | undefined
   background: (task: Promise<void>) => void
 }
 
-export function agentCi({ sql, transaction, plans, now, active, background, giftFunding }: Ports) {
+export function agentCi({ sql, transaction, plans, now, active, background, giftFunding, onGiftCheckPassed }: Ports) {
   const roster = grants(plans)
   const classifier = teamClassifier(sql)
   sql.exec(`CREATE TABLE IF NOT EXISTS sh_ci_runs (
@@ -199,11 +200,14 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
     if (prior) return prior.receipt ? JSON.parse(String(prior.receipt)) as SandboxExecResponse
       : start <= Number(prior.deadline) ? pending : interrupted
 
-    const stop = Math.min(fork.started + fork.seconds * 1000, grant.expiresAt)
+    const windowEndsAt = "windowEndsAt" in grant ? grant.windowEndsAt : grant.expiresAt
+    const stop = Math.min(fork.started + fork.seconds * 1000, windowEndsAt ?? Infinity)
     const seconds = Math.min(900, Math.floor((stop - start) / 1000) - 15)
     if (seconds < 10) return yield* Effect.fail(new Error("Insufficient paid time left for CI."))
     const cost = ceiling(gift ? 900 : seconds, grant.overheadMicroUsd)
     const budget = "netMicroUsd" in grant ? spendable(grant.netMicroUsd) : grant.sponsorBudget
+    const budgetExpires = grant.expiresAt ?? 0
+    const runExpires = Math.max(grant.expiresAt ?? 0, fork.started! + fork.seconds * 1000)
     const deadline = start + (seconds + 15) * 1000
     // No asynchronous gap between admission and reservation. Never reclaim
     // an uncertain execution or a failed check as unused plan capacity.
@@ -213,14 +217,15 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
         box, start).toArray().length || Number(sql.exec("SELECT count(*) AS n FROM sh_ci_runs WHERE box=?", box).toArray()[0]?.n) >= 128) return false
       // Pin a funding period even when its last receipt has expired. Extending
       // an old ID or reusing another team's pool must never reset a budget.
+      // A gift in pending_activation uses expires=0 until its one-time activation pins the 30-day end.
       sql.exec("INSERT OR IGNORE INTO sh_ci_budget(funding,scope,expires,budget) VALUES(?,?,?,?)",
-        grant.fundingId, scope, grant.expiresAt, budget)
+        grant.fundingId, scope, budgetExpires, budget)
       const held = sql.exec(`UPDATE sh_ci_budget SET reserved=reserved+?
         WHERE funding=? AND scope=? AND expires=? AND budget=? AND reserved<=budget-? RETURNING reserved`,
-        cost, grant.fundingId, scope, grant.expiresAt, budget, cost)
+        cost, grant.fundingId, scope, budgetExpires, budget, cost)
       if (!held.toArray().length) return false
       sql.exec("INSERT INTO sh_ci_runs(run,box,funding,cost,deadline,expires,generation) VALUES(?,?,?,?,?,?,?)",
-        run, box, grant.fundingId, cost, deadline, Math.max(grant.expiresAt, fork.started! + fork.seconds * 1000), generation)
+        run, box, grant.fundingId, cost, deadline, runExpires, generation)
       return true
     })
     if (!admitted) return yield* Effect.fail(new Error("CI already running or paid allocation exhausted."))
@@ -245,6 +250,9 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
           failures: failures.slice(0, 20), priorityHints: hints.length })
         summary = result(response.exitCode, output, response.durationMs)
         try { classifier.observe(scope, run, rows) } catch { /* Learning cannot change the check outcome. */ }
+        if (gift && response.exitCode === 0) {
+          try { onGiftCheckPassed?.(gift.fundingId, now()) } catch { /* Receipt is authoritative. */ }
+        }
       }
       sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=?", JSON.stringify(summary), run)
       try { views.finish(run, rows, rows && response ? JSON.parse(response.output).plan : undefined) } catch { /* Receipt is authoritative. */ }

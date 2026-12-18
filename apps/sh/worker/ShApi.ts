@@ -1,5 +1,5 @@
 import { cloudGifts } from "./cloud/Gifts.ts"
-import { giftForkPath, redeemGiftPath } from "../src/protocol/CloudGift.ts"
+import { giftActivatePath, giftForkPath, redeemGiftPath } from "../src/protocol/CloudGift.ts"
 import { CLOUD_FORK_INSTANCE } from "../../mvp/src/features/billing/contract.ts"
 import { agentCi } from "./cloud/AgentCi.ts"
 import { cloudSessions, paidBox } from "./cloud/Cloud.ts"
@@ -718,7 +718,7 @@ export const shHubObjectLive = ShHubObject.make(
         }),
       })
       const check = agentCi({
-        ...(gifts ? { giftFunding: gifts.funding } : {}),
+        ...(gifts ? { giftFunding: gifts.funding, onGiftCheckPassed: gifts.recordLocalAgentCheck } : {}),
         sql: rawSql, plans: env["CLOUD_CI_TEAMS"], now: Date.now, active: cloud.active,
         transaction: body => rawStorage.transactionSync(body),
         background: work => (state.raw as unknown as { waitUntil(promise: Promise<void>): void }).waitUntil(work),
@@ -736,7 +736,7 @@ export const shHubObjectLive = ShHubObject.make(
             const env = workerEnv as unknown as Readonly<Record<string, unknown>>
             const auth = workerAuthConfig(env)
             if (url.pathname.startsWith("/api/billing/") || url.pathname === "/api/cloud" ||
-                url.pathname === redeemGiftPath || url.pathname === giftForkPath) {
+                url.pathname === redeemGiftPath || url.pathname === giftForkPath || url.pathname === giftActivatePath) {
               return HttpServerResponse.raw(yield* cloud.route(request))
             }
             if (url.pathname === "/api/ci/run" && request.method === "GET") {
