@@ -303,7 +303,10 @@ export const make = <Binding>(options: CloudflareSandboxOptions<Binding>): Provi
                   Effect.interruptible(attemptCommand(async (signal) => {
                     // AbortSignal cannot cross the Durable Object RPC boundary.
                     // Keep it local and cancel through the process handle.
-                    const process = await sandbox.startProcess(guest.command, commandOptions)
+                    // The SDK appends an exit marker in its own shell. An explicit
+                    // exit or errexit must only terminate the guest command.
+                    const command = `/bin/sh -c ${CommandLine.quote(guest.command)}`
+                    const process = await sandbox.startProcess(command, commandOptions)
                     // An SDK may return its handle after cancellation won the
                     // acquisition race. It must still be stopped.
                     if (signal.aborted) await process.kill()

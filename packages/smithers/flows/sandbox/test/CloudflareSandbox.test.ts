@@ -945,6 +945,24 @@ describe("CloudflareSandbox", () => {
         }))
     }))
 
+  it.effect("keeps the vendor shell alive to publish explicit exits and errexit failures", () =>
+    Effect.gen(function*() {
+      const workerBinding = binding()
+      const provider = CloudflareSandbox.make({ sdk, binding: workerBinding, workdir: root, execution: "process" })
+      yield* acquired(provider, (session) =>
+        Effect.gen(function*() {
+          const machine = workerBinding.instances[0]!
+          const start = machine.startProcess.bind(machine)
+          // The vendor shell appends its completion protocol after the command.
+          machine.startProcess = (command, options) =>
+            start(`${command}\nstatus=$?; printf finished >&2; exit "$status"`, options)
+          for (const [command, code] of [["printf ok; exit 7", 7], ["set -e; printf ok; false", 1]] as const) {
+            const result = yield* Effect.scoped(Effect.flatMap(session.spawn(command, {}), output))
+            expect(result).toEqual({ stdout: "ok", stderr: "finished", code })
+          }
+        }))
+    }))
+
   it.effect("reports process exits faithfully and filters command options", () =>
     Effect.gen(function*() {
       const handleBinding = binding("handle")
