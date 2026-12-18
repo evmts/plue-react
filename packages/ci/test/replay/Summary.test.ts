@@ -22,6 +22,7 @@ import {
   isBlocked,
   jobsFor,
   labelsOf,
+  machinePaths,
   maxReruns,
   mismatchesOf,
   modelOf,
@@ -296,6 +297,16 @@ describe("replayable", () => {
       [["m"], 1]
     ])
     expect(stationsOf(units, new Set(["//:gone"]))).toEqual([])
+  })
+
+  it("leaves room for a Unix socket in the same job temp directory as Smithers build", () => {
+    const name = "package-manager-ci.yml:pnpm node-version=24 os=ubuntu-latest pnpm-version=10"
+    const machines = "/tmp/smithers-ci-replay-123456/machines"
+    const paths = machinePaths(machines, "/work/repo", name)
+    expect(paths.tmp).toBe(`${machines}/ddc5e473a09bd156/2f7ac5e53a5789d8/tmp`)
+    expect(`${paths.tmp}/fastify-server.socket`.length).toBeLessThan(104)
+    expect(machinePaths(machines, "/work/repo", name + "0").tmp).not.toBe(paths.tmp)
+    expect(machinePaths(machines, "/work/repo", "test").tmp).toMatch(/\/test-[0-9a-f]{8}\/tmp$/)
   })
 
   it("names each run's machine the same at every commit, and apart from every other run", () => {

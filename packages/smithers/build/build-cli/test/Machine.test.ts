@@ -19,8 +19,8 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((root) => Machine.remove(root)))
 })
 
-const directory = async (name: string): Promise<string> => {
-  const made = await Fs.realpath(await Fs.mkdtemp(Path.join(Os.tmpdir(), `smithers-machine-${name}-`)))
+const directory = async (name: string, base = Os.tmpdir()): Promise<string> => {
+  const made = await Fs.realpath(await Fs.mkdtemp(Path.join(base, `smithers-machine-${name}-`)))
   temporary.push(made)
   return made
 }
@@ -167,9 +167,20 @@ describe("where machines are kept", () => {
       home: Path.join(one.directory, "home"),
       tmp: Path.join(one.directory, "tmp")
     })
-    expect(Path.basename(one.directory)).toMatch(/^ci\.yml-lint-node-22--[0-9a-f]{8}$/)
+    expect(Path.basename(one.directory)).toMatch(/^[0-9a-f]{16}$/)
     // Two names that read alike once their marks are replaced are still two machines.
     expect(Machine.named("/kept", "/work/repo", "ci.yml/lint (node 22)").directory).not.toBe(one.directory)
+  })
+
+  posixIt("keeps long matrix jobs distinct with space for a socket in the temporary directory", () => {
+    const kept = "/tmp/smithers-ci-replay-123456/machines/ddc5e473a09bd156"
+    const name = "package-manager-ci.yml:pnpm node-version=24 os=ubuntu-latest pnpm-version=10"
+    const one = Machine.named(kept, "/work/repo", name)
+    expect(one.name).toBe(name)
+    expect(one.tmp).toBe(`${kept}/2f7ac5e53a5789d8/tmp`)
+    expect(`${one.tmp}/fastify-server.socket`.length).toBeLessThan(104)
+    expect(Machine.named(kept, "/work/repo", name + "0").directory).not.toBe(one.directory)
+    expect(Machine.named(kept, "/work/repo", "test").tmp).toMatch(/\/test-[0-9a-f]{8}\/tmp$/)
   })
 
   posixIt("is made empty before a build: what an earlier build left is removed", async () => {
@@ -458,12 +469,14 @@ describe("the configuration of a machine's repository", () => {
 
 describe("the hold on a workspace's machines", () => {
   const unprivilegedIt = it.skipIf(process.platform === "win32" || process.getuid?.() === 0)
+  // macOS user temp paths can exceed the socket limit before these tests even acquire the lock.
+  const lockDirectory = () => directory("held", process.platform === "darwin" ? "/tmp" : Os.tmpdir())
   const never = (): void => {
     throw new Error("it never waits")
   }
 
   posixIt("is one build's at a time: the others wait, each says so once, and goes on when it is released", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     const environment = { [Machine.holdingVariable]: Path.join(base, "machines") }
     const said: Array<string> = []
     const first = await Machine.hold("/work/repo", environment, never)
@@ -484,7 +497,7 @@ describe("the hold on a workspace's machines", () => {
   })
 
   posixIt("is taken over from a build that was killed, which never released it", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     const environment = { [Machine.holdingVariable]: Path.join(base, "machines") }
     const path = Machine.holdPath(Machine.holding("/work/repo", environment))
     await Fs.mkdir(Path.dirname(path), { recursive: true })
@@ -506,7 +519,7 @@ describe("the hold on a workspace's machines", () => {
   })
 
   posixIt("is waited for again, with nothing said again, while the other build still holds it", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     const environment = { [Machine.holdingVariable]: Path.join(base, "machines") }
     const path = Machine.holdPath(Machine.holding("/work/repo", environment))
     await Fs.mkdir(Path.dirname(path), { recursive: true })
@@ -528,7 +541,7 @@ describe("the hold on a workspace's machines", () => {
   })
 
   posixIt("is put back where a build took it while another found it left by a killed build", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     const environment = { [Machine.holdingVariable]: Path.join(base, "machines") }
     const path = Machine.holdPath(Machine.holding("/work/repo", environment))
     await Fs.mkdir(Path.dirname(path), { recursive: true })
@@ -815,14 +828,14 @@ describe("the hold on a workspace's machines", () => {
   })
 
   posixIt("refuses a directory under one a tool skips, and makes nothing", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     const environment = { [Machine.holdingVariable]: Path.join(base, ".cache", "machines") }
     await expect(Machine.hold("/work/repo", environment, never)).rejects.toThrow("under a directory named .cache")
     expect(await Fs.readdir(base)).toEqual([])
   })
 
   unprivilegedIt("fails with why where its socket cannot be made", async () => {
-    const base = await directory("held")
+    const base = await lockDirectory()
     await Fs.mkdir(Path.join(base, "machines"))
     await Fs.chmod(Path.join(base, "machines"), 0o500)
     try {
@@ -1431,7 +1444,8 @@ describe("the temporary directory of a machine as /tmp", () => {
   posixIt(
     "leaves out an entry of /tmp that is not there, as the node_modules/.bin npx names above where it starts",
     () => {
-      const here = NodeFs.realpathSync(NodeFs.mkdtempSync("/tmp/smthrs-sight-"))
+      // inSight matches literal PATH entries under /tmp. On macOS realpath would change that to /private/tmp.
+      const here = NodeFs.mkdtempSync("/tmp/smthrs-sight-")
       try {
         // npx starts in `<here>/repository` and puts `<here>/node_modules/.bin`, `/tmp/node_modules/.bin` and
         // `/node_modules/.bin` on PATH; of the entries of /tmp they name, only `<here>` is there.

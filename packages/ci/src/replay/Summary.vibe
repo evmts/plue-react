@@ -881,8 +881,12 @@ export const runNames = (runs: ReadonlyArray<ReadonlyArray<Unit>>): ReadonlyArra
  * @since 0.1.0
  */
 export const machinePaths = (machines: string, checkout: string, name: string) => {
-  const readable = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-").slice(0, 40)
-  const directory = `${machines}/${sha256(checkout).slice(0, 16)}/${readable}-${sha256(name).slice(0, 8)}`
+  // Keep this in sync with Machine.named. A long matrix name can exhaust the Unix socket
+  // path limit before a job even appends its socket filename to TMPDIR.
+  const readable = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-")
+  const hash = sha256(name)
+  const leaf = readable.length <= 7 ? `${readable}-${hash.slice(0, 8)}` : hash.slice(0, 16)
+  const directory = `${machines}/${sha256(checkout).slice(0, 16)}/${leaf}`
   return {
     directory,
     home: `${directory}/home`,

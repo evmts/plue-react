@@ -620,8 +620,12 @@ const held = (server: Net.Server): Held => {
  * @since 1.0.0
  */
 export const named = (kept: string, root: string, name: string): Machine => {
-  const readable = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-").slice(0, 40)
-  const directory = NodePath.join(kept, `${readable}-${createHash("sha256").update(name).digest("hex").slice(0, 8)}`)
+  // Keep this in sync with Summary.machinePaths. A long matrix name can exhaust the Unix socket
+  // path limit before a job even appends its socket filename to TMPDIR.
+  const readable = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-")
+  const hash = createHash("sha256").update(name).digest("hex")
+  const leaf = readable.length <= 7 ? `${readable}-${hash.slice(0, 8)}` : hash.slice(0, 16)
+  const directory = NodePath.join(kept, leaf)
   return {
     name,
     directory,
