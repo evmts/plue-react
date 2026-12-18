@@ -24,7 +24,7 @@ describe("tiered backpressure workflows", () => {
     const result = dryRun("medium")
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toMatch(/^medium-check plan: \d+ step\(s\)$/m)
-    for (const step of ["typecheck worker/tsconfig.json", "integration vitest", "bounded fuzz", "lean apps/mvp/spec/lean/mcp_and_stack"]) {
+    for (const step of ["typecheck worker/tsconfig.json", "integration vitest", "bounded fuzz", "lean apps/mvp/spec/lean/billing", "lean apps/mvp/spec/lean/mcp_and_stack"]) {
       expect(result.stdout).toMatch(new RegExp(`^(plan|skip) {2}${step}`, "m"))
     }
     expect(result.stdout).toContain("EFFECT_FUZZ_EXECUTIONS=200")
@@ -46,6 +46,8 @@ describe("tiered backpressure workflows", () => {
       "e2e shard 3/3",
       "e2e GIF check",
       "deep fuzz",
+      "lean apps/mvp/spec/lean/billing",
+      "lean apps/sh/spec/lean/cloud_gifts",
       "lean packages/ci/spec/lean",
       "benchmarks",
     ]) {

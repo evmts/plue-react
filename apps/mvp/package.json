@@ -27,6 +27,7 @@
     "bench:first-load": "node bench/first-load.ts",
     "eval": "vitest run --config evals/vitest.config.ts",
     "test": "pnpm run test:deploy && bash db/test.sh",
+    "verify:lean": "node spec/lean/billing/check.mjs",
     "test:stack": "bash db/test-stack.test.sh",
     "lint": "eslint --config eslint.config.js . --max-warnings=0",
     "test:worker-io-lint": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 eslint.worker-inflight.test.mjs",

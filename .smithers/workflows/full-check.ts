@@ -103,7 +103,7 @@ const leanStep = (project: LakeProject, lake: boolean): Step => ({
 
 /** Every Lean 4 project the repository holds. */
 const LEAN = [
-  ...["apps/mvp/spec/lean", "apps/vibelang/spec/lean", "packages/ci/spec/lean"].flatMap(lakeProjects),
+  ...["apps/mvp/spec/lean", "apps/sh/spec/lean", "apps/vibelang/spec/lean", "packages/ci/spec/lean"].flatMap(lakeProjects),
   ...["lean/smithers-state", "packages/smithers/flows/merge-queue/lean"].flatMap((path) => lakeProject(path) ?? []),
 ]
 
