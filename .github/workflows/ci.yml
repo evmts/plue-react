@@ -1245,6 +1245,10 @@ jobs:
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
             sudo install -d -m 0755 /run/sshd
+          elif [ "$RUNNER_OS" = Windows ]; then
+            choco install ffmpeg --yes --no-progress
+            ffmpeg -version
+            ffprobe -version
           fi
         shell: "bash"
       - name: "Package test targets"
@@ -1453,6 +1457,10 @@ jobs:
             if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
               sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
             fi
+          elif [ "$RUNNER_OS" = Windows ]; then
+            choco install ffmpeg --yes --no-progress
+            ffmpeg -version
+            ffprobe -version
           fi
         shell: "bash"
       - name: "Install PostgreSQL"

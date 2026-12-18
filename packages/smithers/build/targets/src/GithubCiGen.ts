@@ -1175,8 +1175,8 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     })
   }
   if (needs.apt !== undefined) {
-    // This toolchain step has no `if:` key, so its script detects the runner: a
-    // runner without apt-get (macOS, Windows) runs nothing and stays green.
+    // The script detects its runner. Windows needs both terminal media tools
+    // before Vitest starts, including the ffprobe binary absent from Playwright.
     // That needs the script to reach a POSIX shell: GitHub runs `run:` under
     // pwsh on Windows, which rejects `if command -v` as a parse error before
     // the guard can decide anything, so the step names bash, which every
@@ -1222,6 +1222,15 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
         }`,
         ...sandboxSetup,
         ...(needs.apt.packages.includes("openssh-server") ? ["  sudo install -d -m 0755 /run/sshd"] : []),
+        ...(needs.apt.packages.includes("ffmpeg") &&
+            (job.matrix?.some((row) => row.os.startsWith("windows-")) || job.runsOn?.startsWith("windows-"))
+          ? [
+            'elif [ "$RUNNER_OS" = Windows ]; then',
+            "  choco install ffmpeg --yes --no-progress",
+            "  ffmpeg -version",
+            "  ffprobe -version"
+          ]
+          : []),
         "fi"
       ].join("\n")
     })

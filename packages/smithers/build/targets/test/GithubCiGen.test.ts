@@ -1858,6 +1858,22 @@ describe("a platform matrix", () => {
   const withMatrixJob = (job: unknown, requiredJobs: ReadonlyArray<string> = []): never =>
     attrsOf({ ...goldenAttrs, gates: [], requiredJobs, jobs: [job] })
 
+  it("prepares FFmpeg and ffprobe before Windows terminal tests only when declared", () => {
+    const media = CiToolchain.Needs({ runtimes: [node], apt: CiToolchain.Apt({ packages: ["ffmpeg"] }) })
+    const rendered = render(withMatrixJob({ ...matrixJob, toolchain: media }))
+    expect(rendered).toContain('elif [ "$RUNNER_OS" = Windows ]; then')
+    expect(rendered).toContain("choco install ffmpeg --yes --no-progress")
+    expect(rendered.indexOf("ffmpeg -version")).toBeGreaterThan(rendered.indexOf("choco install"))
+    expect(rendered.indexOf("ffprobe -version")).toBeGreaterThan(rendered.indexOf("ffmpeg -version"))
+    expect(rendered.indexOf("ffprobe -version")).toBeLessThan(rendered.indexOf("Package test targets"))
+    const { matrix, matrixNameSuffix, ...single } = matrixJob
+    for (const runsOn of ["windows-latest", "ubuntu-latest"]) {
+      const output = render(withMatrixJob({ ...single, runsOn, toolchain: media }))
+      expect(output.includes("choco install ffmpeg")).toBe(runsOn === "windows-latest")
+    }
+    expect(render(withMatrixJob(matrixJob))).not.toContain("choco install ffmpeg")
+  })
+
   it("preserves literal matrix names unless the OS suffix is requested", () => {
     const { matrixNameSuffix, ...literal } = matrixJob
     expect(render(withMatrixJob(literal))).toContain("name: \"package suites\"\n")
