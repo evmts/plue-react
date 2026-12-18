@@ -80,8 +80,8 @@ describe("quickstart report", () => {
   const example = /node --input-type=commonjs -e '([\s\S]+?)' < "\$report"/.exec(guide)![1]!
   const run = (input: string) =>
     spawnSync(process.execPath, ["--input-type=commonjs", "-e", example], { input, encoding: "utf8" })
-  const baseline = { counts: { hit: 0, ran: 4, failed: 0, skipped: 0 } }
-  const normal = { counts: { hit: 1, ran: 3, failed: 0, skipped: 0 } }
+  const baseline = { ok: true, counts: { hit: 0, ran: 4, failed: 0, skipped: 0 } }
+  const normal = { ok: true, counts: { hit: 1, ran: 3, failed: 0, skipped: 0 } }
   // Counts from a ten-commit js-yaml replay with rc.23. Only the run reported jobs.
   const commits = [1, 1, 1, 0, 1, 1, 0, 1, 1, 1].map((hit, i) => ({
     commit: String(i),
@@ -104,6 +104,23 @@ describe("quickstart report", () => {
     expect(result.stdout).toContain("measured: 10")
     expect(result.stdout).toContain("baseline { hit: 0, ran: 40, failed: 0, skipped: 0 }")
     expect(result.stdout).toContain("normal { hit: 8, ran: 32, failed: 0, skipped: 0 }")
+  })
+
+  it("separates a matching failure from passing pairs and still counts every target", () => {
+    const failed = { ok: false, counts: { hit: 0, ran: 3, failed: 1, skipped: 0 } }
+    const pair = { ...commits[0], baseline: failed, normal: failed }
+    const result = run(JSON.stringify({ ...report, commits: [pair, ...commits.slice(1)] }))
+    expect(result.stdout).toContain("bothPassed: 9, bothFailed: 1, split: 0, unknown: 0")
+    expect(result.stdout).toContain("baseline { hit: 0, ran: 39, failed: 1, skipped: 0 }")
+    expect(result.stdout).toContain("normal { hit: 7, ran: 32, failed: 1, skipped: 0 }")
+  })
+
+  it("flags opposite and missing outcomes even when all target counts are present", () => {
+    const split = { ...commits[0], normal: { ...normal, ok: false } }
+    const unknown = { ...commits[1], baseline: { ...baseline, ok: undefined } }
+    const result = run(JSON.stringify({ ...report, commits: [split, unknown, ...commits.slice(2)] }))
+    expect(result.stdout).toContain("bothPassed: 8, bothFailed: 0, split: 1, unknown: 1")
+    expect(result.stdout).toContain("INCOMPLETE")
   })
 
   it("keeps missing counts unknown and flags partial results", () => {

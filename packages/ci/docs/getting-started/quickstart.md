@@ -286,6 +286,17 @@ console.log({ jobs, measured: commits.length, warmup, mismatches })
 let incomplete = history.length !== 11 || !history.every(Boolean) || new Set(history).size !== 11 ||
   !Number.isSafeInteger(jobs?.total) || jobs.total < 1 || jobs.replayed !== jobs.total ||
   mismatches !== 0 || report.stopped
+const outcomes = { bothPassed: 0, bothFailed: 0, split: 0, unknown: 0 }
+for (const pair of commits) {
+  const a = pair?.baseline?.ok
+  const b = pair?.normal?.ok
+  if (typeof a !== "boolean" || typeof b !== "boolean") outcomes.unknown++
+  else if (a !== b) outcomes.split++
+  else if (a) outcomes.bothPassed++
+  else outcomes.bothFailed++
+}
+console.log(outcomes)
+if (outcomes.unknown || outcomes.split) incomplete = true
 for (const mode of ["baseline", "normal"]) {
   const totals = {}
   for (const key of ["hit", "ran", "failed", "skipped"]) {
@@ -306,6 +317,18 @@ for (const mode of ["baseline", "normal"]) {
 if (incomplete) console.log("INCOMPLETE")
 ' < "$report"
 ```
+
+### Did all ten pairs pass?
+
+Check `bothPassed` even when `mismatches` is zero. A pair can fail in both
+modes. A `split` means one mode passed and the other failed. Inspect
+target mismatches separately, since the modes can fail on different steps.
+
+For example, if nine pairs pass, one fails in both modes and there are no
+mismatches, the target counts above cover all ten pairs. The published CLI
+(`1.0.0-rc.23`) sums `baselineWallMs` and `normalWallMs` over the nine passing
+pairs. Show the failed pair separately and label how many pairs contributed
+to each timing summary.
 
 ### Why were there zero hits?
 
