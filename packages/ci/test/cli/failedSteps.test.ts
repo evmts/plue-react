@@ -99,10 +99,19 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
   })
 
   it("stops a step that makes no progress at the limit --stall-minutes sets", async () => {
-    const blocked = "d=$(mktemp -d); mkfifo $d/pipe; cat $d/pipe"
-    const jobs = workflow("sh check.sh", "sh check.sh", blocked)
-    const root = repositoryOf({ [file]: jobs, "check.sh": "exit 0\n" })
-    const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check", "--stall-minutes", "0.1"], root)
+    // A silent process outlives the six-second limit but ends on its own if detection breaks.
+    const root = repositoryOf({ [file]: workflow("exit 0", "exit 0", "exec sleep 30") })
+    const outcome = await spawn(bin, [
+      "--commits",
+      "1",
+      "--no-apply-check",
+      "--jobs",
+      "1",
+      "--reruns",
+      "0",
+      "--stall-minutes",
+      "0.1"
+    ], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout).toMatch(
       /ci\.yml:job2 +fails on this machine: \S.*: it made no progress for 0\.1 minutes \(at \w{7}\)\n/

@@ -1,12 +1,15 @@
 import * as Effect from "effect/Effect"
-import { chmodSync, linkSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { chmodSync, linkSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it } from "vitest"
+import { parts } from "../../src/cli/parts.vibe"
 import { nodeHost as host, startWorker, workerLayout } from "../../src/cli/Saved.ts"
 import { execute } from "../../src/cli/SavedFlow.vibe"
 import { deaf } from "../../src/cli/Signals.ts"
+import { writtenFiles } from "../../src/contract/Parts.vibe"
+import { generated } from "./inProcess.vibe"
 import { commit, git, head, remove, temporary } from "./repo.ts"
 
 const scratch: Array<string> = []
@@ -97,7 +100,6 @@ describe("the saved replay", () => {
     const home = directory()
     const root = directory()
     git(root, "init", "--quiet", "--initial-branch=main")
-    commit(root, "measured", { justfile: "ci:\n    true\n" })
     const env = {
       PATH: process.env["PATH"],
       HOME: home,
@@ -105,6 +107,15 @@ describe("the saved replay", () => {
       // Our local fixture only invokes true.
       SMITHERS_CI_ALLOW_UNCONFINED: "1"
     }
+    // Commit the real generated files up front. This measures baseline and normal once,
+    // without starting another build to check the effect of adding those files.
+    commit(root, "measured", { justfile: "ci:\n    true\n" })
+    for (const file of writtenFiles(await generated(root, parts, env))) {
+      mkdirSync(join(root, dirname(file.path)), { recursive: true })
+      writeFileSync(join(root, file.path), file.content)
+    }
+    git(root, "add", "--all")
+    git(root, "commit", "--quiet", "--amend", "--no-edit")
     expect(host.revision(root, env)).toBe(head(root))
     const checkpoints: Array<string> = []
     const code = await Effect.runPromise(execute(1, root, env, deaf, (pair) => checkpoints.push(pair.commit)))
