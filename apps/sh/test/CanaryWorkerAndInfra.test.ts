@@ -82,7 +82,7 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
       }
       if (url === "https://ci.smithers.sh/pricing") return mockResp(200, "<html>Pricing Smithers</html>")
       if (url === "https://ci.smithers.sh/ci") return mockResp(200, "<html>Smithers CI</html>")
-      if (url === "https://ci.smithers.sh/status") return mockResp(200, "<html><title>Smithers CI status</title>Smithers CI status<table></table></html>")
+      if (url === "https://ci.smithers.sh/status") return mockResp(200, "<html><title>Smithers CI and Cloud status</title><h1>Smithers CI and Cloud status</h1><table><tr><th>billing sign-in required</th></tr></table></html>")
       if (url === "https://ci.smithers.sh/api/status") {
         return mockResp(200, JSON.stringify({ overall: "passing", at: 1_797_573_000_000, checks: [{ name: "a", ok: 1, ms: 10 }] }))
       }

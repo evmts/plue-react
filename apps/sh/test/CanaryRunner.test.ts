@@ -40,7 +40,7 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
         return makeResponse(200, "<html><head><title>Smithers CI</title></head><body>Smithers CI</body></html>")
       }
       if (path === "/status") {
-        return makeResponse(200, "<html><head><title>Smithers CI status</title></head><body><h1>Smithers CI status</h1><table></table></body></html>")
+        return makeResponse(200, "<html><head><title>Smithers CI and Cloud status</title></head><body><h1>Smithers CI and Cloud status</h1><table><tr><th>billing sign-in required</th></tr></table></body></html>")
       }
       if (path === "/api/status") {
         return makeResponse(200, JSON.stringify({ overall: "passing", at: nowMs - 30_000, checks: [{ name: "homepage", ok: 1, ms: 42 }] }), { "content-type": "application/json" })

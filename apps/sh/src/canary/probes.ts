@@ -106,7 +106,7 @@ const PRICING_CI_PROBES: ReadonlyArray<ProbeDefinition> = [
     name: "CI Status page (ci.smithers.sh/status)",
     group: "pricing-ci",
     url: "https://ci.smithers.sh/status",
-    mustContain: ["<title>Smithers CI status</title>", "Smithers CI status", "<table>"],
+    mustContain: ["<title>Smithers CI and Cloud status</title>", "<h1>Smithers CI and Cloud status</h1>", "<table>", "billing sign-in required"],
   }),
   {
     id: "status:ci-json",

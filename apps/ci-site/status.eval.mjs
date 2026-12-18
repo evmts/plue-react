@@ -3,6 +3,7 @@ import test from "node:test"
 import { chromium } from "playwright"
 import { site, start } from "./site.fixture.mjs"
 import { snapshot } from "./status.ts"
+import { DEFAULT_CANARY_PROBES } from "../sh/src/canary/probes.ts"
 
 const names = [
   "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart", "contact form",
@@ -62,6 +63,11 @@ test("a reader can check CI from the guides without scripts or exposing operator
   await page.goto(origin + "/docs/getting-started/quickstart")
   await page.getByRole("link", { name: "CI status", exact: true }).click()
   assert.equal(page.url(), origin + "/status")
+  // Exercise the deployed probe contract against the actual rendered page.
+  const probe = DEFAULT_CANARY_PROBES.find(p => p.id === "status:ci-html")
+  assert.ok(probe?.mustContain?.length)
+  const html = await (await fetch(origin + "/status")).text()
+  for (const marker of probe.mustContain) assert.ok(html.includes(marker), "Missing canary marker " + marker)
   assert.equal(await page.getByRole("link", { name: "Billing support" }).getAttribute("href"), "mailto:support@smithers.sh")
   assert.match(await page.locator("main").innerText(), /don’t test payments/)
   assert.equal(await page.getByRole("rowheader").count(), checks.length)
