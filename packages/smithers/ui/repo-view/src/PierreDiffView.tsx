@@ -3,7 +3,7 @@ import { processPatch, type CodeViewItem, type DiffsThemeNames, type FileDiffMet
 import { CodeView, WorkerPoolContext } from "@pierre/diffs/react";
 import { decodeGitPath, DEFAULT_THEME_KEY, type ResolvedPalette, themeRegistry, useResolvedPalette, useResolvedTheme } from "@smthrs/ui";
 import { cn } from "@smthrs/ui-css";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useInjectRepoViewCss } from "./styles";
 import { registerVibe } from "./vibe";
 import { codeViewThemeKey, useCodeViewWorkerPool } from "./workerPool";
@@ -77,7 +77,8 @@ export function patchToCodeViewItems(patch: string, selectedPath?: string | null
   if (!patch.trim()) return [];
   let files: FileDiffMetadata[];
   try {
-    files = processPatch(patch, "pierre-diff", true).files;
+    // Pierre derives cache keys from the prefix and file position alone. Neither identifies a revision.
+    files = processPatch(patch, { throwOnError: true }).files;
   } catch {
     return [];
   }
@@ -143,7 +144,14 @@ export function PierreDiffView({
   const housePalette = useResolvedPalette();
   const resolvedMode = mode ?? houseTheme;
   const resolvedPalette = palette ?? housePalette;
-  const items = useMemo(() => patchToCodeViewItems(patch, selectedPath), [patch, selectedPath]);
+  // Pierre keeps a controlled item with the same path until its version changes.
+  const [revision, setRevision] = useState({ patch, version: 0 });
+  const version = revision.patch === patch ? revision.version : revision.version + 1;
+  if (revision.patch !== patch) setRevision({ patch, version });
+  const items = useMemo(
+    () => patchToCodeViewItems(patch, selectedPath).map((item) => ({ ...item, version })),
+    [patch, selectedPath, version],
+  );
   const theme = diffsThemeForMode(resolvedMode, resolvedPalette);
   // Tokenizing runs in the theme's worker pool, as for a code view; pierre takes the pool when CodeView mounts, so the key remounts it.
   const { manager, waiting } = useCodeViewWorkerPool(theme);

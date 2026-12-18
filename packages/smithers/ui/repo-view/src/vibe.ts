@@ -1,4 +1,7 @@
-import { registerCustomLanguage, type LanguageRegistration } from "@pierre/diffs";
+import { registerCustomLanguage } from "@pierre/diffs";
+
+type TextMateLoader = Parameters<typeof registerCustomLanguage>[1];
+type LanguageRegistration = Awaited<ReturnType<TextMateLoader>>["default"][number];
 
 let registered = false;
 

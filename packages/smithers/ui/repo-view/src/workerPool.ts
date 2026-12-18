@@ -127,7 +127,8 @@ export const codeViewWorkerPool = (theme: CodeViewTheme): CodeViewPool => {
     {
       poolSize: 1,
       workerFactory: () => spawnWorker(),
-      workerInitializationTimeout: CODE_VIEW_POOL_DEADLINE_MS,
+      // Pierre retries a failed startup once. Both attempts share the public deadline.
+      workerInitializationTimeout: CODE_VIEW_POOL_DEADLINE_MS / 2,
       // Any worker error, at startup or later, moves the page to the main thread; pierre logs nothing itself.
       onWorkerError: (event) => fail(manager, `its worker failed (${(event as ErrorEvent).message || "error"})`),
     },

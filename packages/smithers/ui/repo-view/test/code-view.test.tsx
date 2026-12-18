@@ -279,7 +279,7 @@ describe("the syntax theme ids", () => {
     const ids = Object.values(themeRegistry).flatMap((theme) => [theme.syntax.shikiDark, theme.syntax.shikiLight]);
     expect(ids).toHaveLength(Object.keys(themeRegistry).length * 2);
     const highlighter = await getSharedHighlighter({ themes: ids, langs: ["typescript"] });
-    expect(highlighter.getLoadedThemes()).toEqual(expect.arrayContaining(ids));
+    for (const id of ids) expect(highlighter.getTheme(id).name).toBe(id);
   }, 60_000);
 
   test("the frame follows the house code tokens on both axes", () => {

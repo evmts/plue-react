@@ -460,10 +460,11 @@ export function CodeFileView({
     [theme, resolvedMode, monochrome, onPostRender, interactive, onTokenEnter, onTokenLeave, onTokenClick],
   );
 
-  const lineAnnotations = useMemo<LineAnnotation<AnnotationMeta>[] | undefined>(
+  // Pierre retains the last annotations when omitted. Pass an empty list to clear them.
+  const lineAnnotations = useMemo<LineAnnotation<AnnotationMeta>[]>(
     () =>
       annotations === undefined || annotations.length === 0
-        ? undefined
+        ? []
         : annotations.map((annotation) => ({ lineNumber: annotation.line, metadata: { key: annotation.key, node: annotation.node } })),
     [annotations],
   );

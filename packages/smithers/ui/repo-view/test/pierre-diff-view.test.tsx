@@ -100,6 +100,15 @@ describe("patchToCodeViewItems", () => {
     expect(model).toContain("const value = 2;");
   });
 
+  test("does not share a worker cache entry across revisions of the same path", () => {
+    for (const patch of [PATCH, PATCH.replace("value = 2", "value = 3")]) {
+      const [item] = patchToCodeViewItems(patch);
+      expect(item?.id).toBe("greet.ts");
+      expect(item?.type).toBe("diff");
+      if (item?.type === "diff") expect(item.fileDiff.cacheKey).toBeUndefined();
+    }
+  });
+
   test("selectedPath narrows a multi-file patch to the matching file", () => {
     expect(patchToCodeViewItems(TWO_FILE_PATCH).length).toBe(2);
     const only = patchToCodeViewItems(TWO_FILE_PATCH, "second.ts");
@@ -163,8 +172,10 @@ describe("PierreDiffView live render (happy-dom)", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   let container: HTMLElement | undefined;
   let root: Root | undefined;
+  const originalRect = Element.prototype.getBoundingClientRect;
 
   afterEach(async () => {
+    Element.prototype.getBoundingClientRect = originalRect;
     if (root) {
       const r = root;
       await act(async () => r.unmount());
@@ -188,6 +199,11 @@ describe("PierreDiffView live render (happy-dom)", () => {
   const HEADER_DEADLINE_MS = 30_000;
 
   async function mount(element: ReactElement): Promise<HTMLElement> {
+    // Pierre defers rendering a zero-sized viewport. Give just the CodeView
+    // root a layout box in happy-dom, which has no layout engine.
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this.classList.contains("sui-pierre-diff") ? new DOMRect(0, 0, 800, 600) : originalRect.call(this);
+    };
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -220,6 +236,21 @@ describe("PierreDiffView live render (happy-dom)", () => {
       expect(el.querySelector('[slot="header-metadata"]')?.textContent ?? "").toBe("");
     }, 90_000);
   }
+
+  test("updates the same file when a later patch adds another line", async () => {
+    const el = await mount(<PierreDiffView patch={PATCH} mode="light" />);
+    const count = () => header(el)?.querySelector("[data-additions-count]")?.textContent;
+    expect(count()).toBe("+1");
+    const next = PATCH.replace("+1,3", "+1,4").replace("+const value = 2;", "+const value = 3;\n+const extra = true;");
+    await act(async () => root!.render(<PierreDiffView patch={next} mode="light" />));
+    const deadline = Date.now() + HEADER_DEADLINE_MS;
+    while (count() !== "+2" && Date.now() < deadline) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    expect(count()).toBe("+2");
+  }, 90_000);
 
   test("the default Pierre mode follows root data-theme toggles", async () => {
     const notifyThemeChanges: (() => void)[] = [];

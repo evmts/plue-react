@@ -44,7 +44,7 @@ const holdDeadline = () => {
   const realSetTimeout = globalThis.setTimeout;
   const deadlines: Array<() => void> = [];
   const schedule = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number, ...rest: Array<unknown>) => {
-    if (ms === CODE_VIEW_POOL_DEADLINE_MS) {
+    if (ms === CODE_VIEW_POOL_DEADLINE_MS / 2) {
       deadlines.push(run);
       return deadlines.length as unknown as ReturnType<typeof setTimeout>;
     }
@@ -65,12 +65,16 @@ describe("the pool's deadline", () => {
       await until(() => timers.deadlines.length === 1);
       expect(currentCodeViewPool().state).toBe("starting");
       timers.deadlines[0]!();
+      await until(() => timers.deadlines.length === 2);
+      expect(SilentWorker.started).toHaveLength(2);
+      expect(currentCodeViewPool().state).toBe("starting");
+      timers.deadlines[1]!();
       await until(() => currentCodeViewPool().state === "failed");
       expect(currentCodeViewPool()).toEqual({ state: "failed", manager: undefined });
       expect(warning).toHaveBeenCalledTimes(1);
       expect(warning).toHaveBeenCalledWith(
         expect.stringMatching(
-          new RegExp(`^code view: highlighting stays on the main thread — its worker failed to initialize \\(.*${CODE_VIEW_POOL_DEADLINE_MS}ms\\)$`),
+          new RegExp(`^code view: highlighting stays on the main thread — its worker failed to initialize \\(.*${CODE_VIEW_POOL_DEADLINE_MS / 2}ms\\)$`),
         ),
       );
     } finally {
