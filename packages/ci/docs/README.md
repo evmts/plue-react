@@ -1,9 +1,9 @@
 ---
 title: "Smithers CI"
-description: "Fast, correct CI. Bring your own agent. Specialized for TypeScript projects and compatible with any CI."
+description: "CI that optimizes itself to your codebase. Specialized for TypeScript projects and compatible with any CI."
 ---
 
-**Fail fast. Reuse work.** Fast, correct CI—specialized for TypeScript projects and compatible with any CI (with deeper optimizations planned for Rust, Go, Python, Zig, Bazel, and Swift).
+**CI that optimizes itself to your codebase.** Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first—specialized for TypeScript projects and compatible with any CI (with deeper optimizations planned for Rust, Go, Python, Zig, Bazel, and Swift).
 
 ## Start in one line
 

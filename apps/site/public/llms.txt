@@ -95,7 +95,7 @@
 
 ## Package documentation
 
-- [smithers-ci](https://github.com/smithersai/smithers/tree/main/packages/ci/docs): Fast CI for agents
+- [smithers-ci](https://github.com/smithersai/smithers/tree/main/packages/ci/docs): CI that optimizes itself to your codebase
 - [@smthrs/errors](https://github.com/smithersai/smithers/tree/main/packages/errors/docs): SmithersError and the error codes the integration adapters raise
 - [@smthrs/fuzz](https://github.com/smithersai/smithers/tree/main/packages/fuzz/docs): Feedback-guided fuzzing and deterministic fiber simulation over Effect Arbitrary
 - [@smthrs/cli](https://github.com/smithersai/smithers/tree/main/packages/smithers/docs): Node command-line interface for Smithers control

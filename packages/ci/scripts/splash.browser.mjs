@@ -180,7 +180,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const elapsed = performance.now() - started
   t.diagnostic("Local navigation to visible copy button " + elapsed.toFixed(1) + "ms")
   assert.ok(elapsed < 2000, "local homepage must show the copy button within two seconds")
-  assert.equal(await page.locator("h1").textContent(), "Fail fast Reuse work")
+  assert.equal(await page.locator("h1").textContent(), "CI that optimizes itself to your codebase")
   assert.equal(await page.locator("h1 em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
   assert.equal(await page.locator(".logo svg").getAttribute("viewBox"), "0 0 630 108")
   assert.equal(await page.locator(".logo b").innerText(), "CI")
@@ -216,7 +216,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
-  assert.deepEqual(await page.locator(".pitch > p").allTextContents(), ["Fast, correct CI. Bring your own agent."])
+  assert.deepEqual(await page.locator(".pitch > p").allTextContents(), ["Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first—on your existing CI, with any coding agent."])
   const example = page.locator("#demo .circuit")
   assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
   assert.ok(await example.getByRole("region", { name: "What runs and why" }).isVisible())

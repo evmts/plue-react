@@ -1,6 +1,6 @@
 # Onboard me onto Smithers CI
 
-**What Smithers CI is:** Fast, correct CI—specialized for TypeScript projects and compatible with any CI. It traces exact inputs to reuse passing checks across commits and orders high-risk checks first so failures surface sooner.
+**What Smithers CI is:** CI that optimizes itself to your codebase—specialized for TypeScript projects and compatible with any CI. It traces exact inputs to reuse passing checks across commits and orders high-risk checks first so failures surface sooner.
 
 **Your goal:** Onboard me onto Smithers CI in this repository—measure how big an impact it makes on my real commit history, prove results agree, suggest small codebase or workflow improvements that unlock bigger speedups, and walk me through my options (Free open-source/self-hosted vs. Smithers Cloud).
 

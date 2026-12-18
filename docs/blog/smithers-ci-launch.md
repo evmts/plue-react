@@ -1,13 +1,13 @@
 ---
-title: "CI for Agents"
-description: "Coding agents work in seconds, but legacy CI pipelines force them to wait minutes. Smithers CI traces exact inputs, reuses passing work, and runs likely failures first."
+title: "Smithers CI: CI That Optimizes Itself to Your Codebase"
+description: "Smithers CI is fast, correct CI that optimizes itself to your codebase—tracing exact inputs to reuse passing work and learning from past PRs to run likely failures first."
 ---
 
-Coding agents work in seconds, but legacy CI pipelines force them to wait minutes. This mismatch stalls autonomous workflows, turning routine verifications into major bottlenecks.
+Coding agents work in seconds, but static CI pipelines force them to wait minutes—rerunning unchanged checks in the same rigid order on every commit. **Smithers CI is fast, correct CI that optimizes itself to your codebase.** Instead of asking you to rewrite workflows or maintain a manual build graph, it learns your repo's exact file dependencies and failure history so routine verifications stop stalling autonomous workflows.
 
-## Fast, correct builds
+## Fast, correct CI that learns your dependencies
 
-Smithers CI traces the exact files each check reads at the OS level, directly on your existing GitHub Actions—no manual build graph or workflow rewrite. Unchanged inputs reuse the prior pass. Touch a shared file like `tsconfig.json` and every dependent check reruns automatically.
+Smithers CI traces the exact files each check reads at the OS level, directly on your existing GitHub Actions—no manual build graph or workflow rewrite. As your repository evolves, Smithers automatically adapts: unchanged inputs reuse the prior pass, and touching a shared file like `tsconfig.json` reruns every dependent check automatically.
 
 ![Smithers CI demo cycling through edits to cart.ts, profile.ts, and tsconfig.json.](/blog/media/wide.gif)
 

@@ -71,9 +71,9 @@ In the five-case experiment in [How Smithers Flows work](./packages/smithers/flo
 | First step (`Plan`) reruns, same output bytes | ran | reused | reused | 1 of 3 |
 | Change the input (in that fixture) | ran | ran | ran | 3 of 3 |
 
-## Fast CI for agents (`smithers-ci`)
+## Smithers CI: CI that optimizes itself to your codebase (`smithers-ci`)
 
-[Smithers CI](https://ci.smithers.sh) supports TypeScript projects only. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
+[Smithers CI](https://ci.smithers.sh) is fast, correct CI that optimizes itself to your codebase—tracing exact file inputs to reuse unchanged checks and learning from past PRs to run likely failures first on your existing CI. It specializes in TypeScript projects and works with any CI. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
 
 ```bash
 bunx smithers-ci@1.0.0-rc.23 --commits 10
@@ -125,7 +125,7 @@ Smithers (`smithersai/smithers`, [smithers.sh](https://smithers.sh)) is the gene
 | --- | --- | --- |
 | **Core platform** | [`smithersai/smithers`](https://github.com/smithersai/smithers) ([smithers.sh](https://smithers.sh)) | Durable workflow engine, `smthrs` CLI, `@smthrs/*` Effect SDK, and Smithers Cloud coding factory (this repository). |
 | **Language layer** | [`smithersai/vibelang`](https://github.com/smithersai/vibelang) ([vibelang.sh](https://vibelang.sh)) | Domain-specific language layer (`.vibe`) on TypeScript and Effect; powers VibeLang durable flows and workspace packages. |
-| **Incremental CI** | [`smithersai/smithers-ci`](https://github.com/smithersai/smithers-ci) ([ci.smithers.sh](https://ci.smithers.sh)) | Kernel-recorded incremental CI (`smthrs-observe`), replay benchmarking, cached GitHub Actions workflows, and Lighthouse backpressure (CLI package also in [`packages/ci/`](./packages/ci/README.md)). |
+| **Incremental CI** | [`smithersai/smithers-ci`](https://github.com/smithersai/smithers-ci) ([ci.smithers.sh](https://ci.smithers.sh)) | CI that optimizes itself to your codebase: kernel-recorded incremental checks (`smthrs-observe`), predictive failure ordering, replay benchmarking, cached GitHub Actions workflows, and Lighthouse backpressure (CLI package also in [`packages/ci/`](./packages/ci/README.md)). |
 | **CI dispatch** | [`smithersai/action`](https://github.com/smithersai/action) | Official GitHub Action delegating repository CI workflows to Smithers Cloud. |
 | **VCS & sandbox hub** | [`smithersai/hub`](https://github.com/smithersai/hub) | Layer 1 CitC VCS Hub and sandbox coordination layer (content-addressed blobs, stacked changesets, overlays, Hub-to-Hub sync, Lean 4 verified invariants). |
 | **PTY multiplexer** | [`smithersai/zmux`](https://github.com/smithersai/zmux) ([smithers.sh/smithersai/zmux](https://smithers.sh/smithersai/zmux)) | Headless Zig PTY session multiplexer daemon (`zmuxd`) over UNIX-domain JSON-RPC 2.0. |

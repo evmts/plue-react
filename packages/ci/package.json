@@ -3,7 +3,7 @@
   "version": "1.0.0-rc.28",
   "license": "MIT",
   "author": "Smithers",
-  "description": "Fast CI for agents",
+  "description": "CI that optimizes itself to your codebase",
   "sideEffects": [],
   "type": "module",
   "exports": {

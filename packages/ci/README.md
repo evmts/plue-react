@@ -1,7 +1,7 @@
 # Smithers CI
 
-**Fail fast. Reuse work.**
-Fast, correct CI. Bring your own agent.
+**CI that optimizes itself to your codebase.**
+Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first—on your existing CI, with any coding agent.
 
 Smithers CI specializes in TypeScript projects and works with any CI—starting with TypeScript and expanding deeper optimizations to more ecosystems (Rust, Go, Python, Zig, Bazel, Swift).
 

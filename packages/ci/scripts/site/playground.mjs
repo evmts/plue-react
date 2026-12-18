@@ -44,7 +44,7 @@ function foundations(h) {
     h.h2.children("Spacing & radius"),
     h.div.children(...sizes.map(name => token(name, name.startsWith("r-") ? "border-radius" : "width"))),
     h.h2.children("Type"),
-    h.p.children("Geist · Fail fast. Reuse work."),
+    h.p.children("Geist · CI that optimizes itself to your codebase."),
     h.code.children("Geist Mono · src/cart.test.ts")
   )
 }

@@ -7,7 +7,7 @@ export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"
 export const LANDING_TITLE = `Smithers · ${LANDING_TAGLINE}`
-export const CI_DESCRIPTION = "Replay recent commits to see which TypeScript checks Smithers can reuse and how that changes your CI time."
+export const CI_DESCRIPTION = "CI that optimizes itself to your codebase. Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first."
 
 /** The hosted sandbox preview's import envelope (README: 100 files, 4 MiB in total). */
 export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4 MiB."
