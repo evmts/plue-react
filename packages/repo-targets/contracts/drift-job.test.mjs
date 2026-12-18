@@ -68,7 +68,7 @@ test('drift job runs every gate itself, unprivileged, with a per-SHA verdict', a
   assert.equal(job.needs, undefined, 'the verdict job depends on no other job')
   assert.equal(job.uses, undefined, 'the verdict job is not a reusable-workflow call')
   assert.equal(job['runs-on'], main.jobs.test['runs-on'], 'drift runs on the image the CI job runs on')
-  assert.equal(job['timeout-minutes'], 20, 'a clean run takes 7-10 minutes; a 10-minute cap cancels the last gates')
+  assert.equal(job['timeout-minutes'], 35, 'allow for cold declaration builds and the remaining drift gates')
   assert.equal(workflow.concurrency['cancel-in-progress'], false)
   for (const part of ['github.workflow', 'github.event_name', 'github.ref', 'github.sha']) {
     assert.ok(workflow.concurrency.group.includes(part), `drift concurrency must include ${part}`)
@@ -173,7 +173,7 @@ test('standalone root drift target owns the generated workflow', async () => {
   assert.match(drift, /workflowName:\s*['"]Drift['"]/)
   assert.match(drift, /output:\s*['"]\.github\/workflows\/drift\.yml['"]/)
   assert.match(drift, /concurrency:\s*['"]commit['"]/)
-  assert.match(source, /const driftJob[\s\S]*?timeoutMinutes:\s*20/)
+  assert.match(source, /const driftJob[\s\S]*?timeoutMinutes:\s*35\b/)
   assert.match(drift, /knownRed:\s*['"]\.github\/ci-known-red\.json['"]/, 'the generator must retain known-red when drift.yml is refreshed')
 })
 

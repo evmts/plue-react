@@ -587,9 +587,9 @@ const driftJob = {
   id: "drift",
   name: "Per-commit drift",
   runsOn: ubuntu,
-  // A clean run takes 7-10 minutes; a 10-minute cap
-  // cancelled runs before //:driftCi and //:ci, leaving a SHA with no verdict.
-  timeoutMinutes: 20,
+  // Cold declaration builds can exceed 20 minutes. Leave time for the
+  // remaining hygiene and generation checks to report a per-commit verdict.
+  timeoutMinutes: 35,
   // docs-sync loads a confined flow and needs the same native filesystem helper
   // as CI. It builds and installs as the runner user (decision 0127).
   toolchain: Smithers.CiToolchain.Needs({ runtimes: [node, bun], cargoBinaries: nativeFilesystem }),
