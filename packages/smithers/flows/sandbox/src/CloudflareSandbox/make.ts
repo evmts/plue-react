@@ -4,6 +4,7 @@
  * @since 0.1.0
  */
 
+import { digestSync } from "@smthrs/crypto"
 import * as CommandLine from "@smthrs/kernel/CommandLine"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
@@ -205,7 +206,15 @@ export const make = <Binding>(options: CloudflareSandboxOptions<Binding>): Provi
     ? { binding: options.binding as Binding, prefix: "" }
     : { binding: selected.binding, prefix: `${selected.name}-` }
   const workdir = options.workdir ?? "/workspace"
-  const remoteIdOf = (sessionKey: string): string => `${placement.prefix}${sessionSlug(sessionKey)}`
+  // The SDK limits the entire id, including the instance prefix, to 63
+  // characters. Preserve existing valid ids and bind shortened names to
+  // both the instance and the full session key.
+  const remoteIdOf = (sessionKey: string): string => {
+    const id = `${placement.prefix}${sessionSlug(sessionKey)}`
+    if (id.length <= 63 && !id.startsWith("-")) return id
+    const label = id.slice(0, 30).replace(/^-/, "s")
+    return `${label}-${digestSync(id).slice(0, 32)}`
+  }
 
   const resolve = (remoteId: string) =>
     Effect.try({
@@ -292,7 +301,9 @@ export const make = <Binding>(options: CloudflareSandboxOptions<Binding>): Provi
                   )
                 const started = yield* Effect.acquireRelease(
                   Effect.interruptible(attemptCommand(async (signal) => {
-                    const process = await sandbox.startProcess(guest.command, { ...commandOptions, signal })
+                    // AbortSignal cannot cross the Durable Object RPC boundary.
+                    // Keep it local and cancel through the process handle.
+                    const process = await sandbox.startProcess(guest.command, commandOptions)
                     // An SDK may return its handle after cancellation won the
                     // acquisition race. It must still be stopped.
                     if (signal.aborted) await process.kill()

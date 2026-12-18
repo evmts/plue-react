@@ -240,6 +240,10 @@ class FakeSandbox {
 
   async startProcess(command: string, options?: CommandOptions) {
     this.assertLive()
+    // The hosted Durable Object RPC cannot clone a local AbortSignal.
+    if (options?.signal !== undefined) {
+      throw new DOMException("AbortSignal serialization is not enabled.", "DataCloneError")
+    }
     this.events.push(`start:${command}`)
     if (this.failStart !== undefined) {
       const cause = this.failStart
@@ -336,6 +340,29 @@ const sizes = (bindingOf: (name: string) => Binding) =>
   ] as const
 
 describe("CloudflareSandbox", () => {
+  it.effect("fits long repository keys in a Cloudflare id without losing the key digest", () =>
+    Effect.gen(function*() {
+      const workerBinding = binding()
+      const provider = CloudflareSandbox.make({
+        sdk,
+        instances: sizes(() => workerBinding),
+        limits: { cpus: 4 },
+        workdir: join(root, "repository-ws"),
+        retained: true
+      })
+      const first = "evmts/evm-client-benchmarks"
+      const second = first + "-docs"
+      const session = yield* Effect.scoped(provider.acquire(first))
+      const other = yield* Effect.scoped(provider.acquire(second))
+      expect(session.remoteId.length).toBeLessThanOrEqual(63)
+      expect(session.remoteId).toMatch(/^standard-4-.*-[0-9a-f]{32}$/)
+      expect(session.remoteId).not.toBe(other.remoteId)
+      const attached = yield* Effect.scoped(provider.attach!(session))
+      expect(attached.remoteId).toBe(session.remoteId)
+      yield* provider.destroy!(session)
+      yield* provider.destroy!(other)
+    }))
+
   it.effect("adopts legacy retained machines through a noncreating lookup", () =>
     Effect.gen(function*() {
       const workerBinding = binding()
