@@ -16,8 +16,18 @@ it("routes team redemption through the bundled ShApi and the single SQLite Hub",
   let mf: Miniflare | undefined
   try {
     execFileSync(process.execPath, ["test/workerd/build-terminal-worker.mjs", built], { maxBuffer: 1024 * 1024 })
-    const modules = Object.fromEntries(await Promise.all((await readdir(built)).map(async name =>
-      [name, { type: "esm" as const, contents: await readFile(join(built, name), "utf8") }] as const)))
+    const modules = Object.fromEntries(
+      await Promise.all(
+        (await readdir(built, { recursive: true, withFileTypes: true }))
+          .filter((entry) => entry.isFile())
+          .map(async (entry) => {
+            const rel = join(entry.parentPath, entry.name).slice(built.length + 1).replaceAll("\\", "/")
+            return rel.endsWith(".wasm")
+              ? ([rel, { type: "wasm" as const, contents: await readFile(join(entry.parentPath, entry.name)) }] as const)
+              : ([rel, { type: "esm" as const, contents: await readFile(join(entry.parentPath, entry.name), "utf8") }] as const)
+          })
+      )
+    )
     mf = new Miniflare({ workers: [{ config: {
       name: worker, compatibilityDate: "2026-10-01", compatibilityFlags: ["nodejs_compat", "enable_request_signal"],
       manifest: { mainModule: "ShApi.js", modules },
