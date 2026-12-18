@@ -1365,3 +1365,256 @@ runs:
     expect(features(inventory(workflow, setup, true).jobs[0]!)).toContain("condition")
   })
 })
+
+describe("real-world workflow coverage improvements", () => {
+  it("models Swatinem/rust-cache safely and still enforces checkout, env, secret, and option boundaries", () => {
+    const { jobs } = readWorkflow(
+      file,
+      `
+on: pull_request
+jobs:
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - id: rc
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: packages/compiler }
+      - run: echo "hit=\${{ steps.rc.outputs.cache-hit }}"
+  reads-unknown-output:
+    runs-on: ubuntu-latest
+    steps:
+      - id: rc
+        uses: Swatinem/rust-cache@v2
+      - run: echo "\${{ steps.rc.outputs.other }}"
+  reads-cargo-inc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Swatinem/rust-cache@v2
+      - run: echo "$CARGO_INCREMENTAL"
+  stale-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - run: node -v
+  with-secret:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Swatinem/rust-cache@v2
+        with: { env-vars: "\${{ secrets.CARGO_REG_TOKEN }}" }
+      - run: cargo test
+  bad-options:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Swatinem/rust-cache@v2
+        with: { cmd-format: "sccache {}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-provider: warpbuild }
+      - uses: Swatinem/rust-cache@v2
+        with: { lookup-only: true }
+      - uses: Swatinem/rust-cache@v2
+        with: "not-a-mapping"
+      - run: cargo test
+`,
+      { read: (p) => p === ".nvmrc" ? "24.0.0\n" : undefined }
+    )
+    expect(features(jobs[0]!)).toEqual(["host-action", "host-action", "host-action"])
+    expect(jobs[0]?.steps[0]?.command).toBe("echo \"hit=\"")
+    expect(features(jobs[1]!)).toContain("expression")
+    expect(features(jobs[2]!)).toContain("runner-variable")
+    expect(features(jobs[3]!)).toContain("uses")
+    expect(features(jobs[4]!)).toContain("secret")
+    expect(jobs[5]?.unsupported.filter((entry) => entry.feature === "uses")).toHaveLength(4)
+  })
+
+  it("accepts runs-on with labels-only mapping and still rejects runner groups", () => {
+    const { jobs } = read(`
+on: pull_request
+jobs:
+  single:
+    runs-on:
+      labels: ubuntu-latest
+    steps: [{ run: echo ok }]
+  list:
+    runs-on:
+      labels: [ubuntu-latest, x64]
+    steps: [{ run: echo ok }]
+  grouped:
+    runs-on:
+      group: fleet
+      labels: ubuntu-latest
+    steps: [{ run: echo ok }]
+  bad-labels:
+    runs-on:
+      labels: 42
+    steps: [{ run: echo ok }]
+`)
+    expect(jobs[0]?.runsOn).toBe("ubuntu-latest")
+    expect(jobs[0]?.unsupported).toEqual([])
+    expect(jobs[1]?.runsOn).toBe("ubuntu-latest,x64")
+    expect(jobs[1]?.unsupported).toEqual([])
+    expect(features(jobs[2]!)).toContain("runner")
+    expect(features(jobs[3]!)).toContain("runner")
+  })
+
+  it("allows optional string matrix keys alongside runtime outputs, while keeping numeric keys typed", () => {
+    const { jobs } = read(`
+on: pull_request
+jobs:
+  optional-str:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: default }
+          - { name: firefox, browser: firefox }
+    steps:
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: .cache, key: k }
+      - if: matrix.browser && matrix.browser != 'chromium' && steps.cache.outputs.cache-hit != 'true'
+        run: echo "install \${{ matrix.browser }}"
+  optional-num:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: a }
+          - { name: b, count: 0 }
+    steps:
+      - id: step1
+        run: echo "ok=1" >> "$GITHUB_OUTPUT"
+      - if: matrix.count && steps.step1.outputs.ok == '1'
+        run: echo hi
+`)
+    expect(jobs[0]?.unsupported.filter((entry) => entry.feature !== "host-action")).toEqual([])
+    expect(features(jobs[1]!)).toContain("expression")
+  })
+
+  it("resolves composite expression shells and skips Windows-only PowerShell steps on cross-OS matrices", () => {
+    const action = `
+inputs:
+  shell:
+    default: bash
+runs:
+  using: composite
+  steps:
+    - if: inputs.shell == 'bash'
+      shell: bash
+      run: echo posix
+    - if: inputs.shell != 'bash'
+      shell: \${{ inputs.shell }}
+      run: Write-Host win
+`
+    const literalAction = `
+inputs:
+  shell:
+    default: bash
+runs:
+  using: composite
+  steps:
+    - shell: \${{ inputs.shell }}
+      run: echo literal
+`
+    const readFile = (p: string) =>
+      p === ".github/actions/run/action.yml"
+        ? action
+        : p === ".github/actions/lit/action.yml"
+        ? literalAction
+        : undefined
+    const { jobs } = readWorkflow(
+      file,
+      `
+on: pull_request
+jobs:
+  cross-os:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: ./.github/actions/run
+        with:
+          shell: \${{ matrix.os == 'windows-latest' && 'pwsh' || 'bash' }}
+  literal-input:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/lit
+        with: { shell: bash }
+  cross-os-all-bash:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: ./.github/actions/lit
+        with:
+          shell: \${{ matrix.os == 'windows-latest' && 'pwsh' || 'bash' }}
+  linux-pwsh:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: ./.github/actions/lit
+        with:
+          shell: \${{ matrix.os == 'ubuntu-latest' && 'pwsh' || 'bash' }}
+  mixed-posix:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: ./.github/actions/lit
+        with:
+          shell: \${{ matrix.os == 'ubuntu-latest' && 'bash' || 'sh' }}
+  runtime-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - id: pick
+        run: echo "s=bash" >> "$GITHUB_OUTPUT"
+      - shell: \${{ steps.pick.outputs.s }}
+        run: echo nope
+  secret-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: \${{ secrets.MY_SHELL }}
+        run: echo nope
+  literal-bad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/lit
+        with: { shell: pwsh }
+  matrix-runtime-and-bad-format:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - id: pick
+        run: echo "s=bash" >> "$GITHUB_OUTPUT"
+      - if: \${{ !startsWith(matrix.os, 'windows') }}
+        shell: \${{ steps.pick.outputs.s }}
+        run: echo nope
+      - if: \${{ !startsWith(matrix.os, 'windows') }}
+        shell: \${{ format('{9}', matrix.os) }}
+        run: echo nope
+`,
+      { read: readFile }
+    )
+    expect(jobs[0]?.unsupported.map((entry) => entry.feature)).toEqual(["condition-false"])
+    expect(jobs[0]?.steps.map((step) => step.command)).toEqual(["echo posix"])
+    expect(jobs[1]?.unsupported).toEqual([])
+    expect(jobs[2]?.unsupported).toEqual([])
+    expect(features(jobs[3]!)).toContain("shell")
+    expect(features(jobs[4]!)).toContain("shell")
+    expect(features(jobs[5]!)).toContain("shell")
+    expect(features(jobs[6]!)).toContain("shell")
+    expect(features(jobs[7]!)).toContain("shell")
+    expect(jobs[8]?.unsupported.filter((entry) => entry.feature === "shell")).toHaveLength(2)
+  })
+})

@@ -179,7 +179,14 @@ describe("readSetup", () => {
     const pin = { "node-version-file": ".nvmrc" }
     const files = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" }
     for (const [cache, file] of Object.entries(files)) {
-      for (const extra of [{}, { "cache-dependency-path": `compiler/${file}` }]) {
+      for (
+        const extra of [
+          {},
+          { "cache-dependency-path": `compiler/${file}` },
+          { "registry-url": "https://registry.npmjs.org" },
+          { "registry-url": "https://registry.npmjs.org/" }
+        ]
+      ) {
         expect(readSetup(uses, { ...pin, cache, ...extra }, () => "v24.22.1\n"))
           .toEqual({ tools: [{ name: "node", version: "24.22.1" }] })
       }
@@ -420,5 +427,71 @@ describe("readSetup", () => {
     expect(readSetup("actions-rust-lang/setup-rust-toolchain@v1", { rustflags: "" })).toEqual({
       tools: [{ name: "rust" }]
     })
+  })
+
+  it("reads pnpm/setup with an explicit runtime, install default, and strict input checks", () => {
+    expect(readSetup("pnpm/setup@v3", { runtime: "node@24", cache: true })).toEqual({
+      tools: [{ name: "pnpm" }, { name: "node", version: "24" }],
+      command: "pnpm install"
+    })
+    expect(readSetup("pnpm/setup@v3", { version: "12.0.0", runtime: "node@${{ inputs.node-version }}" })).toEqual({
+      tools: [{ name: "pnpm", version: "12.0.0" }, { name: "node", version: "${{ inputs.node-version }}" }],
+      command: "pnpm install"
+    })
+    expect(readSetup("pnpm/setup@v3", { runtime: "bun", install: false })).toEqual({
+      tools: [{ name: "pnpm" }, { name: "bun" }]
+    })
+    expect(readSetup("pnpm/setup@v3", { runtime: "deno@2.1.0", install: "true", "require-lockfile": true })).toEqual({
+      tools: [{ name: "pnpm" }, { name: "deno", version: "2.1.0" }],
+      command: "pnpm install --frozen-lockfile"
+    })
+    expect(readSetup("pnpm/setup@v3", { runtime: "node@24", "working-directory": ".", install: "false" })).toEqual({
+      tools: [{ name: "pnpm" }, { name: "node", version: "24" }]
+    })
+    for (
+      const bad of [
+        {},
+        { runtime: "python@3.12" },
+        { runtime: "node@" },
+        { runtime: "node@24@extra" },
+        { runtime: "node@24", dest: "/opt/pnpm" },
+        { runtime: "node@24", "working-directory": "apps/web" },
+        { runtime: "node@24", cache: "yes" },
+        { runtime: "node@24", cache: true, "save-cache": false },
+        { runtime: "node@24", "require-lockfile": "maybe" },
+        { runtime: "node@24", install: "custom" }
+      ]
+    ) {
+      expect(readSetup("pnpm/setup@v3", bad)?.problem, JSON.stringify(bad)).toBeDefined()
+    }
+  })
+
+  it("reads nubjs/setup-nub with optional node-version and rejects mutating registry/directory options", () => {
+    expect(readSetup("nubjs/setup-nub@v0", { "nub-version": "0.8.3" })).toEqual({
+      tools: [{ name: "nub", version: "0.8.3" }]
+    })
+    expect(readSetup("nubjs/setup-nub@v0", { "nub-version": "0.8.3", "node-version": "${{ matrix.node }}" })).toEqual({
+      tools: [{ name: "nub", version: "0.8.3" }, { name: "node", version: "${{ matrix.node }}" }]
+    })
+    expect(
+      readSetup("nubjs/setup-nub@v0", {
+        version: "0.8.3",
+        "registry-url": "https://registry.npmjs.org",
+        "working-directory": ".",
+        "always-auth": false
+      })
+    ).toEqual({
+      tools: [{ name: "nub", version: "0.8.3" }]
+    })
+    for (
+      const bad of [
+        { "nub-version": "0.8.3", scope: "@acme" },
+        { "nub-version": "0.8.3", "working-directory": "packages/app" },
+        { "nub-version": "0.8.3", "registry-url": "https://npm.pkg.github.com" },
+        { "nub-version": "0.8.3", "always-auth": true }
+      ]
+    ) {
+      expect(readSetup("nubjs/setup-nub@v0", bad)?.problem, JSON.stringify(bad)).toBeDefined()
+    }
   })
 })

@@ -54,3 +54,48 @@ it("names a missing prerequisite but keeps a native workspace's source jobs desc
   const native = { ...source, unsupported: [{ feature: "smithers-build", detail: "WORKSPACE.ts" }] }
   expect(withStaticExclusions(native)).toBe(native)
 })
+
+it("never admits secret, deploy-environment, or write-permission jobs when TURBO_TEAM/TURBO_TOKEN are present", () =>
+  check(
+    Arbitrary.all({
+      kind: Arbitrary.schema(Schema.Literals(["secret", "environment", "write-permission", "clean"])),
+      hasTurboVar: Arbitrary.schema(Schema.Boolean),
+      hasTurboSecret: Arbitrary.schema(Schema.Boolean)
+    }),
+    171227,
+    ({ kind, hasTurboVar, hasTurboSecret }) => {
+      const env: Record<string, string> = {
+        ...(hasTurboSecret ? { TURBO_TOKEN: "${{ secrets.TURBO_TOKEN }}" } : {}),
+        ...(hasTurboVar ? { TURBO_TEAM: "${{ vars.TURBO_TEAM }}" } : {}),
+        ...(kind === "secret" ? { DEPLOY_TOKEN: "${{ secrets.DEPLOY_TOKEN }}" } : {})
+      }
+      const source = inventory({
+        target: {
+          "runs-on": "ubuntu-latest",
+          ...(kind === "environment" ? { environment: "production" } : {}),
+          ...(kind === "write-permission" ? { permissions: { contents: "write" } } : {}),
+          env,
+          steps: [
+            { uses: "actions/checkout@v4" },
+            { run: "pnpm test" }
+          ]
+        },
+        downstream: {
+          "runs-on": "ubuntu-latest",
+          needs: "target",
+          steps: [{ uses: "actions/checkout@v4" }, { run: "pnpm verify" }]
+        }
+      })
+      const listing = withStaticExclusions(source)
+      if (kind === "clean") {
+        expect(listing.staticExclusions).toBeUndefined()
+      } else {
+        expect(listing.staticExclusions?.map((entry) => entry.job).sort()).toEqual([
+          "pr.yml:downstream",
+          "pr.yml:target"
+        ])
+        const targetReasons = listing.staticExclusions?.find((entry) => entry.job === "pr.yml:target")?.reasons ?? []
+        expect(targetReasons.map((reason) => reason.feature)).toContain(kind)
+      }
+    }
+  ))

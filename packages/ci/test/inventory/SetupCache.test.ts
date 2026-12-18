@@ -408,6 +408,14 @@ describe("setupCache", () => {
     expect(setupCache("actions/setup-python@v5", {})).toBeUndefined()
     expect(setupCache("actions/setup-java@v4", { cache: "maven" })).toBeUndefined()
     expect(setupCache("oven-sh/setup-bun@v2", {})).toBeUndefined()
+    expect(setupCache("pnpm/setup@v3", {})).toBeUndefined()
+    expect(setupCache("pnpm/setup@v3", { cache: false })).toBeUndefined()
+    expect(setupCache("pnpm/setup@v3", { cache: true, "save-cache": false })).toBeUndefined()
+    const pnpmSetup = setupCache("pnpm/setup@v3", { cache: true, "cache-dependency-path": "apps/pnpm-lock.yaml" })
+    expect(pnpmSetup?.paths).toBe("pnpm store path --silent")
+    expect(pnpmSetup?.key).toContain("pnpm-setup-cache-")
+    expect(pnpmSetup?.lock).toBe("${{ hashFiles('apps/pnpm-lock.yaml') }}")
+    expect(pnpmSetup?.missing.stops).toBe(false)
   })
 
   it("names the tool's version in the key when the step gives one, by number or by file", () => {

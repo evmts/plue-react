@@ -71,6 +71,7 @@ export interface Setup {
 const otherNames: ReadonlyMap<string, string> = new Map([
   ["actions-rs/toolchain", "rust"],
   ["jdx/mise-action", "mise"],
+  ["pnpm/setup", "pnpm"],
   ["subosito/flutter-action", "flutter"],
   ["taiki-e/install-action", ""]
 ])
@@ -120,7 +121,7 @@ const modeled = new Set([
   "docker/setup-buildx-action", "docker/setup-compose-action", "bufbuild/buf-setup-action", "snok/install-poetry",
   "determinatesystems/nix-installer-action", "dtolnay/rust-toolchain", "r-lib/actions/setup-r", "supabase/setup-cli",
   "actions-rust-lang/setup-rust-toolchain", "homebrew/actions/setup-homebrew", "hashicorp/setup-terraform",
-  "mlugg/setup-zig", "gradle/actions/setup-gradle"
+  "mlugg/setup-zig", "gradle/actions/setup-gradle", "nubjs/setup-nub"
 ])
 
 /** The tool an action's name says it sets up, or `undefined` when its name says no such thing. */
@@ -180,12 +181,84 @@ const tool = (name: string, version: string | undefined): SetupTool =>
 
 const isOn = (value: unknown): boolean => value === true || value === "true"
 const isOff = (value: unknown): boolean => value === undefined || value === null || value === false || value === "false"
+const isDefaultNpmRegistry = (value: unknown): boolean =>
+  typeof value === "string" && (value === "https://registry.npmjs.org" || value === "https://registry.npmjs.org/")
+const isDefaultDirectory = (value: unknown): boolean => {
+  if (value === undefined || value === null) return true
+  const text = asScalar(value)
+  return text === "" || text === "."
+}
+
+const pnpmRuntimes: ReadonlySet<string> = new Set(["node", "bun", "deno"])
+
+/** Parses `pnpm/setup`'s `runtime` input (`node`, `node@24`, `node@${{ inputs.node-version }}`). */
+const parsePnpmRuntime = (raw: string): SetupTool | undefined => {
+  const at = raw.indexOf("@")
+  const name = (at === -1 ? raw : raw.slice(0, at)).trim()
+  if (!pnpmRuntimes.has(name)) return undefined
+  if (at === -1) return { name }
+  const version = raw.slice(at + 1).trim()
+  return version === "" || version.includes("@") ? undefined : { name, version }
+}
+
+const pnpmSetupInputs: ReadonlySet<string> = new Set([
+  "version", "runtime", "cache", "save-cache", "cache-dependency-path",
+  "install", "require-lockfile", "working-directory", "token"
+])
+
+const nubSetupInputs: ReadonlySet<string> = new Set([
+  "nub-version", "version", "node-version", "node-version-file",
+  "cache", "package-manager-cache", "cache-dependency-path", "cache-key-prefix",
+  "check-latest", "architecture", "token", "working-directory", "registry-url", "always-auth"
+])
 
 /**
  * What a setup action does besides putting its tool on the machine: a command it runs, which the job then runs
  * too, or something the steps after it see that was not read, which keeps the job from being run.
  */
 const alsoDoes = (action: string, inputs: Record<string, unknown>): Pick<Setup, "command" | "problem"> => {
+  if (action === "pnpm/setup") {
+    if (Object.keys(inputs).some((key) => !pnpmSetupInputs.has(key))) {
+      return { problem: "uses pnpm/setup options that were not read" }
+    }
+    const rawRuntime = input(inputs, "runtime")
+    if (rawRuntime === undefined || parsePnpmRuntime(rawRuntime) === undefined) {
+      return { problem: "selects its runtime in a way that was not read (runtime)" }
+    }
+    if (!isDefaultDirectory(inputs["working-directory"])) {
+      return { problem: "runs in another working-directory" }
+    }
+    if (!isOff(inputs["cache"]) && !isOn(inputs["cache"])) {
+      return { problem: "uses a non-boolean cache option" }
+    }
+    if (isOn(inputs["cache"]) && inputs["save-cache"] !== undefined && !isOn(inputs["save-cache"])) {
+      return { problem: "uses a save-cache option that was not read" }
+    }
+    if (!isOff(inputs["require-lockfile"]) && !isOn(inputs["require-lockfile"])) {
+      return { problem: "uses a non-boolean require-lockfile option" }
+    }
+    const install = inputs["install"]
+    if (install === false || install === "false") return {}
+    if (install === undefined || install === null || isOn(install)) {
+      return { command: isOn(inputs["require-lockfile"]) ? "pnpm install --frozen-lockfile" : "pnpm install" }
+    }
+    return { problem: "uses an unmodeled install option" }
+  }
+  if (action === "nubjs/setup-nub") {
+    if (Object.keys(inputs).some((key) => !nubSetupInputs.has(key))) {
+      return { problem: "uses setup-nub options that were not read" }
+    }
+    if (!isDefaultDirectory(inputs["working-directory"])) {
+      return { problem: "runs in another working-directory" }
+    }
+    if (inputs["registry-url"] !== undefined && inputs["registry-url"] !== "" && !isDefaultNpmRegistry(inputs["registry-url"])) {
+      return { problem: "configures a custom npm registry" }
+    }
+    if (!isOff(inputs["always-auth"])) {
+      return { problem: "configures registry authentication (always-auth)" }
+    }
+    return {}
+  }
   if (action === "denoland/setup-deno") {
     // v1 and v2 have different defaults. Accept only explicit versions the machine check can compare.
     const version = input(inputs, "deno-version")
@@ -226,6 +299,15 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
     return version === undefined ? [] : [tool("gradle", version)]
   }
   const own = tool(name, versionOf(action, name, inputs, ref))
+  if (action === "pnpm/setup") {
+    const raw = input(inputs, "runtime")
+    const runtime = raw === undefined ? undefined : parsePnpmRuntime(raw)
+    return runtime === undefined ? [own] : [own, runtime]
+  }
+  if (action === "nubjs/setup-nub") {
+    const node = input(inputs, "node-version")
+    return node === undefined ? [own] : [own, tool("node", node)]
+  }
   // uv is told which Python to run, which is a version of Python the job asks for.
   const python = action === "astral-sh/setup-uv" ? input(inputs, "python-version") : undefined
   return python === undefined ? [own] : [own, tool("python", python)]
@@ -234,7 +316,10 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
 /** A modeled package cache does not change which Node version the file selects. */
 const withNodeCache = (action: string, inputs: Record<string, unknown>): boolean => {
   if (action !== "actions/setup-node") return false
-  if (Object.keys(inputs).some((key) => !["node-version-file", "cache", "cache-dependency-path"].includes(key))) {
+  if (Object.keys(inputs).some((key) => !["node-version-file", "cache", "cache-dependency-path", "registry-url"].includes(key))) {
+    return false
+  }
+  if (inputs["registry-url"] !== undefined && !isDefaultNpmRegistry(inputs["registry-url"])) {
     return false
   }
   const path = inputs["cache-dependency-path"]

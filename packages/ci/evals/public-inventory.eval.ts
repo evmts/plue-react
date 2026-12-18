@@ -27,7 +27,7 @@ const samples = [{
   "workflow": "ci.yml",
   "files": [".github/actions/perf-measures/action.yml", ".tool-versions"],
   "total": 10,
-  "minimum": ["ci.yml:node"],
+  "minimum": ["ci.yml:deno", "ci.yml:node"],
   "credentialed": ["ci.yml:main"]
 }, {
   "repo": "sveltejs/kit",
@@ -35,7 +35,7 @@ const samples = [{
   "workflow": "ci.yml",
   "files": [".github/actions/node-setup/action.yml", ".github/actions/playwright-setup/action.yml"],
   "total": 3,
-  "minimum": [],
+  "minimum": ["ci.yml:lint-all", "ci.yml:test", "ci.yml:e2e"],
   "credentialed": []
 }, {
   "repo": "sindresorhus/ky",
@@ -57,9 +57,22 @@ const samples = [{
   "repo": "microsoft/playwright",
   "sha": "0b205ff363fc13439360e0d8bc1a7d4d65229eaa",
   "workflow": "pr-tests-primary.yml",
-  "files": [".github/actions/run-test/action.yml", ".github/actions/upload-blob-report/action.yml"],
+  "files": [
+    ".github/actions/run-test/action.yml",
+    ".github/actions/ci-env/action.yml",
+    ".github/actions/upload-blob-report/action.yml",
+    ".github/actions/upload-parquet-report/action.yml"
+  ],
   "total": 7,
-  "minimum": ["pr-tests-primary.yml:test_vscode_extension"],
+  "minimum": [
+    "pr-tests-primary.yml:test_linux",
+    "pr-tests-primary.yml:test_test_runner",
+    "pr-tests-primary.yml:test_test_runner_bun",
+    "pr-tests-primary.yml:test_test_runner_mac",
+    "pr-tests-primary.yml:test_web_components",
+    "pr-tests-primary.yml:test_vscode_extension",
+    "pr-tests-primary.yml:test_package_installations"
+  ],
   "credentialed": []
 }, {
   "repo": "solidjs/solid",
@@ -67,7 +80,7 @@ const samples = [{
   "workflow": "main-ci.yml",
   "files": [".nvmrc"],
   "total": 3,
-  "minimum": ["main-ci.yml:babel-8"],
+  "minimum": ["main-ci.yml:job", "main-ci.yml:babel-8", "main-ci.yml:lowered-show"],
   "credentialed": []
 }, {
   "repo": "tailwindlabs/tailwindcss",
@@ -83,7 +96,13 @@ const samples = [{
   "workflow": "main.yml",
   "files": [".github/setup/action.yml", ".nvmrc"],
   "total": 7,
-  "minimum": [],
+  "minimum": [
+    "main.yml:build",
+    "main.yml:typecheck",
+    "main.yml:verify-packed",
+    "main.yml:typecheck-www",
+    "main.yml:monotest-build"
+  ],
   "credentialed": ["main.yml:e2e"]
 }, {
   "repo": "shadcn-ui/ui",
@@ -99,7 +118,7 @@ const samples = [{
   "workflow": "test.yml",
   "files": [".nvmrc"],
   "total": 3,
-  "minimum": [],
+  "minimum": ["test.yml:test-node", "test.yml:lint", "test.yml:check-circular"],
   "credentialed": []
 }]
 

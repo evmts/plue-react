@@ -147,6 +147,18 @@ export const setupCache = (uses: string, inputs: unknown): SetupCache | undefine
       }
     }
   }
+  if (action === "pnpm/setup") {
+    if (asked !== "true" || asScalar(given["save-cache"]) === "false") return undefined
+    const manager = node["pnpm"]!
+    return {
+      paths: manager.paths,
+      ...keyed("pnpm-setup-cache", `hashFiles(${quoted(lockfiles(given, manager.own))})`),
+      missing: {
+        said: `Dependencies lock file is not found in $GITHUB_WORKSPACE. Supported file patterns: ${manager.found}`,
+        stops: false
+      }
+    }
+  }
   if (action === "actions/setup-go") {
     // "Caching dependency files and build outputs": on by default from version 4; `cache: false` turns it off.
     if (asked === "false" || (asked !== "true" && !goCaches(ref))) return undefined

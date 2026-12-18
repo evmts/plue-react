@@ -69,10 +69,12 @@ import {
   fields,
   fill,
   type Filled,
+  finish,
   type Part,
   type Residual,
   type Scope as Expressions,
   split,
+  toText,
   truthy,
   unknown,
   type Value,
@@ -155,8 +157,10 @@ interface Shape {
   readonly key: string
   readonly workflow: string
   readonly matrix: Matrix
-  /** Matrix keys whose value is text in every variant: only these can be compared. */
+  /** Matrix keys whose value is text (or absent/null) in every variant: only these can be compared. */
   readonly textKeys: ReadonlySet<string>
+  /** Matrix keys that are absent or null in at least one variant. */
+  readonly nullableKeys: ReadonlySet<string>
 }
 
 /** One job while its steps are read. */
@@ -265,14 +269,14 @@ const contextOf = (filled: Filled): Context => {
 }
 
 const matrixContext = (state: Shape): Context => {
-  const { matrix, textKeys } = state
+  const { matrix, nullableKeys, textKeys } = state
   if (matrix.problem !== undefined) return unknown(`the matrix is not known before the run (${matrix.problem})`)
   // GitHub reads a matrix key without case.
   const written = new Map([...matrix.keys].map((key) => [key.toLowerCase(), key]))
   const under = (lower: string): Context | undefined => {
     const key = written.get(lower)
     if (key !== undefined) {
-      return variable(`matrix:${key}`, `matrix.${key}`, false, !textKeys.has(key))
+      return variable(`matrix:${key}`, `matrix.${key}`, nullableKeys.has(key), !textKeys.has(key))
     }
     return [...written.keys()].some((other) => other.startsWith(`${lower}.`))
       ? fields((name) => under(`${lower}.${name}`))
@@ -756,25 +760,61 @@ const addRun = (
 
 const noDefaults: RunDefaults = { shell: undefined, cwd: undefined }
 
+const matrixOnly = (node: Residual): boolean => {
+  if (node.kind === "literal") return true
+  if (node.kind === "variable") return node.variable.id.startsWith("matrix:")
+  if (node.kind === "not") return matrixOnly(node.operand)
+  return node.kind === "call" ? node.args.every(matrixOnly) : matrixOnly(node.left) && matrixOnly(node.right)
+}
+
+const evaluateVariant = (node: Residual, typed: Readonly<Record<string, Value>>): Value | undefined => {
+  if (!matrixOnly(node)) return undefined
+  const done = finish(node, (found) => {
+    const key = found.id.slice("matrix:".length)
+    return Object.hasOwn(typed, key) ? typed[key]! : null
+  })
+  return done.kind === "ok" ? done.value : undefined
+}
+
 /**
- * A job has one command per step. Read a shell named by a matrix key only when every variant
- * we can run names the same POSIX shell. As for the default shell, Windows stays with Actions.
+ * A job has one command per step. Resolve an expression shell to a literal POSIX shell, or across
+ * every non-Windows matrix variant where the step can run. Skip a step that only runs on Windows.
  */
-const matrixShell = (shell: string, state: JobState): ReadonlyArray<string> | undefined => {
-  const ref = /^\$\{\{\s*matrix\.([a-zA-Z_][\w-]*(?:\.[a-zA-Z_][\w-]*)*)\s*\}\}$/.exec(shell)
-  if (ref === null) return undefined
-  const { job, matrix } = state
+const resolveShell = (
+  rawShell: string,
+  context: StepContext
+): { readonly kind: "shell"; readonly start: ReadonlyArray<string> } | { readonly kind: "skip" } | undefined => {
+  const direct = shellStart(rawShell)
+  if (direct !== undefined) return { kind: "shell", start: direct }
+  const filled = fill(rawShell, context.reads)
+  if (filled.kind !== "ok") return undefined
+  const text = textOf(filled.parts)
+  if (text !== undefined && !text.includes("${{")) {
+    const literal = shellStart(text)
+    return literal === undefined ? undefined : { kind: "shell", start: literal }
+  }
+  const { state } = context
+  const { job, matrix, windowsOnly: onlyWindows } = state
+  if (onlyWindows || matrix.variants.length === 0 || matrix.typedVariants === undefined) return undefined
+  const shellNode = residualOf(filled.parts)
   const runners = runnersOf(job, matrix)
-  const key = ref[1] as string
   const names = new Set<string>()
-  for (const [index, variant] of matrix.variants.entries()) {
+  let active = 0
+  for (const [index, typed] of matrix.typedVariants.entries()) {
     if (hostOf(runners?.[index]) === "win32") continue
-    if (!Object.hasOwn(variant, key)) return undefined
-    const name = variant[key]
+    if (context.ran.kind === "when") {
+      const cond = evaluateVariant(context.ran.residual, typed)
+      if (cond !== undefined && !truthy(cond)) continue
+    }
+    active += 1
+    const val = evaluateVariant(shellNode, typed)
+    if (val === undefined) return undefined
+    const name = toText(val)
     if (name !== "bash" && name !== "sh") return undefined
     names.add(name)
   }
-  return names.size === 1 ? shellStart([...names][0]) : undefined
+  if (active === 0) return { kind: "skip" }
+  return names.size === 1 ? { kind: "shell", start: shellStart([...names][0])! } : undefined
 }
 
 const readRun = (context: StepContext, raw: Record<string, unknown>, run: string): void => {
@@ -787,8 +827,14 @@ const readRun = (context: StepContext, raw: Record<string, unknown>, run: string
   if (rawShell !== undefined && typeof rawShell !== "string") {
     return note(job, "shell", `${where} names its shell with a value that is not text`)
   }
-  const start = shellStart(rawShell) ?? matrixShell(rawShell as string, state)
-  if (start === undefined) return note(job, "shell", `${where} runs in ${rawShell}`)
+  const resolved = rawShell === undefined
+    ? { kind: "shell" as const, start: shellStart(undefined)! }
+    : resolveShell(rawShell, context)
+  if (resolved === undefined) return note(job, "shell", `${where} runs in ${rawShell}`)
+  if (resolved.kind === "skip") {
+    return note(job, conditionFalse, `${where} runs only on Windows variants`)
+  }
+  const start = resolved.start
   if (rawShell === undefined && windowsOnly) return note(job, "shell", `${where} runs in PowerShell on Windows`)
 
   const script = fill(run, reads)
@@ -965,6 +1011,23 @@ const matrixDeno = (context: StepContext, uses: string, inputs: unknown): string
   return key
 }
 
+const rustCacheProblem = (inputs: unknown): string | undefined => {
+  if (inputs !== undefined && !isRecord(inputs)) return "has non-mapping inputs"
+  const given = actionInputs(inputs)
+  if (given["cmd-format"] !== undefined && asScalar(given["cmd-format"]) !== "") {
+    return "uses a custom cmd-format"
+  }
+  const provider = asScalar(given["cache-provider"])?.trim().toLowerCase()
+  if (given["cache-provider"] !== undefined && provider !== "" && provider !== "github") {
+    return "uses an external cache-provider"
+  }
+  const lookupOnly = asScalar(given["lookup-only"])?.trim().toLowerCase()
+  if (given["lookup-only"] !== undefined && lookupOnly !== "" && lookupOnly !== "false") {
+    return "uses lookup-only"
+  }
+  return undefined
+}
+
 const readUses = (context: StepContext, raw: Record<string, unknown>, uses: string): StepRecord => {
   const { ran, reads, state, where } = context
   const { job } = state
@@ -977,8 +1040,23 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
   }
   // A command before setup could have changed the version file, so only read a fresh checkout.
   // Restores and downloads may replace a version file even without a shell step.
-  if (action === "actions/cache" || action === "actions/cache/restore" || action === "actions/download-artifact") {
+  if (
+    action === "actions/cache" || action === "actions/cache/restore" || action === "actions/download-artifact"
+    || action === "swatinem/rust-cache"
+  ) {
     state.checkedOut = false
+  }
+  if (action === "swatinem/rust-cache") {
+    const received = secretsIn(raw["with"], reads)
+    if (received.length > 0) note(job, receivesSecret, `${where}: ${uses} receives ${received.join(", ")}`)
+    const problem = rustCacheProblem(raw["with"])
+    if (problem !== undefined) {
+      note(job, "uses", `${uses} ${problem} (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    state.setupNames.add("CARGO_INCREMENTAL")
+    note(job, hostAction, `${uses} has no command to run`)
+    return recordOf(ran, fields((name) => name === "cache-hit" ? value("") : noOutput), undefined)
   }
   // A generated runner cannot reproduce a file-based Deno setup. Only resolve it for local replay.
   const canRead = state.checkedOut && !state.ran && !(state.facts.applied && action === "denoland/setup-deno")
@@ -1348,9 +1426,16 @@ const fillReferencedKeys = (job: Draft, matrix: Matrix): Draft => {
   }
 }
 
-/** String-only keys permit string operations even when another operand comes from the running job. */
+/** String-only (or absent/null) keys permit string operations even when another operand comes from the running job. */
 const textKeysOf = (matrix: Matrix): ReadonlySet<string> =>
-  new Set([...matrix.keys].filter((key) => matrix.typedVariants!.every((row) => typeof row[key] === "string")))
+  new Set(
+    [...matrix.keys].filter((key) =>
+      matrix.typedVariants!.every((row) => typeof row[key] === "string" || row[key] === undefined || row[key] === null)
+    )
+  )
+
+const nullableKeysOf = (matrix: Matrix): ReadonlySet<string> =>
+  new Set([...matrix.keys].filter((key) => matrix.typedVariants!.some((row) => row[key] === undefined || row[key] === null)))
 
 /** The runner addresses a variant by its printed values, so it must identify the row's scalar types. */
 const matrixProblem = (matrix: Matrix): string | undefined => {
@@ -1431,7 +1516,10 @@ const readLabels = (
   const expression = typeof raw === "string" ? whole(raw) : undefined
   const evaluated = expression === undefined ? undefined : evaluate(expression, scope)
   const held = evaluated?.kind === "ok" && evaluated.residual.kind === "literal" ? evaluated.residual.value : raw
-  const labels = asStrings(held)
+  const target = isRecord(held) && Object.keys(held).length === 1 && Object.hasOwn(held, "labels")
+    ? held["labels"]
+    : held
+  const labels = asStrings(target)
   if (labels === undefined) {
     problems.push(["runner", `${job.name} picks its runner by group`])
     return {}
@@ -1556,7 +1644,8 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
     key,
     workflow: workflow.name,
     matrix,
-    textKeys: textKeysOf(matrix)
+    textKeys: textKeysOf(matrix),
+    nullableKeys: nullableKeysOf(matrix)
   }
   const before = expressions(shape, workflow.inputs)
   const job = draft({
@@ -1763,7 +1852,8 @@ const outside = (workflow: Pick<WorkflowContext, "event" | "facts" | "name">): S
   key: "",
   workflow: workflow.name,
   matrix: noMatrix,
-  textKeys: new Set()
+  textKeys: new Set(),
+  nullableKeys: new Set()
 })
 
 /**

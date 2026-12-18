@@ -55,6 +55,41 @@ describe("the credentials of a remote build cache", () => {
     expect(leaveCacheEmpty(workflow)).toEqual(workflow)
   })
 
+  it("leaves TURBO_TEAM empty when read from a repository variable, but keeps auth-token vars untouched", () => {
+    const workflow = {
+      on: "pull_request",
+      env: {
+        TURBO_TOKEN: "${{ secrets.TURBO_TOKEN }}",
+        TURBO_TEAM: " ${{ vars.TURBO_TEAM }} ",
+        OTHER_VAR: "${{ vars.OTHER_VAR }}"
+      },
+      jobs: {
+        build: {
+          env: {
+            TURBO_TOKEN: "${{ vars.TURBO_TOKEN }}",
+            TURBO_TEAM: "prefix-${{ vars.TURBO_TEAM }}",
+            NPM_TOKEN: "${{ vars.NPM_TOKEN }}"
+          },
+          steps: [{ run: "pnpm build", env: { TURBO_TEAM: "${{ vars.TEAM_SLUG }}" } }]
+        }
+      }
+    }
+    expect(leaveCacheEmpty(workflow)).toEqual({
+      on: "pull_request",
+      env: { TURBO_TOKEN: "", TURBO_TEAM: "", OTHER_VAR: "${{ vars.OTHER_VAR }}" },
+      jobs: {
+        build: {
+          env: {
+            TURBO_TOKEN: "${{ vars.TURBO_TOKEN }}",
+            TURBO_TEAM: "prefix-${{ vars.TURBO_TEAM }}",
+            NPM_TOKEN: "${{ vars.NPM_TOKEN }}"
+          },
+          steps: [{ run: "pnpm build", env: { TURBO_TEAM: "" } }]
+        }
+      }
+    })
+  })
+
   it("returns what is no workflow as it is", () => {
     for (const value of [undefined, "text", ["a"], { on: "push" }, { jobs: ["a"] }]) {
       expect(leaveCacheEmpty(value)).toBe(value)
