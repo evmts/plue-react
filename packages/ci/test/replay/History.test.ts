@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { cannotFetch, fetchMissing, noRemote, readyHistory, shallow } from "../../src/replay/History.vibe"
@@ -191,10 +191,18 @@ describe("a replay of a partial clone", () => {
 
   it("stops when the remote is an address over ssh that does not answer", async () => {
     const clone = cloneOf(upstream(), "--filter=blob:none")
+    const source = sourceOf(clone)
     git(clone, "remote", "set-url", "origin", "nobody@nowhere.invalid:repository.git")
-    const { failure } = await ready(clone, sourceOf(clone), 4, false)
+    // Let Git pass the actual destination and upload command to a local transport, without DNS or SSH.
+    writeFileSync(join(source, ".git", "offline-ssh"), `echo "ssh: cannot reach $1 for $2" >&2\nexit 255\n`)
+    vi.stubEnv("GIT_SSH_COMMAND", "sh .git/offline-ssh")
+    vi.stubEnv("GIT_SSH_VARIANT", "simple")
+    const { failure } = await ready(clone, source, 4, false).finally(() => vi.unstubAllEnvs())
     expect(failure?.code).toBe("command-failed")
-    expect(failure?.message).toMatch(/fetching them failed \(ssh: .*nowhere\.invalid.*\): run `git -c remote\.origin/)
+    expect(failure?.message).toContain(
+      "fetching them failed (ssh: cannot reach nobody@nowhere.invalid for git-upload-pack 'repository.git'): " +
+        "run `git -c remote.origin.partialclonefilter= fetch --refetch origin`"
+    )
     expect(failure?.message).not.toMatch(/[\r\n]/)
   }, 120_000)
 
