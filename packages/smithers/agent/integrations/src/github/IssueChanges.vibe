@@ -4,7 +4,11 @@ import { GitHubClient } from "./GitHubClient.ts"
 import { Issue, IssueUser } from "./Issues.ts"
 import { IssueNumber, requireRepositoryPath } from "./Repository.ts"
 
-const WithAssignees = Schema.Struct({ ...Issue.fields, assignees: Schema.Array(IssueUser) |> Schema.withDecodingDefault(Effect.succeed([]))(%) })
+const Assignees = Schema.Array(IssueUser)
+const WithAssignees = Schema.Struct({
+  ...Issue.fields,
+  assignees: Assignees |> Schema.withDecodingDefault<typeof Assignees>(Effect.succeed([]))(%),
+})
 export { WithAssignees }
 export effect function issuePath(owner: string, repo: string, number: number) {
   const repository = try requireRepositoryPath(owner, repo)

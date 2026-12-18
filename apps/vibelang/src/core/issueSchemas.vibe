@@ -3,7 +3,7 @@
 import { DurableText } from "./wire.vibe"
 import { Seq } from "./schemas.vibe"
 export const IssueOperation = Schema.Literals(["read", "new", "comment", "link", "split", "commit", "uncommit", "propose", "accept", "decline", "draft", "spec-revise", "spec-review"])
-export const IssueNote = Schema.Struct({ age: Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%), author: Schema.String, text: Schema.String, event: Schema.Boolean })
+export const IssueNote = Schema.Struct({ age: Schema.String |> Schema.withDecodingDefaultKey<typeof Schema.String>(succeed(""))(%), author: Schema.String, text: Schema.String, event: Schema.Boolean })
 export const IssueRecord = Schema.Struct({
   number: Seq, githubId: Seq, title: Schema.String, body: Schema.String, author: Schema.String,
   age: Schema.String, state: Schema.Literals(["open", "closed"]), labels: Schema.Array(Schema.String), parent: Seq,

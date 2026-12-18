@@ -14,7 +14,7 @@ import { readMockSession, writeMockSession, removeMockSession, activeSession, re
 /** The sign-in calls' transport: never follows a redirect, so a moved endpoint can't receive the device grant. */
 const FetchLive = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" as const }))
 
-const waitDefault = Schema.Boolean |> Schema.withDecodingDefaultKey(succeed(false))(%)
+const waitDefault = Schema.Boolean |> Schema.withDecodingDefaultKey<typeof Schema.Boolean>(succeed(false))(%)
 export schema LoginInput { readonly wait: waitDefault }
 export schema LoginOutput {
   /** `started`/`pending` carry the person's code; `signed-in` carries the login. */

@@ -15,8 +15,8 @@ import { LoginInput, LoginOutput, LogoutOutput, SignInFailed, signIn, signOutSur
 export schema error CommandError { readonly message: string }
 
 const Conversation = Schema.String.check(Schema.makeFilter(commandConversation, Schema.isMinLength(1).annotations))
-const conversation = Conversation |> Schema.withDecodingDefaultKey(succeed("home"))(%)
-const after = Seq |> Schema.withDecodingDefaultKey(succeed(0))(%)
+const conversation = Conversation |> Schema.withDecodingDefaultKey<typeof Conversation>(succeed("home"))(%)
+const after = Seq |> Schema.withDecodingDefaultKey<typeof Seq>(succeed(0))(%)
 export schema AskInput { readonly text: string; readonly conversation: conversation }
 export schema ReadInput { readonly conversation: conversation; readonly after: after }
 export schema AskOutput {
@@ -102,7 +102,7 @@ export const Read = define("read", "Read current entries changed after an event 
 export const HISTORY_REFUSED = "The history refused it"
 
 const Id = Schema.String.check(Schema.isMinLength(1))
-const optional = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
+const optional = Schema.String |> Schema.withDecodingDefaultKey<typeof Schema.String>(succeed(""))(%)
 
 export schema HistoryInput {
   readonly commit: optional
@@ -244,7 +244,7 @@ export const AddNote = define("note", "Add a note to a mythical commit: tried, e
   text: Argument.String("text"),
 }, note, (output) => `Noted ${output.id}.`, HISTORY_REFUSED)
 
-const operationId = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
+const operationId = Schema.String |> Schema.withDecodingDefaultKey<typeof Schema.String>(succeed(""))(%)
 export schema SandboxInput { readonly conversation: conversation; readonly operationId: operationId }
 export schema SandboxGenerationInput { readonly conversation: conversation; readonly operationId: operationId; readonly generation: Seq }
 export schema SandboxRunInput { readonly conversation: conversation; readonly operationId: operationId; readonly generation: Seq; readonly command: string }
@@ -282,9 +282,9 @@ export const Issues = define("issues", "List GitHub issues, tasks and VIPs.", To
   return { seq: state.seq, items: state.items.map((i) => ({ number: i.number, title: i.title, state: i.state, parent: i.parent, task: i.task, vip: i.vip, assignee: i.assignee })) }
 }, (output) => output.items.map((i) => `#${i.number} ${i.title}${i.task === "" ? "" : ` · Task · ${i.task}`}${i.vip === "" ? "" : ` · VIP · ${i.vip}`}`).join("\n"))
 
-const defaultText = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
-const defaultReviewer = SpecificationReviewer |> Schema.withDecodingDefaultKey(succeed("astra" as const))(%)
-const defaultNumber = Schema.Number |> Schema.withDecodingDefaultKey(succeed(0))(%)
+const defaultText = Schema.String |> Schema.withDecodingDefaultKey<typeof Schema.String>(succeed(""))(%)
+const defaultReviewer = SpecificationReviewer |> Schema.withDecodingDefaultKey<typeof SpecificationReviewer>(succeed("astra" as const))(%)
+const defaultNumber = Schema.Number |> Schema.withDecodingDefaultKey<typeof Schema.Number>(succeed(0))(%)
 const AgentIssueOperation = Schema.Literals(["read", "new", "comment", "link", "split", "commit", "uncommit", "draft", "propose", "spec-revise", "spec-review"])
 export schema IssueInput {
   readonly revision: defaultNumber
@@ -330,8 +330,8 @@ export const Issue = define("issue", "Run an issue flow.", IssueInput, IssueOutp
   return { seq: result.seq, items: result.items, ...(result.draft === undefined ? {} : { draft: result.draft }), detail: JSON.stringify(issueDetail(input.op, input.number) === "specification" ? { specification: result.specification, history: result.specificationHistory } : result.saved ?? result.items.find(i => i.number === selected) ?? null) }
 }, (output) => JSON.stringify(output))
 
-const ActionJson = Schema.String |> Schema.withDecodingDefaultKey(succeed("{}"))(%)
-const Wait = Schema.Boolean |> Schema.withDecodingDefaultKey(succeed(false))(%)
+const ActionJson = Schema.String |> Schema.withDecodingDefaultKey<typeof Schema.String>(succeed("{}"))(%)
+const Wait = Schema.Boolean |> Schema.withDecodingDefaultKey<typeof Schema.Boolean>(succeed(false))(%)
 export schema ActionInput { readonly flow: string; readonly input: ActionJson; readonly wait: Wait }
 export schema RunId { readonly id: string }
 export schema ActionList { readonly actions: ReadonlyArray<Registered> }

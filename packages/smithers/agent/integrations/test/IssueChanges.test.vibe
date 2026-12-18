@@ -84,6 +84,7 @@ describe("issue changes over a real socket", () => {
       const read = try GitHub.IssueChanges.get("o", "r", 5)
       try Effect.try(() => {
         expect(updated.assignees).toEqual([{ id: 9, login: "octocat" }])
+        expect(updated.assignees[0]?.login).toBe("octocat")
         expect(read.assignees).toEqual([])
         const patch = fixture.requests.find((request) => request.method === "PATCH")
         expect(JSON.parse(patch!.body)).toEqual({ state: "closed" })
