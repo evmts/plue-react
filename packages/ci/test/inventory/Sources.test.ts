@@ -154,6 +154,24 @@ describe("workspace patterns", () => {
     expect(globs.exclude[1]?.test("apps/a/b/old")).toBe(true)
   })
 
+  it("distinguishes parent segments from consecutive dots in workspace names", () => {
+    for (const prefix of ["", "libs/", "./apps//"]) {
+      for (const suffix of ["", "/pkg", "/**"]) {
+        const parent = `${prefix}..${suffix}`
+        expect(readGlobs([parent, `!${parent}`]).unreadable).toEqual([parent, `!${parent}`])
+        for (const name of ["api..v2", "..tools", "a...b"]) {
+          const pattern = `${prefix}${name}${suffix}`
+          const globs = readGlobs([pattern, `!${pattern}`])
+          const path = pattern.replace(/^\.\//, "").replace("//", "/").replace("/**", "/nested/pkg")
+          expect(globs.unreadable, pattern).toEqual([])
+          expect(globs.include[0], pattern).toContain(name)
+          expect(globs.exclude[0]?.test(path), pattern).toBe(true)
+          expect(globs.exclude[0]?.test(path.replace(name, "other")), pattern).toBe(false)
+        }
+      }
+    }
+  })
+
   it("lets ** in an exclusion match no directories", () => {
     const [both, leading, all] = readGlobs(["!**/test/**", "!**/old", "!**"]).exclude
     for (const path of ["test", "components/test", "components/test/unit"]) expect(both?.test(path)).toBe(true)

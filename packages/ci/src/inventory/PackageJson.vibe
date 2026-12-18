@@ -178,13 +178,15 @@ const excludeMatcher = (parts: ReadonlyArray<string>): Pick<RegExp, "test"> => (
 
 /**
  * Splits patterns into those to walk and those to subtract. A pattern using
- * braces, classes or `?` is left unread.
+ * braces, classes, `?` or a parent directory segment is left unread.
  *
  * @category readers
  * @since 0.1.0
  */
 export const readGlobs = (patterns: ReadonlyArray<string>): WorkspaceGlobs => {
-  const unreadable = patterns.filter((pattern) => /[{}[\]?]|\.\./.test(pattern))
+  const unreadable = patterns.filter((pattern) =>
+    /[{}[\]?]/.test(pattern) || pattern.replace(/^!/, "").split(/[/\\]/).includes("..")
+  )
   const usable = patterns.filter((pattern) => !unreadable.includes(pattern))
   return {
     include: usable.filter((pattern) => !pattern.startsWith("!")).map(clean),

@@ -558,6 +558,19 @@ jobs:
       })
     })
 
+  it.effect("includes and excludes workspace directories containing consecutive dots", () =>
+    effect {
+      const root = try repository({
+        "package.json": '{"workspaces":["libs/api..*", "tools/*", "!tools/old..cli"]}',
+        "libs/api..v2/package.json": '{"scripts":{"test":"echo test"}}',
+        "tools/old..cli/package.json": '{"scripts":{"build":"echo build"}}'
+      })
+      const inventory = try read(root)
+      try Effect.try(() => {
+        expect(inventory.jobs.map((job) => job.id)).toEqual(["libs/api..v2/package.json:test"])
+      })
+    })
+
   it.effect("stops following a symbolic link cycle", () =>
     effect {
       const fs = try FileSystem.FileSystem
