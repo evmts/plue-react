@@ -11,11 +11,12 @@
  */
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import type * as Scope from "effect/Scope"
 import * as Sink from "effect/Sink"
 import * as Stream from "effect/Stream"
 import { spawn } from "node:child_process"
 import type { Readable } from "node:stream"
-import type { ContainerSession } from "../../src/index.ts"
+import type { ContainerSession, SandboxObject } from "../../src/index.ts"
 
 /** The process failed, as an Alchemy container client's `ContainerError`. */
 export class ProcessFailure extends Schema.TaggedError<ProcessFailure>()("ProcessFailure", {
@@ -40,10 +41,23 @@ export interface Faults {
   readonly exitFails?: unknown
 }
 
+export type ExecOptions = Omit<ContainerSession.ExecOptions, "stdout"> & {
+  readonly stdout: "pipe" | "ignore"
+}
+
+export interface FixtureContainer
+  extends ContainerSession.Container<ProcessFailure>, SandboxObject.StderrContainer<ProcessFailure>
+{
+  exec(
+    cmd: Array<string>,
+    options: ExecOptions
+  ): Effect.Effect<ContainerSession.Process<ProcessFailure>, ProcessFailure, Scope.Scope>
+}
+
 /** The container, and every command's options in order. */
 export const make = (faults: Faults = {}) => {
-  const commands: Array<{ readonly argv: ReadonlyArray<string>; readonly options: ContainerSession.ExecOptions }> = []
-  const container: ContainerSession.Container<ProcessFailure> = {
+  const commands: Array<{ readonly argv: ReadonlyArray<string>; readonly options: ExecOptions }> = []
+  const container: FixtureContainer = {
     exec: (argv, options) =>
       Effect.gen(function*() {
         commands.push({ argv, options })
@@ -53,7 +67,11 @@ export const make = (faults: Faults = {}) => {
             spawn(argv[0]!, argv.slice(1), {
               cwd: options.cwd,
               env: { ...process.env, ...options.env },
-              stdio: [options.stdin === "pipe" ? "pipe" : "ignore", "pipe", "pipe"]
+              stdio: [
+                options.stdin === "pipe" ? "pipe" : "ignore",
+                options.stdout === "ignore" ? "ignore" : "pipe",
+                "pipe"
+              ]
             })
           ),
           (child) => Effect.sync(() => child.exitCode === null && child.kill("SIGKILL"))
@@ -81,7 +99,7 @@ export const make = (faults: Faults = {}) => {
                 })
               )
             ).pipe(Sink.mapEffect(() => Effect.sync(() => void child.stdin!.end()))),
-          stdout: faults.noStdout === true
+          stdout: options.stdout === "ignore" || faults.noStdout === true
             ? undefined
             : faults.brokenStdout === true
             ? Stream.fail(new ProcessFailure({ message: "stdout broke" }))

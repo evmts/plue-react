@@ -1,3 +1,10 @@
+/**
+ * Bounded NDJSON observer that streams planned and live target status for the
+ * local and Cloud run viewer without exposing command text, logs or secrets.
+ *
+ * @since 1.0.0-rc.24
+ */
+
 import { closeSync, openSync, writeSync } from "node:fs"
 import { performance } from "node:perf_hooks"
 import type { Reporter } from "../Reporter.ts"
@@ -6,6 +13,8 @@ import type { Reporter } from "../Reporter.ts"
  * Optional, bounded observer for the live CI view. Readers ignore a partial
  * final line. Never pass command text, log output, keys, paths or free-form
  * diagnostics across this boundary. Only the execution receipt judges success.
+ *
+ * @since 1.0.0-rc.24
  */
 export const withRunView = (base: Reporter, path: string | undefined): Reporter => {
   if (!path) return base

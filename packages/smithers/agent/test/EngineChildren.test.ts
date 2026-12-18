@@ -2542,4 +2542,118 @@ describe("EngineChildren workspaceLease", () => {
       expect(acquired).toContain(ghostChild)
       expect(released).toEqual([workerChild, ghostChild, cancelChild])
     })))
+
+  it("rejects non-object payloads and lease acquisition errors for workspace-backed children", () =>
+    run(Effect.gen(function*() {
+      const runtime = yield* engine("children-workspace-lease-errors")
+      yield* registerChildren(runtime)
+      yield* runtime.register(WorkspaceWorker, () => Effect.succeed("ok"))
+
+      let attempt = 0
+      const failingLease: EngineChildren.ChildWorkspaceLeasePort = {
+        acquireForChild: () =>
+          Effect.suspend(() => {
+            attempt += 1
+            return Effect.fail(attempt === 1 ? new Error("disk full") : "quota exhausted")
+          }),
+        releaseForChild: () => Effect.void
+      }
+
+      const port = yield* children({
+        flows: [...childFlows, WorkspaceWorker],
+        workspaceLease: failingLease
+      }).pipe(Effect.provideService(FlowRuntime.FlowRuntime, runtime))
+
+      yield* runtime.register(Parent, () =>
+        Effect.gen(function*() {
+          const nonObject = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "bad-string",
+            input: "not-an-object"
+          }).pipe(Effect.flip)
+          const arrayPayload = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "bad-array",
+            input: []
+          }).pipe(Effect.flip)
+          const errorFailure = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "lease-err",
+            input: { task: "a" }
+          }).pipe(Effect.flip)
+          const stringFailure = yield* port.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "lease-str",
+            input: { task: "b" }
+          }).pipe(Effect.flip)
+          return JSON.stringify({
+            nonObject: nonObject.message,
+            arrayPayload: arrayPayload.message,
+            errorFailure: errorFailure.message,
+            stringFailure: stringFailure.message
+          })
+        }).pipe(Effect.orDie))
+
+      const result = JSON.parse(
+        yield* runtime.execute(Parent, { executionId: "lease-errors-parent", payload: {} })
+      ) as {
+        readonly nonObject: string
+        readonly arrayPayload: string
+        readonly errorFailure: string
+        readonly stringFailure: string
+      }
+
+      expect(result.nonObject).toContain("A workspace-backed child requires an object payload.")
+      expect(result.arrayPayload).toContain("A workspace-backed child requires an object payload.")
+      expect(result.errorFailure).toContain("disk full")
+      expect(result.stringFailure).toContain("quota exhausted")
+    })))
+
+  it("fails when the pre-lease run-row lookup exceeds startTimeout", () =>
+    run(
+      Effect.gen(function*() {
+        const runtime = yield* engine("children-workspace-lease-timeout")
+        const store = yield* RunStore.RunStore
+        yield* registerChildren(runtime)
+        yield* runtime.register(WorkspaceWorker, () => Effect.succeed("ok"))
+
+        const read = yield* Deferred.make<void>()
+        const timedOutPort = yield* children({
+          flows: [...childFlows, WorkspaceWorker],
+          startTimeout: "1 second",
+          workspaceLease: {
+            acquireForChild: () => Effect.succeed({ leaseId: "l", root: "/r", backend: "fuse" }),
+            releaseForChild: () => Effect.void
+          }
+        }).pipe(
+          Effect.provideService(FlowRuntime.FlowRuntime, runtime),
+          Effect.provideService(RunStore.RunStore, {
+            ...store,
+            get: () => Deferred.succeed(read, undefined).pipe(Effect.andThen(Effect.never))
+          })
+        )
+        yield* runtime.register(Parent, () =>
+          timedOutPort.spawn({
+            flow: WorkspaceWorker._tag,
+            label: "timeout-child",
+            input: { task: "c" }
+          }).pipe(
+            Effect.as("started"),
+            Effect.catch((error) => Effect.succeed(error.message))
+          ))
+
+        const spawning = yield* Effect.forkChild(
+          runtime.execute(Parent, { executionId: "lease-timeout-parent", payload: {} })
+        )
+        yield* Deferred.await(read)
+        yield* TestClock.adjust("1 second")
+        const ended = spawning.pollUnsafe()
+        yield* Fiber.interrupt(spawning)
+        expect(ended).toEqual(
+          Exit.succeed(
+            `The child run ${EngineChildren.childExecutionId("lease-timeout-parent", "timeout-child")} was not created within its start budget.`
+          )
+        )
+      }).pipe(Effect.provide(TestClock.layer()))
+    ))
 })

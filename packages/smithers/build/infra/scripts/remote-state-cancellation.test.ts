@@ -56,7 +56,7 @@ describe("remote state cancellation and deadlines", () => {
     let request: Request | undefined
     const bucket = r2StateBucket({
       ...credentials,
-      timeoutMs: 20,
+      timeoutMs: 200,
       fetch: async (input, init) => { request = new Request(input, init); return pending() }
     })
     const result = method === "GET" ? bucket.get(key)
@@ -71,7 +71,7 @@ describe("remote state cancellation and deadlines", () => {
     let signal: AbortSignal | undefined
     const bucket = r2StateBucket({
       ...credentials,
-      timeoutMs: 20,
+      timeoutMs: 200,
       fetch: async (input, init) => {
         signal = new Request(input, init).signal
         return new Response(new ReadableStream({
@@ -88,7 +88,7 @@ describe("remote state cancellation and deadlines", () => {
   it("bounds a response whose cancellation never finishes", async () => {
     const bucket = r2StateBucket({
       ...credentials,
-      timeoutMs: 20,
+      timeoutMs: 200,
       fetch: async () => new Response(new ReadableStream({ cancel: () => pending() }), { status: 412 })
     })
     await expect(bucket.put(key, "{}", { ifAbsent: true })).rejects.toThrow("R2 state PUT")

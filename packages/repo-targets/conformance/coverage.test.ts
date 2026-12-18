@@ -841,10 +841,10 @@ describe("coverage conformance", () => {
       // match, so the fallback only discharges the optional type on a
       // capture.
       "smithers/agent/harness/src/CellTurn.ts": 1,
-      // Thirteen QuickJS realm-opening, allocation, default-limit, and
+      // Twelve QuickJS realm-opening, allocation, default-limit, and
       // pinned-binding guards that only fire on host OOM inside captured
       // intrinsics or a broken QuickJS build.
-      "smithers/agent/harness/src/QuickJSSandbox.ts": 13,
+      "smithers/agent/harness/src/QuickJSSandbox.ts": 12,
       // One coalesce over `validate`'s closed two-member answer. The five
       // beside it belonged to the same-realm binding — its `with` scope proxy
       // and the host cell's failure path — and left with it when the filing
