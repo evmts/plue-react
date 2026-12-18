@@ -236,6 +236,9 @@ describe("npm-dist-tag.yml", () => {
     const preflight = workflow("npm-dist-tag").jobs["preflight"] as Job
     expect(move.needs).toBe("preflight")
     expect(move).not.toHaveProperty("if")
+    expect(preflight).not.toHaveProperty("if")
+    expect(preflight).not.toHaveProperty("continue-on-error")
+    for (const step of preflight.steps) expect(step).not.toHaveProperty("continue-on-error")
     expect(preflight.permissions).toEqual({ contents: "read" })
     expect(preflight).not.toHaveProperty("environment")
     expect(JSON.stringify(preflight)).not.toMatch(credential)
@@ -243,7 +246,6 @@ describe("npm-dist-tag.yml", () => {
     const probe = stepOf(preflight, "Install and verify the requested CLI")
     expect(probe.run).toBe("node .smithers/flows/release/dist-tag-request.mjs --check-bins")
     expect(probe.if).toBeUndefined()
-    expect(probe).not.toHaveProperty("continue-on-error")
     expect(probe.env).toEqual({
       PACKAGE: move.env?.["PACKAGE"],
       VERSION: move.env?.["VERSION"],

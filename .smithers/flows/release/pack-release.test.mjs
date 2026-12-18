@@ -10,7 +10,7 @@ import test from "node:test"
 import { gunzipSync } from "node:zlib"
 import { pathToFileURL } from "node:url"
 import { parse, stringify } from "yaml"
-import { checkInstalledBins } from "./dist-tag-request.mjs"
+import { checkInstalledBins, cliBins } from "./dist-tag-request.mjs"
 import { assertBundle, assertExportTargets, assertPackedExportTargets, isLocalSecret } from "./packed-export-targets.mjs"
 import {
   assertEffectPins,
@@ -1744,6 +1744,16 @@ test("a dist-tag request may name any package a release publishes, and no other"
   }
 })
 
+test("promotion checks cover every executable and alias in the published manifests", () => {
+  const manifests = readWorkspaceManifests()
+  const expected = new Map()
+  for (const directory of packedWorkspaces) {
+    const { name, bin } = publicationManifest(manifests.get(directory))
+    if (bin !== undefined) expected.set(name, typeof bin === "string" ? [name.split("/").at(-1)] : Object.keys(bin).sort())
+  }
+  assert.deepEqual(cliBins, expected)
+})
+
 test("a promotion requires the exact CLI, both aliases and their own working binaries", { skip: process.platform === "win32" }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "dist-tag-test-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
@@ -1768,6 +1778,9 @@ test("a promotion requires the exact CLI, both aliases and their own working bin
     await writeFile(cli, `#!/bin/sh\nif test "$1" = --version; then echo ${version}; else echo USAGE; fi\n`)
     check()
     assert.throws(() => checkInstalledBins(directory, name, "1.0.0"), /Expected/)
+    await chmod(cli, 0o644)
+    assert.throws(check, /EACCES/)
+    await chmod(cli, 0o755)
     const alias = join(links, binaries.at(-1))
     await rm(alias)
     assert.throws(check, /ENOENT/)

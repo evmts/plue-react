@@ -30,8 +30,8 @@ const execute = (run: RunCommand, payload: typeof Request.Type, executionId: str
     )
   )
 
-/** A runner whose every gate is a real child that journals its argv; the gates at `red` exit 1. */
-const journal = async (t: TestContext, red: ReadonlyArray<number> = []) => {
+/** A real child journals each gate, then exits 1 at `red` or receives the budget watchdog's signal at `killed`. */
+const journal = async (t: TestContext, red: ReadonlyArray<number> = [], killed = -1) => {
   const root = await mkdtemp(join(import.meta.dirname, ".gates-test-"))
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, "attempted.json"), "[]")
@@ -43,6 +43,7 @@ const attempted = JSON.parse(readFileSync("attempted.json", "utf8"))
 const red = ${JSON.stringify(red)}.includes(attempted.length)
 attempted.push(process.argv.slice(2))
 writeFileSync("attempted.json", JSON.stringify(attempted))
+if (attempted.length - 1 === ${killed}) process.kill(process.pid, "SIGKILL")
 process.exit(red ? 1 : 0)
 `
   )
@@ -94,4 +95,16 @@ test("red gates do not stop later gates, and the run fails naming every red gate
     failure.includes(JSON.stringify([gates.inventory[1]!.name, gates.inventory[last]!.name])),
     `the failure names exactly the red gates: ${failure}`
   )
+})
+
+test("the watchdog killing the final workspace sweep fails the release verdict", async (t) => {
+  const last = gates.inventory.length - 1
+  assert.equal(gates.inventory[last]!.name, "Workspace targets")
+  const state = await journal(t, [], last)
+  const exit = await execute(state.run, {}, "release-gates-budget")
+  assert.deepEqual(await state.attempted(), commands())
+  assert.ok(Exit.isFailure(exit))
+  const failure = JSON.stringify(exit.cause)
+  assert.match(failure, /release\/GatesFailed/)
+  assert.ok(failure.includes(JSON.stringify(["Workspace targets"])), failure)
 })

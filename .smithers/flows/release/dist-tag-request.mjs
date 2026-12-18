@@ -9,10 +9,10 @@
  * and a name it does not publish, such as `smithers-orchestrator`, cannot.
  *
  * Add --check-bins on a separate read-only Linux runner to test CLI installs.
- * usage: PACKAGE=<name> VERSION=<version> TAG=<tag> node .smithers/flows/release/dist-tag-request.mjs
+ * usage: PACKAGE=<name> VERSION=<version> TAG=<tag> node .smithers/flows/release/dist-tag-request.mjs [--check-bins]
  */
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -28,9 +28,15 @@ export const refusal = ({ name, version, tag }) =>
     ? `tag must be a lowercase word such as latest or next; got '${tag}'.`
     : undefined
 
-const cliBins = new Map([
+// Kept dependency-free for the sparse checkout. The pack suite compares
+// this entire map to the public manifests, including every alias.
+export const cliBins = new Map([
+  ["@smthrs/build-cli", ["smithers-build"]],
+  ["@smthrs/cli", ["smithers", "smthrs"]],
+  ["@smthrs/migrate", ["smithers-migrate"]],
+  ["@smthrs/testing", ["smthrs-model-server"]],
   ["smithers-ci", ["smithers-ci"]],
-  ["@smthrs/cli", ["smthrs", "smithers"]]
+  ["smthrs", ["smithers", "smthrs"]]
 ])
 
 // A transitive dependency or a global install can otherwise supply a missing
@@ -48,6 +54,10 @@ export const checkInstalledBins = (directory, name, version) => {
     if (!file.startsWith(root + sep) || file !== realpathSync(join(root, target))) {
       throw new Error(`${binary} is not supplied by ${name}@${version}`)
     }
+    accessSync(link, constants.X_OK)
+    // The public entry points support these two probes. Other bins include
+    // a model server and a migration tool without this startup contract.
+    if (name !== "smithers-ci" && name !== "@smthrs/cli") continue
     const run = (flag) => execFileSync(link, [flag], {
       cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, encoding: "utf8", timeout: 30_000
     })

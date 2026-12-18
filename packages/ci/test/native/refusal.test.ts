@@ -145,9 +145,11 @@ describe("smithers-ci on a repository with a build file it did not write", { tim
     expect(replay.stdout).toBe("")
     // Slow runners can report preparation before the refusal. Require the
     // exact final diagnostic and reject any other preceding output.
-    const lines = replay.stderr.split("\n")
-    expect(lines.slice(-2).join("\n")).toBe(`smithers-ci: replay: ${kept}`)
-    for (const line of lines.slice(0, -2)) {
+    const expected = `smithers-ci: replay: ${kept}`
+    expect(replay.stderr.endsWith(expected), replay.stderr).toBe(true)
+    const progress = replay.stderr.slice(0, -expected.length).split("\n")
+    expect(progress.pop()).toBe("")
+    for (const line of progress) {
       expect(line).toMatch(
         /^smithers-ci: [1-9]\d+s elapsed · preparing replay · time remaining unknown · next update in 10s$/
       )
