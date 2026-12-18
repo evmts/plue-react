@@ -1,7 +1,7 @@
 /**
  * Cross-app Postgres Billing -> Stripe Checkout -> Durable Flow -> `apps/sh` Cloud Fork Lease E2E:
  * 1. Real Docker Postgres (`TestDatabase.layer`), real `BillingApi`, real `StripeProvider` hitting a
- *    loopback `node:http` Stripe server over `FetchHttpClient`, real `BillingFlows.CreditTopUp`
+ *    loopback `node:http` Stripe server over `FetchHttpClient`, real `BillingFlows.Payment`
  *    hosted by Postgres `FlowHost`, and real `apps/sh` `cloudSessions` + `HubCore`.
  * 2. Exercises unfunded `402` refusal -> Stripe Checkout session creation -> HMAC-signed webhook ->
  *    durable top-up -> duplicate webhook idempotency (`200 duplicate`) -> stale rate `409` ->
@@ -36,14 +36,39 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
     const dbLayer = TestDatabase.layer("billing-cloud-lease-e2e")
     const stripeRequests: Array<{ readonly path: string; readonly auth: string | undefined; readonly body: string }> = []
 
+    const orderId = crypto.randomUUID()
+    const personId = crypto.randomUUID()
+    const paidSession = {
+      id: "cs_e2e_pack10", status: "complete", mode: "payment", currency: "usd",
+      amount_total: 1000, amount_subtotal: 1000, payment_status: "paid", customer: "cus_e2e_buyer",
+      metadata: { person_id: personId, order_id: orderId, pack_id: "pack_10" },
+      payment_intent: "pi_e2e"
+    }
+    let providerKey: string | undefined
     const stripeServer = createServer(async (req, res) => {
       const chunks: Array<Buffer> = []
       for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
       const body = Buffer.concat(chunks).toString("utf8")
       stripeRequests.push({ path: req.url ?? "", auth: req.headers.authorization, body })
       if (req.url === "/v1/checkout/sessions" && req.method === "POST") {
+        providerKey = String(req.headers["idempotency-key"])
         res.writeHead(200, { "content-type": "application/json" })
         res.end(JSON.stringify({ id: "cs_e2e_pack10", url: "https://checkout.stripe.com/c/pay/cs_e2e_pack10" }))
+        return
+      }
+      const lookup = new URL(req.url ?? "/", "http://127.0.0.1")
+      if (lookup.pathname === "/v1/checkout/sessions/cs_e2e_pack10" && req.method === "GET" &&
+          lookup.searchParams.get("expand[]") === "payment_intent.latest_charge") {
+        res.writeHead(200, { "content-type": "application/json" })
+        res.end(JSON.stringify({
+          ...paidSession,
+          payment_intent: {
+            id: paidSession.payment_intent, status: "succeeded",
+            latest_charge: {
+              id: "ch_e2e", paid: true, amount: 1000, currency: "usd", disputed: false, amount_refunded: 0
+            }
+          }
+        }))
         return
       }
       res.writeHead(404)
@@ -61,7 +86,6 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient
             const sharedDb = Layer.succeed(SqlClient.SqlClient, sql)
-            const personId = crypto.randomUUID()
             yield* sql`
               INSERT INTO people (id, github_id, github_login)
               VALUES (${personId}::uuid, ${91001}, ${"cloud-buyer"})`
@@ -71,9 +95,15 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             const webhookSecret = "whsec_e2e_billing_cloud_secret"
             const leaseSecret = "b".repeat(64)
 
+            const providerLayer = StripeProvider.make({
+              secretKey: Redacted.make("sk_test_e2e_billing"),
+              webhookSecret: Option.some(Redacted.make(webhookSecret)),
+              apiUrl: stripeUrl
+            }).pipe(Layer.provide(FetchHttpClient.layer))
+
             // Real Durable FlowHost backed by the shared Postgres database.
             const flowScope = yield* Scope.make()
-            const builtHost = yield* Scope.provide(FlowHost.build(BillingFlows.registration(sharedDb)), flowScope)
+            const builtHost = yield* Scope.provide(FlowHost.build(BillingFlows.registration(sharedDb, providerLayer)), flowScope)
             yield* Effect.addFinalizer(() => Scope.close(flowScope, Exit.void))
             const flowRuntime = Context.get(builtHost.context, FlowRuntime.FlowRuntime)
             const flowRuns = Context.get(builtHost.context, RunStore.RunStore)
@@ -98,16 +128,12 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
               })
             )
 
-            const providerLayer = StripeProvider.make({
-              secretKey: Redacted.make("sk_test_e2e_billing"),
-              webhookSecret: Option.some(Redacted.make(webhookSecret)),
-              apiUrl: stripeUrl
-            }).pipe(Layer.provide(FetchHttpClient.layer))
-
             const billingApi = yield* BillingApi.make(sharedDb).pipe(
               Effect.provideService(
                 ConfigProvider.ConfigProvider,
-                ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseSecret })
+                ConfigProvider.fromUnknown({
+                  CLOUD_LEASE_KEY: leaseSecret, COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "91001"
+                })
               )
             )
 
@@ -200,12 +226,15 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             expect((yield* hub.listSandboxes(shUser)).length).toBe(1)
 
             // 2. Start Checkout via /api/billing/checkout -> hits real loopback Stripe HTTP server.
-            const checkoutRes = yield* cloudReq("/api/billing/checkout", {
+            const checkout = () => cloudReq("/api/billing/checkout", {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers: { "content-type": "application/json", "idempotency-key": orderId },
               body: JSON.stringify({ packId: "pack_10" })
             })
+            const checkoutRes = yield* checkout()
             expect(checkoutRes.status).toBe(200)
+            expect((yield* checkout()).status).toBe(200)
+            expect(providerKey).toBe("compute:" + orderId)
             const checkoutJson = (yield* Effect.promise(() => checkoutRes.json())) as {
               readonly sessionId: string
               readonly url: string
@@ -219,17 +248,7 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             const webhookBody = JSON.stringify({
               id: "evt_e2e_topup_1",
               type: "checkout.session.completed",
-              data: {
-                object: {
-                  id: "cs_e2e_pack10",
-                  payment_status: "paid",
-                  mode: "payment",
-                  currency: "usd",
-                  amount_total: 1000,
-                  customer: "cus_e2e_buyer",
-                  metadata: { person_id: personId, pack_id: "pack_10" }
-                }
-              }
+              data: { object: paidSession }
             })
             const ts = Math.floor(Date.now() / 1000)
             const sigHex = yield* Effect.promise(() => computeStripeHmacHex(webhookSecret, ts, webhookBody))
@@ -255,6 +274,12 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             expect(whDup.status).toBe(200)
             expect(yield* Effect.promise(() => whDup.json())).toEqual({ received: true, duplicate: true })
 
+            expect(stripeRequests).toHaveLength(2)
+            expect(stripeRequests[1]!.path).toContain("/v1/checkout/sessions/cs_e2e_pack10?")
+            const receipt = yield* cloudReq("/api/billing/account", { headers: { "x-smithers-order": orderId } })
+            expect(yield* Effect.promise(() => receipt.json())).toMatchObject({
+              receipt: { order: orderId, status: "credited" }
+            })
             const acctAfterTopup = (yield* Effect.promise(async () =>
               (await Effect.runPromise(cloudReq("/api/billing/account"))).json()
             )) as { readonly balanceMicroUsd: number; readonly computeAccess: string }
