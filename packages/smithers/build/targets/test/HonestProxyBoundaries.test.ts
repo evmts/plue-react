@@ -8,8 +8,8 @@ const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close()
 })
-const proxy = async (vault = Proxy.makeVault()) => {
-  const resource = await Proxy.startProxy(vault)
+const proxy = async (vault = Proxy.makeVault(), options?: Proxy.StartProxyOptions) => {
+  const resource = await Proxy.startProxy(vault, options)
   cleanup.push(resource.close)
   return resource
 }
@@ -79,7 +79,7 @@ it("forwards CONNECT bytes coalesced with the handshake and closes the tunnel", 
   })
   const address = upstream.address() as Net.AddressInfo
   cleanup.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())))
-  const service = await proxy()
+  const service = await proxy(undefined, { allowExternalTunnels: true, allowPrivateAddresses: true })
   const endpoint = new URL(service.endpoint)
   const answer = await new Promise<string>((resolve, reject) => {
     const socket = Net.connect({ host: endpoint.hostname, port: Number(endpoint.port) })
@@ -151,7 +151,7 @@ it("rejects an oversized request before contacting its upstream", async () => {
       upstream.close(() => resolve())
     })
   )
-  const service = await proxy()
+  const service = await proxy(undefined, { allowHttpForward: true, allowPrivateAddresses: true })
   const answer = await request(
     service.endpoint,
     "http://127.0.0.1:" + address.port + "/upload",

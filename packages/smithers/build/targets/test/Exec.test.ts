@@ -32,8 +32,10 @@ import * as Exec from "../src/Exec.ts"
 import * as ExecSandbox from "../src/ExecSandbox.ts"
 import { Process } from "../src/internal/Process.ts"
 import { SandboxHost } from "../src/internal/SandboxHost.ts"
+import { SecretProxyHost } from "../src/internal/SecretProxyHost.ts"
 import * as Runtime from "../src/Runtime.ts"
 import * as Secret from "../src/Secret.ts"
+import * as SecretProxy from "../src/SecretProxy.ts"
 import * as Target from "../src/Target.ts"
 
 let root: string
@@ -1248,5 +1250,110 @@ describe("windows executable resolution", () => {
     }
     expect(Exec.spawnShape([process.execPath, "-e", "0"]))
       .toEqual({ file: process.execPath, args: ["-e", "0"], windowsVerbatimArguments: false })
+  })
+})
+
+describe("Exec SecretProxy network confinement flags (P0-4)", () => {
+  const mockProcess = Layer.succeed(Process, {
+    spawn: () =>
+      Effect.succeed(
+        Object.assign(
+          makeHandle({
+            pid: ProcessId(1),
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            stdin: Sink.drain,
+            stdout: Stream.empty,
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+            unref: Effect.succeed(Effect.void),
+            exitCode: Effect.succeed(ExitCode(0))
+          }),
+          { targetPid: 1 }
+        )
+      ),
+    status: () => Effect.succeed({ _tag: "Exited" as const, code: 0, signal: null })
+  })
+
+  it("disables external CONNECT tunnels, non-audience HTTP, and private SSRF when confinement.network is loopback", async () => {
+    const captured: Array<SecretProxy.StartProxyOptions | undefined> = []
+    const exit = await Effect.runPromiseExit(
+      Exec.run(
+        {
+          workspaceRoot: root,
+          sandbox: {
+            policy: { network: "loopback" },
+            reads: [],
+            writes: []
+          }
+        },
+        {
+          ...payload([process.execPath, "-e", "0"]),
+          env: { API: Secret.SecretOrigin("https://api.example.test") },
+          secrets: [Secret.HttpSecret(Secret.Secret("LOOPBACK_TOK", { fallback: "val" }), ["https://api.example.test"])]
+        }
+      ).pipe(
+        Effect.provideService(SandboxHost, {
+          ...ExecSandbox.host(),
+          platform: "darwin",
+          executable: () => "/usr/bin/sandbox-exec"
+        }),
+        Effect.provideService(SecretProxyHost, {
+          startProxy: async (vault, options) => {
+            captured.push(options)
+            return SecretProxy.startProxy(vault, options)
+          }
+        }),
+        Effect.provide(mockProcess)
+      )
+    )
+    expect(Exit.isSuccess(exit), Exit.isFailure(exit) ? String(exit.cause) : "").toBe(true)
+    expect(captured).toEqual([{
+      allowExternalTunnels: false,
+      allowHttpForward: false,
+      allowPrivateAddresses: false
+    }])
+  })
+
+  it("permits external proxy tunnels while keeping private SSRF disabled under open sandbox network", async () => {
+    const captured: Array<SecretProxy.StartProxyOptions | undefined> = []
+    const exit = await Effect.runPromiseExit(
+      Exec.run(
+        {
+          workspaceRoot: root,
+          sandbox: {
+            policy: { network: true },
+            reads: [],
+            writes: []
+          }
+        },
+        {
+          ...payload([process.execPath, "-e", "0"]),
+          env: { API: Secret.SecretOrigin("https://api.example.test") },
+          secrets: [Secret.HttpSecret(Secret.Secret("OPEN_TOK", { fallback: "val" }), ["https://api.example.test"])]
+        }
+      ).pipe(
+        Effect.provideService(SandboxHost, {
+          ...ExecSandbox.host(),
+          platform: "linux",
+          executable: () => "/usr/bin/bwrap"
+        }),
+        Effect.provideService(SecretProxyHost, {
+          startProxy: async (vault, options) => {
+            captured.push(options)
+            return SecretProxy.startProxy(vault, options)
+          }
+        }),
+        Effect.provide(mockProcess)
+      )
+    )
+    expect(Exit.isSuccess(exit), Exit.isFailure(exit) ? String(exit.cause) : "").toBe(true)
+    expect(captured).toEqual([{
+      allowExternalTunnels: true,
+      allowHttpForward: true,
+      allowPrivateAddresses: false
+    }])
   })
 })

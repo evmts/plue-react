@@ -445,7 +445,8 @@ const throughProxy = async (
     readonly path?: string
     readonly responseBody?: string
     readonly responseHeaders?: Record<string, string>
-  }
+  },
+  proxyOptions?: SecretProxy.StartProxyOptions
 ): Promise<{
   readonly status: number
   readonly headers: NodeHttp.IncomingHttpHeaders
@@ -484,7 +485,7 @@ const throughProxy = async (
   const origin = `http://127.0.0.1:${upstreamAddress.port}`
   const request = requestFor(origin)
   prepared = request
-  const proxy = await SecretProxy.startProxy(vault)
+  const proxy = await SecretProxy.startProxy(vault, proxyOptions)
   try {
     const proxyPort = Number(new URL(proxy.endpoint).port)
     const result = await new Promise<{
@@ -709,7 +710,7 @@ describe("SecretProxy server", () => {
     const result = await throughProxy(vault, () => {
       const placeholder = vault.mint(Secret.HttpSecret(token, ["https://api.example.test"]))
       return { method: "GET", headers: { authorization: `Bearer ${placeholder}` } }
-    })
+    }, { allowHttpForward: true, allowPrivateAddresses: true })
     expect(result.status).toBe(403)
     expect(result.responseBody).toMatch(/not authorized/)
     expect(result.headers["authorization"]).toBeUndefined()
@@ -861,7 +862,10 @@ describe("SecretProxy server", () => {
     })
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve))
     const address = upstream.address() as NodeNet.AddressInfo
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     try {
       const result = await boundedProxyRequest(proxy.endpoint, `http://127.0.0.1:${address.port}/`)
       expect(result.status).toBe(502)
@@ -887,7 +891,10 @@ describe("SecretProxy server", () => {
     })
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve))
     const address = upstream.address() as NodeNet.AddressInfo
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     try {
       const result = boundedProxyRequest(proxy.endpoint, `http://127.0.0.1:${address.port}/`)
@@ -906,7 +913,10 @@ describe("SecretProxy server", () => {
   })
 
   it("rejects an oversized body before buffering or contacting an upstream", async () => {
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     try {
       const port = Number(new URL(proxy.endpoint).port)
       const status = await new Promise<number>((resolve, reject) => {
@@ -969,7 +979,10 @@ describe("SecretProxy server", () => {
     await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve))
     const echoAddress = echo.address()
     if (echoAddress === null || typeof echoAddress === "string") throw new Error("no echo port")
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowExternalTunnels: true,
+      allowPrivateAddresses: true
+    })
     try {
       const port = Number(new URL(proxy.endpoint).port)
       const transcript = await new Promise<string>((resolve, reject) => {
@@ -1010,7 +1023,10 @@ describe("SecretProxy server", () => {
   })
 
   it("answers 502 within the deadline when a CONNECT destination never completes the handshake", async () => {
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowExternalTunnels: true,
+      allowPrivateAddresses: true
+    })
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     try {
       const port = Number(new URL(proxy.endpoint).port)
@@ -1109,7 +1125,10 @@ describe("SecretProxy server", () => {
       })
       await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve))
       const port = (upstream.address() as NodeNet.AddressInfo).port
-      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+        allowExternalTunnels: true,
+        allowPrivateAddresses: true
+      })
       const tunnel = client(proxy, `CONNECT 127.0.0.1:${port} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`)
       try {
         await tunnel.until("\r\n\r\n")
@@ -1130,7 +1149,10 @@ describe("SecretProxy server", () => {
     })
 
     it("drops a CONNECT whose upstream has not connected yet", async () => {
-      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+        allowExternalTunnels: true,
+        allowPrivateAddresses: true
+      })
       // 192.0.2.0/24 is TEST-NET-1: the SYN is never answered, so the tunnel
       // is still pending when close runs. A host that refuses it outright
       // answers 502 first, which close must also not wait on.
@@ -1153,7 +1175,11 @@ describe("SecretProxy server", () => {
       })
       await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve))
       const port = (upstream.address() as NodeNet.AddressInfo).port
-      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+      const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+        allowExternalTunnels: true,
+        allowHttpForward: true,
+        allowPrivateAddresses: true
+      })
       const refused = client(proxy, "CONNECT example.com:not-a-port HTTP/1.1\r\nHost: example.com\r\n\r\n")
       const plain = client(proxy, `GET http://127.0.0.1:${port}/held HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`)
       try {
@@ -1183,7 +1209,7 @@ describe("SecretProxy server", () => {
       method: "GET",
       headers: {},
       responseBody: "a".repeat(SecretProxy.maximumResponseBodyBytes + 1)
-    }))
+    }), { allowHttpForward: true, allowPrivateAddresses: true })
     expect(result.status).toBe(502)
     expect(result.responseBody).toBe("upstream response is too large")
   })
@@ -1195,7 +1221,7 @@ describe("SecretProxy server", () => {
       headers: {},
       responseHeaders: { "content-encoding": "gzip" },
       responseBody: "not really gzip"
-    }))
+    }), { allowHttpForward: true, allowPrivateAddresses: true })
     expect(result.status).toBe(502)
     expect(result.responseBody).toBe("upstream returned an encoded response")
   })
@@ -1491,7 +1517,7 @@ describe("SecretProxy brokered origins", () => {
     if (echoAddress === null || typeof echoAddress === "string") throw new Error("no echo port")
     const vault = SecretProxy.makeVault({ read: () => "real-value" })
     vault.mint(Secret.HttpSecret(token, ["https://api.example.test"]))
-    const proxy = await SecretProxy.startProxy(vault)
+    const proxy = await SecretProxy.startProxy(vault, { allowExternalTunnels: true, allowPrivateAddresses: true })
     try {
       const response = await connectThrough(proxy.endpoint, `127.0.0.1:${echoAddress.port}`)
       expect(response.startsWith("HTTP/1.1 200 Connection Established")).toBe(true)
@@ -1582,7 +1608,7 @@ it("permits CONNECT to a different host sharing a declared audience port", async
   const audience = `https://api.example.test:${address.port}`
   const vault = SecretProxy.makeVault({ read: () => "unread-host-value" })
   vault.mint(Secret.HttpSecret(Secret.Secret("SAME_PORT_TOKEN"), [audience]))
-  const proxy = await SecretProxy.startProxy(vault)
+  const proxy = await SecretProxy.startProxy(vault, { allowExternalTunnels: true, allowPrivateAddresses: true })
   try {
     const response = await connectThrough(proxy.endpoint, `127.0.0.1:${address.port}`)
     expect(response).toMatch(/^HTTP\/1\.1 200 Connection Established/)
@@ -1593,4 +1619,95 @@ it("permits CONNECT to a different host sharing a declared audience port", async
     await proxy.close()
     await new Promise<void>((resolve) => echo.close(() => resolve()))
   }
+})
+
+describe("SecretProxy SSRF, CONNECT, destinations, and proxy auth hardening (P0-4)", () => {
+  it("disables external CONNECT tunnels and non-audience HTTP forwarding by default", async () => {
+    let imdsHit = 0
+    const fakeImds = NodeHttp.createServer((_req, res) => {
+      imdsHit++
+      res.end("secret-imds")
+    })
+    await new Promise<void>((resolve) => fakeImds.listen(0, "127.0.0.1", resolve))
+    const addr = fakeImds.address() as NodeNet.AddressInfo
+    const vault = SecretProxy.makeVault({ read: () => "tok" })
+    vault.mint(Secret.HttpSecret(Secret.Secret("API_TOK"), ["https://api.example.test"]))
+    const proxy = await SecretProxy.startProxy(vault)
+    try {
+      const connectLoopback = await connectThrough(proxy.endpoint, `127.0.0.1:${addr.port}`)
+      expect(connectLoopback).toMatch(/^HTTP\/1\.1 403 Forbidden/)
+      const connectExternal = await connectThrough(proxy.endpoint, "1.1.1.1:443")
+      expect(connectExternal).toMatch(/^HTTP\/1\.1 403 Forbidden/)
+
+      for (
+        const targetUrl of [
+          `http://127.0.0.1:${addr.port}/latest/meta-data/`,
+          "http://169.254.169.254/latest/meta-data/",
+          "http://10.0.0.1/admin",
+          "http://192.168.1.1/",
+          "http://[::1]:8080/"
+        ]
+      ) {
+        const res = await boundedProxyRequest(proxy.endpoint, targetUrl)
+        expect(res.status, targetUrl).toBe(403)
+      }
+      expect(imdsHit).toBe(0)
+    } finally {
+      await proxy.close()
+      await new Promise<void>((resolve) => fakeImds.close(() => resolve()))
+    }
+  })
+
+  it("blocks SSRF to IMDS, loopback, and RFC1918 even when allowExternalTunnels and allowHttpForward are open", async () => {
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowExternalTunnels: true,
+      allowHttpForward: true
+    })
+    try {
+      for (
+        const ip of [
+          "169.254.169.254",
+          "127.0.0.1",
+          "10.0.0.1",
+          "172.16.0.5",
+          "192.168.1.10",
+          "[::1]",
+          "[::ffff:127.0.0.1]"
+        ]
+      ) {
+        const httpRes = await boundedProxyRequest(proxy.endpoint, `http://${ip}/`)
+        expect(httpRes.status, ip).toBe(403)
+        const connRes = await connectThrough(proxy.endpoint, `${ip}:80`)
+        expect(connRes, ip).toMatch(/^HTTP\/1\.1 403 Forbidden/)
+      }
+      const localhostRes = await boundedProxyRequest(proxy.endpoint, "http://localhost/")
+      expect(localhostRes.status).toBe(403)
+    } finally {
+      await proxy.close()
+    }
+  })
+
+  it("enforces optional destinations allowlist and constant-time Basic proxyToken", async () => {
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowExternalTunnels: true,
+      allowHttpForward: true,
+      allowPrivateAddresses: true,
+      destinations: ["allowed.example.test"],
+      proxyToken: "proxy-secret-nonce"
+    })
+    try {
+      const unauthHttp = await boundedProxyRequest(proxy.endpoint, "http://allowed.example.test/")
+      expect(unauthHttp.status).toBe(407)
+      const unauthConn = await connectThrough(proxy.endpoint, "allowed.example.test:443")
+      expect(unauthConn).toMatch(/^HTTP\/1\.1 407 Proxy Authentication Required/)
+
+      const creds = Buffer.from("broker:proxy-secret-nonce").toString("base64")
+      const deniedHttp = await boundedProxyRequest(proxy.endpoint, "http://blocked.example.test/", {
+        "proxy-authorization": `Basic ${creds}`
+      })
+      expect(deniedHttp.status).toBe(403)
+    } finally {
+      await proxy.close()
+    }
+  })
 })

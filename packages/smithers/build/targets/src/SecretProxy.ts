@@ -50,7 +50,8 @@
  */
 
 import * as Schema from "effect/Schema"
-import { randomBytes } from "node:crypto"
+import { randomBytes, timingSafeEqual } from "node:crypto"
+import * as NodeDns from "node:dns/promises"
 import * as NodeHttp from "node:http"
 import * as NodeHttps from "node:https"
 import * as NodeNet from "node:net"
@@ -287,8 +288,31 @@ export const makeVault = (options: { readonly read?: Read | undefined } = {}): V
   // one request sent and return it to a later request that resolved nothing.
   const resolvedValues = new Map<string, string>()
   const protectValue = (into: Map<string, string>, value: string, placeholder: string): void => {
-    if (value === "" || into.has(value)) return
-    into.set(value, placeholder)
+    if (value === "") return
+    const register = (form: string): void => {
+      if (form !== "" && !into.has(form)) into.set(form, placeholder)
+    }
+    const percent = encodeURIComponent(value)
+    const percentLower = percent.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
+    register(value)
+    register(percent)
+    register(percentLower)
+    register(percent.replace(/%20/g, "+"))
+    register(percentLower.replace(/%20/g, "+"))
+    const jsonEscaped = JSON.stringify(value).slice(1, -1)
+    register(jsonEscaped)
+    if (jsonEscaped.includes("/")) register(jsonEscaped.replaceAll("/", "\\/"))
+    const bytes = Buffer.from(value, "utf8")
+    if (bytes.byteLength >= 3) {
+      for (let alignment = 0; alignment < 3; alignment++) {
+        const shifted = Buffer.concat([Buffer.alloc(alignment), bytes])
+        const from = Math.ceil((8 * alignment) / 6)
+        const to = Math.floor((8 * shifted.byteLength) / 6)
+        for (const encoding of ["base64", "base64url"] as const) {
+          register(shifted.toString(encoding).replace(/=+$/, "").slice(from, to))
+        }
+      }
+    }
   }
   const resolveSecret = (secret: Secret.Secret): string => {
     const hostValue = read(secret.env)
@@ -512,6 +536,117 @@ interface Route {
   readonly protect?: ReadonlyArray<Protected> | undefined
   /** Whether placeholders in the request target are the child's to substitute. */
   readonly substitutePath: boolean
+  /** Whether an explicit IP-literal address came from a host-trusted declaration. */
+  readonly allowExplicitIpLiteral?: boolean | undefined
+}
+
+/**
+ * Confinement and egress options for {@link startProxy}.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface StartProxyOptions {
+  /** Whether `CONNECT` tunnels to non-audience hosts are permitted. Defaults to `false`. */
+  readonly allowExternalTunnels?: boolean | undefined
+  /** Whether arbitrary non-audience `http://` proxy URLs are forwarded. Defaults to `false`. */
+  readonly allowHttpForward?: boolean | undefined
+  /** Whether non-public IPv4/IPv6 destinations are permitted for outbound proxy connections. Defaults to `false`. */
+  readonly allowPrivateAddresses?: boolean | undefined
+  /** Optional `host` or `host:port` allowlist enforced on non-audience proxy requests and tunnels. */
+  readonly destinations?: ReadonlyArray<string> | undefined
+  /** Optional shared secret validated against `Proxy-Authorization: Basic ...` on proxy requests and `CONNECT`. */
+  readonly proxyToken?: string | undefined
+}
+
+const nonPublic = new NodeNet.BlockList()
+for (
+  const [network, bits] of [
+    ["0.0.0.0", 8],
+    ["10.0.0.0", 8],
+    ["100.64.0.0", 10],
+    ["127.0.0.0", 8],
+    ["169.254.0.0", 16],
+    ["172.16.0.0", 12],
+    ["192.0.0.0", 24],
+    ["192.0.2.0", 24],
+    ["192.88.99.0", 24],
+    ["192.168.0.0", 16],
+    ["198.18.0.0", 15],
+    ["198.51.100.0", 24],
+    ["203.0.113.0", 24],
+    ["224.0.0.0", 3]
+  ] as const
+) nonPublic.addSubnet(network, bits, "ipv4")
+const globalV6 = new NodeNet.BlockList()
+globalV6.addSubnet("2000::", 3, "ipv6")
+for (const [network, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) {
+  nonPublic.addSubnet(network, bits, "ipv6")
+}
+
+const bareHost = (hostname: string): string =>
+  hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname
+
+const publicAddress = (address: string): boolean => {
+  const clean = bareHost(address)
+  if (NodeNet.isIPv4(clean)) return !nonPublic.check(clean, "ipv4")
+  if (!NodeNet.isIPv6(clean) || clean.includes("%")) return false
+  if (clean.toLowerCase().startsWith("::ffff:")) {
+    const mapped = clean.slice(7)
+    if (NodeNet.isIPv4(mapped)) return !nonPublic.check(mapped, "ipv4")
+  }
+  return globalV6.check(clean, "ipv6") && !nonPublic.check(clean, "ipv6")
+}
+
+const destinationAllowed = (
+  allowed: ReadonlySet<string> | undefined,
+  hostname: string,
+  port: string | number,
+  defaultPort: string
+): boolean => {
+  if (allowed === undefined) return true
+  const host = bareHost(hostname).toLowerCase()
+  const numericPort = String(port)
+  return allowed.has(`${host}:${numericPort}`) || (numericPort === defaultPort && allowed.has(host))
+}
+
+const matchProxyToken = (header: string | undefined, expectedToken: string): boolean => {
+  if (typeof header !== "string" || !header.startsWith("Basic ")) return false
+  const decoded = Buffer.from(header.slice(6).trim(), "base64").toString("utf8")
+  const colon = decoded.indexOf(":")
+  const supplied = Buffer.from(colon === -1 ? decoded : decoded.slice(colon + 1))
+  const expected = Buffer.from(expectedToken)
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected)
+}
+
+type ResolvedEndpoint =
+  | { readonly _tag: "Ok"; readonly address: string; readonly family: 4 | 6 }
+  | { readonly _tag: "Forbidden"; readonly message: string }
+  | { readonly _tag: "LookupError"; readonly error: NodeJS.ErrnoException }
+
+const resolvePinnedEndpoint = async (
+  hostname: string,
+  allowPrivate: boolean
+): Promise<ResolvedEndpoint> => {
+  const host = bareHost(hostname)
+  const ipVersion = NodeNet.isIP(host)
+  if (ipVersion !== 0) {
+    if (!allowPrivate && !publicAddress(host)) {
+      return { _tag: "Forbidden", message: "proxy destination resolves to a non-public address" }
+    }
+    return { _tag: "Ok", address: host, family: ipVersion === 4 ? 4 : 6 }
+  }
+  let answers: ReadonlyArray<{ readonly address: string; readonly family: number }>
+  try {
+    answers = await NodeDns.lookup(host, { all: true })
+  } catch (cause) {
+    return { _tag: "LookupError", error: cause as NodeJS.ErrnoException }
+  }
+  if (answers.length === 0 || (!allowPrivate && !answers.every(({ address }) => publicAddress(address)))) {
+    return { _tag: "Forbidden", message: "proxy destination resolves to a non-public address" }
+  }
+  const chosen = answers[0]!
+  return { _tag: "Ok", address: chosen.address, family: chosen.family === 6 ? 6 : 4 }
 }
 
 /**
@@ -522,7 +657,8 @@ const forward = (
   vault: Vault,
   request: NodeHttp.IncomingMessage,
   response: NodeHttp.ServerResponse,
-  route: Route
+  route: Route,
+  allowPrivateAddresses: boolean
 ): void => {
   const target = route.target
   if (target.username !== "" || target.password !== "") {
@@ -544,117 +680,152 @@ const forward = (
   })
   request.on("end", () => {
     if (upload.rejected) return
-    let headers: Record<string, string | Array<string>>
-    let body: Buffer
-    let path: string
-    let boundary: RequestBoundary
-    try {
-      const forwarded: Record<string, string | Array<string> | undefined> = {}
-      const nominated = connectionHeaders(request.headers)
-      for (const [name, value] of Object.entries(request.headers)) {
-        const lower = name.toLowerCase()
-        if (!hopByHop.has(lower) && !nominated.has(lower) && lower !== "host" && lower !== "accept-encoding") {
-          forwarded[name] = value
+    void (async () => {
+      let headers: Record<string, string | Array<string>>
+      let body: Buffer
+      let path: string
+      let boundary: RequestBoundary
+      try {
+        const forwarded: Record<string, string | Array<string> | undefined> = {}
+        const nominated = connectionHeaders(request.headers)
+        for (const [name, value] of Object.entries(request.headers)) {
+          const lower = name.toLowerCase()
+          if (
+            !hopByHop.has(lower) && !nominated.has(lower) && lower !== "host" &&
+            lower !== "accept-encoding" && lower !== "range" && lower !== "if-range"
+          ) {
+            forwarded[name] = value
+          }
         }
+        forwarded["accept-encoding"] = "identity"
+        boundary = vault.request(target.origin, route.protect)
+        headers = boundary.substituteHeaders(forwarded)
+        headers.host = target.host
+        const raw = Buffer.concat(chunks)
+        const text = raw.toString("utf8")
+        // Substituting a body only makes sense when it is text that survives
+        // a round trip. Binary bodies are forwarded untouched.
+        const substituted = Buffer.from(text, "utf8").equals(raw)
+          ? Buffer.from(boundary.substituteBody(text), "utf8")
+          : raw
+        body = substituted
+        if (body.byteLength !== raw.byteLength) headers["content-length"] = String(body.byteLength)
+        path = route.substitutePath
+          ? boundary.substitutePath(`${target.pathname}${target.search}`)
+          : `${target.pathname}${target.search}`
+      } catch (cause) {
+        const denied = cause instanceof SecretAudienceDenied
+        const message = cause instanceof SecretUnavailable || cause instanceof SecretValueInvalid || denied
+          ? cause.message
+          : "secret substitution failed"
+        response.writeHead(denied ? 403 : 502).end(message)
+        return
       }
-      forwarded["accept-encoding"] = "identity"
-      boundary = vault.request(target.origin, route.protect)
-      headers = boundary.substituteHeaders(forwarded)
-      headers.host = target.host
-      const raw = Buffer.concat(chunks)
-      const text = raw.toString("utf8")
-      // Substituting a body only makes sense when it is text that survives
-      // a round trip. Binary bodies are forwarded untouched.
-      const substituted = Buffer.from(text, "utf8").equals(raw)
-        ? Buffer.from(boundary.substituteBody(text), "utf8")
-        : raw
-      body = substituted
-      if (body.byteLength !== raw.byteLength) headers["content-length"] = String(body.byteLength)
-      path = route.substitutePath
-        ? boundary.substitutePath(`${target.pathname}${target.search}`)
-        : `${target.pathname}${target.search}`
-    } catch (cause) {
-      const denied = cause instanceof SecretAudienceDenied
-      const message = cause instanceof SecretUnavailable || cause instanceof SecretValueInvalid || denied
-        ? cause.message
-        : "secret substitution failed"
-      response.writeHead(denied ? 403 : 502).end(message)
-      return
-    }
-    const requestUpstream = target.protocol === "https:" ? NodeHttps.request : NodeHttp.request
-    // Constructing the client request validates the method, the request
-    // target, and every header value, and throws synchronously when one is
-    // not something HTTP can carry. Outside a handler that throw is an
-    // uncaught exception in an event listener, which ends the whole build
-    // process instead of this one target.
-    let upstream: NodeHttp.ClientRequest | undefined
-    let incoming: NodeHttp.IncomingMessage | undefined
-    const timer: { deadline: ReturnType<typeof setTimeout> | undefined } = { deadline: undefined }
-    const responseChunks: Array<Buffer> = []
-    let settled = false
-    const clear = () => {
-      clearTimeout(timer.deadline)
-      upstream?.setTimeout(0)
-      chunks.length = 0
-      responseChunks.length = 0
-    }
-    const fail = (message: string) => {
-      if (settled) return
-      settled = true
-      clear()
-      incoming?.destroy()
-      upstream?.destroy()
-      if (response.headersSent || response.destroyed) response.destroy()
-      else response.writeHead(502).end(boundary.redact(message))
-    }
-    const failError = (error: NodeJS.ErrnoException) => {
-      // Error messages can contain secret destinations. Expose only a
-      // bounded transport code, and redact even that request-local value.
-      fail(HttpPolicy.upstreamFailure(error))
-    }
-    try {
-      upstream = requestUpstream(
-        {
-          protocol: target.protocol,
-          hostname: target.hostname,
-          port: HttpPolicy.destinationPort(target),
-          method: request.method,
-          path,
-          headers
-        },
-        (upstreamResponse) => {
-          incoming = upstreamResponse
-          observeUpstream(upstreamResponse, {
-            isSettled: () => settled,
-            failError,
-            fail,
-            chunks: responseChunks,
-            concat: Buffer.concat,
-            boundary,
-            hopByHop,
+      const allowPrivate = allowPrivateAddresses ||
+        (route.allowExplicitIpLiteral === true && NodeNet.isIP(bareHost(target.hostname)) !== 0)
+      const resolvedEndpoint = await resolvePinnedEndpoint(target.hostname, allowPrivate)
+      if (response.destroyed) return
+      if (resolvedEndpoint._tag === "Forbidden") {
+        response.writeHead(403).end(boundary.redact(resolvedEndpoint.message))
+        return
+      }
+      if (resolvedEndpoint._tag === "LookupError") {
+        response.writeHead(502).end(boundary.redact(HttpPolicy.upstreamFailure(resolvedEndpoint.error)))
+        return
+      }
+      const pinned = resolvedEndpoint
+      const requestUpstream = target.protocol === "https:" ? NodeHttps.request : NodeHttp.request
+      // Constructing the client request validates the method, the request
+      // target, and every header value, and throws synchronously when one is
+      // not something HTTP can carry. Outside a handler that throw is an
+      // uncaught exception in an event listener, which ends the whole build
+      // process instead of this one target.
+      let upstream: NodeHttp.ClientRequest | undefined
+      let incoming: NodeHttp.IncomingMessage | undefined
+      const timer: { deadline: ReturnType<typeof setTimeout> | undefined } = { deadline: undefined }
+      const responseChunks: Array<Buffer> = []
+      let settled = false
+      const clear = () => {
+        clearTimeout(timer.deadline)
+        upstream?.setTimeout(0)
+        chunks.length = 0
+        responseChunks.length = 0
+      }
+      const fail = (message: string) => {
+        if (settled) return
+        settled = true
+        clear()
+        incoming?.destroy()
+        upstream?.destroy()
+        if (response.headersSent || response.destroyed) response.destroy()
+        else response.writeHead(502).end(boundary.redact(message))
+      }
+      const failError = (error: NodeJS.ErrnoException) => {
+        // Error messages can contain secret destinations. Expose only a
+        // bounded transport code, and redact even that request-local value.
+        fail(HttpPolicy.upstreamFailure(error))
+      }
+      try {
+        upstream = requestUpstream(
+          {
+            protocol: target.protocol,
+            hostname: target.hostname,
+            port: HttpPolicy.destinationPort(target),
             method: request.method,
-            complete: (status, responseHeaders, redacted) => {
-              settled = true
-              clear()
-              response.writeHead(status, responseHeaders)
-              response.end(redacted)
+            path,
+            headers,
+            lookup: (_hostname, lookupOptions, callback) => {
+              if (typeof lookupOptions === "object" && lookupOptions !== null && lookupOptions.all) {
+                ;(callback as (
+                  err: NodeJS.ErrnoException | null,
+                  addresses: Array<{ address: string; family: number }>
+                ) => void)(
+                  null,
+                  [{ address: pinned.address, family: pinned.family }]
+                )
+              } else {
+                ;(callback as (err: NodeJS.ErrnoException | null, address: string, family: number) => void)(
+                  null,
+                  pinned.address,
+                  pinned.family
+                )
+              }
             }
-          }, maximumResponseBodyBytes)
-        }
-      )
-    } catch {
-      const named = boundary.resolvedDeclarations()
-      fail(HttpPolicy.unrepresentableRequest(named))
-      return
-    }
-    const timedOut = () => fail("upstream request failed: timed out")
-    upstream.setTimeout(upstreamTimeoutMs, timedOut)
-    upstream.once("error", failError)
-    response.once("close", () => {
-      if (!response.writableEnded) fail("upstream request failed: child disconnected")
-    })
-    timer.deadline = setTimeout(timedOut, upstreamTimeoutMs)
-    upstream.end(body)
+          },
+          (upstreamResponse) => {
+            incoming = upstreamResponse
+            observeUpstream(upstreamResponse, {
+              isSettled: () => settled,
+              failError,
+              fail,
+              chunks: responseChunks,
+              concat: Buffer.concat,
+              boundary,
+              hopByHop,
+              method: request.method,
+              complete: (status, responseHeaders, redacted) => {
+                settled = true
+                clear()
+                response.writeHead(status, responseHeaders)
+                response.end(redacted)
+              }
+            }, maximumResponseBodyBytes)
+          }
+        )
+      } catch {
+        const named = boundary.resolvedDeclarations()
+        fail(HttpPolicy.unrepresentableRequest(named))
+        return
+      }
+      const timedOut = () => fail("upstream request failed: timed out")
+      upstream.setTimeout(upstreamTimeoutMs, timedOut)
+      upstream.once("error", failError)
+      response.once("close", () => {
+        if (!response.writableEnded) fail("upstream request failed: child disconnected")
+      })
+      timer.deadline = setTimeout(timedOut, upstreamTimeoutMs)
+      upstream.end(body)
+    })()
   })
 }
 
@@ -710,8 +881,15 @@ const audienceAt = (
  * @category constructors
  * @since 0.1.0
  */
-export const startProxy = (vault: Vault): Promise<Proxy> =>
+export const startProxy = (vault: Vault, options: StartProxyOptions = {}): Promise<Proxy> =>
   new Promise((resolve, reject) => {
+    const allowExternalTunnels = options.allowExternalTunnels === true
+    const allowHttpForward = options.allowHttpForward === true
+    const allowPrivateAddresses = options.allowPrivateAddresses === true
+    const allowedDestinations = options.destinations === undefined
+      ? undefined
+      : new Set(options.destinations.map((entry) => entry.toLowerCase()))
+    const proxyToken = options.proxyToken
     const destinations = new Map<string, { readonly secret: Secret.Secret; readonly url: string }>()
     const destinationByDeclaration = new Map<string, string>()
     const origins = new Map<string, Promise<string>>()
@@ -734,7 +912,8 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
         // gets the loopback origin written over it, so the child follows it
         // back through this boundary.
         protect: [{ placeholder: loopbackOrigin, value: audience }],
-        substitutePath: true
+        substitutePath: true,
+        allowExplicitIpLiteral: true
       }
     }
     const server = NodeHttp.createServer((request, response) => {
@@ -777,6 +956,7 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
         forward(vault, request, response, {
           target,
           substitutePath: false,
+          allowExplicitIpLiteral: true,
           protect: [
             { placeholder: entry.url, value: target.href },
             { placeholder: entry.url, value: resolved },
@@ -788,7 +968,13 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
             ...(target.pathname === "/" ? [] : [{ placeholder: capability.pathname, value: target.pathname }]),
             ...(target.search === "" ? [] : [{ placeholder: capability.search, value: target.search }])
           ]
-        })
+        }, allowPrivateAddresses)
+        return
+      }
+      if (proxyToken !== undefined && !matchProxyToken(request.headers["proxy-authorization"], proxyToken)) {
+        response.writeHead(407, { "proxy-authenticate": "Basic realm=\"smithers\"" }).end(
+          "proxy authentication required"
+        )
         return
       }
       let target: URL
@@ -802,14 +988,35 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
         response.writeHead(400).end("proxy forwards http requests only")
         return
       }
+      if (target.username !== "" || target.password !== "") {
+        response.writeHead(400).end("proxy request URLs must not contain credentials")
+        return
+      }
       const brokered = originRoutes.get(target.origin)
       if (brokered !== undefined) {
         const route = brokered(`${target.pathname}${target.search}`)
         if (typeof route === "string") response.writeHead(400).end(route)
-        else forward(vault, request, response, route)
+        else forward(vault, request, response, route, allowPrivateAddresses)
         return
       }
-      forward(vault, request, response, { target, substitutePath: true })
+      const declaredAudience = !vault.isEmpty() && vault.audiences().has(target.origin)
+      if (!declaredAudience) {
+        if (!allowHttpForward) {
+          response.writeHead(403).end("non-audience http proxy forwarding is disabled")
+          return
+        }
+        if (!destinationAllowed(allowedDestinations, target.hostname, HttpPolicy.destinationPort(target), "80")) {
+          response.writeHead(403).end("proxy destination is not allowed")
+          return
+        }
+      }
+      forward(
+        vault,
+        request,
+        response,
+        { target, substitutePath: true, allowExplicitIpLiteral: declaredAudience },
+        allowPrivateAddresses
+      )
     })
     server.on("connect", (request, socket: NodeNet.Socket, head: Buffer) => {
       // A refused CONNECT still holds its socket open until the child reads
@@ -821,6 +1028,12 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
       socket.on("error", release)
       tunnels.add(release)
       socket.once("close", () => tunnels.delete(release))
+      if (proxyToken !== undefined && !matchProxyToken(request.headers["proxy-authorization"], proxyToken)) {
+        socket.end(
+          "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"smithers\"\r\nConnection: close\r\n\r\n"
+        )
+        return
+      }
       const authority = parseConnectAuthority(HttpPolicy.requestTarget(request.url))
       if (authority === undefined) {
         socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
@@ -836,11 +1049,40 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
         )
         return
       }
-      connectTunnel(socket, authority, head, tunnels, upstreamTimeoutMs, {
-        connect: NodeNet.connect,
-        setTimeout,
-        clearTimeout
-      })
+      if (!allowExternalTunnels) {
+        socket.end(
+          "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nCONNECT tunnels are disabled under restricted network confinement"
+        )
+        return
+      }
+      if (!destinationAllowed(allowedDestinations, authority.host, authority.port, "443")) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nproxy destination is not allowed")
+        return
+      }
+      void (async () => {
+        const resolvedEndpoint = await resolvePinnedEndpoint(authority.host, allowPrivateAddresses)
+        if (socket.destroyed) return
+        if (resolvedEndpoint._tag === "Forbidden") {
+          socket.end(`HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n${resolvedEndpoint.message}`)
+          return
+        }
+        if (resolvedEndpoint._tag === "LookupError") {
+          socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
+          return
+        }
+        connectTunnel(
+          socket,
+          { host: resolvedEndpoint.address, port: authority.port },
+          head,
+          tunnels,
+          upstreamTimeoutMs,
+          {
+            connect: NodeNet.connect,
+            setTimeout,
+            clearTimeout
+          }
+        )
+      })()
     })
     server.on("error", reject)
     server.listen(0, "127.0.0.1", () => {
@@ -853,7 +1095,7 @@ export const startProxy = (vault: Vault): Promise<Proxy> =>
           const listener = NodeHttp.createServer((request, response) => {
             const route = routeFor(HttpPolicy.requestTarget(request.url))
             if (typeof route === "string") response.writeHead(400).end(route)
-            else forward(vault, request, response, route)
+            else forward(vault, request, response, route, allowPrivateAddresses)
           })
           listener.once("error", failed)
           listener.listen(0, "127.0.0.1", () => {

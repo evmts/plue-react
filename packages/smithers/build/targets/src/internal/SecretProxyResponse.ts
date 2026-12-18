@@ -43,6 +43,10 @@ export const observeUpstream = (
     upstreamResponse.destroy()
     return
   }
+  if (upstreamResponse.statusCode === 206) {
+    context.fail("upstream returned a partial response")
+    return
+  }
   const encoding = upstreamResponse.headers["content-encoding"]
   if (encoding !== undefined && encoding !== "identity") {
     context.fail("upstream returned an encoded response")

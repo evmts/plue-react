@@ -310,7 +310,10 @@ describe("proxy hop-by-hop headers", () => {
       received = request.headers
       response.end("ok")
     })
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     try {
       const answer = await throughProxy(proxy, `${upstream.origin}/check`, {
         connection: "x-private-hop",
@@ -337,7 +340,10 @@ describe("proxy hop-by-hop headers", () => {
         response.end("accepted")
       })
     })
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     const post = (bytes: number): Promise<Answer> =>
       new Promise((resolve, reject) => {
         const endpoint = new URL(proxy.endpoint)
@@ -403,7 +409,10 @@ describe("proxy connection cleanup", () => {
       void upstreamClosed.catch(() => {})
       upstreamArrived()
     })
-    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault())
+    const proxy = await SecretProxy.startProxy(SecretProxy.makeVault(), {
+      allowHttpForward: true,
+      allowPrivateAddresses: true
+    })
     let outgoing: NodeHttp.ClientRequest | undefined
     try {
       const endpoint = new URL(proxy.endpoint)
@@ -743,7 +752,7 @@ it("masks an unexpected request-boundary failure through real HTTP", async () =>
       throw new Error("private substitution failure")
     }
   }
-  const proxy = await SecretProxy.startProxy(vault)
+  const proxy = await SecretProxy.startProxy(vault, { allowHttpForward: true, allowPrivateAddresses: true })
   try {
     const answer = await exchange(proxy.endpoint, upstream.origin + "/", "GET")
     expect(answer).toMatchObject({ status: 502, body: "secret substitution failed" })
@@ -795,4 +804,127 @@ it("refuses a brokered absolute URL whose path has a second authority marker", a
     await proxy.close()
     await upstream.close()
   }
+})
+
+describe("Range oracle and multi-encoding redaction hardening (P1-1)", () => {
+  it("strips Range / If-Range headers on secret-bearing requests and rejects 206 Partial Content", async () => {
+    const seenHeaders: Array<NodeHttp.IncomingHttpHeaders> = []
+    const upstream = await listen((request, response) => {
+      seenHeaders.push(request.headers)
+      if (request.url === "/partial") {
+        response.writeHead(206, { "content-type": "text/plain", "content-range": "bytes 0-0/10" })
+        response.end("s")
+        return
+      }
+      response.writeHead(200, { "content-type": "text/plain" })
+      response.end("full-body")
+    })
+    const vault = SecretProxy.makeVault({ read: () => "secret-tok-123" })
+    const placeholder = vault.mint(Secret.HttpSecret(Secret.Secret("RANGE_TOKEN"), [upstream.origin]))
+    const proxy = await SecretProxy.startProxy(vault)
+    try {
+      const origin = await proxy.originFor(upstream.origin)
+      const normal = await new Promise<Answer>((resolve, reject) => {
+        const u = new URL(origin)
+        const req = NodeHttp.request({
+          hostname: u.hostname,
+          port: u.port,
+          path: "/ok",
+          headers: {
+            authorization: `Bearer ${placeholder}`,
+            range: "bytes=0-0",
+            "if-range": "etag-1"
+          }
+        }, (res) => {
+          const chunks: Array<Buffer> = []
+          res.on("data", (c: Buffer) => chunks.push(c))
+          res.on(
+            "end",
+            () =>
+              resolve({
+                status: res.statusCode ?? 0,
+                body: Buffer.concat(chunks).toString("utf8"),
+                headers: res.headers
+              })
+          )
+        })
+        req.on("error", reject)
+        req.end()
+      })
+      expect(normal.status).toBe(200)
+      expect(seenHeaders[0]?.["range"]).toBeUndefined()
+      expect(seenHeaders[0]?.["if-range"]).toBeUndefined()
+
+      const partial = await exchange(origin, "/partial", "GET")
+      expect(partial.status).toBe(502)
+      expect(partial.body).toContain("partial")
+      expect(partial.body).not.toBe("s")
+    } finally {
+      await proxy.close()
+      await upstream.close()
+    }
+  })
+
+  it("redacts lowercase %xx, +, JSON-escaped, and 3-alignment Base64 / Base64url encodings of resolved secrets", async () => {
+    const raw = "a/b \"q\" + % c d"
+    const percent = encodeURIComponent(raw)
+    const percentLower = percent.replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase())
+    const plusForm = percent.replace(/%20/g, "+")
+    const jsonEscaped = JSON.stringify(raw).slice(1, -1)
+    const bytes = Buffer.from(raw, "utf8")
+    const b64Alignments: Array<string> = []
+    for (let alignment = 0; alignment < 3; alignment++) {
+      const shifted = Buffer.concat([Buffer.alloc(alignment), bytes])
+      const from = Math.ceil((8 * alignment) / 6)
+      const to = Math.floor((8 * shifted.byteLength) / 6)
+      b64Alignments.push(shifted.toString("base64").replace(/=+$/, "").slice(from, to))
+      b64Alignments.push(shifted.toString("base64url").replace(/=+$/, "").slice(from, to))
+    }
+
+    const upstream = await listen((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        raw,
+        percent,
+        percentLower,
+        plusForm,
+        jsonEscaped,
+        slashEscaped: jsonEscaped.replaceAll("/", "\\/"),
+        b64: b64Alignments
+      }))
+    })
+    const vault = SecretProxy.makeVault({ read: () => raw })
+    const placeholder = vault.mint(Secret.HttpSecret(Secret.Secret("MULTI_FORM_SECRET"), [upstream.origin]))
+    const proxy = await SecretProxy.startProxy(vault)
+    try {
+      const origin = await proxy.originFor(upstream.origin)
+      const res = await new Promise<Answer>((resolve, reject) => {
+        const u = new URL(origin)
+        const req = NodeHttp.request({
+          hostname: u.hostname,
+          port: u.port,
+          path: "/forms",
+          headers: { authorization: `Bearer ${placeholder}` }
+        }, (r) => {
+          const chunks: Array<Buffer> = []
+          r.on("data", (c: Buffer) => chunks.push(c))
+          r.on(
+            "end",
+            () =>
+              resolve({ status: r.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8"), headers: r.headers })
+          )
+        })
+        req.on("error", reject)
+        req.end()
+      })
+      expect(res.status).toBe(200)
+      for (const variant of [raw, percent, percentLower, plusForm, jsonEscaped, ...b64Alignments]) {
+        expect(res.body).not.toContain(variant)
+      }
+      expect(res.body).toContain(placeholder)
+    } finally {
+      await proxy.close()
+      await upstream.close()
+    }
+  })
 })

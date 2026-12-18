@@ -1538,6 +1538,7 @@ const spawnTool = (
  */
 const withSecretEnvironment = <A, E>(
   payload: Payload,
+  confinement: ExecSandbox.Plan | undefined,
   diagnostic: { readonly argv: readonly [string, ...Array<string>]; readonly cwd: string },
   use: (secretEnv: Readonly<Record<string, string>>, payload: Payload) => Effect.Effect<A, E>
 ): Effect.Effect<A, E | ExecError> => {
@@ -1559,7 +1560,14 @@ const withSecretEnvironment = <A, E>(
   return Effect.acquireUseRelease(
     Effect.flatMap(SecretProxyHost, (host) =>
       Effect.tryPromise({
-        try: () => (host ?? SecretProxy).startProxy(vault),
+        try: () => {
+          const allowOpenNetwork = confinement === undefined || confinement.network === "open"
+          return (host ?? SecretProxy).startProxy(vault, {
+            allowExternalTunnels: allowOpenNetwork,
+            allowHttpForward: allowOpenNetwork,
+            allowPrivateAddresses: confinement === undefined
+          })
+        },
         catch: proxyFailed("the secret substitution proxy did not start")
       })),
     (proxy) =>
@@ -1769,7 +1777,7 @@ export const run = (
       return Effect.andThen(
         ExecDestinationPolicy.validate(destinations, confinement, resolved.secrets.length, resolved.argv, resolved.cwd),
         () =>
-          withSecretEnvironment(resolved, diagnostic, (secretEnv, brokered) =>
+          withSecretEnvironment(resolved, confinement, diagnostic, (secretEnv, brokered) =>
             Effect.flatMap(
               confined(confinement, cwd, brokered, sensitiveEnv, secretEnv, options, destinations, hostFacts, protect),
               (output) =>
