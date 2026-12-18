@@ -11,8 +11,9 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Alchemy from "alchemy"
 import { Config, Effect, Layer, Option } from "effect"
+import { deploymentSales } from "./infra/CloudSales.ts"
 import { shWorkerDomain } from "./infra/Domain.ts"
-import ShApi, { ChatApiService, DevelopmentLogin, PublicRepositoryHosting, SessionSecret } from "./worker/ShApi.ts"
+import ShApi, { ChatApiService, CloudSales, DevelopmentLogin, PublicRepositoryHosting, SessionSecret } from "./worker/ShApi.ts"
 
 const ShSessionSecret = Alchemy.Random("ShSessionSecret")
 
@@ -40,17 +41,19 @@ export default Alchemy.Stack(
       () => (dev ? "" : "smithers-mvp-chatapi-prod-64oro5spovmjtjc2"),
     )
 
-    const sales = yield* Config.String("SH_CLOUD_SALES").pipe(Config.withDefault("waitlist"), Effect.orDie)
+    const siteOnly = !dev && process.env.SH_SITE_ONLY === "1"
+    const configuredSales = yield* Config.String("SH_CLOUD_SALES").pipe(Config.withDefault("waitlist"), Effect.orDie)
+    const sales = deploymentSales(configuredSales, process.env.SH_CLOUD_SALES, siteOnly)
     const publicApprovedSlugs = yield* Config.String("SH_PUBLIC_APPROVED_REPOSITORIES").pipe(Config.withDefault(""), Effect.orDie)
     const provisioners = yield* Config.String("SH_REPOSITORY_PROVISIONERS").pipe(Config.withDefault(""), Effect.orDie)
     const shApiBase = ShApi.pipe(
       Effect.provideService(SessionSecret, sessionSecret),
+      Effect.provideService(CloudSales, { policy: sales }),
       Effect.provideService(DevelopmentLogin, { enabled: dev }),
       Effect.provideService(PublicRepositoryHosting, { slugs: publicApprovedSlugs, provisioners }),
     )
     // A site-only deploy must bind the last deployed API, never publish a new
     // sandbox image or treat omitted resources as deletions on a full apply.
-    const siteOnly = !dev && process.env.SH_SITE_ONLY === "1"
     if (siteOnly && !process.argv.some((arg, i) => arg === "--include" && process.argv[i + 1] === "smithers-sh")) {
       return yield* Effect.die(new Error("SH_SITE_ONLY=1 requires --include smithers-sh"))
     }

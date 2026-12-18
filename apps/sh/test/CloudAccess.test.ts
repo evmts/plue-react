@@ -27,3 +27,21 @@ it("keeps reads, invited gifts, webhooks, refunds and cancellation outside the s
     expect(blocksCloudPurchase(new Request("https://smithers.sh" + path, { method }), undefined)).toBe(false)
   }
 })
+
+it.each(["/api/billing/checkout", "/api/cloud"])("forwards enabled POST %s to ShApi exactly once", async path => {
+  const url = "https://smithers.sh" + path
+  const forwarded: Request[] = []
+  const result = await handleSiteRequest(new Request(url, { method: "POST", body: "{}" }), {
+    SH_CLOUD_SALES: "enabled",
+    ASSETS: { async fetch(): Promise<Response> { throw Error("unexpected asset request") } },
+    SH_API: { async fetch(request) {
+      forwarded.push(request)
+      return Response.json({ accepted: true }, { status: 201 })
+    } },
+  })
+  expect(forwarded).toHaveLength(1)
+  expect(forwarded[0]).toMatchObject({ url, method: "POST" })
+  expect(await forwarded[0]!.text()).toBe("{}")
+  expect(result.status).toBe(201)
+  expect(await result.json()).toEqual({ accepted: true })
+})

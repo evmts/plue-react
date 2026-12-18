@@ -30,6 +30,11 @@ async function setup({ sales = "enabled", failBoot = false, hold = 200, failSett
       chatApi: { async fetch(input) {
         const req = input as Request
         if (req.url.endsWith("/api/auth/session")) return Response.json({ ...user, signedIn: true })
+        if (req.url.endsWith("/api/billing/checkout")) {
+          expect(req.headers.get("x-smithers-cloud")).toBe("1")
+          expect(req.headers.has("x-smithers-lease")).toBe(false)
+          return Response.json({ accepted: true })
+        }
         if (req.url.endsWith("/api/billing/webhook")) {
           expect(req.headers.get("stripe-signature")).toBe("test")
           expect(await req.text()).toBe("unaltered")
@@ -245,4 +250,16 @@ it("closing sales after a paid start leaves its stop and settlement operational"
   t.advance(15000)
   await Effect.runPromise(paused.sweep())
   expect(t.calls).toEqual([null, 2])
+})
+
+it("forwards authenticated checkout to the billing service only when sales are enabled", async () => {
+  const t = await setup()
+  const checkout = (sales: string) => Effect.runPromise(t.restart("a".repeat(64), sales).route(
+    new Request("https://smithers.sh/api/billing/checkout", {
+      method: "POST", headers: { cookie: "chat=yes", origin: "https://smithers.sh", "x-smithers-lease": "client" },
+    }),
+  ))
+  expect((await checkout("true")).status).toBe(403)
+  expect(await (await checkout("enabled")).json()).toEqual({ accepted: true })
+  expect(t.calls).toEqual([])
 })

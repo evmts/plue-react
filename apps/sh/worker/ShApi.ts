@@ -91,6 +91,8 @@ export class ChatApiService extends Context.Service<
   { readonly service: string }
 >()("@smthrs/sh/ChatApiService") { }
 
+export class CloudSales extends Context.Service<CloudSales, { readonly policy: "enabled" | "waitlist" }>()("@smthrs/sh/CloudSales") { }
+
 export class PublicRepositoryHosting extends Context.Service<
   PublicRepositoryHosting,
   { readonly slugs: string; readonly provisioners: string }
@@ -1255,7 +1257,8 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
     const hosting = yield* Effect.serviceOption(PublicRepositoryHosting)
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.slugs : ""), "SH_PUBLIC_APPROVED_REPOSITORIES")
     yield* Output.named(Output.literal(Option.isSome(hosting) ? hosting.value.provisioners : ""), "SH_REPOSITORY_PROVISIONERS")
-    yield* Config.option(Config.String("SH_CLOUD_SALES")).pipe(Effect.orDie)
+    const sales = yield* Effect.serviceOption(CloudSales)
+    yield* Output.named(Output.literal(Option.isSome(sales) ? sales.value.policy : "waitlist"), "SH_CLOUD_SALES")
     yield* Config.option(Config.Redacted("CLOUD_LEASE_KEY")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_CI_GIFT")).pipe(Effect.orDie)
     yield* Config.option(Config.Redacted("CLOUD_CI_TEAMS")).pipe(Effect.orDie)
