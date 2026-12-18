@@ -7,6 +7,20 @@ afterEach(() => {
   history.replaceState({}, "", "/")
 })
 
+it("explains pending shutdown without offering a stopped terminal", async () => {
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/cloud") return Response.json({ sessions: [{ id: "cloud-test", phase: "closing", until: null }] })
+    if (path === "/api/sandboxes") return Response.json({ sandboxes: [{ id: "cloud-test", branch: "work", status: "stopping" }] })
+    if (path !== "/api/billing/account") throw Error(path)
+    return Response.json({ balanceMicroUsd: 0, packs: [], ledger: [] })
+  })
+  const root = document.createElement("div")
+  await mountCloud(root)
+  expect(root.textContent).toContain("The timer has stopped")
+  expect(root.textContent).toContain("Refresh session status")
+  expect(root.textContent).not.toContain("Open terminal")
+})
+
 it.each([true, false])("shows the quote and applies credit gates for sponsored=%s", async (sponsored) => {
   history.replaceState({}, "", "/cloud?source=example")
   vi.stubGlobal("fetch", async (path: string) => {

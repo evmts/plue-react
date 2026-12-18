@@ -23,7 +23,7 @@ Where available, you can buy $10, $25 or $50 in compute credit through Stripe. E
 
 A cloud fork costs $0.36 per hour, including build caching. Starting a fork reserves the maximum cost of the time limit you choose. You need $0.09 in available credit for 15 minutes or $0.36 for 60 minutes.
 
-Time runs from terminal readiness until confirmed stop or the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
+Time runs from terminal readiness until we accept your Stop request or you reach the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
 
 Prepaid credit is for the purchasing account. It does not activate hosted team CI, renew a trial or purchase model credit. See our [Refund Policy](/refunds/) for billing issues.
 

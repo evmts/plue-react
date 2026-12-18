@@ -45,7 +45,7 @@ export async function mountCloud(root: HTMLElement) {
   node(plan, "strong", money(cloudForkChargeMicroUsd(60)) + " / min")
   const { vcpu, memoryMib, diskMb } = CLOUD_FORK_INSTANCE
   node(plan, "p", `${vcpu} vCPUs · ${memoryMib / 1024} GiB memory · ${diskMb / 1000} GB disk · build cache included`)
-  const terms = node(plan, "p", "Billed by the second from when the terminal is ready until stop, including idle time. We reserve the maximum and return unused credit. Closing the tab leaves the session running. Model usage is separate.")
+  const terms = node(plan, "p", "Billed by the second from when the terminal is ready until we accept Stop or the time limit expires. Idle time counts. We reserve the maximum and return unused credit after shutdown is confirmed. Closing the tab leaves the session running. Model usage is separate.")
   link(plan, "Pricing and cost calculator", source ? "/pricing#source=" + encodeURIComponent(source) : "/pricing")
   if (giftPage) plan.remove()
   const message = node(main, "p", "Checking your account…")
@@ -192,11 +192,14 @@ export async function mountCloud(root: HTMLElement) {
       if (giftPage && !session.sponsored) continue
       const box = byId(session.id)
       const active = section(box?.branch ?? "Cloud session")
-      node(active, "p", session.until ? "Stops by " + new Date(session.until).toLocaleString() : session.phase)
+      node(active, "p", session.phase === "closing"
+        ? "The timer has stopped. We’ll finish closing this session automatically."
+        : session.until ? "Stops by " + new Date(session.until).toLocaleString() : session.phase)
+      if (session.phase === "closing") link(active, "Refresh session status", location.href)
       if (box && session.phase === "running") link(active, "Open terminal", workspace(box))
       if (box && session.phase === "running") button(active, "Stop session", async () => {
         const res = await fetch("/api/sandboxes/" + session.id + "/stop", { method: "POST" })
-        if (!res.ok) { message.textContent = "Stop not confirmed. Retry Stop."; return }
+        if (!res.ok) { message.textContent = "Stop not confirmed. Refresh to check the timer or retry Stop."; return }
         location.reload()
       })
     }

@@ -1069,11 +1069,7 @@ export const shHubObjectLive = ShHubObject.make(
                 return yield* check(sandboxId, attempt, actor.id, execution.repoIds[0]!, revision,
                   command => terminal.exec(sandboxId, command))
               }),
-              stop: (id, operation) => Effect.gen(function* () {
-                const receipt = yield* stopBox(id, operation, requestId)
-                if (paidBox(id)) yield* cloud.stopped(id)
-                return receipt
-              }),
+              stop: (id, operation) => cloud.stopAfterRequest(id, stopBox(id, operation, requestId)),
               exec: (sandboxId, command) =>
                 Effect.gen(function* () {
                   const { sandbox: sb, execution } = yield* requireTerminalAccess(sandboxId)

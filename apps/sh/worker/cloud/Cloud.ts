@@ -2,7 +2,7 @@ import { giftActivatePath, giftForkPath, redeemGiftPath } from "../../src/protoc
 import { canonicalSlug } from "../../src/protocol/Repository.ts"
 import type { cloudGifts } from "./Gifts.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
-import { Effect } from "effect"
+import { Effect, Semaphore } from "effect"
 import { logCloudOutcome, logRequestOutcome } from "../RequestTelemetry.ts"
 import { authenticatePersonMergeRequest, authenticateRequest, type AuthConfig } from "../Auth.ts"
 import type { HubCore } from "../HubCore.ts"
@@ -81,10 +81,23 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
   // Track active boot fibers in this isolate so sweep() cannot prematurely
   // void and close a reservation while hub.forkSandbox() / prepare() is still in flight.
   const booting = new Set<string>()
-  const reconcileLocks = new Map<string, Promise<void>>()
+  // Manual Stop and the alarm share one checkpoint operation per lease.
+  // A cancelled waiter must not strand later retries.
+  const locks = new Map<string, { mutex: Semaphore.Semaphore; users: number }>()
+  const exclusive = <A, E, Env>(id: string, action: Effect.Effect<A, E, Env>) => Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const lock = locks.get(id) ?? { mutex: Semaphore.makeUnsafe(1), users: 0 }
+      lock.users++
+      locks.set(id, lock)
+      return lock
+    }),
+    lock => lock.mutex.withPermit(action),
+    lock => Effect.sync(() => { if (--lock.users === 0) locks.delete(id) }),
+  )
   const closing = (id: string) => {
     const cur = get(id)
     if (!cur || cur.phase === "closed") return undefined
+    if (cur.phase === "closing") return cur
     cur.ended ??= now()
     cur.phase = "closing"
     save(cur)
@@ -118,26 +131,15 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
       save(cur1)
     }
   })
-  const reconcile = (id: string) => Effect.gen(function* () {
-    if (booting.has(id)) return
-    const prev = reconcileLocks.get(id)
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    reconcileLocks.set(id, gate)
-    if (prev) yield* Effect.promise(() => prev)
-    return yield* Effect.gen(function* () {
-      if (booting.has(id)) return
-      return yield* reconcileOnce(id)
-    }).pipe(Effect.ensuring(Effect.sync(() => {
-      if (reconcileLocks.get(id) === gate) reconcileLocks.delete(id)
-      release()
-    })))
-  })
+  const reconcile = (id: string) => Effect.suspend(() =>
+    booting.has(id) || locks.has(id) ? Effect.void : exclusive(id, reconcileOnce(id)))
   const sweep = () => Effect.gen(function* () {
     const due = sql.exec("SELECT id FROM sh_cloud WHERE due<=? ORDER BY due LIMIT 8", now()).toArray()
     if (due.length) yield* Effect.promise(() => schedule(now() + 15000))
     yield* Effect.forEach(due, row => Effect.result(reconcile(String(row.id))).pipe(Effect.tap(outcome => Effect.sync(() => {
       const r = get(String(row.id))
+      // Move pending work behind other expired leases even on provider failure.
+      if (r?.phase === "closing") save(r)
       if (r) logCloudOutcome("stop", outcome._tag === "Failure" ? "infrastructure" : r.phase === "closed" ? "success" : "pending", now() - (r.ended ?? r.created))
     }))), { concurrency: 4 })
     yield* arm()
@@ -145,6 +147,10 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
   const stopped = (id: string) => Effect.gen(function* () {
     if (closing(id)) yield* arm()
   })
+  // Called only after the Hub authorizes Stop. Freeze usage and arm recovery
+  // before checkpoint I/O. Keep the hold until shutdown is verified.
+  const stopAfterRequest = <A, E, Env>(id: string, checkpoint: Effect.Effect<A, E, Env>) =>
+    paidBox(id) ? exclusive(id, Effect.andThen(stopped(id), checkpoint)) : checkpoint
   const status = (r: Reservation) => ({ id: boxId(r), phase: r.phase, source: r.source,
     ...(r.giftId !== undefined ? { sponsored: true } : {}),
     until: r.phase === "running" ? expires(r) : null })
@@ -308,5 +314,5 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
     }).pipe(Effect.ensuring(Effect.sync(() => { booting.delete(id) })))
     }).pipe(Effect.tap(res => Effect.sync(() => logRequestOutcome("cloud_http", request, res.status, started))))
   })
-  return { route, active, sweep, stopped, get }
+  return { route, active, sweep, stopped, stopAfterRequest, get }
 }

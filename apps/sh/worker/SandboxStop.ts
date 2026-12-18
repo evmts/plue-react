@@ -41,14 +41,14 @@ export const validStopReceipt = (value: unknown, sandboxId: string, operationId:
 export const validStopOutcome = (value: unknown, sandboxId: string, operationId: string): value is SandboxStopOutcome =>
   validStopReceipt(value, sandboxId, operationId) || validComputeAbsentReceipt(value, sandboxId, operationId)
 /** One three-minute Stop budget. Nested stage caps never extend the total
- * deadline; reaching any cap keeps stopping charged and retryable.
+ * deadline; reaching any cap preserves the hold and allows retry.
  * Native flush may upload several dirty blobs sequentially before its Hub CAS. */
 export const stopBudget = Object.freeze({
   lifecycleMs: 180000,
   nativeMs: 125000,
   nativeMetadataSeconds: 10,
   nativeFlushSeconds: 100,
-  snapshotMs: 20000,
+  snapshotMs: 35000,
   observationMs: 20000,
   requestMs: 185000,
 })

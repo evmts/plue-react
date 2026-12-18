@@ -96,6 +96,42 @@ it("returns the full hold on bootstrap failure", async () => {
   expect(t.calls).toEqual([null, 0])
   expect(t.stops).toHaveLength(1)
 })
+it("freezes usage before checkpoint I/O and retries a failed snapshot after restart", async () => {
+  const t = await setup()
+  const { id } = await (await t.start()).json() as { id: string }
+  t.advance(60001)
+  const attempt = t.cloud.stopAfterRequest(id, Effect.gen(function* () {
+    expect(t.cloud.active(id)).toBeUndefined()
+    expect(t.cloud.get(id)?.phase).toBe("closing")
+    expect(t.alarms.at(-1)).toBe(1082001)
+    t.advance(35000)
+    yield* t.cloud.sweep()
+    expect(t.stops).toEqual([])
+    expect(t.calls).toEqual([null])
+    return yield* Effect.fail("stop_snapshot")
+  }))
+  expect((await Effect.runPromise(Effect.result(attempt)))._tag).toBe("Failure")
+  const restarted = t.restart()
+  t.advance(14999)
+  await Effect.runPromise(restarted.sweep())
+  expect(t.calls).toEqual([null])
+  t.advance(1)
+  await Effect.runPromise(restarted.sweep())
+  expect(t.stops).toEqual([id])
+  expect(t.calls).toEqual([null, 61])
+  expect(restarted.get(id)?.phase).toBe("closed")
+})
+it("does not postpone recovery or restart the clock on a second Stop", async () => {
+  const t = await setup()
+  const { id } = await (await t.start()).json() as { id: string }
+  t.advance(5000)
+  await Effect.runPromise(t.cloud.stopAfterRequest(id, Effect.void))
+  t.advance(14000)
+  await Effect.runPromise(t.cloud.stopAfterRequest(id, Effect.void))
+  t.advance(1000)
+  await Effect.runPromise(t.cloud.sweep())
+  expect(t.calls).toEqual([null, 5])
+})
 it("preserves the early stop timestamp through a wallet outage", async () => {
   const t = await setup({ failSettlement: true })
   const { id } = await (await t.start()).json() as { id: string }
