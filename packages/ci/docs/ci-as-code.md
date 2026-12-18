@@ -9,10 +9,10 @@ Define checks in TypeScript instead of YAML. The same typed target graph runs on
 
 ## File roles
 
-| File | Scope | What it declares |
-| --- | --- | --- |
-| `WORKSPACE.ts` | Repository root | Runtime (Node/Bun), package manager, cache directory, and optional remote cache endpoint. |
-| `PACKAGE.ts` | Per package | Typed targets (`S.Vitest`, `S.Typecheck`, `S.EsLint`, `S.TsBuild`, etc.) wired with `.provide()`. |
+| File           | Scope           | What it declares                                                                                  |
+| -------------- | --------------- | ------------------------------------------------------------------------------------------------- |
+| `WORKSPACE.ts` | Repository root | Runtime (Node/Bun), package manager, cache directory, and optional remote cache endpoint.         |
+| `PACKAGE.ts`   | Per package     | Typed targets (`S.Vitest`, `S.Typecheck`, `S.EsLint`, `S.TsBuild`, etc.) wired with `.provide()`. |
 
 ## Example `PACKAGE.ts`
 
@@ -40,11 +40,11 @@ export const Package = S.Package({
 
 ## Common commands
 
-| Goal | Command |
-| --- | --- |
-| Preview generated CI files | `smithers-ci setup --check` |
-| Run only affected targets | `smthrs affected` |
-| Run all configured checks | `smithers-ci check` |
+| Goal                             | Command                                                             |
+| -------------------------------- | ------------------------------------------------------------------- |
+| Preview generated CI files       | `smithers-ci setup --check`                                         |
+| Run only affected targets        | `smthrs affected`                                                   |
+| Run all configured checks        | `smithers-ci check`                                                 |
 | Benchmark your workspace targets | [Benchmark an existing Smithers workspace](concepts/own-targets.md) |
 
 ## References

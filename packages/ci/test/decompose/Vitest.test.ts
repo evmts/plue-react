@@ -147,7 +147,8 @@ describe("inspectVitestConfig and discoverTestFiles", () => {
     expect(deep.configFiles).toHaveLength(9)
 
     const setupRepo = {
-      "vitest.config.ts": "import { defineConfig } from 'vitest/config'\nexport default defineConfig({ test: { setupFiles: ['./test/setup'] } })",
+      "vitest.config.ts":
+        "import { defineConfig } from 'vitest/config'\nexport default defineConfig({ test: { setupFiles: ['./test/setup'] } })",
       "test/setup.ts": "import { helper } from './helpers/env'\nhelper()",
       "test/helpers/env.ts": "import './nested'\nexport const helper = () => {}",
       "test/helpers/nested.ts": "export const ready = true"

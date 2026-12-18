@@ -5,6 +5,115 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## 1.0.0-rc.26 (2026-12-17)
+
+<!-- commits:1.0.0-rc.26 -->
+
+86 commits since [v1.0.0-rc.25](https://github.com/smithersai/smithers/commit/e35ed2e26b).
+
+### ✨ Features
+
+- **ci:** browse declared file inputs and their dependencies in the run viewer ([b6ebf1608c](https://github.com/smithersai/smithers/commit/b6ebf1608cdba79cc1866b1eb3a78e807aa224e1))
+- **canary:** add always-on 5-minute canary pipeline via Alchemy and GitHub Actions ([b7daf0a205](https://github.com/smithersai/smithers/commit/b7daf0a2056c6ded6fc16b921cb39398e13c23fb))
+- **ci:** share design tokens and ship an interactive component playground ([829f81e2e2](https://github.com/smithersai/smithers/commit/829f81e2e211033b3d444a4109be141c4a454149))
+- **ci-site:** refresh homepage, animated diagrams, Cloud tiers, docs, launch post and README ([3a5e7fce15](https://github.com/smithersai/smithers/commit/3a5e7fce15d739ae74d43c980194378b4b2e02d0))
+- **demos:** reach 11/11 (100%) customer flow coverage with 5 new narrated demos ([56832d0547](https://github.com/smithersai/smithers/commit/56832d0547f0a1f67417ad478feaed08c1c4779c))
+- **demos:** add Wave 2 VHS, UI, API/MCP, and decompose/render walkthrough demos ([827492354c](https://github.com/smithersai/smithers/commit/827492354ce3fcba27165251d82823c1e66fc7b5))
+- **demos:** add Wave 1 flagship funnel, predictor SGRD, and gifts Lean/fuzz walkthroughs ([6cddbe261c](https://github.com/smithersai/smithers/commit/6cddbe261c6be6e38fbe7dd63ee56453aeb20142))
+- **flows:** add dogfooded Smithers Cloud customer-onboarding eval wave workflow ([e86aa14b53](https://github.com/smithersai/smithers/commit/e86aa14b539bd6297c6d826505213b17312c26da))
+- **demos:** add 6-pillar verification matrix, R2 publisher/lookup CLI, and Release Review App ([3c1a15e04e](https://github.com/smithersai/smithers/commit/3c1a15e04e4d0b73ce6ab55c4c8092719dc37d3c))
+- **demos:** add dependency-tracked narrated demo harness and golden CI demo ([8d5968a10e](https://github.com/smithersai/smithers/commit/8d5968a10e3b54dec529480f08c1943d030e0fdf))
+- **ci:** add tiered 100-repo customer-persona onboarding eval suite ([01d7861129](https://github.com/smithersai/smithers/commit/01d7861129eee29f1ed896795f96f399a9d5429f))
+- **ci/predictive:** overhaul predictor, monotone GBDT, causal calibration and SGRD scheduler ([0acc734823](https://github.com/smithersai/smithers/commit/0acc734823968245e716f2e732133784636b5143))
+
+### 🐛 Bug fixes
+
+- **soundness:** close P0/P1 cache soundness and parsing bugs ([5cce430e10](https://github.com/smithersai/smithers/commit/5cce430e106375d370e628fb18c28a01e2750c77))
+- **scaling:** harden CAS subrequest/rate limits and eliminate apps/sh hub DO bottlenecks ([6b4d2a1b1f](https://github.com/smithersai/smithers/commit/6b4d2a1b1fa2e6a466311942f33c5c7cf4547e2e))
+- **build:** ship a pinned Git with porcelain fetch support for jj sandboxes ([d9c3f073ba](https://github.com/smithersai/smithers/commit/d9c3f073ba06d35262befe9c83441655926a9fec))
+- **sandbox:** keep cancellation local to Cloudflare RPC and bound machine names ([3e8c89de74](https://github.com/smithersai/smithers/commit/3e8c89de749de083217fd2972f9ff837035e2a5b))
+- **ci:** elide path-filter gates, unlock lockfile/nub decomposition, and add turbo/package fallback onboarding ([03b1a606c5](https://github.com/smithersai/smithers/commit/03b1a606c56c3d13efeb60cbb3af2544b04e0155))
+- **sh:** scope HTML entries to the client build for Cloudflare deployments ([a364325b3f](https://github.com/smithersai/smithers/commit/a364325b3f6cb18c5545a650d6f72d69a2c8fff0))
+- **sh:** link Smithers Flows and Smithers Agents to introductory guides ([557bafda9f](https://github.com/smithersai/smithers/commit/557bafda9feb761022b1e8ba7371d4db28e5f2da))
+- **build-cli:** avoid splitting unfinished strace syscalls at stepLength boundary ([82b19a3391](https://github.com/smithersai/smithers/commit/82b19a3391498e865c20ea211f2344f8ae28236c))
+- **release:** support OIDC trusted publishing with NPM_TOKEN fallback in npm-dist-tag.yml ([835fe9f212](https://github.com/smithersai/smithers/commit/835fe9f212f153b5ac159a103b5aefb28fbcadc3))
+- **ci:** resolve Wave-1 P0 crashes and setup over-exclusions ([222c44d3f5](https://github.com/smithersai/smithers/commit/222c44d3f57c4f8cd3ae4d6fb53900ad27eb1dbf))
+- **ci/decompose:** preserve Lean 4 spec rejection of .. workspace patterns ([f8977d9060](https://github.com/smithersai/smithers/commit/f8977d9060e82dad3909baee11a2f1c0b548be5e))
+- **build-cli:** use execution.index when saving local CI execution summary ([c27ac959d1](https://github.com/smithersai/smithers/commit/c27ac959d1103751160849f0faaec41ee57781ae))
+- **ci,build-cli:** persist local CI run reports for MCP discovery ([39cfaebba5](https://github.com/smithersai/smithers/commit/39cfaebba551b3bab19c2dd622cf8b0af08aac66))
+- **build-cli,ci:** close zero-hit cache-miss causes with lockfile-verified installs, deno lockedBuild, and preimage tracking ([941bdd8fec](https://github.com/smithersai/smithers/commit/941bdd8fec65dd6bf8f832071fa24343cb1d6fb2))
+
+### ⚡ Performance
+
+- **ci,build-cli:** slash startup, planning, scratchCopy, and manifest overhead ([d5791cbb30](https://github.com/smithersai/smithers/commit/d5791cbb304feff1e113b62591dd63897331fe35))
+
+### 🧹 Chores
+
+- **ci:** index the shared theme, format site sources and wait for contact navigation ([2b6fce6bb4](https://github.com/smithersai/smithers/commit/2b6fce6bb4da2ac525c384e62aa424ef1083a9c2))
+- **lean:** wire cloud_gifts and billing specs into verify:lean and full-check ([83c71ad8e5](https://github.com/smithersai/smithers/commit/83c71ad8e5391f589f3e165b38d7f1a5366f81a2))
+- **targets:** update target-index.json for Demo 11/11 and billing targets ([78b5cc52f3](https://github.com/smithersai/smithers/commit/78b5cc52f3dbbadd91b3fcf2287d272b2605fb69))
+- **flows:** register evals/customer-onboarding in flow pack and factory projection ([b71d1a7b8f](https://github.com/smithersai/smithers/commit/b71d1a7b8f53cab4fbc2ecb5f4a81812a883f9b8))
+
+### 📦 Other changes
+
+- Route canary alerts through the verified CI mailbox and confirm provider acceptance before clearing ([8d158d5dc1](https://github.com/smithersai/smithers/commit/8d158d5dc1f19e088ab84db97b4bcd5e1a953ea0))
+- Include canary durability drills and workflow state selection in the generated build index ([b800e7a597](https://github.com/smithersai/smithers/commit/b800e7a597b215b3c3eacf4c05a70711788bafa0))
+- Measure stage rates and deduplicate CI verdicts and GitHub publication from private log exports ([ff3c7534fb](https://github.com/smithersai/smithers/commit/ff3c7534fb789dced878789fd4607285ee122e12))
+- Build agent workflows visually in Smithers Patterns and export runnable skills ([614663bb57](https://github.com/smithersai/smithers/commit/614663bb576e0a02d4fb6ca1b7549f1701be8037))
+- Watch Cloudflare canary evidence, missed schedules and undelivered alerts independently ([3ac30ce210](https://github.com/smithersai/smithers/commit/3ac30ce210aba345044defac00881428ccbd1311))
+- Report destination coverage and full pending canary queue independently of history limits ([797904cf4e](https://github.com/smithersai/smithers/commit/797904cf4eaf4f0b0c504804dcfb5a7f61a44999))
+- Document the Predictive CI v3 migration and record reviewed preview declarations ([4271069b42](https://github.com/smithersai/smithers/commit/4271069b42b99f7a7521d09c2c0fb59419e1f4df))
+- Bound stalled replay fixtures and avoid a redundant verification build for checkpoint tests ([130d604f4d](https://github.com/smithersai/smithers/commit/130d604f4d438329e6efcb035a0f8e38d936d056))
+- Keep diagnostic runs out of durable canary state selection ([9ac1bd59f8](https://github.com/smithersai/smithers/commit/9ac1bd59f819b7aef8c4d185a6510191ab09f93b))
+- Preserve site alert filters with allowlisted paths and pass Cloud lint ([8e2617ce5e](https://github.com/smithersai/smithers/commit/8e2617ce5e226a1724bdaa32bfae362b98692674))
+- Document Nix toolchains and verify the homepage tool and agent lists separately ([6cef7d2bb3](https://github.com/smithersai/smithers/commit/6cef7d2bb3c31683fca38ebbaf10c250bdde0f85))
+- Make partial-clone failure coverage independent of runner SSH configuration ([cfb0e28795](https://github.com/smithersai/smithers/commit/cfb0e28795cfb206c0825e488e0860c0fdaf6398))
+- Verify hosted CI completion and watch for stale collector and scheduled canary evidence ([1226959023](https://github.com/smithersai/smithers/commit/122695902303e9ca1f44a9652e3718521f7dcda4))
+- Persist canary transitions and ordered channel retries and expire stale health reports ([c371c05761](https://github.com/smithersai/smithers/commit/c371c0576101dcdabbaa0437660284f5175d034b))
+- Exercise durable checkout, replay and credit confirmation in the cross-app lease test ([2d18279f40](https://github.com/smithersai/smithers/commit/2d18279f40d7a2f7ba0aca01d768168f095eeeb9))
+- Redact Cloud error diagnostics and count real HTTP, transfer, CI and settlement outcomes ([ffa05a41e8](https://github.com/smithersai/smithers/commit/ffa05a41e8845fe13d78b8d37dd108a00d764e1f))
+- Detect handled CI errors, coverage gaps, sustained latency and missing measurement ([94a7af4917](https://github.com/smithersai/smithers/commit/94a7af4917112f89898467345c7790fb2f469569))
+- Deliver multiword CI alerts with stable keys and distinguish sender refusal from retry ([4823e50189](https://github.com/smithersai/smithers/commit/4823e50189d91b4f8f0addf2c334cbe448b6234e))
+- **test(e2e):** cover missing customer journeys across ci, build, flows, sh, and mvp ([a6c3600955](https://github.com/smithersai/smithers/commit/a6c3600955ce11783c2b36a25b3cf179603b5e61))
+- Keep the debugger source visible on phones and tablets ([96f9b202c3](https://github.com/smithersai/smithers/commit/96f9b202c3de42aa2be8c6c8baa65d61b261be83))
+- Preserve Cloudflare process completion for explicit exits and errexit failures ([0f1bd5d77a](https://github.com/smithersai/smithers/commit/0f1bd5d77a646e0c88b68716ecefa36e5cc3aec4))
+- Keep tabs and CI focus visible, respect disabled states and fit cloud controls on phones ([8f1bfdd6ca](https://github.com/smithersai/smithers/commit/8f1bfdd6cadae85f0f8a60110f79520eb88a33d7))
+- **verify(lean):** model & fix cloud sessions, hosted fencing, and remote cache FSMs ([8260deec36](https://github.com/smithersai/smithers/commit/8260deec368504ee1684e22dd67dda0a9bf5c024))
+- Reconcile independent Stripe session inventory and recover conflicting grant attempts ([1656a58230](https://github.com/smithersai/smithers/commit/1656a58230fe363c6a2f8511e68db144fc471877))
+- Persist compute purchases and reconcile Stripe settlements, reversals and missed events ([0efb00b4bc](https://github.com/smithersai/smithers/commit/0efb00b4bc018bca91bc6f734ed3b2fcb51a8de4))
+- Separate invite-only CI from prepaid compute and existing model plan terms ([14937d813e](https://github.com/smithersai/smithers/commit/14937d813eb0b4fa6a308f02f130726a09afed65))
+- Review Smithers Cloud CI health independently with bounded deployment and incident history ([06e90ad489](https://github.com/smithersai/smithers/commit/06e90ad4898bf85843328d673993cd49e819b4fa))
+- **verify(build-infra):** add Lean 4 CAS & cobuild lease proofs, differential oracle, heavy fuzzing, and R2 shape refusal fix ([fff1decfaf](https://github.com/smithersai/smithers/commit/fff1decfaf6230b98e4cf32d1b0a1d3787ba3c90))
+- **verify(mvp):** add Lean 4 billing proofs, differential oracle, heavy fuzzing, and input guards ([8df2aaa6b8](https://github.com/smithersai/smithers/commit/8df2aaa6b83ec1e6495dec9325bb2fdc19746fef))
+- **test(demos):** make r2 lookup test self-contained on clean checkouts ([3b00ba5c70](https://github.com/smithersai/smithers/commit/3b00ba5c70e73129546747b9143c81430acf437b))
+- **verify(sh):** add Lean 4 formal proofs and heavy stateful fuzzing for cloud gifts ([0e8af7e49c](https://github.com/smithersai/smithers/commit/0e8af7e49c1cb0d570e106bda2f1eb0a6bd1044b))
+- **ci(decompose,generate):** parallel post-install fan-out, vp/nx/subdir-zig/sharded-vitest, ranked scheduling & short-step guard ([de25a720a5](https://github.com/smithersai/smithers/commit/de25a720a52b1bf8c2d840ed39f6a9df651332fe))
+- ci,build-cli: unblock real-caching onboarding across benchmark repos ([9555bb404e](https://github.com/smithersai/smithers/commit/9555bb404e4cae7176ce82fc4d1efd7220b69f3c))
+- Refresh generated targets documentation and full reference for RC25 ([8eaf082080](https://github.com/smithersai/smithers/commit/8eaf08208017fbabd6203cd373e7c36724b534c9))
+- Record the reviewed internal Bun setup declarations for Smithers CI ([f16200c000](https://github.com/smithersai/smithers/commit/f16200c000f202e8dd59facf3c6db7062f02c3ab))
+- Regenerate both CLI references for the RC25 command manifest ([d4189d80db](https://github.com/smithersai/smithers/commit/d4189d80dba95ca6022bba64924d109e400ab4e3))
+- Refresh the target index for Smithers CI Bun setup and TinyCloud docs ([3dfebda8d1](https://github.com/smithersai/smithers/commit/3dfebda8d131b8be3218f82702e029d5be43fc81))
+- Remove site measurement footer UI and browser tracking from CI site ([e0801514e0](https://github.com/smithersai/smithers/commit/e0801514e0f15af6552fb2875e5cbdfd294ca4d2))
+- Install pinned Bun for the macOS native helper parity tests ([34829f34d3](https://github.com/smithersai/smithers/commit/34829f34d3cfb516573703bc67ad3fb7110b1896))
+- Share Bun build prerequisites across GitHub checks and verify their union ([d2ece2bdf1](https://github.com/smithersai/smithers/commit/d2ece2bdf1866b3a59b8b75d236f4aeb618c2434))
+- Generate native Bun workspaces and wire selected GitHub checks with a reproducible SDK eval ([5836a57eea](https://github.com/smithersai/smithers/commit/5836a57eead375d60a7995431387b25c0ed0cc2f))
+- Verify native CI host services and enforce complete cross-platform coverage ([b8c6d42e46](https://github.com/smithersai/smithers/commit/b8c6d42e46958ba934c25e0871e4d9d43bdd71ca))
+- Exercise replay confinement consistently on macOS and Linux ([e363d3c1f7](https://github.com/smithersai/smithers/commit/e363d3c1f731a6a030a60d658880ff67569e663b))
+- Give the observed machine isolation test room for its macOS lock socket ([09f071fc69](https://github.com/smithersai/smithers/commit/09f071fc697e735940e24f3dcffafb6c66b3f711))
+- Leave room for Unix sockets in CI job temporary directories ([8cd2dbc522](https://github.com/smithersai/smithers/commit/8cd2dbc5223f3028374f871b03a32f42090a4ab0))
+- Keep observed-read fixtures portable across macOS and Linux filesystems ([4ecb78d0ae](https://github.com/smithersai/smithers/commit/4ecb78d0ae58322c03b47b527d6e5a5a8a602867))
+- Track Deno project files named latest_release.txt and honor short network flags ([a9dbb7a66d](https://github.com/smithersai/smithers/commit/a9dbb7a66d610f6e4cfb780cd1e75853fb10606e))
+- Explain how Rust cache misses affect mixed CI replay timings ([7b51f63bb3](https://github.com/smithersai/smithers/commit/7b51f63bb372a6e7dd8e3375d14f970ea5575978))
+- Keep complete CI run counts and retain failures after the first 500 targets ([a1d1d67e57](https://github.com/smithersai/smithers/commit/a1d1d67e57ba8c0a9426ce5d2528f2abc3ac1cfd))
+- Show where to check the Smithers CI version pinned by setup ([50cab53ef2](https://github.com/smithersai/smithers/commit/50cab53ef2d9e0050f4e3443e2a8fbe877dba883))
+- Add @category JSDoc tag to withRunView ([8a6449139f](https://github.com/smithersai/smithers/commit/8a6449139f92b100d8d2fdf76f7f08476a8ecbb3))
+- Format EngineChildren.test.ts for dprint ([514fb04650](https://github.com/smithersai/smithers/commit/514fb046508734deb481aa50274ee4dd361c7294))
+- Fix CI JSDoc, Cloudflare fixture typing, agent coverage, and conformance checks ([b6e4c54a88](https://github.com/smithersai/smithers/commit/b6e4c54a880237360fe490e0515d2dd1efd6c68b))
+- Defer sponsored gift 30-day clock until local agent and hosted GitHub checks both work ([ad43b26886](https://github.com/smithersai/smithers/commit/ad43b268867e0ff21f559420acb9f3cb59c44bed))
+- Improve static GitHub Actions inventory coverage for TypeScript workflows ([e8f493453d](https://github.com/smithersai/smithers/commit/e8f493453dcb0c82af00e2ebcffbdcfce3535013))
+
+<!-- /commits:1.0.0-rc.26 -->
+
 ## 1.0.0-rc.25 (2026-12-17)
 
 <!-- commits:1.0.0-rc.25 -->

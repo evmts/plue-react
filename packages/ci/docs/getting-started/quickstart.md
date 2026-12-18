@@ -34,7 +34,7 @@ On Linux with working bubblewrap, paste the prompt below into your coding
 agent. On macOS or Windows, use a Linux VM or runner. The benchmark can
 download dependencies. You do not need a Smithers account.
 
-> Benchmark the last 10 commits with Smithers CI. Proceed only if I trust this TypeScript repository and the history you will run. If trust is unclear, stop before cloning, setup or execution. Ask whether I trust this repository and its history, including the warmup and all 10 measured commits. Wait for explicit confirmation. Local replay does not start a Cloudflare Container. For untrusted code, point me to https://ci.smithers.sh/docs/about/untrusted and stop. Use the preceding commit for warmup. Check git rev-list --first-parent --count --max-count=11 HEAD in the disposable copy. A full run needs 11 first-parent commits. Report any shortfall in history and suggest how to deepen a shallow copy. Smithers CI reuses checks when it can verify that inputs are unchanged. See https://ci.smithers.sh/llms.txt for help. Keep my checkout unchanged. Never upload code or share secrets. 1. Inspect history, scripts and workflows in a clean disposable copy. Trace tests through job dependencies, reusable workflows, containers and services. Distinguish required credentials from optional cache or coverage uploads. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI and offer a comparison PR plan on a trusted branch. If access requirements are unclear, verify them before setup. Never substitute offline tests for required services. Detect the package manager from the manifest and lockfile. Keep existing workspace settings. 2. Use isolated Linux with working bubblewrap, Git and Node.js 26.4+. On macOS or Windows use a Linux VM. Stop if isolation is unavailable. For inventory and replay, if the repo enforces pnpm or npx reports EBADDEVENGINES for pnpm, replace npx --yes with pnpm dlx in both commands. If dlx fails on a workspace override or the job needs a different Node, create a temporary directory $tool outside the repo. From that directory run npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.23. Back in the repo, launch both commands directly with the absolute path to Node 26.4+ followed by "$tool/node_modules/smithers-ci/bin/smithers-ci.mjs". Put the job’s Node first on PATH if one version fits all selected jobs. 3. Before installing project dependencies, run npx --yes smithers-ci@1.0.0-rc.23 inventory in the repo. Inventory lists commands even for blocked jobs. Check each CI job and its dependencies. An unsupported uses line blocks that job. An unsupported host-action line alone does not. When workflows define CI, standalone package scripts cannot replace blocked jobs. If no job can run even with the right tools and there are no Smithers workspace targets, stop and explain why. Install only missing tools. Use the project’s package manager for prerequisites the workflow does not install, then proceed directly to the benchmark. 4. Run npx --yes smithers-ci@1.0.0-rc.23 --commits 10 --json in the repo. Keep the raw JSON outside the checkout in a private temporary file. If smthrs-observe stops early, retry once with SMTHRS_OBSERVE_WITH=strace if available. Identify the recorder and keep attempts separate. 5. Report coverage first. Start with jobs and commits measured, missing jobs and matrix variants, and the firstRun warmup commit. Report cache hits, runs, failures and skips by summing commits[].baseline.counts and commits[].normal.counts separately, excluding warmup. Mark missing counts as unknown, never zero. Never infer hits from timing or attribute savings to a miss. Use notReused for rerun reasons. If normal has zero hits, summarize the recorded reasons without exposing private data. If none are recorded, say the cause is unknown. Compare paired medians, per-commit times, failures, skips, slowdowns and mismatches. Verify floating versions like lts/* against the original CI logs. If coverage is partial or uncertain, results disagree, the warmup is missing, or tool versions differ or are unverified, give raw times only. Include no ratio or speedup, even in a quote or disclaimer. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
+> Benchmark the last 10 commits with Smithers CI. Proceed only if I trust this TypeScript repository and the history you will run. If trust is unclear, stop before cloning, setup or execution. Ask whether I trust this repository and its history, including the warmup and all 10 measured commits. Wait for explicit confirmation. Local replay does not start a Cloudflare Container. For untrusted code, point me to https://ci.smithers.sh/docs/about/untrusted and stop. Use the preceding commit for warmup. Check git rev-list --first-parent --count --max-count=11 HEAD in the disposable copy. A full run needs 11 first-parent commits. Report any shortfall in history and suggest how to deepen a shallow copy. Smithers CI reuses checks when it can verify that inputs are unchanged. See https://ci.smithers.sh/llms.txt for help. Keep my checkout unchanged. Never upload code or share secrets. 1. Inspect history, scripts and workflows in a clean disposable copy. Trace tests through job dependencies, reusable workflows, containers and services. Distinguish required credentials from optional cache or coverage uploads. If tests require secrets, stop before setup. List names only, explain how to verify them in the original CI and offer a comparison PR plan on a trusted branch. If access requirements are unclear, verify them before setup. Never substitute offline tests for required services. Detect the package manager from the manifest and lockfile. Keep existing workspace settings. 2. Use isolated Linux with working bubblewrap, Git and Node.js 26.4+. On macOS or Windows use a Linux VM. Stop if isolation is unavailable. For inventory and replay, if the repo enforces pnpm or npx reports EBADDEVENGINES for pnpm, replace npx --yes with pnpm dlx in both commands. If dlx fails on a workspace override or the job needs a different Node, create a temporary directory $tool outside the repo. From that directory run npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.26. Back in the repo, launch both commands directly with the absolute path to Node 26.4+ followed by "$tool/node_modules/smithers-ci/bin/smithers-ci.mjs". Put the job’s Node first on PATH if one version fits all selected jobs. 3. Before installing project dependencies, run npx --yes smithers-ci@1.0.0-rc.26 inventory in the repo. Inventory lists commands even for blocked jobs. Check each CI job and its dependencies. An unsupported uses line blocks that job. An unsupported host-action line alone does not. When workflows define CI, standalone package scripts cannot replace blocked jobs. If no job can run even with the right tools and there are no Smithers workspace targets, stop and explain why. Install only missing tools. Use the project’s package manager for prerequisites the workflow does not install, then proceed directly to the benchmark. 4. Run npx --yes smithers-ci@1.0.0-rc.26 --commits 10 --json in the repo. Keep the raw JSON outside the checkout in a private temporary file. If smthrs-observe stops early, retry once with SMTHRS_OBSERVE_WITH=strace if available. Identify the recorder and keep attempts separate. 5. Report coverage first. Start with jobs and commits measured, missing jobs and matrix variants, and the firstRun warmup commit. Report cache hits, runs, failures and skips by summing commits[].baseline.counts and commits[].normal.counts separately, excluding warmup. Mark missing counts as unknown, never zero. Never infer hits from timing or attribute savings to a miss. Use notReused for rerun reasons. If normal has zero hits, summarize the recorded reasons without exposing private data. If none are recorded, say the cause is unknown. Compare paired medians, per-commit times, failures, skips, slowdowns and mismatches. Verify floating versions like lts/* against the original CI logs. If coverage is partial or uncertain, results disagree, the warmup is missing, or tool versions differ or are unverified, give raw times only. Include no ratio or speedup, even in a quote or disclaimer. If blocked, explain the fix. For a suspected Smithers bug, show a redacted JSON draft with a summary. Only with separate approval POST it to https://bugs.smithers.sh/api/bugs and return the receipt ID. Omit code, paths, logs and private data.
 
 In the report, check **which jobs ran** and **whether their results match**.
 Two failures count as a match. A short job can take longer to record than to
@@ -96,7 +96,7 @@ For file recording, use **Linux 5.19 or newer** on x86_64 or aarch64, or install
 Before installing project dependencies, check which jobs Smithers can read.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.23 inventory
+npx --yes smithers-ci@1.0.0-rc.26 inventory
 ```
 
 If the project enforces pnpm through `devEngines.packageManager`, npm can
@@ -105,7 +105,7 @@ use the project's pinned pnpm version for both commands. Leave the manifest
 and package manager checks intact.
 
 ```sh
-pnpm dlx smithers-ci@1.0.0-rc.23 inventory
+pnpm dlx smithers-ci@1.0.0-rc.26 inventory
 ```
 
 A workspace override such as `incur@workspace:*` can also block `pnpm dlx`.
@@ -116,7 +116,7 @@ Node 26.4 or newer on PATH. Run each step in the same shell and stop on error.
 ```sh
 launcher=$(node -p 'process.execPath')
 tool=$(mktemp -d /tmp/ci-tool.XXXXXXXX)
-(cd "$tool" && npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.23)
+(cd "$tool" && npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.26)
 cli="$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"
 ```
 
@@ -160,14 +160,14 @@ For a terminal summary instead, omit the first line and end the command at
 
 ```sh
 report=$(mktemp /tmp/smithers-ci.XXXXXXXX) &&
-  npx --yes smithers-ci@1.0.0-rc.23 --commits 10 --json > "$report"
+  npx --yes smithers-ci@1.0.0-rc.26 --commits 10 --json > "$report"
 ```
 
 **pnpm**
 
 ```sh
 report=$(mktemp /tmp/smithers-ci.XXXXXXXX) &&
-  pnpm dlx smithers-ci@1.0.0-rc.23 --commits 10 --json > "$report"
+  pnpm dlx smithers-ci@1.0.0-rc.26 --commits 10 --json > "$report"
 ```
 
 **Separate installation**
@@ -208,7 +208,7 @@ The baseline runs your CI's commands once per replayed commit, so the command
 takes a while. The published CLI defaults to 20 commits. Set `--commits 10` to match this guide.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 10 --json
+bunx smithers-ci@1.0.0-rc.26 --commits 10 --json
 ```
 
 A partial or shallow clone works too. In a clone made with
@@ -408,8 +408,8 @@ the time of a run that failed, its mismatches and its failed steps.
 To keep a copy or feed it to another program:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 10 --out report.html
-bunx smithers-ci@1.0.0-rc.23 --commits 10 --json
+bunx smithers-ci@1.0.0-rc.26 --commits 10 --out report.html
+bunx smithers-ci@1.0.0-rc.26 --commits 10 --json
 ```
 
 `--out` also writes the report as an HTML file. `--json` prints the report as
@@ -489,7 +489,7 @@ run `codex login` with `SMITHERS_OPENAI_AUTH=chatgpt`. Then measure both modes
 on the same commits:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 --mode both
+bunx smithers-ci@1.0.0-rc.26 --mode both
 ```
 
 Each commit then also gets a fast-mode entry, the total gives the fast-mode
@@ -548,7 +548,7 @@ flaky: it counts as a pass, is counted apart, and is no mismatch.
 Generate a workflow alongside your current checks in a clean, trusted checkout.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 apply
+bunx smithers-ci@1.0.0-rc.26 apply
 ```
 
 `apply` generates jobs it can reproduce from this checkout. It can omit a
@@ -588,7 +588,7 @@ the runner's temporary directory as the npm prefix. This lets the commands
 run in a checkout that requires pnpm. If you use a registry mirror, configure
 it for the runner. The checkout's `.npmrc` does not apply to these downloads.
 
-When the generated files would change, run `bunx smithers-ci@1.0.0-rc.23 apply`,
+When the generated files would change, run `bunx smithers-ci@1.0.0-rc.26 apply`,
 review the diff and commit the updates. A passing check confirms only that
 the generated files are current. Check that the generated jobs cover new
 packages and tests. Review `.smithers/ci/NOT-REPRODUCED.txt` if present.
@@ -596,7 +596,7 @@ packages and tests. Review `.smithers/ci/NOT-REPRODUCED.txt` if present.
 You can run the check yourself before pushing.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.23 apply --check
+bunx smithers-ci@1.0.0-rc.26 apply --check
 ```
 
 It exits `0` and prints `smithers-ci: the generated files are up to date` when
@@ -626,7 +626,7 @@ The report shows the extra check's time separately and excludes it from
 the totals. Use `--no-apply-check` to skip it.
 
 ```bash
-bunx smithers-ci@1.0.0-rc.23 --no-apply-check
+bunx smithers-ci@1.0.0-rc.26 --no-apply-check
 ```
 
 No tool reads the cache: it is never in your checkout

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 
 // Check the default independently from the published quickstart pin.
 describe.runIf(process.env["SMITHERS_CI_PUBLISHED"] === "1")("bunx smithers-ci from npm", () => {
-  it.each(["smithers-ci", "smithers-ci@1.0.0-rc.23"])("%s prints its help in an empty directory", (name) => {
+  it.each(["smithers-ci", "smithers-ci@1.0.0-rc.26"])("%s prints its help in an empty directory", (name) => {
     const directory = mkdtempSync(join(tmpdir(), "smithers-ci-registry-"))
     try {
       const result = spawnSync("bunx", [name, "--help"], { cwd: directory, encoding: "utf8" })

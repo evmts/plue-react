@@ -46,7 +46,11 @@ describe("setup --bun", () => {
     expect(read(".smithers/README.md")).toContain("bun run build")
     expect(read(".smithers/README.md")).toContain("bun run test:web")
     expect(read(".smithers/README.md")).not.toContain("bun run test:affected")
-    expect(read(".smithers/package.json")).toContain("\"@smthrs/build-cli\": \"1.0.0-rc.23\"")
+    const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"))
+    expect(JSON.parse(read(".smithers/package.json")).dependencies).toEqual({
+      "@smthrs/build-cli": version,
+      "@smthrs/targets": version
+    })
     const job = parse(read(".github/workflows/smithers-ci.yml"))
     expect(job.permissions).toEqual({ contents: "read" })
     expect(job.jobs.workspace.steps).toContainEqual({ uses: "./.github/actions/setup-smithers" })

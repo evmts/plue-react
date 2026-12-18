@@ -5,9 +5,8 @@ area: api
 order: 30
 ---
 
-> **Preview**
->
-> The `.provide()` examples require a build of [Smithers main](https://github.com/smithersai/smithers/tree/main) with target layers. Version `1.0.0-rc.23` predates this API.
+Target layers and `.provide()` are available from `1.0.0-rc.24` onward.
+Use matching versions of `@smthrs/targets` and `@smthrs/build-cli`.
 
 ## Install
 
@@ -18,8 +17,8 @@ directly. Use matching versions of the CLI and target library.
 ```json
 {
   "devDependencies": {
-    "@smthrs/build-cli": "1.0.0-rc.25",
-    "@smthrs/targets": "1.0.0-rc.25",
+    "@smthrs/build-cli": "1.0.0-rc.26",
+    "@smthrs/targets": "1.0.0-rc.26",
     "effect": "4.1.1"
   }
 }

@@ -9,7 +9,7 @@ import { readObject } from "../decompose/Workspace.vibe"
 import { isRecord } from "../inventory/Values.vibe"
 import { graph } from "./BunTasks.ts"
 
-const version = "1.0.0-rc.23"
+const version = "1.0.0-rc.26"
 const tooling = JSON.stringify(
   {
     private: true,

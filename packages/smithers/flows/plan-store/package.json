@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/plan-store",
   "type": "module",
-  "version": "1.0.0-rc.25",
+  "version": "1.0.0-rc.26",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -114,9 +114,9 @@
     "test:matrix": "node ../database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/database": "1.0.0-rc.25",
-    "@smthrs/keys": "1.0.0-rc.25",
-    "@smthrs/plan": "1.0.0-rc.25"
+    "@smthrs/database": "1.0.0-rc.26",
+    "@smthrs/keys": "1.0.0-rc.26",
+    "@smthrs/plan": "1.0.0-rc.26"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

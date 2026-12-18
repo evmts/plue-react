@@ -8,9 +8,8 @@ The examples use `import { Smithers as S } from "@smthrs/targets"`.
 For a configured project, [run affected checks](../getting-started/affected.md)
 to see what an edit changes.
 
-> **Preview**
->
-> The `.provide()` examples require a build of [Smithers main](https://github.com/smithersai/smithers/tree/main) with target layers. Version `1.0.0-rc.23` predates this API.
+Target layers and `.provide()` are available from `1.0.0-rc.24` onward.
+Use matching versions of `@smthrs/targets` and `@smthrs/build-cli`.
 
 ## Build and test
 

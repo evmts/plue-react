@@ -42,6 +42,11 @@ export const versionedTemplates = []
  * version; the bump and the `--check` mode then cover it for free.
  */
 export const versionedSources = [
+  {
+    path: "packages/ci/src/live/BunSetup.ts",
+    declaration: "the build CLI and targets version installed by Bun setup",
+    pattern: /^(const version = ")([^"]+)(")$/m
+  },
   // `smithers-ci apply` writes this version into the workflow it generates, on
   // its `smithers-ci` and its `@smthrs/cli` lines. The train publishes both
   // packages at it, so the pinned packages always exist.
