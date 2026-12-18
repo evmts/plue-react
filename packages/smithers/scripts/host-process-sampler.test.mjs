@@ -12,7 +12,11 @@ import { descendants, sample, monitor } from "./host-process-sampler.mjs"
 
 const sampler = fileURLToPath(new URL("./host-process-sampler.mjs", import.meta.url))
 
-test("samples a process snapshot larger than the subprocess default buffer", async (t) => {
+// C-SEC-02 uses POSIX ps, lsof and owner-only mode bits on the reference
+// host. Keep the injected snapshot and CLI validation tests on every host.
+const nativeHost = { skip: process.platform === "win32" && "requires POSIX process tools and file modes" }
+
+test("samples a process snapshot larger than the subprocess default buffer", nativeHost, async (t) => {
   await mkdir(join(process.cwd(), ".artifacts"), { recursive: true })
   const directory = await mkdtemp(join(process.cwd(), ".artifacts", "sampler-large-"))
   const previousPath = process.env.PATH
@@ -130,7 +134,7 @@ const ready = (running, role) => waitFor(async () => {
   }
 }, role)
 
-test("samples a real launcher and child with exact open-file evidence and excludes a live sibling", async (t) => {
+test("samples a real launcher and child with exact open-file evidence and excludes a live sibling", nativeHost, async (t) => {
   const { directory, file, launch, stop } = await fixture(t)
   const token = `flw-sampler-parent-${randomUUID()}`
   const parentCode = `const fs=require("node:fs");const fd=fs.openSync(process.argv[2],"r");` +
@@ -163,7 +167,7 @@ test("samples a real launcher and child with exact open-file evidence and exclud
   assert.ok(files.every((sample) => sample.pid !== sibling.child.pid))
 })
 
-test("persists a real child's credential argument redacted, in files only the owner can read", async (t) => {
+test("persists a real child's credential argument redacted, in files only the owner can read", nativeHost, async (t) => {
   const { directory, file, launch } = await fixture(t)
   const secret = `flw-sampler-secret-${randomUUID()}`
   // Node stops reading its own options at `--`; the credential is the child's argument.
@@ -188,7 +192,7 @@ test("persists a real child's credential argument redacted, in files only the ow
   assert.equal(((await stat(join(directory, "redacted"))).mode & 0o777).toString(8), "700")
 })
 
-test("records a real lsof spawn failure instead of reporting empty successful evidence", async (t) => {
+test("records a real lsof spawn failure instead of reporting empty successful evidence", nativeHost, async (t) => {
   const { directory, file, launch, stop } = await fixture(t)
   const root = launch(["-e", holder("launcher"), `flw-sampler-failure-${randomUUID()}`, file])
   await ready(root, "launcher")
@@ -232,7 +236,7 @@ test("rejects malformed CLI arguments before creating the evidence directory", a
   assert.match(missingOutput.stderr, /usage:/)
 })
 
-test("ends observation on its own when the supplied launcher exits", async (t) => {
+test("ends observation on its own when the supplied launcher exits", nativeHost, async (t) => {
   const { directory, file, launch, stop } = await fixture(t)
   const root = launch(["-e", holder("launcher"), `flw-sampler-exiting-${randomUUID()}`, file])
   await ready(root, "launcher")
@@ -246,6 +250,35 @@ test("ends observation on its own when the supplied launcher exits", async (t) =
   const samples = await readSamples(output, "process-samples.jsonl")
   assert.equal(samples.at(-1).root, root.child.pid)
   assert.equal(samples.at(-1).processes.some((row) => row.pid === root.child.pid), false)
+})
+
+test("a missing ps fails observation without recording an empty process tree", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "sampler-no-ps-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const missing = Object.assign(new Error("spawn ps ENOENT"), { code: "ENOENT" })
+  const exec = async (bin, args) => {
+    assert.equal(bin, "ps")
+    assert.deepEqual(args, ["-axo", "pid,ppid,uid,command"])
+    throw missing
+  }
+  await assert.rejects(monitor({ rootPid: 123, directory, exec }), error => error === missing)
+  await assert.rejects(access(join(directory, "process-samples.jsonl")), { code: "ENOENT" })
+})
+
+test("injected snapshots redact command arguments and stop when the launcher exits", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "sampler-snapshots-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const snapshots = ["123 1 501 /bin/node --token fixture-value\n", ""]
+  const exec = async (bin) => {
+    if (bin === "ps") return { stdout: snapshots.shift() }
+    assert.equal(bin, "lsof")
+    return { stdout: "p123\nn/fixture.ts\n" }
+  }
+  await monitor({ rootPid: 123, directory, exec }, { sleep: async () => {} })
+  const processes = await readSamples(directory, "process-samples.jsonl")
+  assert.deepEqual(processes.map(row => row.processes.map(p => p.command)), [["/bin/node --token [REDACTED]"], []])
+  const files = await readSamples(directory, "lsof-samples.jsonl")
+  assert.deepEqual(files.map(row => row.command), ["/bin/node --token [REDACTED]"])
 })
 
 const tree = ' PID PPID UID COMMAND\n 9 2 501 /bin/bun child\n 2 1 501 /bin/smithers-server\n 3 2 501 /bin/sh x\n 4 3 501 /bin/node worker\n 5 1 0 /bin/node unrelated\n'
