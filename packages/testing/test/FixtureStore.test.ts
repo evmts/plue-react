@@ -679,6 +679,8 @@ describe("FixtureStore flush and recovery", () => {
                 process.execPath,
                 ["--import", import.meta.resolve("vibelang/register"), "--input-type=module", "-e", script],
                 {
+                  // Avoid precompiling unrelated projects before the writer can signal that it staged the file.
+                  env: { ...process.env, VIBELANG_PROJECT: join(import.meta.dirname, "../tsconfig.json") },
                   stdio: ["ignore", "ignore", "pipe", "ipc"],
                   timeout: 20_000
                 }
