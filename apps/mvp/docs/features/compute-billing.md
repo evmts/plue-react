@@ -8,7 +8,7 @@ Leave `COMPUTE_SALES_ENABLED` unset on ChatApi and its execution host. Leave the
 
 An exact retry of an outstanding hold returns its prior result without a second debit. A different duration or a closed lease cannot start another reservation. New paid usage stays paused even for invited buyers with a balance.
 
-New discretionary grants stay closed during the pause. A previously queued grant reports `SalesPaused` and logs `billing.grant.paused` with the grant ID for the existing retry policy. If retries expire, check the original grant ID against the ledger and execution history before considering any replacement. Refunds and verified payment credits use separate paths.
+New discretionary grants stay closed during the pause. A previously queued grant reports `SalesPaused` and logs `billing.grant.paused` with the grant ID. The execution retries for up to 30 minutes. When an alarm runs out of time, the next alarm resumes the same execution. Do not submit a second grant while the first is retrying. If retries expire, check the original grant ID against the ledger and execution history before considering any replacement. Refunds and verified payment credits use separate paths.
 
 Keep webhook, inventory, support, refund and settlement services running. A pause cannot revoke a link already issued by Stripe or stop subscriptions managed outside this service. Check outstanding provider sessions and external recurring charges separately. Unissued orders marked `sales_paused` stop retrying. Reconcile them against Stripe before considering a replacement order.
 

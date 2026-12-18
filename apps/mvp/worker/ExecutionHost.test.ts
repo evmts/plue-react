@@ -12,6 +12,7 @@ import { TestClock } from "effect/testing"
 import { describe, expect, onTestFailed, onTestFinished, test } from "vitest"
 import * as TestDatabase from "../db/TestDatabase.ts"
 import * as ExecutionHost from "./ExecutionHost.vibe"
+import * as BillingFlows from "./billing/BillingFlows.vibe"
 import * as Flows from "./Flows.vibe"
 import * as TodoRuns from "./stack/TodoRuns.vibe"
 import * as DatabaseLoad from "./flows/DatabaseLoad.vibe"
@@ -331,6 +332,55 @@ describe("ExecutionHost over the compose Postgres", () => {
         WHERE execution_id = ${executionId}`
       expect(completions).toHaveLength(2)
     })))
+
+  test("a queued grant resumes on the next alarm under the same execution ID and credits exactly once", async () => {
+    const { database } = await appServices()
+    const personId = crypto.randomUUID()
+    const grantId = crypto.randomUUID() + ":" + crypto.randomUUID()
+    const executionId = BillingFlows.grantExecutionId(grantId)
+    const payload = { grantId, personId, grantedByLogin: "ops", amountMicroUsd: 5_000_000, note: "" }
+    await app.runPromise(Effect.flatMap(SqlClient.SqlClient, sql =>
+      sql`INSERT INTO people (id, github_id, github_login) VALUES (${personId}::uuid, 97122, 'grant-recipient')`))
+    await withSchema(({ name, url, sql }) => Effect.gen(function* () {
+      const ledger = Effect.flatMap(SqlClient.SqlClient, client =>
+        client`SELECT amount_micro_usd::int AS amount, balance_after_micro_usd::int AS balance
+          FROM compute_ledger WHERE person_id = ${personId}::uuid`).pipe(Effect.provide(database))
+      const object = memory()
+      const make = (enabled: boolean) => ExecutionHost.make(object.storage, {
+        // Let a paused drive yield between attempts as it would at the end of an alarm budget.
+        driveBudgetMs: enabled ? undefined : 1_500,
+        hostId: `object-${executionId}`, database: ExecutionHost.database(url, name),
+        flows: {
+          flows: [BillingFlows.AdminGrant],
+          registration: BillingFlows.registration(database, undefined, enabled),
+        },
+        router: recording().router,
+      })
+      const intent = yield* ExecutionHost.intent(BillingFlows.AdminGrant, { executionId, payload })
+      yield* make(true).start(intent)
+      // A deployment pauses grants between recording the intent and driving the first alarm.
+      const paused = yield* make(false).alarm()
+      expect(paused._tag).toBe("Yielded")
+      const attempts = yield* sql`SELECT error_json FROM ${sql(name)}.flows_attempts WHERE run_id = ${executionId}`
+      expect(attempts.length).toBeGreaterThan(0)
+      expect(attempts.every(attempt => String(attempt.error_json).includes("@smthrs/mvp/billing/SalesPaused"))).toBe(true)
+      expect(yield* ledger).toEqual([])
+      expect(object.alarm()).not.toBeNull()
+      expect(object.alarm()).toBeLessThanOrEqual(Date.now())
+
+      // A fresh host resumes the same journal on its scheduled alarm, with no second start.
+      const resumed = make(true)
+      expect((yield* resumed.alarm())._tag).toBe("Settled")
+      expect(yield* status(sql, name, executionId)).toBe("completed")
+      const posted = [{ amount: payload.amountMicroUsd, balance: payload.amountMicroUsd }]
+      expect(yield* ledger).toEqual(posted)
+      // A duplicate delivery of the original intent must not post a second credit.
+      yield* resumed.start(intent)
+      yield* resumed.alarm()
+      expect(yield* status(sql, name, executionId)).toBe("completed")
+      expect(yield* ledger).toEqual(posted)
+    }))
+  }, 30_000)
 
   test("TODO event waits use an hourly durable fallback without failed attempts", () =>
     withSchema(({ name, sql, url }) => Effect.gen(function* () {

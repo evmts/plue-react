@@ -625,7 +625,7 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           expect(yield* BillingStore.cloudLease(memberId, crypto.randomUUID(), 900, null)).toBe(402)
 
           // AdminGrant durable flow (with note and with empty note)
-          // A queued action can be retried with exactly the same identity after a pause.
+          // Independent executions with the same grant ID also deduplicate at the ledger.
           const retry = () => Effect.promise(() =>
             runFlow(BillingFlows.AdminGrant, queuedGrant, BillingFlows.registration(sharedDb, undefined, true)),
           )
