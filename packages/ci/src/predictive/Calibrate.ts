@@ -34,6 +34,7 @@ import {
 } from "./Cutoffs.ts"
 import { HistoryIndex } from "./Features.ts"
 import {
+  type DecisionTree,
   defaultTrainOptions,
   evaluateEnsemble,
   modelDigestOf,
@@ -41,7 +42,15 @@ import {
   trainGbdt,
   type TrainOptions
 } from "./Gbdt.ts"
-import { brierScore, fitPlattCalibrator, gbdtBlendWeight, scoreHistogram, sigmoid } from "./Prior.ts"
+import {
+  brierScore,
+  fitPlattCalibrator,
+  gbdtBlendWeight,
+  logit,
+  scoreHistogram,
+  sigmoid,
+  structuralPrior
+} from "./Prior.ts"
 import { canonicalDigest, defaultPredictiveConfig, isMandatoryTarget, paperBars, stagePolicies } from "./Rules.ts"
 import { markTrustedModel } from "./Validate.ts"
 
@@ -242,26 +251,61 @@ export const trainPredictiveModel = (
   let calObsCount = 0
   for (let i = fitBucketCount; i < fitBucketCount + calBucketCount; i++) calObsCount += buckets[i]!.items.length
 
-  // Keep feature, outcome and metadata rows aligned when a run straddles
-  // a partition. Its results cannot participate in fitting that partition.
+  // Keep feature, outcome and metadata rows aligned at observation completion
+  // boundaries so one slow passing job straddling a partition does not discard
+  // earlier completed failures from the same run.
+  const obsCompletedAt = (obs: PredictiveObservation): number => Math.max(obs.at, obs.completedAt ?? obs.at)
   const completed = (start: number, end: number) => {
     const cutoff = metaList[end]?.bucket.startedAt ?? Infinity
     const indices: Array<number> = []
     for (let i = start; i < end; i++) {
-      if (metaList[i]!.bucket.completedAt < cutoff) indices.push(i)
+      if (obsCompletedAt(metaList[i]!.obs) < cutoff) indices.push(i)
     }
     return indices
   }
   const fit = completed(0, fitObsCount)
   const fitVectors = fit.map((i) => vectors[i]!)
   const fitLabels = Uint8Array.from(fit, (i) => labelsList[i]!)
-  let fitFailures = 0
-  for (let i = 0; i < fitLabels.length; i++) if (fitLabels[i] === 1) fitFailures += 1
+  const fitFailsByRun = new Map<string, number>()
+  let fitPositives = 0
+  for (let idx = 0; idx < fit.length; idx++) {
+    if (fitLabels[idx] === 1) {
+      fitPositives += 1
+      const rk = metaList[fit[idx]!]!.bucket.runKey
+      fitFailsByRun.set(rk, (fitFailsByRun.get(rk) ?? 0) + 1)
+    }
+  }
+  const fitFailingChanges = fitFailsByRun.size
+  const fitSampleWeights = Float64Array.from(fit, (i) => {
+    const item = metaList[i]!
+    if (!item.obs.failed) return 1
+    const count = fitFailsByRun.get(item.bucket.runKey)!
+    return 1 / Math.sqrt(Math.max(1, count))
+  })
 
-  const fitted = trainGbdt(fitVectors, fitLabels, options)
-  const weight = gbdtBlendWeight(fitFailures, fitted.trees.length)
+  const fitted = fitFailingChanges < 5
+    ? {
+      baseLogOdds: fitVectors.length === 0 ? -4 : logit((fitPositives + 0.5) / (fitVectors.length + 1)),
+      trees: [] as ReadonlyArray<DecisionTree>
+    }
+    : trainGbdt(
+      fitVectors,
+      fitLabels,
+      {
+        ...options,
+        maxDepth: fitFailingChanges < 12
+          ? Math.min(options.maxDepth, 2)
+          : fitFailingChanges < 30
+          ? Math.min(options.maxDepth, 3)
+          : options.maxDepth,
+        numTrees: fitFailingChanges < 12 ? Math.min(options.numTrees, 24) : options.numTrees
+      },
+      fitSampleWeights
+    )
+  const weight = gbdtBlendWeight(fitFailingChanges, fitted.trees.length)
 
   const calibration = completed(fitObsCount, fitObsCount + calObsCount)
+    .filter((i) => metaList[i]!.obs.diffUnknown !== true)
   const calVectors = calibration.map((i) => vectors[i]!)
   const calLabels = Uint8Array.from(calibration, (i) => labelsList[i]!)
   const calMeta = calibration.map((i) => metaList[i]!)
@@ -295,11 +339,52 @@ export const trainPredictiveModel = (
       mandatory: isMandatoryTarget(item.obs, config.mandatory)
     }))
 
-  const calSamples = toSamples(calMeta, calProbs)
+  const rawCalSamples = toSamples(calMeta, calProbs)
+  const hasCalFailures = rawCalSamples.some((sample) => sample.failed)
+  // When the chronological calibration slice has zero failures, fall back to
+  // strictly causal pre-holdout structural-prior (parameter-free OOF) samples
+  // from the fit slice so cutoff calibration does not starve while still being
+  // verified on the disjoint validation slice.
+  const calSamples: ReadonlyArray<CalibrationSample> = hasCalFailures || fitFailingChanges === 0
+    ? rawCalSamples
+    : (() => {
+      const oofIndices = fit.filter((i) => metaList[i]!.obs.diffUnknown !== true)
+      const oofMeta = oofIndices.map((i) => metaList[i]!)
+      const oofProbs = oofIndices.map((i) =>
+        sigmoid(calibrator.slope * structuralPrior(vectors[i]!).logOdds + calibrator.intercept)
+      )
+      return toSamples(oofMeta, oofProbs)
+    })()
   const valSamples = toSamples(valMeta, valProbs)
   const frozenCutoffs = freezePolicyCutoffs(calSamples)
+
+  const calFailedChangeSet = new Set<string>()
+  const calFailedTargetSet = new Set<string>()
+  const calAllTargetSet = new Set<string>()
+  for (const sample of calSamples) {
+    calAllTargetSet.add(sample.target)
+    if (sample.failed) {
+      calFailedChangeSet.add(sample.runKey)
+      calFailedTargetSet.add(sample.target)
+    }
+  }
+  const calFailedChangesCount = calFailedChangeSet.size
+  const calFailedTargetsCount = calFailedTargetSet.size
+  const calUniqueTargetsCount = calAllTargetSet.size
+
   const stageCalibrations = Object.fromEntries(
-    STAGES.map((stage) => [stage, calibrateStage(stage, calSamples, valSamples)])
+    STAGES.map((stage) => {
+      const raw = calibrateStage(stage, calSamples, valSamples)
+      const policy = stagePolicies[stage]
+      const failedValidation = raw.calibrationFailures > 0 && raw.calibrationChangeRecall < policy.targetChangeRecall
+      const lowCalDiversity = policy.targetChangeRecall >= 0.99 && (
+        calFailedChangesCount < 3 || (calUniqueTargetsCount > 1 && calFailedTargetsCount < 2)
+      )
+      const safe = policy.allowSkipping && (failedValidation || lowCalDiversity)
+        ? { ...raw, scoreCutoff: 0, densityCutoff: 0, countCutoff: 0, meetsStageBar: false }
+        : raw
+      return [stage, safe]
+    })
   ) as Readonly<Record<Stage, StageCalibration>>
   const evidence = evaluateEvidenceGate(valSamples, frozenCutoffs, provenance)
 

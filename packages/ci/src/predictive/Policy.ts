@@ -32,7 +32,7 @@ import {
   killSwitchActive,
   stagePolicies
 } from "./Rules.ts"
-import { FI } from "./Signals.ts"
+import { FI, matrixFamilyOf } from "./Signals.ts"
 import { validatePredictiveModel } from "./Validate.ts"
 
 /**
@@ -48,6 +48,7 @@ export interface PlanOptions {
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
   readonly drift?: DriftState | undefined
   readonly index?: HistoryIndex | undefined
+  readonly parallelRunners?: number | undefined
 }
 
 /**
@@ -215,14 +216,18 @@ export const planChange = (
   }
 
   const stageCal = validModel ? model.stageCalibrations[options.stage] : undefined
-  const scoreCutoff = stageCal !== undefined ? stageCal.scoreCutoff : 0.03
-  const densityCutoff = stageCal !== undefined ? stageCal.densityCutoff : 0
-  const countCutoff = stageCal !== undefined ? stageCal.countCutoff : 5
+  const stageCalFailedVal = stageCal !== undefined &&
+    stageCal.calibrationFailures > 0 &&
+    stageCal.calibrationChangeRecall < policy.targetChangeRecall
+  const scoreCutoff = stageCal === undefined ? 0.03 : stageCalFailedVal ? 0 : stageCal.scoreCutoff
+  const densityCutoff = stageCal === undefined ? 0 : stageCalFailedVal ? 0 : stageCal.densityCutoff
+  const countCutoff = stageCal === undefined ? 5 : stageCalFailedVal ? 0 : stageCal.countCutoff
   const densityExponent = policy.densityExponent
   // Cap the duration discount at half the most latency-sensitive stage.
   // Keep short checks competitive in large queues, without increasing
   // the duration penalty beyond a stage's own calibrated exponent.
   const dispatchExponent = Math.min(densityExponent, 0.275)
+  const parallelRunners = Math.max(1, options.parallelRunners ?? config.economics.parallelRunners)
   const activeModel = validModel
     ? model
     : { baseLogOdds: -3.4, trees: [], gbdtWeight: 0, calibrator: { slope: 1, intercept: 0 } }
@@ -232,6 +237,10 @@ export const planChange = (
     const detail = predictVector(activeModel, vector)
     const mandatory = isMandatoryTarget(candidate, config.mandatory)
     const durationMs = Math.max(1, candidate.expectedDurationMs ?? history.expectedDurationMs(candidate.target, 1000))
+    const durationMadMs = candidate.expectedDurationMs !== undefined
+      ? 0
+      : history.expectedDurationMadMs(candidate.target)
+    const guardDurationMs = durationMs + 0.5 * durationMadMs
     const density = riskDensityOf(detail.probability, durationMs, densityExponent)
     const isNewTarget = validModel && model.receipt.trainingObservations > 0 && vector[FI.targetNovelty]! >= 0.99
     const historicalRisk = history.schedulingRisk(candidate.target, change.at, detail.probability)
@@ -240,16 +249,21 @@ export const planChange = (
     const confirmedOverlap = vector[FI.directInputMatch]! * vector[FI.importReachable]! * vector[FI.symbolOverlapRatio]!
     const schedulingRisk = Math.max(historicalRisk, confirmedOverlap * detail.probability)
     // Blend recent outcomes with the model instead of letting a long
-    // passing streak suppress change-specific risk. The 10:1 weight was
-    // tuned on historical replay and only affects dispatch order.
-    const dispatchRisk = (10 * detail.probability + schedulingRisk) / 11
+    // passing streak suppress change-specific risk.
+    const baseDispatchRisk = (10 * detail.probability + schedulingRisk) / 11
+    // Demote chronic preexisting-red targets in dispatch order (never skipping!)
+    // so already-known-red monoliths do not starve newly-red regression discovery.
+    const priorStreak = history.priorFailStreak(candidate.target)
+    const dispatchRisk = priorStreak > 0 ? baseDispatchRisk * (0.04 / priorStreak) : baseDispatchRisk
     const schedulingDensity = riskDensityOf(dispatchRisk, durationMs, dispatchExponent)
     return {
       candidate,
       detail,
       mandatory,
       durationMs,
+      guardDurationMs,
       density,
+      dispatchRisk,
       schedulingDensity,
       dagDensity: schedulingDensity,
       recentlyFailed: history.failedRecently(candidate.target, change.at),
@@ -266,46 +280,198 @@ export const planChange = (
     ).slice(0, countCutoff).map((item) => item.candidate.target)
   )
 
-  // Matrix variants often exercise the same code. Discount each additional
-  // sibling to get independent feedback earlier. Rank within each family
-  // before propagating priority so prerequisites can still move ahead.
+  // Matrix variants and historically co-failing targets often report redundant
+  // failures. Normalize sibling families (including trailing numeric shards
+  // when multiple siblings share a prefix) and greedily apply family + causal
+  // co-failure submodular discounting to maximize early independent coverage.
   if (effectiveMode !== "off") {
-    const seen = new Map<string, number>()
-    evaluated.sort((a, b) =>
-      b.schedulingDensity - a.schedulingDensity || compareText(a.candidate.target, b.candidate.target)
-    )
-    for (const item of evaluated) {
-      if (item.mandatory) continue
-      const family = item.candidate.target.replace(/-(?:node-(?:latest|\d+)|\d+\/\d+)(?:-.*)?$/, "")
-      const rank = (seen.get(family) ?? 0) + 1
-      seen.set(family, rank)
-      item.dagDensity /= rank
+    const baseFamilies = evaluated.map((item) => matrixFamilyOf(item.candidate.target))
+    const numericPrefixCounts = new Map<string, number>()
+    for (const fam of baseFamilies) {
+      const stripped = fam.replace(/-\d+$/, "")
+      if (stripped !== fam) {
+        numericPrefixCounts.set(stripped, (numericPrefixCounts.get(stripped) ?? 0) + 1)
+      }
+    }
+    const families = baseFamilies.map((fam) => {
+      const stripped = fam.replace(/-\d+$/, "")
+      return stripped !== fam && numericPrefixCounts.get(stripped)! >= 2 ? stripped : fam
+    })
+
+    const nonMandatoryIndices: Array<number> = []
+    const maxCoFailAlpha = new Float64Array(evaluated.length)
+    for (let i = 0; i < evaluated.length; i++) {
+      if (!evaluated[i]!.mandatory) nonMandatoryIndices.push(i)
+    }
+
+    const familySeen = new Map<string, number>()
+    const picked = new Uint8Array(evaluated.length)
+    const maxSubmodularPicks = Math.min(nonMandatoryIndices.length, 64)
+
+    for (let step = 0; step < nonMandatoryIndices.length; step++) {
+      let bestIdx = -1
+      let bestScore = -1
+      for (let k = 0; k < nonMandatoryIndices.length; k++) {
+        const idx = nonMandatoryIndices[k]!
+        if (picked[idx] === 1) continue
+        const famRank = (familySeen.get(families[idx]!) ?? 0) + 1
+        const score = (evaluated[idx]!.schedulingDensity / famRank) * (1 - maxCoFailAlpha[idx]!)
+        if (
+          bestIdx === -1 ||
+          score > bestScore ||
+          (score === bestScore &&
+            compareText(evaluated[idx]!.candidate.target, evaluated[bestIdx]!.candidate.target) < 0)
+        ) {
+          bestIdx = idx
+          bestScore = score
+        }
+      }
+      picked[bestIdx] = 1
+      evaluated[bestIdx]!.dagDensity = bestScore
+
+      const fam = families[bestIdx]!
+      familySeen.set(fam, (familySeen.get(fam) ?? 0) + 1)
+
+      if (step < maxSubmodularPicks) {
+        const pickedTarget = evaluated[bestIdx]!.candidate.target
+        for (let k = 0; k < nonMandatoryIndices.length; k++) {
+          const otherIdx = nonMandatoryIndices[k]!
+          if (picked[otherIdx] === 1 || families[otherIdx] === fam) continue
+          const alpha = history.coFailureDiscount(pickedTarget, evaluated[otherIdx]!.candidate.target)
+          if (alpha > maxCoFailAlpha[otherIdx]!) maxCoFailAlpha[otherIdx] = alpha
+        }
+      }
     }
   }
 
-  // A blocked task's signal is shared between itself and its immediate
-  // prerequisites. Never duplicate its entire risk across the transitive
-  // closure. One pass over immutable scores makes cycles and fan-out cheap.
+  // Multi-hop bounded DAG prerequisite promotion: share priority upward across
+  // dependency chains with sqrt fan-in damping while terminating safely on cycles.
   const byLabel = new Map(evaluated.map((item) => [item.candidate.target, item]))
-  for (const item of evaluated) {
-    const deps = item.candidate.dependencies
-    if (deps === undefined) continue
-    const share = item.schedulingDensity / (1 + deps.length)
-    for (const dep of deps) {
-      const depItem = byLabel.get(dep)
-      if (depItem !== undefined) depItem.dagDensity = Math.max(depItem.dagDensity, share)
+  const maxDagPasses = Math.min(8, evaluated.length)
+  for (let pass = 0; pass < maxDagPasses; pass++) {
+    let changed = false
+    for (const item of evaluated) {
+      const deps = item.candidate.dependencies
+      if (deps === undefined || deps.length === 0) continue
+      const share = item.dagDensity / Math.sqrt(1 + deps.length)
+      for (const dep of deps) {
+        const depItem = byLabel.get(dep)
+        if (depItem !== undefined && share > depItem.dagDensity + 1e-12) {
+          depItem.dagDensity = share
+          changed = true
+        }
+      }
     }
+    if (!changed) break
   }
 
+  const compareWspt = (a: (typeof evaluated)[number], b: (typeof evaluated)[number]): number =>
+    Number(b.mandatory) - Number(a.mandatory) ||
+    b.dagDensity - a.dagDensity ||
+    b.schedulingDensity - a.schedulingDensity ||
+    b.density - a.density ||
+    b.detail.probability - a.detail.probability ||
+    compareText(a.candidate.target, b.candidate.target)
+
   if (effectiveMode !== "off") {
-    evaluated.sort((a, b) =>
-      Number(b.mandatory) - Number(a.mandatory) ||
-      b.dagDensity - a.dagDensity ||
-      b.schedulingDensity - a.schedulingDensity ||
-      b.density - a.density ||
-      b.detail.probability - a.detail.probability ||
-      compareText(a.candidate.target, b.candidate.target)
-    )
+    evaluated.sort(compareWspt)
+
+    // Slack-Guarded Risk-Density (SGRD) parallel scheduling: preserve WSPT
+    // fast-fail ordering while promoting urgent long stragglers whenever
+    // delaying them would stretch parallel makespan on W >= 2 runners (without
+    // displacing genuinely elevated-risk fast checks). Within the t=0 Wave-1
+    // batch (all starting simultaneously on W workers), preserve WSPT order so
+    // rank #1 remains optimal for W=1 as well.
+    if (parallelRunners >= 2 && evaluated.length > parallelRunners) {
+      let totalGuard = 0
+      let maxGuard = 0
+      const optDags: Array<number> = []
+      for (const item of evaluated) {
+        totalGuard += item.guardDurationMs
+        if (item.guardDurationMs > maxGuard) maxGuard = item.guardDurationMs
+        if (!item.mandatory) optDags.push(item.dagDensity)
+      }
+      optDags.sort((a, b) => a - b)
+      const medDag = optDags.length === 0 ? 0 : optDags[Math.floor(optDags.length / 2)]!
+
+      const makespanBound = Math.max(totalGuard / parallelRunners, maxGuard) * 0.90
+      const maxWave1Urgent = Math.max(1, Math.floor(parallelRunners / 2))
+      const slots = new Float64Array(parallelRunners)
+      const used = new Uint8Array(evaluated.length)
+      const wave1: Array<(typeof evaluated)[number]> = []
+      const later: Array<(typeof evaluated)[number]> = []
+      let wave1UrgentCount = 0
+
+      for (let step = 0; step < evaluated.length; step++) {
+        let bestWorker = 0
+        for (let w = 1; w < parallelRunners; w++) {
+          if (slots[w]! < slots[bestWorker]!) bestWorker = w
+        }
+        const t = slots[bestWorker]!
+
+        // Mandatory checks always dispatch ahead of optional checks.
+        let chosenIdx = -1
+        for (let i = 0; i < evaluated.length; i++) {
+          if (used[i] === 0 && evaluated[i]!.mandatory) {
+            chosenIdx = i
+            break
+          }
+        }
+
+        if (chosenIdx === -1) {
+          let wsptIdx = -1
+          for (let i = 0; i < evaluated.length; i++) {
+            if (used[i] === 0) {
+              wsptIdx = i
+              break
+            }
+          }
+          const wsptItem = evaluated[wsptIdx]!
+          const inWave1 = t === 0 && wave1.length < parallelRunners
+          const wsptElevated = wsptItem.dagDensity >= Math.max(1e-9, medDag * 1.5)
+
+          // Promote urgent stragglers whose guarded completion reaches the makespan bound.
+          let urgentIdx = -1
+          let urgentGuard = -1
+          const canPromoteUrgent = !inWave1 || wave1UrgentCount < maxWave1Urgent
+          if (canPromoteUrgent) {
+            for (let i = 0; i < evaluated.length; i++) {
+              if (used[i] === 1) continue
+              const g = evaluated[i]!.guardDurationMs
+              if (t + g >= makespanBound && g > urgentGuard) {
+                urgentGuard = g
+                urgentIdx = i
+              }
+            }
+          }
+
+          // Do not let a low-risk urgent straggler displace a genuinely high-risk fast check.
+          if (
+            urgentIdx !== -1 &&
+            wsptElevated &&
+            wsptItem.dagDensity > evaluated[urgentIdx]!.dagDensity * 1.5 &&
+            wsptItem.guardDurationMs <= 0.25 * makespanBound
+          ) {
+            chosenIdx = wsptIdx
+          } else if (urgentIdx !== -1) {
+            chosenIdx = urgentIdx
+            if (inWave1) wave1UrgentCount += 1
+          } else {
+            chosenIdx = wsptIdx
+          }
+        }
+
+        used[chosenIdx] = 1
+        const chosen = evaluated[chosenIdx]!
+        slots[bestWorker] = t + chosen.guardDurationMs
+        if (t === 0 && wave1.length < parallelRunners) wave1.push(chosen)
+        else later.push(chosen)
+      }
+
+      wave1.sort(compareWspt)
+      const scheduled = [...wave1, ...later]
+      for (let i = 0; i < scheduled.length; i++) evaluated[i] = scheduled[i]!
+    }
   }
 
   const decisions: Array<TargetDecision> = []

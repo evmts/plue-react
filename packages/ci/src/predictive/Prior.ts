@@ -78,7 +78,7 @@ export const structuralPrior = (
 
   if (docsOnly > 0.5 && configChange < 0.5) {
     if (docsMatch > 0.5) add(FI.docsTargetMatch, 3.0)
-    else add(FI.docsOnlyChange, -4.2)
+    else add(FI.docsOnlyChange, -2.0)
   }
   if (configChange > 0.5) add(FI.configBuildChange, 2.3)
   if (directTest > 0.5) add(FI.directTestFileMatch, 2.4)
@@ -90,7 +90,7 @@ export const structuralPrior = (
   }
   if (dirPrefix > 0) add(FI.maxDirPrefixRatio, 1.2 * dirPrefix)
   if (tokenDice > 0) add(FI.tokenOverlapDice, 1.4 * tokenDice)
-  add(FI.targetKindPrior, (kindPrior - 0.5) * 0.8)
+  add(FI.targetKindPrior, (kindPrior - 0.5) * 1.6)
 
   // Compiler/AST, import-closure, target-graph and test-unit signals (critical for newly-red checks)
   const directInput = features[FI.directInputMatch] ?? 0
@@ -142,6 +142,8 @@ export const structuralPrior = (
   const streak = features[FI.targetFailStreakLog] ?? 0
   const flake28 = features[FI.targetFlakeRate28d] ?? 0
   const novelty = features[FI.targetNovelty] ?? 0
+  const transitionRate = features[FI.targetTransitionRate] ?? 0
+  const surfaceAffinity = features[FI.surfaceAffinity] ?? 0
 
   if (fileMax > 0) add(FI.fileTargetMaxRate, 3.4 * fileMax)
   if (fileNoisyOr > 0) add(FI.fileTargetNoisyOr, 1.6 * fileNoisyOr)
@@ -152,7 +154,9 @@ export const structuralPrior = (
   if (projPair > 0) add(FI.projectPairRate, 1.4 * projPair)
   if (fail7 > 0) add(FI.targetFailRate7d, 1.8 * fail7)
   if (failDecayed > 0) add(FI.targetFailRateDecayed, 2.2 * failDecayed)
-  if (streak > 0) add(FI.targetFailStreakLog, 0.9 * streak)
+  if (streak > 0) add(FI.targetFailStreakLog, 0.5 * streak)
+  if (transitionRate > 0) add(FI.targetTransitionRate, 1.6 * transitionRate)
+  if (surfaceAffinity > 0) add(FI.surfaceAffinity, 1.8 * surfaceAffinity)
   if (flake28 > 0.2 && fail7 < 0.05) add(FI.targetFlakeRate28d, -0.5 * flake28)
   if (novelty > 0.5) add(FI.targetNovelty, 0.6 * novelty)
 

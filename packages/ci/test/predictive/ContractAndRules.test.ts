@@ -69,7 +69,7 @@ describe("Predictive CI contracts and rules", () => {
 
   it("exposes versioned schemas and decodes all contract records", () => {
     expect(SCHEMA_VERSION).toBe(2)
-    expect(FEATURE_VERSION).toBe("predictive-features-v2")
+    expect(FEATURE_VERSION).toBe("predictive-features-v3")
     const decodedImpact = Schema.decodeUnknownSync(TargetImpact)({
       directInputMatch: true,
       affectedInputRatio: 0.5,

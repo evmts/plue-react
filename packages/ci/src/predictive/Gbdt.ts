@@ -21,7 +21,59 @@ import {
 import type { SerializedHistorySummary } from "./Features.ts"
 import { logit, type PlattCalibrator, sigmoid, structuralPrior, topFeatureSignals } from "./Prior.ts"
 import { canonicalDigest } from "./Rules.ts"
-import { FEATURE_COUNT } from "./Signals.ts"
+import { FEATURE_COUNT, FI } from "./Signals.ts"
+
+const EXCLUDED_GBDT_FEATURES = new Set<number>([
+  FI.targetDurationLog,
+  FI.targetNovelty,
+  FI.priorTargetFailed
+])
+
+const MONOTONE_CONSTRAINTS: Int8Array = (() => {
+  const m = new Int8Array(FEATURE_COUNT)
+  const inc = [
+    FI.graphReachable,
+    FI.sameProject,
+    FI.maxDirPrefixRatio,
+    FI.tokenOverlapDice,
+    FI.directTestFileMatch,
+    FI.targetKindPrior,
+    FI.docsTargetMatch,
+    FI.configBuildChange,
+    FI.fileTargetMaxRate,
+    FI.fileTargetNoisyOr,
+    FI.fileTargetEverFailed,
+    FI.fileTargetRecency,
+    FI.dirTargetMaxRate,
+    FI.extTargetMaxRate,
+    FI.projectPairRate,
+    FI.targetFailRate7d,
+    FI.targetFailRate14d,
+    FI.targetFailRate28d,
+    FI.targetFailRate56d,
+    FI.targetFailRateDecayed,
+    FI.targetFailStreakLog,
+    FI.directInputMatch,
+    FI.affectedInputRatio,
+    FI.importReachable,
+    FI.symbolOverlapRatio,
+    FI.affectedTestFilesLog,
+    FI.affectedTestFileRatio,
+    FI.exportedSignatureChange,
+    FI.runtimeBodyChange,
+    FI.directSourceToTestHit,
+    FI.targetTransitionRate,
+    FI.surfaceAffinity
+  ]
+  for (const f of inc) m[f] = 1
+  const dec = [
+    FI.graphDistanceNorm,
+    FI.importDistanceNorm,
+    FI.commentOnlyChange
+  ]
+  for (const f of dec) m[f] = -1
+  return m
+})()
 
 /**
  * Compact flat-array binary regression tree storing regularized node values at
@@ -176,6 +228,11 @@ const buildBins = (vectors: ReadonlyArray<Float64Array>, maxBins: number): Binni
   return { thresholds, binCounts, matrix }
 }
 
+const clampValue = (v: number, minVal: number, maxVal: number): number => Math.max(minVal, Math.min(maxVal, v))
+
+const leafObjective = (g: number, h: number, lambda: number, val: number): number =>
+  -(g * val + 0.5 * (h + lambda) * val * val)
+
 const fitTree = (
   binning: Binning,
   indices: Int32Array,
@@ -192,7 +249,7 @@ const fitTree = (
   const histG = new Float64Array(options.maxBins)
   const histH = new Float64Array(options.maxBins)
 
-  const buildNode = (nodeIndices: Int32Array, depth: number): number => {
+  const buildNode = (nodeIndices: Int32Array, depth: number, minVal: number, maxVal: number): number => {
     let sumG = 0
     let sumH = 0
     for (let i = 0; i < nodeIndices.length; i++) {
@@ -200,24 +257,28 @@ const fitTree = (
       sumG += gradients[idx]!
       sumH += hessians[idx]!
     }
+    const nodeVal = clampValue(-sumG / (sumH + options.lambda), minVal, maxVal)
     const nodeId = feature.length
     feature.push(-1)
     threshold.push(0)
     left.push(-1)
     right.push(-1)
-    value.push(-sumG / (sumH + options.lambda))
+    value.push(nodeVal)
 
     if (depth >= options.maxDepth || nodeIndices.length < 4 || sumH < options.minChildWeight * 2) return nodeId
 
-    const parentScore = (sumG * sumG) / (sumH + options.lambda)
+    const parentObj = leafObjective(sumG, sumH, options.lambda, nodeVal)
     let bestGain = options.minGain
     let bestFeature = -1
     let bestBin = -1
+    let bestLeftVal = nodeVal
+    let bestRightVal = nodeVal
 
     for (let fi = 0; fi < selectedFeatures.length; fi++) {
       const f = selectedFeatures[fi]!
       const bins = binning.binCounts[f]!
       if (bins <= 1) continue
+      const mono = MONOTONE_CONSTRAINTS[f]!
       histG.fill(0, 0, bins)
       histH.fill(0, 0, bins)
       for (let i = 0; i < nodeIndices.length; i++) {
@@ -234,12 +295,19 @@ const fitTree = (
         const rightH = sumH - leftH
         if (leftH < options.minChildWeight || rightH < options.minChildWeight) continue
         const rightG = sumG - leftG
-        const gain = 0.5 *
-          ((leftG * leftG) / (leftH + options.lambda) + (rightG * rightG) / (rightH + options.lambda) - parentScore)
+        const leftVal = clampValue(-leftG / (leftH + options.lambda), minVal, maxVal)
+        const rightVal = clampValue(-rightG / (rightH + options.lambda), minVal, maxVal)
+        if (mono === 1 && leftVal > rightVal) continue
+        if (mono === -1 && leftVal < rightVal) continue
+        const gain = leafObjective(leftG, leftH, options.lambda, leftVal) +
+          leafObjective(rightG, rightH, options.lambda, rightVal) -
+          parentObj
         if (gain > bestGain) {
           bestGain = gain
           bestFeature = f
           bestBin = b
+          bestLeftVal = leftVal
+          bestRightVal = rightVal
         }
       }
     }
@@ -260,20 +328,27 @@ const fitTree = (
       else rightIdx[ri++] = idx
     }
 
+    const bestMono = MONOTONE_CONSTRAINTS[bestFeature]!
+    const mid = 0.5 * (bestLeftVal + bestRightVal)
+    const leftMin = bestMono === -1 ? mid : minVal
+    const leftMax = bestMono === 1 ? mid : maxVal
+    const rightMin = bestMono === 1 ? mid : minVal
+    const rightMax = bestMono === -1 ? mid : maxVal
+
     feature[nodeId] = bestFeature
     threshold[nodeId] = binning.thresholds[bestFeature]![bestBin]!
-    left[nodeId] = buildNode(leftIdx, depth + 1)
-    right[nodeId] = buildNode(rightIdx, depth + 1)
+    left[nodeId] = buildNode(leftIdx, depth + 1, leftMin, leftMax)
+    right[nodeId] = buildNode(rightIdx, depth + 1, rightMin, rightMax)
     return nodeId
   }
 
-  buildNode(indices, 0)
+  buildNode(indices, 0, -Infinity, Infinity)
   return { feature, threshold, left, right, value }
 }
 
 /**
- * Train a deterministic histogram Newton GBDT classifier on dense feature
- * vectors and binary genuine-failure labels.
+ * Train a deterministic monotone-constrained histogram Newton GBDT classifier
+ * on dense feature vectors and binary genuine-failure labels.
  *
  * @category training
  * @since 1.0.0
@@ -282,7 +357,8 @@ const fitTree = (
 export const trainGbdt = (
   vectors: ReadonlyArray<Float64Array>,
   labels: Uint8Array,
-  overrides: Partial<TrainOptions> = {}
+  overrides: Partial<TrainOptions> = {},
+  sampleWeights?: Float64Array
 ): { readonly baseLogOdds: number; readonly trees: ReadonlyArray<DecisionTree> } => {
   const options: TrainOptions = { ...defaultTrainOptions, ...overrides }
   const n = vectors.length
@@ -295,28 +371,40 @@ export const trainGbdt = (
   if (positives === 0 || negatives === 0) return { baseLogOdds, trees: [] }
 
   const posWeight = Math.max(1, Math.min(options.maxPosWeight, Math.sqrt(negatives / positives)))
-  const binning = buildBins(vectors, options.maxBins)
+  const effectiveOptions: TrainOptions = {
+    ...options,
+    minChildWeight: Math.max(options.minChildWeight, posWeight * 1.5),
+    lambda: Math.max(options.lambda, 4)
+  }
+  const binning = buildBins(vectors, effectiveOptions.maxBins)
   const margins = new Float64Array(n).fill(baseLogOdds)
   const gradients = new Float64Array(n)
   const hessians = new Float64Array(n)
   const trees: Array<DecisionTree> = []
-  const rand = createPrng(options.seed)
+  const rand = createPrng(effectiveOptions.seed)
 
-  const allFeatures = Array.from({ length: FEATURE_COUNT }, (_, index) => index)
-  const colCount = Math.max(4, Math.round(FEATURE_COUNT * options.colsample))
+  const allFeatures: Array<number> = []
+  for (let index = 0; index < FEATURE_COUNT; index++) {
+    if (!EXCLUDED_GBDT_FEATURES.has(index)) allFeatures.push(index)
+  }
+  const colCount = Math.max(
+    4,
+    Math.min(allFeatures.length, Math.round(allFeatures.length * effectiveOptions.colsample))
+  )
 
-  for (let t = 0; t < options.numTrees; t++) {
+  for (let t = 0; t < effectiveOptions.numTrees; t++) {
     for (let i = 0; i < n; i++) {
       const p = sigmoid(margins[i]!)
       const y = labels[i]!
-      const w = y === 1 ? posWeight : 1
+      const rowW = sampleWeights !== undefined ? sampleWeights[i]! : 1
+      const w = rowW * (y === 1 ? posWeight : 1)
       gradients[i] = w * (p - y)
       hessians[i] = Math.max(1e-6, w * p * (1 - p))
     }
 
     const sampled: Array<number> = []
     for (let i = 0; i < n; i++) {
-      if (labels[i] === 1 || rand() <= options.subsample) sampled.push(i)
+      if (labels[i] === 1 || rand() <= effectiveOptions.subsample) sampled.push(i)
     }
     const shuffled = [...allFeatures]
     for (let i = shuffled.length - 1; i > 0; i--) {
@@ -326,7 +414,14 @@ export const trainGbdt = (
       shuffled[swap] = tmp
     }
 
-    const tree = fitTree(binning, Int32Array.from(sampled), gradients, hessians, shuffled.slice(0, colCount), options)
+    const tree = fitTree(
+      binning,
+      Int32Array.from(sampled),
+      gradients,
+      hessians,
+      shuffled.slice(0, colCount),
+      effectiveOptions
+    )
     if (tree.feature.length <= 1) break
     trees.push(tree)
 
@@ -336,13 +431,13 @@ export const trainGbdt = (
       while (tree.feature[node]! !== -1) {
         node = v[tree.feature[node]!]! <= tree.threshold[node]! ? tree.left[node]! : tree.right[node]!
       }
-      margins[i] = margins[i]! + options.learningRate * tree.value[node]!
+      margins[i] = margins[i]! + effectiveOptions.learningRate * tree.value[node]!
     }
   }
 
   return {
     baseLogOdds,
-    trees: trees.map((tree) => ({ ...tree, value: tree.value.map((v) => v * options.learningRate) }))
+    trees: trees.map((tree) => ({ ...tree, value: tree.value.map((v) => v * effectiveOptions.learningRate) }))
   }
 }
 

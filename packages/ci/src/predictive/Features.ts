@@ -20,6 +20,7 @@ import {
   isDocsTarget,
   projectOfLabel,
   stemOfPath,
+  surfaceAffinityOf,
   targetKindPrior,
   TEST_PATH_PATTERN,
   tokenizePath
@@ -53,6 +54,10 @@ export interface TargetSummary {
   readonly decayedRuns: number
   readonly decayedFails: number
   readonly durationEmaMs: number
+  readonly durationMadMs?: number | undefined
+  readonly transRuns?: number | undefined
+  readonly transFails?: number | undefined
+  readonly prevStatus?: 0 | 1 | 2 | undefined
   readonly recent: ReadonlyArray<readonly [number, 0 | 1 | 2]>
 }
 
@@ -73,6 +78,7 @@ export interface SerializedHistorySummary {
   readonly extTargets: Readonly<Record<string, PairCounter>>
   readonly projectPairs: Readonly<Record<string, PairCounter>>
   readonly fileCommits: Readonly<Record<string, ReadonlyArray<number>>>
+  readonly coFailPairs?: Readonly<Record<string, number>> | undefined
 }
 
 interface MutablePair {
@@ -91,12 +97,18 @@ interface MutableTarget {
   decayedRuns: number
   decayedFails: number
   durationEmaMs: number
+  durationMadMs: number
+  transRuns: number
+  transFails: number
+  prevStatus: 0 | 1 | 2
   recent: Array<readonly [number, 0 | 1 | 2]>
 }
 
 const MAX_RECENT_PER_TARGET = 512
 const MAX_COMMITS_PER_FILE = 128
 const MAX_PAIR_ENTRIES = 120_000
+const MAX_COFAIL_RUNS = 512
+const MAX_COFAIL_PAIRS = 5_000
 const DECAY_HALF_LIFE_MS = 7 * DAY_MS
 const COFAIL_HALF_LIFE_MS = 14 * DAY_MS
 
@@ -220,6 +232,8 @@ export class HistoryIndex {
   private readonly projectPairs = new Map<string, MutablePair>()
   private readonly fileCommits = new Map<string, Array<number>>()
   private readonly seenCommits = new Set<string>()
+  private readonly runFails = new Map<string, Set<string>>()
+  private readonly coFailPairs = new Map<string, number>()
 
   constructor(options: HistoryIndexOptions = {}) {
     this.maxRecentPerTarget = options.maxRecentPerTarget ?? MAX_RECENT_PER_TARGET
@@ -239,13 +253,24 @@ export class HistoryIndex {
     index.totalFlakes = summary.totalFlakes
     index.lastObservedAt = summary.lastObservedAt
     for (const [target, stats] of Object.entries(summary.targets)) {
-      index.targets.set(target, { ...stats, recent: [...stats.recent] })
+      const lastRecent = stats.recent.length > 0 ? stats.recent[stats.recent.length - 1]![1] : 0
+      index.targets.set(target, {
+        ...stats,
+        durationMadMs: stats.durationMadMs ?? 0,
+        transRuns: stats.transRuns ?? 0,
+        transFails: stats.transFails ?? 0,
+        prevStatus: stats.prevStatus ?? lastRecent,
+        recent: [...stats.recent]
+      })
     }
     for (const [key, stats] of Object.entries(summary.fileTargets)) index.fileTargets.set(key, { ...stats })
     for (const [key, stats] of Object.entries(summary.dirTargets)) index.dirTargets.set(key, { ...stats })
     for (const [key, stats] of Object.entries(summary.extTargets)) index.extTargets.set(key, { ...stats })
     for (const [key, stats] of Object.entries(summary.projectPairs)) index.projectPairs.set(key, { ...stats })
     for (const [file, times] of Object.entries(summary.fileCommits)) index.fileCommits.set(file, [...times])
+    if (summary.coFailPairs !== undefined) {
+      for (const [key, count] of Object.entries(summary.coFailPairs)) index.coFailPairs.set(key, count)
+    }
     return index
   }
 
@@ -269,10 +294,34 @@ export class HistoryIndex {
   }
 
   /**
-   * Smooth scheduling risk with the last ten completed results. The model
-   * supplies one observation, so a novel target keeps its structural score.
-   * Give the last result extra weight for persistent breakages. Fade old
-   * evidence and exclude flaky retry successes from genuine failures.
+   * Expected target duration mean absolute deviation in milliseconds from EMA history.
+   *
+   * @throws {never}
+   */
+  expectedDurationMadMs(target: string): number {
+    const known = this.targets.get(target)
+    return known !== undefined && known.durationMadMs > 0 ? known.durationMadMs : 0
+  }
+
+  /**
+   * Causal submodular redundancy discount `alpha in [0, 0.5]` for `candidate`
+   * given that `picked` has already been selected for early dispatch.
+   *
+   * @throws {never}
+   */
+  coFailureDiscount(picked: string, candidate: string): number {
+    if (picked === candidate) return 0
+    const key = picked < candidate ? pairKey(picked, candidate) : pairKey(candidate, picked)
+    const co = this.coFailPairs.get(key) ?? 0
+    if (co <= 0) return 0
+    const candFails = this.targets.get(candidate)?.fails ?? 0
+    return Math.min(0.5, (0.5 * co) / (candFails + 2))
+  }
+
+  /**
+   * Smooth scheduling risk with time-decayed recent outcomes. Uses decayed
+   * historical failure rates so stale failures fade after passing runs and
+   * never over-boosts chronically failing targets ahead of newly failing ones.
    * This score never replaces the probability used for calibration.
    *
    * @throws {never}
@@ -280,18 +329,17 @@ export class HistoryIndex {
   schedulingRisk(target: string, at: number, probability: number): number {
     const stats = this.targets.get(target)
     if (stats === undefined) return probability
-    // Retain evidence of intermittent failures even after a run of passes.
-    // Discount sparse histories and fade the prior when the target goes idle.
     const confidence = stats.lastAt < at
       ? Math.pow(0.5, (at - stats.lastAt) / DECAY_HALF_LIFE_MS) * stats.runs / (stats.runs + 10)
       : 0
+    const decayedRate = stats.decayedRuns > 0 ? stats.decayedFails / stats.decayedRuns : 0
     let mass = 1 + 3 * confidence
-    let failures = probability + 3 * confidence * stats.fails / Math.max(1, stats.runs)
+    let failures = probability + 3 * confidence * decayedRate
     let seen = 0
     for (let i = stats.recent.length - 1; i >= 0 && seen < 10; i--) {
       const [completed, status] = stats.recent[i]!
       if (completed >= at) continue
-      const weight = Math.pow(0.5, (at - completed) / DECAY_HALF_LIFE_MS) * (seen === 0 ? 4 : 1)
+      const weight = Math.pow(0.5, (at - completed) / DECAY_HALF_LIFE_MS)
       mass += weight
       if (status === 1) failures += weight
       seen++
@@ -343,6 +391,10 @@ export class HistoryIndex {
         decayedRuns: 1,
         decayedFails: failed ? 1 : 0,
         durationEmaMs: durationMs > 0 ? durationMs : 1000,
+        durationMadMs: 0,
+        transRuns: 0,
+        transFails: 0,
+        prevStatus: status,
         recent: [[at, status]]
       })
     } else {
@@ -350,6 +402,11 @@ export class HistoryIndex {
       const decay = Math.pow(0.5, delta / DECAY_HALF_LIFE_MS)
       existing.decayedRuns = existing.decayedRuns * decay + 1
       existing.decayedFails = existing.decayedFails * decay + (failed ? 1 : 0)
+      if (existing.prevStatus === 0) {
+        existing.transRuns += 1
+        if (failed) existing.transFails += 1
+      }
+      existing.prevStatus = status
       existing.runs += 1
       if (failed) {
         existing.fails += 1
@@ -360,9 +417,36 @@ export class HistoryIndex {
       }
       if (flaky) existing.flakes += 1
       if (at > existing.lastAt) existing.lastAt = at
-      if (durationMs > 0) existing.durationEmaMs = existing.durationEmaMs * 0.75 + durationMs * 0.25
+      if (durationMs > 0) {
+        const absErr = Math.abs(durationMs - existing.durationEmaMs)
+        existing.durationMadMs = existing.durationMadMs * 0.75 + absErr * 0.25
+        existing.durationEmaMs = existing.durationEmaMs * 0.75 + durationMs * 0.25
+      }
       existing.recent.push([at, status])
       if (existing.recent.length > this.maxRecentPerTarget) existing.recent.shift()
+    }
+
+    if (failed) {
+      const obsRunKey = observation.runId !== undefined ? `${commit}\u0000${observation.runId}` : commit
+      let priorFails = this.runFails.get(obsRunKey)
+      if (priorFails === undefined) {
+        priorFails = new Set([target])
+        this.runFails.set(obsRunKey, priorFails)
+        if (this.runFails.size > MAX_COFAIL_RUNS) {
+          this.runFails.delete(this.runFails.keys().next().value!)
+        }
+      } else if (!priorFails.has(target)) {
+        for (const other of priorFails) {
+          const key = other < target ? pairKey(other, target) : pairKey(target, other)
+          const prevCount = this.coFailPairs.get(key)
+          if (prevCount !== undefined) {
+            this.coFailPairs.set(key, prevCount + 1)
+          } else if (this.coFailPairs.size < this.maxPairEntries) {
+            this.coFailPairs.set(key, 1)
+          }
+        }
+        priorFails.add(target)
+      }
     }
 
     const dirs = new Set<string>()
@@ -536,10 +620,13 @@ export class HistoryIndex {
     out[FI.projectPairRate] = maxProjectRate
     out[FI.fileChurn14dLog] = Math.log1p(maxChurn14)
     out[FI.fileChurn56dLog] = Math.log1p(maxChurn56)
+    out[FI.surfaceAffinity] = surfaceAffinityOf(files, candidate.target)
 
     const stats = this.targets.get(candidate.target)
     if (stats === undefined) {
       out[FI.targetNovelty] = 1
+      out[FI.priorTargetFailed] = 0
+      out[FI.targetTransitionRate] = baseRate
       return out
     }
 
@@ -579,6 +666,10 @@ export class HistoryIndex {
     out[FI.targetFailStreakLog] = Math.log1p(stats.streak)
     out[FI.targetFlakeRate28d] = c28 === 0 ? 0 : fl28 / c28
     out[FI.targetNovelty] = 1 / (1 + stats.runs)
+    out[FI.priorTargetFailed] = stats.streak > 0 ? 1 : 0
+    out[FI.targetTransitionRate] = stats.transRuns === 0
+      ? baseRate
+      : smoothedRate(stats.transFails, stats.transRuns, baseRate, 5)
     return out
   }
 
@@ -614,6 +705,12 @@ export class HistoryIndex {
           .sort(([a], [b]) => (a < b ? -1 : 1))
           .slice(0, 10_000)
           .map(([file, times]) => [file, times.slice(-64)])
+      ),
+      coFailPairs: Object.fromEntries(
+        [...this.coFailPairs.entries()]
+          .filter(([, count]) => count > 0)
+          .sort(([aKey, a], [bKey, b]) => b - a || (aKey < bKey ? -1 : 1))
+          .slice(0, MAX_COFAIL_PAIRS)
       )
     }
   }

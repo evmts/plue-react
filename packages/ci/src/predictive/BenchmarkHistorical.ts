@@ -257,13 +257,13 @@ export const evaluateHistoricalRepoBenchmark = (
 
     ingestCompletedBefore(liveIndex, livePending, bucket.startedAt)
     const priorityStart = performance.now()
-    const live = planChange(change, model, { stage, mode: "prioritize", config, index: liveIndex })
+    const live = planChange(change, model, { stage, mode: "prioritize", config, index: liveIndex, parallelRunners })
     const priorityOverhead = startupOverheadMs + (extractMs ?? 0) + amortizedTrainMs +
       (performance.now() - priorityStart)
     livePending.push(bucket)
 
     const scoreStart = performance.now()
-    const plan = planChange(change, model, { stage, mode: "shadow", config, index: stageIndex })
+    const plan = planChange(change, model, { stage, mode: "shadow", config, index: stageIndex, parallelRunners })
     const scoreMs = Math.max(plan.predictionLatencyMs, performance.now() - scoreStart)
     scoringLatencies.push(scoreMs)
 

@@ -48,7 +48,7 @@ export type DatasetProvenance = typeof DatasetProvenance.Type
  * @category constants
  * @since 1.0.0
  */
-export const FEATURE_VERSION = "predictive-features-v2"
+export const FEATURE_VERSION = "predictive-features-v3"
 
 /**
  * Delivery stages ordered from fastest agent feedback to deterministic release.

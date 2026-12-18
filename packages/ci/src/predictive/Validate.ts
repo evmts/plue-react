@@ -98,7 +98,8 @@ const isHistorySummary = (value: unknown): boolean => {
     isRecord(value["dirTargets"]) &&
     isRecord(value["extTargets"]) &&
     isRecord(value["projectPairs"]) &&
-    isRecord(value["fileCommits"])
+    isRecord(value["fileCommits"]) &&
+    (value["coFailPairs"] === undefined || isRecord(value["coFailPairs"]))
 }
 
 /**
