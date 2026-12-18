@@ -446,6 +446,11 @@ pattern (`dist/**`, `!dist/tmp`) or leads outside those three places. So does
 one whose `key` or `path` cannot be worked out on your machine, such as one
 that reads a secret. Its job is replayed all the same.
 
+Replay treats `Swatinem/rust-cache` as a cache miss. Its `cache-hit` output
+is empty, so a step that requires a hit stays out of the replay. If a job
+mixes Rust and TypeScript, compare the steps that ran on GitHub with the
+replayed steps before using the timing to estimate savings.
+
 A setup action that keeps its package manager's cache is read the same way,
 with the same store. With `cache: npm`, `pnpm` or `yarn`, `actions/setup-node`
 restores the cache before the step and saves it after the job. Smithers asks
