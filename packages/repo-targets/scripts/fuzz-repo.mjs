@@ -24,7 +24,7 @@
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { cpus, tmpdir } from "node:os"
-import { dirname, join, relative } from "node:path"
+import { dirname, join, relative, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { isMain, repoRoot as rootDir } from "./workspace-root.mjs"
 
@@ -109,6 +109,9 @@ function findPackageRoot(filePath) {
   return rootDir
 }
 
+// Package keys and selectors use repository paths, including on Windows.
+const suitePath = (path) => path.split(sep).join("/")
+
 function discoverSuites(filter, includeVibelang) {
   const files = [
     ...findFuzzFiles(join(rootDir, "packages")),
@@ -117,7 +120,7 @@ function discoverSuites(filter, includeVibelang) {
   const byPkg = new Map()
   for (const file of files) {
     const pkgDir = findPackageRoot(file)
-    const relPkg = relative(rootDir, pkgDir)
+    const relPkg = suitePath(relative(rootDir, pkgDir))
     if (!includeVibelang && relPkg.startsWith("apps/vibelang")) continue
     if (filter !== undefined && !relPkg.includes(filter)) continue
     let list = byPkg.get(relPkg)
@@ -505,7 +508,7 @@ async function runZigFuzz(zigRuns) {
 
 async function main(args) {
   const options = optionsOf(args)
-  const filter = options.get("--filter")
+  const filter = options.has("--filter") ? suitePath(options.get("--filter")) : undefined
   const perFile = options.has("--per-file")
   const measureCoverage = perFile || options.has("--coverage")
   const concurrency = Number(options.get("--concurrency") ?? Math.min(8, Math.max(2, Math.floor(cpus().length / 2))))

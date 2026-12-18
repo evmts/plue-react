@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { syncBuiltinESMExports } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import test from "node:test"
@@ -251,28 +252,33 @@ const vcsOk = (root, command, args) => {
   return result.stdout
 }
 
+// Windows disallows LF in filenames. Exercise spaces, a comma and a Unicode
+// line separator everywhere, and a literal LF on filesystems that allow it.
+const candidateNames = ["new file,\u2028part.ts"]
+if (process.platform !== "win32") candidateNames.unshift("new\nfile.ts")
+
 test("Git listing distinguishes tracked files from landing candidates, excludes ignored files and retains empty repositories", (t) => {
   const root = tree(t, { ".gitignore": "ignored/\n", "tracked.ts": "export const value = 1\n" })
   vcsOk(root, "git", ["init"])
   assert.deepEqual(listFiles(root), [])
   vcsOk(root, "git", ["add", ".gitignore", "tracked.ts"])
-  writeFileSync(join(root, "new\nfile.ts"), "export const value = 2\n")
+  for (const name of candidateNames) writeFileSync(join(root, name), "export const value = 2\n")
   mkdirSync(join(root, "ignored"))
   writeFileSync(join(root, "ignored/output.ts"), "local\n")
   assert.deepEqual(listFiles(root), [".gitignore", "tracked.ts"])
-  assert.deepEqual(listFiles(root, { includeUntracked: true }), [".gitignore", "new\nfile.ts", "tracked.ts"])
+  assert.deepEqual(listFiles(root, { includeUntracked: true }), [".gitignore", ...candidateNames, "tracked.ts"])
 })
 
 test("non-colocated jj listing snapshots landing candidates and preserves NUL-delimited paths", (t) => {
   const root = tree(t, { ".gitignore": "ignored/\n", "tracked.ts": "export const value = 1\n" })
   vcsOk(root, "jj", ["git", "init", "--no-colocate"])
   vcsOk(root, "jj", ["file", "list"])
-  writeFileSync(join(root, "new\nfile.ts"), "export const value = 2\n")
+  for (const name of candidateNames) writeFileSync(join(root, name), "export const value = 2\n")
   mkdirSync(join(root, "ignored"))
   writeFileSync(join(root, "ignored/output.ts"), "local\n")
   assert.deepEqual(listFiles(root), [".gitignore", "tracked.ts"])
-  assert.deepEqual(listFiles(root, { includeUntracked: true }), [".gitignore", "new\nfile.ts", "tracked.ts"])
-  assert.deepEqual(listFiles(root), [".gitignore", "new\nfile.ts", "tracked.ts"])
+  assert.deepEqual(listFiles(root, { includeUntracked: true }), [".gitignore", ...candidateNames, "tracked.ts"])
+  assert.deepEqual(listFiles(root), [".gitignore", ...candidateNames, "tracked.ts"])
 })
 
 for (const vcsDirectory of [".git", ".jj"]) {
@@ -325,6 +331,34 @@ test("landing candidate filesystem errors fail closed instead of silently droppi
   const result = spawnSync(process.execPath, [script, "--include-untracked", root], { encoding: "utf8" })
   assert.equal(result.status, 2)
   assert.match(result.stderr, /tracked hygiene: .*ENOTDIR/)
+})
+
+test("landing distinguishes a deleted tree from a file blocking a path when Windows reports ENOENT", (t) => {
+  const root = tree(t, { "nested/deeper/source.ts": "tracked\n" })
+  vcsOk(root, "git", ["init"])
+  vcsOk(root, "git", ["add", "."])
+  rmSync(join(root, "nested"), { recursive: true })
+  assert.deepEqual(listFiles(root, { includeUntracked: true }), [])
+  mkdirSync(join(root, "nested"))
+  writeFileSync(join(root, "nested/deeper"), "a file now occupies the directory\n")
+
+  let simulated = false
+  const original = fs.lstatSync
+  const lookup = t.mock.method(fs, "lstatSync", (path, ...args) => {
+    if (path === join(root, "nested/deeper/source.ts")) {
+      simulated = true
+      throw Object.assign(new Error("missing path"), { code: "ENOENT" })
+    }
+    return original(path, ...args)
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => listFiles(root, { includeUntracked: true }), { code: "ENOTDIR" })
+    assert.equal(simulated, true)
+  } finally {
+    lookup.mock.restore()
+    syncBuiltinESMExports()
+  }
 })
 
 test("projected tree omits only the ignored injected root dependency symlink", (t) => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, posix, win32 } from "node:path"
 import test from "node:test"
 
 import { repoRoot } from "../scripts/workspace-packages.mjs"
@@ -17,6 +17,7 @@ import {
   packageNameForSpecifier,
   packageSourceReachedBy,
   partitionBannedImports,
+  repositoryPath,
   scanSource
 } from "./check-dependency-boundaries.mjs"
 
@@ -59,6 +60,19 @@ test("decision-queue excerpts are data while executable neighbors remain checked
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test("repository paths accept mixed Windows separators and preserve literal POSIX backslashes", () => {
+  const file = win32.join("scripts", "consumer") + "/probe.mjs"
+  assert.equal(repositoryPath(file, win32.sep), "scripts/consumer/probe.mjs")
+  assert.equal(repositoryPath(file, posix.sep), file)
+})
+
+test("native package directories and slash-separated source paths agree on ownership", () => {
+  const owner = join("packages", "example")
+  assert.equal(packageSourceReachedBy("apps/chat/index.ts", "../../packages/example/src/api.ts", [owner]), owner)
+  assert.equal(packageSourceReachedBy("packages/example/PACKAGE.ts", "./src/api.ts", [owner]), null)
+  assert.equal(isDevOnlyFile("packages/example/test/helper.ts"), true)
 })
 
 test("a relative specifier into another workspace package's src/ names that package", () => {
@@ -407,6 +421,22 @@ const gateFixture = () => {
     })
   return { root, write, run, [Symbol.dispose]: () => rmSync(root, { recursive: true, force: true }) }
 }
+
+test("a reach-through diagnostic names both the source file and the owning package with repository paths", () => {
+  using fixture = gateFixture()
+  fixture.write("apps/shared/package.json", JSON.stringify({ name: "shared", private: true }))
+  fixture.write("apps/shared/src/value.ts", "export const value = 1")
+  fixture.write("apps/chat/src/index.ts", "import \"../../shared/src/value.ts\"")
+  const failed = fixture.run()
+  assert.equal(failed.status, 1, failed.stderr)
+  assert.ok(
+    failed.stderr.includes(
+      "- apps/chat/src/index.ts imports ../../shared/src/value.ts, which resolves inside apps/shared/src; " +
+        "import shared by package name through its export map."
+    ),
+    failed.stderr
+  )
+})
 
 test("the gate fails on a banned import outside src/ and passes once it is gone", () => {
   using fixture = gateFixture()

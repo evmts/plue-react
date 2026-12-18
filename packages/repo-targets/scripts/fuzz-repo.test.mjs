@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesS
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { callsHeader } from "../../smithers/build/build-cli/scripts/build-observe.mjs"
 import { ensureObserveCallsHeader, execAsync, outputLimit } from "./fuzz-repo.mjs"
 
@@ -34,7 +34,8 @@ test("invalid numeric flags and unmatched filters fail before reporting passes",
       ["--duration", "-1"],
       ["--seed", "9007199254740992"],
       ["--zig-runs", "nan"],
-      ["--filter", "no-suite"]
+      ["--filter"],
+    ["--filter", "no-suite"]
     ]
   ) {
     const result = spawnSync(process.execPath, [tool, ...args], { encoding: "utf8" })
@@ -46,9 +47,6 @@ test("invalid numeric flags and unmatched filters fail before reporting passes",
 
 test("requested coverage fails closed for Bun and malformed summaries", (t) => {
   const { root, tool } = fixture(t)
-  const bin = join(root, "bin")
-  mkdirSync(bin)
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root }
   for (
     const [pkg, manifest] of [
       ["apps/tui", { scripts: { test: "bun test" } }],
@@ -61,23 +59,37 @@ test("requested coverage fails closed for Bun and malformed summaries", (t) => {
     writeFileSync(join(member, "input.fuzz.test.ts"), "")
   }
   writeFileSync(join(root, "apps/tui/bunfig.toml"), "[test]\ncoverage = true\n")
-  writeFileSync(join(bin, "bun"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
-  writeFileSync(
-    join(bin, "pnpm"),
-    `#!/usr/bin/env node
-const { join } = require("node:path")
-const { writeFileSync } = require("node:fs")
-const directory = process.argv.find((arg) => arg.startsWith("--coverage.reportsDirectory=")).split("=")[1]
-writeFileSync(join(directory, "coverage-summary.json"), '{"total":{"lines":{"total":"wrong"}}}')
-`,
-    { mode: 0o755 }
-  )
-  for (const pkg of ["apps/tui", "packages/fixture"]) {
-    const run = spawnSync(process.execPath, [tool, "--coverage", "--concurrency=1", "--filter", pkg], {
-      env,
-      encoding: "utf8"
-    })
+  // Run the fixture tools as Node children on every OS. Windows cannot
+  // execute extensionless shell scripts from a temporary PATH directory.
+  const tools = join(root, "tools.mjs")
+  writeFileSync(tools, `
+import childProcess, { spawn } from "node:child_process"
+import { syncBuiltinESMExports } from "node:module"
+import { join } from "node:path"
+const launch = spawn
+childProcess.spawn = (cmd, args, options) => {
+  if (cmd !== "bun" && cmd !== "pnpm") throw new Error("unexpected runner " + cmd)
+  return launch(process.execPath, [join(import.meta.dirname, "runner.mjs"), cmd, ...args], options)
+}
+syncBuiltinESMExports()
+`)
+  writeFileSync(join(root, "runner.mjs"), `
+import { join } from "node:path"
+import { writeFileSync } from "node:fs"
+const command = process.argv[2]
+if (command === "pnpm") {
+  const prefix = "--coverage.reportsDirectory="
+  const directory = process.argv.find((arg) => arg.startsWith(prefix)).slice(prefix.length)
+  writeFileSync(join(directory, "coverage-summary.json"), '{"total":{"lines":{"total":"wrong"}}}')
+}
+writeFileSync("ran.txt", command)
+`)
+  for (const [pkg, command] of [["apps/tui", "bun"], ["packages/fixture", "pnpm"]]) {
+    const run = spawnSync(process.execPath, [
+      "--import", pathToFileURL(tools).href, tool, "--coverage", "--concurrency=1", "--filter", pkg
+    ], { encoding: "utf8" })
     assert.equal(run.status, 1, run.stderr)
+    assert.equal(readFileSync(join(root, pkg, "ran.txt"), "utf8"), command, run.stderr)
     assert.match(run.stdout, /missing coverage evidence/)
     assert.match(run.stdout, /0\/1 packages measured/)
     assert.match(run.stdout, /0\/1 packages passed/)

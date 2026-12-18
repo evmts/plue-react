@@ -50,7 +50,7 @@ import ts from "typescript"
 import { releaseGateCommand, releaseGates } from "../../../.smithers/flows/release/release-gates.mjs"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join, relative, sep, win32 } from "node:path"
 import { describe, it } from "node:test"
 
 import { libraryPackages } from "../scripts/workspace-packages.mjs"
@@ -213,9 +213,11 @@ const faultPackages = libraryPackages(root)
   })
   .sort()
 
+const matrixPath = (file, separator = sep) => file.split(separator).join("/")
+
 const sources = faultPackages
   .flatMap((name) => walk(join(packagesRoot, name, "test", "faults")))
-  .map((path) => ({ relative: relative(root, path), text: readFileSync(path, "utf8") }))
+  .map((path) => ({ relative: matrixPath(relative(root, path)), text: readFileSync(path, "utf8") }))
   .sort((left, right) => left.relative.localeCompare(right.relative))
 
 /** The test APIs Vitest exports, whose chains and options mark a case. */
@@ -302,6 +304,13 @@ export const caseMarkers = (path, text) => {
 }
 
 describe("the fault-suite skip audit", () => {
+  it("matches Windows paths against the full required gate and conditional skip keys", () => {
+    for (const key of [...requiredGates.keys(), ...allowedSkips.keys()]) {
+      const file = win32.relative("D:/repo", win32.join("D:/repo", key))
+      assert.equal(matrixPath(file, win32.sep), key)
+    }
+  })
+
   it("has sources to audit", () => {
     assert.ok(faultPackages.includes("smithers"), "the CLI must carry the process-level fault scenarios")
     assert.ok(sources.length > 15, `expected the matrix to be populated, found ${sources.length} files`)

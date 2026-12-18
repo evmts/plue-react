@@ -4,11 +4,12 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import { repoRoot as root } from "../scripts/workspace-packages.mjs"
 
 const cli = join(root, "packages/smithers/src/bin.ts")
+// Keep the file URL. The ESM loader treats a Windows drive letter as a URL scheme.
+const targetsUrl = import.meta.resolve("@smthrs/targets")
 const scratchRoots = new Map()
 function write(directory, path, body) {
   mkdirSync(dirname(join(directory, path)), { recursive: true })
@@ -26,7 +27,7 @@ function fixture(modules = "node_modules") {
   // Reuse the installed tools without pnpm 11's implicit dependency install.
   write(directory, "pnpm-workspace.yaml", "verifyDepsBeforeRun: false\n")
   write(directory, ".gitignore", ".flows/\nnode_modules/\n")
-  write(directory, "WORKSPACE.ts", `import { Smithers as S } from ${JSON.stringify(fileURLToPath(import.meta.resolve("@smthrs/targets")))}
+  write(directory, "WORKSPACE.ts", `import { Smithers as S } from ${JSON.stringify(targetsUrl)}
 export const Workspace = S.Workspace("runner-contract", {
   repository: "git+https://example.invalid/runner-contract.git",
   cache: S.Cache({ directory: ".flows" }),
@@ -45,7 +46,7 @@ function removeFixture(directory) {
   scratchRoots.delete(directory)
 }
 function declaration(directory, target) {
-  write(directory, "PACKAGE.ts", `import { Smithers as S } from ${JSON.stringify(fileURLToPath(import.meta.resolve("@smthrs/targets")))}
+  write(directory, "PACKAGE.ts", `import { Smithers as S } from ${JSON.stringify(targetsUrl)}
 export const Package = S.Package({ targets: { sentinel: ${target} } })\n`)
 }
 function assertOutput(text, pattern, message = "runner output") {

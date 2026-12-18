@@ -394,10 +394,10 @@ test("every package group is guarded, read from the manifests", () => {
   // stays guarded because its packages gate the build.
   assert.deepEqual([...guardedGroups].sort(), ["agent", "engine", "tooling"])
 
-  const guarded = new Set(guardedPackages().map((directory) => directory.split("/").pop()))
-  assert.ok(guarded.has("database"), "database is an engine package")
-  assert.ok(guarded.has("build-cli"), "build-cli is a tooling package")
-  assert.ok(guarded.has("harness"), "harness is an agent package and now in scope")
+  const guarded = new Set(guardedPackages())
+  assert.ok(guarded.has(join(repoRoot, "packages/smithers/flows/database")), "database is an engine package")
+  assert.ok(guarded.has(join(repoRoot, "packages/smithers/build/build-cli")), "build-cli is a tooling package")
+  assert.ok(guarded.has(join(repoRoot, "packages/smithers/agent/harness")), "harness is an agent package and now in scope")
 })
 
 test("the register exists and every pin in the tree appears in it", () => {

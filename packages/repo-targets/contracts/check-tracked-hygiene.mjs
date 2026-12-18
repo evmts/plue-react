@@ -183,12 +183,22 @@ export const listFiles = (root, { includeUntracked = false, projectedTree = fals
   }
   return [...new Set(result.stdout.split("\0").filter((p) => p !== ""))].filter((path) => {
     if (!includeUntracked) return true
+    const file = join(root, path)
     try {
-      lstatSync(join(root, path))
+      lstatSync(file)
       return true
     } catch (error) {
-      if (error.code === "ENOENT") return false
-      throw error
+      if (error.code !== "ENOENT") throw error
+      // Windows also reports ENOENT when a file replaces a directory.
+      // A whole subtree may have been deleted, so find the nearest existing parent.
+      for (let parent = dirname(file); ; parent = dirname(parent)) {
+        const entry = statSync(parent, { throwIfNoEntry: false })
+        if (entry?.isDirectory()) return false
+        if (entry) {
+          throw Object.assign(new Error(`ENOTDIR: not a directory, '${parent}'`), { code: "ENOTDIR" })
+        }
+        if (parent === dirname(parent)) throw error
+      }
     }
   }).sort()
 }

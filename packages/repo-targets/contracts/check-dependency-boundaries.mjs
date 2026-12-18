@@ -43,6 +43,10 @@ import { analyze, specifiers } from "../src/ImportAnalysis.ts"
 // the package they measure directly, as they did when they lived under
 // `evals/` (#4090). The durable-flow ban reads every member (`banScopeFiles`).
 const scannedRoots = ["packages/", "apps/"]
+
+/** Repository comparisons and diagnostics use slashes. On POSIX a backslash is a filename character. */
+export const repositoryPath = (file, separator = sep) => separator === "/" ? file : file.replaceAll(separator, "/")
+
 // These are source excerpts displayed by the decision queue, not modules the
 // maintainer app loads (e1efaba2 and 0c455cbe). Keep the exception at its exact
 // data roots: executable app code and other packages' fixtures remain checked.
@@ -236,7 +240,7 @@ function findWorkspacePackages() {
  * @param {{ ban?: boolean }} [options] `ban` walks `.smithers` directories, for the durable-flow ban.
  */
 export function collectSourceFiles(dir, out, nestedPackageDirs, options = {}) {
-  if (reviewSnapshotRoots.some((root) => `${dir.split(sep).join("/")}/`.startsWith(root))) return
+  if (reviewSnapshotRoots.some((root) => `${repositoryPath(dir)}/`.startsWith(root))) return
   const absDir = join(repoRoot, dir)
   if (!isDirectory(absDir)) return
   const ignored = options.ban ? banIgnoredDirs : ignoredDirs
@@ -408,13 +412,16 @@ export function packageNameForSpecifier(specifier) {
  */
 export function packageSourceReachedBy(file, specifier, packageDirs) {
   if (!specifier.startsWith(".")) return null
-  const target = relative(repoRoot, resolve(repoRoot, dirname(file), specifier))
+  const target = repositoryPath(relative(repoRoot, resolve(repoRoot, dirname(file), specifier)))
   if (target.startsWith("..")) return null
   let owner = null
   for (const dir of packageDirs) {
-    if (target.startsWith(`${dir}${sep}src${sep}`) && (owner === null || dir.length > owner.length)) owner = dir
+    if (target.startsWith(`${repositoryPath(dir)}/src/`) && (owner === null || dir.length > owner.length)) owner = dir
   }
-  return owner === dirname(file) && basename(file) === "PACKAGE.ts" ? null : owner
+  if (owner !== null && basename(file) === "PACKAGE.ts" && repositoryPath(owner) === repositoryPath(dirname(file))) {
+    return null
+  }
+  return owner
 }
 
 /**
@@ -511,7 +518,7 @@ export function partitionBannedImports(found, known) {
   /** @type {Set<string>} */
   const seen = new Set()
   for (const entry of found) {
-    const key = `${entry.file.split(sep).join("/")} -> ${entry.specifier}`
+    const key = `${repositoryPath(entry.file)} -> ${entry.specifier}`
     if (known.has(key)) seen.add(key)
     else violations.push(entry)
   }
@@ -525,7 +532,7 @@ export function partitionBannedImports(found, known) {
  */
 export function bannedImportMessage(entry) {
   return `- ${
-    entry.file.split(sep).join("/")
+    repositoryPath(entry.file)
   }:${entry.line} ${entry.usage} (${entry.runtime}), which is banned: ${durableFlowRule}`
 }
 
@@ -553,7 +560,7 @@ const publicationMatch = (file, raw) => {
 /** Whether the manifest ships this source, regardless of its directory name. */
 function isPublishedFile(file, pkg) {
   if (pkg === undefined || pkg.manifest.private === true) return false
-  const path = relative(pkg.dir, file).split(sep).join("/")
+  const path = repositoryPath(relative(pkg.dir, file))
   if (path.startsWith("../")) return false
   const manifest = pkg.manifest
   // Node export targets use string substitution: "*" also spans directories.
@@ -616,7 +623,7 @@ function publicationClosure(pkg, files) {
 export function isDevOnlyFile(file, pkg, runtimeFiles = new Set()) {
   if (runtimeFiles.has(file) || isPublishedFile(file, pkg)) return false
   const base = basename(file)
-  const parts = file.split(sep)
+  const parts = repositoryPath(file).split("/")
   return (
     parts.includes("test") ||
     parts.includes("tests") ||
@@ -717,7 +724,7 @@ function main() {
       for (const specifier of scanFile(file).specifiers) {
         const reached = packageSourceReachedBy(file, specifier, memberDirs)
         if (reached !== null && reached !== pkg.dir) {
-          const key = `${file.split(sep).join("/")} -> ${specifier}`
+          const key = `${repositoryPath(file)} -> ${specifier}`
           if (knownReachThroughs.has(key)) seenReachThroughs.add(key)
           else reachThroughs.push({ file, specifier, packageDir: reached })
           continue
@@ -760,15 +767,15 @@ function main() {
     for (const violation of violations) {
       const workspaceHint = workspaceNames.has(violation.packageName) ? "workspace dependency" : "dependency"
       console.error(
-        `- ${relative(repoRoot, join(repoRoot, violation.file))} imports ${violation.specifier}; ` +
+        `- ${repositoryPath(violation.file)} imports ${violation.specifier}; ` +
           `declare ${violation.packageName} as a ${workspaceHint} in ${violation.section}.`
       )
     }
     for (const reach of reachThroughs) {
       const name = readPackage(reach.packageDir)?.name ?? reach.packageDir
       console.error(
-        `- ${relative(repoRoot, join(repoRoot, reach.file))} imports ${reach.specifier}, ` +
-          `which resolves inside ${reach.packageDir}/src; import ${name} by package name through its export map.`
+        `- ${repositoryPath(reach.file)} imports ${reach.specifier}, ` +
+          `which resolves inside ${repositoryPath(reach.packageDir)}/src; import ${name} by package name through its export map.`
       )
     }
     for (const key of staleReachThroughs) {
