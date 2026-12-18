@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { findCompiler } from "vibelang/project"
+import { compilerCommand, findCompiler } from "vibelang/project"
 import { isVibeLangFile, resolveSource } from "vibelang/source"
 
 const SOURCE = /\.(?:tsx?|vibex?)$/
@@ -48,7 +48,8 @@ export const typeScriptOf = (path) => {
   if (!/\.vibex?$/.test(file) && !isVibeLangFile(file)) return readFileSync(file, "utf8")
   let text = projections.get(file)
   if (text === undefined) {
-    const output = execFileSync(findCompiler(dirname(file)), ["--ts-projection", file], {
+    const [command, args] = compilerCommand(findCompiler(dirname(file)), ["--ts-projection", file])
+    const output = execFileSync(command, args, {
       input: readFileSync(file), encoding: "utf8", maxBuffer: 64 * 1024 * 1024
     })
     text = JSON.parse(output).text

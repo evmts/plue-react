@@ -227,7 +227,7 @@ it("preserves module-relative import.meta values for native CommonJS hosts", asy
     "dir"
   )
   write(
-    join(root, "src/nested space/location.ts"),
+    join(root, "src/nested ~ space/location.ts"),
     [
       "export const url = import.meta.url",
       "export const directory = import.meta.dirname",
@@ -237,16 +237,18 @@ it("preserves module-relative import.meta values for native CommonJS hosts", asy
     ].join("\n")
   )
   await buildLibrary(root, { esmOnly: ["esm-only.ts"], commonJsPlatform: "node" })
-  const commonjs = createRequire(join(root, "dist/cjs/index.js"))("./nested space/location.js")
-  expect(commonjs.url).toBe(pathToFileURL(join(root, "dist/cjs/nested space/location.js")).href)
-  expect(commonjs.directory).toBe(join(root, "dist/cjs/nested space"))
+  const commonjs = createRequire(join(root, "dist/cjs/index.js"))("./nested ~ space/location.js")
+  expect(commonjs.url).toBe(pathToFileURL(join(root, "dist/cjs/nested ~ space/location.js")).href)
+  expect(commonjs.directory).toBe(join(root, "dist/cjs/nested ~ space"))
   expect(commonjs.resolved).toBe(pathToFileURL(join(root, "dist/cjs/lib/value.js")).href)
   const commonjsReceiver = commonjs.receiver
   expect(commonjsReceiver() === undefined).toBe(true)
-  const esm = await import(pathToFileURL(join(root, "dist/esm/nested space/location.js")).href)
-  expect(esm.url).toBe(pathToFileURL(join(root, "dist/esm/nested space/location.js")).href)
-  expect(esm.directory).toBe(join(root, "dist/esm/nested space"))
-  expect(esm.resolved).toBe(pathToFileURL(join(root, "dist/esm/lib/value.js")).href)
+  const esm = await import(pathToFileURL(join(root, "dist/esm/nested ~ space/location.js")).href)
+  // Node and Vite spell a literal tilde as %7E or ~ in equivalent file URLs.
+  const href = (url: string) => url.replaceAll("%7E", "~")
+  expect(href(esm.url)).toBe(href(pathToFileURL(join(root, "dist/esm/nested ~ space/location.js")).href))
+  expect(esm.directory).toBe(join(root, "dist/esm/nested ~ space"))
+  expect(href(esm.resolved)).toBe(href(pathToFileURL(join(root, "dist/esm/lib/value.js")).href))
   const esmReceiver = esm.receiver
   expect(esmReceiver() === undefined).toBe(true)
 })

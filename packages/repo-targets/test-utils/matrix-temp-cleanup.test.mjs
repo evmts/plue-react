@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -14,13 +15,36 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { test } from "node:test"
 
+// A Windows scratch directory can be on a different drive from the checkout.
+// Link the installed packages directly so pnpm's relative links never resolve under scratch.
+const linkTools = (root) => {
+  mkdirSync(join(root, "node_modules/@vitest"), { recursive: true })
+  for (const name of ["vitest", "@vitest/coverage-v8"]) {
+    const installed = realpathSync(resolve("node_modules", name))
+    symlinkSync(installed, join(root, "node_modules", name), "junction")
+  }
+}
+
+test("the matrix can launch its Vitest entry point from scratch", () => {
+  const root = mkdtempSync(join(tmpdir(), "m-"))
+  try {
+    linkTools(root)
+    const cli = join(root, "node_modules/vitest/vitest.mjs")
+    const result = spawnSync(process.execPath, [cli, "--version"], { cwd: root, encoding: "utf8", timeout: 10_000 })
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /vitest\//)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) {
   test(`real SQLite/Postgres matrix and merged coverage leave no scratch after ${fails ? "failure" : preserve ? "publishing" : "success"}`, () => {
     const root = mkdtempSync(join(tmpdir(), "m-"))
     const scratch = join(root, "t")
     mkdirSync(scratch)
     try {
-      symlinkSync(resolve("node_modules"), join(root, "node_modules"), "junction")
+      linkTools(root)
       writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }))
       writeFileSync(join(root, "value.js"), "export const value = 1;")
       writeFileSync(
@@ -75,7 +99,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     let child
     let postgres
     try {
-      symlinkSync(resolve("node_modules"), join(root, "node_modules"), "junction")
+      linkTools(root)
       writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }))
       writeFileSync(
         join(root, "vitest.config.js"),
