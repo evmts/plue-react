@@ -16,8 +16,7 @@ import { describe, expect, it } from "vitest"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 200),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 /** A path segment discovery could join; never `.` or `..`. */
@@ -77,8 +76,8 @@ const discovered = (at: string, value: Shape, source = "repository-host") => {
 }
 
 describe("execution identity under any root", () => {
-  it("is one identity for the same content and layout under any two roots", () => {
-    FastCheck.assert(
+  it("is one identity for the same content and layout under any two roots", async () => {
+    await FastCheck.assert(
       FastCheck.property(root, root, shape, (first, second, value) => {
         const identity = Descriptor.executionDigest(discovered(first, value))
         expect(identity).toMatch(/^[0-9a-f]{64}$/)
@@ -88,8 +87,8 @@ describe("execution identity under any root", () => {
     )
   })
 
-  it("is another identity when any measured byte changes, under any root", () => {
-    FastCheck.assert(
+  it("is another identity when any measured byte changes, under any root", async () => {
+    await FastCheck.assert(
       FastCheck.property(root, root, shape, hex, (first, second, value, other) => {
         FastCheck.pre(other !== value.content && other !== value.helper)
         const planned = Descriptor.executionDigest(discovered(first, value))
@@ -102,8 +101,8 @@ describe("execution identity under any root", () => {
     )
   })
 
-  it("is another identity when the layout within the root, the authority or the source changes", () => {
-    FastCheck.assert(
+  it("is another identity when the layout within the root, the authority or the source changes", async () => {
+    await FastCheck.assert(
       FastCheck.property(root, root, shape, layout, (first, second, value, moved) => {
         FastCheck.pre(moved !== value.layout)
         const planned = Descriptor.executionDigest(discovered(first, value))
@@ -116,8 +115,8 @@ describe("execution identity under any root", () => {
     )
   })
 
-  it("never relates a path outside the root, however its name begins", () => {
-    FastCheck.assert(
+  it("never relates a path outside the root, however its name begins", async () => {
+    await FastCheck.assert(
       FastCheck.property(root, segment, shape, (at, suffix, value) => {
         const inside = discovered(at, value)
         const base = at.endsWith("/") ? at.slice(0, -1) : at

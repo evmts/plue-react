@@ -76,8 +76,8 @@ describe("StepKey.project properties", () => {
     }
   })
 
-  it("is total and stable: any value with any hostile path yields the same value or undefined, never a throw", () => {
-    FastCheck.assert(
+  it("is total and stable: any value with any hostile path yields the same value or undefined, never a throw", async () => {
+    await FastCheck.assert(
       FastCheck.property(anyValue, hostilePath, (value, path) => {
         const first = StepKey.project(value, path)
         const second = StepKey.project(value, path)
@@ -87,8 +87,8 @@ describe("StepKey.project properties", () => {
     )
   })
 
-  it("projects the empty path as identity and concatenated paths compose", () => {
-    FastCheck.assert(
+  it("projects the empty path as identity and concatenated paths compose", async () => {
+    await FastCheck.assert(
       FastCheck.property(anyValue, hostilePath, hostilePath, (value, first, second) => {
         expect(Object.is(StepKey.project(value, []), value)).toBe(true)
         const direct = StepKey.project(value, [...first, ...second])

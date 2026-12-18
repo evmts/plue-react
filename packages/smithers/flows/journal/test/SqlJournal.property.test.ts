@@ -11,8 +11,7 @@ const prop = effectProperty(it.effect)
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 60_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(60_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const runId = (value: string): RunId => value as RunId

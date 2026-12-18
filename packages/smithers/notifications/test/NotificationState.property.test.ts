@@ -17,8 +17,7 @@ import * as NotificationState from "../src/NotificationState.ts"
 const params = {
   numRuns: Number(process.env["FC_NUM_RUNS"] ?? 100),
   ...(process.env["FC_SEED"] === undefined ? {} : { seed: Number(process.env["FC_SEED"]) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const lineages = ["run/root", "run/root/child"] as const
@@ -81,8 +80,8 @@ const notification = (admit: Admit, seq: number): Notification => {
 const ids = (state: NotificationState.State): ReadonlyArray<string> => state.items.map((item) => item.notification.id)
 
 describe("NotificationState laws", () => {
-  it("never exceeds the bound, and never reorders what it retains", () => {
-    FastCheck.assert(
+  it("never exceeds the bound, and never reorders what it retains", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.integer({ min: 1, max: 8 }), operations, (capacity, script) => {
         let state = NotificationState.empty(capacity)
         let seq = 0
@@ -135,8 +134,8 @@ describe("NotificationState laws", () => {
     )
   })
 
-  it("drops exactly the promoted ids when a durable record is replayed", () => {
-    FastCheck.assert(
+  it("drops exactly the promoted ids when a durable record is replayed", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.integer({ min: 1, max: 8 }), operations, (capacity, script) => {
         let state = NotificationState.empty(capacity)
         let seq = 0

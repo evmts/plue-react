@@ -49,7 +49,7 @@ describe("compiler file-effect candidates", () => {
     expect(EffectCandidates.make([])([tree("src")])).toEqual([])
   })
 
-  it("matches the existing exhaustive overlap oracle across generated declaration sets", () => {
+  it("matches the existing exhaustive overlap oracle across generated declaration sets", async () => {
     const segment = FastCheck.constantFrom(
       "src",
       "dist",
@@ -74,7 +74,7 @@ describe("compiler file-effect candidates", () => {
         exclude: ["**/b.ts"]
       }))
     )
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.array(FastCheck.array(declaration, { maxLength: 4 }), { maxLength: 40 }),
         FastCheck.array(declaration, { maxLength: 4 }),

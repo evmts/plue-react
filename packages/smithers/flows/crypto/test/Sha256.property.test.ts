@@ -9,8 +9,7 @@ import { digest, digestSync, syncCrypto } from "../src/index.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const runDigest = (input: string | Uint8Array) => Effect.runSync(digest(input).pipe(Effect.provide(NodeCrypto.layer)))
@@ -31,9 +30,9 @@ const isWellFormed = (value: string): boolean => {
 }
 
 describe("SHA-256 properties", () => {
-  it("keeps injected, synchronous, and UTF-8 byte hashing equivalent", () => {
+  it("keeps injected, synchronous, and UTF-8 byte hashing equivalent", async () => {
     const encoder = new TextEncoder()
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(FastCheck.string({ unit: "binary" }), (text) => {
         if (!isWellFormed(text)) {
           expect(() => digestSync(text)).toThrow(expect.objectContaining({ code: "invalid_text" }))
@@ -52,8 +51,8 @@ describe("SHA-256 properties", () => {
     )
   })
 
-  it("hashes exactly the viewed bytes through every entry point", () => {
-    FastCheck.assert(
+  it("hashes exactly the viewed bytes through every entry point", async () => {
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.uint8Array(),
         FastCheck.uint8Array(),

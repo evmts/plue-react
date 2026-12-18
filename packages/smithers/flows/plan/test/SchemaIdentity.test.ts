@@ -251,9 +251,9 @@ describe("schema identity of a number-keyed record", () => {
     )
   })
 
-  it("matches every key a number prints as, and no other", () => {
+  it("matches every key a number prints as, and no other", async () => {
     const key = new RegExp(numberKey)
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(FastCheck.double(), (value) => key.test(String(value))),
       params(200)
     )
@@ -350,7 +350,7 @@ describe("schema identity of a number-keyed record", () => {
     )
   })
 
-  it("is stable for number-keyed records and differs from the string-keyed ones", () => {
+  it("is stable for number-keyed records and differs from the string-keyed ones", async () => {
     const values = [
       () => Schema.Number,
       () => Schema.String,
@@ -358,7 +358,7 @@ describe("schema identity of a number-keyed record", () => {
       () => Schema.Array(Schema.Boolean),
       () => Schema.Record(Schema.Number, Schema.String)
     ]
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.integer({ min: 0, max: values.length - 1 }),
         FastCheck.constantFrom<Node.SchemaIdentityOptions>({}, closed),
@@ -375,8 +375,8 @@ describe("schema identity of a number-keyed record", () => {
 })
 
 describe("the limits of schema identity", () => {
-  it("classifies every lone-surrogate identifier without changing its refusal message", () => {
-    FastCheck.assert(
+  it("classifies every lone-surrogate identifier without changing its refusal message", async () => {
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.integer({ min: 0xD800, max: 0xDFFF }),
         FastCheck.constantFrom<Node.SchemaIdentityOptions>({}, closed),

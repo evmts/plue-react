@@ -42,8 +42,8 @@ describe("FileSet.workspaceRelative properties", () => {
     ["..."]
   ]
 
-  it("acceptance implies confinement: no absolute anchor, no drive anchor, no traversal or aliasing under either separator", () => {
-    FastCheck.assert(
+  it("acceptance implies confinement: no absolute anchor, no drive anchor, no traversal or aliasing under either separator", async () => {
+    await FastCheck.assert(
       FastCheck.property(rawPath, (path) => {
         if (!FileSet.workspaceRelative(path)) return
         // The oracle splits on both separators independently of the
@@ -61,8 +61,8 @@ describe("FileSet.workspaceRelative properties", () => {
     )
   })
 
-  it("acceptance is idempotent under separator normalization and closed under concatenation", () => {
-    FastCheck.assert(
+  it("acceptance is idempotent under separator normalization and closed under concatenation", async () => {
+    await FastCheck.assert(
       FastCheck.property(rawPath, rawPath, (first, second) => {
         if (FileSet.workspaceRelative(first)) {
           expect(FileSet.workspaceRelative(first.replaceAll("\\", "/"))).toBe(true)
@@ -75,8 +75,8 @@ describe("FileSet.workspaceRelative properties", () => {
     )
   })
 
-  it("the Pattern schema admits exactly the non-empty workspace-relative strings", () => {
-    FastCheck.assert(
+  it("the Pattern schema admits exactly the non-empty workspace-relative strings", async () => {
+    await FastCheck.assert(
       FastCheck.property(rawPath, (path) => {
         expect(Schema.is(FileSet.Pattern)(path)).toBe(path.length > 0 && FileSet.workspaceRelative(path))
       }),
@@ -138,8 +138,8 @@ describe("FileSet.matchesPattern properties", () => {
     expect((elapsed.user + elapsed.system) / 1_000).toBeLessThan(100)
   })
 
-  it.each(["\u2028", "\u2029"])("trailing ** covers single-star paths containing %j", (separator) => {
-    FastCheck.assert(
+  it.each(["\u2028", "\u2029"])("trailing ** covers single-star paths containing %j", async (separator) => {
+    await FastCheck.assert(
       FastCheck.property(literalText, literalText, (before, after) => {
         const path = `src/a${before}${separator}${after}b.ts`
         expect(Schema.is(FileSet.Pattern)(path)).toBe(true)
@@ -153,8 +153,8 @@ describe("FileSet.matchesPattern properties", () => {
     )
   })
 
-  it("a single `*` matches any separator-free text but never crosses a separator", () => {
-    FastCheck.assert(
+  it("a single `*` matches any separator-free text but never crosses a separator", async () => {
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.array(segmentPieces, { minLength: 1, maxLength: 4 }),
         FastCheck.array(filler, { minLength: 1, maxLength: 4 }),
@@ -194,8 +194,8 @@ describe("FileSet.matchesPattern properties", () => {
     )
   })
 
-  it("`**` crosses any number of whole segments, `*` crosses exactly one, a trailing `**` needs at least one", () => {
-    FastCheck.assert(
+  it("`**` crosses any number of whole segments, `*` crosses exactly one, a trailing `**` needs at least one", async () => {
+    await FastCheck.assert(
       FastCheck.property(
         literalText,
         literalText,
@@ -269,8 +269,8 @@ const covers = (entry: FileSet.Entry, path: string): boolean =>
     : FileSet.matchesGlob(entry, path)
 
 describe("FileSet.overlaps properties", () => {
-  it("is symmetric for every entry pair", () => {
-    FastCheck.assert(
+  it("is symmetric for every entry pair", async () => {
+    await FastCheck.assert(
       FastCheck.property(tinyEntry, tinyEntry, (left, right) => {
         expect(FileSet.overlaps(left, right)).toBe(FileSet.overlaps(right, left))
       }),
@@ -278,8 +278,8 @@ describe("FileSet.overlaps properties", () => {
     )
   })
 
-  it("is conservative: a path covered by both entries proves overlap", () => {
-    FastCheck.assert(
+  it("is conservative: a path covered by both entries proves overlap", async () => {
+    await FastCheck.assert(
       FastCheck.property(tinyEntry, tinyEntry, tinyPath, (left, right, path) => {
         if (covers(left, path) && covers(right, path)) {
           expect(FileSet.overlaps(left, right)).toBe(true)
@@ -296,8 +296,8 @@ describe("FileSet.overlaps properties", () => {
     )
   })
 
-  it("is invariant under NFC and NFD spellings", () => {
-    FastCheck.assert(
+  it("is invariant under NFC and NFD spellings", async () => {
+    await FastCheck.assert(
       FastCheck.property(tinyEntry, tinyEntry, (left, right) => {
         expect(FileSet.overlaps(normalizeEntry(left, "NFC"), normalizeEntry(right, "NFC"))).toBe(
           FileSet.overlaps(normalizeEntry(left, "NFD"), normalizeEntry(right, "NFD"))

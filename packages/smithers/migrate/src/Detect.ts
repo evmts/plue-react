@@ -923,7 +923,7 @@ export const scan = (
         jsxImportSource: typeof compilerOptions["jsxImportSource"] === "string"
           ? compilerOptions["jsxImportSource"]
           : undefined,
-        paths: Object.keys((compilerOptions["paths"] ?? {}) as Record<string, unknown>).filter((key) =>
+        paths: Object.keys(compilerOptions["paths"] ?? {}).filter((key) =>
           key.startsWith("smthrs") || key.startsWith("@smithers/") || key.startsWith("@smthrs/")
         ),
         types: stringArray(compilerOptions["types"]),

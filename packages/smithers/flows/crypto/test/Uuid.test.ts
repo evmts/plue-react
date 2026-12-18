@@ -135,8 +135,7 @@ describe("Uuid.v5", () => {
         numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
         ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
         examples: [[""], ["a\ud800"], ["a\udfff"], ["a\ufffd"], ["\ud800\udc00"], ["\udbff\udfff"], ["\ufeff"]],
-        interruptAfterTimeLimit: 20_000,
-        markInterruptAsFailure: true
+        plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
       }
     )
   })
@@ -157,8 +156,7 @@ describe("Uuid.v5", () => {
       {
         numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
         ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-        interruptAfterTimeLimit: 20_000,
-        markInterruptAsFailure: true
+        plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
       }
     )
   })

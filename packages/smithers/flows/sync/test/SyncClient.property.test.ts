@@ -18,8 +18,7 @@ const prop = effectProperty(it.effect)
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   seed: Number(process.env.FC_SEED ?? 20260814),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const runId = "property-run" as JournalEvent.RunId

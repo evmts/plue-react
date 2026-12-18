@@ -128,7 +128,7 @@ it("normalizes indexed fragment access failures and preserves the last successfu
   expect(hash(["prefix", "changed"])).toBe(createHash("sha256").update("prefixchanged").digest("hex"))
 })
 
-it("matches Node SHA-256 throughout randomized edits and failed-call recovery", () => {
+it("matches Node SHA-256 throughout randomized edits and failed-call recovery", async () => {
   const fragment = FastCheck.array(
     FastCheck.constantFrom("a", "🙂", "é", "\0", "\u0301", "x".repeat(64)),
     { maxLength: 5 }
@@ -139,7 +139,7 @@ it("matches Node SHA-256 throughout randomized edits and failed-call recovery", 
     reject: FastCheck.boolean()
   })
   const expected = (parts: ReadonlyArray<string>) => createHash("sha256").update(parts.join("")).digest("hex")
-  FastCheck.assert(
+  await FastCheck.assert(
     FastCheck.property(FastCheck.array(edit, { minLength: 1, maxLength: 15 }), (edits) => {
       const hash = makeDigestPartsSync()
       let previous: Array<string> = []
@@ -156,8 +156,7 @@ it("matches Node SHA-256 throughout randomized edits and failed-call recovery", 
     {
       numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
       ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-      interruptAfterTimeLimit: 20_000,
-      markInterruptAsFailure: true
+      plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
     }
   )
 })

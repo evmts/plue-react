@@ -8,8 +8,7 @@ import * as Keys from "../src/index.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const attemptKey = (value: unknown): Result.Result<string, Schema.SchemaError> =>
@@ -21,11 +20,11 @@ const attemptCanonical = (value: unknown): Result.Result<string, Schema.SchemaEr
   Effect.runSync(Effect.result(Schema.decodeUnknownEffect(Canonical)(value)))
 
 describe("Key properties", () => {
-  it("derives a deterministic fixed-width key or fails typed, for arbitrary JSON", () => {
+  it("derives a deterministic fixed-width key or fails typed, for arbitrary JSON", async () => {
     // Equal inputs must produce byte-identical keys of the invariant shape
     // `key1_` + 64 lowercase hex, whatever the input size or content; inputs
     // with no canonical form must fail with a typed SchemaError both times.
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(FastCheck.jsonValue({ stringUnit: "binary" }), (value) => {
         const first = attemptKey(value)
         const second = attemptKey(value)
@@ -42,12 +41,12 @@ describe("Key properties", () => {
     )
   })
 
-  it("preserves equality of canonical documents", () => {
+  it("preserves equality of canonical documents", async () => {
     // SHA-256 is not mathematically injective, so this property asserts only
     // the guarantee the derivation can make: one canonical byte sequence
     // always maps to one deterministic key. Re-parsing the canonical document
     // produces a second value with exactly those bytes.
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(FastCheck.jsonValue({ stringUnit: "binary" }), (value) => {
         const canonical = attemptCanonical(value)
         if (Result.isFailure(canonical)) {

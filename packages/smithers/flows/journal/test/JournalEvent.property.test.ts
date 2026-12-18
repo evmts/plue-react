@@ -19,8 +19,7 @@ import {
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 /** Written through `String.fromCharCode` so no source file carries a raw NUL. */
@@ -148,7 +147,7 @@ describe("JournalEvent properties", () => {
     }
   })
 
-  it("makeEventId keeps distinct (runId, sourceId, sourceSeq) tuples distinct", () => {
+  it("makeEventId keeps distinct (runId, sourceId, sourceSeq) tuples distinct", async () => {
     // The id concatenates the tuple, so identifiers containing the separator
     // or digits are exactly where a naive scheme collides ("b"+"12" versus
     // "b1"+"2"). The length prefixes must keep every boundary recoverable.
@@ -158,7 +157,7 @@ describe("JournalEvent properties", () => {
         .map((parts) => parts.join(""))
     )
     const seq = FastCheck.nat({ max: 1_000_000 })
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(identifier, identifier, seq, identifier, identifier, seq, (
         runA,
         sourceA,

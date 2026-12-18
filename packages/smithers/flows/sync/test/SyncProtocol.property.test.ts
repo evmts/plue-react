@@ -14,8 +14,7 @@ import * as SyncProtocol from "../src/SyncProtocol.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   seed: Number(process.env.FC_SEED ?? 20260814),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const checkGenerated = <A>(arbitrary: Arbitrary.Arbitrary<A>, property: (value: A) => void): void => {
@@ -63,8 +62,8 @@ describe("SyncProtocol properties", () => {
     assertRoundTrip(schema)
   })
 
-  it("frame decoding of raw bytes is total: a typed failure, never a throw or defect", () => {
-    FastCheck.assert(
+  it("frame decoding of raw bytes is total: a typed failure, never a throw or defect", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.uint8Array({ maxLength: 256 }), (bytes) => {
         // The bytes as an unknown wire value: a Uint8Array is never a frame.
         const direct = decodeFrame(bytes)
@@ -84,8 +83,8 @@ describe("SyncProtocol properties", () => {
     )
   })
 
-  it("frame decoding of hostile JSON values is total and closed under re-encoding", () => {
-    FastCheck.assert(
+  it("frame decoding of hostile JSON values is total and closed under re-encoding", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.jsonValue({ stringUnit: "binary" }), (value) => {
         const decoded = decodeFrame(value)
         if (decoded._tag === "Success") {

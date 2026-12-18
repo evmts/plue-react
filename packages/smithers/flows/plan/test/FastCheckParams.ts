@@ -11,13 +11,11 @@ export const params = (
 ): {
   readonly numRuns: number
   readonly seed?: number
-  readonly interruptAfterTimeLimit: number
-  readonly markInterruptAsFailure: boolean
+  readonly plugins: Array<FastCheck.UniversalPlugin>
 } => ({
   numRuns: Number(process.env.FC_NUM_RUNS ?? defaultRuns),
   ...(process.env.FC_SEED === undefined
     ? defaultSeed === undefined ? {} : { seed: defaultSeed }
     : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>)

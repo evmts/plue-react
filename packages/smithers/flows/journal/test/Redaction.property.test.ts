@@ -5,8 +5,7 @@ import * as Redaction from "../src/Redaction.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 /**
@@ -106,10 +105,10 @@ const toJsonBearingValue = FastCheck.tuple(
 const diagnosticCounterexamples: ReadonlyArray<string> = []
 
 describe("Redaction properties", () => {
-  it("redacting a string twice yields the first result", () => {
+  it("redacting a string twice yields the first result", async () => {
     // Idempotence: one pass must reach a fixed point, or a payload that is
     // exported and re-imported through the journal would keep mutating.
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(hostileString, (text) => {
         const once = Redaction.redact(text)
         expect(Redaction.redact(once)).toBe(once)
@@ -143,8 +142,8 @@ describe("Redaction properties", () => {
     )
   })
 
-  it("diagnostic redaction of a string twice yields the first result", () => {
-    FastCheck.assert(
+  it("diagnostic redaction of a string twice yields the first result", async () => {
+    await FastCheck.assert(
       FastCheck.property(hostileString, (text) => {
         const once = Redaction.redactDiagnostic(text)
         expect(Redaction.redactDiagnostic(once)).toBe(once)
@@ -153,10 +152,10 @@ describe("Redaction properties", () => {
     )
   })
 
-  it("redaction is a fixed point after one application over hostile payloads", () => {
+  it("redaction is a fixed point after one application over hostile payloads", async () => {
     // Structural idempotence: sensitive members already replaced by the
     // placeholder stay replaced, and every rewritten string leaf is stable.
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(FastCheck.jsonValue({ stringUnit: hostileString }), (value) => {
         const once = Redaction.redact(value)
         expect(Redaction.redact(once)).toStrictEqual(once)
@@ -174,8 +173,8 @@ describe("Redaction properties", () => {
     )
   })
 
-  it("matches a JSON round trip for values carrying toJSON", () => {
-    FastCheck.assert(
+  it("matches a JSON round trip for values carrying toJSON", async () => {
+    await FastCheck.assert(
       FastCheck.property(toJsonBearingValue, (value) => {
         const encoded = JSON.stringify(value)
         const reparsed = JSON.parse(encoded) as unknown
@@ -185,7 +184,7 @@ describe("Redaction properties", () => {
     )
   })
 
-  it("a shared custom rule set carries no state between calls", () => {
+  it("a shared custom rule set carries no state between calls", async () => {
     // Every rule holds a `g`-flagged RegExp with a mutable `lastIndex`. A
     // redactor built over one shared rule set must give each call the result
     // a fresh rule set would give, in any call order, and must leave the
@@ -198,7 +197,7 @@ describe("Redaction properties", () => {
     const shared = Redaction.make({ rules: sharedRules })
     const fragment = FastCheck.constantFrom("token-", "abc123", "zzzzzz", " ", "'", "A", "-", "token")
     const text = FastCheck.array(fragment, { maxLength: 10 }).map((parts) => parts.join(""))
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(text, text, (first, second) => {
         const firstExpected = Redaction.redact(first, { rules: makeRules() })
         const secondExpected = Redaction.redact(second, { rules: makeRules() })

@@ -6,8 +6,7 @@ import * as Capability from "../src/Capability.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   seed: Number(process.env.FC_SEED ?? 20260814),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const capability = (action: Capability.Action, resource: string): Capability.Capability =>
@@ -91,8 +90,8 @@ const hostileResource = FastCheck.oneof(
 )
 
 describe("Capability properties", () => {
-  it("derives a matching exact grant for glob-free text or refuses it, without selecting a one-character mutation", () => {
-    FastCheck.assert(
+  it("derives a matching exact grant for glob-free text or refuses it, without selecting a one-character mutation", async () => {
+    await FastCheck.assert(
       FastCheck.property(
         actionArb,
         globFreePattern,
@@ -119,13 +118,13 @@ describe("Capability properties", () => {
     )
   })
 
-  it("refuses exact filesystem grants across relative dot-segment spellings", () => {
+  it("refuses exact filesystem grants across relative dot-segment spellings", async () => {
     const segment = FastCheck.string({
       unit: FastCheck.constantFrom("a", "b", "Z", "0", "_", "-"),
       minLength: 1,
       maxLength: 8
     })
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.constantFrom("fs:read", "fs:write"),
         FastCheck.array(segment, { minLength: 1, maxLength: 5 }),
@@ -155,12 +154,12 @@ describe("Capability properties", () => {
     )
   })
 
-  it("a fuzzed literal regex metacharacter matches only the literal, not an arbitrary substitute", () => {
+  it("a fuzzed literal regex metacharacter matches only the literal, not an arbitrary substitute", async () => {
     // Generalizes the fixed metacharacter table in Capability.test.ts to
     // arbitrary surrounding text drawn from the same hostile alphabet.
     const metacharacterArb = FastCheck.constantFrom(".", "+", "(", ")", "[", "]", "^", "$", "|", "{", "}")
     const fragment = FastCheck.string({ unit: literalUnit, maxLength: 12 })
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         textualActionArb,
         fragment,
@@ -182,7 +181,7 @@ describe("Capability properties", () => {
   // bounded at O(pattern x resource), so adversarial repeated-star patterns
   // stay inside an honest wall-time budget. Corroborates the 10k-character
   // repeated-star non-match pinned via spawnSync in the example suite.
-  it("bounds wall time for adversarial repeated-star patterns against long non-matching resources", () => {
+  it("bounds wall time for adversarial repeated-star patterns against long non-matching resources", async () => {
     // At these sizes the old RegExp compilation needed longer than the heat
     // death of the test runner. Keep a one-second wall-clock ceiling: it still
     // catches the catastrophic backtracking regression while tolerating a
@@ -191,7 +190,7 @@ describe("Capability properties", () => {
       FastCheck.integer({ min: 2, max: 12 }),
       FastCheck.integer({ min: 8, max: 4096 })
     )
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(adversarial, ([stars, length]) => {
         const selectedPattern = pattern("fs:read", `${"a*".repeat(stars)}b`)
         const resource = capability("fs:read", "a".repeat(length))
@@ -225,7 +224,7 @@ describe("Capability properties", () => {
     expect(performance.now() - startedAt).toBeLessThan(10_000)
   })
 
-  it("agrees with the byte-exact RegExp oracle on non-adversarial patterns", () => {
+  it("agrees with the byte-exact RegExp oracle on non-adversarial patterns", async () => {
     // The semantic oracle compiles the raw pattern into an anchored RegExp
     // with `*` as `.*`, `?` as `.`, and an optional trailing ` .*`. It does no
     // slash normalization or case folding. The generator keeps star counts
@@ -264,7 +263,7 @@ describe("Capability properties", () => {
       fragment,
       FastCheck.boolean()
     )
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         caseArb,
         ([
@@ -293,7 +292,7 @@ describe("Capability properties", () => {
     )
   })
 
-  it("subsumption composes with matching: subsumes(a, b) and matches(b, c) imply matches(a, c)", () => {
+  it("subsumption composes with matching: subsumes(a, b) and matches(b, c) imply matches(a, c)", async () => {
     type SegmentKind = "literal" | "star" | "prefix-star" | "question" | "globstar"
     const fragmentUnit = FastCheck.constantFrom(
       "a",
@@ -361,7 +360,7 @@ describe("Capability properties", () => {
     }
 
     let applicable = 0
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(
         FastCheck.array(segmentArb, { minLength: 1, maxLength: 4 }),
         patternActionArb,
@@ -397,7 +396,7 @@ describe("Capability properties", () => {
     expect(applicable).toBeGreaterThan(0)
   })
 
-  it("parse never throws on hostile strings and format(parse(s)) reproduces s exactly on success", () => {
+  it("parse never throws on hostile strings and format(parse(s)) reproduces s exactly on success", async () => {
     const hostile = FastCheck.oneof(
       FastCheck.string({ unit: "binary", maxLength: 48 }),
       FastCheck.tuple(actionArb, FastCheck.string({ unit: "binary", maxLength: 32 }))
@@ -408,7 +407,7 @@ describe("Capability properties", () => {
       )
         .map(([namespace, rest]) => `${namespace}:${rest}`)
     )
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(hostile, (input) => {
         const parsed = Capability.parse(input)
         if (Option.isSome(parsed)) {
@@ -423,9 +422,9 @@ describe("Capability properties", () => {
     )
   })
 
-  it("round trips every pattern action across hostile resource text", () => {
+  it("round trips every pattern action across hostile resource text", async () => {
     for (const action of Capability.PatternAction.literals) {
-      FastCheck.assert(
+      await FastCheck.assert(
         FastCheck.property(hostileResource, (resource) => {
           const value = pattern(action, resource)
           expect(Option.getOrNull(Capability.parsePattern(Capability.format(value)))).toEqual(value)
@@ -435,9 +434,9 @@ describe("Capability properties", () => {
     }
   })
 
-  it("keeps durable formatting injective over every accepted action", () => {
+  it("keeps durable formatting injective over every accepted action", async () => {
     const record = FastCheck.record({ action: patternActionArb, resource: hostileResource })
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(record, record, (left, right) => {
         if (Capability.format(left) === Capability.format(right)) {
           expect(left.action).toBe(right.action)

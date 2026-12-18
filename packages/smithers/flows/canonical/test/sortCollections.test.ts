@@ -8,8 +8,7 @@ import { Canonical, sortCollections } from "../src/index.ts"
 const params = {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 100),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 /** VIP-44's identity pipeline up to the digest: sort, encode, canonicalize. */
@@ -393,9 +392,9 @@ describe("sortCollections properties", () => {
   ] as const
 
   for (const element of elements) {
-    it(`a ReadonlySet<${element.name}> has one identity under every insertion order`, () => {
+    it(`a ReadonlySet<${element.name}> has one identity under every insertion order`, async () => {
       const Schema_ = Schema.ReadonlySet(element.schema as Schema.Codec<unknown, unknown, never, never>)
-      FastCheck.assert(
+      await FastCheck.assert(
         FastCheck.property(
           FastCheck.array(element.arbitrary as FastCheck.Arbitrary<unknown>, { maxLength: 8 }),
           FastCheck.nat(),
@@ -408,12 +407,12 @@ describe("sortCollections properties", () => {
       )
     })
 
-    it(`a ReadonlyMap keyed by ${element.name} has one identity under every insertion order`, () => {
+    it(`a ReadonlyMap keyed by ${element.name} has one identity under every insertion order`, async () => {
       const Schema_ = Schema.ReadonlyMap(
         element.schema as Schema.Codec<unknown, unknown, never, never>,
         Schema.ReadonlySet(Schema.Number)
       )
-      FastCheck.assert(
+      await FastCheck.assert(
         FastCheck.property(
           FastCheck.uniqueArray(
             FastCheck.tuple(
@@ -434,8 +433,8 @@ describe("sortCollections properties", () => {
     })
   }
 
-  it("never changes what an array-only value encodes to", () => {
-    FastCheck.assert(
+  it("never changes what an array-only value encodes to", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.jsonValue(), (value) => {
         expect(sortCollections(value)).toBe(value)
       }),
@@ -582,8 +581,8 @@ describe("depth and shared references (#4493)", () => {
     )
   })).tree
 
-  it("orders entries exactly as their rank text orders, whatever the shape", () => {
-    FastCheck.assert(
+  it("orders entries exactly as their rank text orders, whatever the shape", async () => {
+    await FastCheck.assert(
       FastCheck.property(FastCheck.array(tree, { maxLength: 6 }), FastCheck.boolean(), (values, asMap) => {
         if (asMap) {
           const pairs = values.map((value, index) => [[value], values[values.length - 1 - index]] as const)

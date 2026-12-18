@@ -15,8 +15,7 @@ import { Inbox as RootInbox } from "../src/index.ts"
 const params = {
   numRuns: Number(process.env["FC_NUM_RUNS"] ?? 100),
   ...(process.env["FC_SEED"] === undefined ? {} : { seed: Number(process.env["FC_SEED"]) }),
-  interruptAfterTimeLimit: 20_000,
-  markInterruptAsFailure: true
+  plugins: [FastCheck.interruptAfterTimeLimit(20_000, { failOnInterrupt: true })]
 } satisfies FastCheck.Parameters<unknown>
 
 const states: ReadonlyArray<Inbox.RunState> = ["working", "waiting", "needs_you", "failed", "done"]
@@ -309,7 +308,7 @@ describe("Inbox.ack", () => {
     expect(Inbox.isOpen(Inbox.ack(notice, "dismiss", 3))).toBe(false)
   })
 
-  it("merges acks from two devices to the same notice in either order", () => {
+  it("merges acks from two devices to the same notice in either order", async () => {
     const acts: ReadonlyArray<Inbox.Act> = ["read", "dismiss", "hide"]
     const arbitrary = FastCheck.record({
       version: FastCheck.integer({ min: 0, max: 20 }),
@@ -325,7 +324,7 @@ describe("Inbox.ack", () => {
         version: FastCheck.integer({ min: -5, max: 30 })
       })
     })
-    FastCheck.assert(
+    await FastCheck.assert(
       FastCheck.property(arbitrary, ({ first, second, ...versions }) => {
         const notice = row(versions)
         const ab = Inbox.ack(Inbox.ack(notice, first.act, first.version), second.act, second.version)

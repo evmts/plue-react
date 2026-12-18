@@ -1,9 +1,17 @@
 import { execFileSync } from "node:child_process"
+import { basename, delimiter } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
 
 test("the distribution smoke participates in the test graph after the library build", () => {
-  const graph = JSON.parse(execFileSync(process.execPath, [
+  // VibeLang's loader requires Node's registerHooks even when Vitest runs under Bun.
+  const node = process.versions.bun === undefined ? process.execPath : "node"
+  // bun x --bun prepends a temporary "node" shim that runs Bun.
+  const env: NodeJS.ProcessEnv = { ...process.env, VIBELANG_PROJECT: "tsconfig.json" }
+  if (process.versions.bun !== undefined && env.PATH !== undefined) {
+    env.PATH = env.PATH.split(delimiter).filter((dir) => !basename(dir).startsWith("bun-node-")).join(delimiter)
+  }
+  const graph = JSON.parse(execFileSync(node, [
     "--experimental-strip-types",
     "--import=vibelang/register",
     "--input-type=module",
@@ -28,7 +36,7 @@ test("the distribution smoke participates in the test graph after the library bu
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     encoding: "utf8",
     // Explicit project selection keeps the loader from precompiling unrelated workspace packages.
-    env: { ...process.env, VIBELANG_PROJECT: "tsconfig.json" },
+    env,
     timeout: 25_000
   }))
 
