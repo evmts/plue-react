@@ -42,7 +42,7 @@
         error.textContent = "Too many requests. Please try again in a minute."
       } else if (response.status === 400) {
         error.textContent = kind === "invite"
-          ? "Check your email and keep your optional note to 500 characters or fewer."
+          ? "Check your email and enter a public GitHub repository URL like https://github.com/owner/repo."
           : "Check your email address and project details, then try again."
       } else if (response.status === 201 && (await response.json()).received === true) {
         form.reset()

@@ -662,7 +662,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .invite .about a { display: block; margin-bottom: 6px }
 .invite .about strong { color: var(--ink) }
 .invite small { color: var(--muted); font-size: 14px }
-.invite .project textarea { min-height: 84px }
 .inquiry fieldset { min-width: 0; padding: 0; margin: 0; border: 0 }
 .inquiry legend, .project label { font-size: 14px; font-weight: 540; padding: 0 }
 .service { display: flex; gap: 12px; align-items: baseline; margin-top: 10px; padding: 16px; border-radius: 10px;
@@ -677,7 +676,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .project input, .project textarea { display: block; margin-top: 10px; width: 100%; padding: 11px 14px;
   background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; color: var(--ink); font: 400 16px/1.45 Geist,sans-serif }
 .project textarea { resize: vertical; min-height: 108px }
-.project textarea::placeholder { color: var(--muted) }
+.project :is(input, textarea)::placeholder { color: var(--muted) }
 .send { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; color: var(--muted) }
 .send button { font: 550 14px/1 Geist,sans-serif; min-height: 46px; padding: 0 20px; border-radius: 8px; color: var(--paper); background: var(--ink) }
 .send button:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }

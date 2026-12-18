@@ -46,7 +46,9 @@ The page shares the site Worker and can be unavailable during a site outage.
 ## Cloud invitations
 
 The private alpha form at `/invite` posts to `/api/invitations` with or without
-scripts. It requires only an email. The optional note accepts 500 characters.
+scripts. It requires an email and a public GitHub repository URL in the
+`repository` field. The Worker checks the URL format. Reviewers confirm public
+access when reviewing requests. Direct private projects to `/contact`.
 An invitation request never starts a workload or grants access.
 
 Look for `service: "cloud-alpha"` in the private inquiry records described

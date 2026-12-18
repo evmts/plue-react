@@ -2,9 +2,10 @@
 
 Anyone can [benchmark a trusted TypeScript project locally](https://ci.smithers.sh/docs/getting-started/quickstart)
 without signing up. [Request an invite](https://ci.smithers.sh/invite) is
-for the separate Smithers Cloud private alpha. Enter an email and optionally
-describe a check that runs repeatedly. Leave out secrets, code and repository
-links. The receipt confirms that the request was saved. It grants no access.
+for the separate Smithers Cloud private alpha. Enter an email and a public
+GitHub repository URL such as `https://github.com/owner/repo`. For a private
+repository, [contact us about consulting or forward-deployed engineering](https://ci.smithers.sh/contact).
+The receipt confirms that the request was saved. It grants no access.
 Operators can identify these records by the `cloud-alpha` service value.
 
 Teams can use **Work with us** on the Smithers CI landing page to request a

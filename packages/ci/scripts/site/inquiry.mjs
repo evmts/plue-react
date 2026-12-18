@@ -1,3 +1,6 @@
+// HTML patterns and the Worker use the same repository-root URL contract.
+export const repositoryUrl = /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9\-]{0,37}[A-Za-z0-9])?\/(?!\.{1,2}\/?$)[A-Za-z0-9_.\-]{1,100}\/?$/
+
 export function inquiry(h) {
   const service = (value, title, detail) => h.label.class("service").children(
     h.input.attr("type", "radio").attr("name", "service").attr("value", value).attr("required", ""),
@@ -45,10 +48,13 @@ export function invitation(h) {
       h.div.class("project").children(
         h.label.children("Email", h.input.attr("name", "email").attr("type", "email").attr("autocomplete", "email")
           .attr("maxlength", "254").attr("required", "")),
-        h.label.children("Which checks run twice? (optional)",
-          h.textarea.attr("name", "message").attr("rows", "3").attr("maxlength", "500")
-            .attr("aria-describedby", "privacy").attr("placeholder", "Our agents and GitHub both run the full test suite.")),
-        h.small.attr("id", "privacy").children("Requests stay private and expire after 90 days. No repo access needed. Leave out code, links and secrets."),
+        h.label.children("Public GitHub repository URL",
+          h.input.attr("name", "repository").attr("type", "url").attr("required", "")
+            .attr("pattern", repositoryUrl.source).attr("placeholder", "https://github.com/org/repo")
+            .attr("title", "Use https://github.com/owner/repo").attr("aria-describedby", "repository-help")),
+        h.small.attr("id", "repository-help").children("Private repository? ",
+          h.a.attr("href", "/contact").children("Contact us for consulting or forward-deployed engineering"), "."),
+        h.small.children("Requests stay private and expire after 90 days."),
         h.div.class("send").children(h.button.attr("type", "submit").children("Request an invite →")),
         h.p.attr("role", "alert").children("")
       )

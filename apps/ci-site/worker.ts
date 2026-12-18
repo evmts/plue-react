@@ -1,3 +1,4 @@
+import { repositoryUrl } from "../../packages/ci/scripts/site/inquiry.mjs"
 import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
 import { statusResponse, type StatusBinding } from "./status.ts"
 import { funnel } from "./funnel.ts"
@@ -17,14 +18,15 @@ function parse(body: string, invite: boolean) {
   const name = fields.get("name")?.trim()
   const email = fields.get("email")?.trim()
   const service = fields.get("service")
-  const message = fields.get("message")?.trim()
   const submissionId = fields.get("submissionId") ?? crypto.randomUUID()
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
       !/^[a-f0-9-]{36}$/.test(submissionId)) return
   if (invite) {
-    if (message && message.length > 500) return
-    return { submissionId, entry: { service: "cloud-alpha", email, message: message ?? "" } }
+    const repository = fields.get("repository")?.trim()
+    if (!repository || !repositoryUrl.test(repository)) return
+    return { submissionId, entry: { service: "cloud-alpha", email, repository } }
   }
+  const message = fields.get("message")?.trim()
   if (!name || name.length > 100 || /[\r\n]/.test(name) ||
       (service !== "consulting" && service !== "embedded") ||
       !message || message.length > 2000) return
@@ -68,7 +70,8 @@ const feedback = {
 const inviteFeedback = {
   ...feedback,
   201: "Request received. We’ll email you if we can offer a Smithers Cloud invitation. Access is not automatic.",
-  400: "Check your email and keep your optional note to 500 characters or fewer, then try again."
+  400: "Check your email and enter a public GitHub repository URL like https://github.com/owner/repo.",
+  413: "Check the length of your email and GitHub repository URL."
 }
 
 type Background = { waitUntil(work: Promise<unknown>): void }
