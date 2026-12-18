@@ -256,6 +256,11 @@ it runs, and `GithubCiGen` derives every step. Its attrs schema has no field tha
 would hold a command, so reintroducing one is a compile error rather than a
 review conversation.
 
+The required `scripts` job runs `//:verifyLean` on pull requests and pushes to
+main. Run `pnpm run verify:lean` with Lean 4.32.0 on your PATH to check the CI
+lifecycle, billing, gifts and cloud sessions proofs and reference tables. On
+Linux x86-64 the target verifies a pinned download if Lean is missing.
+
 Bazel is the prior art: a `BUILD` file has no way to write a command at all,
 every check is a test target, and CI is one verb over the graph. If a gate does
 not fit an existing target type, add a target type; `ToolBuild` is the

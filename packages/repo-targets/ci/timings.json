@@ -949,6 +949,7 @@
     "//packages/rpc:jevRules",
     "//packages/smithers/agent/model-host:jevRules",
     "//packages/smithers/agent/model:jevRules",
+    "//packages/smithers/app-state:test",
     "//packages/smithers/flows/artifacts:jevRules",
     "//packages/smithers/flows/capability:jevRules",
     "//packages/smithers/flows/core:jevRules",

@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join } from "node:path"
 import vibelang from "vibelang-vite"
 import { configDefaults, coverageConfigDefaults, defineConfig } from "vitest/config"
 import { shortfall } from "./vitest.shortfall.ts"
 
-const packageRoot = dirname(fileURLToPath(new URL("./vitest.config.ts", import.meta.url)))
+const packageRoot = import.meta.dirname
 
 /**
  * The sources each part of //packages/ci:test holds to 100% coverage: what its own cases cover in full. A file the

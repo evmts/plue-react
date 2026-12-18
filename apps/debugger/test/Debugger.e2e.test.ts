@@ -222,11 +222,20 @@ describe("MCP over Streamable HTTP", () => {
       call("script_run", { id: "twin", revision: 1, input: JSON.stringify({ label: "a" }), wait: true }),
       call("script_run", { id: "twin", revision: 2, input: JSON.stringify({ label: "b" }), wait: true })
     ])
-    const [first, second] = outcomes
-    // One of them wins the tag; the other is refused rather than run on the wrong body.
-    expect(first).toMatchObject({ status: "fulfilled", value: { revision: 1, result: JSON.stringify("a done") } })
-    expect(second.status === "rejected" ? String(second.reason) : "").toContain("revision_busy")
-    expect(await call("script_run", { id: "twin", revision: 2, input: JSON.stringify({ label: "b" }), wait: true })).toMatchObject({ result: JSON.stringify("b DONE") })
+    // Either request can acquire the tag first. Only the winner may run,
+    // and retrying the refused revision must use its own code.
+    const winner = outcomes[0].status === "fulfilled" ? 0 : 1
+    const other = winner === 0 ? 1 : 0
+    const expected = [
+      { revision: 1, result: JSON.stringify("a done") },
+      { revision: 2, result: JSON.stringify("b DONE") }
+    ] as const
+    expect(outcomes[winner]).toMatchObject({ status: "fulfilled", value: expected[winner] })
+    const refused = outcomes[other]
+    expect(refused.status === "rejected" ? String(refused.reason) : "").toContain("revision_busy")
+    expect(await call("script_run", {
+      id: "twin", revision: expected[other].revision, input: JSON.stringify({ label: other === 0 ? "a" : "b" }), wait: true
+    })).toMatchObject(expected[other])
   })
 
   it("retries a settled run from one of its steps as a new run", async () => {

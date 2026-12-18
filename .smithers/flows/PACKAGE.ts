@@ -1559,6 +1559,9 @@ const releaseRehearsal = Smithers.NodeTest({
   srcs: [
     Smithers.glob("//.smithers/flows/release/*.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
+    Smithers.file("//apps/mvp/package.json"),
+    Smithers.file("//apps/sh/package.json"),
+    Smithers.file("//packages/ci/package.json"),
     Smithers.file("//.pnpmfile.mjs"),
     Smithers.file("//.github/workflows/release.yml"),
     Smithers.file("//.github/workflows/ci.yml")

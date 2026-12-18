@@ -12004,6 +12004,18 @@
       },
       {
         "kind": "file",
+        "path": "apps/mvp/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/package.json"
+      },
+      {
+        "kind": "file",
         "path": ".pnpmfile.mjs"
       },
       {
@@ -53827,6 +53839,48 @@
     }
   },
   {
+    "label": "//:verifyLean",
+    "package": "",
+    "name": "verifyLean",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Check the CI, billing, gifts and session proofs with pinned Lean.",
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": ".github/scripts/ci/verify-lean.sh"
+      },
+      {
+        "kind": "file",
+        "path": "package.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/mvp/tests/fixtures/billing.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/test/fixtures/cloud_gifts.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/test/fixtures/cloud_sessions.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/test/fixtures/lifecycle.json"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "PACKAGE.ts"
+    }
+  },
+  {
     "label": "//apps/bazel-site:links",
     "package": "apps/bazel-site",
     "name": "links",
@@ -54116,6 +54170,51 @@
     "dependencies": [],
     "source": {
       "file": "apps/bug-worker/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//apps/debugger:test",
+    "package": "apps/debugger",
+    "name": "test",
+    "rule": "Vitest",
+    "kinds": [
+      "test"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/debugger/test/**/*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/debugger/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/debugger/test/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/debugger/bin/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/vitest.config.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "apps/debugger/PACKAGE.ts"
     }
   },
   {
@@ -69846,6 +69945,7 @@
       "//packages/repo-targets:repositoryInputs_2e736d6974686572732f666c6f77732f77696b69",
       "//packages/repo-targets:repositoryInputs_617070732f62617a656c2d73697465",
       "//packages/repo-targets:repositoryInputs_617070732f6275672d776f726b6572",
+      "//packages/repo-targets:repositoryInputs_617070732f6465627567676572",
       "//packages/repo-targets:repositoryInputs_617070732f6d61696e7461696e65722d73697465",
       "//packages/repo-targets:repositoryInputs_617070732f6d7670",
       "//packages/repo-targets:repositoryInputs_617070732f7061747465726e732d73697465",
@@ -69885,6 +69985,7 @@
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f737464",
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f7472696767657273",
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6170702d636f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6170702d7374617465",
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c64",
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c69",
       "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f636861696e2d65786563",
@@ -70077,6 +70178,26 @@
       {
         "kind": "glob",
         "pattern": "apps/bug-worker/**/*",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/repo-targets/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/repo-targets:repositoryInputs_617070732f6465627567676572",
+    "package": "packages/repo-targets",
+    "name": "repositoryInputs_617070732f6465627567676572",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/debugger/**/*",
         "exclude": []
       }
     ],
@@ -70857,6 +70978,26 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/app-core/**/*",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/repo-targets/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6170702d7374617465",
+    "package": "packages/repo-targets",
+    "name": "repositoryInputs_7061636b616765732f736d6974686572732f6170702d7374617465",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/app-state/**/*",
         "exclude": []
       }
     ],
@@ -101086,6 +101227,46 @@
     ],
     "source": {
       "file": "packages/smithers/app-core/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/app-state:test",
+    "package": "packages/smithers/app-state",
+    "name": "test",
+    "rule": "Vitest",
+    "kinds": [
+      "test"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/app-state/test/**/*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/app-state/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/app-state/test/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/app-state/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/app-state/vitest.config.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/app-state/PACKAGE.ts"
     }
   },
   {

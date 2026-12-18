@@ -398,6 +398,8 @@ const testSteps = [
 ]
 
 const repositorySteps = [
+  { name: "Cloud canary tests", verb: Smithers.Verb.Test, pattern: "//apps/sh:canaryTest" },
+  { name: "Debugger tests", verb: Smithers.Verb.Test, pattern: "//apps/debugger:test" },
   // The registry and migrate-detector checks over flows/. `//.smithers/flows/...`
   // would also select the 45-minute codingNative/codingBundle gates.
   { name: "Repository flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:pack" },
@@ -502,7 +504,29 @@ const repositorySteps = [
   { name: "Target index drift", verb: Smithers.Verb.Lint, pattern: "//:targetIndex" }
 ]
 
+// The proof runner must never reuse the output of a different compiler.
+const verifyLean = Smithers.Shell.Build({
+  summary: "Check the CI, billing, gifts and session proofs with pinned Lean.",
+  shell: "bash .github/scripts/ci/verify-lean.sh",
+  cache: false,
+  sandbox: "none",
+  timeout: "15m",
+  data: [
+    Smithers.file(".github/scripts/ci/verify-lean.sh"),
+    Smithers.file("package.json"),
+    ...["apps/mvp", "apps/sh", "packages/ci"].map(cwd => Smithers.Filegroup({
+      cwd,
+      srcs: [Smithers.file("package.json"), Smithers.glob("spec/lean/**")]
+    })),
+    Smithers.file("//apps/mvp/tests/fixtures/billing.json"),
+    Smithers.file("//apps/sh/test/fixtures/cloud_gifts.json"),
+    Smithers.file("//apps/sh/test/fixtures/cloud_sessions.json"),
+    Smithers.file("//packages/ci/test/fixtures/lifecycle.json")
+  ]
+})
+
 const scriptsSteps = [
+  { name: "Verify Lean proofs (verify:lean)", verb: Smithers.Verb.Build, pattern: "//:verifyLean" },
   // The issue-claim convention, check receipts and their bindings, and the
   // release rehearsal and version gates: flows-owned repository automation.
   { name: "Issue claims and check receipts", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:issueClaim" },
@@ -639,6 +663,7 @@ const ci = Smithers.GithubCiGen({
       pattern,
       job: "test"
     })),
+    { name: "Lean proofs", verb: Smithers.Verb.Build, pattern: "//:verifyLean", job: "scripts" },
     { name: "native FFI compiler and tests", verb: Smithers.Verb.Build, pattern: "//:nativeFfi", job: "rust-ffi" },
     { name: "web bundle compatibility", verb: Smithers.Verb.Test, pattern: "//packages/repo-targets:webBundleContract" }
   ],
@@ -1143,6 +1168,7 @@ export const Package = Smithers.Package({
     reviewDocsAgainstCode,
     jsdocRules,
     referenceHostHooks,
+    verifyLean,
     jsdocTree,
     reviewJsdocAgainstCode,
     lockfile,

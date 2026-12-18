@@ -99,13 +99,30 @@ describe("ci conformance", () => {
     assert.match(workspace, /write: S.Secret\("SMITHERS_CACHE_WRITE_TOKEN"\)/)
   })
 
+  const assertSafeTriggers = (source: string, file: string) => {
+    const { on } = Yaml.parse(source, { merge: true }) as { on: string | string[] | Record<string, unknown> }
+    const triggers = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on)
+    for (const event of triggers) {
+      assert.doesNotMatch(event, /^(?:pull_request_target|workflow_run)$/i, file)
+    }
+  }
+
+  it("checks event names in all trigger forms independently of script text", () => {
+    for (const event of ["pull_request_target", "workflow_run"]) {
+      for (const value of [event, `[push, ${event}]`, `{"${event}": {}}`]) {
+        assert.throws(() => assertSafeTriggers(`on: ${value}`, "fixture.yml"), assert.AssertionError)
+      }
+    }
+    assertSafeTriggers("on: schedule\njobs: {check: {steps: [{run: 'jq .workflow_runs[]'}]}}", "canary.yml")
+  })
+
   it("runs no workflow with base-repository secrets on pull-request code", () => {
     // `pull_request_target` runs with the base repository's secrets and a
     // write token; checking out the pull request's head there hands both to
     // code nobody has reviewed. No workflow in this repository uses it.
     const workflows = new URL("../../../.github/workflows/", import.meta.url)
     for (const file of readdirSync(workflows).filter((name) => /\.ya?ml$/.test(name))) {
-      assert.doesNotMatch(readFileSync(new URL(file, workflows), "utf8"), /pull_request_target|workflow_run/, file)
+      assertSafeTriggers(readFileSync(new URL(file, workflows), "utf8"), file)
     }
   })
 
@@ -341,6 +358,7 @@ describe("ci conformance", () => {
       "fuzz:zig": "node packages/repo-targets/scripts/fuzz-repo.mjs --zig",
       "fuzz:zig:campaign": "node packages/repo-targets/scripts/fuzz-repo.mjs --zig --zig-runs=10000",
       test: "pnpm --recursive --if-present run test",
+      "verify:lean": "pnpm --recursive --if-present run verify:lean",
       tui: "bun apps/tui/src/main.tsx",
       "test:jsdoc": "node --test eslint.jsdoc.test.mjs",
       "test:design-mock": "node --test .specs/design/mock/player.test.mjs .specs/design/mock/src/sites/reporting.test.mjs"

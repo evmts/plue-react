@@ -27,6 +27,25 @@ const workflow = (name) => readFileSync(join(repoRoot, ".github", "workflows", n
 const release = workflow("release.yml")
 const ci = workflow("ci.yml")
 
+test("PRs and release rehearsals require the CI, billing, gift and session proofs", () => {
+  const workflow = parse(ci)
+  assert.ok(Object.hasOwn(workflow.on, "pull_request"))
+  const job = workflow.jobs.scripts
+  const gates = job.steps.filter(step => step.run?.includes("smthrs build '//:verifyLean'"))
+  assert.equal(gates.length, 1)
+  assert.equal(job["continue-on-error"], undefined)
+  assert.equal(gates[0]["continue-on-error"], undefined)
+  assert.ok(releaseGates.some(gate => gate.target === "//:verifyLean" && gate.verb === "build"))
+  for (const [dir, suites] of [
+    ["packages/ci", ["lifecycle"]],
+    ["apps/mvp", ["billing"]],
+    ["apps/sh", ["cloud_gifts", "cloud_sessions"]]
+  ]) {
+    const { scripts } = JSON.parse(readFileSync(join(repoRoot, dir, "package.json"), "utf8"))
+    assert.equal(scripts["verify:lean"], suites.map(name => `node spec/lean/${name}/check.mjs`).join(" && "))
+  }
+})
+
 // Mutate parsed copies only. Every job exercises the real parity entry point;
 // no workflow file or command outcome is replaced on disk.
 const parityJobs = [["test", ci], ["repository", ci], ["apps-e2e", ci]]

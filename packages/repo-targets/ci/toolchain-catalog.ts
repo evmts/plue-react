@@ -88,6 +88,7 @@ export const AUDITED_TARGET_PROFILES: Readonly<Record<string, PartialToolCapabil
   "//:nativeFfi": { rust: true, jj: true },
   "//:nativeFfiLib": { rust: true },
   "//:referenceHostHooks": {},
+  "//:verifyLean": {},
   "//.smithers/flows:apiBaseline": {},
   "//.smithers/flows:benchmarkGate": {},
   "//.smithers/flows:campaignVerifiers": {},
@@ -135,6 +136,8 @@ export const AUDITED_TARGET_PROFILES: Readonly<Record<string, PartialToolCapabil
     apt: ["bubblewrap", "strace"]
   },
   "//packages/ci:toolCaches": { zig: true },
+  "//apps/debugger:test": { playwright: ["chromium"] },
+  "//apps/sh:canaryTest": {},
   "//packages/repo-targets:bunCoverage": { bun: true },
   "//packages/repo-targets:test": {},
   "//packages/repo-targets:webBundleContract": {},
@@ -194,6 +197,7 @@ export const AUDITED_PACKAGE_PROFILES: Readonly<Record<string, PartialToolCapabi
   "packages/smithers/agent/std": { ripgrep: true },
   "packages/smithers/agent/triggers": { postgres: true },
   "packages/smithers/app-core": {},
+  "packages/smithers/app-state": {},
   "packages/smithers/build": { bun: true, docker: true },
   "packages/smithers/build/build-cli": {
     bun: true,

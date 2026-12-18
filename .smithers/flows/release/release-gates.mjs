@@ -68,6 +68,7 @@ export const releaseGates = [
     jobs: 2,
     ciCommands: [`pnpm exec smthrs ci ${packagePatterns.map((pattern) => `'${pattern}'`).join(" ")} --jobs 2 --verbose`]
   },
+  { name: "Verify Lean proofs (verify:lean)", verb: "build", target: "//:verifyLean" },
   { name: "Issue claims and check receipts", verb: "test", target: "//.smithers/flows:issueClaim" },
   { name: "Check bindings", verb: "test", target: "//.smithers/flows:evidenceBindings" },
   { name: "Release rehearsal and gate inventory", verb: "test", target: "//.smithers/flows:releaseRehearsal" },
@@ -110,6 +111,8 @@ export const releaseGates = [
   { name: "SWE-bench offline fixtures", verb: "test", target: "//packages/smithers/agent/harness/benchmarks/swebench:offline", jobs: 1 },
   { name: "SWE-bench rig typecheck", verb: "build", target: "//packages/smithers/agent/harness/benchmarks/swebench:check" },
   { name: "SWE-bench rig lint", verb: "lint", target: "//packages/smithers/agent/harness/benchmarks/swebench/..." },
+  { name: "Cloud canary tests", verb: "test", target: "//apps/sh:canaryTest" },
+  { name: "Debugger tests", verb: "test", target: "//apps/debugger:test" },
   { name: "TUI typecheck, lint and tests", verb: "ci", target: "//apps/tui/..." },
   // Exclusive, so the wildcard above omits it; the explicit label opts in.
   { name: "TUI end-to-end suite", verb: "test", target: "//apps/tui:e2eTests" },
