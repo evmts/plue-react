@@ -31,6 +31,7 @@ import * as SandboxCall from "./flows/SandboxCall.vibe"
 import * as SandboxCommand from "./flows/SandboxCommand.vibe"
 import * as SandboxKeep from "./flows/SandboxKeep.vibe"
 import { type BillingProvider, disabledLayer as billingDisabled } from "./billing/BillingProvider.ts"
+import * as PaymentWatch from "./billing/PaymentWatch.vibe"
 import * as BillingFlows from "./billing/BillingFlows.vibe"
 import * as DomainFlows from "./domains/DomainFlows.vibe"
 import type { DomainProvider } from "./domains/Provider.vibe"
@@ -412,9 +413,10 @@ export const withBilling = <ROut, E, R, DE, DR>(
   flows: Flows<ROut, E, R>,
   database: Layer.Layer<SqlClient.SqlClient, DE, DR>,
   provider: Layer.Layer<BillingProvider> = billingDisabled,
+  channels?: Layer.Layer<Channels.Channels>,
 ) => ({
-  flows: [...flows.flows, BillingFlows.CreditTopUp, BillingFlows.AdminGrant, BillingFlows.Payment],
-  registration: Layer.merge(flows.registration, BillingFlows.registration(database, provider)),
+  flows: [...flows.flows, BillingFlows.CreditTopUp, BillingFlows.AdminGrant, BillingFlows.Payment, PaymentWatch.Watch],
+  registration: Layer.mergeAll(flows.registration, BillingFlows.registration(database, provider), PaymentWatch.registration(database, channels)),
 })
 
 export const withDomains = <ROut, E, R, DE, DR>(

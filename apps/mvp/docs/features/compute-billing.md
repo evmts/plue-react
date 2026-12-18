@@ -16,7 +16,7 @@ The public Cloud page uses the same Postgres balance as ChatApi. Preview access 
 For activation, configure the following in the deployment environments.
 
 1. Bind the same high-entropy `CLOUD_LEASE_KEY` (at least 32 characters) to ShApi and ChatApi. Only the service binding calls `POST /api/billing/cloud-lease`. Keep this key available until all outstanding sessions have settled.
-2. Apply migrations 0144 and 0145 before the billing workers start. Configure a separate test merchant environment with both Stripe secrets and the event list below. Start with no eligible buyers, then approve one test account.
+2. Apply migrations 0144 through 0146 before the billing workers start. Configure a separate test merchant environment with both Stripe secrets and the event list below. Start with no eligible buyers. Confirm the scheduler completes an inventory scan and a reconciliation pass before approving one test account.
 3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
 4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
 
@@ -65,10 +65,17 @@ Register Checkout events `checkout.session.completed`, `checkout.session.async_p
 
 ## Reconciliation and incident response
 
-- An independent [Stripe session inventory](https://docs.stripe.com/api/checkout/sessions/list) scans 50 sessions per scheduled run, saves its cursor atomically and starts over an hour after reaching the end. This catches restored databases and missed events even if the original local order is missing. Only references and quoted credit for paid compute persist. An unmatched payment creates a review item and never grants credit by itself. Track `last_page` and `last_complete` in `compute_audit_progress`. An initial scan that never starts needs an external monitor.
-- Route `billing.inventory.failed`, `billing.reconciliation.start_failed`, `billing.payment.failed`, `billing.inspect.failed` and `billing.reconciliation.review` logs to an on-call operator. Alert if `billing.reconciliation.complete` is absent for 15 minutes while Stripe is configured. Check the following at least daily and after an outage.
+- An independent [Stripe session inventory](https://docs.stripe.com/api/checkout/sessions/list) scans 50 sessions per scheduled run, saves its cursor atomically and starts over an hour after reaching the end. This catches restored databases and missed events even if the original local order is missing. Only references and quoted credit for paid compute persist. An unmatched payment creates a review item and never grants credit by itself. Track `last_page` and `last_complete` in `compute_audit_progress`. Monitor the scheduler externally so a total cron outage is detected.
+- The checkout gate requires a successful scheduled reconciliation in the last 15 minutes, a provider inventory page in the last 90 minutes and a full inventory in the last 24 hours. A session or order more than 15 minutes past its scheduled check also pauses sales. An incomplete provider pass cannot refresh the reconciliation timestamp. Existing payments, signed events, balances and lease settlement remain available during the pause.
+- Every five minutes, separate `billing/Watch` runs inspect recovery freshness and the review queue. Configure [Admin alert channels](spend-alerts.md#channels) and confirm delivery independently. Each category has one active incident until it clears. The notice carries only the category and settings link. Check the queue for every case, including new arrivals during an open incident. Look up the delivery receipt for each channel. A refused delivery requires intervention.
+- Route `billing.watch.start_failed`, `billing.reconciliation.incomplete`, `billing.inventory.failed`, `billing.reconciliation.start_failed`, `billing.payment.failed`, `billing.inspect.failed` and `billing.reconciliation.review` logs to an on-call operator. Alert if `billing.reconciliation.complete` is absent for 15 minutes while Stripe is configured. Check the following at least daily and after an outage.
 
 ```sql
+SELECT ready, last_reconciled, last_page, last_complete
+FROM compute_payment_health JOIN compute_audit_progress USING (singleton);
+SELECT i.kind, i.opened_at, d.channel, d.status, d.updated_at
+FROM compute_payment_incidents i LEFT JOIN alert_deliveries d
+  ON d.alert_id = 'payment-' || i.incident_id::text;
 SELECT source, reference, reason FROM compute_payment_review ORDER BY source, reference;
 SELECT count(*) AS due, min(next_check) AS oldest_due
 FROM compute_checkout_sessions WHERE next_check <= now() AND person_id IS NOT NULL;

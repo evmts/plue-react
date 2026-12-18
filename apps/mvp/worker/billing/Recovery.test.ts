@@ -58,6 +58,9 @@ test("lost delivery, duplicate events, stale reads, spent funds, refunds, restor
     const sql = yield* SqlClient.SqlClient
     const db = Layer.succeed(SqlClient.SqlClient, sql)
     yield* sql`INSERT INTO people (id,github_id,github_login) VALUES (${person}::uuid,77221,'receipt-buyer')`
+    expect(yield* Recovery.eligible(person, "77221")).toBe(false)
+    yield* Recovery.reconcile("").pipe(Effect.provide(provider(() => ({ has_more:false, data:[] }))))
+    yield* sql`UPDATE compute_audit_progress SET next_check=now()`
     expect(yield* Recovery.eligible(person, "")).toBe(false)
     expect(yield* Recovery.eligible(person, "77221")).toBe(true)
     const event = { eventId:"evt_1", type:"checkout.session.completed", objectId:"cs_checkout", sessionId:"cs_checkout", intent:"pi_one", charge:null }
@@ -143,6 +146,7 @@ test("a failed read cannot starve expiry or restart a stale order", async () => 
     }
     yield* Recovery.reconcile("")
     expect(creations).toBe(0)
+    expect(yield* sql`SELECT last_reconciled FROM compute_audit_progress`).toEqual([{last_reconciled:null}])
     expect(yield* sql`SELECT status FROM compute_checkout_sessions WHERE id='cs_expire'`).toEqual([{status:"expired"}])
     expect(yield* sql`SELECT reason FROM compute_payment_review ORDER BY reason`).toEqual([
       { reason: "provider_unavailable" }, { reason: "verify_original_order" },

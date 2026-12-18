@@ -57,6 +57,11 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
         return
       }
       const lookup = new URL(req.url ?? "/", "http://127.0.0.1")
+      if (lookup.pathname === "/v1/checkout/sessions" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "application/json" })
+        res.end(JSON.stringify({ has_more: false, data: [] }))
+        return
+      }
       if (lookup.pathname === "/v1/checkout/sessions/cs_e2e_pack10" && req.method === "GET" &&
           lookup.searchParams.get("expand[]") === "payment_intent.latest_charge") {
         res.writeHead(200, { "content-type": "application/json" })
@@ -231,6 +236,13 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
               headers: { "content-type": "application/json", "idempotency-key": orderId },
               body: JSON.stringify({ packId: "pack_10" })
             })
+            expect((yield* checkout()).status).toBe(403)
+            expect(stripeRequests).toHaveLength(0)
+            yield* flowRuntime.execute(BillingFlows.Payment, {
+              executionId: "billing-reconcile:" + Date.now(),
+              payload: { operation: "reconcile", id: "" }
+            }).pipe(Effect.provide(builtHost.context))
+            expect(stripeRequests[0]!.path).toBe("/v1/checkout/sessions?limit=50")
             const checkoutRes = yield* checkout()
             expect(checkoutRes.status).toBe(200)
             expect((yield* checkout()).status).toBe(200)
@@ -240,9 +252,13 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
               readonly url: string
             }
             expect(checkoutJson.sessionId).toBe("cs_e2e_pack10")
-            expect(stripeRequests).toHaveLength(1)
-            expect(stripeRequests[0]!.auth).toBe("Bearer sk_test_e2e_billing")
-            expect(stripeRequests[0]!.body).toContain("unit_amount%5D=1000")
+            expect(stripeRequests).toHaveLength(2)
+            expect(stripeRequests[1]!.auth).toBe("Bearer sk_test_e2e_billing")
+            expect(stripeRequests[1]!.body).toContain("unit_amount%5D=1000")
+
+            // A stalled scheduler blocks checkout while allowing prior links to settle.
+            yield* sql`UPDATE compute_audit_progress SET last_reconciled=now()-interval '16 minutes'`
+            expect((yield* checkout()).status).toBe(403)
 
             // 3. Deliver signed Stripe checkout.session.completed webhook -> durable Flow tops up Postgres.
             const webhookBody = JSON.stringify({
@@ -274,8 +290,8 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             expect(whDup.status).toBe(200)
             expect(yield* Effect.promise(() => whDup.json())).toEqual({ received: true, duplicate: true })
 
-            expect(stripeRequests).toHaveLength(2)
-            expect(stripeRequests[1]!.path).toContain("/v1/checkout/sessions/cs_e2e_pack10?")
+            expect(stripeRequests).toHaveLength(3)
+            expect(stripeRequests[2]!.path).toContain("/v1/checkout/sessions/cs_e2e_pack10?")
             const receipt = yield* cloudReq("/api/billing/account", { headers: { "x-smithers-order": orderId } })
             expect(yield* Effect.promise(() => receipt.json())).toMatchObject({
               receipt: { order: orderId, status: "credited" }

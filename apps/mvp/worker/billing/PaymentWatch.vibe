@@ -1,0 +1,98 @@
+import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
+import { Channels } from "@smthrs/notifications"
+import { Node } from "@smthrs/plan"
+import { Effect, Layer, Metric, Option, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import * as Delivery from "../flows/AlertDelivery.vibe"
+
+// Independent of Stripe calls. A stuck recovery flow must not suppress its own alarm.
+const kind = Schema.Literals(["recovery", "review"])
+const payload = { kind }
+const Sampled = Schema.Struct({ kind, alertId: Schema.String })
+type Sampled = typeof Sampled.Type
+const reads = ["db:read:compute_audit_progress", "db:read:compute_payment_health", "db:read:compute_payment_review", "db:write:compute_payment_incidents"]
+const sends = ["db:read:compute_payment_incidents", "db:read:alert_channels", "db:write:alert_deliveries", "net:alert_channels"]
+// Bound each tick’s retries below the four-minute claim so a prolonged
+// provider outage cannot accumulate a day of overlapping notification jobs.
+const retryPolicy = RetryPolicy.make({ initialMs: 5000, factor: 2, maxMs: 60000, expirationMs: 180000 })
+const Sample = Action.make("billing/SamplePaymentHealth", {
+  payload, success: Sampled, error: Delivery.DeliverUnavailable, capabilities: reads,
+  retryPolicy,
+})
+const Notify = Action.make("billing/NotifyPaymentIncident", {
+  payload: { kind, alertId: Schema.String, channel: Channels.Channel },
+  success: Delivery.Delivered,
+  error: Schema.Union([Channels.DeliveryFailed, Delivery.DeliverUnavailable]),
+  capabilities: sends, tier: "irreversible",
+  idempotencyKey: ({ alertId, channel }) => ({ alert: alertId, channel }),
+  retryPolicy,
+})
+const none = { outcome: "none" } as const
+export const Watch = Flow.make("billing/Watch", {
+  description: "Detect stalled recovery or payment exceptions and notify configured operators.",
+  modelInvocable: false, payload, capabilities: [...reads, ...sends],
+  success: Schema.Struct({ email: Delivery.Delivered, telegram: Delivery.Delivered }),
+  error: Schema.Union([Channels.DeliveryFailed, Delivery.DeliverUnavailable]),
+  body: Node.capture({}, (input) => Sample.call(input).pipe(
+    Node.branch({
+      if: Node.capture({}, (sample: Sampled) => sample.alertId !== ""),
+      then: Node.capture({}, (sample) => Node.all({
+        email: Notify.call({ alertId: sample.alertId, kind: sample.kind, channel: "email" }),
+        telegram: Notify.call({ alertId: sample.alertId, kind: sample.kind, channel: "telegram" }),
+      })),
+      else: Node.capture({}, () => Node.all({ email: Node.succeed(none), telegram: Node.succeed(none) })),
+    }),
+  )),
+})
+
+// Only a random incident reference and a fixed category enter the journal.
+// Concurrent ticks share one incident. After a crash, the next tick can
+// reclaim delivery using the same provider key and channel receipts.
+export const sample = effect (issue: Sampled["kind"]) => {
+  const sql = try SqlClient.SqlClient
+  return try sql.withTransaction(effect {
+    try sql`SELECT singleton FROM compute_audit_progress FOR UPDATE`
+    const [state] = issue === "review"
+      ? try sql<{ failed: boolean }>`SELECT EXISTS (SELECT 1 FROM compute_payment_review) AS failed`
+      : try sql<{ failed: boolean }>`SELECT NOT ready AND (last_reconciled IS NOT NULL
+          OR monitoring_since <= now()-interval '15 minutes') AS failed
+          FROM compute_payment_health JOIN compute_audit_progress USING (singleton)`
+    if (state && !state.failed) {
+      try sql`DELETE FROM compute_payment_incidents WHERE kind=${issue}`
+      return { kind: issue, alertId: "" }
+    }
+    const [claim] = try sql<{ id: string }>`INSERT INTO compute_payment_incidents (kind,notify_after)
+      VALUES (${issue}, now()+interval '4 minutes')
+      ON CONFLICT (kind) DO UPDATE SET notify_after=excluded.notify_after
+      WHERE compute_payment_incidents.notify_after<=now()
+      RETURNING incident_id::text AS id`
+    return { kind: issue, alertId: claim ? "payment-" + claim.id : "" }
+  })
+}
+
+const deliveries = Metric.counter("smithers_payment_alert_deliveries", {
+  description: "Operator payment alerts by channel and delivery outcome", incremental: true,
+})
+
+export const registration = <E, R>(
+  database: Layer.Layer<SqlClient.SqlClient, E, R>,
+  channels: Layer.Layer<Channels.Channels> = Delivery.noChannels,
+) => Interpreter.layerWithImplementations(Watch, Layer.merge(
+  Sample.toLayer(input => sample(input.kind).pipe(
+    Effect.provide(database), Effect.mapError(() => new Delivery.DeliverUnavailable({ reason: "database" })),
+  )),
+  Notify.toLayer(target => Delivery.observed(
+    { name: "billing.alert.delivery", deliveries, idAttribute: "smithers.payment_incident.id" },
+    target,
+    Delivery.deliver(target, effect {
+      const sql = try SqlClient.SqlClient
+      const [active] = try sql`SELECT 1 FROM compute_payment_incidents
+        WHERE kind=${target.kind} AND 'payment-' || incident_id::text=${target.alertId}`
+      return active ? Option.some({
+        kind: target.kind === "review" ? "Compute payment review required" : "Compute payment recovery delayed",
+        repository: null, href: "/app/settings",
+      }) : Option.none()
+    }),
+    database,
+  )),
+)).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))

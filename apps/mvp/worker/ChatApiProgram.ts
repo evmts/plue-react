@@ -55,6 +55,7 @@ import { Directory } from "./branch/People.vibe"
 import { TerminalSockets } from "./branch/Sandboxes.vibe"
 import * as BranchRooms from "./BranchRooms.vibe"
 import * as BranchSandboxes from "./BranchSandboxes.vibe"
+import * as PaymentWatch from "./billing/PaymentWatch.vibe"
 import * as BillingFlows from "./billing/BillingFlows.vibe"
 import * as BillingApi from "./billing/BillingApi.vibe"
 import * as StripeProvider from "./billing/StripeProvider.vibe"
@@ -600,7 +601,13 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, 
             executionId: "billing-reconcile:" + controller.scheduledTime,
             payload: { operation: "reconcile", id: "" },
           }).pipe(Effect.catch(() => Effect.logError("billing.reconciliation.start_failed"))),
-        ], { concurrency: 2, discard: true })
+          Option.isNone(billingConfig) ? Effect.void : Effect.forEach(["recovery", "review"] as const, kind =>
+            started.start(PaymentWatch.Watch, {
+              executionId: "billing-watch:" + kind + ":" + controller.scheduledTime,
+              payload: { kind },
+            }).pipe(Effect.catch(() => Effect.logError("billing.watch.start_failed"))),
+          { concurrency: 2, discard: true }),
+        ], { concurrency: 3, discard: true })
       ).pipe(Effect.provide(logs))
     )
     /** Where a person's answer reaches a remote run parked on it (worker/Flows.vibe `TaskAnswers`): its own object. */

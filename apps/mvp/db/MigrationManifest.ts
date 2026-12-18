@@ -143,6 +143,7 @@ import m0142 from "./migrations/0142_person_projects.ts"
 import m0143 from "./migrations/0143_hosted_ci_pending.ts"
 import m0144 from "./migrations/0144_payment_recovery.ts"
 import m0145 from "./migrations/0145_checkout_audit.ts"
+import m0146 from "./migrations/0146_payment_health.ts"
 
 /** Every published migration identity, in ascending apply order. */
 export const migrations = {
@@ -290,4 +291,5 @@ export const migrations = {
   "0143_hosted_ci_pending": m0143,
   "0144_payment_recovery": m0144,
   "0145_checkout_audit": m0145,
+  "0146_payment_health": m0146,
 }

@@ -450,7 +450,7 @@ const object = <E, R>(
             alertChannels
           ),
           appDatabase
-        ), appDatabase), appDatabase, billing)
+        ), appDatabase), appDatabase, billing, alertChannels)
         // Use the deployment's metered seat only. This never looks up a
         // customer's model or sends a checkout or run log to the judge.
         const base = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>

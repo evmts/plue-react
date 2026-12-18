@@ -963,6 +963,9 @@ describe("BillingApi routes", () => {
               method: "POST", headers: { "idempotency-key": key }, body: JSON.stringify({ packId }),
             },
           ))
+          expect((yield* checkout()).status).toBe(403)
+          expect(yield* sql`SELECT id FROM compute_orders`).toEqual([])
+          yield* sql`UPDATE compute_audit_progress SET last_reconciled=now(), last_page=now(), last_complete=now()`
           expect((yield* checkout("pack_10", "invalid")).status).toBe(400)
           starterMode = "unavailable"
           expect((yield* checkout()).status).toBe(503)

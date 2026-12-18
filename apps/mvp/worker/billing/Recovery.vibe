@@ -7,7 +7,8 @@ import type { Receipt, Settlement } from "./PaymentFacts.ts"
 export const eligible = effect (personId: string, buyers: string) => {
   const sql = try SqlClient.SqlClient
   const [person] = try sql<{ id: string }>`SELECT github_id::text AS id FROM people
-    WHERE id = ${personId}::uuid AND NOT EXISTS (SELECT 1 FROM compute_checkout_sessions
+    WHERE id = ${personId}::uuid AND EXISTS (SELECT 1 FROM compute_payment_health WHERE ready)
+      AND NOT EXISTS (SELECT 1 FROM compute_checkout_sessions
       WHERE person_id = ${personId}::uuid AND shortfall_micro_usd > 0)`
   return !!person && /^[1-9][0-9]*$/.test(person.id) && buyers.split(",").some(id => id.trim() === person.id)
 }
@@ -218,7 +219,7 @@ export const reconcile = effect (event: string) => {
       WHERE event_id=${event} AND handled_at IS NULL RETURNING event_id`
     if (pending.length) try Effect.logError("billing.receipt.unmatched")
   }
-  try Effect.forEach(targets, ({ id }) => effect {
+  const inspected = try Effect.forEach(targets, ({ id }) => effect {
     const ticket = try claim(id)
     if (ticket) {
       const result = try provider.inspect(id).pipe(Effect.timeout("10 seconds"), Effect.result)
@@ -227,21 +228,25 @@ export const reconcile = effect (event: string) => {
           WHERE id=${id} AND revision=${ticket.revision}::bigint`
         try Effect.logError("billing.inspect.failed")
         if (event) throw result.failure
-        return
+        return false
       }
       try apply(ticket, result.success)
     }
-  }, { concurrency: 2, discard: true })
+    return true
+  }, { concurrency: 2 })
   if (event === "") {
     const orders = try sql<{ id: string }>`UPDATE compute_orders SET next_check=now()+interval '5 minutes'
       WHERE id IN (SELECT id FROM compute_orders WHERE next_check<=now() AND session_id IS NULL
         AND person_id IS NOT NULL ORDER BY next_check LIMIT 3) RETURNING id::text`
-    try Effect.forEach(orders, row => create(row.id).pipe(
-      Effect.catch(() => Effect.logError("billing.order.retry_failed")),
-    ), { discard: true })
-    try audit.pipe(Effect.catch(() => Effect.logError("billing.inventory.failed")))
+    const created = try Effect.forEach(orders, row => create(row.id).pipe(
+      Effect.tapError(() => Effect.logError("billing.order.retry_failed")), Effect.result,
+    ))
+    const inventory = try audit.pipe(Effect.tapError(() => Effect.logError("billing.inventory.failed")), Effect.result)
     const [count] = try sql<{ n: number }>`SELECT count(*)::int AS n FROM compute_payment_review`
-    try Effect.logInfo("billing.reconciliation.complete")
+    if (inspected.every(Boolean) && created.every(result => result._tag === "Success") && inventory._tag === "Success") {
+      try sql`UPDATE compute_audit_progress SET last_reconciled=now()`
+      try Effect.logInfo("billing.reconciliation.complete")
+    } else try Effect.logError("billing.reconciliation.incomplete")
     if (count && count.n > 0) try Effect.logError("billing.reconciliation.review").pipe(Effect.annotateLogs({ cases: count.n }))
   }
 }
