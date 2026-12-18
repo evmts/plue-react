@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { build } from "esbuild"
 import { builtinModules, createRequire, registerHooks } from "node:module"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import nativePath, { dirname, join } from "node:path"
 import test from "node:test"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import vibelang from "vibelang-unplugin/esbuild"
@@ -257,7 +257,7 @@ test("a package left outside the bundle resolves from the package that imports i
       // `inner` is installed for `outer` alone: nothing above `outer` can import it.
       await assert.rejects(import(pathToFileURL(join(root, "src/absent.js")).href))
       assert.equal((await import("smthrs-from:outer!inner")).default, "inner of outer")
-      assert.equal((await import("smthrs-from:outer!node:path")).sep, "/")
+      assert.equal((await import("smthrs-from:outer!node:path")).default, nativePath)
     } finally {
       hooks.deregister()
     }
@@ -275,7 +275,7 @@ test("a require left outside the bundle resolves from the package that requires 
     try {
       const required = createRequire(bundle)
       assert.equal(required("smthrs-from:outer!inner").default, "inner of outer")
-      assert.equal(required("smthrs-from:outer!node:path").sep, "/")
+      assert.equal(required("smthrs-from:outer!node:path"), nativePath)
       assert.throws(() => required("smthrs-from:outer!absent"), { code: "MODULE_NOT_FOUND" })
     } finally {
       hooks.deregister()
