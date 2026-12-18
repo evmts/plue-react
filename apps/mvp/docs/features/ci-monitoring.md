@@ -268,7 +268,8 @@ gh run list --repo smithersai/smithers --workflow canary.yml --event schedule \
    The collector requires `checkoutSha` to match `sha`. Missing evidence stays
    unknown. Never create a receipt by hand or retry a paid launch to investigate it.
 4. **Handled failures** — Check [Cloud outcomes](../../../sh/CLOUD-OBSERVABILITY.md)
-   by stage and compare `http5xx` with invocation errors. Check
+   by stage. Use the [private one-hour log summary](../../../sh/CLOUD-OBSERVABILITY.md#check-an-hour-of-outcomes)
+   to compare `http5xx` with invocation errors and check unresolved executions. Check
    `ci.repo_flow.status` separately from execution success. Escalate any
    incorrect green verdict or missing final publication immediately.
 5. **Handoff** — Record impact, first and latest UTC observations, blind
