@@ -244,7 +244,11 @@ describe("npm-dist-tag.yml", () => {
     expect(probe.run).toBe("node .smithers/flows/release/dist-tag-request.mjs --check-bins")
     expect(probe.if).toBeUndefined()
     expect(probe).not.toHaveProperty("continue-on-error")
-    expect(probe.env).toEqual({ PACKAGE: move.env?.["PACKAGE"], VERSION: move.env?.["VERSION"], TAG: move.env?.["TAG"] })
+    expect(probe.env).toEqual({
+      PACKAGE: move.env?.["PACKAGE"],
+      VERSION: move.env?.["VERSION"],
+      TAG: move.env?.["TAG"]
+    })
   })
 
   // R2-Neon-D3-003: a dispatch from any branch ran that branch's copy of the workflow in the npm-publish environment.
