@@ -1,0 +1,11 @@
+name = "cloud_gifts"
+version = "0.1.0"
+defaultTargets = ["CloudGiftsSpec", "cloud-gifts-spec"]
+
+[[lean_lib]]
+name = "CloudGiftsSpec"
+roots = ["Cost", "CloudGifts"]
+
+[[lean_exe]]
+name = "cloud-gifts-spec"
+root = "Main"
