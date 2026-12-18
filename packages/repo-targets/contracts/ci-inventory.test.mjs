@@ -711,7 +711,7 @@ test("public project copy keeps the support contract out of the short descriptio
     )
   }
   assert.deepEqual(project.support, {
-    summary: "Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.4.0."
+    summary: "Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.15.1. On Node 26, use 26.15.1 or later for the JSON parser security fix."
   })
   const readme = readFileSync(join(root, "README.md"), "utf8")
   const docs = readFileSync(join(root, "apps/site/docs/installation.mdx"), "utf8")
@@ -726,7 +726,7 @@ test("public project copy keeps the support contract out of the short descriptio
   assert.equal(typeof readmeSupport, "string", "README must have a dedicated support section")
   assert.match(
     readmeSupport,
-    /needs Node\.js 22\.19 or later\. The release candidate is certified on Linux with Node 26\.4\.0\./
+    /needs Node\.js 22\.19 or later\. The release candidate is certified on Linux with Node 26\.15\.1\./
   )
   assert.match(readmeSupport, /\[support matrix\]\(https:\/\/smithers\.sh\/docs\/reference\/support-matrix\/\)/)
 })

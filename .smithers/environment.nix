@@ -41,13 +41,13 @@ let
 
   # Node for every gate: the whole pipeline is `pnpm exec smthrs …`.
   # Checksum: the linux-x64 .tar.xz line of
-  # https://nodejs.org/dist/v26.5.0/SHASUMS256.txt.
+  # https://nodejs.org/dist/v26.15.1/SHASUMS256.txt.
   nodejs = pkgs.stdenv.mkDerivation rec {
     pname = "nodejs";
-    version = "26.5.0";
+    version = "26.15.1";
     src = fetchurl {
       url = "https://nodejs.org/dist/v${version}/node-v${version}-linux-x64.tar.xz";
-      sha256 = "9f619528f1db5ddc41dccf54211066fb42228d69a156733c69cb9d6cc92e358c";
+      sha256 = "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae";
     };
     nativeBuildInputs = [ pkgs.autoPatchelfHook ];
     buildInputs = [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
@@ -62,8 +62,8 @@ let
     meta.platforms = [ "x86_64-linux" ];
   };
 
-  # The certified npm both CI files install (`npm@11.16.0`). Node 26.5.0 bundles
-  # 11.17.0, so this one has to win `bin/npm` against the Node package as well
+  # The certified npm both CI files install (`npm@11.16.0`). Node 26.15.1 bundles
+  # 11.21.3, so this one has to win `bin/npm` against the Node package as well
   # as against the base: a priority below `lib.hiPrio`'s -10 does that.
   npm = pkgs.stdenvNoCC.mkDerivation rec {
     pname = "npm";

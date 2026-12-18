@@ -54,14 +54,15 @@ export const maximumExecutableLength = 256
 /**
  * Schema for the Node version requirements this workspace supports.
  *
- * The single entry matches the root `package.json` `engines.node`. A workspace
+ * The first entry matches the workspace floor. Keep the previous declaration
+ * readable for existing build files and recorded plans. A workspace
  * that wants another floor adds it here, which is the point: the set of
  * requirements a PACKAGE.ts file may write is reviewed, not free text.
  *
  * @category schemas
  * @since 0.1.0
  */
-export const NodeVersion = Schema.Literals([">=26.4.0"])
+export const NodeVersion = Schema.Literals([">=26.15.1", ">=26.4.0"])
 
 /**
  * The Node version requirements this workspace supports.
@@ -392,7 +393,7 @@ export function Node(
   if (version === undefined) {
     throw new Error("Runtime.Node requires a manifest or a version")
   }
-  if (version === ">=26.4.0") {
+  if (version === ">=26.15.1" || version === ">=26.4.0") {
     return NodeRuntime.make({
       name: "node",
       version,

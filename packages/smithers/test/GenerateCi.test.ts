@@ -111,7 +111,7 @@ it("generate ci preserves the public GithubCiGen renderer", async () => {
   await writeFile(
     join(root, "PACKAGE.ts"),
     `import { Smithers as S } from "@smthrs/targets"
-const node = S.CiToolchain.Node({ release: "26.4.0" })
+const node = S.CiToolchain.Node({ release: "26.15.1" })
 const unit = S.Shell.Test({ shell: "true" })
 const render = S.GithubCiGen({ mode: "write", jobs: [{
   id: "test", runsOn: "ubuntu-latest",

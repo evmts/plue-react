@@ -10,7 +10,7 @@
   "type": "module",
   "sideEffects": [],
   "engines": {
-    "node": ">=26.4.0"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "check": "vibelang -b tsconfig.json --force",

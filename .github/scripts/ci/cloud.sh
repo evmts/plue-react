@@ -103,8 +103,8 @@ node_pinned_version() {
 # moves, read that release's SHASUMS256.txt and add its row.
 node_digest() {
   case "$1:$2" in
-    26.5.0:x64) printf '22b5f47ad6ae78837e4c2b846019965ce1a06ba143de176102294a1bf44fc677\n' ;;
-    26.5.0:arm64) printf '308e5fe89a82461ba5a6cf15ff5221b2cdbd7ae87600aa72bb3c3fbdc66412d1\n' ;;
+    26.15.1:x64) printf '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd\n' ;;
+    26.15.1:arm64) printf '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5\n' ;;
     *)
       echo "No pinned SHA-256 digest for Node $1 on $2; add its digests from https://nodejs.org/dist/v$1/SHASUMS256.txt" >&2
       return 1

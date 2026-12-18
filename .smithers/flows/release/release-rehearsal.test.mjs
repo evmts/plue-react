@@ -565,7 +565,7 @@ test("the candidate builds smthrs-observe with zig 0.17.1 from zig's own archive
 
 test("the supported Node floor packs and smokes the tarballs and retains its receipt", () => {
   const smoke = step("Pack and smoke-test release artifacts")
-  assert.equal(step("Install the supported Node floor").with["node-version"], "26.4.0")
+  assert.equal(step("Install the supported Node floor").with["node-version"], "26.15.1")
   assert.match(step("Install certified npm for the Node floor").run, /npm install --global 'npm@11\.16\.0'/)
   const names = release.jobs.publish.steps.map((candidate) => candidate.name)
   assert.ok(names.indexOf("Install the supported Node floor") < names.indexOf("Install certified npm for the Node floor"))
@@ -605,22 +605,22 @@ test("the supported Node floor packs and smokes the tarballs and retains its rec
       env: { ...env, MOCK_NODE_VERSION: version }, encoding: "utf8" })
     assert.notEqual(run(smoke.run, "v26.5.0").status, 0, "a skipped setup action cannot mislabel another Node as the floor")
     assert.equal(existsSync(join(env.SMOKE_EVIDENCE_DIR, "node26.json")), false)
-    const floor = run(smoke.run, "v26.4.0")
+    const floor = run(smoke.run, "v26.15.1")
     assert.equal(floor.status, 0, floor.stderr)
-    assert.deepEqual(JSON.parse(readFileSync(join(env.SMOKE_EVIDENCE_DIR, "node26.json"), "utf8")), { bytes: "fixed candidate bytes", node: "v26.4.0" })
+    assert.deepEqual(JSON.parse(readFileSync(join(env.SMOKE_EVIDENCE_DIR, "node26.json"), "utf8")), { bytes: "fixed candidate bytes", node: "v26.15.1" })
     const calls = readFileSync(env.TRACE, "utf8").trim().split("\n").map((line) => JSON.parse(line))
     // The installed packages are proved on the same pack: `smithers-ci` from its tarball, and `smthrs` as one file.
     assert.deepEqual(calls, [
-      [".smithers/flows/release/pack-release.mjs", env.PACK_DIR, "v26.4.0"],
-      [".smithers/flows/release/observe-gate.mjs", env.PACK_DIR, "v26.4.0"],
-      [".smithers/flows/release/smoke-release.mjs", env.PACK_DIR, "v26.4.0"],
-      ["packages/ci/test/package/tarball.e2e.mjs", env.PACK_DIR, "v26.4.0"],
-      ["packages/smithers/test/published-layout.e2e.mjs", env.PACK_DIR, "v26.4.0"]
+      [".smithers/flows/release/pack-release.mjs", env.PACK_DIR, "v26.15.1"],
+      [".smithers/flows/release/observe-gate.mjs", env.PACK_DIR, "v26.15.1"],
+      [".smithers/flows/release/smoke-release.mjs", env.PACK_DIR, "v26.15.1"],
+      ["packages/ci/test/package/tarball.e2e.mjs", env.PACK_DIR, "v26.15.1"],
+      ["packages/smithers/test/published-layout.e2e.mjs", env.PACK_DIR, "v26.15.1"]
     ])
     // A red gate fails the step with its exit code, and the gates after it do not run.
     rmSync(env.TRACE)
     const red = spawnSync("bash", ["-e", "-c", smoke.run], { cwd: root,
-      env: { ...env, MOCK_NODE_VERSION: "v26.4.0", MOCK_RED_GATE: "packages/ci/test/package/tarball.e2e.mjs" }, encoding: "utf8" })
+      env: { ...env, MOCK_NODE_VERSION: "v26.15.1", MOCK_RED_GATE: "packages/ci/test/package/tarball.e2e.mjs" }, encoding: "utf8" })
     assert.equal(red.status, 7, red.stderr)
     assert.match(red.stderr, /packages\/ci\/test\/package\/tarball\.e2e\.mjs failed with exit 7/)
     assert.deepEqual(readFileSync(env.TRACE, "utf8").trim().split("\n").map((line) => JSON.parse(line)[0]), [
@@ -931,19 +931,19 @@ test("the driver switches PATH to the toolchain each setup-node step pins", () =
       "      - name: Install the supported Node floor",
       "        uses: actions/setup-node@v4",
       "        with:",
-      "          node-version: 26.4.0",
+      "          node-version: 26.15.1",
       "      - name: Gate on the floor line",
-      "        run: test \"$(node --version)\" = 'v26.4.0'"
+      "        run: test \"$(node --version)\" = 'v26.15.1'"
     ].join("\n"))
     const result = spawnSync(process.execPath, [
       join(root, ".smithers/flows/release/release-rehearsal.mjs"), "--workflow", "workflow.yml",
       "--transcript", join(root, "transcript.json"),
-      "--node", `26.5.0=${toolchain("26.5.0")}`, "--node", `26.4.0=${toolchain("26.4.0")}`
+      "--node", `26.5.0=${toolchain("26.5.0")}`, "--node", `26.15.1=${toolchain("26.15.1")}`
     ], { encoding: "utf8", timeout: 30_000 })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     const transcript = JSON.parse(readFileSync(join(root, "transcript.json"), "utf8"))
     assert.deepEqual(transcript.steps.map((entry) => entry.status), ["skipped", "passed", "skipped", "passed"])
-    assert.match(result.stdout, /PATH now resolves Node 26\.4\.0/)
+    assert.match(result.stdout, /PATH now resolves Node 26\.15\.1/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

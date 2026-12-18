@@ -24,6 +24,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
       - name: Distribution release contracts
         run: node --test packages/repo-targets/contracts/mac-distribution.test.mjs

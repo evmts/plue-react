@@ -100,7 +100,7 @@ export default Flow.make("smithers/Release", {
             Node.bindPlanned(Checks.call({ evidence: validated }), (checked) =>
               Node.bindPlanned(Build.call({ evidence: checked }), (built) =>
                 Node.bindPlanned(Pack.call({ evidence: built }), (candidate) =>
-                  Node.bindPlanned(Smoke.call({ candidate, runtime: "26.4.0" }), (smoked) =>
+                  Node.bindPlanned(Smoke.call({ candidate, runtime: "26.15.1" }), (smoked) =>
                     Node.bindPlanned(VerifyCandidate.call({ input, candidate: smoked }), (verified) => {
                       if (input.dryRun) {
                         return Outcome.call({

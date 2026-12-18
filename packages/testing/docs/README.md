@@ -36,7 +36,7 @@ npm install @smthrs/testing@next effect
 
 `vitest` and
 `@effect/vitest` are optional peers, needed only by the `Vitest` adapter.
-Node.js 26.4.0 or later is required. [Installation](./installation.md) has the
+Node.js 26.15.1 or later is required. [Installation](./installation.md) has the
 rest.
 
 ## Certify an engine in fifteen lines

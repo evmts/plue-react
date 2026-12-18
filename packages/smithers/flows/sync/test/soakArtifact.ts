@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
  * `.node-version` and the rows of the scheduled `sync-long-soak` matrix. The
  * workload refuses any other runtime before its first cycle.
  */
-export const nodeReleases = ["26.4.0", "26.5.0", "26.10.0"] as const
+export const nodeReleases = ["26.15.1"] as const
 export const isSupportedNode = (version: string): boolean => nodeReleases.some((release) => version === `v${release}`)
 
 export const slopeBudgets = {
@@ -49,7 +49,7 @@ export interface Expectation {
   minimumMinutes: number
   /** The producer's seed, when the schedule fixes one. */
   seed?: number
-  /** The scheduled Node release, such as `26.10.0`, when the schedule fixes one. */
+  /** The scheduled Node release, such as `26.15.1`, when the schedule fixes one. */
   node?: string
 }
 export const slope = (samples: ReadonlyArray<Sample>, metric: Metric): number => {

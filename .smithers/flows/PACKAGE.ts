@@ -292,7 +292,7 @@ const codingProjectInputs = [
 const bun = Smithers.Runtime.Bun({ version: ">=1.4.0" })
 
 // Existing policy integration uses actual JJ and the Node SQLite fixture.
-const node = Smithers.Runtime.Node({ version: ">=26.4.0", imports: ["vibelang/register"] })
+const node = Smithers.Runtime.Node({ version: ">=26.15.1", imports: ["vibelang/register"] })
 
 const coding = Smithers.NodeTest({
   runtime: node,

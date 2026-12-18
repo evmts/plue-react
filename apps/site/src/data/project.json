@@ -1,7 +1,7 @@
 {
   "description": "Smithers maintains your codebase. It turns issues into tested changes for you to review. Flows beside your code define how.",
   "support": {
-    "summary": "Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.4.0."
+    "summary": "Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.15.1. On Node 26, use 26.15.1 or later for the JSON parser security fix."
   },
   "tagline": "Durable flows with a build system's cache",
   "animation": {

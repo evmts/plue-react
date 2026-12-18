@@ -12,7 +12,7 @@ as Effect code.
 
 ## Prerequisites
 
-- Node.js 26.4.0 or later, and pnpm.
+- Node.js 26.15.1 or later, and pnpm.
 - `@smthrs/fs`, `@smthrs/core`, `effect`, and `@effect/platform-node` resolvable
   from your program.
 

@@ -87,7 +87,7 @@ jobs:
           sparse-checkout: .smithers/flows/release
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
       - name: Install and verify the requested CLI
         env:
           PACKAGE: ${{ inputs.package }}
@@ -131,7 +131,7 @@ jobs:
       # checkout, and it runs before this job holds any registry credential.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
       - name: Check the request
         run: node .smithers/flows/release/dist-tag-request.mjs
         shell: bash
@@ -144,7 +144,7 @@ jobs:
       - name: Configure the npm registry
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
           registry-url: https://registry.npmjs.org
       - name: Install OIDC-capable npm
         env:

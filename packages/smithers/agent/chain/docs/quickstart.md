@@ -14,7 +14,7 @@ is TypeScript; the [VibeLang tab](#the-same-walkthrough-in-vibelang) runs steps
 
 ## 1. Get the package
 
-A chain runs on Node.js 26.4.0 or later and pulls in
+A chain runs on Node.js 26.15.1 or later and pulls in
 [Effect](https://effect.website), which every sample below imports.
 [Installation](./installation.md) covers where to get the package, the import
 paths it exposes, and the services a run needs.

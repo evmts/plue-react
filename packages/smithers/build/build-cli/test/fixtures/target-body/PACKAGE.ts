@@ -62,7 +62,7 @@ const generate = S.Generate({
   args: ["-e", "require('node:fs').writeFileSync('generated.txt', 'generated\\n')"],
   changes: ["generated.txt"]
 })
-const node = S.CiToolchain.Node({ runtime, release: "26.4.0" })
+const node = S.CiToolchain.Node({ runtime, release: "26.15.1" })
 const ci = S.GithubCiGen({
   packageManager,
   mode: "write",

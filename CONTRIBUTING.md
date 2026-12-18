@@ -20,9 +20,9 @@ page documents the catalog names).
 Use the Node release in `.node-version` at the root. It is the one release CI
 installs and the Cloud runner bootstraps, and fnm, nvm and asdf read that file,
 so `fnm use` or `nvm use` in the checkout gives you the same Node the gates run.
-Published packages support a wider range (`engines.node`, Node 26.4.0 or
-later); that floor is what consumers may run, not what this workspace develops
-on. Install the pinned package manager (`pnpm@11.25.0`), then
+The workspace and release smoke tests require Node 26.15.1 or later. The CLI
+also supports Node 22.19 and Node 24. Avoid earlier Node 26 releases due to
+[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability). Install the pinned package manager (`pnpm@11.25.0`), then
 dependencies with `pnpm install`.
 
 Repository flow tests that select an explicit Node runtime also declare
@@ -447,12 +447,12 @@ gh workflow run release.yml -f releaseTag=v<version> -f dryRun=true
 `node .smithers/flows/release/release-rehearsal.mjs --tag v<version>` runs the same workflow's
 `run:` bodies locally, against the tree you have. The workflow runs the gates
 on the repository's pinned Node (`.node-version`) and the smoke test on the
-supported floor, Node 26.4.0, and each `setup-node` step switches PATH to the
+supported floor, Node 26.15.1, and each `setup-node` step switches PATH to the
 toolchain pinned for its version, so pass a bin directory for it:
 
 ```sh
 node .smithers/flows/release/release-rehearsal.mjs --tag v<version> \
-  --node 26.4.0=/path/to/node-26.4.0/bin
+  --node 26.15.1=/path/to/node-26.15.1/bin
 ```
 
 A version with no `--node` pin keeps the toolchain already on PATH, and the

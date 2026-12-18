@@ -25,7 +25,7 @@
     "live-query"
   ],
   "engines": {
-    "node": ">=26.4.0"
+    "node": ">=26.15.1"
   },
   "sideEffects": false,
   "exports": {

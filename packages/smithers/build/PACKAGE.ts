@@ -299,7 +299,7 @@ export const template = Smithers.PackageJsonTemplate.make({
   license: "MIT",
   author: "Smithers",
   sideEffects: [],
-  engines: { node: ">=26.4.0" },
+  engines: { node: ">=26.15.1" },
   scripts: Smithers.PackageJsonTemplate.standardScripts
 })
 

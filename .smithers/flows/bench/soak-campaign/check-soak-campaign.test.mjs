@@ -9,7 +9,7 @@ import { expectation } from "./check-soak-campaign.mjs"
 import { parseWorkflow } from "../../release/release-rehearsal.mjs"
 
 const artifact = () => ({ schemaVersion: 1, status: "complete",
-  runtime: { node: "v26.10.0", platform: "linux", arch: "x64" },
+  runtime: { node: "v26.15.1", platform: "linux", arch: "x64" },
   candidate: { head: "a".repeat(40), dirty: false, sourceSha256: "b".repeat(64) },
   workload: { requestedMinutes: 1, warmupMs: 20_000, sampleIntervalMs: 10_000, seed: 20260904 },
   samples: [20_000, 30_000, 40_000, 50_000, 60_000].map((elapsedMs, index) => ({ elapsedMs, cycle: index + 1,
@@ -36,7 +36,7 @@ test("the soak CLI runs the package verifier against the scheduled row and print
   const path = join(directory, "soak.json")
   try {
     writeFileSync(path, JSON.stringify(artifact()))
-    const passed = check(path, { SMITHERS_SOAK_MINUTES: "1", SMITHERS_SOAK_SEED: "20260904", SMITHERS_SOAK_NODE: "26.10.0" })
+    const passed = check(path, { SMITHERS_SOAK_MINUTES: "1", SMITHERS_SOAK_SEED: "20260904", SMITHERS_SOAK_NODE: "26.15.1" })
     assert.equal(passed.status, 0, passed.stderr)
     assert.deepEqual(JSON.parse(passed.stdout), { minutes: 1, seed: 20260904, samples: 5, growth: artifact().slopes })
     for (const [env, reason] of [
@@ -60,7 +60,7 @@ test("scheduled soak executes the scaled producer, verifies even on failure and 
   const workflow = parseWorkflow(readFileSync(new URL("../../../../.github/workflows/reliability.yml", import.meta.url), "utf8"))
   assert.ok(workflow.on.schedule.length > 0)
   const job = workflow.jobs["sync-long-soak"]
-  assert.deepEqual(job.strategy.matrix.node, ["26.4.0", "26.10.0"])
+  assert.deepEqual(job.strategy.matrix.node, ["26.15.1"])
   for (const row of job.strategy.matrix.node) assert.ok(nodeReleases.includes(row), `the verifier accepts the ${row} row`)
   assert.equal(job.strategy["fail-fast"], false)
   assert.equal(job.env.SMITHERS_SOAK_NODE, "${{ matrix.node }}")

@@ -16,7 +16,7 @@ const secrets = {
 const reader = {
   id: "reader",
   runsOn: "ubuntu-latest",
-  toolchain: CiToolchain.Needs({ runtimes: [CiToolchain.Node({ runtime, release: "26.4.0" })] }),
+  toolchain: CiToolchain.Needs({ runtimes: [CiToolchain.Node({ runtime, release: "26.15.1" })] }),
   steps: [{ verb: S.Verb.Ci, pattern: "//packages/..." }]
 }
 const declaration = {

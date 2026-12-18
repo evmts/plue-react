@@ -28,7 +28,7 @@ npm install @smthrs/testing@next effect
 `effect` is a required peer at exactly `4.1.1`. `vitest` and
 `@effect/vitest` are optional peers, needed only by the `Vitest` adapter.
 Everything else runs under any runner, because an assertion is an ordinary
-`Effect` and a conformance case is a plain value. Node.js 26.4.0 or later is
+`Effect` and a conformance case is a plain value. Node.js 26.15.1 or later is
 required.
 
 ## What is in it

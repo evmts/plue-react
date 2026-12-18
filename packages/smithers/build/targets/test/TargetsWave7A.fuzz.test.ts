@@ -24,7 +24,7 @@ const assertPassed = <A, E>(report: Fuzz.Report<A, E>): void => {
 }
 
 const baseToolchain = (): CiToolchain.Toolchain =>
-  CiToolchain.Needs({ runtimes: [CiToolchain.Node({ release: "26.4.0" })] })
+  CiToolchain.Needs({ runtimes: [CiToolchain.Node({ release: "26.15.1" })] })
 
 const baseJob = (overrides: Partial<GithubCiGen.Job> = {}): GithubCiGen.Job => ({
   id: "ci",
@@ -519,7 +519,7 @@ describe("@smthrs/targets Wave-7A: GithubWorkflow parser/shell scanner, GithubCi
                       toolchain: CiToolchain.Needs({
                         runtimes: [
                           pkgMgr === "pnpm"
-                            ? CiToolchain.Node({ release: "26.4.0" })
+                            ? CiToolchain.Node({ release: "26.15.1" })
                             : CiToolchain.Bun({ release: "1.4.1" })
                         ],
                         rust: CiToolchain.Rust({ cache: true }),

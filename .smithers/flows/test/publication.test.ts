@@ -54,7 +54,7 @@ const fixture = async (
   }
   await writeFile(join(repo.root, directory, "manifest.json"), JSON.stringify(packages))
   await writeFile(join(repo.root, directory, "release-manifest.json"), JSON.stringify(manifest))
-  for (const runtime of ["26.4.0"]) {
+  for (const runtime of ["26.15.1"]) {
     const smoke = { schemaVersion: 1, status: "passed", candidateIntegrity: hash, toolchain: { node: `v${runtime}` } }
     await writeFile(join(repo.root, directory, `smoke-node-${runtime}.json`), JSON.stringify(smoke))
     await writeFile(join(repo.root, directory, "smoke-evidence.json"), JSON.stringify(smoke))
@@ -82,14 +82,16 @@ const fixture = async (
         assert.equal(command, "npm")
         assert.equal(registry.size, packages.length)
         assert.equal(versionViews.size, packages.length)
+        const spec = args[2]!
+        const separator = spec.lastIndexOf("@")
+        tags.set(`${spec.slice(0, separator)}:${args[3]}`, spec.slice(separator + 1))
         promotions.push([...args])
         return ""
       }
       if (args[0] === "view" && args[2]?.startsWith("dist-tags.")) {
         assert.equal(command, "npm")
-        if (tagRead) return tagRead()
         const current = tags.get(`${args[1]}:${args[2].slice("dist-tags.".length)}`)
-        return current === undefined ? "" : JSON.stringify(current)
+        return current === undefined ? tagRead?.() ?? "" : JSON.stringify(current)
       }
       if (args[0] === "view" && args[2] === "name") {
         assert.equal(command, "npm")
@@ -121,7 +123,7 @@ const fixture = async (
   return { ...repo, directory, candidate, packages, registry, publishes, promotions, tags, ops, input }
 }
 
-test("the publisher rechecks both runtime receipts and publishes only missing exact packages", async (test) => {
+test("the publisher rechecks the runtime receipt and publishes only missing exact packages", async (test) => {
   const state = await fixture(test)
   const verified = await state.ops.verifyCandidate({ input: state.input, candidate: state.candidate })
   // The fixture stocks the registry with every package but the last, so exactly one is
@@ -258,8 +260,8 @@ test("registry conflicts, tampered smoke receipts and stale source each refuse t
   assert.equal(state.publishes.length, 0)
   state.registry.set(`${entry.name}@${entry.version}`, entry.integrity)
   await writeFile(
-    join(state.root, state.directory, "smoke-node-26.4.0.json"),
-    JSON.stringify({ status: "passed", candidateIntegrity: "wrong", toolchain: { node: "v26.4.0" } })
+    join(state.root, state.directory, "smoke-node-26.15.1.json"),
+    JSON.stringify({ status: "passed", candidateIntegrity: "wrong", toolchain: { node: "v26.15.1" } })
   )
   await assert.rejects(state.ops.publish({ input: state.input, candidate: state.candidate }), /Missing verified Node/)
   assert.equal(state.publishes.length, 0)

@@ -73,7 +73,7 @@ In the five-case experiment in [How Smithers Flows work](./packages/smithers/flo
 
 ## Smithers CI: CI that optimizes itself to your codebase (`smithers-ci`)
 
-[Smithers CI](https://ci.smithers.sh) is fast, correct CI that optimizes itself to your codebase—tracing exact file inputs to reuse unchanged checks and learning from past PRs to run likely failures first on your existing CI. It specializes in TypeScript projects and works with any CI. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
+[Smithers CI](https://ci.smithers.sh) is fast, correct CI that optimizes itself to your codebase, tracing exact file inputs to reuse unchanged checks and learning from past PRs to run likely failures first on your existing CI. It specializes in TypeScript projects and works with any CI. Replay supported checks in a trusted checkout on Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project’s tools.
 
 ```bash
 bunx smithers-ci@1.0.0-rc.23 --commits 10
@@ -91,7 +91,7 @@ For local execution and authoring, use the CLI and libraries described below.
 
 ## Supported platforms
 
-Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.4.0. See the [support matrix](https://smithers.sh/docs/reference/support-matrix/).
+Smithers needs Node.js 22.19 or later. The release candidate is certified on Linux with Node 26.15.1. On Node 26, use 26.15.1 or later for the JSON parser security fix. See the [support matrix](https://smithers.sh/docs/reference/support-matrix/).
 
 ## Install
 

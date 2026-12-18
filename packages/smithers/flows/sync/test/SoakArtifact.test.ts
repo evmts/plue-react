@@ -36,7 +36,7 @@ const fixture = (): Artifact => {
   return {
     schemaVersion: 1,
     status: "complete",
-    runtime: { node: "v26.10.0", platform: "darwin", arch: "arm64" },
+    runtime: { node: "v26.15.1", platform: "darwin", arch: "arm64" },
     candidate: { head: "a".repeat(40), dirty: true, sourceSha256: "b".repeat(64) },
     workload: { requestedMinutes: 1, warmupMs: 20_000, sampleIntervalMs: 10_000, seed: 20260904 },
     samples,
@@ -56,14 +56,14 @@ describe("scheduled soak artifact contract", () => {
     const artifact = fixture()
     artifact.runtime.node = `v${pinnedNode}`
     verify(artifact, { minimumMinutes: 1 })
-    for (const node of ["v26.11.0", "26.10.0", "v22.19.0", ""]) {
+    for (const node of ["v26.11.0", "26.15.1", "v22.19.0", ""]) {
       expect(isSupportedNode(node)).toBe(false)
       artifact.runtime.node = node
       expect(() => verify(artifact, { minimumMinutes: 1 })).toThrow(/not a supported Node runtime/)
     }
   })
   it("holds the receipt to the schedule's row, seed and minutes when they are stated", () => {
-    verify(fixture(), { minimumMinutes: 1, seed: 20260904, node: "26.10.0" })
+    verify(fixture(), { minimumMinutes: 1, seed: 20260904, node: "26.15.1" })
     expect(() => verify(fixture(), { minimumMinutes: 1, node: "26.4.0" })).toThrow(/runtime mismatch/)
     expect(() => verify(fixture(), { minimumMinutes: 1, seed: 8 })).toThrow(/seed mismatch/)
     expect(() => verify(fixture(), { minimumMinutes: 4 })).toThrow(/minutes mismatch/)

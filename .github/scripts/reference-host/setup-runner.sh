@@ -51,8 +51,8 @@ readonly RUNNER_PATH=$TOOLS/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # release ci.yml installs and the bun version CI installs. Hashes are the publishers' own:
 # nodejs.org SHASUMS256.txt, the bun release's SHASUMS256.txt, go.dev/dl, and
 # the npm registry's dist.integrity for pnpm.
-readonly NODE_VERSION=26.5.0
-readonly NODE_SHA256=ee920559aaa2391569cff4d737e3b83963430e3a14dedd91bfe0ff53171b5af9
+readonly NODE_VERSION=26.15.1
+readonly NODE_SHA256=61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515
 readonly BUN_VERSION=1.4.1
 readonly BUN_SHA256=d8973ce835fa7867e5cc79afee6fc6f1ae0117aa4bd5fc2546fd00c512f71386
 readonly GO_VERSION=1.26.8

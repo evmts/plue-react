@@ -373,12 +373,11 @@ jobs:
           fi
         shell: bash
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
-      # The supported floor, not the repository's pinned Node: the gates start on
-      # the oldest Node a consumer may run (pack-release.test.mjs holds this
-      # step to it), and "Select the repository's pinned Node" switches below.
+      # Test the supported Node 26 floor before selecting the workspace pin.
+      # pack-release.test.mjs checks this step even when those versions match.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.4.0
+          node-version: 26.15.1
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - name: Install certified npm
@@ -672,7 +671,7 @@ jobs:
         if: env.CANDIDATE_RUN_ID == '' && matrix.lane != 'gates'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.4.0
+          node-version: 26.15.1
           registry-url: https://registry.npmjs.org
       - name: Install certified npm for the Node floor
         if: env.CANDIDATE_RUN_ID == '' && matrix.lane != 'gates'
@@ -687,7 +686,7 @@ jobs:
           SMOKE_EVIDENCE_DIR: ${{ runner.temp }}/release-smoke-evidence
           SMITHERS_NATIVE_HELPERS_DIR: ${{ runner.temp }}/smithers-native
         run: |
-          test "$(node --version)" = 'v26.4.0'
+          test "$(node --version)" = 'v26.15.1'
           test "$(npm --version)" = '11.16.0'
           mkdir -p "$SMOKE_EVIDENCE_DIR"
           # The supported Node floor runs the pack and every gate on the
@@ -879,7 +878,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-candidate-${{ github.run_id }}
@@ -950,7 +949,7 @@ jobs:
         shell: bash
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 26.5.0
+          node-version: 26.15.1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: installer-*

@@ -155,7 +155,7 @@ describe.skipIf(!present)("CI jobs in real containers", () => {
     expect(containers.size).toBe(2)
     for (const id of containers.values()) {
       expect(docker(["exec", "-w", WORKSPACE, id, "git", "rev-parse", "HEAD"]).stdout.trim()).toBe(sha)
-      expect(docker(["exec", id, "node", "--version"]).stdout.trim()).toBe("v26.5.0")
+      expect(docker(["exec", id, "node", "--version"]).stdout.trim()).toBe("v26.15.1")
       expect(docker(["exec", id, "pnpm", "--version"]).stdout.trim()).toBe("11.25.0")
     }
   }, 300_000)

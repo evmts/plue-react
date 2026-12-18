@@ -75,7 +75,7 @@ PackageManager.layerPnpm({
   requirement: ">=11.0.0"
 }).pipe(
   Layer.provide(Runtime.layerNode({
-    requirement: ">=26.4.0",
+    requirement: ">=26.15.1",
     platform: { os: "linux", arch: "x64", libc: "glibc" },
     environment: process.env
   }))

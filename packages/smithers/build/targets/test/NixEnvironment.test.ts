@@ -227,7 +227,7 @@ describe("CiToolchain.Nix", () => {
     expect(() =>
       CiToolchain.Needs({
         nix,
-        runtimes: [CiToolchain.Node({ runtime, release: "26.4.0" })],
+        runtimes: [CiToolchain.Node({ runtime, release: "26.15.1" })],
         jj: CiToolchain.Jj({ release: "0.39.0" })
       })
     ).toThrowError(/a Nix environment supplies the toolchain; remove runtimes, jj from the job/)

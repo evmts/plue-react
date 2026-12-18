@@ -3,9 +3,9 @@ import * as Runtime from "../src/Runtime.ts"
 
 describe("Runtime declarations", () => {
   it("hardcodes the name of each variant", () => {
-    expect(Runtime.Node({ version: ">=26.4.0" })).toEqual({
+    expect(Runtime.Node({ version: ">=26.15.1" })).toEqual({
       name: "node",
-      version: ">=26.4.0",
+      version: ">=26.15.1",
       executable: "node"
     })
     expect(Runtime.Bun({ version: ">=1.4.0" })).toEqual({
@@ -17,7 +17,7 @@ describe("Runtime declarations", () => {
 
   it("discriminates the union on `name`", () => {
     const declarations: ReadonlyArray<Runtime.NodeRuntime | Runtime.BunRuntime> = [
-      Runtime.Node({ version: ">=26.4.0" }),
+      Runtime.Node({ version: ">=26.15.1" }),
       Runtime.Bun({ version: ">=1.4.0" })
     ]
     const versions = declarations.map((runtime) => {
@@ -35,7 +35,7 @@ describe("Runtime declarations", () => {
         }
       }
     })
-    expect(versions).toEqual([">=26.4.0", ">=1.4.0"])
+    expect(versions).toEqual([">=26.15.1", ">=1.4.0"])
   })
 
   it("routes versions outside the PACKAGE.ts enumeration to the WORKSPACE.ts declaration", () => {
@@ -46,7 +46,7 @@ describe("Runtime declarations", () => {
     const pinned = Runtime.Node({ version: "24.9.0" })
     expect(Runtime.isNodeDeclaration(pinned)).toBe(true)
     expect(Runtime.isRuntime(pinned)).toBe(false)
-    expect(() => Runtime.Bun({ version: ">=26.4.0" })).toThrow()
+    expect(() => Runtime.Bun({ version: ">=26.15.1" })).toThrow()
   })
 
   it("rejects missing Node options and admits an exact Bun workspace pin", () => {
@@ -60,24 +60,24 @@ describe("Runtime declarations", () => {
   })
 
   it("honours an executable override and rejects unusable ones", () => {
-    expect(Runtime.Node({ version: ">=26.4.0", executable: "/opt/node/bin/node" }).executable).toBe(
+    expect(Runtime.Node({ version: ">=26.15.1", executable: "/opt/node/bin/node" }).executable).toBe(
       "/opt/node/bin/node"
     )
-    expect(() => Runtime.Node({ version: ">=26.4.0", executable: "  " })).toThrow(/must not be empty/)
-    expect(() => Runtime.Node({ version: ">=26.4.0", executable: "node\u0000" }))
+    expect(() => Runtime.Node({ version: ">=26.15.1", executable: "  " })).toThrow(/must not be empty/)
+    expect(() => Runtime.Node({ version: ">=26.15.1", executable: "node\u0000" }))
       .toThrow(/without control characters/)
-    expect(() => Runtime.Node({ version: ">=26.4.0", executable: "a".repeat(257) })).toThrow(
+    expect(() => Runtime.Node({ version: ">=26.15.1", executable: "a".repeat(257) })).toThrow(
       /bounded well-formed text/
     )
   })
 
   it("recognises only the declared variants", () => {
-    expect(Runtime.isRuntime(Runtime.Node({ version: ">=26.4.0" }))).toBe(true)
+    expect(Runtime.isRuntime(Runtime.Node({ version: ">=26.15.1" }))).toBe(true)
     expect(Runtime.isRuntime(Runtime.Bun({ version: ">=1.4.0" }))).toBe(true)
     expect(Runtime.isRuntime({ name: "deno", version: "2.1.4", executable: "deno" })).toBe(false)
     expect(Runtime.isRuntime({ name: "node", version: "24.9.0", executable: "node" })).toBe(false)
-    expect(Runtime.isRuntime({ name: "bun", version: ">=26.4.0", executable: "bun" })).toBe(false)
-    expect(Runtime.isRuntime({ name: "node", version: ">=26.4.0", executable: "" })).toBe(false)
+    expect(Runtime.isRuntime({ name: "bun", version: ">=26.15.1", executable: "bun" })).toBe(false)
+    expect(Runtime.isRuntime({ name: "node", version: ">=26.15.1", executable: "" })).toBe(false)
     expect(Runtime.isRuntime({ name: "node" })).toBe(false)
     expect(Runtime.isRuntime(null)).toBe(false)
     expect(Runtime.isRuntime("node")).toBe(false)
@@ -93,7 +93,7 @@ describe("Runtime declarations", () => {
   })
 
   it("builds argv for a script and for an inline program", () => {
-    const runtime = Runtime.Node({ version: ">=26.4.0" })
+    const runtime = Runtime.Node({ version: ">=26.15.1" })
     expect(Runtime.run(runtime, ["build.mjs", "--check"])).toEqual(["node", "build.mjs", "--check"])
     expect(Runtime.evaluate(runtime, "console.log(1)", ["x"])).toEqual([
       "node",
@@ -111,7 +111,7 @@ describe("Runtime declarations", () => {
   it("preloads a Node runtime's imports before every program it runs", () => {
     // A workspace whose sources need a loader, such as VibeLang's
     // vibelang/register for .vibe modules, declares it once here.
-    const runtime = Runtime.Node({ version: ">=26.4.0", imports: ["vibelang/register", "./hooks.mjs"] })
+    const runtime = Runtime.Node({ version: ">=26.15.1", imports: ["vibelang/register", "./hooks.mjs"] })
     expect(runtime.imports).toEqual(["vibelang/register", "./hooks.mjs"])
     const preloads = ["--import=vibelang/register", "--import=./hooks.mjs"]
     expect(Runtime.run(runtime, ["build.mjs"])).toEqual(["node", ...preloads, "build.mjs"])
@@ -129,7 +129,7 @@ describe("Runtime declarations", () => {
   it("hands a Node runtime's imports to descendant processes through NODE_OPTIONS", () => {
     // Argv preloads reach only the program the argv starts; a child that
     // program spawns inherits the environment instead.
-    const runtime = Runtime.Node({ version: ">=26.4.0", imports: ["vibelang/register", "./hooks.mjs"] })
+    const runtime = Runtime.Node({ version: ">=26.15.1", imports: ["vibelang/register", "./hooks.mjs"] })
     const tokens = `${Runtime.importTokenPrefix}vibelang/register} ${Runtime.importTokenPrefix}./hooks.mjs}`
     expect(Runtime.environment(runtime)).toEqual({ NODE_OPTIONS: tokens })
     expect(Runtime.environment(runtime, { CI: "1", NODE_OPTIONS: "--no-warnings" })).toEqual({
@@ -141,15 +141,15 @@ describe("Runtime declarations", () => {
     expect(Runtime.environment(runtime, { node_options: "--no-warnings" })).toEqual({
       NODE_OPTIONS: `${tokens} --no-warnings`
     })
-    for (const plain of [Runtime.Node({ version: ">=26.4.0" }), Runtime.Bun({ version: ">=1.4.0" }), undefined]) {
+    for (const plain of [Runtime.Node({ version: ">=26.15.1" }), Runtime.Bun({ version: ">=1.4.0" }), undefined]) {
       expect(Runtime.environment(plain, { NODE_OPTIONS: "--no-warnings" })).toEqual({ NODE_OPTIONS: "--no-warnings" })
       expect(Runtime.environment(plain)).toEqual({})
     }
   })
 
   it("keeps a runtime without imports exactly as before", () => {
-    expect(Runtime.Node({ version: ">=26.4.0", imports: [] })).toEqual(Runtime.Node({ version: ">=26.4.0" }))
-    expect(Runtime.Node({ version: ">=26.4.0" })).not.toHaveProperty("imports")
+    expect(Runtime.Node({ version: ">=26.15.1", imports: [] })).toEqual(Runtime.Node({ version: ">=26.15.1" }))
+    expect(Runtime.Node({ version: ">=26.15.1" })).not.toHaveProperty("imports")
   })
 
   it("carries imports on the WORKSPACE.ts declaration forms", () => {
@@ -160,9 +160,9 @@ describe("Runtime declarations", () => {
 
   it("refuses an import that is not one bounded module specifier", () => {
     for (const specifier of ["", " vibelang/register", "-e", "a b", "x\u0000", "y\n", "z".repeat(257)]) {
-      expect(() => Runtime.Node({ version: ">=26.4.0", imports: [specifier] })).toThrow(/runtime import/)
+      expect(() => Runtime.Node({ version: ">=26.15.1", imports: [specifier] })).toThrow(/runtime import/)
     }
-    expect(() => Runtime.Node({ version: ">=26.4.0", imports: "vibelang/register" as never })).toThrow(
+    expect(() => Runtime.Node({ version: ">=26.15.1", imports: "vibelang/register" as never })).toThrow(
       /runtime imports/
     )
   })

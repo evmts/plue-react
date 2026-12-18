@@ -148,9 +148,9 @@ const nodeModules = Smithers.Install({
 const environmentToolchain = Smithers.Environment.Toolchain({
   downloads: {
     node: {
-      version: "26.5.0",
-      url: "https://nodejs.org/dist/v26.5.0/node-v26.5.0-linux-arm64.tar.xz",
-      sha256: "036df0b49662ebb350eb56f1cac603699b1e9ed1e2603ee129fefda473479030"
+      version: "26.15.1",
+      url: "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz",
+      sha256: "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420"
     },
     pnpm: {
       version: "11.25.0",

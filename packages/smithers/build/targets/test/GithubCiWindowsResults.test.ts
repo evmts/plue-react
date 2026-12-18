@@ -38,7 +38,7 @@ it("runs generated Windows matrix gates and retains distinct passing and failing
         os: "windows-latest",
         advisory: true
       }],
-      toolchain: CiToolchain.Needs({ runtimes: [CiToolchain.Node({ runtime, release: "26.4.0" })] }),
+      toolchain: CiToolchain.Needs({ runtimes: [CiToolchain.Node({ runtime, release: "26.15.1" })] }),
       steps: [
         { name: "Passing gate", verb: Verb.Test, pattern: "//:pass" },
         { name: "Failing gate", verb: Verb.Test, pattern: "//:fail" }

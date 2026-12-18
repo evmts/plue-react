@@ -60,7 +60,7 @@ export const Pack = Action.make("release/pack", {
   nondeterministic: true
 })
 export const Smoke = Action.make("release/smoke", {
-  payload: { candidate: Candidate, runtime: Schema.Literals(["26.4.0"]) },
+  payload: { candidate: Candidate, runtime: Schema.Literals(["26.15.1"]) },
   success: Candidate,
   error: ReleaseError,
   nondeterministic: true

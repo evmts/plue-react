@@ -12,7 +12,7 @@ against it. Nothing is stubbed but the storage.
 
 ## Prerequisites
 
-- Node.js 26.4.0 or later.
+- Node.js 26.15.1 or later.
 - A project with the test dependencies installed:
 
   ```bash

@@ -639,7 +639,7 @@ export const operations = (
     return receipt
   }
 
-  const smoke = async (candidate: Candidate, runtime: "26.4.0", signal?: AbortSignal): Promise<Candidate> => {
+  const smoke = async (candidate: Candidate, runtime: "26.15.1", signal?: AbortSignal): Promise<Candidate> => {
     await manifestFor(candidate)
     await run("pnpm", [
       "--package",
@@ -742,7 +742,7 @@ export const operations = (
     await approvedContent(input, signal)
     if (candidate.version !== input.version) throw new Error("Candidate version does not match the release input")
     const manifest = await manifestFor(candidate)
-    for (const runtime of ["26.4.0"]) {
+    for (const runtime of ["26.15.1"]) {
       const smoke = await readJson<{ status: string; candidateIntegrity: string; toolchain: { node: string } }>(
         `${candidate.directory}/smoke-node-${runtime}.json`
       )
@@ -765,7 +765,7 @@ export const operations = (
       ...candidate,
       approvalPrompt: `Publish Smithers ${input.version} to npm (${
         consumerTagSummary(manifest.packages)
-      })?\n${pending.length} pending of ${candidate.packageCount} packages.\nSource: ${candidate.sourceSha}\nCandidate integrity: ${candidate.digest}\nGates: ${receipt.ran.length} passed. ${exceptions}\nReview ${candidate.directory}/release-manifest.json, gate-evidence.json and smoke-node-26.4.0.json.\nProvenance: ${
+      })?\n${pending.length} pending of ${candidate.packageCount} packages.\nSource: ${candidate.sourceSha}\nCandidate integrity: ${candidate.digest}\nGates: ${receipt.ran.length} passed. ${exceptions}\nReview ${candidate.directory}/release-manifest.json, gate-evidence.json and smoke-node-26.15.1.json.\nProvenance: ${
         input.provenance ? "required" : "explicitly disabled"
       }.\nOnly these exact tested tarballs will be published.`
     }

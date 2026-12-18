@@ -18,7 +18,7 @@ The `next` tag carries the 1.0 release candidates.
 tags, so the package takes `effect` from your project and never installs its
 own.
 
-The package requires Node.js 26.4.0 or later and ships as both ESM and
+The package requires Node.js 26.15.1 or later and ships as both ESM and
 CommonJS with TypeScript declarations. The `@smthrs/*` packages the assertions
 read install with it: [`@smthrs/core`](/api/core),
 [`@smthrs/engine`](/api/engine), [`@smthrs/flow`](/api/flow),

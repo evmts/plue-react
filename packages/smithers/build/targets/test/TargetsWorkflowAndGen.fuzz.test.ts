@@ -189,7 +189,7 @@ describe("@smthrs/targets workflow, CI generation, docs, factory, home & manifes
       })
     )
 
-    const nodeSetup = CiToolchain.Node({ runtime, release: "26.4.0" })
+    const nodeSetup = CiToolchain.Node({ runtime, release: "26.15.1" })
     const bunSetup = CiToolchain.Bun({ runtime: Runtime.Bun({ version: ">=1.4.0" }), release: "1.4.1" })
     const rustSetup = CiToolchain.Rust({ toolchain: RustToolchain.Pinned({}) })
     const goSetup = CiToolchain.Go({ release: "1.26.0" })

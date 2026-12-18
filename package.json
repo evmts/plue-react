@@ -57,7 +57,7 @@
     "fuzz:all": "node packages/repo-targets/scripts/fuzz-repo.mjs --all"
   },
   "engines": {
-    "node": ">=26.4.0",
+    "node": ">=26.15.1",
     "bun": ">=1.4.0"
   },
   "devDependencies": {

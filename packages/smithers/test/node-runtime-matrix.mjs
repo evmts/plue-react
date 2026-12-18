@@ -86,7 +86,7 @@ if (candidate && statSync(candidate).isDirectory()) {
 }
 console.log(`MATRIX_OUTPUT=${root}; candidate=${candidate ?? "npm next"}; discovery=${discover}`)
 try {
-  for (const version of (process.env.MATRIX_VERSIONS ?? "22.4.1,22.15.0,22.19.0,24.19.0,26.4.0").split(",")) {
+  for (const version of (process.env.MATRIX_VERSIONS ?? "22.4.1,22.15.0,22.19.0,24.19.0,26.15.1").split(",")) {
     const directory = join(root, version)
     mkdirSync(directory, { recursive: true })
     const arch = process.arch === "arm64" ? "arm64" : "x64"

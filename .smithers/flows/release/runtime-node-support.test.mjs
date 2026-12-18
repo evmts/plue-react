@@ -25,9 +25,9 @@ test("the complete CLI dependency closure declares the supported Node range", ()
   // A standalone library can support the same floor without being a CLI dependency.
   const standaloneRanges = {
     "@smthrs/fuzz": supported,
-    "@smthrs/platform-browser": ">=26.4.0",
-    "@smthrs/platform-cloudflare": ">=26.4.0",
-    "@smthrs/testing": ">=26.4.0",
+    "@smthrs/platform-browser": ">=26.15.1",
+    "@smthrs/platform-cloudflare": ">=26.15.1",
+    "@smthrs/testing": ">=26.15.1",
     // An executable that depends on the CLI; nothing in the CLI depends on it.
     "smithers-ci": supported
   }

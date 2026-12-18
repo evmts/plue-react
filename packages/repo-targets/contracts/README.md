@@ -25,7 +25,7 @@ The `ui:browserProbes` and `terminal-frame:browserProbes` roots likewise verify
 their Bun browser command, working directory, probe inputs and Chromium launch.
 Run all three focused regressions with `--test-name-pattern='Chromium runner'`.
 
-Linux on Node 26.4.0 is the required release-candidate package platform.
+Linux on Node 26.15.1 is the required release-candidate package platform.
 macOS and Windows package rows are advisory, so the generated root README
 explicitly makes no support guarantee for them. The required web UI scope is
 offline Chromium. Node 26.10.0 is the additional local gateway baseline,

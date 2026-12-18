@@ -139,7 +139,7 @@ options when adding the cache configuration:
 ```ts
 import { Smithers as S } from "@smthrs/targets"
 
-const runtime = S.Runtime.Node({ version: ">=26.4.0" })
+const runtime = S.Runtime.Node({ version: ">=26.15.1" })
 
 export const Workspace = S.Workspace("smithers", {
   // Use your repository URL and retain your existing toolchain declarations.

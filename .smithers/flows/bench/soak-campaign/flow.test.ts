@@ -25,11 +25,11 @@ const run = (payload: typeof Request.Type, executionId: string) =>
     )
   )
 
-// A one-minute soak on the 26.10.0 row with flat resource use.
+// A one-minute soak on the 26.15.1 row with flat resource use.
 const artifact = () => ({
   schemaVersion: 1,
   status: "complete",
-  runtime: { node: "v26.10.0", platform: "linux", arch: "x64" },
+  runtime: { node: "v26.15.1", platform: "linux", arch: "x64" },
   candidate: { head: "a".repeat(40), dirty: false, sourceSha256: "b".repeat(64) },
   workload: { requestedMinutes: 1, warmupMs: 20_000, sampleIntervalMs: 10_000, seed: 20260904 },
   samples: [20_000, 30_000, 40_000, 50_000, 60_000].map((elapsedMs, index) => ({
@@ -95,7 +95,7 @@ test("complete soak evidence on the scheduled row verifies", async () => {
   await withArtifact(artifact(), async (path) => {
     process.env.SMITHERS_SOAK_MINUTES = "1"
     process.env.SMITHERS_SOAK_SEED = "20260904"
-    process.env.SMITHERS_SOAK_NODE = "26.10.0"
+    process.env.SMITHERS_SOAK_NODE = "26.15.1"
     const exit = await run({ artifact: path }, "soak-campaign-pass")
     assert.ok(Exit.isSuccess(exit), JSON.stringify(Exit.isFailure(exit) ? exit.cause : undefined))
   })

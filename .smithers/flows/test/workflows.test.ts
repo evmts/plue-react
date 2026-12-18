@@ -387,7 +387,7 @@ for (const decision of [true, false, "dry-run"] as const) {
       "checks",
       "build",
       "pack",
-      "smoke-26.4.0",
+      "smoke-26.15.1",
       "verify",
       ...(decision === true ? ["publish"] : [])
     ])
