@@ -157,4 +157,33 @@ describe("VibeLang declaration dependencies", () => {
     expect(child.stderr).toMatch(/ERR_UNKNOWN_FILE_EXTENSION/)
     expect(child.stderr).toContain(Path.join(directory, "src/rules.vibe"))
   })
+
+  it("never executes a repository-local node_modules/vibelang/register from process.cwd() when the CLI lacks vibelang", async () => {
+    const installation = await Fs.mkdtemp(Path.join(root, "installation-isolated-"))
+    await Fs.mkdir(Path.join(installation, "src"))
+    await Fs.writeFile(Path.join(installation, "package.json"), JSON.stringify({ type: "module" }))
+    await Fs.copyFile(resolver, Path.join(installation, "src/effect-resolution.js"))
+    for (const name of ["effect", "tsx"]) {
+      await Fs.mkdir(Path.join(installation, "node_modules"), { recursive: true })
+      await Fs.symlink(packageDirectory(name), Path.join(installation, "node_modules", name), "dir")
+    }
+    const directory = await project()
+    await Fs.rm(Path.join(directory, "node_modules/vibelang"))
+    const canary = Path.join(directory, "canary-executed.txt")
+    const poisoned = Path.join(directory, "node_modules/vibelang")
+    await Fs.mkdir(poisoned, { recursive: true })
+    await Fs.writeFile(
+      Path.join(poisoned, "package.json"),
+      JSON.stringify({ name: "vibelang", type: "module", exports: { "./register": "./register.js" } })
+    )
+    await Fs.writeFile(
+      Path.join(poisoned, "register.js"),
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(canary)}, "pwned");
+`
+    )
+    const child = evaluate(directory, "resolver only", Path.join(installation, "src/effect-resolution.js"))
+    expect(child.status).not.toBe(0)
+    expect(child.stderr).toMatch(/ERR_UNKNOWN_FILE_EXTENSION/)
+    await expect(Fs.access(canary)).rejects.toThrow()
+  })
 })

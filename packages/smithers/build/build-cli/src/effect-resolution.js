@@ -553,10 +553,11 @@ export const importDeclarationModule = async (url, parentURL, source, revision) 
 }
 
 /**
- * Installs `vibelang/register`, this package's optional peer: from this
- * installation (a checkout, where it is a development dependency), else from
- * the project in the working directory. Without either, Node refuses a `.vibe`
- * import with `ERR_UNKNOWN_FILE_EXTENSION`, which names the file.
+ * Installs `vibelang/register`, this package's optional peer, strictly from
+ * this CLI installation (`cliParentUrl`) and never from `process.cwd()`, so
+ * an untrusted repository's `node_modules/vibelang/register` can never execute
+ * unjailed. Without it installed here, Node refuses a `.vibe` import with
+ * `ERR_UNKNOWN_FILE_EXTENSION`, which names the file.
  *
  * The hook module registers itself as it evaluates, and Node loads an ES
  * module synchronously through `require`, so this runs before the first
@@ -564,18 +565,15 @@ export const importDeclarationModule = async (url, parentURL, source, revision) 
  * module back.
  */
 const installVibeLang = () => {
-  for (const base of [cliParentUrl, pathToFileURL(NodePath.join(process.cwd(), "package.json")).href]) {
-    const require = createRequire(base)
-    try {
-      require.resolve("vibelang/register")
-    } catch {
-      continue
-    }
-    // The specifier is spelled again, not passed as a variable, so a syntax-only
-    // dependency closure follows this import instead of calling it dynamic.
-    require("vibelang/register")
+  const require = createRequire(cliParentUrl)
+  try {
+    require.resolve("vibelang/register")
+  } catch {
     return
   }
+  // The specifier is spelled again, not passed as a variable, so a syntax-only
+  // dependency closure follows this import instead of calling it dynamic.
+  require("vibelang/register")
 }
 
 /**
