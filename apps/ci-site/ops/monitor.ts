@@ -57,6 +57,46 @@ function init(sql: Sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS ci_checks(at INTEGER, name TEXT, ok INTEGER, ms INTEGER, PRIMARY KEY(at,name))")
 }
 
+
+// Only a private Worker binding can call the observer. No mail credentials,
+// arbitrary message text or choice of recipient cross the RPC boundary.
+export interface CanaryNotice {
+  at: number
+  recipientHash: string
+  failed: string[]
+  recovered: string[]
+}
+
+export async function queueCanary(sql: Sql, env: Mail & { ALERT_EMAIL_MODE?: string }, notice: CanaryNotice, now: number) {
+  const activation = /^live:([a-z0-9-]{8,64})$/.exec(env.ALERT_EMAIL_MODE ?? "")
+  if (!activation || !env.ALERT_EMAIL_TO || !env.ALERT_EMAIL_FROM || !env.ALERT_EMAIL_API_KEY) return false
+  const { at, recipientHash, failed, recovered } = notice
+  if (!Number.isSafeInteger(at) || at > now || at <= 0 || !Array.isArray(failed) || !Array.isArray(recovered)) return false
+  const size = failed.length + recovered.length
+  if (!size || size > 200 || ![...failed, ...recovered].every(id =>
+    typeof id === "string" && /^[a-z0-9][a-z0-9:_./-]{0,95}$/.test(id))) return false
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.ALERT_EMAIL_TO.trim().toLowerCase()))
+  if (recipientHash !== Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")) return false
+  init(sql)
+  const verified = sql.exec("SELECT 1 FROM ci_state WHERE k=? AND v='accepted'", "mail-test:" + activation[1]).toArray()
+  if (!verified.length) return false
+  const id = "canary:" + at
+  const detail = [
+    "Cloudflare canary",
+    ...(failed.length ? ["Failing: " + failed.join(", ")] : []),
+    ...(recovered.length ? ["Recovered: " + recovered.join(", ")] : []),
+    "Check the current verdict and alert queue with cloud-watch.mjs."
+  ].join("\n")
+  const existing = sql.exec<{ detail: string; status: string }>(
+    "SELECT e.detail,coalesce(m.status,'pending') AS status FROM ci_events e LEFT JOIN ci_mail m ON m.id=e.batch WHERE e.id=?", id
+  ).toArray()[0]
+  if (existing) return existing.detail === detail && existing.status === "accepted"
+  // A long-disconnected channel needs review before replaying old mail.
+  if (now - at >= day) return false
+  sql.exec("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,?,?)", id, at, failed.length ? "incident" : "recovery", detail)
+  return false
+}
+
 export function monitor(sql: Sql, env: Sources, send: Sender, now: number, request = fetch) {
   init(sql)
   const read = (key: string) => sql.exec<{ v: string }>("SELECT v FROM ci_state WHERE k=?", key).toArray()[0]?.v

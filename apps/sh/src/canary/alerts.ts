@@ -195,11 +195,29 @@ export const dispatchAlerts = async (
     )
   }
 
+  const email = config.email
+  if (email && !acceptedChannels.has("email")) {
+    tasks.push((async (): Promise<AlertDeliveryOutcome> => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const ok = await Promise.race([
+          email(batch),
+          new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), ALERT_TIMEOUT_MS) }),
+        ])
+        return { channel: "email", ok: ok === true, status: null }
+      } catch {
+        return { channel: "email", ok: false, status: null }
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
+      }
+    })())
+  }
   return Promise.all(tasks)
 }
 
 export function configuredChannels(config: AlertSinkConfig): Array<string> {
   const required: Array<string> = []
+  if (config.email) required.push("email")
   if (config.webhookUrl?.trim()) required.push("webhook")
   if (config.slackWebhookUrl?.trim()) required.push("slack")
   if (config.telegramBotToken?.trim() && config.telegramChatId?.trim()) required.push("telegram")

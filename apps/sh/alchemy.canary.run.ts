@@ -15,6 +15,7 @@ import { Config, Effect, Layer, Option } from "effect"
 export const CANARY_CRON_SCHEDULE = "*/5 * * * *"
 
 export interface CanaryDeploymentOptions {
+  readonly emailRecipientHash?: Option.Option<unknown>
   readonly workerName: string
   readonly historyNamespaceTitle: string
   readonly failThreshold: string
@@ -46,6 +47,10 @@ export const canaryWorkerProps = (opts: CanaryDeploymentOptions) => ({
   },
   env: {
     CANARY_MONITOR: Cloudflare.DurableObject("CanaryMonitor"),
+    ...(opts.emailRecipientHash && Option.isSome(opts.emailRecipientHash) ? {
+      CI_OBSERVER: Cloudflare.DurableObject("Observer", { scriptName: "smithers-ci-observe" }),
+      CANARY_EMAIL_RECIPIENT_SHA256: opts.emailRecipientHash.value,
+    } : {}),
     CANARY_HISTORY: Cloudflare.KV.Namespace("canary-history", {
       title: opts.historyNamespaceTitle,
     }),
@@ -95,6 +100,7 @@ export default Alchemy.Stack(
       Effect.orDie,
     )
 
+    const emailRecipientHash = yield* Config.option(Config.Redacted("CANARY_EMAIL_RECIPIENT_SHA256")).pipe(Effect.orDie)
     const webhookUrl = yield* Config.option(Config.Redacted("CANARY_WEBHOOK_URL")).pipe(Effect.orDie)
     const webhookSecret = yield* Config.option(Config.Redacted("CANARY_WEBHOOK_SECRET")).pipe(Effect.orDie)
     const slackWebhookUrl = yield* Config.option(Config.Redacted("CANARY_SLACK_WEBHOOK_URL")).pipe(Effect.orDie)
@@ -108,6 +114,7 @@ export default Alchemy.Stack(
       "smithers-canary",
       canaryWorkerProps({
         workerName,
+        emailRecipientHash,
         historyNamespaceTitle,
         failThreshold,
         recoverThreshold,

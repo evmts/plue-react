@@ -48,3 +48,23 @@ The API health probe is owned by `apps/sh/worker/Router.ts` at `/api/health`.
 A 502 remains a failed upstream health observation.
 Live destination acceptance, recipient acknowledgement, deployment identity and
 independent heartbeat coverage require separately authorized operational checks.
+
+## Route scheduled alerts through the CI observer
+
+For a same-account production deployment, first validate the existing observer
+sender and verify its single intended recipient using the
+[CI mail gate](../../../mvp/docs/features/ci-monitoring.md#verify-the-internal-sender).
+Set the optional secret `CANARY_EMAIL_RECIPIENT_SHA256` on the Alchemy deployment
+to the lowercase SHA-256 hex digest of the trimmed, lowercased recipient address.
+Keep that configuration in the approved deployment environment for updates.
+Omitting it disables the binding. The canary never receives the provider API key.
+
+The private `CI_OBSERVER` binding targets `smithers-ci-observe` and the named
+`ci-observe` Durable Object. The observer validates the recipient digest and
+live verification gate, then queues only the original timestamp and bounded
+probe identifiers. It ignores new events at least one day old. Reconcile those
+privately. For a recent event, allow one minute for the normal sender tick and
+one more five-minute canary interval for confirmation. The canary uses the
+original timestamp on retries. Queuing alone does not clear the alert.
+Only `accepted` from the same observer batch can clear this channel. Confirm
+the actual inbox separately. GitHub Actions keeps its own destination settings.

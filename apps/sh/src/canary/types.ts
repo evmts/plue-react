@@ -218,6 +218,7 @@ export interface CanaryAlertBatch {
 }
 
 export interface AlertSinkConfig {
+  readonly email?: ((batch: CanaryAlertBatch) => Promise<boolean>) | undefined
   readonly webhookUrl?: string | undefined
   readonly webhookSecret?: string | undefined
   readonly slackWebhookUrl?: string | undefined
@@ -226,7 +227,7 @@ export interface AlertSinkConfig {
 }
 
 export interface AlertDeliveryOutcome {
-  readonly channel: "webhook" | "slack" | "telegram"
+  readonly channel: "webhook" | "slack" | "telegram" | "email"
   readonly ok: boolean
   readonly status: number | null
   readonly error?: string | undefined

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { monitor, packages } from "./monitor.ts"
+import { monitor, packages, queueCanary } from "./monitor.ts"
 
 const day = 86400000
 const minute = 60000
@@ -57,7 +57,7 @@ function fixture(t) {
     throw Error("offline")
   }
   const tick = (time, transport = send, request = offline) => monitor(sql, env, transport, time, request)
-  return { db, keys, emails, stream, env, tick, send }
+  return { db, sql, keys, emails, stream, env, tick, send }
 }
 
 test("1,000 inquiry receipts survive duplicate visibility, a missing sender, and ambiguous acceptance", async (t) => {
@@ -412,4 +412,40 @@ test("per-route counters survive a full receipt window and expire on a failed re
   await blind.health()
   await blind.delivery()
   assert.equal(stream.get("heartbeat").writeErrors, null)
+})
+
+test("private canary mail requires the intended live sender and returns true only on provider acceptance", async t => {
+  const { sql, db, env, tick, emails } = fixture(t)
+  const recipientHash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.ALERT_EMAIL_TO))).toString("hex")
+  const notice = { at: now, failed: ["status:ci-json"], recovered: [], recipientHash }
+  const queued = (data = notice) => queueCanary(sql, env, data, now + minute)
+  assert.equal(await queued(), false)
+  env.ALERT_EMAIL_MODE = "live:alpha-01"
+  assert.equal(await queued(), false)
+  env.ALERT_EMAIL_MODE = "verify:alpha-01"
+  await tick(now).delivery()
+  env.ALERT_EMAIL_MODE = "live:alpha-01"
+  await tick(now + minute).delivery()
+  for (const bad of [{ recipientHash: "a".repeat(64) }, { at: now - day }, { at: now + 2 * minute },
+    { failed: ["private message\nBcc: other"] }, { failed: [] }]) {
+    assert.equal(await queued({ ...notice, ...bad }), false)
+  }
+  assert.equal(db.prepare("SELECT count(*) AS n FROM ci_events").get().n, 0)
+  assert.equal(await queued(), false)
+  assert.equal(await queued(), false)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM ci_events").get().n, 1)
+  await tick(now + 2 * minute, async () => "timeout").delivery()
+  assert.equal(await queued(), false)
+  await tick(now + 4 * minute).delivery()
+  assert.equal(await queued(), true)
+  assert.equal(await queued({ ...notice, failed: ["other"] }), false)
+  const mail = emails.get("ci/canary:" + now)
+  assert.match(mail.text, /Failing: status:ci-json/)
+  assert.ok(!JSON.stringify(mail).includes(recipientHash))
+  const recovery = { ...notice, at: now + minute, recovered: notice.failed, failed: [] }
+  assert.equal(await queued(recovery), false)
+  await tick(now + 5 * minute).delivery()
+  assert.equal(await queued(recovery), true)
+  assert.equal(emails.size, 3)
+  assert.match(emails.get("ci/canary:" + recovery.at).text, /Recovered: status:ci-json/)
 })

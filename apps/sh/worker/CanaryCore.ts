@@ -22,6 +22,12 @@ export interface CanaryMonitorEnv {
   readonly CANARY_SLACK_WEBHOOK_URL?: string | undefined
   readonly CANARY_TELEGRAM_BOT_TOKEN?: string | undefined
   readonly CANARY_TELEGRAM_CHAT_ID?: string | undefined
+  readonly CANARY_EMAIL_RECIPIENT_SHA256?: string | undefined
+  readonly CI_OBSERVER?: {
+    getByName(name: string): {
+      canaryMail(notice: { at: number; recipientHash: string; failed: Array<string>; recovered: Array<string> }): Promise<boolean>
+    }
+  }
   readonly CANARY_ADMIN_TOKEN?: string | undefined
   readonly CANARY_READ_TOKEN?: string | undefined
   readonly CANARY_FAIL_THRESHOLD?: string | undefined
@@ -210,7 +216,17 @@ export class CanaryMonitorCore {
   }
 
   private sinks(): AlertSinkConfig {
+    const observer = this.env.CI_OBSERVER
+    const recipientHash = this.env.CANARY_EMAIL_RECIPIENT_SHA256
     return {
+      email: observer && recipientHash && /^[a-f0-9]{64}$/.test(recipientHash)
+        ? batch => observer.getByName("ci-observe").canaryMail({
+          at: batch.at,
+          recipientHash,
+          failed: batch.transitions.filter(t => t.kind !== "red_to_green").map(t => t.probeId),
+          recovered: batch.transitions.filter(t => t.kind === "red_to_green").map(t => t.probeId),
+        })
+        : undefined,
       webhookUrl: this.env.CANARY_WEBHOOK_URL,
       webhookSecret: this.env.CANARY_WEBHOOK_SECRET,
       slackWebhookUrl: this.env.CANARY_SLACK_WEBHOOK_URL,

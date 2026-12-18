@@ -109,3 +109,28 @@ test('history reports the entire backlog even when only the newest alert is requ
   assert.equal(history.pendingAlertCount, 2)
   assert.equal(history.alerts.length, 1)
 })
+
+test('email through the observer waits for provider acceptance and does not leak upstream errors', async t => {
+  const db = new DatabaseSync(':memory:'); t.onTestFinished(() => db.close())
+  const notices = []
+  const env = { CANARY_EMAIL_RECIPIENT_SHA256: 'a'.repeat(64), CANARY_FAIL_THRESHOLD: '1',
+    CI_OBSERVER: { getByName(name) {
+      assert.equal(name, 'ci-observe')
+      return { canaryMail: async notice => { notices.push(notice); return notices.length === 2 } }
+    } } }
+  const transport = { fetch: async () => { throw Error('private payload') } }
+  const at = Date.now() - 600000
+  const one = new CanaryMonitorCore(adapter(db), env, transport)
+  assert.equal((await one.tick(at)).pendingAlertCount, 1)
+  assert.equal((await one.history()).configuredChannelCount, 1)
+  const next = new CanaryMonitorCore(adapter(db), env, transport)
+  assert.equal((await next.tick(at + 300000)).pendingAlertCount, 0)
+  await next.tick(at + 600000)
+  assert.equal(notices.length, 2)
+  assert.deepEqual(notices[0], notices[1])
+  assert.equal(notices[0].at, at)
+  assert.ok(notices[0].failed.length > 0)
+  assert.ok(notices[0].failed.every(id => /^[a-z0-9][a-z0-9:_./-]{0,95}$/.test(id)))
+  assert.ok(!JSON.stringify(notices).includes('private payload'))
+  assert.equal((await next.history()).alerts[0].deliveryStatus, 'accepted')
+})

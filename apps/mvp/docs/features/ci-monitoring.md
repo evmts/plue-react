@@ -295,3 +295,13 @@ notice when findings change. It requires GitHub CLI authentication and a running
 notice cannot prove receipt or detect power loss on its own host. Check the
 [canary outbox and external watcher](../../../sh/src/canary/README.md)
 independently. Do not treat report upload as delivery.
+
+## Independent canary email
+
+Use [the private canary binding](../../../sh/src/canary/README.md#route-scheduled-alerts-through-the-ci-observer)
+for the existing verified on-call mailbox. The observer has no public mail route.
+Check the private event with prefix `canary:`, then `sender.lastAcceptedAt` and
+the pending count on the next canary tick. A digest mismatch, paused sender,
+unverified mode, malformed notice or old first delivery leaves the alert
+outstanding. Reconcile provider acceptance and recipient receipt before
+replaying. Avoid changing the recipient while batches are pending.

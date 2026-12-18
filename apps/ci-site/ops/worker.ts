@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers"
 import { deliver, observe, type Mail } from "./flow.ts"
-import { monitor, type Sources } from "./monitor.ts"
+import { monitor, queueCanary, type CanaryNotice, type Sources } from "./monitor.ts"
 
 interface Bindings extends Sources, Mail {
   OBSERVER: { getByName(name: string): { tick(at: number): Promise<string> } }
@@ -10,6 +10,9 @@ interface Bindings extends Sources, Mail {
 // separate durable execution. A replay uses that instant's original run ID.
 export class Observer extends DurableObject<Bindings> {
   private tail = Promise.resolve()
+  canaryMail(notice: CanaryNotice) {
+    return queueCanary(this.ctx.storage.sql, this.env, notice, Date.now())
+  }
   tick(at: number) {
     // Durable Objects can interleave requests during network I/O.
     const result = this.tail.then(() => this.runTick(at))
