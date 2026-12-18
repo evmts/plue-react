@@ -61,7 +61,8 @@ await act(async () => { await setup.mockInput.typeText("/quit"); await setup.moc
 process.emit("SIGTERM")
 `
   )
-  const child = spawn(process.execPath, [peer], {
+  // The temporary workspace is outside the TUI's bunfig, so the child needs its own VibeLang loader.
+  const child = spawn(process.execPath, ["--preload", import.meta.resolve("vibelang/bun"), peer], {
     cwd: root,
     detached: process.platform !== "win32",
     env: { ...process.env, SMITHERS_TUI_SESSION_DIR: join(root, "sessions") },
