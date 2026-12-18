@@ -325,7 +325,7 @@ describe("the workspace package contract", () => {
     // one peer runtime.
     const vibelangVersion = rootManifest.devDependencies.vibelang
     const expected = {
-      "@types/bun": "1.4.4",
+      "@types/bun": "1.4.5",
       ...Object.fromEntries([
         "effect",
         "@effect/ai-anthropic",
@@ -348,7 +348,7 @@ describe("the workspace package contract", () => {
         .map((name) => [name, vibelangVersion])),
       ...Object.fromEntries(["alchemy", "@alchemy.run/node-utils", "@alchemy.run/frontend-frameworks"]
         .map((name) => [name, "2.0.0-beta.85"])),
-      "vitest@5.0.0>happy-dom": "20.13.2"
+      "vitest@5.0.0>happy-dom": "21.0.4"
     }
     assert.deepEqual(npmOverrides(rootManifest.overrides), expected)
     assert.equal(rootManifest.pnpm?.overrides, undefined)
@@ -360,15 +360,15 @@ describe("the workspace package contract", () => {
 
   it("reads both planners' overrides in one spelling, past pnpm's comments", () => {
     assert.deepEqual(
-      npmOverrides({ effect: effectVersion, "vitest@5.0.0": { "happy-dom": "20.13.2" } }),
-      { effect: effectVersion, "vitest@5.0.0>happy-dom": "20.13.2" }
+      npmOverrides({ effect: effectVersion, "vitest@5.0.0": { "happy-dom": "21.0.4" } }),
+      { effect: effectVersion, "vitest@5.0.0>happy-dom": "21.0.4" }
     )
     const planner = [
       "packages:",
       "  - packages/*",
       "overrides:",
       "  # Why the pin exists.",
-      "  \"vitest@5.0.0>happy-dom\": \"20.13.2\"",
+      "  \"vitest@5.0.0>happy-dom\": \"21.0.4\"",
       "",
       `  effect: '${effectVersion}'`,
       "",
@@ -377,7 +377,7 @@ describe("the workspace package contract", () => {
       "  a: b",
       ""
     ].join("\n")
-    assert.deepEqual(pnpmOverrides(planner), { "vitest@5.0.0>happy-dom": "20.13.2", effect: effectVersion })
+    assert.deepEqual(pnpmOverrides(planner), { "vitest@5.0.0>happy-dom": "21.0.4", effect: effectVersion })
     assert.throws(
       () => pnpmOverrides(`overrides:\n  effect ${effectVersion}\n`),
       new RegExp(`unexpected override: effect ${effectVersion.replaceAll(".", "\\.")}`)

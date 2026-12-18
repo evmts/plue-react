@@ -46,12 +46,12 @@
     "@smthrs/plugin": "1.0.0-rc.28"
   },
   "devDependencies": {
-    "@types/node": "26.4.1",
+    "@types/node": "26.6.12",
     "effect": "4.1.1",
-    "fast-check": "4.9.0",
+    "fast-check": "5.0.1",
     "typescript": "5.9.3",
     "vitest": "5.0.0",
-    "dprint": "0.57.1"
+    "dprint": "0.67.1"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

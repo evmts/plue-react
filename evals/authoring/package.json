@@ -10,8 +10,8 @@
   },
   "devDependencies": {
     "@smthrs/targets": "workspace:*",
-    "@types/node": "26.4.1",
+    "@types/node": "26.6.12",
     "typescript": "5.9.3",
-    "vibelang": "0.0.13"
+    "vibelang": "0.0.16"
   }
 }

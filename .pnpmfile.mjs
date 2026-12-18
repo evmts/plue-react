@@ -6,14 +6,14 @@
  */
 export const classicCompilerTools = new Map([
   ["madge", "8.0.0"],
-  ["typescript-eslint", "8.69.0"],
-  ["@typescript-eslint/parser", "8.69.0"],
-  ["@typescript-eslint/typescript-estree", "8.69.0"],
-  ["@typescript-eslint/project-service", "8.69.0"],
-  ["@typescript-eslint/tsconfig-utils", "8.69.0"],
-  ["@typescript-eslint/utils", "8.69.0"],
-  ["@typescript-eslint/eslint-plugin", "8.69.0"],
-  ["@typescript-eslint/type-utils", "8.69.0"]
+  ["typescript-eslint", "8.76.0"],
+  ["@typescript-eslint/parser", "8.76.0"],
+  ["@typescript-eslint/typescript-estree", "8.76.0"],
+  ["@typescript-eslint/project-service", "8.76.0"],
+  ["@typescript-eslint/tsconfig-utils", "8.76.0"],
+  ["@typescript-eslint/utils", "8.76.0"],
+  ["@typescript-eslint/eslint-plugin", "8.76.0"],
+  ["@typescript-eslint/type-utils", "8.76.0"]
 ])
 
 export const hooks = {

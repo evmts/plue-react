@@ -40,12 +40,12 @@
     "test": "bun test --isolate ./test"
   },
   "dependencies": {
-    "@codemirror/commands": "6.11.0",
-    "@codemirror/state": "6.7.2",
-    "@codemirror/view": "6.43.11",
-    "@milkdown/crepe": "7.22.1",
-    "@milkdown/kit": "7.22.1",
-    "@pierre/diffs": "1.5.2",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@milkdown/crepe": "7.25.0",
+    "@milkdown/kit": "7.25.0",
+    "@pierre/diffs": "1.7.3",
     "@smthrs/ui": "workspace:*",
     "@smthrs/ui-css": "workspace:*"
   },
@@ -54,14 +54,14 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "^20.13.2",
-    "@types/bun": "1.4.4",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
-    "happy-dom": "20.13.2",
-    "playwright": "1.62.1",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@types/bun": "1.4.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "21.0.4",
+    "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "~5.9.3",
     "vibelang-runtime": "0.0.16"
   }

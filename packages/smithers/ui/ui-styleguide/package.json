@@ -23,7 +23,7 @@
     "test": "bun test tests"
   },
   "devDependencies": {
-    "@shikijs/themes": "4.4.3",
-    "playwright": "1.62.1"
+    "@shikijs/themes": "4.6.1",
+    "playwright": "1.66.0"
   }
 }

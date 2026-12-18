@@ -143,7 +143,7 @@ describe("sandbox service deployment", () => {
     expect(dockerfile).not.toMatch(/^ENTRYPOINT/m)
     expect(argument("NODE_VERSION")).toMatch(/^26\.\d+\.\d+$/)
     expect(argument("PNPM_VERSION")).toBe("11.25.0")
-    expect(argument("BUN_VERSION")).toBe("1.4.4")
+    expect(argument("BUN_VERSION")).toBe("1.4.5")
     expect(argument("GO_VERSION")).toMatch(/^\d+\.\d+\.\d+$/)
     expect(argument("JJ_VERSION")).toMatch(/^\d+\.\d+\.\d+$/)
     expect(argument("GIT_VERSION")).toMatch(/^2\.\d+\.\d+$/)

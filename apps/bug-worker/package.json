@@ -16,12 +16,12 @@
   },
   "devDependencies": {
     "@smthrs/control": "workspace:*",
-    "@types/node": "26.4.1",
+    "@types/node": "26.6.12",
     "alchemy": "2.0.0-beta.85",
-    "bun-types": "^1.4.0",
+    "bun-types": "^1.4.5",
     "effect": "4.1.1",
     "typescript": "~5.9.3",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.16",
     "@alchemy.run/cloudflare": "2.0.0-beta.85"
   }
 }

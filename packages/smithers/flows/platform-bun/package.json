@@ -128,10 +128,10 @@
     "@smthrs/kernel": "1.0.0-rc.28",
     "@smthrs/sandbox": "1.0.0-rc.28",
     "@types/ws": "8.18.2",
-    "redis": "6.2.1",
-    "undici": "8.12.4",
+    "redis": "6.4.0",
+    "undici": "8.14.1",
     "vibelang-runtime": "0.0.16",
-    "ws": "8.22.0"
+    "ws": "8.23.3"
   },
   "peerDependencies": {
     "@smthrs/platform-node": "1.0.0-rc.28",
@@ -139,7 +139,7 @@
     "electrobun": "1.18.1"
   },
   "devDependencies": {
-    "@effect/language-service": "0.87.2",
+    "@effect/language-service": "0.87.5",
     "@effect/platform-bun": "4.1.1",
     "@effect/platform-node": "4.1.1",
     "@effect/platform-node-shared": "4.1.1",
@@ -149,23 +149,23 @@
     "@smthrs/artifacts": "1.0.0-rc.28",
     "@smthrs/fuzz": "workspace:*",
     "@smthrs/platform-node": "1.0.0-rc.28",
-    "@types/node": "26.4.1",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
-    "dprint": "0.57.1",
+    "dprint": "0.67.1",
     "effect": "4.1.1",
     "electrobun": "1.18.1",
     "esbuild": "0.28.2",
     "eslint": "9.39.5",
-    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-import-resolver-typescript": "4.4.6",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-jsdoc": "64.3.4",
     "eslint-plugin-unicorn": "65.0.0",
     "madge": "8.0.0",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.69.0",
-    "vibelang": "0.0.13",
-    "vibelang-unplugin": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "typescript-eslint": "8.76.0",
+    "vibelang": "0.0.16",
+    "vibelang-unplugin": "0.0.16",
+    "vibelang-vite": "0.0.16",
     "vitest": "5.0.0"
   },
   "peerDependenciesMeta": {

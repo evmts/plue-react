@@ -45,17 +45,17 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "^20.13.2",
-    "@types/bun": "1.4.4",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.7",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@types/bun": "1.4.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "esbuild": "0.28.2",
-    "happy-dom": "20.13.2",
-    "playwright": "1.62.1",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "happy-dom": "21.0.4",
+    "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "~5.9.3"
   }
 }

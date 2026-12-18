@@ -42,24 +42,24 @@
     "@smthrs/sandbox": "workspace:*",
     "effect": "4.1.1",
     "vibelang-runtime": "0.0.16",
-    "ws": "8.22.0"
+    "ws": "8.23.3"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
-    "@cloudflare/workers-types": "5.20261019.1",
+    "@cloudflare/workers-types": "5.20261216.1",
     "@effect/platform-node": "4.1.1",
-    "@playwright/test": "1.62.1",
-    "@types/node": "26.4.1",
-    "@types/ws": "^8.18.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "@types/ws": "^8.18.2",
     "alchemy": "2.0.0-beta.85",
     "esbuild": "0.28.2",
-    "happy-dom": "20.13.2",
-    "miniflare": "5.20261019.0-beta",
+    "happy-dom": "21.0.4",
+    "miniflare": "5.20261210.1",
     "typescript": "^5.9.3",
-    "vibelang": "0.0.13",
-    "vibelang-unplugin": "0.0.13",
-    "vibelang-vite": "0.0.13",
-    "vite": "8.3.4",
+    "vibelang": "0.0.16",
+    "vibelang-unplugin": "0.0.16",
+    "vibelang-vite": "0.0.16",
+    "vite": "8.4.4",
     "vitest": "5.0.0"
   }
 }

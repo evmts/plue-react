@@ -17,7 +17,7 @@
     "test:redirect": "bun test docs-redirect/src"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
+    "@astrojs/check": "^0.9.12",
     "@effect/platform-node": "4.1.1",
     "@effect/platform-node-shared": "4.1.1",
     "@smthrs/agent": "workspace:*",
@@ -47,22 +47,22 @@
     "@smthrs/testing": "workspace:*",
     "@smthrs/time-travel": "workspace:*",
     "@smthrs/ui": "workspace:*",
-    "@types/bun": "1.4.4",
-    "@types/react": "^19.2.18",
+    "@types/bun": "1.4.5",
+    "@types/react": "^19.3.4",
     "effect": "4.1.1",
-    "mdast-util-from-markdown": "2.0.3",
+    "mdast-util-from-markdown": "2.1.0",
     "typescript": "~5.9.3",
-    "vibelang": "0.0.13",
-    "vibelang-vite": "0.0.13",
-    "wrangler": "4.151.2",
+    "vibelang": "0.0.16",
+    "vibelang-vite": "0.0.16",
+    "wrangler": "4.175.0",
     "@alchemy.run/cloudflare": "2.0.0-beta.85"
   },
   "dependencies": {
-    "@astrojs/react": "^6.0.5",
-    "@astrojs/starlight": "^0.42.0",
-    "@shikijs/themes": "^4.4.3",
-    "astro": "^7.3.1",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "@astrojs/react": "^7.1.10",
+    "@astrojs/starlight": "^0.43.3",
+    "@shikijs/themes": "^4.6.1",
+    "astro": "^7.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

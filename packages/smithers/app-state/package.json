@@ -31,7 +31,7 @@
     "test": "vitest"
   },
   "devDependencies": {
-    "@types/node": "26.4.1",
+    "@types/node": "26.6.12",
     "effect": "4.1.1",
     "typescript": "5.9.3",
     "vitest": "5.0.0"

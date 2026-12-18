@@ -18,18 +18,18 @@
     "@effect/sql-pg": "4.1.1",
     "@smthrs/targets": "workspace:*",
     "effect": "4.1.1",
-    "vibelang": "0.0.13"
+    "vibelang": "0.0.16"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@smthrs/fuzz": "workspace:*",
     "@smthrs/plan": "workspace:*",
     "@vitest/coverage-v8": "5.0.0",
-    "fast-check": "4.9.0",
+    "fast-check": "5.0.1",
     "typescript": "5.9.3",
     "vibelang-runtime": "0.0.16",
-    "vibelang-unplugin": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "vibelang-unplugin": "0.0.16",
+    "vibelang-vite": "0.0.16",
     "vitest": "5.0.0"
   }
 }
