@@ -11401,6 +11401,16 @@
             "default": "./dist/cjs/BiomeCheck.js"
           }
         },
+        "./Bun": {
+          "import": {
+            "types": "./dist/esm/Bun.d.ts",
+            "default": "./dist/esm/Bun.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Bun.d.ts",
+            "default": "./dist/cjs/Bun.js"
+          }
+        },
         "./BunSuite": {
           "import": {
             "types": "./dist/esm/BunSuite.d.ts",
@@ -12349,6 +12359,7 @@
         "Anvil.d.ts": "10465f83e24554b7a67008c49576c0cb7f0cf517230cf0c75fb6f1cea3695ce3",
         "Attr.d.ts": "ebaffd7e612fee7ee289476194eea6c697e5ed75a6e14ce3af124a0ac3fe4be3",
         "BiomeCheck.d.ts": "e34008bb1944020bc1cafa9d8c1227c474e8262d8291ef91ad8cb029a26dfacb",
+        "Bun.d.ts": "5e2b9378d92c55086f87ee86a6579c1b8a70b66d38a28cbdc5c9a4f967eb2748",
         "BunSuite.d.ts": "8411f2aa662ebcccec6b54109c22afdff4c0d00ebd171ef1707dee3341df25f5",
         "BundlerTarget.d.ts": "fff9a2af82f066eef67b4f0e9d822410c548fbdf9d58efa4eb1799708e4a4a84",
         "Cargo.d.ts": "eef8888b630fccb8bcf6226e2504fd25d386e0b4ebbe3cc338221449910a583b",
@@ -12430,7 +12441,7 @@
         "SecurityReview.d.ts": "33ef9ef128ef4b1e99524c3cf3cce12dbc6f2770da0e392b5b24a1a394554af2",
         "Shell.d.ts": "b074ab97354b8e5d3aa3aef08d75993caf8b9124c97ffba5827ba67b7b50a046",
         "Skills.d.ts": "a47b78a48eb3877551d8747d4d0335df36b64c4e09125cba2fac12d7b0f42e96",
-        "Smithers.d.ts": "c1dc40c856e642c03ee00d3eb5062467c022fdc3e4a0f5c392ea290c425f5e31",
+        "Smithers.d.ts": "33ef607e3cf032d316972c37716b5f0c46035f76c47485122a63de472ec24cd8",
         "SortPackageJson.d.ts": "e09a8dde3de2e466d595d77ef147a08bff3d5bf41a0679c48a718f350ef194ec",
         "Stamp.d.ts": "7def0b8ff615d2750837c5551c642446b74033320d8749009a2d5ff9c6220487",
         "Target.d.ts": "17843a7ade575c6b8f4ad7fae7dcb2283a8d0adb0416fe11309834dd6b669068",

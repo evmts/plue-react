@@ -123,7 +123,9 @@ Use `S.NodeTest` for a test program whose exit code determines the result.
 ### Bun
 
 Declare `S.Runtime.Bun` for the runtime and `S.PackageManager.BunPackages`
-for package commands. Pass the runtime to the package manager.
+for package commands in `.smithers/WORKSPACE.ts`. Pass the runtime to the
+package manager, and use `S.Bun.Install()`, `S.Bun.Build`, `S.Bun.Test`, and
+`S.Bun.Pack` in `.smithers/PACKAGE.ts`.
 
 ### pnpm
 

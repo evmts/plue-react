@@ -111,16 +111,17 @@ export const inputsFor = (attrs: Attrs): ReadonlyArray<Input.Declared> => {
   const bun = attrs.packageManager === undefined
     ? /(?:^|\/)bun\.lock$/.test(lockfile)
     : attrs.packageManager.name === "bun"
+  const prefix = lockfile.startsWith("//") ? "//" : ""
   return [
     Input.file(lockfile),
-    Input.file(".npmrc"),
-    Input.file("package.json"),
+    Input.file(`${prefix}.npmrc`),
+    Input.file(`${prefix}package.json`),
     ...(bun
       ? [
-        Input.file(PackageManagerService.bunfigName),
-        Input.glob("**/*.patch", { exclude: ["**/node_modules/**"] })
+        Input.file(`${prefix}${PackageManagerService.bunfigName}`),
+        Input.glob(`${prefix}**/*.patch`, { exclude: [`${prefix}**/node_modules/**`] })
       ]
-      : [Input.file(".pnpmfile.mjs")]),
+      : [Input.file(`${prefix}.pnpmfile.mjs`)]),
     ...(attrs.workspaceManifest === null ? [] : [attrs.workspaceManifest])
   ]
 }

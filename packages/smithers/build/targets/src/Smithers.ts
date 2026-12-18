@@ -513,6 +513,9 @@ export * as Stamp from "./Stamp.ts"
 /** Nix dev-shell version authority and tools. */
 export * as Nix from "./Nix.ts"
 
+/** Bun workspace install, script build, test, and archive targets. */
+export * as Bun from "./Bun.ts"
+
 /** Single-package pnpm install, build and archive targets. */
 export * as Pnpm from "./Pnpm.ts"
 
