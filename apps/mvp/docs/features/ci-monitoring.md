@@ -207,3 +207,25 @@ Keep full suites and [historical benchmarks](../../../../packages/ci/docs/predic
 off the five-minute path. Use existing authorized isolated runs and compare
 like-for-like measurements. The local SQLite regression test times one week
 of synthetic observations. It measures collector overhead only.
+
+### Delivery checks for the on-call agent
+
+1. Inspect two advancing private heartbeats. Confirm `sender.configured`,
+   `!sender.held` and `sender.verified` separately. Standard mode alone
+   cannot confirm receipt. Inspect `lastAttemptAt`, `lastAcceptedAt` and
+   `oldestOutstandingAt`. Attempt and acceptance counts cover retained
+   normal batches. They exclude verification mail and cannot prove inbox delivery.
+2. Escalate any new rejection through an independent approved channel.
+   Filter `ci.observe.refusal` by bounded code and HTTP status.
+   `invalid_message` failed local validation. A provider rejection or
+   unauthorized request requires a configuration or destination review.
+   These batches stay parked. Retryable transport errors reuse their
+   original provider key and body until the review cutoff.
+3. Reconcile old batches privately against the original provider evidence
+   before any authorized resend. Preserve ambiguous attempts and review rows.
+   New batches whose event IDs violate the adapter's key format receive a
+   deterministic SHA-256 key. Existing attempted keys never change.
+4. To close, confirm one incident and one recovery at the intended destination.
+   The local workerd evaluation exercises both transitions with a multiword
+   probe name and a repeated tick through the real adapter. It intercepts
+   outbound requests and cannot establish production receipt.

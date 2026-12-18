@@ -19,6 +19,9 @@ function fixture(t) {
   const emails = new Map()
   const stream = new Map()
   const env = {
+    ALERT_EMAIL_API_KEY: "fixture",
+    ALERT_EMAIL_FROM: "observer@example.com",
+    ALERT_EMAIL_TO: "oncall@example.com",
     INQUIRIES: {
       async list() {
         return { keys, list_complete: true }
@@ -348,4 +351,38 @@ test("a lost test response requires reconciliation even after a day", async (t) 
   env.ALERT_EMAIL_MODE = "live:alpha-01"
   await tick(now + 3 * day).delivery()
   assert.equal(stream.get("heartbeat").mailMode, "held")
+})
+
+test("local and provider refusals stay parked while transient failures retain their exact key", async (t) => {
+  for (const code of ["invalid_message", "rejected", "unauthorized", "unavailable"]) {
+    const { tick, db, stream } = fixture(t)
+    const sent = []
+    const send = async message => { sent.push(message); return code }
+    const run = tick(now, send)
+    db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,?,?)")
+      .run("state:default npm executable:" + now, now, "incident", "test")
+    await run.delivery()
+    await tick(now + minute, send).delivery()
+    assert.match(sent[0].id, /^ci\/batch\/[a-f0-9]{64}$/)
+    assert.equal(stream.get("heartbeat").sender.oldestOutstandingAt, now)
+    if (code === "unavailable") {
+      assert.deepEqual(sent, [sent[0],sent[0]])
+    } else {
+      assert.equal(sent.length, 1)
+      assert.equal(stream.get("heartbeat").sender.lastRefusal, code)
+      assert.equal(stream.get("heartbeat").statuses[0].status, "rejected")
+    }
+  }
+})
+
+test("an empty outbox cannot certify sender configuration or verification", async (t) => {
+  const { tick, env, stream } = fixture(t)
+  delete env.ALERT_EMAIL_FROM
+  await tick(now).delivery()
+  const h = stream.get("heartbeat")
+  assert.equal(h.mailMode, "unconfigured")
+  assert.equal(h.sender.configured, false)
+  assert.equal(h.sender.held, true)
+  assert.equal(h.sender.verified, false)
+  assert.equal(h.sender.lastAcceptedAt, null)
 })

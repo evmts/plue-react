@@ -1,3 +1,4 @@
+import type { Mail } from "./flow.ts"
 import { publishedPackages } from "../../../.smithers/flows/release/published-packages.mjs"
 import { funnelSummary, type FunnelStorage } from "../funnel.ts"
 
@@ -16,7 +17,7 @@ type Input = {
 export type Sql = {
   exec<T extends Record<string, string | number>>(sql: string, ...args: (string | number)[]): { toArray(): T[] }
 }
-export interface Sources extends FunnelStorage {
+export interface Sources extends FunnelStorage, Mail {
   INQUIRIES: Input
   BUGS: Input
   CI_STATUS: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
@@ -28,6 +29,15 @@ export interface Sources extends FunnelStorage {
 export type Letter = { id: string; subject: string; text: string }
 type EventRow = { id: string; at: number; kind: string; detail: string }
 type Sender = (letter: Letter) => Promise<string>
+
+// Preserve valid pre-upgrade keys. Hash only new batches whose human-readable
+// event identity cannot pass the channel schema. Never rekey a stored attempt.
+async function batchKey(event: string) {
+  const key = "ci/" + event
+  if (/^[!-~]{1,256}$/.test(key)) return key
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(event))
+  return "ci/batch/" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+}
 
 export function packages(extra = ""): string[] {
   return [...new Set([...publishedPackages, ...extra.split(",").filter(Boolean)])].filter((name) =>
@@ -293,10 +303,12 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
 
   // A verification request pauses the normal outbox. Even a lost response
   // must not trigger another test email. The operator reconciles that case.
+  const configured = Boolean(env.ALERT_EMAIL_API_KEY?.trim() && env.ALERT_EMAIL_FROM?.trim() && env.ALERT_EMAIL_TO?.trim())
   async function mailGate() {
     const mode = env.ALERT_EMAIL_MODE
+    if (mode !== undefined) save("mail-gated", "yes")
+    if (!configured) return "unconfigured"
     if (mode === undefined && !read("mail-gated")) return "standard"
-    save("mail-gated", "yes")
     const match = /^(verify|live):([a-z0-9-]{8,64})$/.exec(mode ?? "")
     if (!match) return "held"
     const [, action, id] = match
@@ -354,7 +366,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         )
         .toArray()
       if (!pending.length) continue
-      const id = "ci/" + pending[0].id
+      const id = await batchKey(pending[0].id)
       const subject = "Smithers CI · " + kind + (pending.length > 1 ? " × " + pending.length : "")
       const text =
         pending.map((r) => new Date(r.at).toISOString() + " " + r.detail).join("\n") +
@@ -368,7 +380,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const enabled = mailMode === "standard" || mailMode === "live"
     const due = sql
       .exec<{ id: string; subject: string; body: string; started: number; attempts: number }>(
-        "SELECT id,subject,body,started,attempts FROM ci_mail WHERE status NOT IN ('accepted','review') AND due<=? ORDER BY due,rowid LIMIT ?",
+        "SELECT id,subject,body,started,attempts FROM ci_mail WHERE status NOT IN ('accepted','review','rejected','unauthorized') AND due<=? ORDER BY due,rowid LIMIT ?",
         now,
         enabled ? 3 : 0
       )
@@ -379,7 +391,11 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         continue
       }
       sql.exec("UPDATE ci_mail SET started=? WHERE id=?", row.started || now, row.id)
-      const status = await send({ id: row.id, subject: row.subject, text: row.body }).catch(() => "unavailable")
+      save("last-attempt", String(now))
+      const result = await send({ id: row.id, subject: row.subject, text: row.body }).catch(() => "unavailable")
+      const status = result === "invalid_message" || result === "unauthorized" ? "rejected" : result
+      if (status === "accepted") save("last-accepted", String(now))
+      if (status === "rejected") save("last-refusal", result)
       const next = status === "unconfigured" ? 5 * minute : Math.min(60, 2 ** Math.min(row.attempts, 6)) * minute
       sql.exec(
         "UPDATE ci_mail SET status=?,started=?,attempts=attempts+1,due=? WHERE id=?",
@@ -388,7 +404,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         now + next,
         row.id
       )
-      console.info("ci.observe.mail", { status })
+      console.info("ci.observe.mail", { status, code: result, attempt: row.attempts + 1 })
     }
     const queued = count("ci_mail WHERE status!='accepted'")
     const review = count("ci_mail WHERE status='review'")
@@ -396,7 +412,21 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       .exec<{ k: string }>("SELECT k FROM ci_state WHERE k LIKE 'state:%' AND v='failed'")
       .toArray()
       .map((x) => x.k.slice(6))
+    const totals = sql.exec<{ attempted: number; accepted: number }>(
+      "SELECT coalesce(sum(attempts),0) attempted, count(*) FILTER (WHERE status='accepted') accepted FROM ci_mail"
+    ).toArray()[0]
+    const oldest = sql.exec<{ at: number }>(
+      "SELECT e.at FROM ci_events e JOIN ci_mail m ON e.batch=m.id WHERE m.status!='accepted' ORDER BY e.at LIMIT 1"
+    ).toArray()[0]?.at
+    const sender = {
+      configured, held: !enabled, verified: mailMode === "live", ...totals,
+      lastAttemptAt: Number(read("last-attempt")) || null,
+      lastAcceptedAt: Number(read("last-accepted")) || null,
+      oldestOutstandingAt: oldest ?? null,
+      lastRefusal: read("last-refusal") ?? null
+    }
     const heartbeat = {
+      sender,
       at: now,
       since: start,
       mailMode,

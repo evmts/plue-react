@@ -14,6 +14,7 @@ test("sender verification sends only the synthetic check through the real adapte
 
 async function runObserver(t, verify) {
   const messages = []
+  let broken = false
   // The real notification adapter talks only to this test transport.
   const worker = new Miniflare({
     workers: [
@@ -28,6 +29,7 @@ async function runObserver(t, verify) {
                 return Response.json({ id: "test-receipt" })
               }
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
+              if (broken && url.pathname === "/smithers-ci/latest") return Response.json({})
               if (url.hostname === "registry.npmjs.org")
                 return Response.json({
                   name: decodeURIComponent(url.pathname.slice(1)).replace(/\/next$/, ""),
@@ -140,4 +142,16 @@ async function runObserver(t, verify) {
   const failureMs = Date.now() - beforeFailure
   t.diagnostic("Failed inquiry to one intercepted incident across retries in " + failureMs + " ms")
   assert.ok(failureMs < 5000)
+
+  broken = true
+  for (const n of [3, 4, 4, 5, 6]) {
+    if (n === 5) broken = false
+    await worker.dispatchFetch("https://observe/" + (at + 60000 * n))
+  }
+  const transitions = messages.filter(m => m.body.text.includes("default npm executable"))
+  assert.equal(transitions.length, 2)
+  assert.match(transitions[0].body.text, /failed two checks/)
+  assert.match(transitions[1].body.text, /recovered/)
+  assert.notEqual(transitions[0].id, transitions[1].id)
+  for (const m of transitions) assert.match(m.id, /^ci\/batch\/[a-f0-9]{64}$/)
 }

@@ -25,7 +25,12 @@ export function deliver(env: Mail, message: Channels.Message) {
         .send({ _tag: "email", to: [to] }, message)
         .pipe(
           Effect.match({
-            onFailure: (error) => error.code,
+            onFailure: (error) => {
+              // Never log the destination, provider response or message.
+              const code = error.reason === "invalid_message" ? "invalid_message" : error.code
+              console.warn("ci.observe.refusal", { code, httpStatus: error.status ?? null })
+              return code
+            },
             onSuccess: (receipt) => (receipt.providerId ? "accepted" : "unknown")
           })
         )
