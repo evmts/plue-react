@@ -566,19 +566,21 @@ const openWorkspace = async (
   const stderr = runtime.stderr ?? Reporter.terminalOf(process.stderr)
   const opening = Effect.gen(function*() {
     const services = yield* CliServices
-    const { workspace: invocation } = yield* hostIo(() =>
-      Mount.resolveWorkspace(flags.workspace, {
-        environment: runtime.environment ?? process.env,
-        report: (line) => stderr.write(`${line}\n`),
-        signal: runtime.signal
-      })
-    )
     // `--workspace-file` names the declaration, so the workspace root is the
-    // invocation directory itself and none of its own declarations is read.
+    // invocation directory itself and neither WORKSPACE.ts nor `.smithers/config.ts` is read.
     const requested = flags.workspaceFile
     const given = requested === undefined
       ? undefined
       : yield* hostIo(() => PackageDiscovery.workspaceFileAt(requested))
+    const { workspace: invocation } = given !== undefined
+      ? { workspace: NodePath.resolve(flags.workspace) }
+      : yield* hostIo(() =>
+        Mount.resolveWorkspace(flags.workspace, {
+          environment: runtime.environment ?? process.env,
+          report: (line) => stderr.write(`${line}\n`),
+          signal: runtime.signal
+        })
+      )
     const root = given === undefined ? yield* services.findWorkspaceRoot(invocation) : invocation
     if (root === undefined) {
       return yield* Effect.fail(new Error("not a workspace; create .smithers/WORKSPACE.ts"))

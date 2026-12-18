@@ -194,11 +194,38 @@ const git = async (cwd: string, args: ReadonlyArray<string>, options: Options): 
   }
 }
 
-/** The nearest ancestor of `start` whose `.smithers/` holds `config.ts`. */
+const hasGitBoundary = (directory: string): Promise<boolean> =>
+  Fs.lstat(NodePath.join(directory, ".git")).then(() => true, () => false)
+
+const sameOwnerDirectory = async (
+  directory: string,
+  uid: number | undefined
+): Promise<"owned" | "missing" | "stop"> => {
+  if (uid === undefined) return "owned"
+  try {
+    const stats = await Fs.lstat(directory)
+    return stats.uid === uid ? "owned" : "stop"
+  } catch (cause) {
+    const code = (cause as { readonly code?: unknown }).code
+    return code === "ENOENT" ? "missing" : "stop"
+  }
+}
+
+/**
+ * The nearest ancestor of `start` whose `.smithers/` holds `config.ts`,
+ * bounded at any `.git` repository root and any directory not owned by the
+ * invoking user so traversal never climbs into shared temp roots or `/`.
+ */
 const overlayRootOf = async (start: string): Promise<string | undefined> => {
-  let directory = start
+  const uid = typeof process.getuid === "function" ? process.getuid() : undefined
+  let directory = NodePath.resolve(start)
   while (true) {
-    if (await isFile(NodePath.join(directory, ".smithers", "config.ts"))) return directory
+    const ownership = await sameOwnerDirectory(directory, uid)
+    if (ownership === "stop") return undefined
+    if (ownership === "owned") {
+      if (await isFile(NodePath.join(directory, ".smithers", "config.ts"))) return directory
+      if (await hasGitBoundary(directory)) return undefined
+    }
     const parent = NodePath.dirname(directory)
     if (parent === directory) return undefined
     directory = parent

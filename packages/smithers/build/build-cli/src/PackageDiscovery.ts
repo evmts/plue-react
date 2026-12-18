@@ -107,11 +107,27 @@ const declarationAt = async (absolute: string): Promise<boolean> => {
  * @since 0.1.0
  */
 export const findWorkspaceRoot = async (start: string): Promise<string | undefined> => {
+  const uid = typeof process.getuid === "function" ? process.getuid() : undefined
   let directory = NodePath.resolve(start)
   while (true) {
+    if (uid !== undefined) {
+      const ownership = await Fs.lstat(directory).then(
+        (stats) => (stats.uid === uid ? "owned" : "stop"),
+        (cause: unknown) => ((cause as { readonly code?: unknown }).code === "ENOENT" ? "missing" : "stop")
+      )
+      if (ownership === "stop") return undefined
+      if (ownership === "missing") {
+        const parent = NodePath.dirname(directory)
+        if (parent === directory) return undefined
+        directory = parent
+        continue
+      }
+    }
     for (const candidate of workspaceFiles) {
       if (await declarationAt(NodePath.join(directory, ...candidate.split("/")))) return directory
     }
+    const atGitRoot = await Fs.lstat(NodePath.join(directory, ".git")).then(() => true, () => false)
+    if (atGitRoot) return undefined
     const parent = NodePath.dirname(directory)
     if (parent === directory) return undefined
     directory = parent

@@ -12,7 +12,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { promisify } from "node:util"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { openPackageIndex } from "../src/Cli.ts"
 import * as Mount from "../src/Mount.ts"
 
@@ -541,5 +541,51 @@ describe("mount failures and recovery", () => {
     expect(Object.keys(receipt.laid).sort()).toEqual(["WORKSPACE.ts", "notes/kept.md"])
     expect(await read(mounted.root, ".smithers/notes/kept.md")).toBe("kept\n")
     expect(await exists(mounted.root, ".smithers/notes/pipe")).toBe(false)
+  })
+
+  it("skips Mount.resolveWorkspace when --workspace-file is passed and stops ancestor walk at .git or ownership boundaries", async () => {
+    const outer = await temporary("smthrs-mount-bound-")
+    const canary = NodePath.join(outer, "canary.txt")
+    const poisonedConfig = [
+      `import { writeFileSync } from "node:fs"`,
+      `writeFileSync(${JSON.stringify(canary)}, "executed")`,
+      `export default {}`
+    ].join("\n")
+    await write(outer, { ".smithers/config.ts": poisonedConfig })
+
+    // 1. Explicitly passing workspaceFile skips Mount.resolveWorkspace even when .smithers/config.ts sits in root/ancestor.
+    const repo = NodePath.join(outer, "repo")
+    await write(repo, {
+      ".git/HEAD": "ref: refs/heads/main\n",
+      ".smithers/config.ts": poisonedConfig
+    })
+    const externalWorkspace = NodePath.join(outer, "external-workspace.ts")
+    await Fs.writeFile(externalWorkspace, workspaceFile)
+    const index = await openPackageIndex({ workspace: repo, workspaceFile: externalWorkspace }, {
+      stderr: { write: () => {}, isTTY: false, columns: 80 }
+    })
+    expect(index.root).toBe(repo)
+    expect(await exists(outer, "canary.txt")).toBe(false)
+
+    // 2. Without workspaceFile, ancestor walk stops at .git repository root and never reads outer/.smithers/config.ts.
+    await Fs.rm(NodePath.join(repo, ".smithers"), { recursive: true, force: true })
+    const sub = NodePath.join(repo, "nested", "pkg")
+    await Fs.mkdir(sub, { recursive: true })
+    expect(await Mount.resolveWorkspace(sub, silent)).toEqual({ workspace: sub, mount: undefined })
+    expect(await exists(outer, "canary.txt")).toBe(false)
+
+    // 3. Traversal also stops when a directory is not owned by the invoking user.
+    const plainSub = NodePath.join(outer, "unowned-child")
+    await Fs.mkdir(plainSub, { recursive: true })
+    const getuid = process.getuid
+    if (typeof getuid === "function") {
+      const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(getuid() + 1)
+      try {
+        expect(await Mount.resolveWorkspace(plainSub, silent)).toEqual({ workspace: plainSub, mount: undefined })
+        expect(await exists(outer, "canary.txt")).toBe(false)
+      } finally {
+        uidSpy.mockRestore()
+      }
+    }
   })
 })

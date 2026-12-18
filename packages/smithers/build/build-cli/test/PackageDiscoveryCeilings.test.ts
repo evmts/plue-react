@@ -3,7 +3,7 @@ import type * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import * as PackageDiscovery from "../src/PackageDiscovery.ts"
 import { write } from "./helpers/WriteFile.ts"
 
@@ -137,6 +137,26 @@ describe("PackageDiscovery ceilings and races", () => {
       await expect(PackageDiscovery.discover(root)).rejects.toMatchObject({ code: "workspace_root_invalid", path: "." })
     } finally {
       process.chdir(previous)
+    }
+  })
+
+  it("stops findWorkspaceRoot at a .git repository root or directory ownership boundary", async () => {
+    const outer = await workspace()
+    const repo = NodePath.join(outer, "repo", "nested", "deep")
+    await Fs.mkdir(repo, { recursive: true })
+    await Fs.mkdir(NodePath.join(outer, "repo", ".git"), { recursive: true })
+    expect(await PackageDiscovery.findWorkspaceRoot(repo)).toBeUndefined()
+
+    const unowned = NodePath.join(outer, "plain", "deep")
+    await Fs.mkdir(unowned, { recursive: true })
+    const getuid = process.getuid
+    if (typeof getuid === "function") {
+      const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(getuid() + 1)
+      try {
+        expect(await PackageDiscovery.findWorkspaceRoot(unowned)).toBeUndefined()
+      } finally {
+        uidSpy.mockRestore()
+      }
     }
   })
 })
