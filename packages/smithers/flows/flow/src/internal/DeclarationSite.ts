@@ -86,6 +86,11 @@ const location = (frame: string): string | undefined => {
 const normalize = (path: string): string =>
   path.startsWith("file://") ? decodeURIComponent(path.slice("file://".length)) : path
 
+// Windows loaders record native paths, while V8 frames may use a file URL
+// (/D:/...) or forward slashes. Keep the author's path spelling for display.
+const sourceKey = (path: string): string =>
+  /^\/?[A-Za-z]:[\\/]/.test(path) ? path.replace(/^\//, "").replaceAll("\\", "/") : path
+
 /**
  * Where bytes a host evaluated from one file were read from. @private
  *
@@ -117,7 +122,7 @@ const sources = globals[sourcesKey] ??= new Map<string, string>()
  * @category constructors
  */
 export const evaluatedFrom = (evaluated: string, entry: string): () => void => {
-  const key = normalize(evaluated)
+  const key = sourceKey(normalize(evaluated))
   const value = normalize(entry)
   sources.delete(key)
   sources.set(key, value)
@@ -163,7 +168,7 @@ export const parseFrame = (frame: string): DeclaredAt | undefined => {
   // A frame naming a file a host evaluated measured bytes into reports the
   // entry those bytes were read from; every other frame reports itself.
   const path = normalize(position[1]!)
-  return { path: sources.get(path) ?? path, line }
+  return { path: sources.get(sourceKey(path)) ?? path, line }
 }
 
 /**

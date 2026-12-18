@@ -167,6 +167,18 @@ describe("declaration provenance parsing", () => {
     })
   })
 
+  it("maps Windows file URL and slash frames to the retained declaration", () => {
+    const entry = "D:\\approved\\flow.ts"
+    const release = Graph.evaluatedFrom("D:\\work space\\scratch.ts", entry)
+    try {
+      for (const path of ["file:///D:/work%20space/scratch.ts", "D:/work space/scratch.ts"]) {
+        expect(DeclarationSite.parseFrame(`    at declare (${path}:9:3)`)).toEqual({ path: entry, line: 9 })
+      }
+    } finally {
+      release()
+    }
+  })
+
   /*
    * A host that verifies a flow's source evaluates the bytes it measured, and
    * evaluating bytes here means writing them somewhere and importing that
