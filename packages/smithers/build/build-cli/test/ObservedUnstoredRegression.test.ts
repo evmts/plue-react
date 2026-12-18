@@ -60,7 +60,9 @@ interface TestFixture {
 const makeFixture = async (
   extra: Parameters<typeof S.Package>[0]["targets"] = {}
 ): Promise<TestFixture> => {
-  const base = await Fs.realpath(await Fs.mkdtemp(Path.join(Os.tmpdir(), "smithers-observed-unstored-")))
+  // macOS limits the Unix socket for the machines lock to 103 bytes, including the temporary root.
+  const scratch = process.platform === "darwin" ? "/tmp" : Os.tmpdir()
+  const base = await Fs.realpath(await Fs.mkdtemp(Path.join(scratch, "smithers-observed-unstored-")))
   temporary.push(base)
   const root = Path.join(base, "ws")
   const write = async (name: string, text: string, mode = 0o644): Promise<void> => {
