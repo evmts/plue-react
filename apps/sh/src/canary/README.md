@@ -23,7 +23,8 @@ canary state/transport modules).
 GitHub Actions serializes full runs without cancelling active runs. It restores
 only the latest completed trusted main run's state artifact, including failed runs,
 and uploads the updated database even when probes or notifications fail. Filtered
-manual diagnostic runs do not mutate alert state. State artifacts retain seven days.
+manual diagnostic runs use a separate queue and never restore or upload alert state.
+The next full run skips diagnostics when finding the last state owner. State artifacts retain seven days.
 Missing or expired state after adoption fails closed. First adoption (no previous
 trusted run, or a previous workflow without the durable outbox) initializes state
 automatically. After adoption, manually dispatch `bootstrap_state=true` only after

@@ -84,3 +84,16 @@ test('a recovery waits for its incident on a failed channel while other destinat
   assert.deepEqual(calls.slice(3), ['degraded', 'recovery'])
   assert.equal(store.pendingCount(), 0)
 })
+
+test('manual diagnostics cannot become the latest state owner or mask a failed scheduled run', async () => {
+  const { previousRun } = await import('../src/canary/previous-run.mjs')
+  const repo = 'owner/monitor'
+  const run = { head_repository: { full_name: repo }, head_branch: 'main', event: 'schedule', id: 41, conclusion: 'failure' }
+  const diagnostic = { ...run, id: 43, event: 'workflow_dispatch', display_title: 'Canary diagnostics' }
+  const page = (...runs) => ({ total_count: runs.length, workflow_runs: runs })
+  assert.equal(previousRun(page(diagnostic, { ...run, head_branch: 'dev', id: 42 }, run), repo), 41)
+  assert.equal(previousRun(page(diagnostic), repo), null)
+  assert.equal(previousRun(page({ ...diagnostic, display_title: 'Canary monitor' }, run), repo), 43)
+  assert.throws(() => previousRun({ ...page(diagnostic), total_count: 101 }, repo))
+  assert.throws(() => previousRun({}, repo))
+})
