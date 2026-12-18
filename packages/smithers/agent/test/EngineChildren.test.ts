@@ -2651,7 +2651,9 @@ describe("EngineChildren workspaceLease", () => {
         yield* Fiber.interrupt(spawning)
         expect(ended).toEqual(
           Exit.succeed(
-            `The child run ${EngineChildren.childExecutionId("lease-timeout-parent", "timeout-child")} was not created within its start budget.`
+            `The child run ${
+              EngineChildren.childExecutionId("lease-timeout-parent", "timeout-child")
+            } was not created within its start budget.`
           )
         )
       }).pipe(Effect.provide(TestClock.layer()))
