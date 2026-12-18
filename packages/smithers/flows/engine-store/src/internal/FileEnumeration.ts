@@ -114,7 +114,7 @@ export interface EnumerationOptions {
   readonly maxEntries?: number | undefined
 }
 
-/** @internal */
+/** @private */
 const defaultResolve = (path: string): string => path === "" ? "." : path
 
 const ignoredDirectoryNames = new Set([".git", ".jj", "node_modules"])

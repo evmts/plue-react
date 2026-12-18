@@ -90,6 +90,24 @@ test("default expressions remain outside the declaration convention", () => {
   assert.equal(conventionMessages(source).length, 0)
 })
 
+test("module headers and nested declarations use the private marker", () => {
+  const source = `/**
+ * Helpers for a single operation.
+ *
+ * @since 1.0.0
+ * @private
+ */
+
+class Helper {
+  /** @private */
+  static make() {}
+}
+`
+  assert.deepEqual(conventionMessages(source), [])
+  const failures = conventionMessages(source.replaceAll("@private", "@internal"))
+  assert.deepEqual(failures.map(({ ruleId }) => ruleId), ["jsdoc/no-restricted-syntax", "jsdoc/no-restricted-syntax"])
+})
+
 test("slop is an accepted declaration marker", () => {
   const source =
     "/** Module prose.\n * @since 0.1.0\n */\n\n/** Value prose.\n * @category values\n * @since 0.1.0\n * @slop\n */\nexport const value = 1\n"

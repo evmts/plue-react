@@ -51,7 +51,7 @@ export interface CallSlot {
   readonly key?: CallKey.CallKey
   /** Aborted on Stop for entries that settle before interruption returns. */
   readonly signal?: AbortSignal | undefined
-  /** @internal Set by a running chain so a spawned sub-chain shares its root's seam and budget. */
+  /** @private Set by a running chain so a spawned sub-chain shares its root's seam and budget. */
   readonly [childRun]?: Tree | undefined
 }
 

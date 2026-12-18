@@ -7,7 +7,7 @@
  * dispatch keys keep the original entropy-bearing material.
  *
  * @since 1.0.0
- * @internal
+ * @private
  */
 
 import { isRecord } from "@smthrs/canonical"

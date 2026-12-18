@@ -128,7 +128,7 @@ export interface Options {
    * those shapes are reserved for children derived from a spawning call slot.
    */
   readonly chain?: string | undefined
-  /** @internal Set only by SubChains for derived child scopes. */
+  /** @private Set only by SubChains for derived child scopes. */
   readonly [childRun]?: Tree
 }
 

@@ -114,7 +114,7 @@ export class Resolver {
     this.processes = processes
   }
 
-  /** @internal */
+  /** @private */
   static make(
     index: PackageIndex.PackageIndex,
     environment: Readonly<Record<string, string | undefined>>,

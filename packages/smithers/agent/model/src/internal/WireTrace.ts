@@ -18,7 +18,7 @@
  * sends to identify and time a request. No request header is ever written.
  *
  * @since 1.0.0-rc.1
- * @internal
+ * @private
  */
 
 import { Cause, Clock, Effect } from "effect"

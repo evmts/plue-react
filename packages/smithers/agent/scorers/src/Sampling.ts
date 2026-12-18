@@ -65,7 +65,7 @@ const hash = (text: string): number => {
 /**
  * Length-prefixed, unambiguous encoding of the decision's components.
  *
- * @internal
+ * @private
  */
 const material = (parts: ReadonlyArray<string>): string => parts.map((part) => `${part.length}:${part}`).join("")
 

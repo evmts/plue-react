@@ -101,7 +101,7 @@ const guarded = (
 export const make = (
   provider: Provider,
   options: Options,
-  /** @internal Shortens the platform-timer bound in regression tests. */
+  /** @private Shortens the platform-timer bound in regression tests. */
   reportWithin: Duration.Input = Duration.seconds(30)
 ): Effect.Effect<ChildProcessSpawner["Service"], never, Scope.Scope> =>
   Effect.gen(function*() {

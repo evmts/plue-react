@@ -64,7 +64,7 @@ const failure = (message: string) => (cause: unknown): ScorerError => new Scorer
  * `DurableWriter.fromSqlError` first, so this sees exactly one error type and
  * has no unreachable arm for a shape the runtime never produces.
  *
- * @internal
+ * @private
  */
 const classify = (message: string) => (error: DurableWriter.DatabaseError): ScorerError =>
   new ScorerError({
@@ -92,7 +92,7 @@ const withinReasonBound = (observation: ScoreStore.Observation): Effect.Effect<v
  * A throwing getter has to become a failed Effect; throwing synchronously out
  * of `record()` would escape a caller who is only building a program.
  *
- * @internal
+ * @private
  */
 const prepare = (observation: ScoreStore.Observation): Effect.Effect<Insertable, ScorerError> => {
   try {
@@ -202,7 +202,7 @@ const decodeStored = Schema.decodeUnknownEffect(ScoreStore.Observation)
  * which row, so one poisoned row made every later read of that target fail
  * with nothing to act on.
  *
- * @internal
+ * @private
  */
 const decode = (row: ObservationRow): Effect.Effect<ScoreStore.Observation, ScorerError> =>
   Effect.try({

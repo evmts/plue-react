@@ -7,7 +7,7 @@
  * reconnects to or restarts an existing machine compares this record before
  * it touches the guest.
  *
- * @internal
+ * @private
  * @since 1.0.0
  */
 

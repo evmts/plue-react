@@ -12,7 +12,7 @@
  * estimates one.
  *
  * @since 1.0.0
- * @internal
+ * @private
  */
 
 import type * as Clock from "effect/Clock"

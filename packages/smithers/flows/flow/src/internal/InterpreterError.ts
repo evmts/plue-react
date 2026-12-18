@@ -4,7 +4,7 @@
  * `Interpreter` exports it.
  *
  * @since 1.0.0
- * @internal
+ * @private
  */
 
 import * as Schema from "effect/Schema"
