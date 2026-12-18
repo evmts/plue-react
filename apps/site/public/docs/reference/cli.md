@@ -2,7 +2,7 @@
 
 > Install discovery and additional local commands, with usage, arguments, options and defaults from the CLI's own help.
 
-Install discovery for `smthrs` 1.0.0-rc.24, plus additional local commands, as their `--help` describes them.
+Install discovery for `smthrs` 1.0.0-rc.25, plus additional local commands, as their `--help` describes them.
 
 Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).
 
