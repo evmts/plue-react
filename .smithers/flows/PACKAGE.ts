@@ -33,6 +33,15 @@ const sources = Smithers.glob("//.smithers/flows/**/*.ts")
 // The repository automation modules flows import and run (release, evidence,
 // issue claims, landing).
 const automationModules = Smithers.Filegroup({ cwd: ".smithers/flows", srcs: [Smithers.glob("**/*.mjs")] })
+const customerOnboardingEvalFiles = [
+  Smithers.file("//packages/ci/evals/customer-onboarding/corpus-100.json"),
+  Smithers.file("//packages/ci/evals/customer-onboarding/schema.ts"),
+  Smithers.file("//packages/ci/evals/customer-onboarding/prompt.ts"),
+  Smithers.file("//packages/ci/evals/customer-onboarding/aggregate.ts")
+]
+const customerOnboardingEvalInputs = Smithers.Filegroup({
+  srcs: customerOnboardingEvalFiles
+})
 
 const check = Smithers.Typecheck({
   srcs: [sources],
@@ -40,7 +49,7 @@ const check = Smithers.Typecheck({
   buildMode: false,
   incremental: false,
   cwd
-}).provide(automationModules, testingPackage.check)
+}).provide(automationModules, customerOnboardingEvalInputs, testingPackage.check)
 const suite = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//.smithers/flows/test/content.test.ts"),
@@ -99,7 +108,8 @@ const lint = Smithers.EsLint({
     Smithers.file("//apps/mvp/PACKAGE.ts"),
     Smithers.file("//packages/testing/PACKAGE.ts"),
     Smithers.file("//packages/rpc/src/FlowAuthoring.ts"),
-    Smithers.file("//packages/smithers/flows/engine-store/test/Sha256.ts")
+    Smithers.file("//packages/smithers/flows/engine-store/test/Sha256.ts"),
+    ...customerOnboardingEvalFiles
   ],
   maxWarnings: 0,
   fix: false,
@@ -1604,10 +1614,29 @@ const bench = Smithers.NodeBench({
   cwd
 })
 
+/**
+ * Dogfooded Smithers workflow fanning out 10-repo Customer-Persona Onboarding
+ * Eval Waves with durable checkpoints, scorecard validation, False Cache Miss
+ * aggregation, and eliza/Latitude security guardrails.
+ *
+ * @since 1.0.0
+ * @category test
+ */
+const customerOnboardingEval = Smithers.NodeTest({
+  summary:
+    "Dogfooded Smithers workflow runs 10-repo customer-onboarding eval waves with durable checkpoints, scorecard validation, False Cache Miss aggregation, and eliza/Latitude guardrails.",
+  runner: Smithers.testRunner([
+    Smithers.file("//.smithers/flows/evals/customer-onboarding/flow.test.ts")
+  ]),
+  srcs: [sources, ...customerOnboardingEvalFiles],
+  cwd
+})
+
 export const Package = Smithers.Package({
   targets: {
     ...workspaceSources,
     bench,
+    customerOnboardingEval,
     vibelangFuzzSources,
     issueClaim,
     evidenceBindings,
