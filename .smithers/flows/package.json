@@ -42,7 +42,7 @@
     "@smthrs/harness": "workspace:*",
     "@smthrs/integrations": "workspace:*",
     "@smthrs/ui-styleguide": "workspace:*",
-    "mermaid": "^11.17.2",
+    "mermaid": "^13.0.0",
     "@smthrs/platform-bun": "workspace:*",
     "@smthrs/jj": "workspace:*",
     "@smthrs/fs": "workspace:*",

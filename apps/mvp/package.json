@@ -43,7 +43,7 @@
     "#quickjs.wasm": "@jitl/quickjs-wasmfile-release-sync/wasm"
   },
   "dependencies": {
-    "@babel/parser": "7.29.8",
+    "@babel/parser": "7.29.20",
     "@effect/sql-pg": "4.1.1",
     "@electric-sql/client": "1.5.28",
     "@fontsource/inter": "5.3.2",
@@ -102,7 +102,7 @@
     "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
-    "@babel/types": "7.29.8",
+    "@babel/types": "7.29.20",
     "@cloudflare/vite-plugin": "2.1.1",
     "@cloudflare/workers-types": "5.20261216.1",
     "@effect/platform-node": "4.1.1",

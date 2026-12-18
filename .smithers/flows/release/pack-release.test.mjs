@@ -731,8 +731,8 @@ test("published adapters remain optional while executable SQL and Bun host prere
     "@smthrs/cli": { "@smthrs/platform-bun": releaseVersion },
     "@smthrs/observability": {
       "@opentelemetry/exporter-logs-otlp-http": "0.222.0", "@opentelemetry/exporter-metrics-otlp-http": "0.222.0",
-      "@opentelemetry/exporter-trace-otlp-http": "0.222.0", "@opentelemetry/sdk-trace-base": "2.11.0",
-      "@opentelemetry/sdk-trace-node": "2.11.0", "@opentelemetry/sdk-trace-web": "2.11.0"
+      "@opentelemetry/exporter-trace-otlp-http": "0.222.0", "@opentelemetry/sdk-trace-base": "2.12.0",
+      "@opentelemetry/sdk-trace-node": "2.12.0", "@opentelemetry/sdk-trace-web": "2.12.0"
     }
   }
   const peerRanges = {

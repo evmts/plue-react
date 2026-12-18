@@ -133,8 +133,8 @@ export const adapterProfiles = (entries) => {
         "@opentelemetry/exporter-logs-otlp-http": "0.222.0",
         "@opentelemetry/exporter-metrics-otlp-http": "0.222.0",
         "@opentelemetry/exporter-trace-otlp-http": "0.222.0",
-        "@opentelemetry/sdk-trace-base": "2.11.0",
-        "@opentelemetry/sdk-trace-node": "2.11.0"
+        "@opentelemetry/sdk-trace-base": "2.12.0",
+        "@opentelemetry/sdk-trace-node": "2.12.0"
       },
       absent: [...runners, ...browserAdapters, "@opentelemetry/sdk-trace-web"],
       imports: ["@smthrs/platform-node", "@smthrs/gateway/node/NodeGateway", "@smthrs/observability/NodeOtel"]
@@ -144,8 +144,8 @@ export const adapterProfiles = (entries) => {
       dependencies: {
         "@smthrs/observability": firstParty,
         "@smthrs/platform-browser": firstParty,
-        "@opentelemetry/sdk-trace-base": "2.11.0",
-        "@opentelemetry/sdk-trace-web": "2.11.0",
+        "@opentelemetry/sdk-trace-base": "2.12.0",
+        "@opentelemetry/sdk-trace-web": "2.12.0",
         effect
       },
       absent: [
