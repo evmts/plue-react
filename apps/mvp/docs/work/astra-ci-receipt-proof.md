@@ -14,5 +14,7 @@ preserves the conditions for success.
 `Summary.counts` accounts for every result. `Summary.green_iff` connects the
 live verdict to the writer for a decoded receipt. The model abstracts away
 schema decoding, transport, timing and diagnostics. The differential test
-passes 92 summaries through production reduction and JSON decoding with both
-successful and failed job results. No runtime behavior changes.
+checks 98 summaries against the production reducer and writer with both
+successful and failed job results. Six cases exercise absent plans, a
+mismatched head, empty input and the 8192-unit size boundary. No runtime
+behavior changes.

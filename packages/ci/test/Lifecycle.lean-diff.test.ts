@@ -97,24 +97,36 @@ it("checks reduced counts and the serialized live receipt through the GitHub wri
     "finished/success"
   ]
   let i = 0
-  for (const results of rows) {
-    for (const plan of [[], ["//:0", "//:1"]]) {
-      const ok = verified(0, { ok: true, results }, plan)
-      for (const stale of bits) {
-        const receipt = reduceSummary({ revision, elapsedMs: 1, results, ok, stale })
-        const { ran, reused, failed, incomplete } = receipt
-        const context = JSON.stringify({ results, plan, stale })
-        expect([ran, reused, failed, incomplete, Number(receipt.ok)], context).toEqual(fixture.summary.slice(i, i + 5))
-        i += 5
-        const raw = JSON.stringify(receipt).padEnd(256)
-        expect(raw.length).toBe(256)
-        for (const job of ["success", "failure"]) {
-          const update = terminal(revision, { SMITHERS_CI_RESULT: job, SMITHERS_CI_RECEIPT: raw })
-          const { conclusion } = feedback(revision, update)
-          expect(update.phase + "/" + conclusion, context + job).toBe(outcomes[fixture.summary[i++]!])
-        }
-      }
+  const compare = (
+    results: Array<ReturnType<typeof row>>,
+    plan: Array<string> | undefined,
+    stale: boolean,
+    head: string,
+    size: number
+  ) => {
+    const ok = verified(0, { ok: true, results }, plan)
+    const receipt = reduceSummary({ revision, elapsedMs: 1, results, ok, stale })
+    const { ran, reused, failed, incomplete } = receipt
+    const context = JSON.stringify({ results, plan, stale, head, size })
+    expect([ran, reused, failed, incomplete, Number(receipt.ok)], context).toEqual(fixture.summary.slice(i, i + 5))
+    i += 5
+    const raw = size === 0 ? "" : JSON.stringify(receipt).padEnd(size)
+    expect(raw.length).toBe(size)
+    for (const job of ["success", "failure"]) {
+      const update = terminal(head, { SMITHERS_CI_RESULT: job, SMITHERS_CI_RECEIPT: raw })
+      const { conclusion } = feedback(head, update)
+      expect(update.phase + "/" + conclusion, context + job).toBe(outcomes[fixture.summary[i++]!])
     }
   }
+  for (const results of rows) {
+    for (const plan of [[], ["//:0", "//:1"]]) {
+      for (const stale of bits) compare(results, plan, stale, revision, 256)
+    }
+  }
+  compare([], undefined, false, revision, 256)
+  const hit = [row(0, "hit")]
+  compare(hit, undefined, false, revision, 256)
+  compare(hit, undefined, false, "5".repeat(40), 256)
+  for (const size of [0, 8192, 8193]) compare(hit, undefined, false, revision, size)
   expect(i).toBe(fixture.summary.length)
 })

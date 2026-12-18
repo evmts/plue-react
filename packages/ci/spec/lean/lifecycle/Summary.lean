@@ -52,12 +52,19 @@ def rows : List (List Row) :=
   [[], [(0,.hit), (0,.ran)], [(0,.ran), (1,.hit), (2,.failed), (3,.skipped)]] ++
     statuses.flatMap fun a => [[(0,a)]] ++ statuses.map fun b => [(0,a), (1,b)]
 
-def vectors : List Nat := rows.flatMap fun rs =>
-  [[], [0,1]].flatMap fun plan =>
-  [false,true].flatMap fun stale =>
-    let r := reduce 1 (verified true true rs (some plan)) stale rs
-    [r.ran, r.reused, r.failed, r.incomplete, if r.ok then 1 else 0] ++
-      [Reporting.Job.success, .failure].map fun job =>
-        Reporting.encode (Reporting.terminal 1 job 256 (some r))
+def observe (rs : List Row) (plan : Option (List Nat)) (stale : Bool) (head size : Nat) : List Nat :=
+  let r := reduce 1 (verified true true rs plan) stale rs
+  [r.ran, r.reused, r.failed, r.incomplete, if r.ok then 1 else 0] ++
+    [Reporting.Job.success, .failure].map fun job =>
+      Reporting.encode (Reporting.terminal head job size (if size = 0 then none else some r))
+
+def vectors : List Nat :=
+  let ordinary := rows.flatMap fun rs =>
+    [[], [0,1]].flatMap fun plan =>
+    [false,true].flatMap fun stale => observe rs (some plan) stale 1 256
+  -- Without a plan, success requires evidence of work. Vary the writer inputs for an otherwise green hit.
+  ordinary ++ observe [] none false 1 256 ++
+    [(1,256), (2,256), (1,0), (1,8192), (1,8193)].flatMap fun (head, size) =>
+      observe [(0,.hit)] none false head size
 
 end Summary
