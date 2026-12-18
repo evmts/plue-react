@@ -3,7 +3,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { fileURLToPath } from "node:url"
-import { promisify } from "node:util"
+import { promisify, stripVTControlCharacters } from "node:util"
 import { expect, it } from "vitest"
 
 // Ten unexercised probes fall below all four 100% floors.
@@ -78,26 +78,27 @@ it("exercises both outcomes of every admitted action", () => {
         return { code: failure.code, output: failure.stdout + failure.stderr }
       }
     }
+    const expectGlobalFailure = (output: string, metric: string) => {
+      const diagnostic = output.split("\n").find((line) => line.includes(`Coverage for ${metric} (`))
+      expect(diagnostic, output).toContain("does not meet global threshold (100%)")
+    }
     const incomplete = await run(actions - 10)
     expect(incomplete.code, incomplete.output).toBe(1)
-    for (
-      const [metric, floor] of Object.entries({ branches: 100, functions: 100, lines: 100, statements: 100 })
-    ) {
-      expect(incomplete.output).toContain(`Coverage for ${metric}`)
-      expect(incomplete.output).toContain(`threshold (${floor}%)`)
+    for (const metric of ["branches", "functions", "lines", "statements"]) {
+      expectGlobalFailure(incomplete.output, metric)
     }
     const complete = await run(actions)
     expect(complete.code, complete.output).toBe(0)
     expect(complete.output).toContain("1 passed")
-    // Every probe is fully covered, but one stamp branch is missing: the
-    // stamp's own 100% floor names the file.
+    // One missing branch in StampExec.ts must fail the global floor even when every probe is covered.
     const incompleteStamp = await run(actions, false)
     expect(incompleteStamp.code, incompleteStamp.output).toBe(1)
-    expect(incompleteStamp.output).toContain("Coverage for branches")
-    expect(incompleteStamp.output).toContain("\"src/StampExec.ts\" threshold (100%)")
+    expectGlobalFailure(incompleteStamp.output, "branches")
+    expect(stripVTControlCharacters(incompleteStamp.output)).toMatch(/StampExec\.ts\s*\|\s*100\s*\|\s*50\s*\|/)
     const completeStamp = await run(actions, true)
     expect(completeStamp.code, completeStamp.output).toBe(0)
     expect(completeStamp.output).toContain("1 passed")
+    expect(stripVTControlCharacters(completeStamp.output)).toMatch(/StampExec\.ts\s*\|\s*100\s*\|\s*100\s*\|/)
   } finally {
     await Fs.rm(root, { recursive: true, force: true })
   }

@@ -1,3 +1,4 @@
+import * as Target from "@smthrs/targets/Target"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
@@ -70,9 +71,9 @@ describe("build guide Package examples", () => {
     }
   })
 
-  it("loads the dependencies guide's app and imported Package map", async () => {
+  it("loads the dependencies guide's app and links both imported libraries", async () => {
     const snippets = await guideCode("concepts/dependencies.md")
-    const appPackage = snippets.find((snippet) => snippet.includes("// packages/app/PACKAGE.ts"))
+    const appPackage = snippets.find((snippet) => snippet.includes("buildAndCheckPackage("))
     const [helper] = await guideCode("reference/targets/standard-package.md")
     expect(appPackage, "dependencies.md needs its app PACKAGE.ts example").toBeDefined()
     expect(helper, "standard-package.md needs the referenced helper").toBeDefined()
@@ -80,21 +81,31 @@ describe("build guide Package examples", () => {
     try {
       await write(root, "WORKSPACE.ts", workspace)
       await linkDocumentedHelperDependencies(root)
-      await write(
-        root,
-        "packages/flow/PACKAGE.ts",
-        `import { Smithers as S } from "@smthrs/targets"
+      for (const name of ["flow", "plan"]) {
+        await write(
+          root,
+          `packages/${name}/PACKAGE.ts`,
+          `import { Smithers as S } from "@smthrs/targets"
 const lib = S.Filegroup({ srcs: [S.file("README.md")] })
 export const Package = S.Package({ targets: { lib } })
 `
-      )
+        )
+      }
       await write(root, "packages/app/package-targets.ts", helper!)
       await write(root, "packages/app/PACKAGE.ts", appPackage!)
       const graph = await PackageLoader.load(await PackageDiscovery.discover(root))
       expect(graph.packages.map((entry) => [entry.packagePath, Object.keys(entry.value)])).toEqual([
         ["packages/app", ["lib", "test", "lint"]],
-        ["packages/flow", ["lib"]]
+        ["packages/flow", ["lib"]],
+        ["packages/plan", ["lib"]]
       ])
+      const app = graph.packages[0]!.value
+      for (const sibling of graph.packages.slice(1)) {
+        expect(Target.metadata(app.lib!).dependencies).toContain(sibling.value.lib)
+        expect(Target.metadata(app.test!).dependencies).toContain(sibling.value.lib)
+      }
+      expect(Target.metadata(app.test!).dependencies).toContain(app.lib)
+      expect(Target.metadata(app.lint!).dependencies).toEqual([])
     } finally {
       await Fs.rm(root, { recursive: true, force: true })
     }
