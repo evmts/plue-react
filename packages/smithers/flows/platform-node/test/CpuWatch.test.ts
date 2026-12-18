@@ -10,7 +10,7 @@ const counted = (command: string, table: Table = tableFor()): Promise<number | u
   Effect.runPromise(
     Effect.scoped(Effect.gen(function*() {
       const watch = yield* cpuWatch(table, "100 millis")
-      const child = spawn("sh", ["-c", command], { stdio: "ignore" })
+      const child = spawn(process.execPath, ["-e", command], { stdio: "ignore" })
       const ended = watch.track(child.pid as number)
       yield* Effect.promise(() => new Promise((done) => child.on("exit", done)))
       return ended()
@@ -18,11 +18,19 @@ const counted = (command: string, table: Table = tableFor()): Promise<number | u
   )
 
 // Work measured in CPU time, not in time on the clock: it takes longer on a busy machine and uses the same.
-const work = "i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done"
+const work = `const start = process.cpuUsage()
+while (process.cpuUsage(start).user < 600000) Math.sqrt(Math.random())`
+const idleCommand = "setTimeout(() => {}, 2000)"
 
 describe("the CPU time of a running process", { timeout: 300_000 }, () => {
-  it("is what the process and the processes it starts use, not the time that passes", async () => {
-    const [busy, idle] = await Promise.all([counted(`sh -c '${work}' & sh -c '${work}' & wait`), counted("sleep 3")])
+  it("distinguishes work from elapsed time where the host exposes process readings", async () => {
+    const children = `const { spawn } = require("node:child_process")
+for (let i = 0; i < 2; i++) spawn(process.execPath, ["-e", ${JSON.stringify(work)}])`
+    const [busy, idle] = await Promise.all([counted(children), counted(idleCommand)])
+    if (process.platform === "win32") {
+      expect([busy, idle]).toEqual([undefined, undefined])
+      return
+    }
     expect(busy).toBeGreaterThan(300)
     expect(idle).toBeLessThan(200)
     expect(busy).toBeGreaterThan((idle as number) * 3)
@@ -31,7 +39,7 @@ describe("the CPU time of a running process", { timeout: 300_000 }, () => {
   it("is unknown on a machine whose processes cannot be read", async () => {
     const unread = Effect.succeed(undefined)
     const unreadable: Table = { ...tableFor(), read: unread, under: () => unread }
-    expect(await counted("sleep 1", unreadable)).toBeUndefined()
+    expect(await counted(idleCommand, unreadable)).toBeUndefined()
   })
 
   it("reads the processes under a step alone, and the whole machine never, where the machine can", async () => {

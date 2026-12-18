@@ -12,7 +12,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { createRequire } from "node:module"
-import { dirname, join, relative, resolve, sep } from "node:path"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
 import { buildPrivateEffectAdapters } from "./private-effect-adapters.mjs"
 
@@ -41,7 +41,11 @@ const files = (directory) =>
 // the source, which no release ships at that path, and the compiler emits that module's real declaration.
 const generatedDeclaration = (file) => {
   const stem = file.slice(0, -".d.ts".length)
-  return existsSync(`${stem}.vibe`) || existsSync(`${stem}.vibex`)
+  if (existsSync(`${stem}.vibe`) || existsSync(`${stem}.vibex`)) return true
+  // A rename can leave the compiler's forwarding declaration behind. Only
+  // discard the exact self-named forwarder, preserving hand-written inputs.
+  const declaration = readFileSync(file, "utf8").trim()
+  return ["vibe", "vibex"].some((extension) => declaration === `export * from "./${basename(stem)}.${extension}";`)
 }
 
 /** Input declarations are shipped beside generated declarations in every release. */

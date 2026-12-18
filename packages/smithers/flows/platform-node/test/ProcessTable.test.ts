@@ -20,14 +20,27 @@ describe.each(["linux", "darwin"])("the table read the way %s reads it", (host) 
   it.skipIf(host === "linux" && process.platform !== "linux")(
     "finds a running process under its parent, and stops it",
     async () => {
-      const child = spawn("sleep", ["60"], { stdio: "ignore" })
+      const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" })
       const ended = new Promise((resolve) => child.once("exit", resolve))
-      const table = tableFor(host)
-      const entries = await onNode(table.read)
-      expect(entries?.find((entry) => entry.pid === child.pid)?.parent).toBe(process.pid)
-      await onNode(table.stop([child.pid as number], process.pid))
-      await ended
-      expect(child.signalCode).toBe("SIGKILL")
+      try {
+        const table = tableFor(host)
+        const entries = await onNode(table.read)
+        if (process.platform === "win32") {
+          // No Unix process table means no authority to kill the child.
+          expect(entries?.find((entry) => entry.pid === child.pid)).toBeUndefined()
+          await onNode(table.stop([child.pid as number], process.pid))
+          expect(child.exitCode).toBeNull()
+          expect(child.signalCode).toBeNull()
+          return
+        }
+        expect(entries?.find((entry) => entry.pid === child.pid)?.parent).toBe(process.pid)
+        await onNode(table.stop([child.pid as number], process.pid))
+        await ended
+        expect(child.signalCode).toBe("SIGKILL")
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) child.kill()
+        await ended
+      }
     }
   )
 

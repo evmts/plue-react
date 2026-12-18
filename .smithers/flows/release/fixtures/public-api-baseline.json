@@ -13498,7 +13498,6 @@
         "select/index.d.ts": "b84a6b552aa7b5fb510aba486674d2343a08ec9cd10649dfb3e0fe6be7a2c982",
         "worktree/Command.d.ts": "e2f3f0d2407e4a5a49ceca0c0b8e0a255549906043a39d90566dbc4da50fe7c7",
         "worktree/Host.d.ts": "871974df690d1700e2b00ec458acaa0afdc323fa2dc321c5a509a161e85ad1ed",
-        "worktree/Local.d.ts": "33430b70fe4fd210ccbeead0cc4a154876360563458aa641913e48caf9ed4fcf",
         "worktree/Sandbox.d.ts": "e709d9f97b217677d92b906abe9d9a496cf1a912b3597e400d637f4c69a6985c",
         "worktree/Workspace.d.ts": "4c12572a836f994a6a88177270ce7176d6cb04c41ed7dfc87a23d37bc2fecc36",
         "../vendor/cjs/node-shared/NodeAddressResolver.d.ts": "51107011d7c3e68ed2635b16bb93174fdfd4c519825303855322bb18bdc61674",
