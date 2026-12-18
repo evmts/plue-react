@@ -35,6 +35,9 @@ async function runObserver(t, verify) {
                 messages.push({ id: request.headers.get("Idempotency-Key"), body: await request.json() })
                 return Response.json({ id: receipt(messages.length) })
               }
+              if (url.pathname === "/api/health") return Response.json({ ok: true, service: url.hostname === "smithers.sh" ? "smithers-sh" : "smithers" })
+              if (url.hostname === "build.smithers.sh") return Response.json({ ok: true })
+              if (url.hostname === "smithers.sh") return Response.json({ private: "must-not-appear" }, { status: 401 })
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
               if (broken && url.pathname === "/smithers-ci/latest") return Response.json({})
               if (url.hostname === "registry.npmjs.org")
@@ -96,7 +99,7 @@ async function runObserver(t, verify) {
   assert.doesNotMatch(await output.get(events[0].name), /must-not-appear/)
   const heartbeat = await output.get("heartbeat", "json")
   const health = await (await worker.getKVNamespace("CI_STATUS")).get("health", "json")
-  assert.equal(health.checks.length, 9)
+  assert.equal(health.checks.length, 14)
   assert.doesNotMatch(JSON.stringify(health), /inbox|inquiry:|@example|must-not-appear|queued|recent/)
   assert.equal(heartbeat.at, at)
   if (verify) {

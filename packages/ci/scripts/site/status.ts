@@ -23,7 +23,7 @@ export async function renderStatus(report: Snapshot) {
     view: (h) =>
       h.main.children(
         h.a.attr("href", "/").children("← Smithers CI"),
-        h.h1.children("Smithers CI status"),
+        h.h1.children("Smithers CI and Cloud status"),
         h.h2.class(report.overall).children(headline[report.overall]),
         h.p.children(
           report.at === null ?
@@ -46,10 +46,12 @@ export async function renderStatus(report: Snapshot) {
           "Refresh for the latest results. Missing checks and results five minutes old or older show as unknown."
         ),
         h.p.children(
-          "These probes check availability and validate requests. They don’t submit a real report, check out a repository or run a build. Local replay runs independently of Smithers Cloud."
+          "The sign-in checks confirm that anonymous requests are refused. These checks don’t test payments, balances, report delivery or builds. Local replay runs independently of Smithers Cloud."
         ),
         h.nav.children(
           h.a.attr("href", "/docs#report-issue").children("Report an issue"),
+          " · ",
+          h.a.attr("href", "mailto:support@smithers.sh").children("Billing support"),
           " · ",
           h.a.attr("href", "/api/status").children("View JSON")
         )
@@ -58,7 +60,7 @@ export async function renderStatus(report: Snapshot) {
   const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}, { static: true }))
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Smithers CI status</title>
+<title>Smithers CI and Cloud status</title>
 <style>
 ${responseStyles}
 h2 { font-size: 1.2rem; margin: 0; color: var(--warning) }

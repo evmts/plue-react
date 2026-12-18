@@ -200,9 +200,13 @@ The external hosted canary can atomically replace
 Require `at` in Unix milliseconds, `ok`, the full `sha`, distinct `steps`, identical
 `completedSteps`, a terminal `verdict` and matching `github.sha` and `github.verdict`. Only report success for a verified end-to-end result. A missing,
 invalid, future or ten-minute-old receipt leaves hosted execution unknown.
-Keep the hosted check independent of the public nine-probe status, the
-hub database read, the expected unauthenticated 401 and the build cache
-readiness check. None of those proves checkout, execution or cache correctness.
+Keep the hosted check independent of the public status page, the
+Hub and API health checks and cache readiness. Check both signed-out
+routes independently. The session and billing account endpoints should
+each return HTTP 401 with a JSON content type. A redirect, 200, HTML or
+a server error needs investigation. These checks cannot verify a payment,
+execution or cache correctness. For provider failures, overdue settlements
+and missing credits, follow the [billing runbook](compute-billing.md).
 
 ### Agent instructions
 

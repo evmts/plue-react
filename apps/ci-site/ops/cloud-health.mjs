@@ -12,13 +12,15 @@ const interval = 300_000
 const roles = ["web", "hub", "dispatch", "cache", "site", "observer"]
 const publicChecks = [
   "homepage and pinned CLI", "default npm executable", "npm preview executables",
-  "quickstart", "contact form", "inquiry validation", "bug intake", "measurement", "registry scan"
+  "quickstart", "contact form", "inquiry validation", "bug intake", "measurement", "registry scan",
+  "workspace hub", "cloud API", "build cache", "session sign-in required", "billing sign-in required"
 ]
 const privateChecks = [...publicChecks, "bug inbox", "inquiry inbox", "write error counters"]
 const endpoints = {
   hub: "https://smithers.sh/api/health",
   cloudApi: "https://api.smithers.sh/api/health",
   sessions: "https://smithers.sh/api/cloud",
+  billing: "https://smithers.sh/api/billing/account",
   cache: "https://build.smithers.sh/healthz",
   public: "https://ci.smithers.sh/api/status"
 }
@@ -119,7 +121,7 @@ async function request(url, options = {}, kv = false) {
   const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10_000), redirect: "error", cache: "no-store" })
   if (res.status !== 200 || (!kv && !res.headers.get("content-type")?.includes("application/json"))) {
     await res.body?.cancel()
-    return { status: res.status, data: null }
+    return { status: res.status, data: null, json: res.headers.get("content-type")?.includes("application/json") === true }
   }
   const body = []
   let size = 0
@@ -133,11 +135,12 @@ async function request(url, options = {}, kv = false) {
 
 async function live(name) {
   const start = performance.now()
-  const { status, data } = await request(endpoints[name])
+  const { status, data, json } = await request(endpoints[name])
   const ms = Math.round(performance.now() - start)
   if (name === "public") return probes(data, Date.now())
-  const ok = name === "sessions" ? status === 401 :
-    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh")
+  const ok = name === "sessions" || name === "billing" ? status === 401 && json === true :
+    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh") &&
+    (name !== "cloudApi" || data.service === "smithers")
   return { ok, status, ms }
 }
 
@@ -236,7 +239,7 @@ export function assess(sample, previous = []) {
   }
   flags["missing/main"] = !sample.source
   check("hosted", canary(hosted, sample.at)?.ok)
-  for (const name of ["hub", "cloudApi", "sessions", "cache"]) {
+  for (const name of ["hub", "cloudApi", "sessions", "billing", "cache"]) {
     const row = checks[name]
     check(name, row?.ok)
     // An absolute objective cannot learn an outage into its baseline. Missing
@@ -381,7 +384,7 @@ if (import.meta.main) {
       for (const row of rows) {
         const { at, source, open, recovered, changed, provider, checks, hosted, missedSlots, worsened, providerReadAttempts } = JSON.parse(row.report)
         console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, missedSlots, worsened, providerReadAttempts, totals: provider?.totals,
-          mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, cache: checks.cache, hosted }))
+          mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, sessions: checks.sessions, billing: checks.billing, cache: checks.cache, hosted }))
       }
     } else {
       const report = record(db, await observe(dir))

@@ -10,6 +10,7 @@ const id = "9b45e3b4-5fe4-4adc-b5a4-680a529ec481"
 const checks = [
   "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart",
   "contact form", "inquiry validation", "bug intake", "measurement", "registry scan",
+  "workspace hub", "cloud API", "build cache", "session sign-in required", "billing sign-in required",
   "bug inbox", "inquiry inbox", "write error counters"
 ].map(name => ({ name, ok: 1, ms: 40 }))
 
@@ -28,7 +29,7 @@ function sample(i = 0) {
   return {
     at, source: { head: "a".repeat(40) }, hosted: canary(receipt(at), at),
     checks: {
-      public: probes(reply, at), cloudApi: { ok: true, ms: 120 }, hub: { ok: true, ms: 110 }, sessions: { ok: true, ms: 60 }, cache: { ok: true, ms: 250 }
+      public: probes(reply, at), cloudApi: { ok: true, ms: 120 }, hub: { ok: true, ms: 110 }, sessions: { ok: true, ms: 60 }, billing: { ok: true, ms: 65 }, cache: { ok: true, ms: 250 }
     },
     provider: {
       observer: probes(reply, at, true),
@@ -48,7 +49,7 @@ test("an HTTP success cannot hide stale, future, partial or duplicate samples", 
   for (const at of [start - step, start + 1, null, "today"]) assert.equal(probes({ at, checks }, start), null)
   const report = probes({ at: start, checks: [...checks, checks[0], { name: "private", ok: 1, ms: 9 }] }, start)
   assert.equal(report.checks[checks[0].name], null)
-  assert.equal(Object.keys(report.checks).length, 9)
+  assert.equal(Object.keys(report.checks).length, 14)
   assert.equal(report.overall, null)
   const partial = probes({ at: start - step + 1, checks: [{ name: "measurement", ok: "1", ms: -1 }] }, start)
   assert.equal(partial.checks.measurement, null)
@@ -239,10 +240,13 @@ test("malformed mail status collections stay unknown and old unauthorized rows c
 
 test("a healthy Hub cannot mask the API and cron ticks do not have HTTP responses", () => {
   const current = sample()
+  current.checks.billing = { ok: false, status: 503, ms: 120 }
   current.checks.cloudApi = { ok: false, status: 502, ms: 88 }
   current.provider.totals.observer.httpUnknown = 40
   const flags = assess(current)
   assert.equal(flags.cloudApi, true)
+  assert.equal(flags.billing, true)
+  assert.equal(flags.sessions, false)
   assert.equal(flags.hub, false)
   assert.equal(flags["http-outcome/observer"], undefined)
   assert.equal(flags["errors/observer"], false)

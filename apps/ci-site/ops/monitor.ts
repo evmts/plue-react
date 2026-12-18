@@ -1,3 +1,4 @@
+import { cloudChecks, probes } from "../checks.ts"
 import type { Mail } from "./flow.ts"
 import { publishedPackages } from "../../../.smithers/flows/release/published-packages.mjs"
 import { funnelSummary, type FunnelStorage } from "../funnel.ts"
@@ -236,6 +237,16 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const probe = async (path: string, marker: string) =>
       (await (await get("https://ci.smithers.sh" + path)).text()).includes(marker)
     await Promise.all([
+      ...cloudChecks.map(probe => test(probe.name, async () => {
+        const response = await request(probe.url, { redirect: "manual", signal: AbortSignal.timeout(6000) })
+        if ("signedOut" in probe) {
+          await response.body?.cancel()
+          return response.status === 401 && !!response.headers.get("content-type")?.includes("application/json")
+        }
+        if (response.status !== 200) return false
+        const data = await response.json() as { ok?: boolean; service?: string }
+        return data?.ok === true && (!("service" in probe) || data.service === probe.service)
+      })),
       test("homepage and pinned CLI", async () => {
         const page = await (await get("https://ci.smithers.sh/")).text()
         const version = /smithers-ci@(\d+\.\d+\.\d+(?:-[\w-]+(?:\.[\w-]+)*)?)\s+--commits 10\b/.exec(page)?.[1]
@@ -549,19 +560,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       .exec<{ name: string; ok: number; ms: number }>("SELECT name,ok,ms FROM ci_checks WHERE at=? ORDER BY name", now)
       .toArray()
     const scan = { unavailable: Number(read("npm-unavailable") ?? 0), offset: Number(read("npm-offset") ?? 0) }
-    const publicChecks = checks.filter((c) =>
-      [
-        "homepage and pinned CLI",
-        "default npm executable",
-        "npm preview executables",
-        "quickstart",
-        "contact form",
-        "inquiry validation",
-        "bug intake",
-        "measurement",
-        "registry scan"
-      ].includes(c.name)
-    )
+    const publicChecks = checks.filter((c) => probes.includes(c.name))
     const published = await env.CI_STATUS.put("health", JSON.stringify({ at: now, checks: publicChecks }), {
       expirationTtl: 3600
     }).then(

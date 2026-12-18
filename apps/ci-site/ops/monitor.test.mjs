@@ -6,6 +6,14 @@ import { monitor, packages, queueCanary } from "./monitor.ts"
 const day = 86400000
 const minute = 60000
 const now = Date.parse("2026-12-17T12:00:00Z")
+function cloudResponse(url) {
+  if (url === "https://smithers.sh/api/health") return Response.json({ ok: true, service: "smithers-sh" })
+  if (url === "https://api.smithers.sh/api/health") return Response.json({ ok: true, service: "smithers" })
+  if (url === "https://build.smithers.sh/healthz") return Response.json({ ok: true })
+  if (url === "https://smithers.sh/api/cloud" || url === "https://smithers.sh/api/billing/account")
+    return Response.json({ detail: "sensitive" }, { status: 401 })
+}
+
 function fixture(t) {
   const db = new DatabaseSync(":memory:")
   t.after(() => db.close())
@@ -108,9 +116,11 @@ test("pagination, late visibility, malformed keys and incident transitions", asy
     await run.delivery()
   }
   assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='inquiry'").get().n, 1)
-  assert.equal(stream.get("heartbeat").failed.length, 7)
-  const ok = async (url) =>
-    url.endsWith("/api/inquiries")
+  assert.equal(stream.get("heartbeat").failed.length, 12)
+  const ok = async (url) => {
+    const response = cloudResponse(url)
+    if (response) return response
+    return url.endsWith("/api/inquiries")
       ? new Response(null, { status: 400 })
       : Response.json({
         name: decodeURIComponent(new URL(url).pathname.slice(1)).replace(/\/next$/, ""),
@@ -119,8 +129,31 @@ test("pagination, late visibility, malformed keys and incident transitions", asy
         bin: { "smithers-ci": "bin", smthrs: "bin" },
         page: "smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries"
       })
+  }
   await tick(now + 4 * minute, undefined, ok).health()
-  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 7)
+  assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 12)
+})
+
+test("billing isolation, failures and recovery are distinct from session availability", async t => {
+  const { tick, db, stream } = fixture(t)
+  for (const [index, status] of [401, 200, 502, 302, 401].entries()) {
+    const run = tick(now + index * minute, undefined, async (url, options) => {
+      if (url === "https://smithers.sh/api/billing/account") {
+        assert.equal(options.redirect, "manual")
+        assert.equal(options.headers, undefined)
+        return Response.json({ detail: "sensitive" }, { status })
+      }
+      return cloudResponse(url) ?? new Response(null, { status: 503 })
+    })
+    await run.health()
+    await run.delivery()
+    const { checks } = stream.get("heartbeat")
+    assert.equal(checks.find(c => c.name === "billing sign-in required").ok, Number(status === 401))
+    assert.equal(checks.find(c => c.name === "session sign-in required").ok, 1)
+    assert.doesNotMatch(JSON.stringify([...stream.values()]), /sensitive/)
+  }
+  assert.deepEqual(db.prepare("SELECT kind FROM ci_events WHERE detail LIKE 'billing %' ORDER BY at").all().map(r => r.kind),
+    ["incident", "recovery"])
 })
 
 test("new versions trigger one grouped notice, excluding historic, invalid and repeated registry records", async (t) => {
@@ -229,6 +262,8 @@ test("the built homepage probes the executable from the actual ten-commit comman
   const lookups = []
   const request = async (url) => {
     if (url.endsWith("/api/inquiries")) return new Response(null, { status: 400 })
+    const response = cloudResponse(url)
+    if (response) return response
     if (url.startsWith("https://registry.npmjs.org/smithers-ci/")) {
       lookups.push(url.split("/").pop())
       return Response.json(url.endsWith("/" + pin) ? { bin: { "smithers-ci": "bin" } } : {})

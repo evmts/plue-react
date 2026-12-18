@@ -46,11 +46,15 @@ The preview check requires the same version on `smithers-ci@next`, `smthrs@next`
 and `@smthrs/cli@next`, their executable entries and both exact CLI dependencies.
 The homepage pin and default npm executable are checked separately.
 
-All nine probes must pass in a snapshot less than five minutes old
+All fourteen probes must pass in a snapshot less than five minutes old
 to show a passing result. A fresh failure takes precedence over missing
 data. An absent snapshot, stale sample or unreadable store means unknown.
-These checks cover site availability and preflight requests. They cannot
-verify report delivery, replay correctness or Smithers Cloud availability.
+The Cloud probes check the Hub, API and build cache health responses.
+The session and billing checks expect a JSON 401 for anonymous requests.
+They never sign in, read balances, start jobs or place orders. Confirm
+payment processing separately with the [billing runbook](../mvp/docs/features/compute-billing.md).
+Deploy the observer first and confirm the new keys in its heartbeat.
+An older writer leaves the corresponding results unknown.
 The page shares the site Worker and can be unavailable during a site outage.
 
 ## Cloud invitations

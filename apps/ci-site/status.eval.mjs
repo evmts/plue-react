@@ -6,7 +6,8 @@ import { snapshot } from "./status.ts"
 
 const names = [
   "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart", "contact form",
-  "inquiry validation", "bug intake", "measurement", "registry scan"
+  "inquiry validation", "bug intake", "measurement", "registry scan",
+  "workspace hub", "cloud API", "build cache", "session sign-in required", "billing sign-in required"
 ]
 const checks = names.map((name, i) => ({ name, ok: 1, ms: i * 10 }))
 
@@ -61,6 +62,8 @@ test("a reader can check CI from the guides without scripts or exposing operator
   await page.goto(origin + "/docs/getting-started/quickstart")
   await page.getByRole("link", { name: "CI status", exact: true }).click()
   assert.equal(page.url(), origin + "/status")
+  assert.equal(await page.getByRole("link", { name: "Billing support" }).getAttribute("href"), "mailto:support@smithers.sh")
+  assert.match(await page.locator("main").innerText(), /don’t test payments/)
   assert.equal(await page.getByRole("rowheader").count(), checks.length)
   assert.equal(await page.getByRole("rowheader", { name: "Summary storage readable" }).count(), 1)
   assert.equal(await page.getByRole("cell", { name: "Passed" }).count(), checks.length)
