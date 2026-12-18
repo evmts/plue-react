@@ -182,7 +182,7 @@ export const selectReplayCoordinatorEntry = (input: {
   readonly hasRepoDeclarations: boolean
   readonly options?: ResolveEntryOptions | undefined
 }): CoordinatorEntry | undefined => {
-  if (input.hasRepoDeclarations || !isTrustedGeneratedDeclaration(input.declarationContent)) return undefined
+  if (!input.jailed || input.hasRepoDeclarations || !isTrustedGeneratedDeclaration(input.declarationContent)) return undefined
   if (input.hasToken) return undefined
   return resolveCoordinatorEntry(input.smthrs, {
     ...input.options,
@@ -438,8 +438,9 @@ export const hasRepositoryDeclarations = (paths: ReadonlyArray<string>): boolean
     const normalized = entry.replaceAll("\\", "/")
     const parts = normalized.split("/")
     if (parts.some((part) => part === ".git" || part === "node_modules")) return false
+    if (/(?:^|\/)\.smithers\/config\.(?:[cm]?[jt]s|[jt]sx|vibe|smithers)$/i.test(normalized)) return true
     const file = normalized.slice(normalized.lastIndexOf("/") + 1).toLowerCase()
-    return repoDeclarationNames.has(file)
+    return repoDeclarationNames.has(file) || file === "build.ts" || file === "package.smithers"
   })
 
 /**

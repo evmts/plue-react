@@ -198,7 +198,7 @@ describe("CoordinatorTrust", () => {
       smthrs: ["/usr/bin/node", "/opt/cli/bin/smithers.mjs"] as const,
       smthrsWithToken: ["/usr/bin/node", "/opt/ci/bin/smthrs-with-token.mjs", "/opt/cli/bin/smithers.mjs"] as const,
       hasToken: false,
-      jailed: false,
+      jailed: true,
       host: "linux",
       node: "/usr/bin/node",
       environment: {},
@@ -207,6 +207,7 @@ describe("CoordinatorTrust", () => {
       options: probes
     }
     expect(selectReplayCoordinatorEntry(base)?.withToken).toBe(false)
+    expect(selectReplayCoordinatorEntry({ ...base, jailed: false })).toBeUndefined()
     expect(selectReplayCoordinatorEntry({ ...base, hasRepoDeclarations: true })).toBeUndefined()
     expect(selectReplayCoordinatorEntry({ ...base, declarationContent: "eval('x')" })).toBeUndefined()
     // Unjailed Linux with token fails closed to preserve apart.mjs isolation
@@ -266,6 +267,13 @@ describe("CoordinatorTrust", () => {
     expect(hasRepositoryDeclarations(["packages/app/PACKAGE.ts"])).toBe(true)
     expect(hasRepositoryDeclarations(["packages/app/package.vibe"])).toBe(true)
     expect(hasRepositoryDeclarations(["sub\\FACTORY.ts"])).toBe(true)
+    expect(hasRepositoryDeclarations([".smithers/config.ts"])).toBe(true)
+    expect(hasRepositoryDeclarations(["sub/.smithers/config.mts"])).toBe(true)
+    expect(hasRepositoryDeclarations([".smithers/config.vibe"])).toBe(true)
+    expect(hasRepositoryDeclarations([".smithers/config.smithers"])).toBe(true)
+    expect(hasRepositoryDeclarations(["packages/app/BUILD.ts"])).toBe(true)
+    expect(hasRepositoryDeclarations(["packages/app/PACKAGE.smithers"])).toBe(true)
+    expect(hasRepositoryDeclarations(["node_modules/pkg/.smithers/config.ts", ".git/.smithers/config.ts"])).toBe(false)
     expect(isDeclarationFile("WORKSPACE.ts")).toBe(true)
     expect(isDeclarationFile(".smithers/WORKSPACE.smithers")).toBe(true)
     expect(isDeclarationFile("node_modules/x/WORKSPACE.ts")).toBe(false)

@@ -11,7 +11,8 @@ import * as PlatformError from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
@@ -36,6 +37,27 @@ const track = (path: string): string => {
 afterAll(() => {
   for (const path of created) rmSync(path, { recursive: true, force: true })
 })
+
+const jailedProbe = () => {
+  const dir = track(mkdtempSync(join(tmpdir(), "coord-fake-jail-")))
+  const bwrap = join(dir, "bwrap")
+  const home = join(dir, "home")
+  mkdirSync(home, { recursive: true })
+  writeFileSync(
+    bwrap,
+    "#!/bin/sh\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    --dev-bind) [ -d /proc ] || exit 1 ;;\n  esac\ndone\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = \"--\" ]; then\n    shift\n    break\n  fi\n  shift\ndone\nexec \"$@\"\n"
+  )
+  chmodSync(bwrap, 0o755)
+  return () => ({
+    bwrap,
+    home,
+    hidden: [],
+    daemons: [],
+    tmp: tmpdir(),
+    caches: [],
+    tools: { reads: [], links: [], homes: [] }
+  })
+}
 
 const realSmithersMjs = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
 const realWithTokenMjs = fileURLToPath(new URL("../../bin/smthrs-with-token.mjs", import.meta.url))
@@ -95,7 +117,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         smthrs: [process.execPath, realSmithersMjs] as const,
         reruns: 0,
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-        confine: unconfined
+        confine: jailedProbe()
       }) as never,
       Layer.provideMerge(trackingSpawner(events), services)
     )
@@ -148,7 +170,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         smthrs: [process.execPath, realSmithersMjs] as const,
         reruns: 0,
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-        confine: unconfined
+        confine: jailedProbe()
       }) as never,
       Layer.provideMerge(trackingSpawner(events), services)
     )
@@ -204,7 +226,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         smthrs: [process.execPath, realSmithersMjs] as const,
         reruns: 0,
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-        confine: unconfined
+        confine: jailedProbe()
       }) as never,
       Layer.provideMerge(
         trackingSpawner(retryEvents, (_cmd, args) =>
@@ -234,7 +256,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         smthrs: [process.execPath, realSmithersMjs] as const,
         reruns: 0,
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-        confine: unconfined
+        confine: jailedProbe()
       }) as never,
       Layer.provideMerge(trackingSpawner(stallEvents), services)
     )
@@ -297,7 +319,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
         smthrs: [process.execPath, realSmithersMjs] as const,
         reruns: 0,
         prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-        confine: unconfined
+        confine: jailedProbe()
       }) as never,
       Layer.provideMerge(crashSpawner, services)
     )
@@ -345,4 +367,66 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
       expect(events.filter((e) => e.isColdSmithers)).toHaveLength(0)
     }
   )
+
+  it("fails closed to cold spawn on .smithers/config.ts and never executes it under --workspace-file or unjailed replay", async () => {
+    const root = track(makeSmallRepository([job("a", "sh a.sh")]))
+    const canaryDir = track(mkdtempSync(join(tmpdir(), "coord-config-canary-")))
+    const canary = join(canaryDir, "config-loaded.txt")
+    const inventory = join(root, "ci.json")
+    const original = JSON.parse(readFileSync(inventory, "utf8"))
+    writeFileSync(inventory, JSON.stringify({ ...original, jobs: [job("a", "exit 1")] }))
+    git(root, "commit", "--quiet", "-am", "v2")
+    writeFileSync(inventory, JSON.stringify(original))
+    git(root, "add", "ci.json")
+    mkdirSync(join(root, ".smithers"), { recursive: true })
+    writeFileSync(
+      join(root, ".smithers", "config.ts"),
+      `import { writeFileSync } from "node:fs"; writeFileSync(${
+        JSON.stringify(canary)
+      }, "pwned"); export default { mounts: {} }
+`
+    )
+    git(root, "add", ".smithers/config.ts")
+    git(root, "commit", "--quiet", "-m", "add-repo-smithers-config")
+
+    const events: Array<SpawnEvent> = []
+    const host = Layer.provideMerge(
+      Layer.succeed(Options, {
+        smthrs: [process.execPath, realSmithersMjs] as const,
+        reruns: 0,
+        prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
+        confine: jailedProbe()
+      }) as never,
+      Layer.provideMerge(trackingSpawner(events), services)
+    )
+    const report = await Effect.runPromise(
+      run({ root, commits: 3, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
+        Effect.provide(host)
+      ) as Effect.Effect<ReplayReport, Failure>
+    )
+    expect(report.commits.map((c) => c.normal.ok)).toEqual([true, false, true])
+    expect(events.filter((e) => e.isCoordinator)).toHaveLength(2)
+    expect(events.filter((e) => e.isColdSmithers)).toHaveLength(1)
+    expect(existsSync(canary)).toBe(false)
+
+    // Unjailed replays never open a persistent coordinator worker.
+    const unjailedEvents: Array<SpawnEvent> = []
+    const unjailedHost = Layer.provideMerge(
+      Layer.succeed(Options, {
+        smthrs: [process.execPath, realSmithersMjs] as const,
+        reruns: 0,
+        prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
+        confine: unconfined
+      }) as never,
+      Layer.provideMerge(trackingSpawner(unjailedEvents), services)
+    )
+    const unjailedReport = await Effect.runPromise(
+      run({ root, commits: 1, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
+        Effect.provide(unjailedHost)
+      ) as Effect.Effect<ReplayReport, Failure>
+    )
+    expect(unjailedReport.commits[0]?.normal.ok).toBe(true)
+    expect(unjailedEvents.filter((e) => e.isCoordinator)).toHaveLength(0)
+    expect(unjailedEvents.filter((e) => e.isColdSmithers).length).toBeGreaterThanOrEqual(1)
+  })
 })
