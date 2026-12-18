@@ -93,3 +93,21 @@ button.row:hover { background: var(--hover); }
 .skeleton div { height: 10px; border-radius: var(--r-1); background: var(--surface-2); animation: pulse 1.2s ease-in-out infinite; }
 .skeleton div:nth-child(2) { width: 70%; }
 .skeleton div:nth-child(3) { width: 40%; }
+
+.bar, .crumbs, .tabs { flex-wrap: wrap; flex-shrink: 0; }
+.crumb, .bar .meta, .banner { white-space: normal; overflow-wrap: anywhere; }
+.bar .meta { min-width: 0; }
+.bar { max-height: 45%; overflow-y: auto; }
+.banner { max-height: 25%; overflow-y: auto; flex-shrink: 0; }
+
+@media (max-width: 900px) {
+  .debugger {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(112px, 22%) minmax(260px, 49%) minmax(150px, 1fr);
+    height: 100dvh;
+  }
+  .side { border-right: 0; border-bottom: 1px solid var(--border-solid); }
+  .detail { border-left: 0; border-top: 1px solid var(--border-solid); }
+  .row, .action, .tab { min-height: 32px; }
+  .bar { gap: 4px 6px; }
+}

@@ -366,6 +366,22 @@ describe("the UI switch", () => {
     expect(await page.locator(".line.is-current .text").innerText()).toContain("Build.child({ target })")
     expect(await page.locator(".stack .frame").allInnerTexts()).toHaveLength(1)
 
+    // Keep all three panes accessible without squeezing the source out of the viewport.
+    for (const width of [375, 768]) {
+      await page.setViewportSize({ width, height: 812 })
+      const layout = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        code: document.querySelector(".code")!.clientWidth,
+        height: document.querySelector(".code")!.clientHeight,
+        panes: [".side", ".center", ".detail"].map((selector) => document.querySelector(selector)!.clientHeight)
+      }))
+      expect(layout.width).toBe(width)
+      expect(layout.code).toBeGreaterThanOrEqual(width - 24)
+      expect(layout.height).toBeGreaterThan(120)
+      expect(Math.min(...layout.panes)).toBeGreaterThan(100)
+    }
+    await page.setViewportSize({ width: 1440, height: 860 })
+
     // Enter on a focused button stays that button's own: it selects the run again, and steps nowhere.
     await row.focus()
     await page.keyboard.press("Enter")
