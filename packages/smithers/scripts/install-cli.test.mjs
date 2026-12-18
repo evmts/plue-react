@@ -3,18 +3,27 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { installCLI } from "./install-cli.mjs"
+import { join, posix } from "node:path"
+import { installCLI, npmCommand } from "./install-cli.mjs"
 
 async function contents(root, path = "") {
   const result = {}
   for (const entry of await readdir(join(root, path), { withFileTypes: true })) {
-    const name = join(path, entry.name)
+    const name = posix.join(path, entry.name)
     if (entry.isDirectory()) Object.assign(result, await contents(root, name))
     else if (entry.isFile()) result[name] = (await readFile(join(root, name))).toString("base64")
   }
   return result
 }
+
+test("Windows npm keeps paths with spaces and shell metacharacters as individual arguments", () => {
+  const execPath = String.raw`C:\Program Files\nodejs\node.exe`
+  const staging = String.raw`D:\builds\one & two`
+  const command = npmCommand(["pack", "--pack-destination", staging], { platform: "win32", execPath })
+  assert.deepEqual(command, [execPath, [
+    String.raw`C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js`, "pack", "--pack-destination", staging
+  ]])
+})
 
 test("packed CLI installs have identical metadata in distinct temporary parents and run after staging removal", async () => {
   const roots = await Promise.all([1, 2].map(() => mkdtemp(join(tmpdir(), "cli-install-repro-"))))
@@ -30,17 +39,23 @@ test("packed CLI installs have identical metadata in distinct temporary parents 
       await mkdir(dependency)
       await writeFile(join(dependency, "package.json"), JSON.stringify({ name: "@smthrs/repro-dependency", version: "1.0.0", type: "module", exports: "./index.mjs" }))
       await writeFile(join(dependency, "index.mjs"), "export const message = 'release-cli-ok'\n")
-      execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", staging], { cwd: dependency, stdio: "pipe" })
+      execFileSync(...npmCommand(["pack", "--ignore-scripts", "--pack-destination", staging]), { cwd: dependency, stdio: "pipe" })
       await writeFile(join(source, "package.json"), JSON.stringify({ name: "@smthrs/repro", version: "1.0.0", dependencies: { "@smthrs/repro-dependency": "1.0.0" }, bin: { "repro-cli": "cli.mjs" } }))
       await writeFile(join(source, "cli.mjs"), "#!/usr/bin/env node\nimport { message } from '@smthrs/repro-dependency'\nconsole.log(message)\n", { mode: 0o755 })
-      execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", staging], { cwd: source, stdio: "pipe" })
+      execFileSync(...npmCommand(["pack", "--ignore-scripts", "--pack-destination", staging]), { cwd: source, stdio: "pipe" })
       await installCLI([
         { name: "@smthrs/repro", archive: join(staging, "smthrs-repro-1.0.0.tgz") },
         { name: "@smthrs/repro-dependency", archive: join(staging, "smthrs-repro-dependency-1.0.0.tgz") },
       ], staging, destination)
       await rm(staging, { recursive: true })
-      assert.equal(execFileSync(join(destination, "node_modules/.bin/repro-cli"), [], { encoding: "utf8" }), "release-cli-ok\n")
-      assert.equal(await readlink(join(destination, "node_modules/.bin/repro-cli")), "../@smthrs/repro/cli.mjs")
+      const bin = join(destination, "node_modules/.bin")
+      if (process.platform === "win32") {
+        const output = execFileSync("cmd.exe", ["/d", "/c", "repro-cli.cmd"], { cwd: bin, encoding: "utf8" })
+        assert.equal(output.trimEnd(), "release-cli-ok")
+      } else {
+        assert.equal(execFileSync(join(bin, "repro-cli"), [], { encoding: "utf8" }), "release-cli-ok\n")
+        assert.equal(await readlink(join(bin, "repro-cli")), "../@smthrs/repro/cli.mjs")
+      }
       const tree = await contents(destination)
       assert.ok(!tree["node_modules/.bin/stale-cli"])
       assert.ok(!tree["stale-output"])

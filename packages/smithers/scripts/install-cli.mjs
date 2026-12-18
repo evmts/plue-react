@@ -1,6 +1,14 @@
 import { spawnSync } from "node:child_process"
 import { cp, mkdir, rm, writeFile } from "node:fs/promises"
-import { join, relative } from "node:path"
+import { join, relative, sep, win32 } from "node:path"
+
+// Windows ships npm.cmd, which cannot be spawned directly. Run the bundled
+// npm entry point with Node so archive paths stay separate arguments.
+export function npmCommand(args, runtime = process) {
+  if (runtime.platform !== "win32") return ["npm", args]
+  const cli = win32.join(win32.dirname(runtime.execPath), "node_modules/npm/bin/npm-cli.js")
+  return [runtime.execPath, [cli, ...args]]
+}
 
 /** Install the packed release closure with relocatable installation receipts. */
 export async function installCLI(packages, staging, destination) {
@@ -9,7 +17,7 @@ export async function installCLI(packages, staging, destination) {
   const installation = join(staging, "installed")
   const dependencies = {}, overrides = {}
   for (const { name, archive } of packages) {
-    dependencies[name] = `file:${relative(installation, archive)}`
+    dependencies[name] = `file:${relative(installation, archive).split(sep).join("/")}`
     overrides[name] = `$${name}`
   }
   // Optional peers of a transitive runtime must not float past the exact
@@ -26,7 +34,7 @@ export async function installCLI(packages, staging, destination) {
   }
   await mkdir(installation, { recursive: true })
   await writeFile(join(installation, "package.json"), JSON.stringify({ private: true, dependencies, overrides }))
-  const result = spawnSync("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: installation, stdio: "inherit" })
+  const result = spawnSync(...npmCommand(["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"]), { cwd: installation, stdio: "inherit" })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`npm install failed (${result.status ?? result.signal})`)
   // Publish only after installation succeeds; never retain stale packages or

@@ -6,7 +6,7 @@ import { join, resolve } from "node:path"
 import { buildRelease } from "../../../.smithers/flows/release/build-release.mjs"
 import { readWorkspaceManifests, stagePackage, workspaceDependencies } from "../../../.smithers/flows/release/pack-release.mjs"
 import { repoRoot } from "../../repo-targets/scripts/workspace-packages.mjs"
-import { installCLI } from "./install-cli.mjs"
+import { installCLI, npmCommand } from "./install-cli.mjs"
 
 const destination = resolve(process.argv[2] ?? "/out/cli")
 const manifests = readWorkspaceManifests()
@@ -31,7 +31,7 @@ try {
     const manifest = selected.get(directory)
     const staged = join(staging, String(index))
     await stagePackage(join(repoRoot, directory), staged, manifest)
-    run("npm", ["pack", "--ignore-scripts", "--pack-destination", staging], staged)
+    run(...npmCommand(["pack", "--ignore-scripts", "--pack-destination", staging]), staged)
     packages.push({ name: manifest.name, peers: manifest.peerDependencies, archive: join(staging, manifest.name.replace(/^@/, "").replaceAll("/", "-") + "-" + manifest.version + ".tgz") })
   }
   await installCLI(packages, staging, destination)
