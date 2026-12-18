@@ -22,7 +22,7 @@
 #   is refused.
 # - `version` is an exact version, published under that package.
 # - every package with executables installs with working links on Linux.
-#   smithers-ci and @smthrs/cli also report their exact version and help.
+#   smithers-ci, @smthrs/cli and smthrs also report their exact version and help.
 #   A separate job checks this without publication credentials.
 # - `tag` is a lowercase word.
 # - `tag: latest` is refused while the package's current `latest` is a 0.x

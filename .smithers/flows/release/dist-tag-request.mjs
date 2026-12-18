@@ -39,33 +39,48 @@ export const cliBins = new Map([
   ["smthrs", ["smithers", "smthrs"]]
 ])
 
-// A transitive dependency or a global install can otherwise supply a missing
-// executable. Verify the direct package's declaration and npm's link to it.
-export const checkInstalledBins = (directory, name, version) => {
-  const modules = join(directory, "node_modules")
+const declaredBin = (modules, name, version, binary) => {
   const root = realpathSync(join(modules, name))
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
   if (manifest.name !== name || manifest.version !== version) throw new Error(`Expected ${name}@${version}`)
+  const target = manifest.bin?.[binary]
+  if (!target) throw new Error(`${name}@${version} does not declare ${binary}`)
+  const file = realpathSync(join(root, target))
+  if (!file.startsWith(root + sep)) throw new Error(`${binary} is not supplied by ${name}@${version}`)
+  accessSync(file, constants.X_OK)
+  return { file, manifest }
+}
+
+const probeCli = (directory, file, binary, version) => {
+  const run = (flag) => execFileSync(file, [flag], {
+    cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, encoding: "utf8", timeout: 30_000
+  })
+  if (!run("--version").trim().split(/[\s@]+/).includes(version)) {
+    throw new Error(`${binary} --version did not report ${version}`)
+  }
+  // Some launchers answer --version without loading the program.
+  if (!/\busage\b/i.test(run("--help"))) throw new Error(`${binary} --help did not print usage`)
+}
+
+export const checkInstalledBins = (directory, name, version) => {
+  const modules = join(directory, "node_modules")
   for (const binary of cliBins.get(name)) {
-    const target = manifest.bin?.[binary]
-    if (!target) throw new Error(`${name}@${version} does not declare ${binary}`)
+    const { file, manifest } = declaredBin(modules, name, version, binary)
     const link = join(modules, ".bin", binary)
-    const file = realpathSync(link)
-    if (!file.startsWith(root + sep) || file !== realpathSync(join(root, target))) {
-      throw new Error(`${binary} is not supplied by ${name}@${version}`)
+    const linked = realpathSync(link)
+    if (linked !== file) {
+      // npm may give either alias to the wrapper's exact CLI dependency.
+      // In that layout the link alone would never exercise the wrapper.
+      if (name !== "smthrs" || manifest.dependencies?.["@smthrs/cli"] !== version ||
+          linked !== declaredBin(modules, "@smthrs/cli", version, binary).file) {
+        throw new Error(`${binary} is not supplied by ${name}@${version}`)
+      }
+      probeCli(directory, file, binary, version)
     }
-    accessSync(link, constants.X_OK)
-    // The public entry points support these two probes. Other bins include
-    // a model server and a migration tool without this startup contract.
-    if (name !== "smithers-ci" && name !== "@smthrs/cli") continue
-    const run = (flag) => execFileSync(link, [flag], {
-      cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, encoding: "utf8", timeout: 30_000
-    })
-    if (!run("--version").trim().split(/[\s@]+/).includes(version)) {
-      throw new Error(`${binary} --version did not report ${version}`)
+    // The model server and migration tool lack this startup contract.
+    if (name === "smithers-ci" || name === "@smthrs/cli" || name === "smthrs") {
+      probeCli(directory, link, binary, version)
     }
-    // Some launchers answer --version without loading the program.
-    if (!/\busage\b/i.test(run("--help"))) throw new Error(`${binary} --help did not print usage`)
     console.log(`Verified ${name}@${version} executable ${binary}`)
   }
 }

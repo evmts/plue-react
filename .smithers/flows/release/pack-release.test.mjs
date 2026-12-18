@@ -1754,13 +1754,38 @@ test("promotion checks cover every executable and alias in the published manifes
   assert.deepEqual(cliBins, expected)
 })
 
-test("a promotion requires the exact CLI, both aliases and their own working binaries", { skip: process.platform === "win32" }, async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "dist-tag-test-"))
+test("promotion checks executable permission even for a bin it must not start", { skip: process.platform === "win32" }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "dist-tag-permission-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const modules = join(directory, "node_modules")
-  const links = join(modules, ".bin")
+  const name = "@smthrs/migrate"
+  const version = "1.0.0-rc.28"
+  const root = join(directory, "node_modules", name)
+  const links = join(directory, "node_modules", ".bin")
+  await mkdir(root, { recursive: true })
   await mkdir(links, { recursive: true })
-  for (const [name, binaries] of [["smithers-ci", ["smithers-ci"]], ["@smthrs/cli", ["smthrs", "smithers"]]]) {
+  await writeFile(join(root, "package.json"), JSON.stringify({ name, version, bin: { "smithers-migrate": "./cli" } }))
+  const cli = join(root, "cli")
+  await writeFile(cli, "#!/bin/sh\nexit 73\n")
+  await symlink(cli, join(links, "smithers-migrate"))
+  const check = () => checkInstalledBins(directory, name, version)
+  await chmod(cli, 0o644)
+  assert.throws(check, { code: "EACCES", syscall: "access" })
+  await chmod(cli, 0o755)
+  assert.doesNotThrow(check)
+})
+
+test("a promotion requires the exact CLI, both aliases and their own working binaries", { skip: process.platform === "win32" }, async (t) => {
+  for (const [name, binaries] of [
+    ["smithers-ci", ["smithers-ci"]],
+    ["@smthrs/cli", ["smthrs", "smithers"]],
+    ["smthrs", ["smthrs", "smithers"]]
+  ]) {
+    // The wrapper and the CLI expose the same names. Install each alone.
+    const directory = await mkdtemp(join(tmpdir(), "dist-tag-test-"))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const modules = join(directory, "node_modules")
+    const links = join(modules, ".bin")
+    await mkdir(links, { recursive: true })
     const root = join(modules, name)
     const version = "1.0.0-rc.28"
     const manifest = (bin) => writeFile(join(root, "package.json"), JSON.stringify({ name, version, bin }))
@@ -1787,6 +1812,42 @@ test("a promotion requires the exact CLI, both aliases and their own working bin
     await symlink(process.execPath, alias)
     assert.throws(check, /is not supplied by/)
   }
+})
+
+test("a delegated smthrs link must match the pinned CLI and cannot hide a broken wrapper", { skip: process.platform === "win32" }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "dist-tag-wrapper-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const modules = join(directory, "node_modules")
+  const links = join(modules, ".bin")
+  const version = "1.0.0-rc.28"
+  const bin = { smthrs: "./cli", smithers: "./cli" }
+  const wrapper = join(modules, "smthrs")
+  const delegate = join(modules, "@smthrs/cli")
+  for (const path of [links, wrapper, delegate]) await mkdir(path, { recursive: true })
+  const pin = (range) => writeFile(join(wrapper, "package.json"), JSON.stringify({
+    name: "smthrs", version, bin, dependencies: { "@smthrs/cli": range }
+  }))
+  const installed = (version) => writeFile(join(delegate, "package.json"), JSON.stringify({ name: "@smthrs/cli", version, bin }))
+  const check = () => checkInstalledBins(directory, "smthrs", version)
+  const works = `#!/bin/sh\nif test "$1" = --version; then echo ${version}; else echo USAGE; fi\n`
+  const noHelp = `#!/bin/sh\necho ${version}\n`
+  await pin(version)
+  await installed(version)
+  await writeFile(join(wrapper, "cli"), works, { mode: 0o755 })
+  await writeFile(join(delegate, "cli"), works, { mode: 0o755 })
+  for (const binary of Object.keys(bin)) await symlink(join(delegate, "cli"), join(links, binary))
+  check()
+  await writeFile(join(wrapper, "cli"), noHelp)
+  assert.throws(check, /did not print usage/)
+  await writeFile(join(wrapper, "cli"), works)
+  await writeFile(join(delegate, "cli"), noHelp)
+  assert.throws(check, /did not print usage/)
+  await writeFile(join(delegate, "cli"), works)
+  await installed("1.0.0-rc.27")
+  assert.throws(check, /Expected @smthrs\/cli/)
+  await installed(version)
+  await pin("*")
+  assert.throws(check, /is not supplied by/)
 })
 
 test("npm-dist-tag.yml checks a request against the release's package list before it reads the registry", () => {
