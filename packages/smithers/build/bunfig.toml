@@ -1,0 +1,3 @@
+# Cache conformance tests import the CLI and its VibeLang workspace dependencies.
+[test]
+preload = ["vibelang/bun"]

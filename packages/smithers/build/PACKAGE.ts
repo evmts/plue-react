@@ -203,6 +203,7 @@ const cacheService = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["terraform/modules/cache/service/test"]),
   srcs: [
+    Smithers.file("//packages/smithers/build/bunfig.toml"),
     Smithers.glob("//packages/smithers/build/terraform/modules/cache/service/*.js"),
     Smithers.glob("//packages/smithers/build/terraform/modules/cache/service/test/*.js"),
     Smithers.file("//packages/smithers/build/terraform/modules/cache/migrations/0001_initial.sql"),
