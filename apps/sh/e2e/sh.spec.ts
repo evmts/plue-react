@@ -36,7 +36,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     expect(raw).toContain('href="/pricing"')
     expect(raw).toContain('href="https://ci.smithers.sh"')
     expect(raw).not.toContain('href="/app"')
-    const projects = ["@smthrs/flows", "VibeLang", "@smthrs/agent", "zmux", "Smithers Factory", "Patterns"]
+    const projects = ["Smithers Flows", "VibeLang", "Smithers Agents", "zmux", "Smithers Factory", "Patterns"]
     expect(Array.from(raw.matchAll(/<h3>([^<]+)<\/h3>/g), match => match[1])).toEqual(projects)
 
     await page.goto("/", { waitUntil: "networkidle" })
@@ -48,8 +48,8 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     const ci = main.getByRole("link").first()
     await expect(ci).toHaveAccessibleName("Smithers CI")
     await expect(ci).toHaveAttribute("href", "https://ci.smithers.sh")
-    await expect(main.getByRole("link", { name: "@smthrs/flows" })).toHaveAttribute("href", "/docs/reference/api/flows/")
-    await expect(main.getByRole("link", { name: "@smthrs/agent" })).toHaveAttribute("href", "/docs/reference/api/agent/")
+    await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "/docs/durable-flows/")
+    await expect(main.getByRole("link", { name: "Smithers Agents" })).toHaveAttribute("href", "/docs/local-quickstart/")
     await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh")
     await expect(main.getByRole("link", { name: "zmux" })).toHaveAttribute("href", "https://smithersai.github.io/zmux/")
     await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"], [href="/pricing"])')).toHaveCount(0)

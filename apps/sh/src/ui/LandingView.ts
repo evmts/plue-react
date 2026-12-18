@@ -14,7 +14,7 @@ export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4
 
 export const PROJECTS = [
   {
-    id: "flows", name: "@smthrs/flows", href: "/docs/reference/api/flows/",
+    id: "flows", name: "Smithers Flows", href: FLOWS_GUIDE_URL,
     description: "Resume workflows from the last completed step.",
     icon: "M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3",
   },
@@ -24,7 +24,7 @@ export const PROJECTS = [
     icon: "M2 12h3l3-8 4 16 4-16 3 8h3",
   },
   {
-    id: "agent", name: "@smthrs/agent", href: "/docs/reference/api/agent/",
+    id: "agent", name: "Smithers Agents", href: "/docs/local-quickstart/",
     description: "Build agents with tools and human approvals.",
     icon: "M8 4V2h8v2M5 7h14v13H5zM2 11v5m20-5v5M9 12v2m6-2v2",
   },
