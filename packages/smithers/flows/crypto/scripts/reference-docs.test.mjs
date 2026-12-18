@@ -2,7 +2,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 // The docs target uses Node; the package suite also discovers this same guard.
-const { test } = await import(process.env.VITEST ? "vitest" : "node:test")
+// Vite needs a literal import to resolve the bare package on Windows.
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test")
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 
