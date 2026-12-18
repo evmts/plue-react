@@ -342,7 +342,12 @@ describe("an observed test", () => {
       "#!/bin/sh\ntrace=$1\nshift 2\necho \"1 +++ smthrs-observe 1 +++\" > \"$trace\"\nexec \"$@\"\n",
       0o755
     )
-    const services = { ...executionServicesLive, observer: () => ({ tracer: stopping, supervisor: true as const }) }
+    const services = {
+      ...executionServicesLive,
+      observer: () => ({ tracer: stopping, supervisor: true as const }),
+      // A full disk has its own diagnosis, covered by RecorderKilled.test.ts.
+      diskSpace: async () => ({ free: 10_000_000_000, total: 100_000_000_000 })
+    }
     await expect(run(["check"], services)).rejects.toThrow(
       "//:check: smthrs-observe stopped before the step ended, so its run says nothing about the step"
     )

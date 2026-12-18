@@ -786,6 +786,14 @@ describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => 
     expect(check(record, initial, legacy)).toBe("out cannot be verified")
     expect(check(record, legacy, initial)).toBeUndefined()
     expect(NodeFs.existsSync(Path.join(root, "out"))).toBe(false)
+    // Matching bytes and executable bit cannot hide edits to metadata already present on disk.
+    await writeFileAt(root, "out/tool", "run", 0o700)
+    await Fs.chmod(Path.join(root, "out"), 0o700)
+    expect(check(record, initial)).toBe("out/tool changed")
+    await Fs.chmod(tool, 0o755)
+    expect(check(record, initial)).toBeUndefined()
+    await Fs.link(tool, Path.join(root, "second-alias"))
+    expect(check(record, initial)).toBe("out/tool changed")
   })
 
   it("enforces symlinks, metadata, deletions, overlaps, prior, omitted, served, made, and incomplete", async () => {

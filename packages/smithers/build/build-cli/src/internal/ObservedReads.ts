@@ -6030,32 +6030,23 @@ export const changed = (
   for (const [path, mode, nlink] of stored.stats ?? []) {
     if (view === undefined && pending.has(path)) continue
     const abs = absolute(path)
-    if (view === undefined) {
-      let current: NodeFs.Stats
-      try {
-        current = io.lstat(abs)
-      } catch {
-        return `${path} cannot be inspected`
-      }
-      if ((current.mode & 0o7777) !== mode) return `${path} changed`
-      if (nlink >= 0 && !current.isDirectory() && current.nlink !== nlink) return `${path} changed`
-      continue
-    }
-    if (view.isOmitted(path)) return `${path} cannot be verified`
-    let virtualStats: NodeFs.Stats
-    try {
-      virtualStats = view.io.lstat(abs)
-    } catch {
-      return `${path} cannot be inspected`
-    }
-    if (view.hasEntry(path)) {
+    if (view?.isOmitted(path)) return `${path} cannot be verified`
+    const produced = view?.hasEntry(path)
+    if (produced) {
       // Legacy rows lack stat evidence. An archive may contain only some hard links
       // or restore a file without its special permission bits. Check those on disk.
       const stat = overlay?.stats?.get(path)
       if (stat === undefined || stat[1] > 1 || (stat[0] & 0o7000) !== 0) return `${path} cannot be verified`
     }
-    if ((virtualStats.mode & 0o7777) !== mode) return `${path} changed`
-    if (nlink >= 0 && !virtualStats.isDirectory() && virtualStats.nlink !== nlink) return `${path} changed`
+    const differs = (current: NodeFs.Stats): boolean =>
+      (current.mode & 0o7777) !== mode || (current.isDirectory() ? -1 : current.nlink) !== nlink
+    try {
+      if (differs((view?.io ?? io).lstat(abs))) return `${path} changed`
+      // As with the bytes of a producer output, a present file must also agree on disk.
+      if (produced && measured(abs) !== absent && differs(io.lstat(abs))) return `${path} changed`
+    } catch {
+      return `${path} cannot be inspected`
+    }
   }
   return undefined
 }

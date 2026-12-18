@@ -291,7 +291,8 @@ describe("reconstructing a path from its observed view", () => {
     expect(Reads.listing(source, [], Reads.defaultIo, mounts))
       .not.toBe(Reads.listing(source, [], Reads.defaultIo, [[view, source]]))
     const count = Reads.dirLinks("/", [])
-    if (count !== undefined) expect(Reads.dirLinks("/", ["tmp"])).toBe(count - 1)
+    // Use the real top-level directory containing the fixture. /tmp can be a symlink.
+    if (count !== undefined) expect(Reads.dirLinks("/", [root.split("/")[1]!])).toBe(count - 1)
   })
 
   it("refuses a directory whose listing cannot be read", () => {
