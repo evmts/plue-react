@@ -4,6 +4,7 @@ import { combine, type Verdict, verdictOf } from "../src/contract/RunRecord.vibe
 import { feedback, reduceSummary } from "../src/live/Feedback.vibe"
 import { verified } from "../src/live/Selection.vibe"
 import fixture from "./fixtures/lifecycle.ts"
+import { terminal } from "./live/Boundary.vibe"
 
 it("keeps the Lean examples current and rechecks the proofs when Lean is installed", () => {
   execFileSync(process.execPath, ["spec/lean/lifecycle/check.mjs", "--test"], {
@@ -78,4 +79,42 @@ it("checks every retry history through five attempts and every aggregation throu
     expect(combine(chunk), JSON.stringify(chunk)).toBe(verdicts[fixture.retries[i++]!])
   }
   expect(i).toBe(fixture.retries.length)
+})
+
+it("checks reduced counts and the serialized live receipt through the GitHub writer", () => {
+  const row = (id: number, status: string) => ({ label: "//:" + id, status })
+  const rows = [
+    [],
+    [row(0, "hit"), row(0, "ran")],
+    statuses.map((status, id) => row(id, status)),
+    ...statuses.flatMap((a) => [[row(0, a)], ...statuses.map((b) => [row(0, a), row(1, b)])])
+  ]
+  const outcomes = [
+    "cancelled/cancelled",
+    "stopped/failure",
+    "finished/failure",
+    "finished/neutral",
+    "finished/success"
+  ]
+  let i = 0
+  for (const results of rows) {
+    for (const plan of [[], ["//:0", "//:1"]]) {
+      const ok = verified(0, { ok: true, results }, plan)
+      for (const stale of bits) {
+        const receipt = reduceSummary({ revision, elapsedMs: 1, results, ok, stale })
+        const { ran, reused, failed, incomplete } = receipt
+        const context = JSON.stringify({ results, plan, stale })
+        expect([ran, reused, failed, incomplete, Number(receipt.ok)], context).toEqual(fixture.summary.slice(i, i + 5))
+        i += 5
+        const raw = JSON.stringify(receipt).padEnd(256)
+        expect(raw.length).toBe(256)
+        for (const job of ["success", "failure"]) {
+          const update = terminal(revision, { SMITHERS_CI_RESULT: job, SMITHERS_CI_RECEIPT: raw })
+          const { conclusion } = feedback(revision, update)
+          expect(update.phase + "/" + conclusion, context + job).toBe(outcomes[fixture.summary[i++]!])
+        }
+      }
+    }
+  }
+  expect(i).toBe(fixture.summary.length)
 })

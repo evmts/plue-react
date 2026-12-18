@@ -9,6 +9,7 @@ import Reporting
 import Retries
 import SavedWorker
 import Stall
+import Summary
 import Worker
 import Worktree
 
@@ -25,5 +26,6 @@ def main : IO Unit := do
   IO.println ("retries " ++ toString Retries.vectors)
   IO.println ("savedworker " ++ toString SavedWorker.vectors)
   IO.println ("stall " ++ toString Stall.vectors)
+  IO.println ("summary " ++ toString Summary.vectors)
   IO.println ("worker " ++ toString Worker.vectors)
   IO.println ("worktree " ++ toString Worktree.vectors)

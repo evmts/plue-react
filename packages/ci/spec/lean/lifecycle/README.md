@@ -23,6 +23,7 @@ Lean is available. A fixture comparison alone cannot establish a theorem.
 | Retries     | Mixed attempts are flaky. Merging shards preserves a failure.                                           |                     593 |
 | SavedWorker | A verified report is required for success. The controller starts only readable attempt numbers.         |                     106 |
 | Stall       | Work or output resets the quiet window. Missing readings cannot establish a stall.                      |                   1,600 |
+| Summary     | Counts cover all rows. A green report requires live success on the same revision and a successful job.  |                      92 |
 | Worker      | Only an accepted handshake can enqueue work. Cancellation preserves order and shutdown seals the queue. |                       7 |
 | Worktree    | Edits, ignored files, sessions, another HEAD or hidden index flags prevent cleanup.                     |                     432 |
 

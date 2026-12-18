@@ -15,6 +15,7 @@ export default {
   retries: decode(fixture.retries),
   savedworker: decode(fixture.savedworker),
   stall: decode(fixture.stall),
+  summary: decode(fixture.summary),
   worker: decode(fixture.worker),
   worktree: decode(fixture.worktree)
 }
