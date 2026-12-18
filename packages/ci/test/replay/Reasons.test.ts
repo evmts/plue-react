@@ -228,6 +228,8 @@ describe("a reason that is never a progress line", () => {
     ["a percentage", "Unpacking objects:  45% (9/20)"],
     ["npm's bar", "[##########........] / reify:typescript: timing reifyNode"],
     ["counts", "Tests: 1 failed, 3 passed, 4 total"],
+    ["Vitest files", "Test Files  1 failed (1)"],
+    ["Vitest tests", "     Tests  1 failed | 3 passed (4)"],
     ["a summary", "=== 1 failed, 3 passed in 0.12s ==="],
     ["a line rewritten in place", "Receiving objects:  10%\rReceiving objects:  90%"]
   ])("passes over %s for the line before it", (_kind, line) => {
