@@ -1,7 +1,7 @@
 /**
- * Patterns catalog site (`patterns.smithers.sh`).
+ * Patterns flow builder and catalog (`patterns.smithers.sh`).
  *
- * The page is one static file, `site/index.html`, served by the `patterns-site`
+ * The editor and guide are static assets served by the `patterns-site`
  * Worker (`alchemy.run.ts`). Its cards link into the whole repository, so the
  * link check declares every linked file from the catalog, the site package's
  * API reference filegroup, and every current use-case example file, and runs
@@ -44,7 +44,7 @@ for (const child of listFiles(USE_CASES)) fileInputs.add(child)
 const linked = [...fileInputs].sort().map((path) => Smithers.file(`//${path}`))
 
 /**
- * Every card's source resolves to a file, directory, or heading on main, and
+ * Drafts export as agent skills, every card's source resolves to a file, directory, or heading on main, and
  * every use-case example under `packages/smithers/agent/examples/use-cases/`
  * has a card.
  *
@@ -52,11 +52,15 @@ const linked = [...fileInputs].sort().map((path) => Smithers.file(`//${path}`))
  * @category test
  */
 const links = Smithers.NodeTest({
-  runner: Smithers.testRunner([Smithers.file("//apps/patterns-site/links.test.mjs")]),
+  runner: Smithers.testRunner([
+    Smithers.file("//apps/patterns-site/links.test.mjs"),
+    Smithers.file("//apps/patterns-site/flow.test.mjs")
+  ]),
   cache: false,
   srcs: [
     Smithers.glob("//apps/patterns-site/site/**"),
     Smithers.file("//apps/patterns-site/catalog.mjs"),
+    Smithers.file("//apps/patterns-site/export.mjs"),
     ...linked
   ]
 }).provide(sitePackage.apiReferenceSources)

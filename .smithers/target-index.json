@@ -55260,6 +55260,10 @@
         "path": "apps/patterns-site/links.test.mjs"
       },
       {
+        "kind": "file",
+        "path": "apps/patterns-site/flow.test.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/patterns-site/site/**",
         "exclude": []
@@ -55267,6 +55271,10 @@
       {
         "kind": "file",
         "path": "apps/patterns-site/catalog.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/export.mjs"
       },
       {
         "kind": "file",
