@@ -179,7 +179,7 @@ body,
   line-height: 1;
 }
 
-.landing-ci:hover .landing-open { background: white; }
+.landing-ci:is(:hover, :focus-visible) .landing-open { background: white; }
 
 .landing-section {
   grid-column: 1 / -1;
@@ -201,7 +201,7 @@ body,
 }
 
 .landing-project:not(:has(.project-icon)) { grid-template-columns: 1fr; }
-.landing-project:hover { border-color: var(--landing-brand); }
+.landing-project:is(:hover, :focus-visible) { border-color: var(--landing-brand); }
 .landing-project::after {
   position: absolute;
   top: 18px;
@@ -272,10 +272,24 @@ body,
 }
 
 /* --- Terminal workspace (/app and /:org/:repo) --- */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-project { transition: border-color 150ms, box-shadow 150ms; }
+  .landing-project:is(:hover, :focus-visible) {
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--landing-brand) 12%, transparent);
+  }
+  .sh-btn, .sh-item { transition: color 120ms, background-color 120ms, border-color 120ms; }
+}
+
+.sh-shell :is(.sh-btn, .sh-item, input, select):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .sh-shell {
   display: flex;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background: var(--bg);
   overflow: hidden;
   font-size: 13px;
@@ -358,7 +372,7 @@ body,
   font-size: 12px;
 }
 
-.sh-item:hover {
+.sh-item:is(:hover, :focus-visible) {
   background: #171c23;
   color: var(--fg);
 }

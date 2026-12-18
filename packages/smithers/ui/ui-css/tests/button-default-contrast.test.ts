@@ -26,7 +26,11 @@ function brandTintPercent(selector: string): number {
   return Number(match[1]);
 }
 
-const STATES = [".sui-button-default", ".sui-button-default:hover", ".sui-button-default:active:not(:disabled)"] as const;
+const STATES = [
+  ".sui-button-default",
+  ".sui-button-default:hover:where(:not(:disabled, [aria-disabled='true']))",
+  ".sui-button-default:active:not(:disabled):where(:not([aria-disabled='true']))",
+] as const;
 
 describe("default Button text contrast", () => {
   test("text is the brand color and every state tints brand over the card surface", () => {
@@ -50,7 +54,7 @@ describe("default Button text contrast", () => {
   });
 
   test("hover and press remain distinguishable from rest without a stronger fill", () => {
-    expect(ruleBody(".sui-button-default:hover")).toContain("border-color:");
-    expect(ruleBody(".sui-button-default:active:not(:disabled)")).toContain("box-shadow:inset");
+    expect(ruleBody(STATES[1])).toContain("border-color:");
+    expect(ruleBody(STATES[2])).toContain("box-shadow:inset");
   });
 });

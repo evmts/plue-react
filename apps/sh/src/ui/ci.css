@@ -147,7 +147,8 @@ body:has(.ci) { margin: 0 }
   border-color: var(--tone);
   box-shadow: 0 0 0 1px var(--tone), 0 4px var(--tone), 0 0 0 7px color-mix(in srgb, var(--tone) 10%, transparent), 0 9px 18px var(--shadow);
 }
-.ci-check:hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, var(--card)) }
+.ci-check:focus-visible, .ci-inspector button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
+.ci-check:is(:hover, :focus-visible) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, var(--card)) }
 .ci-name { grid-column: 1/-1; font: 590 17px/1.35 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.04em }
 .ci-state { font-weight: 550; font-size: 14px; gap: 6px }
 .ci-time { font: 450 13px/20px var(--mono); color: var(--muted); white-space: nowrap }
