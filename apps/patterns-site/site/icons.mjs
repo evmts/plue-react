@@ -16,6 +16,7 @@ const paths = {
   minus: "M5 12h14",
   close: "M6 6l12 12M6 18 18 6",
   fit: "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M9 9h6v6H9z",
+  spark: "M10 4 12.6 11 20 14 12.6 16.4 10 23 7.5 16.4 1 14 7.5 11ZM19 1v7m-3.5-3.5h7",
   play: "M6 4v16l13-8Z",
   undo: "M8 4 3 9l5 5M4 9h11a6 6 0 0 1 0 12h-3",
   redo: "m16 4 5 5-5 5m4-5H9a6 6 0 0 0 0 12h3",

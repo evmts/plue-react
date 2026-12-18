@@ -291,7 +291,7 @@ button.port.connected, .bindings button.connected { background: #175e47; color: 
 #top [data-action=play] { color: var(--accent) }
 [data-action=play] svg, #start-run svg { fill: currentColor }
 #playback { inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; width: min(420px, 96vw); border-radius: 0; padding: 0 22px 22px }
-#playback::backdrop { background: #0b241807 }
+#playback::backdrop { background: #0b241807; backdrop-filter: none }
 #playback > .heading { padding: 18px 0 12px }
 #run-setup { display: grid; gap: 12px; margin: 12px 0 22px }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px }
@@ -330,4 +330,25 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   #top .brand svg { width: 68px }
   #top .btn { padding-inline: 5px }
   .history button[title] { min-width: 27px }
+}
+[data-action=generate] { color: var(--accent) }
+#composer { width: 580px }
+#composer .muted, #generate-status:not(:empty), #composer .model-info { margin: 12px 0 }
+#generate-status { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 135px; overflow-y: auto }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0 15px }
+.examples button { background: var(--paper); color: var(--accent); font-size: 12px; padding: 5px 10px }
+#proposal:not(:empty) { margin-top: 18px; max-height: 34vh; overflow: auto; border-block: 1px solid var(--line) }
+.outline { display: flex; gap: 11px; margin: 15px 0; overflow-wrap: anywhere }
+.outline .glyph { height: 30px; width: 30px; border-radius: 8px }
+.outline small, .outline p { color: var(--muted); font-size: 12px }
+.outline small { display: inline-block; margin-left: 4px }
+.outline strong { display: block; font-size: 12px; margin-top: 10px }
+.outline .outline { margin: 7px 0 0 }
+#composer .foot { flex-wrap: wrap }
+@media (max-width: 470px), (min-width: 851px) and (max-width: 1120px) {
+  .tools [data-action=generate] span { display: none }
+}
+@media (max-width: 355px) {
+  .tools { gap: 4px; left: 7px }
+  .tools .btn { padding-inline: 6px; gap: 4px }
 }

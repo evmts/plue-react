@@ -1,3 +1,4 @@
+import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
 import { bindings, connect, highlight } from "./connections.mjs"
 import { patternFlow } from "./patterns.mjs"
@@ -201,6 +202,7 @@ function browse(slot, insertOnly = false) {
 }
 
 const actions = {
+  generate: () => compose(cards, load),
   play: () => { select(null); openRun(flow, notify, download) },
   undo: () => history(past, future),
   redo: () => history(future, past),

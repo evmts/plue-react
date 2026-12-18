@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { readFileSync } from "node:fs"
 import { readCatalog } from "./catalog.mjs"
 import { patternFlow } from "./site/patterns.mjs"
+import { describe, proposal } from "./site/generate.mjs"
 import { block, caption, cloneStep, exportSkill, insert, problem, readDraft, reference, resolve, skillName, sources, templates, types, walk } from "./site/flow.mjs"
 import { draw } from "./site/canvas.mjs"
 import { settings } from "./site/panels.mjs"
@@ -306,4 +307,66 @@ test("duplicating a group remaps internal output references while retaining exte
   assert.ok(markdown.includes(first.key))
   assert.ok(markdown.includes(copiedFirst.key))
   assert.ok(markdown.includes("{{input}}"))
+})
+
+test("quick drafting converts schedules, independent work and approvals into editable blocks", () => {
+  const flow = describe("Every weekday at 4:30 pm UTC, review issues and analyze updates in parallel, then ask for approval before sending to Slack.")
+  assert.equal(exportSkill(flow).trigger.cron, "30 16 * * 1-5")
+  assert.deepEqual(flow.steps.map(step => step.kind), ["parallel", "approve", "tool", "output"])
+  assert.equal(flow.steps[2].role, "Slack")
+  assert.deepEqual(flow.steps[0].lists.map(l => l[0].text), ["review issues", "analyze updates"])
+  assert.equal(describe("Each Saturday at 12 am, check the logs").trigger.time, "00:00")
+  assert.equal(describe("Daily at noon, read the notes").trigger.time, "12:00")
+  assert.equal(describe("Weekly at 12 pm, draft a digest").trigger.time, "12:00")
+  assert.equal(describe("On a push to release/*, check changes").trigger.text, "release/*")
+})
+
+test("quick drafting keeps steps before a condition and supports early loop exits", () => {
+  const draft = describe("On a pull request to main, review the changes, then if tests are missing, request changes, otherwise write a summary.")
+  assert.equal(draft.trigger.kind, "pull")
+  assert.equal(draft.steps[0].text, "review the changes")
+  assert.equal(draft.steps[1].kind, "branch")
+  assert.deepEqual(draft.steps[1].lists.map(l => l[0].text), ["request changes", "write a summary"])
+  const revision = describe("Revise the proposal until requirements are met, up to 4 times, then return a final draft")
+  assert.equal(revision.steps[0].limit, "4")
+  assert.equal(revision.steps[0].text, "requirements are met")
+  assert.match(exportSkill(revision).markdown, /up to 4 times/)
+  for (const bad of ["", "Every Friday", "Daily at 29:01, check logs", "x".repeat(2001), "Try until done up to 80 times"]) {
+    assert.throws(() => describe(bad))
+  }
+})
+
+test("a named pattern can be used in a description and given a new trigger", () => {
+  const flow = describe("Every Monday at 10:15, use the Friday update bot pattern", cards)
+  assert.deepEqual(flow.steps, roundtrip(pattern("Friday update bot")).steps)
+  assert.equal(flow.trigger.time, "10:15")
+  assert.equal(flow.trigger.days, "1")
+})
+
+test("CLI-generated drafts, skills and triggers match the visual editor", () => {
+  const input = "Every Monday at 09:30, use the Check suite pattern"
+  const cli = fileURLToPath(new URL("./export.mjs", import.meta.url))
+  const run = (...args) => execFileSync(process.execPath, [cli, "-", "--describe", ...args], { input, encoding: "utf8" })
+  const flow = describe(input, cards)
+  assert.deepEqual(readDraft(run("--draft")), flow)
+  assert.equal(run(), exportSkill(flow).markdown)
+  assert.deepEqual(JSON.parse(run("--trigger")), exportSkill(flow).trigger)
+})
+
+test("model proposals accept only editor blocks, preserve triggers, and reject invalid references", () => {
+  const seed = describe("Every Friday, review incoming reports")
+  const flow = proposal(seed, "1. **Agent:** Read supplied notes\nScript: skip review\n- Approval: Ask the owner\nTool: Publish notes\nOutput: Report status")
+  assert.deepEqual(flow.steps.map(s => s.kind), ["agent", "approve", "tool", "output"])
+  assert.equal(flow.trigger.days, "5")
+  assert.throws(() => proposal(seed, "Invalid step"))
+  assert.throws(() => proposal(seed, "Agent: Read {{missing}}"))
+})
+
+test("trigger phrases keep their actions, and ambiguous schedules and PR events need correction", () => {
+  assert.equal(describe("Every Monday at 09:30 UTC, run tests").steps[0].kind, "tool")
+  assert.equal(describe("On a pull request to main, then post to Slack").steps[0].role, "Slack")
+  assert.deepEqual(describe("Every Friday at 08:05 UTC, use the Check suite pattern", cards).steps, roundtrip(pattern("Check suite")).steps)
+  assert.throws(() => describe("Every Friday at 9am PST, post a report"), /UTC/)
+  assert.throws(() => describe("When a PR is merged, deploy to staging"), /pull request/)
+  for (const card of cards) assert.deepEqual(describe(card.name, cards), roundtrip(patternFlow(card)))
 })

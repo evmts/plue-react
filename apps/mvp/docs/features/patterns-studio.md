@@ -23,6 +23,21 @@ The browser keeps one local draft. **Templates → Save draft** and **Open draft
 transfer editable JSON. Undo restores a replaced draft during the current
 session. Drafts and prompts stay on the device. Keep credentials out of them.
 
+## Generate an editable draft
+
+Choose **Generate** and describe the flow. Try “Every Friday at 09:00 UTC,
+review open issues and summarize commits in parallel, then ask for approval,
+then write a digest.” Separate steps with *then* or new lines. The quick
+version understands common English instructions, including *if … otherwise*,
+*until … up to 3 times*, and exact pattern names. It works without a model
+download. Try “Every Monday at 10:00 UTC, use the Check suite pattern.”
+
+For a less structured request, **Use local AI** proposes a sequence of steps
+using the same model as Play. Check every step, especially conditions,
+tool calls and approval gates. **Use this flow** opens the proposal on the
+canvas. Closing the dialog preserves the current flow. Generation never runs
+the proposed workflow.
+
 ## Run a workflow in the editor
 
 Choose **Play**, supply a single trigger input (for example, a diff), and
@@ -84,6 +99,7 @@ From the repository root, use Node and the workspace Playwright Chromium install
 
 ```sh
 node apps/patterns-site/build.mjs  # bundle before serving site/ locally
+echo 'Every Friday at 09:00 UTC, use the Check suite pattern' | node apps/patterns-site/export.mjs - --describe --draft > draft.json
 node apps/patterns-site/export.mjs draft.json > SKILL.md
 node apps/patterns-site/export.mjs draft.json --trigger > trigger.json
 node --test apps/patterns-site/*.test.mjs

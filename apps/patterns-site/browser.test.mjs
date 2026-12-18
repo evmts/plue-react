@@ -265,7 +265,7 @@ test("wire an output by dragging, undo it and insert a reference at the text cur
   assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
 })
 
-async function prepareRun(page, steps, input) {
+async function prepareRun(page, steps, input, manual = true) {
   const flow = { name: "Human driven engine test", trigger: runBlock("manual"), steps }
   await action(page, "templates")
   await page.locator("#import").setInputFiles({
@@ -275,7 +275,7 @@ async function prepareRun(page, steps, input) {
   await action(page, "play")
   await page.locator("#playback").waitFor({ state: "visible" })
   await page.locator("#run-input").fill(input)
-  if (await page.locator("#manual-paths").count()) await page.locator("#manual-paths").check()
+  if (manual && await page.locator("#manual-paths").count()) await page.locator("#manual-paths").check()
   await page.locator("#start-run").click()
 }
 
@@ -362,16 +362,44 @@ if (process.env.SMITHERS_LIVE_MODEL_TESTS === "1") {
   test("real on-device agent streams text and a second agent receives its named output", async t => {
     const page = await open(t)
     page.setDefaultTimeout(240000)
+    await page.evaluate(() => {
+      const trace = document.querySelector("#playback")
+      new MutationObserver(changes => {
+        if (changes.some(change => change.oldValue === "writing")) trace.dataset.streamed = "yes"
+      }).observe(trace, { subtree: true, attributes: true, attributeFilter: ["data-status"], attributeOldValue: true })
+    })
     await prepareRun(page, [
       runBlock("agent", "Extract", { key: "fruit", text: "Reply only with the fruit name from the data, in uppercase." }),
       runBlock("agent", "Echo", { text: "Repeat this word exactly: {{fruit}}" })
     ], "The fruit is APRICOT.")
-    await page.locator('#trace [data-status="writing"]').first().waitFor()
-    await runStatus(page, "Completed")
+    await page.locator("#playback .foot").waitFor()
+    assert.equal(await page.locator("#run-status").textContent(), "Completed")
+    assert.equal(await page.locator("#playback").getAttribute("data-streamed"), "yes")
     const rows = page.locator('#trace details[data-status="done"]')
     assert.equal(await rows.count(), 3)
     assert.match(await rows.nth(1).textContent(), /apricot/i)
     assert.match(await rows.nth(2).textContent(), /apricot/i)
+    await page.keyboard.press("Escape")
+    await action(page, "generate")
+    await page.locator("#description").fill("Every Friday, summarize this week's meeting notes and list the next actions.")
+    await page.locator("#use-model").check()
+    await page.locator("#generate").click()
+    await page.locator('#generate').filter({hasText: "Generate draft"}).waitFor()
+    assert.equal(await page.locator("#use-draft").isVisible(), true, await page.locator("#generate-status").textContent())
+    await page.locator("#use-draft").click()
+    const generated = await draft(page)
+    assert.equal(generated.trigger.days, "5")
+    assert.match(generated.steps.map(s => s.text).join(" "), /meeting|notes|summary|actions/i)
+    assert.doesNotThrow(() => exportSkill(generated))
+    await prepareRun(page, [runBlock("branch", "Choose a path", {
+      text: "Does this message contain the word apricot?",
+      lists: [[runBlock("approve", "Fruit detected")], [runBlock("approve", "No fruit detected")]]
+    })], "apricot", false)
+    await page.locator("#trace .question").waitFor()
+    assert.equal(await page.locator("#trace .question").count(), 1)
+    assert.match(await page.locator("#trace").textContent(), /Taking (Yes|No)/)
+    await page.locator(".question button").first().click()
+    await runStatus(page, "Completed")
   })
 }
 
@@ -409,4 +437,72 @@ test("replacing a flow with a downstream block selected clears stale output cont
   assert.equal(await page.locator("#inspector").isVisible(), false)
   await action(page, "undo")
   assert.equal(await page.locator("#world .node").count(), 5)
+})
+
+test("generate previews paths, invalidates a stale plan and opens one undoable draft", async t => {
+  const page = await open(t)
+  const before = await draft(page)
+  await action(page, "generate")
+  await page.locator('[data-example="0"]').click()
+  await page.locator("#generate").click()
+  assert.match(await page.locator("#proposal").textContent(), /Path 2/)
+  assert.equal(await page.locator("#name").inputValue(), before.name)
+  await page.locator("#description").fill("On a push to main, review files, then return the summary")
+  assert.equal(await page.locator("#use-draft").isVisible(), false)
+  await page.locator("#generate").click()
+  await page.locator("#use-draft").click()
+  const made = await draft(page)
+  assert.equal(made.trigger.kind, "push")
+  assert.deepEqual(made.steps.map(s => s.kind), ["agent", "output"])
+  await action(page, "undo")
+  assert.deepEqual(await draft(page), before)
+})
+
+test("on small screens a description is inert text and cancel preserves the current flow", async t => {
+  const page = await open(t, 320)
+  const name = page.locator("#name")
+  const before = await name.inputValue()
+  assert.ok((await name.boundingBox()).y < (await page.locator("#top").boundingBox()).height)
+  await action(page, "generate")
+  await page.locator("#description").fill('Review <img src=x onerror="throw Error(1)"> then write a digest')
+  await page.locator("#generate").click()
+  assert.equal(await page.locator("#proposal img").count(), 0)
+  assert.match(await page.locator("#proposal").textContent(), /<img/)
+  await page.keyboard.press("Escape")
+  assert.equal(await name.inputValue(), before)
+})
+
+test("all 156 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+  const page = await open(t)
+  const checked = await page.evaluate(async () => {
+    const { plan } = await import("./smithers-runtime.mjs")
+    const { patternFlow } = await import("./patterns.mjs")
+    const { draw } = await import("./canvas.mjs")
+    const cards = JSON.parse(document.querySelector("#catalog-data").textContent).sections.flatMap(s => s.items)
+    return cards.map(card => {
+      const draft = patternFlow(card)
+      const compiled = plan(draft.steps, "test input")
+      const nodes = draw(draft).nodes.slice(1)
+      if (!compiled.body || compiled.steps.length !== nodes.length ||
+        !compiled.steps.every((step, i) => step === nodes[i].step)) throw new Error(card.name)
+      return draft.name
+    })
+  })
+  assert.equal(new Set(checked).size, 156)
+})
+
+test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
+  const page = await open(t)
+  await prepareRun(page, [runBlock("parallel", "Check two sources", { lists: [
+    [runBlock("tool", "Read first", { text: "Collect source one." })],
+    [runBlock("tool", "Read second", { text: "Collect source two." })]
+  ] })], "same-input")
+  await page.locator("#trace .question").nth(1).waitFor()
+  assert.equal(await page.locator('#world [data-status="waiting"]').count(), 2)
+  await toolResult(page, "Collect source two", "result two")
+  assert.equal(await page.locator("#trace .question").count(), 1)
+  await page.locator("#stop-run").click()
+  await runStatus(page, "Stopped")
+  assert.equal(await page.locator("#trace .question").count(), 0)
+  assert.equal(await page.locator('#world [data-status="waiting"]').count(), 0)
 })

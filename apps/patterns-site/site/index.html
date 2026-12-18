@@ -106,6 +106,7 @@
         <button class="btn narrow" data-action="library" data-icon="blocks">Blocks</button>
         <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
         <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
+        <button class="btn" data-action="generate" data-icon="spark" title="Describe a flow"><span>Generate</span></button>
         <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
       </div>
       <div class="zoom">
@@ -120,6 +121,7 @@
     <aside id="inspector" aria-label="Block settings" hidden></aside>
   </div>
   <input type="file" accept=".json,application/json" id="import" hidden>
+  <dialog id="composer" aria-label="Describe a flow"></dialog>
   <dialog id="playback" aria-label="Run flow"></dialog>
   <dialog id="popup"></dialog>
   <dialog id="guide" aria-label="Pattern library">
