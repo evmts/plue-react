@@ -163,6 +163,29 @@ describe("R2 content store", () => {
     await expect(
       makeContentStore({ head: async () => foreign } as unknown as R2Bucket).presentDigests([digest])
     ).rejects.toThrow(/outside the content-store invariant/)
+
+    const putCalls: Array<R2PutOptions | undefined> = []
+    const brokenOnPut = {
+      head: async () => foreign,
+      put: async (_key: string, _body: unknown, options?: R2PutOptions) => {
+        putCalls.push(options)
+        return null
+      }
+    } as unknown as R2Bucket
+    await expect(
+      makeContentStore(brokenOnPut).put(digest, Uint8Array.from(new TextEncoder().encode("artifact")))
+    ).rejects.toMatchObject({ code: "R2_OBJECT_INVALID" })
+    // Only the initial conditional insert ran; broken-bucket shape violations must never trigger an unconditional overwrite.
+    expect(putCalls).toHaveLength(1)
+    expect(putCalls[0]?.onlyIf).toBeDefined()
+
+    // A bucket whose put response omits or corrupts the provider SHA-256 checksum is refused with R2_CHECKSUM_INVALID.
+    const unverifiedOnPut = {
+      put: async () => object(digest, {})
+    } as unknown as R2Bucket
+    await expect(
+      makeContentStore(unverifiedOnPut).put(digest, Uint8Array.from(new TextEncoder().encode("artifact")))
+    ).rejects.toMatchObject({ code: "R2_CHECKSUM_INVALID" })
   })
 
   it("probes a large findMissing batch sixteen objects at a time", async () => {

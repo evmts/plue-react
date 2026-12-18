@@ -1,0 +1,11 @@
+name = "cas_cobuild"
+version = "0.1.0"
+defaultTargets = ["CasCobuildSpec", "cas-cobuild-spec"]
+
+[[lean_lib]]
+name = "CasCobuildSpec"
+roots = ["CasStore", "CobuildLease"]
+
+[[lean_exe]]
+name = "cas-cobuild-spec"
+root = "Main"

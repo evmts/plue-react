@@ -121,26 +121,23 @@ export const makeContentStore = (bucket: R2Bucket): ContentStore => ({
       }
       const existing = await bucket.head(digest)
       if (existing === null) continue
-      try {
-        assertContentObject(digest, existing)
-        return "present"
-      } catch {
-        // A conditional miss proves an object owns this digest, but an absent
-        // or mismatched provider checksum means it is not CAS content. The
-        // request body was already address-verified by the protocol, so an
-        // unconditional write is a deterministic repair. A concurrent repair
-        // writes the same bytes and checksum and is therefore harmless.
-        const repaired = await bucket.put(digest, bytes, options)
-        if (repaired === null) {
-          throw new CacheFailure(
-            "R2_REPAIR_MISSING",
-            "contentStore.put",
-            "R2 did not return the repaired content object"
-          )
-        }
-        assertContentObject(digest, repaired)
-        return "inserted"
+      assertObjectShape(digest, existing)
+      if (contentChecksumFault(digest, existing) === null) return "present"
+      // A conditional miss proves an object owns this digest, but an absent
+      // or mismatched provider checksum means it is not CAS content. The
+      // request body was already address-verified by the protocol, so an
+      // unconditional write is a deterministic repair. A concurrent repair
+      // writes the same bytes and checksum and is therefore harmless.
+      const repaired = await bucket.put(digest, bytes, options)
+      if (repaired === null) {
+        throw new CacheFailure(
+          "R2_REPAIR_MISSING",
+          "contentStore.put",
+          "R2 did not return the repaired content object"
+        )
       }
+      assertContentObject(digest, repaired)
+      return "inserted"
     }
     throw new CacheFailure(
       "R2_PUBLICATION_LOST",
