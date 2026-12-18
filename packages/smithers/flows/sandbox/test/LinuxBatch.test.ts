@@ -90,6 +90,16 @@ describe("snapshot", () => {
       expect("content" in taken[2]!).toBe(false)
     }))
 
+  it.effect("recognizes a missing parent from the guest stat diagnostic", () =>
+    Effect.gen(function*() {
+      const { files } = guest({
+        stdout: record("p2/work", "a", "Estat: cannot stat '/work/new/a': No such file or directory", "-")
+      })
+      const [missing] = yield* files.snapshot(["new/a"])
+      expect(missing!.canonical).toBe("/work/new/a")
+      expect(missing!.info).toMatchObject({ failure: { reason: { _tag: "NotFound" } } })
+    }))
+
   it.effect("reads each kind of answer the way the stat and readFile overrides do", () =>
     Effect.gen(function*() {
       const read = ["dir", "big", "locked", "bad", "denied", "e", "odd"]
@@ -159,7 +169,7 @@ describe("commit", () => {
 
   it.effect("compares, checks removals, prepares writes, locks, stages, compares again, then applies in order", () =>
     Effect.gen(function*() {
-      const { files, sent } = guest({ stdout: "+\n+\n+\n" })
+      const { files, sent } = guest({ stdout: "+\n+\n+\n+\n" })
       const committed = yield* files.commit([
         change("a.txt", "first", undefined, "/work/.smithers-1.lock"),
         change("gone.txt", null, undefined, "/work/.smithers-2.lock"),
@@ -204,6 +214,44 @@ describe("commit", () => {
 
   it.effect.each(
     [
+      // A clean transport exit cannot replace the guest's per-change confirmations.
+      [{ stdout: "=1", code: 0 }, {
+        applied: 0,
+        stopped: { index: 0, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/a" } } }
+      }],
+      [{ stdout: "#1\n", code: 137 }, {
+        applied: 0,
+        stopped: { index: 0, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/a" } } }
+      }],
+      [{ stdout: "!1 remove NotFound\n", code: 0 }, {
+        applied: 0,
+        stopped: { index: 1, reason: { reason: { _tag: "NotFound", method: "remove", pathOrDescriptor: "/work/b" } } }
+      }],
+      [{ stdout: "#0\n", code: 0 }, { applied: 0, stopped: { index: 0, reason: "locked" } }],
+      [{ stdout: "=1\n", code: 0 }, { applied: 0, stopped: { index: 1, reason: "changed" } }],
+      [{ stdout: "+\n", code: 0 }, {
+        applied: 1,
+        stopped: {
+          index: 1,
+          reason: { reason: { _tag: "Unknown", method: "writeFile", pathOrDescriptor: "/work/b" } }
+        }
+      }],
+      [{ stdout: "", code: 0 }, {
+        applied: 0,
+        stopped: { index: 0, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/a" } } }
+      }],
+      [{ stdout: "+\n#9\n", code: 0 }, {
+        applied: 1,
+        stopped: { index: 1, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/b" } } }
+      }],
+      [{ stdout: "+\n!4 remove NotFound\n", code: 20 }, {
+        applied: 1,
+        stopped: { index: 1, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/b" } } }
+      }],
+      [{ stdout: "+\n=0\n+\n", code: 0 }, {
+        applied: 1,
+        stopped: { index: 1, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/b" } } }
+      }],
       [{ stdout: "=1\n", code: 20 }, { applied: 0, stopped: { index: 1, reason: "changed" } }],
       [{ stdout: "#1\n", code: 20 }, { applied: 0, stopped: { index: 1, reason: "locked" } }],
       [{ stdout: "!0 lock -\n", stderr: "mkdir: Permission denied\n", code: 20 }, {
@@ -247,6 +295,16 @@ describe("commit", () => {
     Effect.gen(function*() {
       const { files } = guest(answer)
       expect(yield* files.commit([change("a", "x"), change("b", null)])).toMatchObject(expected)
+    }))
+
+  it.effect("does not skip the next unconfirmed change when a later failure is reported", () =>
+    Effect.gen(function*() {
+      const { files } = guest({ stdout: "+\n!2 remove NotFound\n", code: 20 })
+      const result = yield* files.commit([change("a", "x"), change("b", null), change("c", null)])
+      expect(result).toMatchObject({
+        applied: 1,
+        stopped: { index: 1, reason: { reason: { _tag: "Unknown", pathOrDescriptor: "/work/b" } } }
+      })
     }))
 
   it.effect("reports a session that cannot run the commit as a failure of the first change", () =>

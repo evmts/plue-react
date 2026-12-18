@@ -493,21 +493,39 @@ export const batchedFiles = (session: Session, guest: string): BatchedFiles => {
       const stdin = concat(changes.flatMap(({ content }) => content === null ? [] : [content]))
       return gather(session, "writeFile", rooted[0]?.path ?? session.workdir, commitScript(rooted), stdin).pipe(
         Effect.map(({ code, stderr, stdout }): Committed => {
-          const lines = stdout.split("\n").filter((line) => line !== "")
-          const applied = lines.filter((line) => line === "+").length
-          if (code === 0 || applied === changes.length) return { applied: changes.length }
-          const last = lines.at(-1) ?? ""
-          if (code === 20 && /^[=#]\d+$/.test(last)) {
+          const lines = stdout.split("\n")
+          // Only a leading run of confirmations proves changes landed. A transport
+          // can exit cleanly even when the guest refused a lock or stopped early.
+          let applied = 0
+          while (applied < changes.length && lines[applied] === "+") applied++
+          if (applied === changes.length) return { applied }
+          // A truncated "=12" could otherwise look like a rejection of change 1.
+          // Unexpected exits may interrupt the script before a reliable report.
+          const reported = (code === 0 || code === 20) && applied + 1 < lines.length
+          const stop = lines[applied]!
+          const conflict = reported ? /^([=#])(\d+)$/.exec(stop) : null
+          if (conflict !== null && applied === 0 && Number(conflict[2]) < changes.length) {
             return {
               applied,
-              stopped: { index: Number(last.slice(1)), reason: last[0] === "=" ? "changed" : "locked" }
+              stopped: { index: Number(conflict[2]), reason: conflict[1] === "=" ? "changed" : "locked" }
             }
           }
-          // A stop the script did not report is the change after the last
-          // one it confirmed, as when the transport dies part way.
-          const report = code === 20 ? /^!(\d+) (\w+) (\w+|-)$/.exec(last) : null
+          const failure = reported ? /^!(\d+) (\w+) (\w+|-)$/.exec(stop) : null
+          // Preflight can reject any change. Once writes start, only the next
+          // unconfirmed change can fail.
+          const report = failure !== null && Number(failure[1]) < changes.length &&
+              (applied === 0 || Number(failure[1]) === applied)
+            ? failure
+            : null
+          // Without a valid report, stop at the first unconfirmed change.
           const index = report === null ? applied : Number(report[1])
-          const description = stderr.trim() === "" ? `the ${guest} exited ${code}` : stderr.trim()
+          const description = stderr.trim() !== "" ?
+            stderr.trim()
+            : report !== null ?
+            `the ${guest} refused change ${index}`
+            : code === 0 ?
+            `the ${guest} did not confirm change ${index}`
+            : `the ${guest} exited ${code}`
           const reason = report?.[3] === "NotFound" ? 9 : report?.[3] === "BadResource" ? 11 : 1
           return {
             applied,
