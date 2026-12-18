@@ -8,7 +8,7 @@ import * as Fs from "node:fs/promises"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import * as Os from "node:os"
 import * as Path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import * as Executor from "../src/Executor.ts"
 import * as Cobuild from "../src/internal/Cobuild.ts"
 import { startLease } from "../src/internal/CobuildLease.ts"
@@ -682,39 +682,46 @@ describe("CobuildLease", () => {
       }
     }
     let lostCount = 0
-    const now = () => performance.now()
-    const wallNow = () => Date.now()
-    const lease = startLease({
-      store,
-      cobuildId: Cobuild.cobuildKey("ctx", "key"),
-      owner: Cobuild.newOwnerNonce(),
-      settings: {
-        ...Cobuild.defaultSettings,
-        leaseTtlMs: 250,
-        renewIntervalMs: 40,
-        now,
-        wallNow
-      },
-      acquiredAtMono: now(),
-      acquiredAtWall: wallNow(),
-      onLost: () => {
-        lostCount += 1
-      }
-    })
+    // Advance the renewal timer and both expiry clocks together, even on a busy runner.
+    vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] })
+    try {
+      const now = () => performance.now()
+      const wallNow = () => Date.now()
+      const lease = startLease({
+        store,
+        cobuildId: Cobuild.cobuildKey("ctx", "key"),
+        owner: Cobuild.newOwnerNonce(),
+        settings: {
+          ...Cobuild.defaultSettings,
+          leaseTtlMs: 250,
+          renewIntervalMs: 40,
+          now,
+          wallNow
+        },
+        acquiredAtMono: now(),
+        acquiredAtWall: wallNow(),
+        onLost: () => {
+          lostCount += 1
+        }
+      })
 
-    await sleep(110)
-    expect(ops.filter((op) => op === "renew").length).toBeGreaterThanOrEqual(2)
-    expect(lease.isOwned()).toBe(true)
+      await vi.advanceTimersByTimeAsync(80)
+      expect(ops).toEqual(["renew", "renew"])
+      expect(lease.isOwned()).toBe(true)
 
-    answer = "lost"
-    await sleep(80)
-    expect(lease.isOwned()).toBe(false)
-    expect(lostCount).toBe(1)
-    expect(await lease.verifyForRemotePublish()).toBe(false)
+      answer = "lost"
+      await vi.advanceTimersByTimeAsync(40)
+      expect(ops).toEqual(["renew", "renew", "renew"])
+      expect(lease.isOwned()).toBe(false)
+      expect(lostCount).toBe(1)
+      expect(await lease.verifyForRemotePublish()).toBe(false)
 
-    const opsBeforeFinish = ops.length
-    await lease.finish()
-    expect(ops.length).toBe(opsBeforeFinish)
+      const opsBeforeFinish = ops.length
+      await lease.finish()
+      expect(ops.length).toBe(opsBeforeFinish)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("detects local expiry before pre-publish verification", async () => {

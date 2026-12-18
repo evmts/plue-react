@@ -60,6 +60,7 @@ const storageReference = [
 ].join("\n")
 
 const seededSources = {
+  "packages/ci/src/live/BunSetup.ts": 'const version = "0.1.0"\n',
   "packages/ci/src/generate/Render.ts":
     "const release = \"0.1.0\"\n`      - run: npx --yes --package=@smthrs/cli@${release} smthrs ci '//...' --jobs 1`,\n",
   "packages/smithers/flows/database/src/internal/ReleasePolicy.ts": "export const releaseVersion = \"0.1.0\"\n",
