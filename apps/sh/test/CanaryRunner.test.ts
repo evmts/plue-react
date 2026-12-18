@@ -34,10 +34,10 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
         return makeResponse(200, "<html><head><title>Smithers CI · Fail fast</title></head><body><main>Smithers CI npx smithers-ci@1.0.0-rc.25 --commits 10</main></body></html>")
       }
       if (path === "/pricing") {
-        return makeResponse(200, "<html><head><title>Smithers CI Pricing</title></head><body>Pricing Smithers</body></html>")
+        return makeResponse(200, "<html><head><title>Smithers CI Pricing</title></head><body>Pricing Smithers invite-only private alpha <a href=\"/invite\">Trial without a charge</a></body></html>")
       }
       if (path === "/ci") {
-        return makeResponse(200, "<html><head><title>Smithers CI</title></head><body>Smithers CI</body></html>")
+        return makeResponse(200, "<html><head><title>Smithers CI</title></head><body>Smithers CI <a href=\"https://smithers.sh/ci\">Runs</a> <a href=\"/docs/getting-started/quickstart\">Start</a></body></html>")
       }
       if (path === "/status") {
         return makeResponse(200, "<html><head><title>Smithers CI and Cloud status</title></head><body><h1>Smithers CI and Cloud status</h1><table><tr><th>billing sign-in required</th></tr></table></body></html>")

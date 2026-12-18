@@ -6,6 +6,10 @@ Browser scripts copy prompts and highlight matching jobs on both timelines. The 
 The build also generates the sitemap, robots file and agent index. Edit the view and assets in
 `packages/ci/scripts/site` or the Markdown in `packages/ci/docs`.
 
+The public `/ci` page links to the workspace viewer and quickstart. The
+`/pricing` page describes local use and sponsored trials. Both are static
+articles in `packages/ci/scripts/site` and use the same renderer as the guides.
+
 Run from the repository root with workspace dependencies installed.
 
 ```sh

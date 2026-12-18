@@ -269,6 +269,9 @@ export async function build() {
   for (const file of globSync("docs/**/*.md", { cwd: root, exclude: ["docs/internal/**"] })) {
     pages.set(route(file).slice(1) + ".html", await article(file, read(file)))
   }
+  for (const page of ["ci", "pricing"]) {
+    pages.set(page + ".html", await article(page + ".md", read("scripts/site/" + page + ".md")))
+  }
   const launch = read("../../docs/blog/smithers-ci-launch.md")
   pages.set("blog/launch.html", await article("blog/launch.md", launch))
   const promptText = fullOnboardingPrompt(pages)
