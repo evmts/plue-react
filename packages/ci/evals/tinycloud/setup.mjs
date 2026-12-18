@@ -34,6 +34,7 @@ for (const name of ["build", "dev", "test", "lint"]) {
   delete scripts[name]
 }
 Object.assign(scripts, {
+  "check:workspace": "bun run all build //.smithers:build //.smithers:lint",
   "build:release": "bun run build --no-cache",
   "build:web": "bun run all build //.smithers:build_packages_web-sdk",
   "test:web": "bun run all test '//.smithers/web:*' --jobs 4",
@@ -73,6 +74,10 @@ edit(workspace, "      - uses: actions/setup-node@v4\n        with:\n          n
 edit(workspace, "      - name: Smoke the built CLI", "      - uses: actions/setup-node@v4\n        with:\n          node-version: 20.19.4\n      - name: Smoke the built CLI")
 edit(workspace, /turbo's envMode is "loose"/, "Smithers passes NODE_OPTIONS through")
 edit(workspace, /turbo (build|lint)/g, "bun run $1")
+// Selecting both roots in one invocation shares build nodes even on a cold worker.
+edit(workspace, "Build every workspace package", "Build and lint every workspace package")
+edit(workspace, /        run: bun run build\n\n      - name: Lint every workspace package[\s\S]*?        run: bun run lint\n/,
+  "        run: bun run check:workspace\n")
 edit(web, "turbo.json|", ".smithers/*|.github/actions/setup-smithers/*|.github/scripts/run-private-tests.sh|")
 edit(web, "bunx turbo build --filter=@tinycloud/web-sdk...", "bun run build:web")
 edit(web, /      - name: Run each web-sdk test file[\s\S]*?(?=      - name: Install Playwright Chromium)/,

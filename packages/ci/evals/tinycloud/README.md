@@ -47,6 +47,9 @@ links to both Actions runs. Mark a skipped or unrun item **unverified**.
 - [ ] Check `scripts.all`, build, lint, test, dev and docs. Compare every package
       command and prerequisite edge to the original dry runs. Expect 19 executable
       workspace builds and 11 Web SDK builds. Include packages without scripts.
+- [ ] Run `bun run check:workspace --plan --format json`. Require both build
+      and lint roots, 19 distinct package builds and one lint command. Each
+      shared prerequisite must appear once, even on a cold runner.
 - [ ] Check the Web SDK list against the original job globs. Expect 154 files.
       A single test edit selects one. A shared source edit selects all 154.
 - [ ] Verify a deliberately broken test exits 1 with the injected error, then

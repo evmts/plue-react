@@ -8,7 +8,11 @@ import { git, repository } from "../native/repo.ts"
 
 const roots: string[] = []
 const env = { PATH: process.env.PATH }
-const pkg = { private: true, workspaces: ["packages/*"], scripts: { postinstall: "touch ran-install" } }
+const pkg = {
+  private: true,
+  workspaces: ["packages/*"],
+  scripts: { postinstall: "touch ran-install", "test:web": "bun run tests/web.ts" }
+}
 const project = (files: Record<string, string> = {}) => {
   const root = repository({
     "package.json": JSON.stringify(pkg, null, 2) + "\n",
@@ -40,6 +44,8 @@ describe("setup --bun", () => {
     expect(read(".smithers/WORKSPACE.ts")).toContain("S.Runtime.Bun")
     expect(read(".smithers/PACKAGE.ts")).toContain("S.Shell.Build")
     expect(read(".smithers/README.md")).toContain("bun run build")
+    expect(read(".smithers/README.md")).toContain("bun run test:web")
+    expect(read(".smithers/README.md")).not.toContain("bun run test:affected")
     expect(read(".smithers/package.json")).toContain("\"@smthrs/build-cli\": \"1.0.0-rc.23\"")
     const job = parse(read(".github/workflows/smithers-ci.yml"))
     expect(job.permissions).toEqual({ contents: "read" })

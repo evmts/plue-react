@@ -60,7 +60,7 @@ function actions(original, next) {
       if (file === "workspace" || file === "web-sdk-tests") {
         assert.ok(after.some(step => step.uses === "./.github/actions/setup-smithers"))
         for (const cmd of file === "workspace"
-          ? ["bun run build", "bun run lint", "bun run smoke:cli-node20"]
+          ? ["bun run check:workspace", "bun run smoke:cli-node20"]
           : ["bun run build:web", "bun run test:web --no-cache", "check-package-exports-exist", "test:e2e"]) {
           assert.ok(after.some(step => step.run?.includes(cmd)), cmd)
         }
@@ -91,6 +91,11 @@ try {
   bun(next, "install", "--ignore-scripts", "--frozen-lockfile")
   bun(next, "install", "--cwd", ".smithers", "--ignore-scripts", "--frozen-lockfile")
   for (const task of ["build", "lint", "test", "dev", "doc"]) compare(original, next, task, task)
+  const combined = plan(next, "check:workspace")
+  assert.deepEqual(combined.roots.sort(), ["//.smithers:build", "//.smithers:lint"])
+  assert.equal(combined.targets.filter(t => t.argv?.at(-1) === "build").length, 19)
+  assert.equal(combined.targets.filter(t => t.argv?.at(-1) === "lint").length, 1)
+  assert.equal(new Set(combined.targets.map(t => t.label)).size, combined.targets.length)
   compare(original, next, "docs:generate-api", "doc:documenter")
   compare(original, next, "build:web", "build", "--filter=@tinycloud/web-sdk...")
   const files = plan(next, "test:web").targets.filter(t => t.rule === "Shell.Test")

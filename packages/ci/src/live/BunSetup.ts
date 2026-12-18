@@ -65,23 +65,28 @@ export const Workspace = S.Workspace("workspace", {
 });
 `
 
-const commands = [
-  "# Smithers cheat sheet",
-  "",
-  "Run from the repository root with Node 24.22.3 and Bun 1.4.5.",
-  "",
-  "```sh",
-  "bun install --frozen-lockfile",
-  "bun install --cwd .smithers --frozen-lockfile --ignore-scripts",
-  "bun run build",
-  "bun run lint",
-  "bun run test",
-  "bun run dev",
-  "bun run all build //.smithers:build --plan",
-  "bun run all build //.smithers:build --no-cache",
-  "```",
-  ""
-].join("\n")
+const commands = (text: string) => {
+  const owner = readObject(text)?.scripts
+  const extras = ["check:workspace", "build:web", "test:web", "test:affected"]
+  return [
+    "# Smithers cheat sheet",
+    "",
+    "Run from the repository root with Node 24.22.3 and Bun 1.4.5.",
+    "",
+    "```sh",
+    "bun install --frozen-lockfile",
+    "bun install --cwd .smithers --frozen-lockfile --ignore-scripts",
+    "bun run build",
+    "bun run lint",
+    "bun run test",
+    "bun run dev",
+    ...extras.filter((name) => isRecord(owner) && typeof owner[name] === "string").map((name) => "bun run " + name),
+    "bun run all build //.smithers:build --plan",
+    "bun run all build //.smithers:build --no-cache",
+    "```",
+    ""
+  ].join("\n")
+}
 
 const action = `name: Set up Smithers
 description: Install the locked Smithers CLI for Bun workspace scripts
@@ -136,7 +141,7 @@ export const bunFiles = (
     { path: ".smithers/WORKSPACE.ts", content: workspace(repository) },
     { path: ".smithers/PACKAGE.ts", content: graph },
     { path: ".smithers/package.json", content: tooling },
-    { path: ".smithers/README.md", content: commands },
+    { path: ".smithers/README.md", content: commands(packageJson) },
     { path: ".github/actions/setup-smithers/action.yml", content: action },
     ...(files.some((path) => /^\.github\/workflows\/(?!smithers-ci\.yml$).+\.ya?ml$/.test(path))
       ? []
