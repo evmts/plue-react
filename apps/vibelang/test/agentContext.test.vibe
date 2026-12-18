@@ -14,7 +14,7 @@ it.live("is generated from the installed VibeLang skill", () => effect {
     try Effect.try(() => {
       expect(check.status, check.stderr).toBe(0)
       expect(AGENT_CONTEXT).toContain("You are the VibeLang agent on vibelang.smithers.sh")
-      expect(AGENT_CONTEXT).toContain("`effect` goes wherever `async` goes")
+      expect(AGENT_CONTEXT).toContain("`effect` goes exactly where `async` goes")
       expect(AGENT_CONTEXT).not.toMatch(/^---/)
     })
   }

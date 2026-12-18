@@ -164,7 +164,7 @@
     "playwright": "1.66.0",
     "quickjs-emscripten-core": "0.32.0",
     "happy-dom": "21.0.4",
-    "vibelang": "0.0.16",
-    "vibelang-unplugin": "0.0.16"
+    "vibelang": "0.0.13",
+    "vibelang-unplugin": "0.0.13"
   }
 }

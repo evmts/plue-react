@@ -49,7 +49,7 @@ export const missing = (cause: unknown) => ({
         text: `${args.path} is VibeLang source, and the optional peer vibelang-unplugin could not be loaded ` +
           `(${
             String(cause)
-          }). With Effect 4.1.1 run npm install vibelang-unplugin@0.0.16 vibelang@0.0.16 vibelang-runtime@0.0.16. ` +
+          }). With Effect 4.1.1 run npm install vibelang-unplugin@0.0.13 vibelang@0.0.13 vibelang-runtime@0.0.13. ` +
           `With Effect 4.2.1 run npm install vibelang-unplugin@0.0.16 vibelang@0.0.16 vibelang-runtime@0.0.16.`
       }]
     }))

@@ -14,11 +14,11 @@ test("the all-adapters smoke installs the exact tested VibeLang pair within the 
   const workspace = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"))
   const peers = peerRangesOf([...readWorkspaceManifests().values()].filter((pkg) => publishedPackages.includes(pkg.name)))
   const selected = smokeVibePeers(peers, workspace.devDependencies)
-  assert.equal(selected.get("vibelang"), "0.0.16")
+  assert.equal(selected.get("vibelang"), "0.0.13")
   assert.equal(selected.get("vibelang-unplugin"), selected.get("vibelang"))
   assert.equal(selected.get("effect"), peers.get("effect"))
-  assert.throws(() => smokeVibePeers(peers, { ...workspace.devDependencies, vibelang: "0.0.17" }), /matching VibeLang/)
-  assert.throws(() => smokeVibePeers(new Map([["vibelang", "0.0.17"]]), workspace.devDependencies), /published peer/)
+  assert.throws(() => smokeVibePeers(peers, { ...workspace.devDependencies, vibelang: "0.0.16" }), /matching VibeLang/)
+  assert.throws(() => smokeVibePeers(new Map([["vibelang", "0.0.16"]]), workspace.devDependencies), /published peer/)
 })
 
 test("optional Vibe integrations admit both compiler releases and retain the workspace development pin", () => {
@@ -31,7 +31,7 @@ test("optional Vibe integrations admit both compiler releases and retain the wor
     const manifest = manifests.find((entry) => entry.name === name)
     assert.equal(manifest.peerDependencies[peer], "0.0.13 || 0.0.16")
     assert.deepEqual(manifest.peerDependenciesMeta[peer], { optional: true })
-    assert.equal(manifest.devDependencies[peer], "0.0.16")
+    assert.equal(manifest.devDependencies[peer], "0.0.13")
   }
 })
 

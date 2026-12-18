@@ -190,9 +190,9 @@
     "madge": "8.0.0",
     "playwright": "1.66.0",
     "typescript-eslint": "8.76.0",
-    "vibelang": "0.0.16",
-    "vibelang-unplugin": "0.0.16",
-    "vibelang-vite": "0.0.16",
+    "vibelang": "0.0.13",
+    "vibelang-unplugin": "0.0.13",
+    "vibelang-vite": "0.0.13",
     "vitest": "5.0.0",
     "ws": "8.23.3"
   },

@@ -59,10 +59,10 @@ overrides:
   "vitest@5.0.0>happy-dom": "21.0.4"
   "@types/bun": "1.4.5"
   "effect": "4.1.1"
-  "vibelang": "0.0.16"
+  "vibelang": "0.0.13"
   "vibelang-runtime": "0.0.16"
-  "vibelang-vite": "0.0.16"
-  "vibelang-unplugin": "0.0.16"
+  "vibelang-vite": "0.0.13"
+  "vibelang-unplugin": "0.0.13"
   "alchemy": "2.0.0-beta.85"
   "@alchemy.run/node-utils": "2.0.0-beta.85"
   "@alchemy.run/frontend-frameworks": "2.0.0-beta.85"
@@ -110,7 +110,7 @@ patchedDependencies:
   # Audited 5.0.0: native-loader filtering needs moduleExecutionInfo; subprocess/source merging duplicates open-ended columns.
   # Remove when upstream preserves both contracts; apps/vibelang/test/coverageProvider.test.vibe checks JS/Vibe positives and gaps.
   "@vitest/coverage-v8@5.0.0": patches/@vitest__coverage-v8@5.0.0.patch
-  # VibeLang 0.0.16 uses inline-source-map.mjs with a split sourceMappingURL directive; the 0.0.8 loader patch is upstream.
+  # VibeLang 0.0.13 uses inline-source-map.mjs with a split sourceMappingURL directive; the 0.0.8 loader patch is upstream.
   # TanStack DB's SQLite persistence sends every statement on its own, about 35 to restore one collection, and each is
   # a round trip to the engine worker over SharedSqlite (~2 ms). The patches give its driver `batch` and
   # `transactionBatch` over the database's `executeBatch`, and restore a collection in about five batches: schema once
@@ -151,8 +151,8 @@ minimumReleaseAgeExclude:
   - 'vibelang-linux-x64'
   - 'vibelang-win32-arm64'
   - 'vibelang-win32-x64'
-  - '@smthrs/cli-win32-arm64@0.0.16'
-  - '@smthrs/cli-win32-x64@0.0.16'
+  - '@smthrs/cli-win32-arm64@0.0.13'
+  - '@smthrs/cli-win32-x64@0.0.13'
   - zembed@0.6.0
 
 # Alchemy publishes declarations importing workers-types but declares it only for development.

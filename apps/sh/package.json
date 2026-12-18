@@ -56,9 +56,9 @@
     "happy-dom": "21.0.4",
     "miniflare": "5.20261210.1",
     "typescript": "^5.9.3",
-    "vibelang": "0.0.16",
-    "vibelang-unplugin": "0.0.16",
-    "vibelang-vite": "0.0.16",
+    "vibelang": "0.0.13",
+    "vibelang-unplugin": "0.0.13",
+    "vibelang-vite": "0.0.13",
     "vite": "8.4.4",
     "vitest": "5.0.0"
   }

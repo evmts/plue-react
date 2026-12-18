@@ -52,8 +52,8 @@
     "effect": "4.1.1",
     "mdast-util-from-markdown": "2.1.0",
     "typescript": "~5.9.3",
-    "vibelang": "0.0.16",
-    "vibelang-vite": "0.0.16",
+    "vibelang": "0.0.13",
+    "vibelang-vite": "0.0.13",
     "wrangler": "4.175.0",
     "@alchemy.run/cloudflare": "2.0.0-beta.85"
   },

@@ -92,9 +92,9 @@
     "istanbul-lib-source-maps": "^5.0.6",
     "istanbul-reports": "^3.2.0",
     "miniflare": "5.20261210.1",
-    "vibelang": "0.0.16",
-    "vibelang-unplugin": "0.0.16",
-    "vibelang-vite": "0.0.16",
+    "vibelang": "0.0.13",
+    "vibelang-unplugin": "0.0.13",
+    "vibelang-vite": "0.0.13",
     "vite": "8.4.4",
     "vitest": "5.0.0"
   },

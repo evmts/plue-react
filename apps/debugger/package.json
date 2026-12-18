@@ -22,9 +22,9 @@
     "@smthrs/platform-node": "workspace:*",
     "@smthrs/ui-styleguide": "workspace:*",
     "effect": "4.1.1",
-    "vibelang": "0.0.16",
+    "vibelang": "0.0.13",
     "vibelang-runtime": "0.0.16",
-    "vibelang-vite": "0.0.16",
+    "vibelang-vite": "0.0.13",
     "vite": "8.4.4"
   },
   "devDependencies": {
