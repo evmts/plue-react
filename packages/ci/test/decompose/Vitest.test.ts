@@ -145,6 +145,21 @@ describe("inspectVitestConfig and discoverTestFiles", () => {
     }
     const deep = inspectVitestConfig("", "c0.ts", new Set(Object.keys(deepChain)), readerOf(deepChain))
     expect(deep.configFiles).toHaveLength(9)
+
+    const setupRepo = {
+      "vitest.config.ts": "import { defineConfig } from 'vitest/config'\nexport default defineConfig({ test: { setupFiles: ['./test/setup'] } })",
+      "test/setup.ts": "import { helper } from './helpers/env'\nhelper()",
+      "test/helpers/env.ts": "import './nested'\nexport const helper = () => {}",
+      "test/helpers/nested.ts": "export const ready = true"
+    }
+    const withSetup = inspectVitestConfig("", undefined, new Set(Object.keys(setupRepo)), readerOf(setupRepo))
+    expect(withSetup.diagnostics).toEqual([])
+    expect(withSetup.configFiles).toEqual([
+      "test/helpers/env.ts",
+      "test/helpers/nested.ts",
+      "test/setup.ts",
+      "vitest.config.ts"
+    ])
   })
 
   it("distinguishes empty selectors from omitted test settings", () => {

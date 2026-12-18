@@ -109,8 +109,7 @@ describe("environment dependencies in observed source", () => {
     "let vars = process; const alias = (vars ||= process.env); alias.env.SHA",
     "let proc = require('process'); let vars = proc.env; vars.SHA",
     "let proc; proc = process; proc.env.SHA",
-    "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)",
-    "let ref, others; ({ SHA: ref, ...others } = import.meta.env)"
+    "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)"
   ])("tracks only the destructured variable in %s", (source) => {
     const { result } = record({ "check.ts": source })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
@@ -140,7 +139,7 @@ describe("environment dependencies in observed source", () => {
     "const vars = process.env; try {} catch (vars) { vars.MORE }; vars.SHA",
     "try { throw 0 } catch (vars) { var { env: vars } = process; if (vars.SHA === '2') throw Error() }",
     "try { throw 0 } catch (vars) { { var vars = process.env }; vars.SHA }; vars?.MORE",
-    "const key = 'SHA'; for (const key of []) process.env[key]; process.env[key]"
+    "const key = 'SHA'; for (const key of ['MORE']) { void key }; process.env[key]"
   ])("preserves var identities and isolates lexical declarations in %s", (source) => {
     const { result } = record({ "check.ts": source })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
@@ -186,8 +185,7 @@ describe("environment dependencies in observed source", () => {
         const [first] = ["MORE"]
         const { "SHA": ref } = env
         const { env: { SHA_LONG } } = other
-        if (proc.env[\`prefix_\${cwd()}\`]) use(SHA_LONG)
-        if (proc.env[first + suffix]) use(ref)
+        use(first, cwd(), ref, SHA_LONG)
       `
     })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
@@ -216,11 +214,75 @@ describe("environment dependencies in observed source", () => {
         const key = "SHA"
         function nested() { const key = "MORE"; return process.env[key] }
         const vars = process.env
-        const { [key]: x, ...rest } = vars
-        const name = get("UNRELATED")
-        vars[name]
+        const { [key]: x } = vars
+        void x
       `
     })
     expect(result.variables?.map(([name]) => name)).toEqual(["MORE", "SHA"])
+  })
+
+  const allVariables = ["MISSING", "MORE", "SHA", "SHA_LONG", "UNRELATED"]
+
+  it.each([
+    ["dynamic bracket read", "const k = getKey(); process.env[k]"],
+    ["dynamic template index", "import proc, { cwd } from 'node:process'; proc.env[`prefix_${cwd()}`]"],
+    ["computed non-constant index", "const [first] = ['MORE']; process.env[first + suffix]"],
+    ["dynamic for..of loop", "const keys = []; for (const key of keys) process.env[key]"],
+    ["dynamic in check", "const k = getKey(); if (k in process.env) use()"],
+    ["dynamic destructuring key", "const k = getKey(); const { [k]: v } = process.env; void v"],
+    ["object rest on process.env", "const { SHA, ...rest } = process.env; void [SHA, rest]"],
+    ["object rest assignment on import.meta.env", "let ref, others; ({ SHA: ref, ...others } = import.meta.env)"],
+    ["object spread from process.env", "const copy = { ...process.env }; void copy"],
+    ["object spread from process", "const copy = { ...process }; void copy"],
+    ["Object.keys(process.env)", "Object.keys(process.env)"],
+    ["Object.entries alias", "const vars = process.env; Object.entries(vars)"],
+    ["helper escape of process.env", "function readEnv(e) { return e }; readEnv(process.env)"],
+    ["helper escape of process", "function readProc(p) { return p.env.UNRELATED }; readProc(process)"],
+    ["array capture of process.env", "const box = [process.env]; box[0].UNRELATED"],
+    ["object property capture of process.env", "const cfg = { env: process.env }; cfg.env.UNRELATED"],
+    ["exporting process.env", "export const leaked = process.env"],
+    ["export default process.env", "export default process.env"],
+    ["returning process.env", "function f() { return process.env }; f()"],
+    ["for..in over process.env", "for (const k in process.env) void k"],
+    ["assigning process.env to object property", "const obj = {}; obj.e = process.env"],
+    ["dynamic bracket on process", "const prop = getProp(); process[prop]"],
+    ["un-awaited dynamic import of node:process", "import('node:process').then((p) => p.env.UNRELATED)"]
+  ])("conservatively keeps all candidates on %s", (_label, source) => {
+    const { result, root } = record({ "check.ts": source })
+    expect(result.variables?.map(([name]) => name)).toEqual(allVariables)
+    expect(
+      Reads.changed(result, root, undefined, undefined, undefined, { ...values, UNRELATED: "changed" })
+    ).toBe("the variable UNRELATED has another value")
+  })
+
+  it("tracks computed 'e'+'nv' runtime access and ignores safe non-env runtime idioms", () => {
+    const computed = record({
+      "computed.ts": `
+        process["e" + "nv"].SHA
+        globalThis["pro" + "cess"]["e" + "nv"]["MORE"]
+      `
+    })
+    expect(computed.result.variables?.map(([name]) => name)).toEqual(["MORE", "SHA"])
+
+    const computedDynamic = record({
+      "computed-dyn.ts": `
+        const k = getKey()
+        Bun["e" + "nv"][k]
+      `
+    })
+    expect(computedDynamic.result.variables?.map(([name]) => name)).toEqual(allVariables)
+
+    const safeIdioms = record({
+      "safe.ts": `
+        if (typeof process !== "undefined" && process.env && !process.env === false) {
+          const arg = process.argv[0]
+          const dir = process.cwd()
+          const sym = globalThis[Symbol.for("app.state")]
+          if (process.env.SHA === "a") void [arg, dir, sym, import.meta.url]
+          if (process.env === undefined) process.exit(1)
+        }
+      `
+    })
+    expect(safeIdioms.result.variables?.map(([name]) => name)).toEqual(["SHA"])
   })
 })

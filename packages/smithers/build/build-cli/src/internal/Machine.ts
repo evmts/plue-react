@@ -1630,7 +1630,8 @@ export const recorded = (observation: ObservedReads.Observation, machine: Machin
     // A directory's count of directories names its path as a read does: left as the host's, the record would
     // answer only in the checkout its run happened in, and would carry that checkout's path wherever it is kept.
     ...(read.links === undefined ? {} : { links: written(read.links) }),
-    ...(read.given === undefined ? {} : { given: written(read.given) })
+    ...(read.given === undefined ? {} : { given: written(read.given) }),
+    ...(read.stats === undefined ? {} : { stats: written(read.stats) })
   }
   /** A path the run left or removed, as it is kept: one of the machine's home or temporary directory from the machine. */
   const kept = (path: string): string => own(name(path)) ? name(path) : path

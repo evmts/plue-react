@@ -175,22 +175,26 @@ describe("trace decoding", () => {
     )
   )
 
-  // Expected failures exercise the desired contract and turn red when the production fix lands.
-  it.fails("refuses a successful unknown named call", () => {
+  it("refuses a successful unknown named call", () => {
     expect(read(["1 unknown_read(\"/work/f\") = 0"]).refusals.length).toBeGreaterThan(0)
   })
 
-  it.fails("refuses a successful open whose trace omits the pathname", () => {
+  it("refuses a successful open whose trace omits the pathname", () => {
     expect(read(["1 openat() = 3"]).refusals.length).toBeGreaterThan(0)
+    expect(read(["1 openat(AT_FDCWD, NULL, O_RDONLY) = 3"]).refusals.length).toBeGreaterThan(0)
+    expect(read(["1 openat2(AT_FDCWD, NULL, {flags=O_RDONLY, resolve=RESOLVE_IN_ROOT}, 24) = 3"]).refusals.length)
+      .toBeGreaterThan(0)
   })
 
-  it.fails("rejects a resume for the wrong syscall on the same PID", () => {
+  it("rejects a resume for the wrong syscall on the same PID", () => {
     expect(read(["1 openat(AT_FDCWD, \"f\", O_RDONLY <unfinished ...>", "1 <... stat resumed>) = 3"]).refusals.length)
       .toBeGreaterThan(0)
   })
 
-  it.fails("keeps an unescaped supplementary character beside an escape", () => {
+  it("keeps an unescaped supplementary character beside an escape and refuses lone UTF-16 surrogates", () => {
     expect([...read([open("😀\"")]).found.keys()]).toEqual(["/work/😀\""])
+    expect(read(["1 openat(AT_FDCWD, \"\ud800\", O_RDONLY) = 3"]).refusals.length).toBeGreaterThan(0)
+    expect(read(["1 openat(AT_FDCWD, \"\ud800\\n\", O_RDONLY) = 3"]).refusals.length).toBeGreaterThan(0)
   })
 })
 
@@ -513,7 +517,7 @@ describe("observing a virtual filesystem", () => {
     )
   )
 
-  it.fails("refuses or invalidates a read whose xattr value changes", () => {
+  it("refuses or invalidates a read whose xattr value changes", () => {
     const fs = new MemoryFs()
     const path = root + "/f"
     fs.nodes.set(path, file(""))
@@ -522,11 +526,11 @@ describe("observing a virtual filesystem", () => {
     const before = get()
     const result = capture(fs, [`1 getxattr("f", "user.note", "${before}", 1) = 1`])
     xattrs.get(path)!.set("user.note", "b")
-    // Io currently exposes only the ordinary bytes and status of this file.
     expect("refusal" in result || (before !== get() && check(fs, result.record) !== undefined)).toBe(true)
+    expect(read(["1 listxattr(\"f\", \"user.note\\0\", 10) = 10"]).refusals.length).toBeGreaterThan(0)
   })
 
-  it.fails.each(["mode", "nlink"] as const)("refuses or invalidates stat after a %s-only change", (field) => {
+  it.each(["mode", "nlink"] as const)("refuses or invalidates stat after a %s-only change", (field) => {
     const fs = new MemoryFs()
     const path = root + "/f"
     fs.nodes.set(path, file("", 0o644, 1))
@@ -608,6 +612,11 @@ const schema = S.Struct({
   variables: S.optional(pairs),
   running: S.optional(S.Literal(true)),
   served: S.optional(pairs),
+  stats: S.optional(S.Array(S.Tuple([
+    S.String,
+    S.Int.check(S.isBetween({ minimum: 0, maximum: 0o7777 })),
+    S.Int.check(S.isGreaterThanOrEqualTo(-1))
+  ]))),
   kept: S.optional(S.Struct({ archive: S.String.check(S.isPattern(/^[0-9a-f]{64}$/)), gone: strings, outside: pairs }))
 })
 const valid = S.is(schema)

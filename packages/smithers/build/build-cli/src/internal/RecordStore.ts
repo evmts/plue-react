@@ -97,6 +97,7 @@ interface Head {
   readonly lists: number
   readonly links?: number
   readonly given?: number
+  readonly stats?: number
   readonly from?: ObservedReads.Record["from"]
   readonly left?: true
   readonly made?: ObservedReads.Record["made"]
@@ -113,6 +114,7 @@ const sorted = <A extends ReadonlyArray<unknown>>(rows: ReadonlyArray<A>): Reado
 function* linesOf(record: ObservedReads.Record): Generator<string> {
   const given = record.given ?? []
   const links = record.links ?? []
+  const stats = record.stats ?? []
   const head: Head = {
     format: ObservedReads.format,
     id: record.id!,
@@ -120,6 +122,7 @@ function* linesOf(record: ObservedReads.Record): Generator<string> {
     lists: record.lists.length,
     ...(record.links === undefined ? {} : { links: links.length }),
     ...(record.given === undefined ? {} : { given: given.length }),
+    ...(record.stats === undefined ? {} : { stats: stats.length }),
     ...(record.from === undefined ? {} : { from: record.from }),
     ...(record.left === undefined ? {} : { left: record.left }),
     ...(record.made === undefined ? {} : { made: record.made }),
@@ -133,6 +136,7 @@ function* linesOf(record: ObservedReads.Record): Generator<string> {
   for (const row of sorted(record.lists)) yield `${JSON.stringify(row)}\n`
   for (const row of sorted(links)) yield `${JSON.stringify(row)}\n`
   for (const row of sorted(given)) yield `${JSON.stringify(row)}\n`
+  for (const row of sorted(stats)) yield `${JSON.stringify(row)}\n`
 }
 
 /** A pass-through that hashes and counts what goes through it. */
@@ -268,9 +272,12 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 /** The head of a record of `paths` paths, or nothing when the first line is no such head. */
 const asHead = (value: unknown, paths: number): Head | undefined => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
-  const { format, given = 0, id, links = 0, lists, reads } = value as { readonly [key in keyof Head]?: unknown }
+  const { format, given = 0, id, links = 0, lists, reads, stats = 0 } = value as {
+    readonly [key in keyof Head]?: unknown
+  }
   if (format !== ObservedReads.format || typeof id !== "string") return undefined
-  if (!isCount(reads) || !isCount(lists) || !isCount(links) || !isCount(given)) return undefined
+  if (!isCount(reads) || !isCount(lists) || !isCount(links) || !isCount(given) || !isCount(stats)) return undefined
+  if (stats > ObservedReads.maximumPaths) return undefined
   // The rows are counted before any is read: a head that promises more than the entry names is no head.
   return reads + lists + links + given === paths && paths <= ObservedReads.maximumPaths ? value as Head : undefined
 }
@@ -305,6 +312,7 @@ export const read = async (
     const lists: Array<ObservedReads.Record["lists"][number]> = []
     const links: Array<NonNullable<ObservedReads.Record["links"]>[number]> = []
     const given: Array<NonNullable<ObservedReads.Record["given"]>[number]> = []
+    const statRows: Array<NonNullable<ObservedReads.Record["stats"]>[number]> = []
     /** Takes one line; `false` when it is no line of this record. */
     const take = (line: string): boolean => {
       const value: unknown = JSON.parse(line)
@@ -316,6 +324,7 @@ export const read = async (
       else if (lists.length < head.lists) lists.push(value as (typeof lists)[number])
       else if (links.length < (head.links ?? 0)) links.push(value as (typeof links)[number])
       else if (given.length < (head.given ?? 0)) given.push(value as (typeof given)[number])
+      else if (statRows.length < (head.stats ?? 0)) statRows.push(value as (typeof statRows)[number])
       else return false
       return true
     }
@@ -356,13 +365,17 @@ export const read = async (
       return undefined
     }
     // Each row is assigned to an unfilled bucket, whose total capacity equals reference.paths.
-    if (reads.length + lists.length + links.length + given.length !== reference.paths) return undefined
+    if (
+      reads.length + lists.length + links.length + given.length !== reference.paths ||
+      statRows.length !== (head.stats ?? 0)
+    ) return undefined
     const record = ObservedReads.asRecord({
       reads,
       lists,
       ...(head.links === undefined ? {} : { links }),
       ...(head.from === undefined ? {} : { from: head.from }),
       ...(head.given === undefined ? {} : { given }),
+      ...(head.stats === undefined ? {} : { stats: statRows }),
       ...(head.left === undefined ? {} : { left: head.left }),
       ...(head.made === undefined ? {} : { made: head.made }),
       ...(head.kept === undefined ? {} : { kept: head.kept }),

@@ -121,6 +121,30 @@ describe("the lines of a trace a recorder still writes", () => {
     NodeFs.writeFileSync(file, blocked)
     expect(ObservedReads.stepLength(file)).toBe(blocked.indexOf("13 openat(AT_FDCWD, \"/after\""))
   })
+
+  it("matches escaped non-ASCII status paths, crosses chunk boundaries, and propagates non-ENOENT errors", () => {
+    const dir = directory()
+    expect(() => ObservedReads.stepLength(dir)).toThrow()
+    expect(() => ObservedReads.wholeLength(dir)).toThrow()
+
+    for (const style of ["octal", "hex", "raw"] as const) {
+      const file = Path.join(dir, `trace-café-${style}`)
+      const status = `${file}.status`
+      const escaped = style === "raw"
+        ? status
+        : Array.from(Buffer.from(status, "utf8"), (byte) =>
+          byte >= 0x20 && byte < 0x7f
+            ? String.fromCharCode(byte)
+            : style === "octal"
+            ? `\\${byte.toString(8).padStart(3, "0")}`
+            : `\\x${byte.toString(16).padStart(2, "0")}`).join("")
+      const prefix = `${"1 read() = 0\n".repeat(5500)}`
+      const opened = `9 openat(AT_FDCWD, "${escaped}", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3`
+      NodeFs.writeFileSync(file, `${prefix}${opened}\n12 daemon_after() = 0\n`)
+      expect(ObservedReads.stepLength(file)).toBe(Buffer.byteLength(`${prefix}${opened}\n`))
+      expect(ObservedReads.wholeLength(file)).toBe(Buffer.byteLength(`${prefix}${opened}\n12 daemon_after() = 0\n`))
+    }
+  })
 })
 
 describe("what a program a step left read while the steps after it ran", () => {

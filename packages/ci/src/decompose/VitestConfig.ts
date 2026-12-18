@@ -467,7 +467,8 @@ export const inspectVitestConfig = (
       if (resolved === undefined) {
         diagnostics.push(diag("vitest-config-outside-repo", `setupFiles entry "${entry}" escapes the repository`))
       } else {
-        configFiles.add(resolved)
+        const target = resolveFile(resolved, files) ?? resolved
+        for (const file of collectLocalImports(target, files, readFile)) configFiles.add(file)
       }
     }
   }

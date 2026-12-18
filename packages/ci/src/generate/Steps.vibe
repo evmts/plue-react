@@ -376,6 +376,11 @@ const stepDurationOf = (durations: DurationLookup | undefined, jobId: string, st
 const canonicalEnv = (env: Readonly<Record<string, string>>): string =>
   JSON.stringify(Object.keys(env).sort(compare).map((key) => [key, env[key]]))
 
+const hasTrailingContinuation = (command: string): boolean => {
+  const trailing = /\\+$/.exec(command.replace(/\r+$/, ""))
+  return trailing !== null && trailing[0].length % 2 === 1
+}
+
 const isCoalesceableStep = (step: Step): boolean =>
   step.from === undefined &&
   step.inOrder !== true &&
@@ -384,7 +389,8 @@ const isCoalesceableStep = (step: Step): boolean =>
   step.outputs === undefined &&
   inputsOf(step) === undefined &&
   !cacheDisabled(step.env) &&
-  !step.command.includes(cacheDirectoryToken)
+  !step.command.includes(cacheDirectoryToken) &&
+  !hasTrailingContinuation(step.command)
 
 const compatibleForCoalesce = (left: Step, right: Step): boolean =>
   isCoalesceableStep(left) &&
@@ -471,7 +477,9 @@ const coalesceShortSteps = (
     }
     const combined: Step = {
       ...entry.primary,
-      command: entry.members.map((member) => member.command).join("\n")
+      // Isolate each coalesced step in its own subshell so early exit, set +e/+o pipefail,
+      // cd, or comment-only steps cannot disable failure detection or alter state for later steps.
+      command: entry.members.map((member) => `(\n:\n${member.command}\n)`).join("\n")
     }
     return {
       step: combined,

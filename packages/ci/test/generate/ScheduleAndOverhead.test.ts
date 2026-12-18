@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 /**
  * Tests for measured-duration critical-path scheduling in `Render.ts`,
  * isolated-checkout concurrency in `Schedule.ts`, parallel post-install
@@ -175,7 +176,26 @@ describe("short-step overhead guard (minWrapMs)", () => {
     const only = plan.targets[0]!
     expect(only.label).toBe("ci-3")
     expect(only.durationMs).toBe(45_250)
-    expect(only.script).toContain("echo starting\ngrep -q version package.json\npnpm test\necho finished")
+    expect(only.script).toContain(
+      [
+        "(",
+        ":",
+        "echo starting",
+        ")",
+        "(",
+        ":",
+        "grep -q version package.json",
+        ")",
+        "(",
+        ":",
+        "pnpm test",
+        ")",
+        "(",
+        ":",
+        "echo finished",
+        ")"
+      ].join("\n")
+    )
     expect(only.also.map((entry) => entry.step)).toEqual(["ci:1", "ci:2", "ci:4"])
 
     const generated = Effect.runSync(files(doc, { durations }))
@@ -239,5 +259,91 @@ describe("short-step overhead guard (minWrapMs)", () => {
     const allShortSource = allShortOut.find((file) => file.path === packagePath)!.content
     expect(packageTargetOrder(allShortSource)).toEqual(["tiny-1"])
     expect(declaration(allShortSource, "tiny-1")).toContain("cache: false")
+  })
+
+  it("isolates exit, set +e, set +o pipefail, cd, and comment-only steps in coalesced scripts and refuses trailing continuations", () => {
+    const runBash = (script: string, extraEnv: Readonly<Record<string, string>> = {}) =>
+      spawnSync("/bin/bash", ["-e", "-o", "pipefail", "-c", script], {
+        encoding: "utf8",
+        env: { ...process.env, ...extraEnv }
+      })
+
+    const isolatedDoc = inventory([
+      job("ci", [
+        step("ci:exit", "exit 0"),
+        step("ci:comment", "# just a comment"),
+        step("ci:errexit", "set +e\nfalse"),
+        step("ci:pipefail", "set +o pipefail\nfalse | true"),
+        step("ci:cd", "cd /tmp"),
+        step("ci:fail-after", "false\necho REACHED_AFTER_FALSE")
+      ])
+    ])
+    const isolatedDurations = {
+      "ci:exit": 10,
+      "ci:comment": 10,
+      "ci:errexit": 10,
+      "ci:pipefail": 10,
+      "ci:cd": 10,
+      "ci:fail-after": 10_000
+    }
+    const failPlan = Result.getOrThrow(planSteps(isolatedDoc, true, { durations: isolatedDurations }))
+    expect(failPlan.targets).toHaveLength(1)
+    const failResult = runBash(failPlan.targets[0]!.script)
+    expect(failResult.status).toBe(1)
+    expect(failResult.stdout).not.toContain("REACHED_AFTER_FALSE")
+
+    const pipefailDoc = inventory([
+      job("ci", [
+        step("ci:pipeoff", "set +o pipefail\nfalse | true"),
+        step("ci:pipefail-test", "false | true\necho REACHED_PIPEFAIL")
+      ])
+    ])
+    const pipefailPlan = Result.getOrThrow(
+      planSteps(pipefailDoc, true, { durations: { "ci:pipeoff": 10, "ci:pipefail-test": 10_000 } })
+    )
+    const pipefailResult = runBash(pipefailPlan.targets[0]!.script, { SHELLOPTS: "pipefail" })
+    expect(pipefailResult.status).toBe(1)
+    expect(pipefailResult.stdout).not.toContain("REACHED_PIPEFAIL")
+
+    const cwdAndExitZeroDoc = inventory([
+      job("ci", [
+        step("ci:exit0", "exit 0"),
+        step("ci:cd", "cd /tmp"),
+        step("ci:check", "pwd")
+      ])
+    ])
+    const cwdPlan = Result.getOrThrow(
+      planSteps(cwdAndExitZeroDoc, true, {
+        durations: { "ci:exit0": 10, "ci:cd": 10, "ci:check": 10_000 }
+      })
+    )
+    const pwdBefore = process.cwd()
+    const cwdResult = runBash(`cd "${pwdBefore}"\n${cwdPlan.targets[0]!.script}`)
+    expect(cwdResult.status).toBe(0)
+    expect(cwdResult.stdout.trim()).not.toBe("/tmp")
+
+    const earlyFailDoc = inventory([
+      job("ci", [
+        step("ci:early", "false"),
+        step("ci:later", "echo SHOULD_NOT_RUN")
+      ])
+    ])
+    const earlyFailPlan = Result.getOrThrow(
+      planSteps(earlyFailDoc, true, { durations: { "ci:early": 10, "ci:later": 10_000 } })
+    )
+    const earlyFailResult = runBash(earlyFailPlan.targets[0]!.script)
+    expect(earlyFailResult.status).toBe(1)
+    expect(earlyFailResult.stdout).not.toContain("SHOULD_NOT_RUN")
+
+    const continuationDoc = inventory([
+      job("ci", [
+        step("ci:cont", "echo line1\\"),
+        step("ci:after", "pnpm test")
+      ])
+    ])
+    const contPlan = Result.getOrThrow(
+      planSteps(continuationDoc, true, { durations: { "ci:cont": 10, "ci:after": 10_000 } })
+    )
+    expect(contPlan.targets.map((target) => target.label)).toEqual(["ci-cont", "ci-after"])
   })
 })

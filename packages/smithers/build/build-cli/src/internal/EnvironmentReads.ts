@@ -28,12 +28,14 @@ export const commandNames = (text: string): ReadonlySet<string> => new Set(text.
 const env = Symbol("env")
 const runtime = Symbol("runtime")
 const either = Symbol("runtime or environment")
-type Value = string | typeof env | typeof runtime | typeof either | undefined
+const globalObj = Symbol("global")
+type Value = string | typeof env | typeof runtime | typeof either | typeof globalObj | undefined
 const mayBeEnv = (value: Value) => value === env || value === either
 const mayBeRuntime = (value: Value) => value === runtime || value === either
 
 const mergeAliases = (left: Value, right: Value): Value => {
   if (typeof left !== "symbol") return typeof right === "symbol" ? right : undefined
+  if (left === globalObj || right === globalObj) return left === right ? globalObj : undefined
   return typeof right === "symbol" && left !== right ? either : left
 }
 
@@ -48,11 +50,19 @@ const assignsAlias = (node: ts.Node): node is ts.BinaryExpression =>
 const processModule = (node: ts.Node) =>
   ts.isStringLiteral(node) && (node.text === "node:process" || node.text === "process")
 
+const hasExportModifier = (node: ts.Node): boolean =>
+  "modifiers" in node && Array.isArray((node as { modifiers?: ReadonlyArray<ts.ModifierLike> }).modifiers) &&
+  (node as { modifiers: ReadonlyArray<ts.ModifierLike> }).modifiers.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+
 /** A lexical constant is useful for both an alias of the object and a computed key. */
-const reads = (source: ts.SourceFile, add: (name: string) => void) => {
+const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: () => void) => {
   type Scope = Map<string, Value>
   const moduleScope: Scope = new Map()
-  const scopes: Array<Scope> = [new Map([["process", runtime], ["Bun", runtime]]), moduleScope]
+  const parents = new WeakMap<ts.Node, ts.Node>()
+  const scopes: Array<Scope> = [
+    new Map<string, Value>([["process", runtime], ["Bun", runtime], ["globalThis", globalObj]]),
+    moduleScope
+  ]
   const varScopes = [moduleScope]
   const bindingScope = (name: string) => scopes.findLast((scope) => scope.has(name))
   const resolve = (node: ts.Node): Value => {
@@ -60,8 +70,11 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
     if (ts.isIdentifier(node)) return bindingScope(node.text)?.get(node.text)
     if (
       ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertion(node) ||
-      ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)
+      ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node) || ts.isAwaitExpression(node)
     ) return resolve(node.expression)
+    if (ts.isConditionalExpression(node)) {
+      return mergeAliases(resolve(node.whenTrue), resolve(node.whenFalse))
+    }
     if (ts.isTemplateExpression(node)) {
       let key = node.head.text
       for (const span of node.templateSpans) {
@@ -71,35 +84,50 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
       }
       return key
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const a = resolve(node.left)
-      const b = resolve(node.right)
-      // Bound constant folding, including repeated doubling in generated code.
-      if (typeof a === "string" && typeof b === "string" && a.length + b.length <= 4096) return a + b
+    if (ts.isBinaryExpression(node)) {
+      const op = node.operatorToken.kind
+      if (op === ts.SyntaxKind.PlusToken) {
+        const a = resolve(node.left)
+        const b = resolve(node.right)
+        // Bound constant folding, including repeated doubling in generated code.
+        if (typeof a === "string" && typeof b === "string" && a.length + b.length <= 4096) return a + b
+      }
+      if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+        return mergeAliases(resolve(node.left), resolve(node.right))
+      }
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) return resolve(node.right)
     }
     if (assignsAlias(node)) {
       const value = resolve(node.right)
-      return node.operatorToken.kind === ts.SyntaxKind.EqualsToken ? value : mergeAliases(resolve(node.left), value)
+      if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) return value
+      if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandEqualsToken) return value
+      return mergeAliases(resolve(node.left), value)
     }
     if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) return runtime
     if (
-      ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require" &&
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) && node.expression.text === "require" &&
       node.arguments.length === 1 && processModule(node.arguments[0]!)
     ) return runtime
+    if (
+      ts.isAwaitExpression(node) && ts.isCallExpression(node.expression) &&
+      node.expression.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.expression.arguments.length === 1 && processModule(node.expression.arguments[0]!)
+    ) return runtime
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const target = resolve(node.expression)
       const key = ts.isPropertyAccessExpression(node) ? node.name.text : resolve(node.argumentExpression)
-      if (key === "env" && mayBeRuntime(resolve(node.expression))) return env
-      if (
-        (key === "process" || key === "Bun") && ts.isIdentifier(node.expression) &&
-        node.expression.text === "globalThis"
-      ) {
-        return runtime
+      if (key === "env" && mayBeRuntime(target)) return env
+      if (target === globalObj) {
+        if (key === "process" || key === "Bun") return runtime
+        if (key === "globalThis") return globalObj
       }
     }
     return undefined
   }
   const use = (value: Value) => {
     if (typeof value === "string") add(value)
+    else uncertain()
   }
   // Assignments and var redeclarations may not execute. Within one scope
   // they can add an object identity but never discard a possible earlier
@@ -123,7 +151,20 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
   ): void => {
     const entries = ts.isObjectBindingPattern(pattern) ? pattern.elements : pattern.properties
     for (const entry of entries) {
-      if (ts.isSpreadAssignment(entry) || (ts.isBindingElement(entry) && entry.dotDotDotToken)) continue
+      if (ts.isSpreadAssignment(entry) || (ts.isBindingElement(entry) && entry.dotDotDotToken)) {
+        if (mayBeEnv(value) || mayBeRuntime(value)) uncertain()
+        continue
+      }
+      if (ts.isShorthandPropertyAssignment(entry)) {
+        if (!ts.isIdentifier(entry.name)) continue
+        if (mayBeEnv(value)) add(entry.name.text)
+        const nested = mergeAliases(
+          mayBeRuntime(value) && entry.name.text === "env" ? env : undefined,
+          entry.objectAssignmentInitializer === undefined ? undefined : resolve(entry.objectAssignmentInitializer)
+        )
+        bind(entry.name.text, nested, declaration)
+        continue
+      }
       const property = ts.isBindingElement(entry) ? entry.propertyName ?? entry.name! : entry.name
       const key = ts.isComputedPropertyName(property)
         ? resolve(property.expression)
@@ -131,17 +172,117 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
         ? property.text
         : resolve(property)
       if (mayBeEnv(value)) use(key)
-      const nested = mayBeRuntime(value) && key === "env" ? env : undefined
+      else if (mayBeRuntime(value) && typeof key !== "string") uncertain()
       const target = ts.isPropertyAssignment(entry) ? entry.initializer : entry.name!
       const binding = ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken
         ? target.left
         : target
+      const defaultValue = ts.isBindingElement(entry) && entry.initializer !== undefined
+        ? resolve(entry.initializer)
+        : ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        ? resolve(target.right)
+        : undefined
+      const nested = mergeAliases(mayBeRuntime(value) && key === "env" ? env : undefined, defaultValue)
       if (ts.isObjectBindingPattern(binding) || ts.isObjectLiteralExpression(binding)) {
         destructure(binding, nested, declaration)
       } else if (ts.isIdentifier(binding)) bind(binding.text, nested, declaration)
+      else if (mayBeEnv(nested) || mayBeRuntime(nested)) uncertain()
     }
   }
-  const walk = (node: ts.Node): void => {
+  const isAssignmentTarget = (node: ts.Node): boolean => {
+    let cur = node
+    for (;;) {
+      const parent = parents.get(cur)
+      if (parent === undefined) return false
+      if (
+        (ts.isParenthesizedExpression(parent) && parent.expression === cur) ||
+        (ts.isObjectLiteralExpression(parent)) ||
+        (ts.isArrayLiteralExpression(parent)) ||
+        (ts.isSpreadAssignment(parent) && parent.expression === cur) ||
+        (ts.isPropertyAssignment(parent) && parent.initializer === cur) ||
+        ts.isShorthandPropertyAssignment(parent)
+      ) {
+        cur = parent
+        continue
+      }
+      if (assignsAlias(parent) && parent.left === cur) return true
+      if ((ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && parent.initializer === cur) return true
+      return false
+    }
+  }
+  const isNonValueNode = (node: ts.Node): boolean => {
+    const parent = parents.get(node)
+    if (parent === undefined) return false
+    if (
+      (ts.isVariableDeclaration(parent) || ts.isParameterDeclaration(parent) || ts.isBindingElement(parent) ||
+        ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isMethodDeclaration(parent) ||
+        ts.isPropertyDeclaration(parent) || ts.isGetAccessorDeclaration(parent) ||
+        ts.isSetAccessorDeclaration(parent) || ts.isEnumDeclaration(parent) || ts.isInterfaceDeclaration(parent) ||
+        ts.isTypeAliasDeclaration(parent) || parent.kind === ts.SyntaxKind.PropertySignature ||
+        ts.isLabeledStatement(parent) ||
+        ts.isBreakStatement(parent) || ts.isContinueStatement(parent)) &&
+      ("name" in parent && parent.name === node)
+    ) return true
+    if (ts.isBindingElement(parent) && parent.propertyName === node) return true
+    if (
+      ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isImportSpecifier(parent) ||
+      ts.isExportSpecifier(parent) || ts.isQualifiedName(parent)
+    ) return true
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return true
+    if (ts.isPropertyAssignment(parent) && parent.name === node) return true
+    if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) {
+      return isAssignmentTarget(parent)
+    }
+    return isAssignmentTarget(node)
+  }
+  const safeParent = (node: ts.Expression): boolean => {
+    const parent = parents.get(node)
+    if (parent === undefined) return false
+    if (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken) {
+      return parent.operand === node
+    }
+    if (
+      (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isTypeAssertion(parent) ||
+        ts.isNonNullExpression(parent) || ts.isSatisfiesExpression(parent) || ts.isAwaitExpression(parent) ||
+        ts.isTypeOfExpression(parent) || ts.isExpressionStatement(parent)) &&
+      parent.expression === node
+    ) return true
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return true
+    if (ts.isElementAccessExpression(parent) && parent.expression === node) return true
+    if (ts.isConditionalExpression(parent)) return true
+    if (
+      (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) &&
+      parent.expression === node
+    ) return true
+    if (ts.isForStatement(parent) && parent.condition === node) return true
+    if (ts.isBinaryExpression(parent)) {
+      const op = parent.operatorToken.kind
+      if (op === ts.SyntaxKind.InKeyword && parent.right === node) return true
+      if (
+        op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+        op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken ||
+        op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken ||
+        op === ts.SyntaxKind.AmpersandAmpersandToken
+      ) return true
+      if (assignsAlias(parent) && parent.right === node) {
+        return ts.isIdentifier(parent.left) || ts.isObjectLiteralExpression(parent.left)
+      }
+      return false
+    }
+    if (ts.isVariableDeclaration(parent) && parent.initializer === node) {
+      const list = parents.get(parent)
+      const stmt = list === undefined ? undefined : parents.get(list)
+      if (stmt !== undefined && ts.isVariableStatement(stmt) && hasExportModifier(stmt)) return false
+      return ts.isIdentifier(parent.name) || ts.isObjectBindingPattern(parent.name)
+    }
+    if (ts.isParameterDeclaration(parent) && parent.initializer === node) {
+      return ts.isIdentifier(parent.name) || ts.isObjectBindingPattern(parent.name)
+    }
+    if (ts.isBindingElement(parent) && parent.initializer === node) return true
+    return false
+  }
+  const walk = (node: ts.Node, parent?: ts.Node): void => {
+    if (parent !== undefined) parents.set(node, parent)
     if (ts.isTypeNode(node)) return
     const varScope = ts.isFunctionLikeDeclaration(node) || ts.isClassStaticBlockDeclaration(node) ||
       ts.isModuleBlock(node)
@@ -165,7 +306,8 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
     if (ts.isVariableDeclaration(node) || ts.isParameterDeclaration(node)) {
       const value = node.initializer === undefined ? undefined : resolve(node.initializer)
       // Parameters and catch bindings belong to their own lexical scope.
-      const flags = ts.isVariableDeclarationList(node.parent) ? node.parent.flags : ts.NodeFlags.Let
+      const parent = parents.get(node)
+      const flags = parent !== undefined && ts.isVariableDeclarationList(parent) ? parent.flags : ts.NodeFlags.Let
       const declaration = (flags & ts.NodeFlags.BlockScoped) === 0 ? varScopes.at(-1)! : scopes.at(-1)!
       if (ts.isIdentifier(node.name)) {
         const constant = (flags & ts.NodeFlags.Const) !== 0
@@ -178,15 +320,38 @@ const reads = (source: ts.SourceFile, add: (name: string) => void) => {
       if (ts.isObjectLiteralExpression(node.left)) destructure(node.left, resolve(node.right))
       else if (ts.isIdentifier(node.left)) bind(node.left.text, resolve(node.right))
     }
+    if (ts.isSpreadAssignment(node)) {
+      const spreadValue = resolve(node.expression)
+      if (mayBeEnv(spreadValue) || mayBeRuntime(spreadValue)) uncertain()
+    }
     if (ts.isPropertyAccessExpression(node) && mayBeEnv(resolve(node.expression))) add(node.name.text)
-    if (ts.isElementAccessExpression(node) && mayBeEnv(resolve(node.expression))) use(resolve(node.argumentExpression))
+    if (ts.isElementAccessExpression(node)) {
+      const target = resolve(node.expression)
+      if (mayBeEnv(target)) use(resolve(node.argumentExpression))
+      else if (mayBeRuntime(target) && typeof resolve(node.argumentExpression) !== "string") uncertain()
+    }
     if (
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InKeyword &&
       mayBeEnv(resolve(node.right))
     ) {
       use(resolve(node.left))
     }
-    node.forEachChild(walk)
+    if (
+      ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 && processModule(node.arguments[0]!) &&
+      !(parents.get(node) !== undefined && ts.isAwaitExpression(parents.get(node)!))
+    ) {
+      uncertain()
+    }
+    if (ts.isExportSpecifier(node)) {
+      const exported = bindingScope((node.propertyName ?? node.name).text)?.get((node.propertyName ?? node.name).text)
+      if (mayBeEnv(exported) || mayBeRuntime(exported)) uncertain()
+    }
+    if (ts.isExpression(node) && !isNonValueNode(node)) {
+      const value = resolve(node)
+      if ((mayBeEnv(value) || mayBeRuntime(value)) && !safeParent(node)) uncertain()
+    }
+    node.forEachChild((child) => walk(child, node))
     if (varScope) varScopes.pop()
     if (scoped) scopes.pop()
   }
@@ -220,9 +385,13 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
     if (pending.length === 0) return
     try {
       for (const tree of parse(pending)) {
-        reads(tree, (name) => {
-          if (candidates.has(name)) found.add(name)
-        })
+        reads(
+          tree,
+          (name) => {
+            if (candidates.has(name)) found.add(name)
+          },
+          uncertain
+        )
       }
     } catch {
       uncertain()
@@ -232,7 +401,11 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
   }
   const source = (path: string, bytes: Buffer) => {
     if (found.size === candidates.size || /\.d\.(?:[cm]?ts|vibe)$/i.test(path)) return
-    if (!bytes.includes("env") && !bytes.includes("\\u") && !bytes.includes("\\x")) return
+    if (
+      !bytes.includes("env") && !bytes.includes("\\u") && !bytes.includes("\\x") &&
+      !bytes.includes("process") && !bytes.includes("Bun") && !bytes.includes("import.meta") &&
+      !bytes.includes("globalThis")
+    ) return
     if (bytes.length > sourceLimit) return uncertain()
     if (size + bytes.length > sourceLimit || pending.length >= 128) flush()
     size += bytes.length

@@ -555,6 +555,10 @@ export interface Trace {
    * read the name, a link's target text with it, and nothing the link leads to.
    */
   readonly unfollowed?: ReadonlyMap<string, number> | undefined
+  /** Paths whose file status (`stat`, `newfstatat`, `statx` following links) succeeded, so mode/nlink may matter. */
+  readonly stated?: ReadonlySet<string> | undefined
+  /** Paths whose file status without following a trailing link (`lstat`, `AT_SYMLINK_NOFOLLOW`) succeeded. */
+  readonly statedUnfollowed?: ReadonlySet<string> | undefined
   /** Paths the run looked at and found missing. */
   readonly missing: ReadonlyMap<string, number>
   /** Directories the run listed. */
@@ -703,13 +707,18 @@ const unquote = (text: string): string | undefined => {
   const body = text.slice(1, -1)
   // The tracer escapes every byte that is not printable ASCII, so a string with no escape is itself. Nearly every
   // path of a trace is one, and a trace holds hundreds of thousands.
-  if (!body.includes("\\")) return body
+  if (!body.includes("\\")) return body.isWellFormed() ? body : undefined
   const bytes: Array<number> = []
   for (let index = 0; index < body.length; index += 1) {
     const code = body.charCodeAt(index)
     if (code !== backslash) {
       if (code < 0x80) bytes.push(code)
-      else for (const byte of Buffer.from(body[index]!, "utf8")) bytes.push(byte)
+      else {
+        const point = body.codePointAt(index)!
+        if (point >= 0xd800 && point <= 0xdfff) return undefined
+        for (const byte of Buffer.from(String.fromCodePoint(point), "utf8")) bytes.push(byte)
+        if (point > 0xffff) index += 1
+      }
       continue
     }
     index += 1
@@ -1809,6 +1818,8 @@ const readTrace = (
 } => {
   const found = new Map<string, number>()
   const unfollowed = new Map<string, number>()
+  const stated = new Set<string>()
+  const statedUnfollowed = new Set<string>()
   const missing = new Map<string, number>()
   const listed = new Map<string, number>()
   const made = new Map<string, number>()
@@ -2233,7 +2244,10 @@ const readTrace = (
 
     /** The absolute path an argument names from a directory, or `undefined` when it names none. */
     const pathOf = (argument: string | undefined, base: string | undefined): string | undefined => {
-      if (argument === undefined || argument === "NULL") return undefined
+      if (argument === undefined || argument === "NULL") {
+        if (ok) refusals.add(`its trace omits the pathname for ${name}`)
+        return undefined
+      }
       const text = unquote(argument)
       if (text === undefined) {
         // An address where a path belongs: the tracer could not read the path from the thread. Either the thread
@@ -2368,10 +2382,15 @@ const readTrace = (
       const bits = resolve.split("|").map((bit) => bit.trim())
       // A path longer than a call takes: the call failed on it, and read nothing.
       if (errno === "ENAMETOOLONG") return
+      const rawPath = args[1]
+      if (rawPath === undefined || rawPath === "NULL") {
+        if (ok) refusals.add(`its trace omits the pathname for ${name}`)
+        return
+      }
       // The flags come after the path, so the line names one.
-      const text = unquote(args[1]!)
+      const text = unquote(rawPath)
       if (text === undefined) {
-        refusals.add(`its trace holds a path that cannot be read: ${args[1]!.slice(0, 80)}`)
+        refusals.add(`its trace holds a path that cannot be read: ${rawPath.slice(0, 80)}`)
         return
       }
       const start = baseOf(args[0])
@@ -2476,7 +2495,10 @@ const readTrace = (
       return
     }
     const row = RecordedCalls.byName.get(name)
-    if (row === undefined) return
+    if (row === undefined) {
+      if (ok && name !== "close" && name !== "listen") refusals.add(cannotFollow(name))
+      return
+    }
     // A flag the table does not follow for this call may name a file another way.
     const how = name === "openat2" ? args[2] ?? "" : undefined
     const unfollowedFlag = how !== undefined
@@ -2558,14 +2580,16 @@ const readTrace = (
       }
       case "execve":
       case "execveat": {
-        const path = pathAt(row.dir, row.path)
+        // Any other answer is not this call's. The tracer lost its place, as it does when a thread other than
+        // the first starts a program, and the first call the new program made is then in no line.
+        const lostPlace = result !== undefined && !result.startsWith("?") && !startAnswer.test(result)
+        const rawArg = args[row.path!]
+        const path = lostPlace && (rawArg === undefined || rawArg === "NULL") ? undefined : pathAt(row.dir, row.path)
         const words = ok ? wordsOf(args[name === "execve" ? 1 : 2]) : undefined
         // A question the command asks for itself is no read of the run's, nor is the program that answers it.
         if (words !== undefined && words.some((word) => quiet.includes(word))) hushed.add(pid)
         looked(path)
-        // Any other answer is not this call's. The tracer lost its place, as it does when a thread other than
-        // the first starts a program, and the first call the new program made is then in no line.
-        if (result !== undefined && !result.startsWith("?") && !startAnswer.test(result)) {
+        if (lostPlace) {
           refusals.add(`the tracer lost its place when a thread started ${path ?? "a program"}`)
         }
         if (path !== undefined && !failed) {
@@ -2749,11 +2773,30 @@ const readTrace = (
     }
     // The rest by what the table says the call does.
     switch (row.kind) {
-      case "look":
-        return looked(
-          pathAt(row.dir, row.path),
-          row.nofollow !== true && !/AT_SYMLINK_NOFOLLOW/.test(row.flags === undefined ? "" : args[row.flags] ?? "")
-        )
+      case "look": {
+        if (
+          (name === "getxattr" || name === "lgetxattr" || name === "getxattrat") &&
+          (ok || errno === "ERANGE")
+        ) {
+          refusals.add(cannotFollow(name))
+        } else if (
+          (name === "listxattr" || name === "llistxattr" || name === "listxattrat") &&
+          (errno === "ERANGE" || (ok && Number.parseInt(result ?? "0", 10) > 0))
+        ) {
+          refusals.add(cannotFollow(name))
+        }
+        const target = pathAt(row.dir, row.path)
+        const follow = row.nofollow !== true &&
+          !/AT_SYMLINK_NOFOLLOW/.test(row.flags === undefined ? "" : args[row.flags] ?? "")
+        looked(target, follow)
+        if (
+          target !== undefined && ok && !hushed.has(pid) && !own(target) &&
+          (name === "stat" || name === "lstat" || name === "newfstatat" || name === "statx")
+        ) {
+          ;(follow ? stated : statedUnfollowed).add(target)
+        }
+        return
+      }
       // A new mode, owner, time, size or attribute changes when the file last changed, as a write does.
       // Calls that cannot alter file bytes or the execute bit only mark `meta`, suppressing `moved` without
       // discarding what the run read.
@@ -2942,6 +2985,12 @@ const readTrace = (
         refusals.add(`its trace resumes a call it never started: ${rest.slice(0, 80)}`)
         continue
       }
+      const startedCall = /^(\w+)\(/.exec(open.text)?.[1]
+      if (startedCall !== resumed[1]) {
+        refusals.add(`its trace resumes ${resumed[1]} on ${startedCall ?? "another call"}: ${rest.slice(0, 80)}`)
+        directoryRace(pid, open.text, false)
+        continue
+      }
       entered = open.at
       rest = open.text + rest.slice(resumed[0].length)
       directoryRace(pid, open.text, false)
@@ -3053,6 +3102,8 @@ const readTrace = (
   return {
     found,
     ...(unfollowed.size === 0 ? {} : { unfollowed }),
+    ...(stated.size === 0 ? {} : { stated }),
+    ...(statedUnfollowed.size === 0 ? {} : { statedUnfollowed }),
     missing,
     listed,
     made,
@@ -3331,6 +3382,8 @@ export const servedBy = (
   return {
     found: whole.found,
     ...(whole.unfollowed === undefined ? {} : { unfollowed: whole.unfollowed }),
+    ...(whole.stated === undefined ? {} : { stated: whole.stated }),
+    ...(whole.statedUnfollowed === undefined ? {} : { statedUnfollowed: whole.statedUnfollowed }),
     missing: whole.missing,
     listed: whole.listed,
     made: whole.made,
@@ -3392,6 +3445,8 @@ export const withServed = (own: Trace, served: ReadonlyArray<Trace>): Trace => {
     ...served.flatMap((trace) => pick(trace) ?? [])
   ]
   const unfollowed = joined((trace) => trace.unfollowed ?? new Map())
+  const stated = united((trace) => trace.stated)
+  const statedUnfollowed = united((trace) => trace.statedUnfollowed)
   const meta = united((trace) => trace.meta)
   // A name a program took away unseen is one the run never looked at either, or it is the run's by its own line.
   const unlinked = new Set(
@@ -3416,6 +3471,8 @@ export const withServed = (own: Trace, served: ReadonlyArray<Trace>): Trace => {
     started: joined((trace) => trace.started),
     found: joined((trace) => trace.found),
     ...(unfollowed.size === 0 ? {} : { unfollowed }),
+    ...(stated.size === 0 ? {} : { stated }),
+    ...(statedUnfollowed.size === 0 ? {} : { statedUnfollowed }),
     missing: joined((trace) => trace.missing),
     listed: joined((trace) => trace.listed),
     // A name a program made, emptied, changed or removed while the run ran is changed in the run's tree: a file
@@ -3776,6 +3833,11 @@ export interface Record {
     | readonly [path: string, nlink: number, own: ReadonlyArray<string>]
     | readonly [string, number, ReadonlyArray<string>, ReadonlyArray<readonly [name: string, from: number]>]
   >
+  /**
+   * Each file, symlink, or directory whose status (`stat`/`lstat`/`newfstatat`/`statx`) succeeded without modification:
+   * its permission/mode bits (`mode & 0o7777`) and, for non-directories, its link count (`nlink`; `-1` for directories).
+   */
+  readonly stats?: ReadonlyArray<readonly [path: string, mode: number, nlink: number]>
   /** The steps the run depends on whose files it read: each one's label, and the id of the record its run stored. */
   readonly from?: ReadonlyArray<readonly [label: string, id: string]>
   /** A producer input, its final state and producer index, and its required preimage if this run changed it. */
@@ -3914,6 +3976,7 @@ export const idOf = (record: Omit<Record, "id">): string =>
       record.reads,
       record.lists,
       ...(record.links === undefined ? [] : ["links", record.links]),
+      ...(record.stats === undefined ? [] : ["stats", record.stats]),
       record.from ?? [],
       record.given ?? [],
       record.left ?? false,
@@ -5114,10 +5177,22 @@ export const observe = (
     const left = (given.ignored ?? ignoredByGit(options.root))(kept)
     return new Set(kept.filter((file) => !left.has(file)))
   }
+  const statTargets = new Set<string>()
+  for (const raw of trace.stated ?? []) {
+    if (pseudo(raw) || tooLong(raw)) continue
+    const path = resolve(raw, [], true)
+    if (path !== undefined && visible(path)) statTargets.add(path)
+  }
+  for (const raw of trace.statedUnfollowed ?? []) {
+    if (pseudo(raw) || tooLong(raw)) continue
+    const path = named(raw)
+    if (path !== undefined && visible(path)) statTargets.add(path)
+  }
   const reads: Array<readonly [string, string] | readonly [string, string, string]> = []
   const given: Array<NonNullable<Record["given"]>[number]> = []
   const lists: Array<Record["lists"][number]> = []
   const links: Array<NonNullable<Record["links"]>[number]> = []
+  const stats: Array<NonNullable<Record["stats"]>[number]> = []
   const temporary = options.temporary ?? []
   if (variables !== undefined && variableNames.length > 0) telling = toldBefore(variables)
   // What the run made is no input of it, so it is left out before the paths are put in order: an install makes
@@ -5184,6 +5259,14 @@ export const observe = (
     if (place !== undefined) {
       given.push(prior === undefined ? [inside(path), state, place] : [inside(path), state, place, prior])
     } else reads.push(prior === undefined ? [inside(path), state] : [inside(path), state, prior])
+    if (statTargets.has(path) && !entry.changed && !entry.meta) {
+      try {
+        const rawStats = io.lstat(path)
+        stats.push([inside(path), rawStats.mode & 0o7777, rawStats.isDirectory() ? -1 : rawStats.nlink])
+      } catch {
+        return { refusal: `${inside(path)} cannot be inspected now` }
+      }
+    }
     if (knownEmpty) {
       lists.push([inside(path), emptyDigest, []])
       continue
@@ -5377,6 +5460,7 @@ export const observe = (
     reads,
     lists,
     ...(links.length === 0 ? {} : { links }),
+    ...(stats.length === 0 ? {} : { stats }),
     ...(from.length === 0 ? {} : { from, given }),
     ...(survivors.length > 0 || cleared || omittedPaths.size > 0 ? { left: true as const } : {}),
     ...(madeAt === undefined || madeAt.length === 0 ? {} : { made: madeAt }),
@@ -5943,6 +6027,39 @@ export const changed = (
       }
     }
   }
+  for (const [path, mode, nlink] of stored.stats ?? []) {
+    if (view === undefined && pending.has(path)) continue
+    const abs = absolute(path)
+    if (view === undefined) {
+      let current: NodeFs.Stats
+      try {
+        current = io.lstat(abs)
+      } catch {
+        return `${path} cannot be inspected`
+      }
+      if ((current.mode & 0o7777) !== mode) return `${path} changed`
+      if (nlink >= 0 && !current.isDirectory() && current.nlink !== nlink) return `${path} changed`
+      continue
+    }
+    if (view.isOmitted(path)) return `${path} cannot be verified`
+    let virtualStats: NodeFs.Stats
+    try {
+      virtualStats = view.io.lstat(abs)
+    } catch {
+      return `${path} cannot be inspected`
+    }
+    if (view.hasEntry(path)) {
+      if ((mode & 0o7000) !== 0 || (nlink >= 0 && nlink !== 1)) return `${path} cannot be verified`
+      if (virtualStats.isSymbolicLink()) return `${path} cannot be verified`
+      const reprMode = virtualStats.isDirectory() ? 0o755 : (mode & 0o111) !== 0 ? 0o755 : 0o644
+      if ((mode & 0o777) !== reprMode) return `${path} cannot be verified`
+      if ((virtualStats.mode & 0o7777) !== mode) return `${path} changed`
+      if (nlink >= 0 && !virtualStats.isDirectory() && virtualStats.nlink !== nlink) return `${path} changed`
+      continue
+    }
+    if ((virtualStats.mode & 0o7777) !== mode) return `${path} changed`
+    if (nlink >= 0 && !virtualStats.isDirectory() && virtualStats.nlink !== nlink) return `${path} changed`
+  }
   return undefined
 }
 
@@ -5997,6 +6114,7 @@ export const anchored = (stored: Record, latest: (label: string) => string | und
     reads: stored.reads,
     lists: stored.lists,
     ...(stored.links === undefined ? {} : { links: stored.links }),
+    ...(stored.stats === undefined ? {} : { stats: stored.stats }),
     from,
     given: stored.given ?? [],
     ...(stored.left === true ? { left: true as const } : {}),
@@ -6211,6 +6329,7 @@ const isRecord = (value: unknown): value is Record => {
     reads,
     running,
     served = [],
+    stats = [],
     variables = []
   } = value as {
     readonly [key in keyof Record]?: unknown
@@ -6248,6 +6367,12 @@ const isRecord = (value: unknown): value is Record => {
           row[3].every((added) =>
             Array.isArray(added) && added.length === 3 && text(added[0]) && place(added[1]) && text(added[2])
           )))
+    ) &&
+    Array.isArray(stats) &&
+    stats.every((row) =>
+      Array.isArray(row) && row.length === 3 && text(row[0]) &&
+      Number.isInteger(row[1]) && (row[1] as number) >= 0 && (row[1] as number) <= 0o7777 &&
+      Number.isInteger(row[2]) && (row[2] as number) >= -1
     )
 }
 
@@ -6274,6 +6399,50 @@ export const store = (added: Record, earlier: ReadonlyArray<Record>): Stored | u
   return { kind, format, records: [added, ...others].slice(0, maximumRecords) }
 }
 
+const traceReadChunkBytes = 64 * 1024
+
+const pushAsciiBytes = (out: Array<number>, text: string): void => {
+  for (let index = 0; index < text.length; index += 1) out.push(text.charCodeAt(index))
+}
+
+const statusOpenNeedles = (traceFile: string): ReadonlyArray<Buffer> => {
+  const utf8 = Buffer.from(`${traceFile}.status`, "utf8")
+  const variants = new Map<string, Buffer>()
+  for (const style of ["raw", "octal", "hex"] as const) {
+    const out: Array<number> = [0x22]
+    for (const byte of utf8) {
+      const named = byte === 0x22
+        ? "\\\""
+        : byte === 0x5c
+        ? "\\\\"
+        : byte === 0x0a
+        ? "\\n"
+        : byte === 0x09
+        ? "\\t"
+        : byte === 0x0d
+        ? "\\r"
+        : byte === 0x0b
+        ? "\\v"
+        : byte === 0x0c
+        ? "\\f"
+        : undefined
+      if (named !== undefined) {
+        pushAsciiBytes(out, named)
+      } else if (style === "raw" ? byte >= 0x20 && byte !== 0x7f : byte >= 0x20 && byte < 0x7f) {
+        out.push(byte)
+      } else if (style === "octal") {
+        pushAsciiBytes(out, `\\${byte.toString(8).padStart(3, "0")}`)
+      } else {
+        pushAsciiBytes(out, `\\x${byte.toString(16).padStart(2, "0")}`)
+      }
+    }
+    pushAsciiBytes(out, "\", O_")
+    const needle = Buffer.from(out)
+    variants.set(needle.toString("hex"), needle)
+  }
+  return [...variants.values()]
+}
+
 /**
  * Where the last whole line of `file` ends: its size up to and with its last
  * newline, or 0 when it has none or is missing. A recorder that is still
@@ -6283,13 +6452,31 @@ export const store = (added: Record, earlier: ReadonlyArray<Record>): Stored | u
  * @since 1.0.0
  */
 export const wholeLength = (file: string): number => {
-  let data: Buffer
+  let fd: number
   try {
-    data = NodeFs.readFileSync(file)
-  } catch {
-    return 0
+    fd = NodeFs.openSync(file, NodeFs.constants.O_RDONLY | NodeFs.constants.O_NONBLOCK)
+  } catch (cause) {
+    if (codeOf(cause) === "ENOENT") return 0
+    throw cause
   }
-  return data.lastIndexOf(0x0a) + 1
+  try {
+    const stat = NodeFs.fstatSync(fd)
+    if (!stat.isFile()) throw new TraceRangeError("trace is not a regular file")
+    let end = stat.size
+    if (end === 0) return 0
+    const buf = Buffer.allocUnsafe(Math.min(traceReadChunkBytes, end))
+    while (end > 0) {
+      const start = Math.max(0, end - traceReadChunkBytes)
+      const got = NodeFs.readSync(fd, buf, 0, end - start, start)
+      if (got === 0) break
+      const nl = buf.subarray(0, got).lastIndexOf(0x0a)
+      if (nl >= 0) return start + nl + 1
+      end = start
+    }
+    return 0
+  } finally {
+    NodeFs.closeSync(fd)
+  }
 }
 
 /**
@@ -6307,50 +6494,72 @@ export const wholeLength = (file: string): number => {
  * @since 1.0.0
  */
 export const stepLength = (traceFile: string): number => {
-  let data: Buffer
+  let fd: number
   try {
-    data = NodeFs.readFileSync(traceFile)
-  } catch {
-    return 0
+    fd = NodeFs.openSync(traceFile, NodeFs.constants.O_RDONLY | NodeFs.constants.O_NONBLOCK)
+  } catch (cause) {
+    if (codeOf(cause) === "ENOENT") return 0
+    throw cause
   }
-  // The shell names the file in its own command line too: the line that opens it to write is the one.
-  const at = data.indexOf(`"${traceFile}.status", O_`)
-  if (at < 0) return data.lastIndexOf(0x0a) + 1
-  const statusEnd = data.indexOf(0x0a, at)
-  if (statusEnd < 0) return data.lastIndexOf(0x0a) + 1
-  const open = new Set<string>()
-  let offset = 0
-  let pastStatus = false
-  while (offset < data.length) {
-    const nl = data.indexOf(0x0a, offset)
-    if (nl < 0) break
-    const lineEnd = nl + 1
-    const line = data.toString("utf8", offset, nl)
-    const match = /^(\d+)\s+(.*)$/.exec(line)
-    if (match !== null) {
-      const pid = match[1]!
-      let rest = match[2]!
-      if (rest.endsWith(detachedMark)) rest = rest.slice(0, -detachedMark.length)
-      const superseded = /^\+\+\+ superseded by execve in pid (\d+) \+\+\+$/.exec(rest)
-      if (superseded !== null) {
-        const thread = superseded[1]!
-        if (open.delete(thread)) open.add(pid)
-        else open.delete(pid)
-      } else if (rest.startsWith("+++ exited ") || rest.startsWith("+++ killed ")) {
-        open.delete(pid)
-      } else if (rest.startsWith("???(") || rest.startsWith("<... ??? resumed>")) {
-        open.delete(pid)
-      } else if (/^<\.\.\. \w+ resumed>/.test(rest)) {
-        open.delete(pid)
-      } else if (rest.endsWith("<unfinished ...>")) {
-        open.add(pid)
+  try {
+    const stat = NodeFs.fstatSync(fd)
+    if (!stat.isFile()) throw new TraceRangeError("trace is not a regular file")
+    const needles = statusOpenNeedles(traceFile)
+    const open = new Set<string>()
+    const chunk = Buffer.allocUnsafe(traceReadChunkBytes)
+    let parts: Array<Buffer> = []
+    let lineStart = 0
+    let lastNewline = 0
+    let statusEnd: number | undefined
+    const processLine = (lineBuf: Buffer, end: number): boolean => {
+      const line = lineBuf.toString("utf8")
+      const match = /^(\d+)\s+(.*)$/.exec(line)
+      if (match !== null) {
+        const pid = match[1]!
+        let rest = match[2]!
+        if (rest.endsWith(detachedMark)) rest = rest.slice(0, -detachedMark.length)
+        const superseded = /^\+\+\+ superseded by execve in pid (\d+) \+\+\+$/.exec(rest)
+        if (superseded !== null) {
+          const thread = superseded[1]!
+          if (open.delete(thread)) open.add(pid)
+          else open.delete(pid)
+        } else if (rest.startsWith("+++ exited ") || rest.startsWith("+++ killed ")) {
+          open.delete(pid)
+        } else if (rest.startsWith("???(") || rest.startsWith("<... ??? resumed>")) {
+          open.delete(pid)
+        } else if (/^<\.\.\. \w+ resumed>/.test(rest)) {
+          open.delete(pid)
+        } else if (rest.endsWith("<unfinished ...>")) {
+          open.add(pid)
+        }
       }
+      if (statusEnd === undefined && needles.some((needle) => lineBuf.includes(needle))) {
+        statusEnd = end
+      }
+      return statusEnd !== undefined && open.size === 0
     }
-    if (!pastStatus && offset <= at && at < lineEnd) pastStatus = true
-    if (pastStatus && open.size === 0) return lineEnd
-    offset = lineEnd
+    for (let offset = 0;;) {
+      const got = NodeFs.readSync(fd, chunk, 0, chunk.length, offset)
+      if (got === 0) break
+      offset += got
+      const data = chunk.subarray(0, got)
+      let start = 0
+      for (let newline = data.indexOf(0x0a); newline >= 0; newline = data.indexOf(0x0a, start)) {
+        const tail = data.subarray(start, newline)
+        const lineBuf = parts.length === 0 ? tail : Buffer.concat([...parts, tail])
+        parts = []
+        const end = lineStart + lineBuf.length + 1
+        lastNewline = end
+        if (processLine(lineBuf, end)) return end
+        lineStart = end
+        start = newline + 1
+      }
+      if (start < got) parts.push(Buffer.from(data.subarray(start)))
+    }
+    return statusEnd ?? lastNewline
+  } finally {
+    NodeFs.closeSync(fd)
   }
-  return statusEnd + 1
 }
 
 /**

@@ -291,6 +291,39 @@ describe("the records of reads in the content store", () => {
     expect(await RecordStore.read(cas, served)).toBeUndefined()
   })
 
+  it("roundtrips optional record stats without altering pathsOf and rejects corrupted stat counts", async () => {
+    const cas = await store()
+    const withStats: ObservedReads.Record = {
+      reads: [["b.txt", "f:00"], ["a.txt", "f:01"]],
+      lists: [],
+      stats: [["b.txt", 0o644, 2], ["a.txt", 0o755, 1]],
+      id: "with-stats"
+    }
+    const entry = await RecordStore.save(cas, ObservedReads.store(withStats, [])!)
+    expect(entry.records[0]!.paths).toBe(2)
+    expect(await RecordStore.load(cas, entry)).toEqual([
+      {
+        reads: [["a.txt", "f:01"], ["b.txt", "f:00"]],
+        lists: [],
+        stats: [["a.txt", 0o755, 1], ["b.txt", 0o644, 2]],
+        id: "with-stats"
+      }
+    ])
+
+    const [ref] = entry.records
+    const file = Path.join(cas, ref!.digest)
+    const head = lines(file)[0]!
+    const body = lines(file).slice(1).join("\n")
+    const badCount = Zlib.gzipSync(`${head.replace(/"stats":2/, "\"stats\":3")}\n${body}\n`)
+    const badRef = {
+      digest: createHash("sha256").update(badCount).digest("hex"),
+      paths: ref!.paths,
+      bytes: badCount.length
+    }
+    await Fs.writeFile(Path.join(cas, badRef.digest), badCount)
+    expect(await RecordStore.read(cas, badRef)).toBeUndefined()
+  })
+
   it("names no record from an entry of another shape, or of the form before this one", async () => {
     const cas = await store()
     const reference = { digest: "a".repeat(64), paths: 1, bytes: 10 }

@@ -68,6 +68,7 @@ export const coverageOf = (
   for (const row of record.lists) add(row[0])
   for (const row of record.links ?? []) add(row[0])
   for (const row of record.given ?? []) add(row[0])
+  for (const row of record.stats ?? []) add(row[0])
   return { inside, outside }
 }
 
