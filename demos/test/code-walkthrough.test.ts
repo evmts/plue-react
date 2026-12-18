@@ -93,16 +93,27 @@ describe("code-walkthrough & api adapters", () => {
     assert.equal(gifts.spec.steps.length, 5)
     assert.equal(gifts.codeHighlights[0].file, "apps/sh/spec/lean/cloud_gifts/CloudGifts.lean")
     assert.equal(gifts.codeHighlights[4].file, "apps/sh/test/CloudGift.fuzz.test.ts")
+
+    const decompose = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/decompose-render-walkthrough"),
+      "walkthrough.json"
+    )
+    assert.equal(decompose.spec.steps.length, 6)
+    assert.equal(decompose.codeHighlights[0].file, "packages/ci/src/decompose/Plan.vibe")
+    assert.equal(decompose.codeHighlights[3].file, "packages/ci/src/decompose/Tsc.ts")
+    assert.equal(decompose.codeHighlights[5].file, "packages/ci/src/generate/Render.ts")
   })
 
   it("builds a clean VHS runner tape for the API adapter", () => {
     const tape = buildApiRunnerTape({
       rawVideoPath: "/tmp/api-raw.mp4",
       command: "node demos/features/sample/e2e.mjs",
-      banner: "MCP API E2E"
+      banner: "MCP API E2E",
+      sleepSeconds: 25
     })
     assert.match(tape, /Output "\/tmp\/api-raw\.mp4"/)
     assert.match(tape, /Set Width 1560/)
     assert.match(tape, /node demos\/features\/sample\/e2e\.mjs/)
+    assert.match(tape, /Sleep 25s/)
   })
 })

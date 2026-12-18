@@ -1,0 +1,26 @@
+{
+  "id": "smthrs-build-cli",
+  "title": "Smithers Build (smthrs) — Init, Graph Build & Cache-Hit Replay",
+  "summary": "Live VHS terminal demo of smthrs init scaffolding a workspace non-destructively, inspecting the declarative PACKAGE.ts graph, executing a cold build, and hitting 100% content-addressed cache replay.",
+  "lane": "build",
+  "category": "cli",
+  "adapter": "vhs",
+  "entry": "record.tape",
+  "narration": "narration.json",
+  "setupScript": "setup-fixture.mjs",
+  "featureSrcs": [
+    "packages/smithers/bin/smithers.mjs",
+    "packages/smithers/src/Init.ts",
+    "packages/smithers/build/build-cli/src/Cli.ts",
+    "packages/smithers/build/build-cli/src/Planner.ts",
+    "packages/smithers/build/build-cli/src/Cache.ts",
+    "packages/smithers/build/build-cli/src/Executor.ts"
+  ],
+  "vhs": {
+    "width": 1560,
+    "height": 800
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

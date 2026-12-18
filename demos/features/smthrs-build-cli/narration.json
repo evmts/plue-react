@@ -1,0 +1,27 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "init-workspace",
+      "atSeconds": 0.4,
+      "text": "Start any repository with smthrs init: it scaffolds WORKSPACE.ts, a starter durable flow, and local cache plumbing while preserving existing PACKAGE.ts declarations untouched."
+    },
+    {
+      "id": "inspect-targets",
+      "atSeconds": 9.8,
+      "text": "Running smthrs targets lists the declarative TypeScript build graph, showing source filegroups, build outputs, and downstream verification tests."
+    },
+    {
+      "id": "cold-build",
+      "atSeconds": 17.4,
+      "text": "On the first smthrs build, targets execute in topological order and store their verified artifacts in the content-addressed local cache."
+    },
+    {
+      "id": "cache-hit-replay",
+      "atSeconds": 25.8,
+      "text": "Re-running the exact same build replays every target from cache in milliseconds, and cache status confirms the stored entries on disk."
+    }
+  ]
+}

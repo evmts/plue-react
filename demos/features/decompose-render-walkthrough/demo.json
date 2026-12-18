@@ -1,0 +1,20 @@
+{
+  "id": "decompose-render-walkthrough",
+  "title": "Static Analysis & Monolith Decomposition — Decompose & Render.ts",
+  "summary": "1080p narrated engineering walkthrough of packages/ci/src/decompose/ and generate/Render.ts: fail-closed shell analysis, allowlisted runner parsing, post-install observed splitting, strict TypeScript validation, and deterministic target rendering.",
+  "lane": "ci",
+  "category": "code-walkthrough",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/ci/src/decompose/Plan.vibe",
+    "packages/ci/src/decompose/Runners.vibe",
+    "packages/ci/src/decompose/Split.vibe",
+    "packages/ci/src/decompose/Tsc.ts",
+    "packages/ci/src/generate/Render.ts"
+  ],
+  "captions": {
+    "burnIn": false
+  }
+}

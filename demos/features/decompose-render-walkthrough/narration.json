@@ -1,0 +1,37 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "plan-understand",
+      "atSeconds": 0.4,
+      "text": "Monolith decomposition begins in Plan.vibe: understand statically parses every shell command and returns undefined on dynamic expressions or package-manager env overrides, keeping unknown steps whole."
+    },
+    {
+      "id": "runners-filters",
+      "atSeconds": 10.6,
+      "text": "Runners.vibe parses Turborepo, pnpm, Bun, npm, Yarn, Vite Plus, and Nx using strict flag allowlists, rejecting path escapes or dependency-graph selectors that static splitting cannot prove safe."
+    },
+    {
+      "id": "split-postinstall",
+      "atSeconds": 20.8,
+      "text": "In Split.vibe, multi-package commands following verified root installs split into observed per-package steps so node_modules and postinstall outputs are tracked by syscall observation."
+    },
+    {
+      "id": "tsc-diagnostics",
+      "atSeconds": 31.2,
+      "text": "Tsc.ts resolves the entire tsconfig extends chain and emits specific rejection diagnostics whenever incremental build state, composite references, or missing outDir prevent sound caching."
+    },
+    {
+      "id": "render-workspace",
+      "atSeconds": 41.6,
+      "text": "Render.ts deduplicates repeated shell boilerplate across targets and writes one dot-hidden WORKSPACE.smithers file that the repository's own tsc, ESLint, and Prettier never touch."
+    },
+    {
+      "id": "render-target",
+      "atSeconds": 51.8,
+      "text": "Finally, renderTarget wires exact sandbox confinement, syscall observation, per-job machine isolation, and the minWrapMs guard so sub-threshold steps stay uncached without overhead inversion."
+    }
+  ]
+}

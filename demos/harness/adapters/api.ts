@@ -18,9 +18,11 @@ export const buildApiRunnerTape = (input: {
   readonly banner: string
   readonly width?: number
   readonly height?: number
+  readonly sleepSeconds?: number
 }): string => {
   const width = input.width ?? 1560
   const height = input.height ?? 800
+  const sleepSeconds = input.sleepSeconds ?? 5
   return [
     `Output ${JSON.stringify(input.rawVideoPath)}`,
     `Set Shell "zsh"`,
@@ -35,7 +37,7 @@ export const buildApiRunnerTape = (input: {
     `Set Theme "Catppuccin Mocha"`,
     `Set TypingSpeed 22ms`,
     `Hide`,
-    `Type "export PS1='$ ' && clear"`,
+    `Type "setopt INTERACTIVE_COMMENTS && export PS1='$ ' && clear"`,
     `Enter`,
     `Sleep 300ms`,
     `Show`,
@@ -44,7 +46,7 @@ export const buildApiRunnerTape = (input: {
     `Sleep 500ms`,
     `Type ${JSON.stringify(input.command)}`,
     `Enter`,
-    `Sleep 5s`
+    `Sleep ${sleepSeconds}s`
   ].join("\n")
 }
 
@@ -77,7 +79,8 @@ export const recordApiAdapter = async (ctx: AdapterContext): Promise<AdapterCapt
       command,
       banner,
       width: ctx.demo.vhs?.width,
-      height: ctx.demo.vhs?.height
+      height: ctx.demo.vhs?.height,
+      sleepSeconds: ctx.demo.api?.sleepSeconds
     }),
     "utf8"
   )

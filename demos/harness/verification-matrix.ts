@@ -421,7 +421,7 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "packages/ci/src/replay + decompose",
     description:
       "Syscall-traced local & CI replay using smthrs-observe, lockfile-safe caching, monorepo task decomposition (tsc, Vitest, vp, nx, hereby), and predictive failure-first ordering.",
-    demoIds: ["predictor-sgrd-walkthrough"],
+    demoIds: ["predictor-sgrd-walkthrough", "decompose-render-walkthrough"],
     plannedDemoIds: ["03-walkthrough-build-cache-soundness", "ci-replay-live"],
     pillars: {
       A_docs: {
@@ -523,8 +523,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "packages/smithers/build",
     description:
       "Declarative PACKAGE.ts/WORKSPACE.ts build graph, private target canonicalization, closed TypeScript declaration boundaries, and remote CAS/cobuild artifact sharing.",
-    demoIds: [],
-    plannedDemoIds: ["03-walkthrough-build-cache-soundness", "smthrs-build-cli"],
+    demoIds: ["smthrs-build-cli"],
+    plannedDemoIds: ["03-walkthrough-build-cache-soundness"],
     pillars: {
       A_docs: {
         status: "pass",
@@ -664,7 +664,7 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/sh",
     description:
       "Public developer funnel on smithers.sh: zero-signup local quickstart, transparent per-second /pricing calculator, GitHub OAuth sign-in, and /cloud?gift=1 deferred 30-day team gifts.",
-    demoIds: ["onboarding-to-paying-funnel", "gifts-lean-fuzz-walkthrough"],
+    demoIds: ["onboarding-to-paying-funnel", "gifts-lean-fuzz-walkthrough", "sh-cloud-ci-live"],
     plannedDemoIds: ["05-walkthrough-sh-cloud-billing-gifts"],
     pillars: {
       A_docs: {
@@ -789,8 +789,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/sh/worker/cloud + packages/ci/src/mcp + packages/smithers/mcp",
     description:
       "Rate-locked Cloudflare Sandbox forks, live streaming /ci DAG status, SQLite-leased saved runs, and redacted stdio/hosted MCP servers for agentic red -> fix -> green iteration.",
-    demoIds: ["onboarding-to-paying-funnel"],
-    plannedDemoIds: ["mcp-agentic-loop", "sh-cloud-ci-live"],
+    demoIds: ["onboarding-to-paying-funnel", "mcp-agentic-loop", "sh-cloud-ci-live"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "pass",

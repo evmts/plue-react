@@ -1,0 +1,29 @@
+{
+  "id": "mcp-agentic-loop",
+  "title": "Smithers CI — Code Mode MCP Server & Programmatic Run APIs",
+  "summary": "Live API/MCP E2E demo spawning smithers-ci mcp over stdio JSON-RPC 2.0, inspecting read-only QuickJS cell capabilities, proving fail-closed refusals, and executing allow-run programmatic CI APIs.",
+  "lane": "cloud",
+  "category": "api",
+  "adapter": "api",
+  "entry": "e2e.mjs",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/ci/bin/smithers-ci.mjs",
+    "packages/ci/src/mcp/Server.vibe",
+    "packages/ci/src/mcp/Cell.vibe",
+    "packages/ci/src/cli/LocalReport.ts",
+    "packages/ci/src/cli/Saved.ts",
+    "packages/ci/src/cli/SavedProgram.vibe"
+  ],
+  "vhs": {
+    "width": 1560,
+    "height": 800
+  },
+  "api": {
+    "banner": "Smithers CI MCP Server (stdio JSON-RPC 2.0) & Programmatic APIs",
+    "sleepSeconds": 33
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

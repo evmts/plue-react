@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "id": "plan-understand",
+      "cueId": "plan-understand",
+      "file": "packages/ci/src/decompose/Plan.vibe",
+      "startLine": 277,
+      "endLine": 291,
+      "contextLines": 2,
+      "badge": "Decompose · Fail-Closed Parser",
+      "title": "Static Step Classification Without Running Repo Code",
+      "what": "Parses a step's shell command list into recognized script runs and Zig steps, returning undefined immediately if cwd contains GitHub ${{ }} expressions, env overrides package-manager settings, or any subcommand is unrecognized.",
+      "why": "Narrowing a partially understood shell step can drop hidden inputs and serve stale cache hits. Failing closed guarantees only 100% statically understood steps are split or scoped."
+    },
+    {
+      "id": "runners-filters",
+      "cueId": "runners-filters",
+      "file": "packages/ci/src/decompose/Runners.vibe",
+      "startLine": 96,
+      "endLine": 113,
+      "contextLines": 2,
+      "badge": "Decompose · Allowlisted Runners",
+      "title": "Path-Escape & Graph-Selector Guard in Runner Filters",
+      "what": "Rejects filter arguments containing .., ~/, leading /, ${{ expressions, or ... dependency-graph selectors while sorting safe selectors into package name and directory patterns.",
+      "why": "Every runner adapter (turbo, pnpm, bun, npm, yarn, vp, nx) shares the same conservative filter barrier so an argument pointing outside a package directory never produces an unsound split."
+    },
+    {
+      "id": "split-postinstall",
+      "cueId": "split-postinstall",
+      "file": "packages/ci/src/decompose/Split.vibe",
+      "startLine": 431,
+      "endLine": 451,
+      "contextLines": 2,
+      "badge": "Decompose · Observed Post-Install",
+      "title": "Safe Post-Install Splitting With Syscall Observation",
+      "what": "Allows multi-package steps preceded only by verified root package-manager installs to split into observed per-package steps without static input globs, while keeping relied-on steps whole.",
+      "why": "Postinstall and prepare scripts can generate files outside static globs. Switching post-install splits to observed mode lets smthrs-observe record every real read from node_modules and generated artifacts."
+    },
+    {
+      "id": "tsc-diagnostics",
+      "cueId": "tsc-diagnostics",
+      "file": "packages/ci/src/decompose/Tsc.ts",
+      "startLine": 442,
+      "endLine": 466,
+      "contextLines": 1,
+      "badge": "Decompose · Typed Analysis",
+      "title": "Strict Non-Incremental TypeScript Boundary Checks",
+      "what": "Walks resolved compilerOptions from the tsconfig extends chain and emits typed diagnostics rejecting incremental, composite, tsBuildInfoFile, project references, or missing outDir before typed target emission.",
+      "why": "Incremental .tsbuildinfo state breaks content-addressed cache purity. Returning explicit diagnostic codes explains exactly why a step stays in observed shell execution."
+    },
+    {
+      "id": "render-workspace",
+      "cueId": "render-workspace",
+      "file": "packages/ci/src/generate/Render.ts",
+      "startLine": 586,
+      "endLine": 605,
+      "contextLines": 1,
+      "badge": "Generate · Deterministic Output",
+      "title": "Boilerplate Deduplication & Dot-Hidden Workspace File",
+      "what": "Factors repeated multi-line shell preamble blocks into shared _s0/_s1 constants and emits all targets into .smithers/WORKSPACE.smithers with a shared repository filegroup above the threshold.",
+      "why": "Zero timestamps or commit SHAs appear in generated text so target cache keys stay stable, while the dot-prefixed .smithers filename keeps generated code invisible to repo tsc, ESLint, and Prettier."
+    },
+    {
+      "id": "render-target",
+      "cueId": "render-target",
+      "file": "packages/ci/src/generate/Render.ts",
+      "startLine": 527,
+      "endLine": 557,
+      "contextLines": 1,
+      "badge": "Generate · Target Emission",
+      "title": "Per-Target Confinement, Observation & Short-Step Guard",
+      "what": "Computes uncached (including minWrapMs short-step unwrapping), sandbox confinement, observed vs given env capture, optional offline network sealing, and per-job machine isolation for every target.",
+      "why": "Coarse targets stay sound via syscall observation, short sub-3s steps avoid wrapper overhead inversion, and sibling job steps share an isolated checkout and temp directory."
+    }
+  ]
+}

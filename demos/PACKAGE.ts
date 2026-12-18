@@ -115,6 +115,84 @@ const giftsLeanFuzzWalkthrough = SmithersDemo({
 })
 
 /**
+ * Wave 2 VHS CLI Demo: Live terminal recording of `smthrs init`, declarative
+ * `PACKAGE.ts` target inspection, cold `smthrs build`, and instant CAS cache-hit replay.
+ *
+ * @since 1.0.0
+ */
+const smthrsBuildCli = SmithersDemo({
+  id: "smthrs-build-cli",
+  summary: "Record narrated VHS CLI demo of smthrs init, build, and content-addressed cache-hit replay.",
+  featureSrcs: [
+    "packages/smithers/bin/smithers.mjs",
+    "packages/smithers/src/Init.ts",
+    "packages/smithers/build/build-cli/src/Cli.ts",
+    "packages/smithers/build/build-cli/src/Planner.ts",
+    "packages/smithers/build/build-cli/src/Cache.ts",
+    "packages/smithers/build/build-cli/src/Executor.ts"
+  ]
+})
+
+/**
+ * Wave 2 Playwright UI Demo: Live browser tour of `apps/sh` landing, interactive
+ * `/pricing` per-second calculator, and streaming `/ci` DAG dashboard.
+ *
+ * @since 1.0.0
+ */
+const shCloudCiLive = SmithersDemo({
+  id: "sh-cloud-ci-live",
+  summary: "Record narrated Playwright UI demo of apps/sh landing, /pricing calculator, and live /ci DAG.",
+  featureSrcs: [
+    "apps/sh/index.html",
+    "apps/sh/pricing.html",
+    "apps/sh/ci.html",
+    "apps/sh/src/ui/LandingView.ts",
+    "apps/sh/src/ui/pricing.ts",
+    "apps/sh/src/ui/CiPage.ts",
+    "apps/sh/src/ui/CiLayout.ts",
+    "apps/sh/src/protocol/CiRun.ts"
+  ]
+})
+
+/**
+ * Wave 2 API / MCP Demo: Live executable E2E demo of `smithers-ci mcp` stdio
+ * JSON-RPC 2.0 Code Mode cells, read-only fail-closed guards, and allow-run APIs.
+ *
+ * @since 1.0.0
+ */
+const mcpAgenticLoop = SmithersDemo({
+  id: "mcp-agentic-loop",
+  summary: "Record narrated API/MCP E2E demo of smithers-ci stdio MCP server and programmatic CI JSON APIs.",
+  featureSrcs: [
+    "packages/ci/bin/smithers-ci.mjs",
+    "packages/ci/src/mcp/Server.vibe",
+    "packages/ci/src/mcp/Cell.vibe",
+    "packages/ci/src/cli/LocalReport.ts",
+    "packages/ci/src/cli/Saved.ts",
+    "packages/ci/src/cli/SavedProgram.vibe"
+  ]
+})
+
+/**
+ * Wave 2 Code Walkthrough: Syntax-highlighted 1080p engineering walkthrough of
+ * static analysis, monolith decomposition (`packages/ci/src/decompose/`), and
+ * deterministic target generation (`packages/ci/src/generate/Render.ts`).
+ *
+ * @since 1.0.0
+ */
+const decomposeRenderWalkthrough = SmithersDemo({
+  id: "decompose-render-walkthrough",
+  summary: "Render 1080p narrated code-walkthrough video for static analysis, decompose, and Render.ts.",
+  featureSrcs: [
+    "packages/ci/src/decompose/Plan.vibe",
+    "packages/ci/src/decompose/Runners.vibe",
+    "packages/ci/src/decompose/Split.vibe",
+    "packages/ci/src/decompose/Tsc.ts",
+    "packages/ci/src/generate/Render.ts"
+  ]
+})
+
+/**
  * Compiles all recorded demo manifests into `demos/out/catalog.json` for
  * direct mounting in the Company Brain Release Review App.
  *
@@ -126,7 +204,11 @@ const catalog = SmithersDemoCatalog({
     { id: "ci-cli-walkthrough", target: ciCliWalkthrough },
     { id: "onboarding-to-paying-funnel", target: onboardingToPayingFunnel },
     { id: "predictor-sgrd-walkthrough", target: predictorSgrdWalkthrough },
-    { id: "gifts-lean-fuzz-walkthrough", target: giftsLeanFuzzWalkthrough }
+    { id: "gifts-lean-fuzz-walkthrough", target: giftsLeanFuzzWalkthrough },
+    { id: "smthrs-build-cli", target: smthrsBuildCli },
+    { id: "sh-cloud-ci-live", target: shCloudCiLive },
+    { id: "mcp-agentic-loop", target: mcpAgenticLoop },
+    { id: "decompose-render-walkthrough", target: decomposeRenderWalkthrough }
   ]
 })
 
@@ -195,6 +277,10 @@ export const Package = Smithers.Package({
     onboardingToPayingFunnel,
     predictorSgrdWalkthrough,
     giftsLeanFuzzWalkthrough,
+    smthrsBuildCli,
+    shCloudCiLive,
+    mcpAgenticLoop,
+    decomposeRenderWalkthrough,
     catalog,
     verificationMatrix,
     r2Manifest,

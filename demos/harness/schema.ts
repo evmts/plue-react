@@ -129,6 +129,7 @@ export interface DemoSpec {
     readonly command?: string
     readonly banner?: string
     readonly shellPrompt?: string
+    readonly sleepSeconds?: number
   }
   readonly captions?: {
     readonly burnIn?: boolean
@@ -278,7 +279,8 @@ export const parseDemoSpec = (raw: unknown, source = "demo.json"): DemoSpec => {
     ? {
       command: typeof raw["api"]["command"] === "string" ? raw["api"]["command"] : undefined,
       banner: typeof raw["api"]["banner"] === "string" ? raw["api"]["banner"] : undefined,
-      shellPrompt: typeof raw["api"]["shellPrompt"] === "string" ? raw["api"]["shellPrompt"] : undefined
+      shellPrompt: typeof raw["api"]["shellPrompt"] === "string" ? raw["api"]["shellPrompt"] : undefined,
+      sleepSeconds: typeof raw["api"]["sleepSeconds"] === "number" ? raw["api"]["sleepSeconds"] : undefined
     }
     : undefined
   const captions = isRecord(raw["captions"])

@@ -1,0 +1,27 @@
+{
+  "id": "sh-cloud-ci-live",
+  "title": "smithers.sh — Landing, Pricing Calculator & Live CI DAG Dashboard",
+  "summary": "Playwright UI tour of apps/sh: developer onboarding landing page, interactive per-second /pricing cost estimator, and live /ci dependency DAG viewer streaming cache hits and target inspection.",
+  "lane": "sh",
+  "category": "ui",
+  "adapter": "ui",
+  "entry": "script.mjs",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "apps/sh/index.html",
+    "apps/sh/pricing.html",
+    "apps/sh/ci.html",
+    "apps/sh/src/ui/LandingView.ts",
+    "apps/sh/src/ui/pricing.ts",
+    "apps/sh/src/ui/CiPage.ts",
+    "apps/sh/src/ui/CiLayout.ts",
+    "apps/sh/src/protocol/CiRun.ts"
+  ],
+  "ui": {
+    "viewportWidth": 1560,
+    "viewportHeight": 800
+  },
+  "captions": {
+    "burnIn": true
+  }
+}
