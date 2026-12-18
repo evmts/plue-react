@@ -14,7 +14,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   const page = pages.get("index.html")
   assert.equal(page, await readFile(new URL("../docs/splash/index.html", import.meta.url), "utf8"))
   assert.equal(pages.has("docs/internal/contracts.html"), false)
-  const prompt = page.match(/<p id="prompt-benchmark">(.+?)<\/p>/)[1]
+  const prompt = pages.get("docs/getting-started/quickstart.html").match(/<p id="prompt-benchmark">(.+?)<\/p>/)[1]
   for (const path of ["docs.html", "docs/getting-started/quickstart.html"]) {
     assert.ok(pages.get(path).includes(prompt))
   }
@@ -90,16 +90,14 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
-  assert.doesNotMatch(index["llms.txt"] + index["sitemap.xml"], /\/contact|\/invite|opt-in preview/i)
+  assert.doesNotMatch(index["llms.txt"] + index["sitemap.xml"], /\/contact|\/invite|\/playground|opt-in preview/i)
   const invite = pages.get("invite.html")
   assert.match(invite, /name="robots" content="noindex"/)
-  for (const html of [page, launch, invite]) {
-    assert.match(html, /without signup/i)
-    assert.match(html, /invite-only private alpha/i)
-    assert.match(html, /across coding agents and\s+GitHub/i)
-    assert.match(html, /savings.*guaranteed/i)
-    assert.match(html, /warm(up|s the cache)/i)
-  }
+  assert.match(invite, /without signup/i)
+  assert.match(invite, /invite-only private alpha/i)
+  assert.match(invite, /across coding agents and\s+GitHub/i)
+  assert.match(invite, /savings.*guaranteed/i)
+  assert.match(invite, /warm(up|s the cache)/i)
   for (const html of [page, launch]) assert.match(html, /href="\/invite">Request an invite/)
   assert.match(pages.get("contact.html"), /name="robots" content="noindex"/)
   assert.doesNotMatch(page, /T3 Code|t3code|Inside the benchmarks|Have your agent compare CI|With optional predictive ordering/i)
@@ -115,12 +113,11 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(benchmarks.includes(Math.round(total(key) / timings.length).toLocaleString("en-US") + " ms"))
   }
   for (const doc of [index["llms.txt"], pages.get("docs.html"), pages.get("docs/about/repositories.html"), launch]) {
-    assert.match(doc, /supports TypeScript projects only/)
+    assert.match(doc, /TypeScript/i)
+    assert.match(doc, /any CI/i)
   }
-  for (const [name, html] of pages) {
-    const text = html.replace(/<(style|script)\b[^>]*>[^]*?<\/\1>/g, "").replace(/<[^>]*>/g, " ")
-    assert.doesNotMatch(text, /\b(?:Nix|Rust|rustup|Deno|Cargo|Go|Zig|Python|pyenv|Ruby|JavaScript|Java|pytest|golangci-lint)\b/, name)
-  }
+  assert.match(page, /Further optimization planned/)
+  assert.match(pages.get("playground.html"), /name="robots" content="noindex"/)
   assert.doesNotMatch(index["sitemap.xml"] + index["llms.txt"], /strategies\/zig/)
   assert.match(pages.get("docs/about/benchmarks.html"), /first new failure/)
   const study = pages.get("docs/predictive-benchmark.html")
@@ -135,16 +132,18 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   for (const option of ["--base", "--jobs", "--fast", "--remote", "--no-cache", "--json", "SMITHERS_PR_TOKEN"]) {
     assert.ok(guide.includes(option), option)
   }
-  assert.match(index["llms.txt"], /Predictive CI runs likely failures first/)
+  assert.match(index["llms.txt"], /Predictive CI.*Run likely failures first/i)
   for (const [name, html] of pages) {
     const absolute = "https://ci.smithers.sh" + (name === "index.html" ? "/" : "/" + name.slice(0, -5))
     assert.ok(html.includes('<link rel="canonical" href="' + absolute + '">'))
     assert.doesNotMatch(html, /opt-in preview|source preview|predictive preview/i)
+    if (name === "playground.html") continue // Its hash routes are exercised in playground.browser.mjs
     if (name !== "contact.html" && name !== "invite.html") {
       assert.ok(index["sitemap.xml"].includes("<loc>" + absolute + "</loc>"))
       if (name !== "index.html") assert.ok(index["llms.txt"].includes("(" + absolute + ")"))
     }
-    for (const [, path, id] of html.matchAll(/href="(\/[^"#]*|)(?:#([^"]+))?"/g)) {
+    const markup = html.replace(/<(style|script)\b[^>]*>[^]*?<\/\1>/g, "")
+    for (const [, path, id] of markup.matchAll(/href="(\/[^"#]*|)(?:#([^"]+))?"/g)) {
       if (path === "/status") continue // Worker route covered in apps/ci-site/status.eval.mjs
       const target = !path ? name : path === "/" ? "index.html" : path.slice(1) + ".html"
       assert.ok(pages.has(target), name + " → " + target)
@@ -178,7 +177,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   const started = performance.now()
   await page.getByRole("link", { name: "Smithers CI home" }).click()
   await page.locator(".pitch .requirements").waitFor({ state: "visible", timeout: 2000 })
-  await page.getByRole("button", { name: "Copy Prompt", exact: true }).waitFor({ state: "visible", timeout: 2000 })
+  await page.locator("#benchmark").getByRole("button", { name: "Copy Prompt", exact: true }).waitFor({ state: "visible", timeout: 2000 })
   const elapsed = performance.now() - started
   t.diagnostic("Local navigation to visible replay requirements and copy button " + elapsed.toFixed(1) + "ms")
   assert.ok(elapsed < 2000, "local homepage must show the requirements with the button within two seconds")
@@ -193,7 +192,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator(":target .circuit").isVisible(), true)
   assert.equal(await page.locator(".intro button:visible").count(), 1)
   const preview = page.locator("#prompt-benchmark")
-  const cta = page.getByRole("button", { name: "Copy Prompt", exact: true })
+  const cta = page.locator("#benchmark").getByRole("button", { name: "Copy Prompt", exact: true })
   assert.ok(await page.locator(".hero").evaluate(hero =>
     getComputedStyle(hero).borderWidth === "0px" && getComputedStyle(document.querySelector("header")).borderBottomWidth === "0px"
     && [...hero.children].every(el => ["::before", "::after"].every(side => getComputedStyle(el, side).content === "none"))
@@ -202,12 +201,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.deepEqual(await page.locator("#benchmark button [aria-live], #benchmark a").allTextContents(), [
     "Copy Prompt",
     "Read docs as human",
-    "Request an invite →"
+    "Smithers Cloud"
   ])
   const toggle = page.locator("#benchmark summary")
   await cta.hover()
   assert.ok(await toggle.isVisible())
-  assert.match(await toggle.innerText(), /“ Benchmark .*Smithers CI/)
+  assert.match(await toggle.innerText(), /“ Onboard me onto Smithers CI/)
   await cta.focus()
   await page.keyboard.press("Tab")
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
@@ -219,7 +218,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
   const scope = await page.locator(".pitch .lead").innerText()
-  assert.match(scope, /agent.*inventories CI jobs.*warmup commit.*supported checks.*10 commits.*with and without reuse.*mismatches/)
+  assert.match(scope, /Fast, correct CI. Bring your own agent/)
   assert.match(await page.locator(".pitch .requirements").innerText(), /trusted TypeScript repo.*Linux.*bubblewrap/)
   const example = page.locator("#demo .circuit")
   assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
@@ -283,7 +282,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.match(summary, /Average.*job order simulation/i)
   assert.equal(await result.getByRole("link").getAttribute("href"), "/docs/about/benchmarks#fail-fast")
   assert.equal(await page.locator("#affected h2").innerText(), "Reuse passing checks")
-  const toolHeading = "Works across the TypeScript ecosystem"
+  const toolHeading = "Optimized across the TypeScript ecosystem"
   const ecosystem = page.getByRole("region", { name: toolHeading, exact: true })
   assert.ok(await ecosystem.getByRole("heading", { level: 2, name: toolHeading, exact: true }).isVisible())
   const tools = await ecosystem.getByRole("link").evaluateAll(links => links.map(link => {
@@ -294,31 +293,33 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   }))
   const guide = "/docs/reference/typescript-tools"
   const headings = [...pages.get(guide.slice(1) + ".html").matchAll(/<h3 id="([^"]+)">([^<]+)<\/h3>/g)]
-  assert.equal(tools.length, 27)
-  assert.deepEqual(tools.sort(), headings.map(([, id, name]) => [guide + "#" + id, name, true]).sort())
+  assert.equal(tools.length, 25)
+  assert.equal(await page.locator(".agent-chip").count(), 8)
+  assert.equal(await page.locator(".planned-logo").count(), 6)
+  assert.deepEqual(tools.sort(), headings.filter(([, id]) => !["claude-code", "codex"].includes(id)).map(([, id, name]) => [guide + "#" + id, name, true]).sort())
   assert.equal(await page.locator("#nix, [href$='#nix']").count(), 0)
   const sections = page.locator(".mechanism")
-  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "ci-as-code"])
+  assert.deepEqual(await sections.evaluateAll(rows => rows.map(row => row.id)), ["affected", "classifier", "early", "agents", "ci-as-code", "try-now"])
   const config = page.locator("#ci-as-code")
-  assert.match(await config.locator(".lead").innerText(), /\.provide\(\) examples require the Smithers rc\.24 preview or a build of main/)
+  assert.match(await config.locator(".lead").innerText(), /Type-safe CI pipelines in TypeScript/)
   assert.equal(await config.locator("h2").innerText(), "Configure your CI as code")
   assert.equal(await config.locator("figcaption").innerText(), "PACKAGE.ts")
   const sample = config.locator("pre:visible code")
   assert.match(await sample.textContent(), /import .* from "@smthrs\/targets"/)
   assert.ok((await sample.textContent()).includes("const pnpmInstall = S.Pnpm.Install()\nconst test = S.Vitest({"))
   assert.match(await sample.textContent(), /targets: \{ pnpmInstall, test \}/)
-  assert.equal(await config.locator(".lead + a").getAttribute("href"), "https://smithers.sh/docs/reference/api/targets/")
-  for (const section of await page.locator(".mechanism:not(#ci-as-code)").all()) {
+  assert.equal(await config.locator(".lead + a").getAttribute("href"), "/docs/ci-as-code")
+  for (const section of await page.locator(".mechanism:not(#ci-as-code, #try-now)").all()) {
     const diagram = section.getByRole("img")
     assert.ok(await diagram.isVisible())
     assert.ok(await diagram.getAttribute("aria-labelledby"))
-    assert.equal(await section.locator(".diagram").getAttribute("href"), await section.locator(".lead + a").getAttribute("href"))
+    assert.equal(await section.locator(".diagram").getAttribute("href"), await section.locator("div:first-child > a").getAttribute("href"))
   }
   assert.ok(await page.getByRole("region", { name: "Find likely failures sooner" }).isVisible())
   assert.equal(await page.locator("#classifier h2").innerText(), "Find likely failures sooner")
-  assert.match(await page.locator("#classifier .lead").innerText(), /past pull requests.*order.*cannot pass a check/i)
-  assert.match(await page.locator("#affected .lead").innerText(), /reuses a pass only when.*inputs match/)
-  assert.match(await page.locator("#early .lead").innerText(), /still running.*every required check/i)
+  assert.match(await page.locator("#classifier .lead").innerText(), /past PRs.*never skip required checks/i)
+  assert.match(await page.locator("#affected .lead").innerText(), /Reuse passing results only when inputs match/)
+  assert.match(await page.locator("#early .lead").innerText(), /CI finishes.*every required check/i)
   assert.match(await page.locator("#early svg").textContent(), /still running/i)
   assert.match(await page.locator("#early svg").textContent(), /62%/)
   const benchmarkPage = await browser.newPage()
@@ -353,19 +354,21 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await cta.focus()
   await toggle.click()
   assert.match(await preview.innerText(), /--commits 10\b/)
-  assert.doesNotMatch(await preview.innerText(), /ask before running|wait for approval|once approved/i)
-  assert.match(await preview.innerText(), /proceed directly to the benchmark/)
   const instructions = await preview.textContent()
-  for (const part of ["trust this TypeScript repository", "stop before cloning, setup or execution", "If tests require secrets, stop before setup", "Never substitute offline tests", "trusted branch", "reuses checks", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt", "npx --yes smithers-ci@", "Keep my checkout unchanged", "mismatches",
-    "Only with separate approval", "https://bugs.smithers.sh/api/bugs", "Omit code, paths, logs and private data"]) {
+  assert.equal(instructions, indexes(pages)["prompt.md"])
+  assert.equal(await page.locator("#prompt-try-now").textContent(), instructions)
+  for (const part of ["trust this repository", "stop before cloning, setup, or execution", "If tests require secrets",
+    "Never substitute offline tests", "trusted branch", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt",
+    "npx --yes smithers-ci@", "Keep my checkout untouched", "mismatches", "Only with my explicit approval",
+    "https://bugs.smithers.sh/api/bugs", "omit code, file paths, logs, identifiers, and secrets", "no speedup ratio"]) {
     assert.ok(instructions.includes(part), part)
   }
   assert.equal(await preview.evaluate(p => p.scrollWidth <= p.clientWidth), true)
   await cta.focus()
   assert.equal(await preview.isVisible(), true)
-  assert.equal(await page.locator(".prompt").count(), 1)
+  assert.equal(await page.locator(".prompt").count(), 2)
   assert.equal(await page.locator("#bun-setup").count(), 0)
-  assert.match(instructions, /Detect the package manager from the manifest and lockfile/)
+  assert.match(instructions, /Detect the package manager from manifest\/lockfile/)
   assert.doesNotMatch(instructions, /smithers-bun|bun-workspace-setup/)
   await toggle.click()
   for (const width of [320, 390, 560, 600, 760, 768, 900, 982, 1024, 1071, 1440]) {
@@ -429,7 +432,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
         return left.bottom < chip.top && chip.bottom < right.top || left.right < chip.left && chip.right < right.left
       }), "Example overlaps at " + width)
       const logoRows = await ecosystem.locator("a").evaluateAll(links => new Set(links.map(link => link.offsetTop)).size)
-      assert.equal(logoRows, width <= 840 ? 4 : 2, "Logo rows at " + width)
+      assert.equal(logoRows, width <= 374 ? 5 : width <= 840 ? 4 : 2, "Logo rows at " + width)
       assert.ok(await ecosystem.locator("a").evaluateAll(links => links.every(link =>
         link.scrollWidth <= link.clientWidth && link.clientWidth >= 44 && link.clientHeight >= 44)), "Tool links at " + width)
       assert.ok(await page.locator(".diagram svg").evaluateAll(images => images.every(image =>
@@ -459,7 +462,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     if (path === "index.html" || !path.endsWith(".html")) continue
     await page.goto(origin + "/" + path.slice(0, -5))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, path)
-    if (path === "contact.html" || path === "invite.html") continue
+    if (path === "playground.html" || path === "contact.html" || path === "invite.html") continue
     const mobile = page.locator(".jump")
     await mobile.locator("summary").click()
     assert.ok(await mobile.locator("a").first().isVisible(), path)
@@ -492,7 +495,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.goto(origin + "/manual")
   await cta.click()
   await page.getByText("Selected · copy manually").waitFor({ timeout: 2000 })
-  assert.equal(await page.evaluate(() => window.getSelection().toString()), await page.locator("#prompt-benchmark").innerText())
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), (await page.locator("#prompt-benchmark").innerText()).trimEnd())
   assert.deepEqual(errors, [])
   assert.deepEqual(external, [])
   const rotating = await browser.newPage({ reducedMotion: "no-preference" })

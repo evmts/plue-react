@@ -69,6 +69,7 @@ import {
   unreadText,
   verdict
 } from "./Format.vibe"
+import { theme } from "./Theme.ts"
 import { type Mode, targetCounts, timingOf } from "./Timing.ts"
 
 const entities: Readonly<Record<string, string>> = {
@@ -81,17 +82,14 @@ const entities: Readonly<Record<string, string>> = {
 
 const escape = (value: string): string => value.replace(/[&<>"']/g, (character) => entities[character]!)
 
-const style = `
-:root{color-scheme:light;--surface:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#dcdbd6;
---baseline:#8a8984;--normal:#2a78d6;--fast:#eb6834;--critical:#d03b3b}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--surface:#1a1a19;--text:#f0efec;
---muted:#c3c2b7;--line:#383835;--baseline:#8a8984;--normal:#3987e5;--fast:#d95926}}
+const style = `${theme(":root")}
+:root{--baseline:var(--muted);--normal:var(--ran);--fast:var(--warning);--critical:var(--bad)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--surface);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--sans)}
 main{max-width:48rem;margin:0 auto;padding:1.5rem 1rem 3rem}
 h1{margin:0;font-size:1rem;font-weight:600;color:var(--muted);overflow-wrap:anywhere}
 h2{margin:2rem 0 .5rem;font-size:1rem;font-weight:600}
-.alert{margin:1rem 0 0;padding:.5rem .75rem;border:2px solid var(--critical);border-radius:6px;font-weight:600}
+.alert{margin:1rem 0 0;padding:.5rem .75rem;border:2px solid var(--critical);border-radius:var(--r-1);font-weight:600}
 .alert::before{content:"✗ ";color:var(--critical)}
 .hero{margin:.5rem 0 1.25rem;font-size:3rem;font-weight:600;line-height:1.1}
 .bars{display:grid;grid-template-columns:auto 1fr auto auto;gap:2px .75rem;align-items:center}
@@ -109,7 +107,7 @@ th,td{padding:.4rem .5rem;border-bottom:1px solid var(--line);text-align:left;ve
 th{font-weight:600;color:var(--muted);white-space:nowrap}
 tr.lead td{border-bottom:0}
 tr.bad td:first-child{box-shadow:inset 3px 0 var(--critical)}
-code{font:.875rem ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+code{font:.875rem var(--mono);overflow-wrap:anywhere}
 ul{margin:0;padding:0;list-style:none}
 `.trim()
 

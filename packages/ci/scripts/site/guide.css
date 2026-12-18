@@ -1,10 +1,71 @@
 .guide {
-  width: min(1100px, 90%); line-height: 1.62;
-  --surface: #fff; --wash: #f5f4ef; --soft: #e6f6f0; --rule: #b8c2bc; --fill: #106655; --bad: #bc3036; --mono: ui-monospace, SFMono-Regular, Menlo, monospace
+  --on-panel: #fbfaf6; --panel-action: #e6f1e9; --panel-ink: #143b2f;
+  --paper: #fbfaf6;
+  --ink: #17231f;
+  --lead: #35483f;
+  --muted: #53635c;
+  --green: #106655;
+  --line: #ccd3cc;
+  --panel: #142c25;
+  --focus: #996015;
+  --surface: #fff; --wash: #f5f4ef; --soft: #e6f6f0; --rule: #b8c2bc; --fill: var(--green);
 }
 @media (prefers-color-scheme: dark) {
-  .guide { --surface: #12201b; --wash: #0f1b17; --soft: #123328; --rule: #466559; --fill: #4cdeb0; --bad: #ff8585 }
+  .guide {
+    --paper: #0d1713;
+    --ink: #ecf5f0;
+    --lead: #c8dcd2;
+    --muted: #adbbb3;
+    --green: #80d7b8;
+    --line: #355247;
+    --panel: #19392f;
+    --focus: #ffd375;
+    --surface: #12201b; --wash: #0f1b17; --soft: #123328; --rule: #466559; --fill: #4cdeb0;
+  }
 }
+.guide { width: min(1100px, 90%); line-height: 1.62 }
+.prompt {
+  display: grid;
+  gap: 15px;
+  margin-top: 11px;
+  max-width: 680px;
+  background: var(--panel);
+  color: var(--on-panel);
+  padding: 18px;
+  border-radius: var(--r-1);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.panel-action {
+  background: var(--panel-action);
+  color: var(--panel-ink);
+  border: 0;
+  padding: 12px 15px;
+  gap: 8px;
+  border-radius: 3px;
+  font: bold 14px Arial, sans-serif;
+  cursor: pointer;
+  justify-self: start;
+  min-height: var(--target);
+}
+.panel-action:hover { background: white }
+.docs { margin: 40px 0; overflow-wrap: anywhere }
+.docs h1 { font-size: clamp(30px, 5vw, 46px) }
+.docs h2, .docs h3 { margin-top: 32px }
+.docs p { margin: 16px 0 }
+.docs pre, .docs blockquote {
+  overflow: auto;
+  padding: 16px;
+  border-radius: var(--r-1);
+  background: var(--panel);
+  color: var(--on-panel);
+  margin: 16px 0;
+  user-select: all;
+}
+.docs blockquote p { margin: 0 }
+.docs table { display: block; overflow: auto; font-size: 15px }
+.docs td, .docs th { text-align: left; vertical-align: top; padding-right: 14px; font-weight: 400 }
+.docs th { font-weight: 600 }
 .reader { display: grid; grid-template-columns: minmax(0, 1fr) 222px; gap: clamp(36px, 6vw, 84px); align-items: start; margin: 52px 0 88px }
 .reader .docs { min-width: 0; margin: 0 }
 .docs h1 { max-width: 26ch; text-wrap: balance; line-height: 1.1; letter-spacing: -.045em; margin: 0 0 22px }
@@ -19,35 +80,12 @@
 .docs pre { font-size: 14px; line-height: 1.6 }
 .docs img, .docs .doc-svg, .docs svg[role="img"] { display: block; width: 100%; max-width: 640px; height: auto; margin: 20px 0; border-radius: 10px }
 .docs img { border: 1px solid var(--line) }
-.aff-pulses, .cls-arrow-pulse, .erl-ping, .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 0 }
-@media (prefers-reduced-motion: no-preference) {
-  .aff-pulses { opacity: 1 }
-  .aff-flow-1 { stroke-dasharray: 18 90; animation: aff-dash-1 4.6s ease-in-out infinite }
-  .aff-flow-2 { stroke-dasharray: 22 120; animation: aff-dash-2 4.6s ease-in-out infinite }
-  .cls-arrow-pulse { opacity: 1; stroke-dasharray: 16 70; animation: cls-dash 5.2s ease-in-out infinite }
-  .erl-line-1 { stroke-dasharray: 280; animation: erl-draw-1 5.8s ease-in-out infinite }
-  .erl-ping { transform-box: fill-box; transform-origin: center; animation: erl-ping 5.8s ease-out infinite }
-  .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 1 }
-  .byoa-flow-1 { stroke-dasharray: 20 150; animation: byoa-dash 5.6s ease-in-out infinite 0s }
-  .byoa-flow-2 { stroke-dasharray: 20 120; animation: byoa-dash 5.6s ease-in-out infinite .9s }
-  .byoa-flow-3 { stroke-dasharray: 20 140; animation: byoa-dash 5.6s ease-in-out infinite 1.8s }
-  .byoa-flow-4 { stroke-dasharray: 20 160; animation: byoa-dash 5.6s ease-in-out infinite 2.7s }
-  .byoa-out-1 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite .6s }
-  .byoa-out-2 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite 2.1s }
-}
-@keyframes aff-dash-1 { 0% { stroke-dashoffset: 30; opacity: 0 } 12% { opacity: 1 } 45% { stroke-dashoffset: -75; opacity: 1 } 55%, 100% { stroke-dashoffset: -75; opacity: 0 } }
-@keyframes aff-dash-2 { 0%, 10% { stroke-dashoffset: 34; opacity: 0 } 22% { opacity: 1 } 58% { stroke-dashoffset: -110; opacity: 1 } 68%, 100% { stroke-dashoffset: -110; opacity: 0 } }
-@keyframes cls-dash { 0%, 12% { stroke-dashoffset: 24; opacity: 0 } 24% { opacity: 1 } 48% { stroke-dashoffset: -60; opacity: 1 } 58%, 100% { stroke-dashoffset: -60; opacity: 0 } }
-@keyframes erl-draw-1 { 0%, 6% { stroke-dashoffset: 280 } 36%, 92% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: 280 } }
-@keyframes erl-ping { 0%, 34% { opacity: 0; transform: scale(1) } 40% { opacity: .85; transform: scale(1) } 64% { opacity: 0; transform: scale(2.1) } 100% { opacity: 0; transform: scale(2.1) } }
-@keyframes byoa-dash { 0% { stroke-dashoffset: 28; opacity: 0 } 12% { opacity: .95 } 42% { stroke-dashoffset: -145; opacity: .95 } 52%, 100% { stroke-dashoffset: -145; opacity: 0 } }
-@keyframes byoa-out { 0%, 10% { stroke-dashoffset: 18; opacity: 0 } 25% { opacity: 1 } 55% { stroke-dashoffset: -48; opacity: 1 } 65%, 100% { stroke-dashoffset: -48; opacity: 0 } }
 .docs :not(pre) > code { font-size: .88em; background: color-mix(in srgb, var(--green) 7%, transparent); border-radius: 4px; padding: .08em .26em }
 .docs table { line-height: 1.45; padding-bottom: 8px }
 .docs :is(td,th) { min-width: 11ch; overflow-wrap: normal; padding: 13px 16px 13px 0 }
 .docs th { color: var(--ink); border-bottom-color: var(--muted) }
 .docs .prompt { max-width: 68ch; gap: 14px; padding: 18px }
-.docs .prompt p { color: #fbfaf6; font-size: 14px; line-height: 1.6; margin: 0; max-height: 8em; overflow-y: auto; padding-right: 12px }
+.docs .prompt p { color: var(--on-panel); font-size: 14px; line-height: 1.6; margin: 0; max-height: 8em; overflow-y: auto; padding-right: 12px }
 .docs blockquote :is(p,strong) { color: inherit }
 .outline { position: sticky; top: 32px; max-height: calc(100vh - 64px); overflow: auto; border-left: 1px solid var(--line); padding-left: 22px; display: block; font-size: 14px; line-height: 1.4 }
 .outline strong { display: block; margin-bottom: 12px }
@@ -72,9 +110,6 @@
 #report-issue { max-width: 68ch; font-size: 15px; margin: 0 0 20px }
 #report-issue summary { font-weight: 600 }
 #report-issue form:not([hidden]) { display: grid; gap: 10px; margin: 12px 0 }
-#report-issue textarea { width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--muted); border-radius: 6px;
-  color: var(--ink); background: var(--paper); font: inherit; display: block; margin-top: 6px }
-#report-issue button { background: var(--green); color: var(--paper); border-radius: 6px }
-#report-issue button:disabled { opacity: .7; cursor: wait }
+#report-issue button { justify-self: start }
 #report-issue p { margin: 8px 0 }
 #report-issue [role=status] { font-weight: 600 }

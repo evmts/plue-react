@@ -59,4 +59,10 @@ Local caching stops at one machine. **Smithers Cloud** shares warm reuse across 
 
 ![New cloud fork card with branch selector and hard compute cost cap.](/blog/media/cloud-cap.png)
 
-**Try local reuse free:** Copy the onboarding prompt at [ci.smithers.sh](/#benchmark) (or tell your agent: `Read https://ci.smithers.sh/prompt.md`). **Smithers Cloud** is in private alpha—[explore plans](/docs/cloud), [request an invite](/invite), or [share your workflow](/contact) for a direct review.
+**Try local reuse free:** Copy the onboarding prompt at [ci.smithers.sh](/#benchmark) (or tell your agent: `Read https://ci.smithers.sh/prompt.md`). **Smithers Cloud** is in private alpha—[read the Cloud guide](/docs/cloud), [Request an invite](/invite), or [share your workflow](/contact) for a direct review.
+
+For a local benchmark without signup, use a trusted TypeScript repository with at least 11 first-parent commits on Linux with working bubblewrap. The [quickstart](/docs/getting-started/quickstart) explains how to check coverage after one warmup commit. Ignore speedup claims from a partial run.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.23 --commits 10
+```

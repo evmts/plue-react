@@ -1,5 +1,8 @@
+import { playground } from "./playground.mjs"
+import { bringYourOwnAgent, cloudSection, copyPrompt, ecosystem, editExample, packageExample, promptActions, slugify } from "./components.mjs"
+import { submit } from "./controls.mjs"
 import { Markdown, MarkdownParser } from "@effect/ui/html"
-import { asset, renderView, typography } from "./shell.mjs"
+import { asset, renderView, siteStyles, illustrations } from "./shell.mjs"
 import { copyFileSync, globSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
 import { inquiry, invitation } from "./inquiry.mjs"
@@ -23,33 +26,6 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-function toolIcon(h, file) {
-  const types = { svg: "svg+xml", png: "png", ico: "x-icon", jpg: "jpeg" }
-  const data = readFileSync(join(import.meta.dirname, "tools", file)).toString("base64")
-  return h.img.attr("alt", "").attr("src", "data:image/" + types[file.split(".").pop()] + ";base64," + data)
-}
-
-function copyPrompt(h, id, message, preview = false) {
-  // The agent icons and hover preview on the homepage are inspired by Flue, https://flueframework.com/
-  const icon = preview
-    ? h.span.class("agents").attr("aria-hidden", "true").children(
-      ...["claude-code", "openai", "pi", "opencode"].map(name => toolIcon(h, name + ".svg"))
-    )
-    : "{{copy}}"
-  const label = preview ? "Copy Prompt"
-    : id === "benchmark" ? "Copy benchmark prompt"
-    : id === "t3code" ? "Copy T3 dry-run prompt"
-    : "Copy prompt"
-  const text = h.p.attr("id", "prompt-" + id).children(message)
-  const button = h.button.attr("type", "button").attr("data-copy-target", "prompt-" + id).attr("hidden", "")
-    .children(icon, h.span.attr("aria-live", "polite").children(label))
-  if (!preview) return h.div.class("prompt").children(text, button)
-  return h.div.class("prompt").children(
-    button,
-    h.details.children(h.summary.attr("aria-label", "Preview prompt").children("Preview prompt"), text)
-  )
-}
-
 const lead = "Fast, correct CI. Bring your own agent."
 
 function feature(h, id, title, copy, href, action, example) {
@@ -63,159 +39,6 @@ function feature(h, id, title, copy, href, action, example) {
   )
 }
 
-// A small dependency graph. The checkout suite uses the cart. Every suite
-// reads the compiler config. Radio controls keep the example usable without JS.
-function editExample(h) {
-  const tests = ["cart", "checkout", "profile"]
-  const reuse = test => [test, "Reused", "Inputs match a previous pass"]
-  const examples = [
-    ["cart.ts", [
-      ["cart", "Run first", "Tests cart.ts"],
-      ["checkout", "Run", "Imports cart.ts"],
-      reuse("profile")
-    ]],
-    ["profile.ts", [
-      ["profile", "Run", "Tests profile.ts"],
-      reuse("cart"),
-      reuse("checkout")
-    ], "Only the profile suite depends on profile.ts."],
-    ["tsconfig.json", tests.map(test => [test, "Run", "Uses tsconfig.json"]),
-      "All three suites depend on this configuration, so all three run."]
-  ]
-  return h.div.class("circuit").attr("role", "group").attr("aria-label", "Example of affected checks").children(
-    h.div.class("wires").attr("aria-hidden", "true").children("{{circuit}}"),
-    h.div.class("edits").attr("role", "radiogroup").attr("aria-labelledby", "edit-heading").children(
-      h.p.attr("id", "edit-heading").children("Choose a file to change"),
-      ...examples.map(([file], i) => {
-        const choice = h.input.attr("type", "radio").attr("name", "edit").attr("value", file)
-        return h.label.children(i === 0 ? choice.attr("checked", "") : choice, h.span.children(file))
-      })
-    ),
-    h.div.class("decisions").attr("role", "region").attr("aria-labelledby", "plan-heading")
-      .attr("aria-live", "polite").attr("aria-atomic", "true").children(
-        h.p.attr("id", "plan-heading").children("What runs and why"),
-        ...examples.map(([file, rows, reason]) => h.div.class("plan").attr("data-edit", file).children(
-          ...rows.map(([test, status, why]) => h.div.class(status === "Reused" ? "reuse" : "run").children(
-            h.code.children(test + ".test.ts"), h.span.children(status), h.small.children(why)
-          )),
-          ...(reason ? [h.p.class("reason").children(reason)] : [])
-        ))
-      )
-  )
-}
-
-const toolGuide = "/docs/reference/typescript-tools"
-const slugify = label => label.toLowerCase().replace(/[^a-z0-9 -]/g, "").replaceAll(" ", "-")
-
-function bringYourOwnAgent(h) {
-  const agents = [
-    ["Claude Code", "claude-code.svg"],
-    ["Codex", "codex.svg"],
-    ["Cursor", "cursor.svg"],
-    ["OpenCode", "opencode.svg"],
-    ["Pi", "pi.svg"],
-    ["Gemini CLI", "gemini.svg"],
-    ["GitHub Copilot", "copilot.svg"],
-    ["Windsurf", "windsurf.svg"]
-  ]
-  return h.section.class("mechanism byoa").attr("id", "agents").attr("aria-labelledby", "agents-heading").children(
-    h.div.children(
-      h.h2.attr("id", "agents-heading").children("Bring your own agent"),
-      h.p.class("lead").children("Available as an MCP server or agent skill—plugs into any coding agent to run CI."),
-      h.div.class("agent-logos").attr("aria-label", "Supported coding agents").children(
-        ...agents.map(([name, file]) => h.span.class("agent-chip").attr("title", name).children(
-          toolIcon(h, file),
-          h.span.children(name)
-        ))
-      ),
-      h.a.attr("href", "/docs/getting-started/agents").children("Connect your agent →")
-    ),
-    h.a.class("diagram").attr("href", "/docs/getting-started/agents").children("{{agents}}")
-  )
-}
-
-function ecosystem(h) {
-  const tools = [
-    ["TypeScript", "typescript-icon.svg"], ["Vitest", "vitest.svg"], ["Vite", "vite-icon.svg"],
-    ["VibeLang", "vibelang.svg"], ["Rspack", "rspack.png"], ["tsup"], ["TypeDoc", "typedoc.ico"],
-    ["ESLint", "eslint.svg"], ["Biome", "biomejs-icon.svg"], ["Knip", "knip.svg"],
-    ["depcheck", "depcheck.jpg"], ["dprint"], ["publint", "publint.png"], ["Are the types wrong?", "attw.png"],
-    ["Node.js", "nodejs-icon.svg"], ["Bun", "bun.svg"], ["pnpm", "pnpm.svg"], ["npm", "npm-icon.svg"], ["Yarn", "yarn.svg"],
-    ["sort-package-json"], ["mise", "mise.png"],
-    ["GitHub Actions", "github-actions.svg"], ["Docker", "docker-icon.svg"],
-    ["Changesets", "changesets.svg"], ["JSR", "jsr.svg"]
-  ]
-  const planned = [
-    ["Rust", "rust.svg"],
-    ["Go", "go.svg"],
-    ["Python", "python.svg"],
-    ["Zig", "zig.svg"],
-    ["Bazel", "bazel.svg"],
-    ["Swift", "swift.svg"]
-  ]
-  return h.section.class("ecosystem").attr("aria-labelledby", "tool-heading").children(
-    h.h2.attr("id", "tool-heading").children("Optimized across the TypeScript ecosystem"),
-    h.div.class("ecosystem-grid").children(
-      ...tools.map(([name, file]) => h.a.attr("href", toolGuide + "#" + slugify(name))
-        .attr("aria-label", name).attr("title", name)
-        .children(file ? toolIcon(h, file) : h.strong.children(name)))
-    ),
-    h.div.class("ecosystem-planned").children(
-      h.p.children("Works with any CI. Further optimization planned for:"),
-      h.div.class("planned-logos").attr("aria-label", "Planned ecosystems").children(
-        ...planned.map(([name, file]) => h.span.class("planned-logo").attr("title", name).attr("aria-label", name).children(
-          toolIcon(h, file)
-        ))
-      )
-    )
-  )
-}
-
-function packageExample(h) {
-  const examples = [
-    ["Test", "test", `S.Vitest({
-  tests: [S.glob("test/**/*.test.ts")],
-  units: "file"
-}).provide(pnpmInstall)`],
-    ["Types", "types", `S.Typecheck({
-  srcs: [S.glob("src/**/*.ts")],
-  tsconfig: S.file("tsconfig.json"),
-  buildMode: false, incremental: false
-}).provide(pnpmInstall)`],
-    ["Lint", "lint", `S.EsLint({
-  sources: [S.glob("src/**/*.ts")],
-  configs: [S.file("eslint.config.js")],
-  maxWarnings: 0, fix: false
-}).provide(pnpmInstall)`],
-    ["Build", "build", `S.TsBuild({
-  srcs: [S.glob("src/**/*.ts")],
-  entries: [S.file("src/index.ts")],
-  tsconfig: S.file("tsconfig.json"),
-  tool: { name: "tsc" },
-  format: "esm", outDir: "dist"
-}).provide(pnpmInstall)`]
-  ]
-  const keyword = word => h.span.children(word)
-  return h.figure.class("package-example").children(
-    h.figcaption.children("PACKAGE.ts"),
-    h.button.attr("type", "button").attr("hidden", "").attr("aria-label", "Pause examples").children(),
-    ...examples.flatMap(([label, name, target], i) => {
-      const input = h.input.attr("type", "radio").attr("name", "package").attr("value", name)
-      return [
-        h.label.children(i === 0 ? input.attr("checked", "") : input, h.span.children(label)),
-        h.pre.children(h.code.children(
-          keyword("import"), ' { Smithers as S } from "@smthrs/targets"\n\n',
-          keyword("const"), " pnpmInstall = S.Pnpm.Install()\n",
-          keyword("const"), " " + name + " = " + target + "\n\n",
-          keyword("export const"), " Package = S.Package({\n",
-          "  targets: { pnpmInstall, " + name + " }\n",
-          "})"
-        ))
-      ]
-    })
-  )
-}
-
 function tryNowSection(h, promptText) {
   return h.section.class("mechanism try-now").attr("id", "try-now").attr("aria-labelledby", "try-now-heading").children(
     h.div.children(
@@ -223,24 +46,10 @@ function tryNowSection(h, promptText) {
       h.p.class("lead").children("Paste one prompt into your coding agent. It replays 10 commits in a disposable copy and shows your exact speedup."),
       h.div.class("try-actions").children(
         copyPrompt(h, "try-now", promptText, true),
-        h.a.class("preview-link").attr("href", "/docs").children("Read docs")
+        h.a.class("preview-link action").attr("href", "/docs").children("Read docs")
       )
     ),
     h.div.class("diagram try-diagram").children("{{agent-run}}")
-  )
-}
-
-function cloudSection(h) {
-  return h.section.class("cloud-section").attr("id", "cloud").attr("aria-labelledby", "cloud-heading").children(
-    h.div.class("cloud-header").children(
-      h.p.class("cloud-eyebrow").children("Invite-only private alpha"),
-      h.h2.attr("id", "cloud-heading").children("Smithers Cloud"),
-      h.p.class("lead").children("Run the local benchmark without signup. Ask us to try hosted CI across coding agents and GitHub on one approved repository. Compute credit purchases are separate and do not unlock hosted CI."),
-      h.div.class("try-actions").children(
-        h.a.class("cloud-docs-link").attr("href", "/invite").children("Request an invite →"),
-        h.a.class("preview-link").attr("href", "/docs/cloud").children("Read Cloud docs")
-      )
-    )
   )
 }
 
@@ -250,12 +59,9 @@ function landing(h, promptText) {
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
+        h.p.class("requirements").children("Try 10 commits in a trusted TypeScript repo on Linux with working bubblewrap."),
         h.div.class("dock").attr("id", "benchmark").children(
-          h.div.class("local-actions").children(
-            copyPrompt(h, "benchmark", promptText, true),
-            h.a.class("preview-link").attr("href", "/docs").children("Read docs as human"),
-            h.a.class("preview-link").attr("href", "#cloud").children("Smithers Cloud")
-          )
+          promptActions(h, promptText)
         )
       )
     ),
@@ -294,22 +100,24 @@ async function render(title, description, path, content) {
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
         h.nav.attr("aria-label", "Resources").children(
-          branded ? "" : h.a.attr("href", "/docs").children("Docs"),
+          path === "/" ? h.a.attr("href", "#demo").children("How it works") : h.a.attr("href", "/docs").children("Docs"),
+          path === "/" ? h.a.attr("href", "/contact").children("Contact") : "",
           h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗")
         )
       ),
       content(h),
       branded ? h.footer.class("home-footer").children(
+        h.a.attr("href", "/blog/launch").children("Launch"),
         h.a.attr("href", "#top").children("Back to top ↑")
       ) : h.footer.children(
         h.a.attr("href", "https://smithers.sh").children("Smithers"),
         h.a.attr("href", "/contact").children("Have us review a workflow"),
+        h.a.attr("href", "/playground").children("Component playground"),
         h.a.attr("href", "/status").children("CI status"),
         h.a.attr("href", "#report-issue").children("Report an issue")
       )
     ))
-  const body = html.replace(/{{(mark|copy|classifier|affected|early|circuit|fail-fast|agents|cloud-arch|ci-as-code|agent-run)}}/g, (_, name) =>
-    asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
+  const body = illustrations(html, earlyPercent)
   const scripts = []
   if (path === "/") scripts.push(
     'if (location.hash === "#contact") location.replace("/contact")',
@@ -336,9 +144,8 @@ ${generated}
 <link rel="canonical" href="https://ci.smithers.sh${path}">
 <title>Smithers CI · ${escape(title)}</title>
 <style>
-${asset("style.css")}
-${branded ? typography() + "\n" + asset("home.css") : asset("guide.css")}
-${benchmarks ? asset("instrument.css") + repositoryStyles : ""}
+${siteStyles(form ? "forms" : branded ? "home" : benchmarks ? "charts" : "guide")}
+${benchmarks ? repositoryStyles : ""}
 </style>
 </head>
 <body id="top"${branded ? ' class="home"' : ' class="guide"'}>
@@ -355,12 +162,12 @@ function reportIssue(h, page) {
     h.summary.children("Report an issue"),
     h.form.attr("hidden", "").attr("data-page", page).children(
       h.label.children("What did you expect and what happened?",
-        h.textarea.attr("rows", "3").attr("required", "").attr("maxlength", "500")
+        h.textarea.class("field").attr("rows", "3").attr("required", "").attr("maxlength", "500")
           .attr("autocomplete", "off").attr("aria-describedby", "report-scope")),
       h.small.attr("id", "report-scope").children(
         "Send up to 500 characters and this page’s public path to Smithers. Omit code, logs, names and secrets. ",
         h.a.attr("href", "https://smithers.sh/privacy/").children("Privacy")),
-      h.button.attr("type", "submit").children("Send report")
+      submit(h, "Send report")
     ),
     h.p.attr("role", "status").attr("tabindex", "-1").children(""),
     h.p.children("Need a reply? ", h.a.attr("href", "mailto:support@smithers.sh").children("Email support"), " · ",
@@ -407,6 +214,7 @@ function article(file, md) {
         },
         Heading: (h, { level }, children) => h["h" + level].attr("id", headings.shift().id).children(children),
         Link: (h, { url }, children) => {
+          if (url.startsWith("https://ci.smithers.sh/")) url = url.slice("https://ci.smithers.sh".length)
           if (/^(?:https?:|mailto:|#|\/)/.test(url)) return h.a.attr("href", url).children(children)
           const [target, hash] = url.split("#")
           const path = posix.join(posix.dirname(file), target)
@@ -427,11 +235,13 @@ function article(file, md) {
   ))
 }
 
+const unlisted = new Set(["contact.html", "invite.html", "playground.html"])
+
 function docLinks(pages) {
   const origin = "https://ci.smithers.sh"
   const links = []
   for (const [name, html] of [...pages].sort(([a], [b]) => a.localeCompare(b, "en"))) {
-    if (name === "contact.html" || name === "invite.html" || name === "index.html") continue
+    if (unlisted.has(name) || name === "index.html") continue
     const url = origin + "/" + name.slice(0, -5)
     const title = html.match(/<title>Smithers CI · (.+?)<\/title>/)[1]
     const description = html.match(/<meta name="description" content="(.+?)">/)[1]
@@ -463,6 +273,7 @@ export async function build() {
   pages.set("blog/launch.html", await article("blog/launch.md", launch))
   const promptText = fullOnboardingPrompt(pages)
   pages.set("index.html", await render("Fail fast. Reuse work.", lead, "/", h => landing(h, promptText)))
+  pages.set("playground.html", await playground(promptText, generated))
   return pages
 }
 
@@ -472,7 +283,7 @@ export function indexes(pages) {
   const links = docLinks(pages)
   const urls = []
   for (const [name] of [...pages].sort(([a], [b]) => a.localeCompare(b, "en"))) {
-    if (name === "contact.html" || name === "invite.html") continue
+    if (unlisted.has(name)) continue
     urls.push(origin + (name === "index.html" ? "/" : "/" + name.slice(0, -5)))
   }
   return {

@@ -10,7 +10,7 @@ Run from the repository root with workspace dependencies installed.
 
 ```sh
 node packages/ci/scripts/site/build.mjs
-node --test packages/ci/scripts/splash.browser.mjs packages/ci/scripts/report.browser.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs apps/ci-site/*.eval.mjs
+node --test packages/ci/scripts/splash.browser.mjs packages/ci/scripts/report.browser.mjs packages/ci/scripts/playground.browser.mjs packages/ci/scripts/cloud-offer.test.mjs apps/site/scripts/deployment.test.mjs apps/ci-site/inquiries.test.mjs apps/ci-site/*.eval.mjs
 ```
 
 The build refreshes the checked-in `packages/ci/docs/splash/index.html` and
@@ -21,6 +21,16 @@ bug handler with in-memory storage. It never sends a live report.
 Release from a clean checkout to avoid stale assets.
 
 The landing, invitation and contact pages embed [Geist and Geist Mono](https://github.com/vercel/geist-font/tree/d07fbc10040381664adb11ca590ba9402ee1914c) with their OFL license.
+
+## Component playground
+
+Open `apps/ci-site/dist/playground.html` directly after building, or follow
+**Component playground** in a guide footer to `/playground`. Press `/` to
+search. Choose a state, color scheme and width, then copy a link to that view.
+Previews use local samples. Submitting a form validates it locally.
+
+See the [CI design system](../mvp/docs/features/ci-component-playground.md)
+for the shared tokens, styles and instructions for adding examples.
 
 ## CI availability
 

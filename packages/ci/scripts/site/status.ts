@@ -1,3 +1,4 @@
+import { responseStyles } from "./theme.ts"
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 
@@ -59,12 +60,14 @@ export async function renderStatus(report: Snapshot) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smithers CI status</title>
 <style>
-body{background:#060c16;color:#edf4ff;font:1rem/1.5 system-ui;margin:0}
-main{max-width:40rem;padding:2rem 1rem;margin:auto}
-a{color:#7ac6ff}h1{margin-bottom:.2rem}h2{font-size:1.2rem;margin:0;color:#ffdc98}
-.passing{color:#85e4bb}.degraded{color:#ffaca0}p{color:#c0cde0}
-table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
-th,td{padding:.65rem .25rem;border-bottom:1px solid #344154}tbody th{font-weight:400}
-tbody th::first-letter{text-transform:uppercase}tr>:last-child{text-align:right}
-</style></head><body>${html}</body></html>`
+${responseStyles}
+h2 { font-size: 1.2rem; margin: 0; color: var(--warning) }
+.passing { color: var(--green) }
+.degraded { color: var(--bad) }
+table { border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums }
+th, td { padding: .65rem .25rem; border-bottom: 1px solid var(--line) }
+tbody th { font-weight: 400 }
+tbody th::first-letter { text-transform: uppercase }
+tr > :last-child { text-align: right; white-space: nowrap }
+</style></head><body class="response">${html}</body></html>`
 }

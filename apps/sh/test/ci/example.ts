@@ -31,7 +31,7 @@ function frame(t: number, failure: boolean): CiRun {
   }
 }
 
-const params = new URLSearchParams(location.search)
+const params = new URLSearchParams(document.body.dataset.example ?? location.search)
 const start = performance.now()
 const snapshot = (t: number) => frame(t, params.has("failure"))
 const example = params.has("at") ? Stream.make(snapshot(Number(params.get("at"))))

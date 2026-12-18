@@ -1,3 +1,4 @@
+import { option } from "./controls.mjs"
 // Effect UI server views (docs/libraries.md). Keep one source for the landing
 // page, the docs and the interactive, script-free benchmark comparison.
 import { instrument } from "./instrument.mjs"
@@ -114,7 +115,10 @@ export function benchmarkSummary(h) {
     h.div.children(
       h.h2.attr("id", "results-heading").children("Time to first failure"),
       h.p.class("metric").children(h.span.children(percent(wait)), " sooner"),
-      h.p.children("Average wait · Job order simulation")
+      h.p.children("Average wait · Job order simulation"),
+      h.p.class("sample-size").children(report.repos.length + " repositories · " + data.totalEvaluatedHoldoutRuns +
+        " changes simulated · " + signals + " changes with new failures"),
+      h.a.attr("href", "/docs/about/benchmarks#fail-fast").children("Explore the benchmark →")
     ),
     h.div.class("diagram summary-diagram").children("{{fail-fast}}")
   )
@@ -162,14 +166,8 @@ function skipping(h) {
 }
 
 export function comparisons(h) {
-  const choice = row => {
-    const radio = h.input.attr("type", "radio").attr("name", "workers").attr("value", String(row.workers))
-      .attr("aria-label", row.workers + (row.workers === 1 ? " worker" : " workers"))
-    return h.label.children(
-      row === primary ? radio.attr("checked", "") : radio,
-      h.span.children(String(row.workers))
-    )
-  }
+  const choice = row => option(h, "workers", String(row.workers), String(row.workers), row === primary,
+    row.workers + (row.workers === 1 ? " worker" : " workers"))
   const pair = row => h.div.class("worker-result result-" + row.workers).children(
     chart(h, timing(row, "p50Ms"), "Median", "Time to first new failure", "fail"),
     chart(h, timing(row, "p95Ms"), "Slow runs", "95th percentile", "fail")
@@ -233,12 +231,14 @@ export function comparisons(h) {
   )
 }
 
+export const schedules = h => instrument(h, evidence, reuse, chart)
+
 export function examples(h) {
   return h.div.class("reuse-section").attr("id", "reuse-work").children(
     h.div.class("section-heading").children(h.h2.children("More examples")),
     h.p.class("explain").children("Compare ", h.a.attr("href", "#warm-local-checks-on-whatsabi").children("warm and clean runs on WhatsABI"),
       ", inspect a Vite job schedule or see how often an early prediction held up."),
-    instrument(h, evidence, reuse, chart),
+    schedules(h),
     h.a.class("action-link").attr("href", "/docs/getting-started/quickstart").children("Benchmark your repo ↗")
   )
 }

@@ -20,7 +20,7 @@ test("submit both services from the landing page, with and without scripts", asy
     const page = await browser.newPage({ javaScriptEnabled: width > 320, viewport: { width, height: 850 } })
     page.setDefaultTimeout(4000)
     await page.goto(origin)
-    await page.getByRole("link", { name: "Work with us" }).click()
+    await page.getByRole("link", { name: "Contact", exact: true }).click()
     assert.equal(page.url(), origin + "/contact")
     const form = page.locator(".inquiry form")
     const send = form.getByRole("button")

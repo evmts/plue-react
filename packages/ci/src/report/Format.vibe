@@ -649,7 +649,7 @@ export const failedSteps = (commit: ReplayCommit): ReadonlyArray<FailedStep> => 
   for (const [way, totals] of runs) {
     for (const failure of totals?.failures ?? []) {
       const key = JSON.stringify([failure.step, String(failure.exitCode), failure.reason])
-      const entry = found.get(key) ?? { ways: [], failure }
+      const entry = found.get(key) ?? { ways: new Array<string>(), failure }
       if (!entry.ways.includes(way)) entry.ways.push(way)
       found.set(key, entry)
     }

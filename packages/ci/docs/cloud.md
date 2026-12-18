@@ -3,7 +3,7 @@ title: "Smithers Cloud"
 description: "How to use Smithers Cloud (Alpha): shared cloud cache, deduplicated agent runs, hosted runners, safe PR caching, and automatic failure ordering."
 ---
 
-**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](/invite) for a guided trial on an approved repository. We confirm the scope and limits before activation. A request alone does not activate access.
+**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](https://ci.smithers.sh/invite) for a guided trial on an approved repository. We confirm the scope and limits before activation. A request alone does not activate access.
 
 {{cloud-arch}}
 
@@ -11,7 +11,7 @@ description: "How to use Smithers Cloud (Alpha): shared cloud cache, deduplicate
 
 Sponsored trials require no card and end without a charge. Continuing on a paid plan requires an explicit purchase. Local checks remain available after expiry.
 
-Prepaid Cloud credit pays for compute on an enabled account. A top-up does not activate team CI, enable GitHub checks or renew a trial. Check your invitation for the repositories and services included. [Contact us](/contact) about a deployment for your team.
+Prepaid Cloud credit pays for compute on an enabled account. A top-up does not activate team CI, enable GitHub checks or renew a trial. Check your invitation for the repositories and services included. [Contact us](https://ci.smithers.sh/contact) about a deployment for your team.
 
 ## How to use Smithers Cloud features
 

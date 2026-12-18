@@ -1,3 +1,5 @@
+import { option } from "./controls.mjs"
+
 // Paired schedules from the same nine historical jobs. Compute placement
 // from durations in both orders and draw them on a shared time scale.
 const clock = ms => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0")
@@ -40,10 +42,7 @@ export function instrument(h, evidence, reuse, chart) {
       ))
     )
   )
-  const tab = (name, id) => {
-    const input = h.input.attr("type", "radio").attr("name", "example").attr("value", id)
-    return h.label.children(id === "reuse" ? input.attr("checked", "") : input, h.span.children(name))
-  }
+  const tab = (name, id) => option(h, "example", id, name, id === "reuse")
   const point = ranked.find(x => x.risk === 75)
   const matrix = Array.from({ length: point.active }, (_, i) => h.i.class(i < point.green ? "clean" : "late").children(""))
   return h.fieldset.class("instrument").children(

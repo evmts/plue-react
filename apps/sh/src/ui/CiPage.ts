@@ -1,6 +1,7 @@
 import { Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
+import { tokens } from "../../../../packages/ci/scripts/site/theme.ts"
 import license from "../../../../packages/ci/scripts/site/fonts/OFL.txt?url"
 import { CiRun, type CiResult } from "../protocol/CiRun.ts"
 import { adjacent, duration, layout, previousWork, selectedResult } from "./CiLayout.ts"
@@ -186,6 +187,12 @@ function view(h: H, model: Model, example: boolean) {
 
 export function mountCi(root: HTMLElement, example?: Stream.Stream<CiRun>) {
   document.title = "Smithers CI"
+  if (!document.getElementById("ci-theme")) {
+    const style = document.createElement("style")
+    style.id = "ci-theme"
+    style.textContent = tokens
+    document.head.append(style)
+  }
   const link = document.createElement("link")
   link.rel = "license"
   link.href = license

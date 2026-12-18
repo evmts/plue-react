@@ -1,0 +1,53 @@
+.home {
+  --gutter: clamp(20px, 3.5vw, 50px);
+  width: min(1200px, calc(100% - 48px)); font: 16px/1.5 var(--sans);
+  letter-spacing: -.018em; font-variant-numeric: tabular-nums
+}
+.home :is(a, button, summary, input) { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.home :where(a, summary):where(:not(.action)) { color: inherit; text-decoration: none }
+@media (prefers-reduced-motion: no-preference) {
+  .home a, .home button { transition: color .18s, background-color .18s, border-color .18s }
+}
+.home :is(section, main, .dock) { scroll-margin-top: 32px }
+.home .skip { position: absolute; left: 12px; top: -100px; padding: 12px; z-index: 4; background: var(--paper) }
+.home .skip:focus-visible { top: 12px }
+.home header, .home footer { padding: 12px 32px; border-color: var(--line); min-height: 72px }
+.home header:has(+ .hero) { border-bottom: 0 }
+.home .logo { gap: 13px; min-height: var(--target) }
+.home .logo svg { width: 122px }
+.home .logo b { font: 550 16px/1.15 var(--sans); letter-spacing: -.055em; padding-left: 13px; border-color: var(--rule) }
+.home nav { gap: 30px; color: var(--lead); font-size: 14px; font-weight: 480 }
+.home nav a, .home footer a { display: inline-flex; align-items: center; min-height: var(--target) }
+.home nav a:hover, .home footer a:hover { color: var(--ink) }
+.home nav a:last-child { color: var(--ink); font-weight: 550 }
+.home footer { font-size: 14px; color: var(--muted); padding-block: 24px }
+.home footer.home-footer { justify-content: center; gap: var(--space-5) }
+.home footer.home-footer a { font-weight: 500; color: var(--muted) }
+.home footer.home-footer a:hover { color: var(--ink) }
+.home .invite a { color: var(--green); text-decoration: underline; font-weight: 550 }
+@media(max-width:960px) {
+  .home { width: calc(100% - 48px) }
+  .home nav { gap: 20px }
+}
+@media(max-width:760px) {
+  .home { width: calc(100% - 32px) }
+  .home header, .home footer { padding-inline: 10px }
+  .home nav { gap: 16px; font-size: 13px }
+  .home .logo svg { width: 100px }
+  .home .logo { gap: 8px }
+  .home .logo b { padding-left: 8px; font-size: 13px }
+}
+@media(max-width:650px) {
+  .home footer { flex-wrap: wrap; gap: 8px; font-size: 12px }
+}
+@media(max-width:560px) {
+  .home { width: calc(100% - 24px); --gutter: 18px }
+  .home header { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 8px 4px; min-height: 62px }
+  .home nav { width: auto; gap: 13px; font-size: 12px }
+  .home .logo svg { width: 88px }
+}
+@media(max-width:388px) {
+  .home .logo svg { width: 70px }
+  .home nav { gap: 9px; font-size: 11px }
+  .home nav a[href="#demo"] { display: none }
+}

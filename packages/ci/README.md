@@ -11,7 +11,15 @@ Smithers CI specializes in TypeScript projects and works with any CI—starting 
 - **Bring your own agent:** Plugs into Claude Code, Codex, Cursor, OpenCode, Pi, Gemini CLI, Copilot, or Windsurf via MCP server or agent skill (`$smithers-ci`).
 - **Configure CI as code:** Type-safe CI pipelines in TypeScript (`PACKAGE.ts`) that run identically locally and in CI—no YAML.
 
-Website & docs: [ci.smithers.sh](https://ci.smithers.sh)
+[Website and docs](https://ci.smithers.sh)
+
+For a local benchmark, use a trusted TypeScript repository on Linux with working bubblewrap and Node.js 26.4+. Fetch at least 11 first-parent commits for one warmup and ten measured commits.
+
+```sh
+bunx smithers-ci@1.0.0-rc.23 --commits 10
+```
+
+With npm, run `npx smithers-ci@1.0.0-rc.23 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable.
 
 ---
 

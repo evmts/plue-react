@@ -12,7 +12,7 @@ const origin = "https://ci.smithers.sh"
 
 test("a developer can report a problem or contact support on every guide, including the launch article", () => {
   for (const [path, html] of pages) {
-    if (path === "index.html" || path === "contact.html" || path === "invite.html") continue
+    if (!path.startsWith("docs") && !path.startsWith("blog/")) continue
     for (const marker of ['id="report-issue"', 'href="/contact"', 'href="mailto:support@smithers.sh"', endpoint]) {
       assert.ok(html.includes(marker), path + " is missing " + marker)
     }

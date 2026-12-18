@@ -1,3 +1,4 @@
+import { tokens } from "./theme.ts"
 // Public sites use the same Effect UI server renderer, wordmark and self-hosted fonts.
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
@@ -22,3 +23,23 @@ export async function renderView(name, view) {
   if (!html.includes("<main")) throw new Error("Failed to render " + name)
   return html
 }
+
+export function illustrations(html, earlyPercent) {
+  return html.replace(/{{(mark|copy|classifier|affected|early|circuit|fail-fast|agents|cloud-arch|ci-as-code|agent-run)}}/g, (_, name) =>
+    asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
+}
+
+// Load only the layers a surface uses. The playground combines the same
+// layers in its iframe without embedding each font once per component.
+const base = ["tokens", "style.css", "controls.css"]
+const product = [...base, "fonts", "brand.css"]
+const guide = [...base, "guide.css", "diagrams.css"]
+export const layers = {
+  home: [...product, "home.css", "diagrams.css"],
+  forms: [...product, "forms.css"],
+  guide,
+  charts: [...guide, "charts.css", "instrument.css"]
+}
+
+export const sheet = name => name === "tokens" ? tokens : name === "fonts" ? typography() : asset(name)
+export const siteStyles = surface => layers[surface].map(sheet).join("\n")

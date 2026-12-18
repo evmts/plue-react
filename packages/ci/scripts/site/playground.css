@@ -1,0 +1,79 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+.lab { margin: 0; font: 14px/1.5 var(--sans); letter-spacing: -.012em; background: var(--paper); color: var(--ink) }
+.layout { display: grid; grid-template-columns: 246px minmax(0,1fr); grid-template-rows: 68px 1fr; min-height: 100dvh }
+header, .brand, .toolbar, .devices, .usage > div, nav a, .search, button { display: flex; align-items: center }
+header { grid-column: 1/-1; border-bottom: 1px solid var(--line); padding: 0 28px; gap: 22px; font-weight: 530 }
+.brand { color: inherit; gap: 12px; text-decoration: none; font-size: 15px }
+.brand svg { width: 104px; fill: currentColor }
+.brand b { padding-left: 12px; border-left: 1px solid var(--rule) }
+header > span { color: var(--muted) }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit }
+button, select { border: 1px solid transparent; border-radius: var(--r-1); cursor: pointer; min-height: 34px; background: transparent; gap: 7px; padding: 6px 9px; font-size: 13px; font-weight: 500 }
+button:hover, nav a:hover { background: var(--wash); color: var(--ink) }
+select, #share { border-color: var(--line); background: var(--surface) }
+select:hover, #share:hover { border-color: var(--rule) }
+#share { margin-left: auto }
+svg:not(.brand svg) { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65; fill: none; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+aside { border-right: 1px solid var(--line); padding: 24px 16px }
+.search { color: var(--muted); padding: 0 10px; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--wash); height: 38px }
+.search:focus-within { outline: 2px solid var(--focus) }
+.search input { border: 0; background: transparent; min-width: 0; width: 100%; font-size: 13px; outline: none; padding: 0 }
+.search input::placeholder { color: var(--muted) }
+kbd { font: 12px var(--mono); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface) }
+nav h2 { margin: 28px 10px 9px; font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .065em }
+nav a { text-decoration: none; color: var(--lead); padding: 9px 10px; gap: 11px; font-weight: 460; border-radius: var(--r-1) }
+nav a[aria-current] { color: var(--green); background: var(--soft); font-weight: 580 }
+main { width: min(100%, 1440px); margin-inline: auto; padding: clamp(24px,3.6vw,56px); min-width: 0 }
+h1 { font-size: clamp(28px,3vw,40px); line-height: 1.1; letter-spacing: -.05em; font-weight: 610; margin: 0 }
+h1:focus { outline: none !important }
+#help { color: var(--muted); font-size: 15px; margin: 10px 0 28px; text-wrap: pretty }
+.bench { border: 1px solid var(--line); border-radius: var(--r-3); overflow: clip; box-shadow: 0 2px 4px var(--shadow) }
+.toolbar { gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--surface) }
+.devices { padding: 2px; gap: 2px; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-2) }
+.devices button { min-height: 30px; padding: 5px 8px; color: var(--muted) }
+.devices button[aria-pressed=true] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 4px var(--shadow); border-color: var(--line) }
+#width { margin-right: auto; color: var(--muted); font: 12px var(--mono); padding-left: 4px }
+.canvas { background: radial-gradient(var(--rule) .7px,transparent .9px) center/14px 14px var(--wash) }
+iframe { display: block; margin: auto; border: 0; width: 100%; max-width: 100%; height: clamp(420px,53vh,660px); box-shadow: 0 0 0 1px var(--line) }
+iframe[data-device=phone] { width: 390px }
+iframe[data-device=tablet] { width: 768px }
+body:has(.expanded) { overflow: hidden }
+.expanded { position: fixed; inset: 0; z-index: 1; border: 0; border-radius: 0; display: grid; grid-template-rows: auto 1fr }
+.expanded iframe { height: 100% }
+.usage { margin-top: 28px }
+.usage > div { gap: 14px }
+.usage h2 { font-size: 17px; margin: 0; font-weight: 570; letter-spacing: -.025em }
+#source { color: var(--muted); text-decoration: none; font: 12px var(--mono); margin-right: auto }
+#source:hover { text-decoration: underline }
+.usage pre { background: var(--wash); padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--r-2); overflow: auto; margin: 10px 0 0 }
+.usage code { font: 13px/1.7 var(--mono); color: var(--green) }
+#notice:not(:empty) { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); max-width: 90vw; overflow-wrap: anywhere; padding: 10px 16px; border-radius: var(--r-2); background: var(--ink); color: var(--paper); z-index: 2 }
+@media (max-width: 1000px) {
+  .layout { display: block }
+  header { height: 60px; padding: 0 16px }
+  aside { padding: 16px 16px 8px; border-bottom: 1px solid var(--line); border-right: 0 }
+  nav { display: flex; overflow: auto; padding-block: 8px 0; scrollbar-width: thin }
+  nav section { display: contents }
+  nav a { white-space: nowrap; padding: 9px 12px; outline-offset: -3px !important }
+  nav h2, kbd { display: none }
+  main { padding: 24px 16px }
+}
+@media (max-width: 620px) {
+  header > span, #width { display: none }
+  .toolbar { padding: 8px; gap: 4px; flex-wrap: wrap }
+  .devices { margin-right: auto }
+  #variant:not([hidden]) { order: 1; width: 100% }
+  .toolbar button, select { padding-inline: 5px }
+  .devices button { padding-inline: 5px }
+  .usage > div { flex-wrap: wrap; gap: 4px }
+  #copy { font-size: 12px; padding: 3px }
+  #help { font-size: 14px; margin-bottom: 18px }
+  iframe { height: 550px }
+}
+iframe[data-sample=run], iframe[data-sample=forms] { height: 760px }
+.expanded iframe[data-sample] { height: 100% }
+#props { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: var(--space-4); margin-top: var(--space-5) }
+#props label { color: var(--muted); font-size: 13px }
+#props input { display: block; width: 100%; padding: 9px 12px; border: 1px solid var(--rule); border-radius: var(--r-1); margin-top: 6px; color: var(--ink); background: var(--surface); font-size: 16px }
+#props input:disabled { opacity: .6 }

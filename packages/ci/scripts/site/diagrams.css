@@ -1,0 +1,50 @@
+.aff-pulses, .cls-arrow-pulse, .erl-ping, .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .aff-pulses { opacity: 1 }
+  .aff-flow-1 { stroke-dasharray: 18 90; animation: aff-dash-1 4.6s ease-in-out infinite }
+  .aff-flow-2 { stroke-dasharray: 22 120; animation: aff-dash-2 4.6s ease-in-out infinite }
+  .aff-run-1 { animation: aff-run-1 4.6s ease-in-out infinite }
+  .aff-run-2 { animation: aff-run-2 4.6s ease-in-out infinite }
+  .aff-check, .aff-reused { animation: aff-reuse 4.6s ease-in-out infinite }
+
+  .cls-card-1 { animation: cls-stack 5.2s ease-in-out infinite }
+  .cls-arrow-pulse { opacity: 1; stroke-dasharray: 16 70; animation: cls-dash 5.2s ease-in-out infinite }
+  .cls-top-bg, .cls-row-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
+  .cls-row-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
+  .cls-row-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
+
+  .erl-line-1 { stroke-dasharray: 280; animation: erl-draw-1 5.8s ease-in-out infinite }
+  .erl-line-2 { animation: erl-draw-2 5.8s linear infinite }
+  .erl-ping { transform-box: fill-box; transform-origin: center; animation: erl-ping 5.8s ease-out infinite }
+  .erl-signal-label, .erl-draft, .erl-stem { animation: erl-signal 5.8s ease-in-out infinite }
+  .erl-done, .erl-verified-label { animation: erl-done 5.8s ease-in-out infinite }
+
+  .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 1 }
+  .byoa-flow-1 { stroke-dasharray: 20 150; animation: byoa-dash 5.6s ease-in-out infinite 0s }
+  .byoa-flow-2 { stroke-dasharray: 20 120; animation: byoa-dash 5.6s ease-in-out infinite .9s }
+  .byoa-flow-3 { stroke-dasharray: 20 140; animation: byoa-dash 5.6s ease-in-out infinite 1.8s }
+  .byoa-flow-4 { stroke-dasharray: 20 160; animation: byoa-dash 5.6s ease-in-out infinite 2.7s }
+  .byoa-out-1 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite .6s }
+  .byoa-out-2 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite 2.1s }
+  .byoa-cap-1 { animation: byoa-cap 5.6s ease-in-out infinite .8s }
+  .byoa-cap-2 { animation: byoa-cap 5.6s ease-in-out infinite 1.8s }
+  .byoa-cap-3 { animation: byoa-cap 5.6s ease-in-out infinite 2.8s }
+}
+@keyframes aff-dash-1 { 0% { stroke-dashoffset: 30; opacity: 0 } 12% { opacity: 1 } 45% { stroke-dashoffset: -75; opacity: 1 } 55%, 100% { stroke-dashoffset: -75; opacity: 0 } }
+@keyframes aff-dash-2 { 0%, 10% { stroke-dashoffset: 34; opacity: 0 } 22% { opacity: 1 } 58% { stroke-dashoffset: -110; opacity: 1 } 68%, 100% { stroke-dashoffset: -110; opacity: 0 } }
+@keyframes aff-run-1 { 0%, 26% { opacity: .55 } 38%, 86% { opacity: 1 } 100% { opacity: .55 } }
+@keyframes aff-run-2 { 0%, 38% { opacity: .55 } 50%, 86% { opacity: 1 } 100% { opacity: .55 } }
+@keyframes aff-reuse { 0%, 48% { opacity: .4 } 62%, 88% { opacity: 1 } 100% { opacity: .4 } }
+@keyframes cls-stack { 0%, 100% { transform: translate(0, 0) } 18% { transform: translate(-2px, -2px) } 36% { transform: translate(0, 0) } }
+@keyframes cls-dash { 0%, 12% { stroke-dashoffset: 24; opacity: 0 } 24% { opacity: 1 } 48% { stroke-dashoffset: -60; opacity: 1 } 58%, 100% { stroke-dashoffset: -60; opacity: 0 } }
+@keyframes cls-rank-1 { 0%, 34% { opacity: .45 } 48%, 88% { opacity: 1 } 100% { opacity: .45 } }
+@keyframes cls-rank-2 { 0%, 44% { opacity: .5 } 58%, 88% { opacity: 1 } 100% { opacity: .5 } }
+@keyframes cls-rank-3 { 0%, 54% { opacity: .5 } 68%, 88% { opacity: 1 } 100% { opacity: .5 } }
+@keyframes erl-draw-1 { 0%, 6% { stroke-dashoffset: 280 } 36%, 92% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: 280 } }
+@keyframes erl-draw-2 { 0%, 38% { opacity: .2 } 52%, 92% { opacity: 1 } 100% { opacity: .2 } }
+@keyframes erl-ping { 0%, 34% { opacity: 0; transform: scale(1) } 40% { opacity: .85; transform: scale(1) } 64% { opacity: 0; transform: scale(2.1) } 100% { opacity: 0; transform: scale(2.1) } }
+@keyframes erl-signal { 0%, 30% { opacity: .45 } 42%, 92% { opacity: 1 } 100% { opacity: .45 } }
+@keyframes erl-done { 0%, 64% { opacity: .35 } 76%, 92% { opacity: 1 } 100% { opacity: .35 } }
+@keyframes byoa-dash { 0% { stroke-dashoffset: 28; opacity: 0 } 12% { opacity: .95 } 42% { stroke-dashoffset: -145; opacity: .95 } 52%, 100% { stroke-dashoffset: -145; opacity: 0 } }
+@keyframes byoa-out { 0%, 10% { stroke-dashoffset: 18; opacity: 0 } 25% { opacity: 1 } 55% { stroke-dashoffset: -48; opacity: 1 } 65%, 100% { stroke-dashoffset: -48; opacity: 0 } }
+@keyframes byoa-cap { 0%, 18% { opacity: .6 } 32%, 62% { opacity: 1 } 82%, 100% { opacity: .6 } }

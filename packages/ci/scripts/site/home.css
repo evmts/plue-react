@@ -1,42 +1,3 @@
-.home {
-  --paper: #fff; --surface: #fff; --ink: #111113; --muted: #626268; --lead: #535359;
-  --green: #00835a; --fill: #059669; --soft: #ecfdf5; --rule: #c5c7ca; --line: #e7e7ea; --wash: #fafafa;
-  --bad: #bc3036; --focus: #1570ef; --mono: GeistMono, Menlo, monospace;
-  /* Use the shared Smithers radii in this standalone stylesheet. */
-  --r-1: 6px; --r-3: 12px; --r-full: 999px;
-  --gutter: clamp(20px, 3.5vw, 50px);
-  color-scheme: light dark; background: var(--paper); color: var(--ink);
-  width: min(1200px, calc(100% - 48px)); font: 16px/1.5 Geist, Arial, sans-serif;
-  letter-spacing: -.018em; font-variant-numeric: tabular-nums
-}
-@media (prefers-color-scheme: dark) {
-  .home {
-    --paper: #080808; --surface: #101011; --ink: #fafafa; --muted: #aaaab1; --lead: #b4b4bb;
-    --green: #4cdeb0; --fill: #11aa7d; --soft: #072f24; --rule: #47474b; --line: #29292c; --wash: #0c0c0d;
-    --bad: #ff8585; --focus: #75baff
-  }
-}
-.home :is(a, button, summary, input) { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
-.home :is(a, summary) { color: inherit; text-decoration: none }
-.home a, .home button { transition: color .18s, background-color .18s, border-color .18s }
-.home :is(section, main, .dock) { scroll-margin-top: 32px }
-.home .skip { position: absolute; left: 12px; top: -100px; padding: 12px; z-index: 4; background: var(--paper) }
-.home .skip:focus-visible { top: 12px }
-.home header, .home footer { padding: 12px 32px; border-color: var(--line); min-height: 72px }
-.home header:has(+ .hero) { border-bottom: 0 }
-.home footer .mobile { display: none }
-.home .logo { gap: 13px; min-height: 44px }
-.home .logo svg { width: 122px }
-.home .logo b { font: 550 16px/1.15 Geist, sans-serif; letter-spacing: -.055em; padding-left: 13px; border-color: var(--rule) }
-.home nav { gap: 30px; color: var(--lead); font-size: 14px; font-weight: 480 }
-.home nav a, .home footer a { display: inline-flex; align-items: center; min-height: 44px }
-.home nav a:hover, .home footer a:hover { color: var(--ink) }
-.home nav a:last-child { color: var(--ink); font-weight: 550 }
-.home footer { font-size: 14px; color: var(--muted); padding-block: 24px }
-.home footer.home-footer { justify-content: center }
-.home footer.home-footer a { font-weight: 500; color: var(--muted) }
-.home footer.home-footer a:hover { color: var(--ink) }
-.home footer:not(.home-footer) a:first-child { font-weight: 650; color: var(--ink) }
 .pitch { padding: clamp(64px, 8.2vh, 108px) 28px 0; text-align: center }
 .hero h1 { margin: 0 auto 24px; font-size: clamp(54px, 7.65vw, 100px); font-weight: 625; line-height: 1.04; letter-spacing: -.056em; word-spacing: .035em }
 .hero h1 em, .hero h1 span { display: inline-block; white-space: nowrap }
@@ -53,20 +14,15 @@
 .pitch .requirements { margin: 12px auto 0; max-width: 33em; font-size: 14px; line-height: 1.5; color: var(--lead); text-wrap: balance }
 .dock { margin: 28px auto 0 }
 .local-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; align-items: start; position: relative }
-.cloud { margin: 36px auto 0; color: var(--lead); font-size: 15px; text-wrap: balance }
-.cloud strong { color: var(--ink); font-weight: 550 }
-.cloud span { display: block; margin: 5px auto 0; max-width: 56ch; color: var(--muted); font-size: 13px }
-.home :is(.cloud, .invite) a { color: var(--green); text-decoration: underline; font-weight: 550 }
 .home .prompt { display: flex; gap: 0; padding: 0; margin: 0; color: var(--ink); background: none }
 .home .prompt details { margin: 0 }
 .home .prompt summary::-webkit-details-marker { display: none }
 .home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
-  font: 520 14px/20px Geist, sans-serif; border: 1px solid var(--rule); border-radius: 14px; padding: 0 20px;
-  height: 46px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 520; border-radius: 14px;
+  height: 46px; white-space: nowrap;
   box-shadow: 0 1px 3px #0001, 0 1px 2px -1px #0002
 }
-.home .prompt button:not([hidden]) { background: var(--ink); color: var(--paper); border-color: var(--ink); gap: 14px; min-width: 232px }
-.home .prompt button:hover { background: color-mix(in srgb,var(--ink) 88%, var(--paper)) }
+.home .prompt button:not([hidden]) { gap: 14px; min-width: 232px }
 .agents { display: inline-flex; gap: 4px; align-items: center }
 .agents img { width: 20px; height: 20px; object-fit: contain; filter: brightness(0) invert(1) }
 @media (prefers-color-scheme: dark) { .agents img { filter: brightness(0) } }
@@ -81,7 +37,7 @@
   .prompt button:is(:hover, :focus-visible) .agents img:nth-child(even) { transform: rotate(10deg) translateY(-1px) }
 }
 .home .prompt summary.hint {
-  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: 92vw; height: 32px;
+  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: 92vw; height: 32px; min-height: 0; background: none;
   display: block; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; font: 12px/16px var(--mono);
   border: 0; border-radius: 0; box-shadow: none; color: var(--muted)
 }
@@ -89,11 +45,10 @@
 @media (hover: hover) {
   .prompt:not(:hover, :focus-within) details:not([open]) .hint:not(.copied) { visibility: hidden }
 }
-.home .prompt p { position: absolute; z-index: 2; top: calc(100% + 32px); left: 50%; transform: translateX(-50%);
+.home .prompt p { margin-top: 0; position: absolute; z-index: 2; top: calc(100% + 32px); left: 50%; transform: translateX(-50%);
   width: min(600px, 90vw); max-height: 360px; overflow: auto; background: var(--surface); color: var(--lead);
   border: 1px solid var(--rule); padding: 18px 20px; border-radius: var(--r-3); box-shadow: 0 8px 30px #0002;
   text-align: left; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; user-select: text; overscroll-behavior: contain }
-.home .preview-link:hover { background: var(--wash); border-color: var(--muted) }
 /* The file and test rows share a centerline with the three traces on the chip. */
 .circuit { margin: 24px auto 56px; position: relative; isolation: isolate; min-width: 0; display: grid;
   grid-template-columns: auto auto; justify-content: space-between; padding-inline: 8%; align-items: center; min-height: clamp(272px,25vw,310px) }
@@ -105,28 +60,26 @@
 .vertical .pulse { stroke-width: 7 }
 .edits, .decisions { display: grid; justify-self: center; font: 14px/1.2 var(--mono);
   box-shadow: 0 8px 24px #10182809; padding: 0 12px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3) }
-.edits > p, .decisions > p { font: 580 14px/1.25 Geist,sans-serif; color: var(--ink); margin: 0; padding: 16px 10px 12px }
+.edits > p, .decisions > p { font: 580 14px/1.25 var(--sans); color: var(--ink); margin: 0; padding: 16px 10px 12px }
 .edits { width: 226px }
-.edits label { position: relative; display: grid }
-.edits input, .package-example input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.edits label { display: grid }
 .edits span, .plan div { min-height: 48px; padding: 0 10px; align-items: center; border-radius: var(--r-1) }
 .edits span { pointer-events: none; display: flex; gap: 10px }
 .edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--rule); border-radius: 50% }
 .edits label:hover span { background: var(--wash) }
 .edits :checked + span { background: var(--soft); color: var(--green) }
 .edits :checked + span::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px var(--soft) }
-.edits :focus-visible + span { outline: 2px solid var(--focus) }
 .decisions { width: 290px }
 .plan .reason { position: absolute; max-width: none; top: calc(100% + 12px); left: 0; width: 100%; text-align: center;
-  color: var(--muted); font: 420 14px/1.5 Geist,sans-serif; letter-spacing: -.01em; text-wrap: balance }
+  color: var(--muted); font: 420 14px/1.5 var(--sans); letter-spacing: -.01em; text-wrap: balance }
 .circuit .plan { display: none }
 .circuit:has([value="cart.ts"]:checked) [data-edit="cart.ts"],
 .circuit:has([value="profile.ts"]:checked) [data-edit="profile.ts"],
 .circuit:has([value="tsconfig.json"]:checked) [data-edit="tsconfig.json"] { display: grid }
 .plan div { display: grid; text-align: left; grid-template-columns: 1fr auto; gap: 2px 6px; align-content: center }
-.plan small { grid-column: 1 / -1; font: 12px/1.2 Geist,sans-serif; color: var(--lead) }
+.plan small { grid-column: 1 / -1; font: 12px/1.2 var(--sans); color: var(--lead) }
 .plan code { font: inherit; color: inherit; padding: 0; background: none }
-.plan span { font: 500 13px/1.2 Geist,sans-serif; letter-spacing: -.01em; white-space: nowrap; color: var(--muted) }
+.plan span { font: 500 13px/1.2 var(--sans); letter-spacing: -.01em; white-space: nowrap; color: var(--muted) }
 .plan[data-edit="cart.ts"] .run:first-child span { font-weight: 580; color: var(--paper); background: var(--ink); padding: 3px 6px; border-radius: var(--r-1) }
 .plan .reuse { background: var(--soft); color: var(--green) }
 .plan .reuse span { color: inherit }
@@ -190,56 +143,6 @@
 @keyframes ff-step-u3 { 0%, 56% { opacity: .4 } 68%, 93% { opacity: 1 } 100% { opacity: .4 } }
 @keyframes ff-step-u4 { 0%, 70% { opacity: .35 } 82%, 93% { opacity: 1 } 100% { opacity: .35 } }
 @keyframes ff-callout { 0%, 44% { opacity: 0 } 52%, 92% { opacity: 1 } 100% { opacity: 0 } }
-.aff-pulses, .cls-arrow-pulse, .erl-ping, .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 0 }
-@media (prefers-reduced-motion: no-preference) {
-  .aff-pulses { opacity: 1 }
-  .aff-flow-1 { stroke-dasharray: 18 90; animation: aff-dash-1 4.6s ease-in-out infinite }
-  .aff-flow-2 { stroke-dasharray: 22 120; animation: aff-dash-2 4.6s ease-in-out infinite }
-  .aff-run-1 { animation: aff-run-1 4.6s ease-in-out infinite }
-  .aff-run-2 { animation: aff-run-2 4.6s ease-in-out infinite }
-  .aff-check, .aff-reused { animation: aff-reuse 4.6s ease-in-out infinite }
-
-  .cls-card-1 { animation: cls-stack 5.2s ease-in-out infinite }
-  .cls-arrow-pulse { opacity: 1; stroke-dasharray: 16 70; animation: cls-dash 5.2s ease-in-out infinite }
-  .cls-top-bg, .cls-row-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
-  .cls-row-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
-  .cls-row-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
-
-  .erl-line-1 { stroke-dasharray: 280; animation: erl-draw-1 5.8s ease-in-out infinite }
-  .erl-line-2 { animation: erl-draw-2 5.8s linear infinite }
-  .erl-ping { transform-box: fill-box; transform-origin: center; animation: erl-ping 5.8s ease-out infinite }
-  .erl-signal-label, .erl-draft, .erl-stem { animation: erl-signal 5.8s ease-in-out infinite }
-  .erl-done, .erl-verified-label { animation: erl-done 5.8s ease-in-out infinite }
-
-  .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 1 }
-  .byoa-flow-1 { stroke-dasharray: 20 150; animation: byoa-dash 5.6s ease-in-out infinite 0s }
-  .byoa-flow-2 { stroke-dasharray: 20 120; animation: byoa-dash 5.6s ease-in-out infinite .9s }
-  .byoa-flow-3 { stroke-dasharray: 20 140; animation: byoa-dash 5.6s ease-in-out infinite 1.8s }
-  .byoa-flow-4 { stroke-dasharray: 20 160; animation: byoa-dash 5.6s ease-in-out infinite 2.7s }
-  .byoa-out-1 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite .6s }
-  .byoa-out-2 { stroke-dasharray: 14 54; animation: byoa-out 5.6s ease-in-out infinite 2.1s }
-  .byoa-cap-1 { animation: byoa-cap 5.6s ease-in-out infinite .8s }
-  .byoa-cap-2 { animation: byoa-cap 5.6s ease-in-out infinite 1.8s }
-  .byoa-cap-3 { animation: byoa-cap 5.6s ease-in-out infinite 2.8s }
-}
-@keyframes aff-dash-1 { 0% { stroke-dashoffset: 30; opacity: 0 } 12% { opacity: 1 } 45% { stroke-dashoffset: -75; opacity: 1 } 55%, 100% { stroke-dashoffset: -75; opacity: 0 } }
-@keyframes aff-dash-2 { 0%, 10% { stroke-dashoffset: 34; opacity: 0 } 22% { opacity: 1 } 58% { stroke-dashoffset: -110; opacity: 1 } 68%, 100% { stroke-dashoffset: -110; opacity: 0 } }
-@keyframes aff-run-1 { 0%, 26% { opacity: .55 } 38%, 86% { opacity: 1 } 100% { opacity: .55 } }
-@keyframes aff-run-2 { 0%, 38% { opacity: .55 } 50%, 86% { opacity: 1 } 100% { opacity: .55 } }
-@keyframes aff-reuse { 0%, 48% { opacity: .4 } 62%, 88% { opacity: 1 } 100% { opacity: .4 } }
-@keyframes cls-stack { 0%, 100% { transform: translate(0, 0) } 18% { transform: translate(-2px, -2px) } 36% { transform: translate(0, 0) } }
-@keyframes cls-dash { 0%, 12% { stroke-dashoffset: 24; opacity: 0 } 24% { opacity: 1 } 48% { stroke-dashoffset: -60; opacity: 1 } 58%, 100% { stroke-dashoffset: -60; opacity: 0 } }
-@keyframes cls-rank-1 { 0%, 34% { opacity: .45 } 48%, 88% { opacity: 1 } 100% { opacity: .45 } }
-@keyframes cls-rank-2 { 0%, 44% { opacity: .5 } 58%, 88% { opacity: 1 } 100% { opacity: .5 } }
-@keyframes cls-rank-3 { 0%, 54% { opacity: .5 } 68%, 88% { opacity: 1 } 100% { opacity: .5 } }
-@keyframes erl-draw-1 { 0%, 6% { stroke-dashoffset: 280 } 36%, 92% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: 280 } }
-@keyframes erl-draw-2 { 0%, 38% { opacity: .2 } 52%, 92% { opacity: 1 } 100% { opacity: .2 } }
-@keyframes erl-ping { 0%, 34% { opacity: 0; transform: scale(1) } 40% { opacity: .85; transform: scale(1) } 64% { opacity: 0; transform: scale(2.1) } 100% { opacity: 0; transform: scale(2.1) } }
-@keyframes erl-signal { 0%, 30% { opacity: .45 } 42%, 92% { opacity: 1 } 100% { opacity: .45 } }
-@keyframes erl-done { 0%, 64% { opacity: .35 } 76%, 92% { opacity: 1 } 100% { opacity: .35 } }
-@keyframes byoa-dash { 0% { stroke-dashoffset: 28; opacity: 0 } 12% { opacity: .95 } 42% { stroke-dashoffset: -145; opacity: .95 } 52%, 100% { stroke-dashoffset: -145; opacity: 0 } }
-@keyframes byoa-out { 0%, 10% { stroke-dashoffset: 18; opacity: 0 } 25% { opacity: 1 } 55% { stroke-dashoffset: -48; opacity: 1 } 65%, 100% { stroke-dashoffset: -48; opacity: 0 } }
-@keyframes byoa-cap { 0%, 18% { opacity: .6 } 32%, 62% { opacity: 1 } 82%, 100% { opacity: .6 } }
 .cloud-section {
   border-top: 1px solid var(--line); padding: clamp(48px, 5vw, 76px) var(--gutter)
 }
@@ -253,7 +156,7 @@
 .home .cloud-docs-link:hover { text-decoration: underline }
 .summary p { color: var(--lead); font-size: 15px; text-wrap: pretty }
 .summary strong { display: block; font-size: 18px; font-weight: 550; margin-bottom: 8px }
-.summary .metric { margin: 12px 0; font: 510 clamp(36px,4vw,52px)/1.2 Geist,sans-serif; letter-spacing: -.045em; color: var(--ink) }
+.summary .metric { margin: 12px 0; font: 510 clamp(36px,4vw,52px)/1.2 var(--sans); letter-spacing: -.045em; color: var(--ink) }
 .summary .metric span { color: var(--green) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
@@ -284,7 +187,7 @@
 }
 .agent-chip img { width: 16px; height: 16px; object-fit: contain }
 .byoa .agent-logos + a {
-  display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px;
+  display: inline-flex; align-items: center; min-height: var(--target); margin-top: 10px;
   font-size: 14px; font-weight: 540; color: var(--green); text-underline-offset: 5px
 }
 .byoa .agent-logos + a:hover { text-decoration: underline }
@@ -297,14 +200,13 @@
   color: var(--muted); font: 500 13px var(--mono)
 }
 .package-example figcaption { grid-area: 1 / 1; padding-left: 20px }
-.package-example button { grid-area: 1 / 6; justify-self: end; justify-content: center; width: 44px; padding: 0; color: inherit; background: transparent }
+.package-example button { border: 0; cursor: pointer; min-height: var(--target); grid-area: 1 / 6; justify-self: end; justify-content: center; width: 44px; padding: 0; color: inherit; background: transparent }
 .package-example button::before { content: ""; height: 12px; border-left: 9px double }
 .package-example button.paused::before { height: 0; border: 6px solid transparent; border-right: 0; border-left: 10px solid currentColor }
-.package-example label { grid-row: 1; position: relative; text-align: center }
+.package-example label { grid-row: 1; text-align: center }
 .package-example label span { display: block; padding: 0 9px; line-height: 44px }
 .package-example button:hover, .package-example label:hover { color: var(--ink) }
 .package-example :checked + span { color: var(--green); box-shadow: inset 0 -2px }
-.package-example :focus-visible + span { outline: 2px solid var(--focus) }
 .package-example pre { grid-area: 2 / 1 / 3 / -1; visibility: hidden; margin: 0; padding: 20px; color: var(--ink); align-self: stretch; border-top: 1px solid var(--line) }
 .package-example label:has(:checked) + pre { visibility: visible }
 @media (prefers-reduced-motion: no-preference) {
@@ -327,7 +229,7 @@
 .ecosystem a { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-1); outline-offset: -2px }
 .ecosystem img { width: 28px; height: 28px; object-fit: contain }
 .ecosystem strong { text-align: center; font: 700 14px/1 var(--mono); letter-spacing: -.06em }
-.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 Geist, sans-serif; letter-spacing: -.075em; max-width: 4em }
+.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 var(--sans); letter-spacing: -.075em; max-width: 4em }
 .ecosystem a:is(:hover, :focus-visible) { color: var(--green); background: var(--soft) }
 .ecosystem-planned {
   margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
@@ -346,14 +248,14 @@
   .ecosystem-grid { grid-template-columns: repeat(7, minmax(0,64px)); row-gap: 0 }
 }
 @media(max-width:440px) {
-  .ecosystem a { min-height: 44px }
+  .ecosystem a { min-height: var(--target) }
   .ecosystem img { width: 24px; height: 24px }
   .ecosystem strong { font-size: 12px }
 }
 .hero h2 { font-weight: 490; font-size: clamp(26px,2.6vw,36px); letter-spacing: -.037em; line-height: 1.13; margin: 0 }
 .mechanism .lead { margin-top: 12px; font-size: 16px; max-width: 46ch }
 .mechanism .lead code { font-family: var(--mono); white-space: nowrap }
-.mechanism .lead + a, .summary a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: 14px; font-weight: 540; color: var(--green); text-underline-offset: 5px }
+.mechanism .lead + a, .summary a { display: inline-flex; align-items: center; min-height: var(--target); margin-top: 4px; font-size: 14px; font-weight: 540; color: var(--green); text-underline-offset: 5px }
 .mechanism .lead + a:hover, .summary a:hover { text-decoration: underline }
 .diagram { display: block; width: 100%; max-width: 520px; margin-inline: auto; font-weight: 540 }
 .diagram svg { display: block; width: 100%; overflow: visible }
@@ -362,10 +264,7 @@
 @media(max-width:1023px) {
   #ci-as-code { grid-template-columns: minmax(0,1fr); gap: 24px }
 }
-@media(max-width:960px) {
-  .home { width: calc(100% - 48px) }
-  .home nav { gap: 20px }
-}
+
 @media (min-width:761px) and (max-width:1070px) {
   .decisions { width: 246px }
   .edits { width: 196px }
@@ -375,14 +274,8 @@
   .wires svg { width: 106%; margin-left: -6% }
 }
 @media(max-width:760px) {
-  .home { width: calc(100% - 32px) }
-  .home header, .home footer { padding-inline: 10px }
   .pitch { padding: 42px 12px 0 }
   .hero h1 { font-size: 8vw }
-  .home nav { gap: 16px; font-size: 13px }
-  .home .logo svg { width: 100px }
-  .home .logo { gap: 8px }
-  .home .logo b { padding-left: 8px; font-size: 13px }
   .features { grid-template-columns: 1fr }
   .mechanism:nth-child(2) { border-left: 0 }
   #early, #agents, #try-now, .summary { grid-template-columns: 1fr; gap: 24px }
@@ -394,7 +287,7 @@
   .edits { box-shadow: none; grid-template-columns: repeat(3,minmax(0,1fr)); width: min(350px,100%); padding: 0; background: none; border: none }
   .edits > p, .decisions > p { width: 100%; text-align: center; padding: 0 0 8px }
   .edits p { grid-column: 1 / -1 }
-  .edits span { justify-content: center; padding: 0; font-size: clamp(11px,3.3vw,13px); min-height: 44px;
+  .edits span { justify-content: center; padding: 0; font-size: clamp(11px,3.3vw,13px); min-height: var(--target);
     border-radius: 0; box-shadow: inset 0 0 0 1px var(--line) }
   .edits label + label { margin-left: -1px }
   .edits label:first-of-type span { border-radius: var(--r-1) 0 0 var(--r-1) }
@@ -407,14 +300,8 @@
   .home .prompt p { width: min(380px,86vw) }
   .dock { margin-bottom: 44px }
 }
-@media(max-width:650px) {
-  .home footer { flex-wrap: wrap; gap: 8px; font-size: 12px }
-}
+
 @media(max-width:560px) {
-  .home { width: calc(100% - 24px); --gutter: 18px }
-  .home header { flex-direction: row; gap: 8px; padding: 8px 4px; min-height: 62px }
-  .home nav { width: auto; gap: 13px; font-size: 12px }
-  .home .logo svg { width: 88px }
   .pitch { padding: 32px 10px 0 }
   .hero h1 { font-size: min(14.8vw,70px); margin-bottom: 18px }
   .hero h1 em, .hero h1 span { display: block; padding-right: 0 }
@@ -435,52 +322,15 @@
   .summary .metric { font-size: min(9vw, 40px) }
 }
 @media(max-width:388px) {
-  .home .logo svg { width: 70px }
-  .home nav { gap: 9px; font-size: 11px }
   .local-actions { display: grid; grid-template-columns: max-content }
   .home .prompt { justify-content: center }
 }
 @media(forced-colors: active) {
   .hero h1 span { color: CanvasText }
-  .edits :checked + span { outline: 2px solid Highlight; outline-offset: -3px }
 }
-.inquiry { width: min(1100px, 100%); margin-inline: auto; padding: clamp(30px,4.2vw,62px); border-bottom: 1px solid var(--line) }
-.home .inquiry h1 { font-size: clamp(36px,4vw,54px); margin: 0 0 32px }
-.inquiry form:not([hidden]) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 7% }
-.invite .project { grid-template-columns: minmax(0,1fr) }
-.invite .about { display: grid; align-content: start; gap: 18px; color: var(--lead); text-wrap: pretty }
-.invite .about a { display: block; margin-bottom: 6px }
-.invite .about strong { color: var(--ink) }
-.invite small { color: var(--muted); font-size: 14px }
-.inquiry fieldset { min-width: 0; padding: 0; margin: 0; border: 0 }
-.inquiry legend, .project label { font-size: 14px; font-weight: 540; padding: 0 }
-.service { display: flex; gap: 12px; align-items: baseline; margin-top: 10px; padding: 16px; border-radius: 10px;
-  border: 1px solid var(--line); background: var(--surface); cursor: pointer }
-.service input { margin: 4px 0 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--green); align-self: flex-start }
-.service strong { font-weight: 570; letter-spacing: -.02em }
-.service span span { display: block; color: var(--lead); font-size: 14px; margin-top: 4px; text-wrap: pretty }
-.service:hover { border-color: var(--rule) }
-.service:has(:checked) { background: var(--soft); border-color: var(--green) }
-.project { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; align-content: start }
-.project > :is(label:has(textarea), .send, [role=alert]) { grid-column: 1 / -1 }
-.project input, .project textarea { display: block; margin-top: 10px; width: 100%; padding: 11px 14px;
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; color: var(--ink); font: 400 16px/1.45 Geist,sans-serif }
-.project textarea { resize: vertical; min-height: 108px }
-.project :is(input, textarea)::placeholder { color: var(--muted) }
-.send { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; color: var(--muted) }
-.send button { font: 550 14px/1 Geist,sans-serif; min-height: 46px; padding: 0 20px; border-radius: 8px; color: var(--paper); background: var(--ink) }
-.send button:hover { background: color-mix(in srgb,var(--ink) 82%, var(--paper)) }
-.send button:disabled { cursor: progress; opacity: .75 }
-.project [role=alert] { color: var(--bad); font-size: 14px }
-.project [role=alert]:empty { display: none }
-.confirmation { color: var(--green); padding-block: 14px }
-@media(max-width:960px) {
-  .inquiry form:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px }
+.summary .sample-size { font-size: 13px; color: var(--muted); margin-top: var(--space-2) }
+@media (max-width: 374px) {
+  .ecosystem-grid { grid-template-columns: repeat(5,minmax(0,64px)) }
+  .planned-logos { gap: var(--space-2) }
 }
-@media(max-width:650px) {
-  .inquiry { padding: 32px 20px }
-  .home .inquiry h1 { margin-bottom: 22px }
-  .home .invite h1 { font-size: clamp(26px, 8.5vw, 36px) }
-  .invite .about { gap: 12px; font-size: 15px }
-  .project { grid-template-columns: minmax(0,1fr) }
-}
+.cloud-header .try-actions { align-items: center }

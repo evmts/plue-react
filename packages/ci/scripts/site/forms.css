@@ -1,0 +1,34 @@
+.inquiry { width: min(1100px, 100%); margin-inline: auto; padding: clamp(30px,4.2vw,62px); border-bottom: 1px solid var(--line) }
+.home .inquiry h1 { font-size: clamp(36px,4vw,54px); margin: 0 0 32px }
+.inquiry form:not([hidden]) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 7% }
+.invite .project { grid-template-columns: minmax(0,1fr) }
+.invite .about { display: grid; align-content: start; gap: 18px; color: var(--lead); text-wrap: pretty }
+.invite .about a { display: block; margin-bottom: 6px }
+.invite .about strong { color: var(--ink) }
+.invite small { color: var(--muted); font-size: 14px }
+.inquiry fieldset { min-width: 0; padding: 0; margin: 0; border: 0 }
+.inquiry legend, .project label { font-size: 14px; font-weight: 540; padding: 0 }
+.service { display: flex; gap: 12px; align-items: baseline; margin-top: 10px; padding: 16px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface); cursor: pointer }
+.service input { margin: 4px 0 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--green); align-self: flex-start }
+.service strong { font-weight: 570; letter-spacing: -.02em }
+.service span span { display: block; color: var(--lead); font-size: 14px; margin-top: 4px; text-wrap: pretty }
+.service:hover { border-color: var(--rule) }
+.service:has(:checked) { background: var(--soft); border-color: var(--green) }
+.project { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; align-content: start }
+.project > :is(label:has(textarea), .send, [role=alert]) { grid-column: 1 / -1 }
+.project textarea { min-height: 108px }
+.send { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; color: var(--muted) }
+.project [role=alert] { color: var(--bad); font-size: 14px }
+.project [role=alert]:empty { display: none }
+.confirmation { color: var(--green); padding-block: 14px }
+@media(max-width:960px) {
+  .inquiry form:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px }
+}
+@media(max-width:650px) {
+  .inquiry { padding: 32px 20px }
+  .home .inquiry h1 { margin-bottom: 22px }
+  .home .invite h1 { font-size: clamp(26px, 8.5vw, 36px) }
+  .invite .about { gap: 12px; font-size: 15px }
+  .project { grid-template-columns: minmax(0,1fr) }
+}

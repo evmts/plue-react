@@ -1,0 +1,22 @@
+/* Only the preview container and the two foundation examples live here. */
+.specimen { display: grid; min-height: 100vh; align-content: center; padding-block: 24px }
+.specimen > * { min-width: 0 }
+.specimen .circuit { margin-block: 0 32px; width: 100% }
+.specimen .instrument, .specimen .package-example, .sample-controls, .tokens, .specimen .prompt {
+  width: 100%; max-width: 660px; justify-self: center; margin-block: 0
+}
+.specimen .prompt { margin-inline: auto }
+[data-sample=prompt] .local-actions { margin-bottom: 48px }
+[data-sample=prompt]:has(details[open]) .specimen { padding-bottom: 410px }
+.sample-controls { overflow-wrap: anywhere; max-width: 360px; margin: auto; display: grid; gap: var(--space-4) }
+.tokens { display: grid; gap: var(--space-3) }
+.tokens h2 { font: 570 17px var(--sans); margin: 10px 0 0 }
+.tokens > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: var(--space-2) }
+.tokens button { display: grid; padding: 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font: 13px var(--mono); text-align: left; border-radius: var(--r-2); cursor: pointer }
+.tokens button:hover { border-color: var(--green) }
+.tokens i { height: 30px; display: block; background: var(--green); box-shadow: inset 0 0 0 1px var(--shadow) }
+.tokens small { color: var(--muted) }
+.tokens p { font: 560 22px var(--sans) }
+@media (max-width: 760px) {
+  .specimen .circuit { margin-inline: 0; margin-bottom: 44px }
+}

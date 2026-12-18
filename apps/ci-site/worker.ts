@@ -1,3 +1,4 @@
+import { responseStyles } from "../../packages/ci/scripts/site/theme.ts"
 import { repositoryUrl } from "../../packages/ci/scripts/site/inquiry.mjs"
 import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
 import { statusResponse, type StatusBinding } from "./status.ts"
@@ -107,8 +108,8 @@ export default {
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smithers CI · ${invite ? "Request an invite" : "Work with us"}</title>
-<style>body{background:#030811;color:white;max-width:32em;margin:15vh auto;padding:24px;font:18px/1.5 system-ui}a{color:#67baff}</style>
-<main><h1>Smithers CI</h1><p>${(invite ? inviteFeedback : feedback)[status]}</p><a href="${invite ? "/invite" : "/contact"}">Back to the form</a></main></html>`,
+<style>${responseStyles}</style><body class="response">
+<main><h1>Smithers CI</h1><p>${(invite ? inviteFeedback : feedback)[status]}</p><a href="${invite ? "/invite" : "/contact"}">Back to the form</a></main></body></html>`,
       { status, headers })
   }
 }

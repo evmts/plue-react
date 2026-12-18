@@ -1,9 +1,8 @@
 .instrument {
   --surface: var(--paper); --wash: color-mix(in srgb, var(--green) 5%, var(--paper));
-  --fill: var(--green); --soft: var(--wash); --mono: Menlo, monospace; --bad: #ab3e21;
+  --fill: var(--green); --soft: var(--wash);
   margin: 0 0 40px; font-size: 16px; font-variant-numeric: tabular-nums
 }
-@media (prefers-color-scheme: dark) { .instrument { --bad: #ff997c } }
 .instrument a { text-decoration: none }
 .instrument, .display { min-width: 0 }
 .schedule-name span, .scale, .inspection { font: 12px/1.5 var(--mono); color: var(--muted) }
@@ -12,7 +11,6 @@
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--wash); border-bottom: 1px solid var(--line) }
 .modes label { display: grid; position: relative; cursor: pointer; text-align: center }
 .modes label + label { border-left: 1px solid var(--line) }
-.modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
 .modes label span { padding: 14px 0; font-size: 15px; font-weight: 600; color: var(--muted) }
 .modes [value="failure"] + span { font-style: italic }
 .modes [value="reuse"] + span { color: var(--green) }

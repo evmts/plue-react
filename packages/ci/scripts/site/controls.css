@@ -1,0 +1,25 @@
+/* Native controls keep their keyboard, validation and no-script behavior. */
+.action:not([hidden]) {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  padding: 0 var(--space-5); min-height: var(--target); border-radius: var(--r-2);
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  font: 540 14px/1.4 var(--sans); text-decoration: none; cursor: pointer
+}
+.action:hover { background: var(--wash); border-color: var(--muted) }
+.action.primary { background: var(--ink); color: var(--paper); border-color: var(--ink) }
+.action.primary:hover { background: color-mix(in srgb,var(--ink) 86%,var(--paper)) }
+.action:disabled { cursor: progress; opacity: .75 }
+.field {
+  display: block; margin-top: var(--space-2); width: 100%; padding: 11px 14px;
+  background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-2);
+  color: var(--ink); font: 400 16px/1.45 var(--sans)
+}
+textarea.field { resize: vertical }
+.field::placeholder { color: var(--muted) }
+.field:is([aria-invalid="true"], :user-invalid) { border-color: var(--bad) }
+.option { position: relative; cursor: pointer }
+.option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; width: 100%; height: 100% }
+.option input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px }
+@media (forced-colors: active) {
+  .option :checked + span { outline: 2px solid Highlight; outline-offset: -3px }
+}

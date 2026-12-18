@@ -13,24 +13,14 @@
 
 body:has(.ci) { margin: 0 }
 .ci {
-  --paper: #fff;
   --board: #f7f8fa;
   --grid: #dae0e5;
-  --ink: #17191c;
-  --sub: #5a616a;
-  --line: #dfe2e6;
   --neutral: #a4acb7;
   --card: #fff;
-  --ran: #34597d;
-  --green: #007956;
-  --run: #6140cb;
-  --fail: #be2e37;
-  --mono: GeistMono, ui-monospace, monospace;
-  --shadow: #16283c14;
   background: var(--paper);
   color: var(--ink);
   color-scheme: light dark;
-  font: 460 15px/1.4 Geist, system-ui, sans-serif;
+  font: 460 15px/1.4 var(--sans);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.018em;
   min-height: 100dvh;
@@ -38,33 +28,23 @@ body:has(.ci) { margin: 0 }
 }
 @media (prefers-color-scheme: dark) {
   .ci {
-    --paper: #0c0d0f;
     --board: #111317;
     --grid: #292d34;
-    --ink: #f5f6f8;
-    --sub: #a9b0bb;
-    --line: #30343c;
     --neutral: #626d7e;
     --card: #1a1d23;
-    --ran: #a3c5e8;
-    --green: #59dfb3;
-    --run: #b099ff;
-    --fail: #ff8e96;
-    --shadow: #0007;
   }
 }
 .ci *, .ci *::before, .ci *::after { box-sizing: border-box }
 .ci :where(h1, h2, p, button) { margin: 0; padding: 0 }
 .ci button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation }
-.ci button:focus-visible, .ci a:focus-visible { outline: 3px solid var(--run); outline-offset: 4px }
-.ci code { font: 470 14px var(--mono); color: var(--sub) }
+.ci code { font: 470 14px var(--mono); color: var(--muted) }
 .ci a { color: inherit }
 .ci :is(.ran, .hit, .running, .failed, .skipped, .waiting) { color: var(--tone) }
 .ci .ran { --tone: var(--ran) }
 .ci .hit { --tone: var(--green) }
 .ci .running { --tone: var(--run) }
-.ci .failed { --tone: var(--fail) }
-.ci :is(.waiting, .skipped) { --tone: var(--sub) }
+.ci .failed { --tone: var(--bad) }
+.ci :is(.waiting, .skipped) { --tone: var(--muted) }
 
 .ci header, .ci-logo, .ci-total, .ci-status, .ci-clock, .ci-title, .ci-summary, .ci-summary span,
 .ci-state, .ci-inspector, .ci-detail h2, .ci-needs, .ci-inspector button {
@@ -76,12 +56,12 @@ body:has(.ci) { margin: 0 }
 .ci-logo { text-decoration: none; gap: 14px }
 .ci-logo svg { width: 122px; height: auto; fill: currentColor }
 .ci-logo b { font-weight: 600; font-size: 18px; line-height: 1; letter-spacing: -.04em; padding-left: 14px; border-left: 1px solid var(--neutral) }
-.ci-example { color: var(--sub); font-size: 13px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px }
-.ci-offline { color: var(--fail) }
+.ci-example { color: var(--muted); font-size: 13px; padding: 2px 7px; border: 1px solid var(--line); border-radius: var(--r-1) }
+.ci-offline { color: var(--bad) }
 .ci-total { margin-left: auto; gap: 24px }
 .ci-status { text-transform: capitalize; font-weight: 600 }
 .ci-clock { font: 500 15px var(--mono) }
-.ci-clock .ci-icon { color: var(--sub) }
+.ci-clock .ci-icon { color: var(--muted) }
 
 .ci-body { padding: clamp(24px, 5dvh, 64px) 0 32px }
 .ci-title { gap: 16px; flex-wrap: wrap; margin-bottom: clamp(20px, 4dvh, 40px) }
@@ -91,7 +71,7 @@ body:has(.ci) { margin: 0 }
 .ci-summary { min-height: 60px; padding: 14px 24px; gap: 12px 24px; flex-wrap: wrap; font-size: 14px }
 .ci-summary strong { font-size: 15px; font-weight: 605; padding-right: 24px; border-right: 1px solid var(--line) }
 .ci-summary b { font-weight: 570; margin-left: auto }
-.ci-summary span { gap: 6px; color: var(--sub) }
+.ci-summary span { gap: 6px; color: var(--muted) }
 
 .ci .ci-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0 }
 .ci-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
@@ -139,7 +119,7 @@ body:has(.ci) { margin: 0 }
   gap: 8px;
   text-align: left;
   border: 1px solid var(--stroke);
-  border-radius: 12px;
+  border-radius: var(--r-3);
   padding: 0 clamp(12px, 1.45vw, 20px);
   background: var(--card);
   box-shadow: 0 2px 3px var(--shadow), 0 4px var(--stroke);
@@ -161,7 +141,7 @@ body:has(.ci) { margin: 0 }
 .ci-check.ci-out::after { right: -6px }
 .ci-check:is(.hit, .running, .failed) { background: color-mix(in srgb, var(--tone) 7%, var(--card)); --stroke: color-mix(in srgb, var(--tone) 52%, var(--line)) }
 .ci-check:is(.waiting, .skipped) { --stroke: var(--line); box-shadow: 0 2px var(--line); border-color: var(--neutral); border-style: dashed }
-.ci-check:is(.waiting, .skipped) .ci-name { color: var(--sub) }
+.ci-check:is(.waiting, .skipped) .ci-name { color: var(--muted) }
 .ci-check[aria-pressed="true"] {
   border-style: solid;
   border-color: var(--tone);
@@ -170,21 +150,21 @@ body:has(.ci) { margin: 0 }
 .ci-check:hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, var(--card)) }
 .ci-name { grid-column: 1/-1; font: 590 17px/1.35 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.04em }
 .ci-state { font-weight: 550; font-size: 14px; gap: 6px }
-.ci-time { font: 450 13px/20px var(--mono); color: var(--sub); white-space: nowrap }
+.ci-time { font: 450 13px/20px var(--mono); color: var(--muted); white-space: nowrap }
 @keyframes ci-enter { from { opacity: 0; transform: scale(.95) translateY(8px) } }
 
 .ci-inspector { min-height: 114px; padding: 20px 24px; gap: 16px 24px; flex-wrap: wrap }
 .ci-detail { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere }
 .ci-detail h2 { font: 570 18px/1.35 var(--mono); gap: 10px; letter-spacing: -.035em; flex-wrap: wrap }
-.ci-detail small:not(.ci-time) { font: 570 14px Geist, sans-serif; letter-spacing: -.01em }
-.ci-detail p { color: var(--sub); font-size: 14px; margin-top: 6px }
-.ci-needs { flex-wrap: wrap; font-size: 14px; color: var(--sub); min-width: 0 }
+.ci-detail small:not(.ci-time) { font: 570 14px var(--sans); letter-spacing: -.01em }
+.ci-detail p { color: var(--muted); font-size: 14px; margin-top: 6px }
+.ci-needs { flex-wrap: wrap; font-size: 14px; color: var(--muted); min-width: 0 }
 .ci-needs span { margin-right: 4px }
-.ci-inspector button { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; color: var(--ink); background: var(--card); font-size: 14px }
+.ci-inspector button { border: 1px solid var(--line); border-radius: var(--r-2); padding: 7px 10px; color: var(--ink); background: var(--card); font-size: 14px }
 .ci-inspector button:hover { border-color: var(--neutral); background: var(--board) }
 .ci-needs :is(button, code) { font: 500 13px var(--mono); overflow-wrap: anywhere; min-width: 0 }
 .ci-inspector .ci-icon { width: 16px; height: 16px }
-.ci-empty { display: grid; place-items: center; min-height: 48dvh; color: var(--sub) }
+.ci-empty { display: grid; place-items: center; min-height: 48dvh; color: var(--muted) }
 
 @media (max-width: 1050px) {
   .ci { padding-inline: 20px }
