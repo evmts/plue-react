@@ -195,10 +195,16 @@ export const beforeRestart = async (
       const session = await browser.newBrowserCDPSession()
       const { processInfo } = await session.send("SystemInfo.getProcessInfo")
       const pid = processInfo.find((entry) => entry.type === "browser")?.id
-      if (!pid || pid <= 0) throw new Error("Could not identify the Chromium process")
+      if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 1) {
+        throw new Error("Could not identify the Chromium process")
+      }
       const disconnected = new Promise<void>((resolve) => browser.once("disconnected", () => resolve()))
       if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"])
-      else process.kill(pid, "SIGKILL")
+      else {
+        // Playwright launches this Chromium as a detached process group leader
+        // on POSIX. Match its force-kill path so renderers cannot retain OPFS.
+        process.kill(-pid, "SIGKILL")
+      }
       await disconnected
     }
   } finally {
