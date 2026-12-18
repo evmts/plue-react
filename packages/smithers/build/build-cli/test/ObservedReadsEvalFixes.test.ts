@@ -248,23 +248,19 @@ describe("lockfile-verified deno commands in lockedBuild", () => {
     expect(ObservedReads.lockedBuild(["deno", "cache", "src/mod.ts"], "/w")).toEqual({
       pins: ["deno.lock"],
       rewrites: ["deno.lock"],
-      own: /\/latest_release\.txt$/,
       install: true
     })
     expect(ObservedReads.lockedBuild(["deno", "check", "src/mod.ts"], "/w")).toEqual({
       pins: ["deno.lock"],
-      rewrites: ["deno.lock"],
-      own: /\/latest_release\.txt$/
+      rewrites: ["deno.lock"]
     })
     expect(ObservedReads.lockedBuild(["deno", "test", "--allow-read", "--allow-env"], "/w")).toEqual({
       pins: ["deno.lock"],
-      rewrites: ["deno.lock"],
-      own: /\/latest_release\.txt$/
+      rewrites: ["deno.lock"]
     })
     expect(ObservedReads.lockedBuild(["deno", "test", "--no-run", "-A"], "/w")).toEqual({
       pins: ["deno.lock"],
-      rewrites: ["deno.lock"],
-      own: /\/latest_release\.txt$/
+      rewrites: ["deno.lock"]
     })
 
     // Negative controls: any network permission or --no-lock / --lock-write MUST be rejected
@@ -275,8 +271,11 @@ describe("lockfile-verified deno commands in lockedBuild", () => {
         ["deno", "test", "-A"],
         ["deno", "test", "--allow-all"],
         ["deno", "test", "-N"],
+        ["deno", "test", "-N=example.com"],
         ["deno", "test", "-RN"],
+        ["deno", "test", "-RN=example.com"],
         ["deno", "run", "-P"],
+        ["deno", "run", "-P=net", "main.ts"],
         ["deno", "run", "--permission-set=net", "main.ts"],
         ["deno", "cache", "--no-lock", "src/mod.ts"],
         ["deno", "check", "--no-lock=true", "src/mod.ts"],
@@ -289,6 +288,44 @@ describe("lockfile-verified deno commands in lockedBuild", () => {
     }
   })
 
+  it("invalidates Deno reads and misses for workspace files named latest_release.txt", () => {
+    const root = tempDir("eval-deno-")
+    const deno = Path.join(tempDir("eval-tools-"), "deno")
+    Fs.writeFileSync(deno, "#!/bin/sh\n", { mode: 0o755 })
+    Fs.mkdirSync(Path.join(root, "fixtures"))
+    const file = Path.join(root, "latest_release.txt")
+    Fs.writeFileSync(file, "v1\n")
+    const trace = read(
+      [
+        exec(100, deno, "deno", "run", "--allow-read", "check.ts"),
+        openAt(100, root, "latest_release.txt"),
+        openMissing(100, root, "fixtures/latest_release.txt")
+      ].join("\n"),
+      root
+    )
+    const obs = ObservedReads.observe(trace, { root, ignore: [], startedMs: Date.now() + 5_000 })
+    expect(obs).not.toHaveProperty("refusal")
+    if ("refusal" in obs) return
+
+    expect(ObservedReads.changed(obs.record, root)).toBeUndefined()
+    Fs.writeFileSync(file, "v2\n")
+    expect(ObservedReads.changed(obs.record, root)).toBe("latest_release.txt changed")
+    Fs.writeFileSync(file, "v1\n")
+    Fs.writeFileSync(Path.join(root, "fixtures/latest_release.txt"), "new\n")
+    expect(ObservedReads.changed(obs.record, root)).toBe("fixtures/latest_release.txt now exists")
+  })
+
+  it("refuses Deno network access granted by short flags even after reading deno.lock", () => {
+    for (const flag of ["-N=example.com", "-RN=example.com", "-P=net"]) {
+      const trace = read([
+        exec(100, "/usr/local/bin/deno", "deno", "run", flag, "check.ts"),
+        openAt(100, "/w", "deno.lock"),
+        remote(100)
+      ].join("\n"))
+      expect(trace.refusals).toEqual(["it opened a network connection (deno to 104.16.4.34 port 443)"])
+    }
+  })
+
   it("allows deno module fetch pinned by deno.lock and refuses missing/rewritten deno.lock or subprocess network", () => {
     const ok = read([
       exec(100, "/usr/local/bin/deno", "deno", "test", "--allow-read"),
@@ -297,7 +334,7 @@ describe("lockfile-verified deno commands in lockedBuild", () => {
       remote(100)
     ].join("\n"))
     expect(ok.refusals).toEqual([])
-    expect(ok.found.has("/home/u/.cache/deno/latest_release.txt")).toBe(false)
+    expect(ok.found.has("/home/u/.cache/deno/latest_release.txt")).toBe(true)
 
     // Missing deno.lock
     const noLock = read([

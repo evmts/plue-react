@@ -1279,8 +1279,8 @@ const lockedBuilds: ReadonlyMap<
 const denoPassiveCommands = new Set(["cache", "check", "lint", "fmt", "doc", "info", "compile", "install"])
 const denoExecCommands = new Set(["test", "bench", "run"])
 const denoInstallCommands = new Set(["cache", "install"])
-const denoNetPermissionFlag =
-  /^(?:-A|--allow-all(?:=.*)?|-N|--allow-net(?:=.*)?|-P|--permission-set(?:=.*)?|-[A-Za-z]*[ANP][A-Za-z]*)$/
+// Short permissions can be grouped and carry a value, as in -RN=example.com.
+const denoNetPermissionFlag = /^(?:--(?:allow-all|allow-net|permission-set)(?:=|$)|-[A-Za-z]*[ANP])/
 
 const lockedBuildInfo = (
   argv: ReadonlyArray<string>,
@@ -1387,10 +1387,10 @@ const lockedBuildInfo = (
       const noRun = (verb === "test" || verb === "bench") && subArgs.includes("--no-run")
       if (!noRun && subArgs.some((word) => denoNetPermissionFlag.test(word))) return undefined
     }
+    // Deno executes user code in the same process. A read of latest_release.txt can be a project input.
     return {
       pins: ["deno.lock"],
       rewrites: ["deno.lock"],
-      own: /\/latest_release\.txt$/,
       ...(denoInstallCommands.has(verb) ? { install: true as const } : {})
     }
   }
