@@ -1258,6 +1258,23 @@
       "flows": []
     },
     {
+      "id": "evals/customer-onboarding",
+      "description": "Run a 10-repo Customer-Persona Onboarding Eval Wave in parallel on Smithers CI Cloud, Cloudflare Sandboxes (cfbox), or dry-run mode with durable per-repo checkpoints, False Cache Miss autopsies, and Review-App report publishing.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/evals/customer-onboarding/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:**",
+        "net:post:**",
+        "proc:spawn:ssh *"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "gardening",
       "description": "Daily repository gardening checks: prompt verification, docs freshness, target index, flow pack, and Smithers Cloud cron tests.",
       "summary": null,
