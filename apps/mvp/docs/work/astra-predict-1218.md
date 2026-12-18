@@ -31,3 +31,8 @@ each with two warm-ups and five measured plans, were as follows.
 Median process peak RSS across the entire suite rose from 286 to 295 MiB.
 This includes Vitest and plan serialization. These timings cover local
 planning only. They do not measure execution savings or production latency.
+
+The benchmark now pins reference plan digests from the original scheduler
+with floating-point signals rounded to ten significant digits for portability.
+A separate seeded differential test checks exact scores against global greedy
+selection at 0, 1, 63, 64, 65, 66 and 500 optional targets.
