@@ -206,10 +206,12 @@ export const shouldSmoke = (target, host = { platform: process.platform, arch: p
   target.os === host.platform && target.arch === host.arch && !target.musl
 
 /** Replays a one-cell answer in print mode from an isolated directory; must print `pong` and exit 0. */
-export const smoke = (binary, { app }) => {
+export const smoke = (binary, { app, interpreter }) => {
   const workDir = mkdtempSync(join(tmpdir(), "smithers-tui-smoke-"))
   try {
-    const result = spawnSync(binary, ["-p", "Reply with pong"], {
+    const args = ["-p", "Reply with pong"]
+    if (interpreter !== undefined) args.unshift(binary)
+    const result = spawnSync(interpreter ?? binary, args, {
       cwd: workDir,
       encoding: "utf8",
       timeout: 60_000,

@@ -132,7 +132,7 @@ test("buildOptions enables full Bun bytecode and wires embedded zembed WASM and 
   assert.ok(entrySource.includes(JSON.stringify("/helpers/linux-x64-musl/smithers-jj-export")))
   assert.ok(entrySource.includes(JSON.stringify("/virtual/zembed/zembed-cell.wasm")))
   assert.ok(entrySource.includes(`Symbol.for(${JSON.stringify(ZEMBED_WASM_GLOBAL_KEY)})`))
-  assert.ok(entrySource.includes(`await import(${JSON.stringify("/repo/apps/tui/src/main.tsx")})`))
+  assert.ok(entrySource.includes(`await import(${JSON.stringify(join("/repo/apps/tui", "src", "main.tsx"))})`))
   assert.equal(opts.files[workerName], "// worker-source")
 
   const darwinOpts = buildOptions({
@@ -156,7 +156,7 @@ test("packageManifest and writePlatformPackage produce publish-ready executable 
     const binaryPath = join(pkgDir, "bin", "smithers-tui")
     mkdirSync(dirname(binaryPath), { recursive: true })
     writeFileSync(binaryPath, "#!/bin/sh\n")
-    chmodSync(binaryPath, 0o644)
+    chmodSync(binaryPath, 0o444)
 
     const target = { os: "linux", arch: "arm64", musl: true }
     writePlatformPackage({
@@ -166,7 +166,11 @@ test("packageManifest and writePlatformPackage produce publish-ready executable 
       licensePath: join(packageRoot, "LICENSE")
     })
 
-    assert.equal(statSync(binaryPath).mode & 0o777, 0o755)
+    // Windows exposes only the read-only attribute. The executableFiles
+    // assertion below checks the packed executable declaration on every host.
+    const mode = statSync(binaryPath).mode
+    if (process.platform === "win32") assert.equal(mode & 0o200, 0o200)
+    else assert.equal(mode & 0o777, 0o755)
     assert.ok(existsSync(join(pkgDir, "LICENSE")))
     assert.ok(existsSync(join(pkgDir, "README.md")))
     const written = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"))
@@ -202,22 +206,24 @@ test("shouldSmoke and smoke validate host print-mode replay from an isolated dir
     mkdirSync(join(fakeApp, "test/fixtures"), { recursive: true })
     writeFileSync(join(fakeApp, "test/fixtures/pong.jsonl"), "{}\n")
 
-    const okBin = join(dir, "ok-tui")
-    writeFileSync(
-      okBin,
-      `#!${process.execPath}\n` +
-        "const fs = require('node:fs')\n" +
-        "if (process.cwd().includes('app')) process.exit(2)\n" +
-        "if (!fs.existsSync(process.env.SMITHERS_TUI_REPLAY)) process.exit(3)\n" +
-        "process.stdout.write('pong\\n')\n"
-    )
-    chmodSync(okBin, 0o755)
-    assert.doesNotThrow(() => smoke(okBin, { app: fakeApp }))
+    // Launch real child processes without relying on POSIX shebang support.
+    const options = { app: fakeApp, interpreter: process.execPath }
+    const okBin = join(dir, "ok tui.cjs")
+    writeFileSync(okBin, `
+      const assert = require("node:assert/strict")
+      const fs = require("node:fs")
+      const path = require("node:path")
+      assert.deepEqual(process.argv.slice(2), ["-p", "Reply with pong"])
+      assert.equal(fs.readFileSync(process.env.SMITHERS_TUI_REPLAY, "utf8"), "{}\\n")
+      assert.match(path.basename(process.cwd()), /^smithers-tui-smoke-/)
+      assert.equal(fs.realpathSync(path.dirname(process.env.SMITHERS_TUI_SESSION_DIR)), fs.realpathSync("."))
+      process.stdout.write("pong\\n")
+    `)
+    assert.doesNotThrow(() => smoke(okBin, options))
 
-    const badBin = join(dir, "bad-tui")
-    writeFileSync(badBin, `#!${process.execPath}\nprocess.stderr.write('missing wasm\\n'); process.exit(1)\n`)
-    chmodSync(badBin, 0o755)
-    assert.throws(() => smoke(badBin, { app: fakeApp }), /Smoke test failed.*missing wasm/s)
+    const badBin = join(dir, "bad tui.cjs")
+    writeFileSync(badBin, "process.stderr.write('missing wasm\\n'); process.exit(1)\\n")
+    assert.throws(() => smoke(badBin, options), /Smoke test failed.*missing wasm/s)
   }))
 
 test("validateWasmBytes, validateWasmFile, and resolveZembed verify portable WASM and ESM entry resolution", () =>
