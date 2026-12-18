@@ -10,6 +10,8 @@ import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
 import * as Input from "@smthrs/targets/Input"
 import * as SafeFs from "@smthrs/targets/SafeFs"
 import * as Target from "@smthrs/targets/Target"
+import { plannedArgv } from "@smthrs/targets/test-support/plan"
+import { spawnSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
@@ -267,6 +269,38 @@ describe("VitestUnitTargets helpers and synthetic target plans", () => {
     expect(blobA).not.toBe(blobB)
     expect(NodePath.posix.dirname(blobA)).not.toBe(NodePath.posix.dirname(blobB))
     expect(blobA).toMatch(/\/report\.blob$/)
+  })
+
+  it("reports non-file and missing blobs and removes the merge staging directory", async () => {
+    const root = await mkTempDir("smthrs-merge-failed-")
+    const runtime = S.Runtime.Node({ version: ">=26.4.0", executable: process.execPath })
+    const packageManager = S.PackageManager.Pnpm({ version: "11.25.0", executable: "pnpm", runtime })
+    const argv = plannedArgv(VitestMerge({
+      packageManager,
+      config: null,
+      environment: "node",
+      passWithNoTests: false,
+      coverage: true,
+      cwd: ".",
+      timeoutMs: 60_000,
+      blobPaths: ["report.blob"]
+    }))
+    const run = () =>
+      spawnSync(argv[0]!, argv.slice(1), {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, TMPDIR: root, TEMP: root, TMP: root }
+      })
+    await Fs.mkdir(NodePath.join(root, "report.blob"))
+    const invalid = run()
+    expect(invalid.status).toBe(1)
+    expect(invalid.stderr).toBe("smthrs: vitest merge staging failed: Error: expected regular blob file: report.blob\n")
+    expect(await Fs.readdir(root)).toEqual(["report.blob"])
+    await Fs.rmdir(NodePath.join(root, "report.blob"))
+    const missing = run()
+    expect(missing.status).toBe(1)
+    expect(missing.stderr).toContain("smthrs: vitest merge staging failed: Error: ENOENT")
+    expect(await Fs.readdir(root)).toEqual([])
   })
 
   it("plans VitestUnitCoverage, VitestUnitPlain, VitestMerge, and VitestUnitSuite declarations cleanly", () => {

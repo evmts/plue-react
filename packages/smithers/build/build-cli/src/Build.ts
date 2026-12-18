@@ -5,6 +5,7 @@
  */
 
 import * as Execution from "@smthrs/targets/Execution"
+import * as Data from "effect/Data"
 import { constVoid } from "effect/Function"
 import * as Schema from "effect/Schema"
 import { resolve } from "node:path"
@@ -64,6 +65,10 @@ export interface Session {
   readonly close: () => Promise<void>
 }
 
+class BuildRequestRefused
+  extends Data.TaggedError("smithers-build/BuildRequestRefused")<{ readonly message: string }>
+{}
+
 const quiet: Reporter.Terminal = { isTTY: false, columns: undefined, write: constVoid }
 
 /**
@@ -81,9 +86,9 @@ export const open = ({ workspace, ...host }: RuntimeConfig & { readonly workspac
   function invoke(request: Request, plan: false): Promise<Execution.Receipt>
   async function invoke(request: Request, plan: boolean): Promise<Plan | Execution.Receipt> {
     lifetime.signal.throwIfAborted()
-    if (active !== undefined) throw new Error("Build session already has an active request")
+    if (active !== undefined) throw new BuildRequestRefused({ message: "Build session already has an active request" })
     const { targets, onEvent, signal, cache = true, ...flags } = request
-    if (!targets.length) throw new Error("Specify at least one build target")
+    if (!targets.length) throw new BuildRequestRefused({ message: "Specify at least one build target" })
     const combined = AbortSignal.any([lifetime.signal, ...host.signal ? [host.signal] : [], ...signal ? [signal] : []])
     combined.throwIfAborted()
     const reporter: Reporter.Reporter = {

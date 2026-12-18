@@ -13,6 +13,7 @@ import * as Os from "node:os"
 import * as Path from "node:path"
 import * as Zlib from "node:zlib"
 import { afterEach, describe, expect, it } from "vitest"
+import * as Diagnostic from "../src/Diagnostic.ts"
 import * as Machine from "../src/internal/Machine.ts"
 import * as ObservedManifest from "../src/internal/ObservedManifest.ts"
 import * as ObservedOverlay from "../src/internal/ObservedOverlay.ts"
@@ -406,6 +407,21 @@ describe("ObservedManifest capture, storage and untrusted CAS validation", () =>
 })
 
 describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => {
+  it("keeps virtual filesystem errors classifiable without showing paths in ordinary diagnostics", async () => {
+    const root = await tempDir()
+    const view = ObservedOverlay.createVirtualView(
+      ObservedOverlay.composeOverlay([])!,
+      root,
+      ObservedReads.measure,
+      ObservedReads.defaultIo
+    )
+    const path = Path.join(root, "missing")
+    const failure = await Promise.resolve().then(() => view.io.lstat(path)).catch((cause: unknown) => cause)
+    expect(failure).toBeInstanceOf(Error)
+    expect(failure).toMatchObject({ code: "ENOENT", syscall: "lstat", path, message: `ENOENT: lstat '${path}'` })
+    expect(Diagnostic.present(failure, { verbose: false })).toBe(Diagnostic.unknownFailure)
+  })
+
   it("hits when read .d.ts is unchanged across producer records and misses when read .js changed", async () => {
     const root = await tempDir()
     await writeFileAt(root, "src/app.ts", "import { n } from '../dist/index'\nexport const x: number = n\n")

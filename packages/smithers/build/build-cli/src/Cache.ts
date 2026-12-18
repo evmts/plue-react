@@ -2900,7 +2900,9 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
     })
     if (resolved !== undefined) {
       if (!inside(boundary, resolved)) {
-        throw new Error(`content store leaves its allowed root: ${contentRoot} resolves to ${resolved}`)
+        throw new CacheConfigurationError(
+          `content store leaves its allowed root: ${contentRoot} resolves to ${resolved}`
+        )
       }
       if (contentRootCreated) return contentRoot
     }

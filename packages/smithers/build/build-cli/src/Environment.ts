@@ -4,6 +4,7 @@
  * @since 0.1.0
  */
 
+import * as Data from "effect/Data"
 import * as NodePath from "node:path"
 
 /**
@@ -41,6 +42,10 @@ export const anchorSearchPath = (env: Record<string, string | undefined>, cwd: s
     .map((entry) => NodePath.isAbsolute(entry) ? entry : NodePath.resolve(cwd, entry))
     .join(NodePath.delimiter)
 }
+
+class InvalidCacheConnection
+  extends Data.TaggedError("smithers-build/InvalidCacheConnection")<{ readonly message: string }>
+{}
 
 /** An invocation's split credentials. No serializable field holds a token.
  * @category models
@@ -101,7 +106,7 @@ export const takeCache = (env: Record<string, string | undefined>) => {
     } catch {
       // A syntax error may echo the packet.
     }
-    throw new Error("Invalid cache connection")
+    throw new InvalidCacheConnection({ message: "Invalid cache connection" })
   }
   return { cacheLogin, cacheUrl, cacheToken, cacheHost: { peer: false, read: () => read, write: () => write } }
 }

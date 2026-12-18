@@ -281,6 +281,32 @@ describe("CobuildLocalStore", () => {
     )
   })
 
+  it("reports a linked shard and a live lock without touching either", async () => {
+    const root = await makeTempDir("smithers-cobuild-refused-")
+    const outside = await makeTempDir("smithers-cobuild-other-")
+    const store = await Cobuild.openLocalStore({ workspaceRoot: root, cacheDirectory: ".flows", staleLockMs: 60_000 })
+    const id = Cobuild.cobuildKey("attempt", "locked")
+    const owner = Cobuild.newOwnerNonce()
+    const shard = Path.join(await Fs.realpath(root), ".flows", "cobuild", id.slice(0, 2))
+    await Fs.symlink(outside, shard)
+    expect(await store.send(id, "acquire", owner)).toEqual({
+      ok: false,
+      kind: "unavailable",
+      reason: `cobuild shard directory leaves its allowed root: ${shard} resolves to ${await Fs.realpath(outside)}`
+    })
+    expect(await Fs.readdir(outside)).toEqual([])
+    await Fs.unlink(shard)
+    await Fs.mkdir(shard)
+    const lock = Path.join(shard, `${id}.lock`)
+    await Fs.writeFile(lock, "held")
+    expect(await store.send(id, "renew", owner)).toEqual({
+      ok: false,
+      kind: "unavailable",
+      reason: `timed out waiting for local cobuild lock ${id}.lock`
+    })
+    expect(await Fs.readFile(lock, "utf8")).toBe("held")
+  })
+
   it("recovers when a process dies holding a .reclaim guard without disturbing a fresh guard", async () => {
     const root = await makeTempDir("smithers-cobuild-reclaim-crash-")
     const store = await Cobuild.openLocalStore({
@@ -402,6 +428,51 @@ describe("CobuildLocalStore", () => {
 })
 
 describe("CobuildRemoteStore", () => {
+  it.each([
+    [" ", "must be bounded well-formed text"],
+    ["https://cache.example.test/?p=ignored", "must not contain a query or fragment"]
+  ])("rejects %j before requesting credentials", (endpoint, message) => {
+    expect(() => Cobuild.makeRemoteStore({ endpoint, writeToken: () => undefined, warn: () => {} }))
+      .toThrow(`remote cobuild endpoint ${message}`)
+  })
+
+  it("distinguishes an abort during credential lookup from a real request timeout", async () => {
+    const server = await startLoopbackServer(() => {})
+    try {
+      const id = Cobuild.cobuildKey("attempt", "deadline")
+      const owner = Cobuild.newOwnerNonce()
+      const warnings: Array<string> = []
+      for (const reason of [null, new Error("cancelled")]) {
+        const controller = new AbortController()
+        const cancelled = Cobuild.makeRemoteStore({
+          endpoint: server.url,
+          writeToken: () => {
+            controller.abort(reason)
+            return "credential"
+          },
+          warn: (line) => warnings.push(line)
+        })
+        expect(await cancelled.send(id, "acquire", owner, controller.signal)).toEqual({
+          ok: false,
+          kind: "aborted",
+          reason: "aborted"
+        })
+      }
+      expect(warnings).toEqual([])
+      const store = Cobuild.makeRemoteStore({
+        endpoint: server.url,
+        writeToken: () => "credential",
+        requestTimeoutMs: 100,
+        warn: (line) => warnings.push(line)
+      })
+      const reason = "remote cobuild request timed out after 100ms"
+      expect(await store.send(id, "acquire", owner)).toEqual({ ok: false, kind: "unavailable", reason })
+      expect(warnings).toEqual([`smthrs: remote cobuild unavailable (${reason}); failing open`])
+    } finally {
+      await server.close()
+    }
+  })
+
   it("keeps the fence when an active coordinator disappears", async () => {
     let online = true
     const store = Cobuild.makeRemoteStore({

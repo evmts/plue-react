@@ -9,6 +9,7 @@
  */
 
 import * as Config from "@smthrs/targets/Config"
+import * as Data from "effect/Data"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as NodePath from "node:path"
@@ -26,6 +27,8 @@ import {
 } from "./CobuildProtocol.ts"
 import { errorCode, failureMessage, optionalOpenFlag } from "./Fs.ts"
 
+class LocalCobuildError extends Data.TaggedError("smithers-build/LocalCobuildError")<{ readonly message: string }> {}
+
 const maximumLocalRecordBytes = 4 * 1024
 const maximumMutexWaitMs = 1_500
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
@@ -42,7 +45,7 @@ const confineDirectory = async (boundary: string, directory: string, what: strin
     throw cause
   })
   if (resolved !== undefined && !inside(boundary, resolved)) {
-    throw new Error(`${what} leaves its allowed root: ${directory} resolves to ${resolved}`)
+    throw new LocalCobuildError({ message: `${what} leaves its allowed root: ${directory} resolves to ${resolved}` })
   }
 }
 
@@ -254,7 +257,9 @@ const withFileMutex = async <A>(
       if (onContention !== undefined) return onContention()
       if (signal?.aborted && onAbort !== undefined) return onAbort()
       if (Date.now() >= deadline) {
-        throw new Error(`timed out waiting for local cobuild lock ${NodePath.basename(lockPath)}`)
+        throw new LocalCobuildError({
+          message: `timed out waiting for local cobuild lock ${NodePath.basename(lockPath)}`
+        })
       }
       await sleepMs(Math.min(25, 5 + attempt * 2), signal)
     }
@@ -323,7 +328,9 @@ export const openLocalStore = async (options: LocalStoreOptions): Promise<Cobuil
       await Fs.mkdir(shard, { recursive: true })
       await confineDirectory(realCobuildRoot, shard, "cobuild shard directory")
     } else if (!inside(realCobuildRoot, resolved)) {
-      throw new Error(`cobuild shard directory leaves its allowed root: ${shard} resolves to ${resolved}`)
+      throw new LocalCobuildError({
+        message: `cobuild shard directory leaves its allowed root: ${shard} resolves to ${resolved}`
+      })
     }
     return {
       record: NodePath.join(shard, `${cobuildId}.json`),

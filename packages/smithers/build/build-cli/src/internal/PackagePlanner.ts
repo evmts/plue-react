@@ -29,6 +29,7 @@ import * as Target from "@smthrs/targets/Target"
 import * as WorkspaceDeclaration from "@smthrs/targets/WorkspaceDeclaration"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Schema from "effect/Schema"
@@ -4957,6 +4958,8 @@ export interface Replanner {
   readonly close: () => Promise<void>
 }
 
+class VitestUnitMissing extends Data.TaggedError("smithers-build/VitestUnitMissing")<{ readonly message: string }> {}
+
 /**
  * Makes the replanner of one run over the nodes its plan made and the
  * installed trees that plan measured.
@@ -5071,9 +5074,9 @@ export const replanner = (
           if (vitestMeta.kind === "unit") {
             const refreshedUnit = context.nodes.get(vitestMeta.unitLabel)
             if (refreshedUnit === undefined) {
-              throw new Error(
-                `Vitest unit ${vitestMeta.unitLabel} is no longer discovered under ${vitestMeta.parentLabel}`
-              )
+              throw new VitestUnitMissing({
+                message: `Vitest unit ${vitestMeta.unitLabel} is no longer discovered under ${vitestMeta.parentLabel}`
+              })
             }
             unitPlans.set(context, {
               parent: vitestMeta.parentLabel,

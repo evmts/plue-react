@@ -216,8 +216,22 @@ export const composeOverlay = (
   }
 }
 
-const errnoError = (code: string, syscall: string, path: string): NodeJS.ErrnoException =>
-  Object.assign(new Error(`${code}: ${syscall} '${path}'`), { code, syscall, path })
+// Mirror Node's syscall errors. They are classified by code and never printed as designed CLI diagnostics.
+class OverlayFsError extends Error implements NodeJS.ErrnoException {
+  readonly code: "EIO" | "ENOENT" | "ENOTDIR" | "EINVAL"
+  readonly syscall: string
+  readonly path: string
+
+  constructor(code: OverlayFsError["code"], syscall: string, path: string) {
+    super(`${code}: ${syscall} '${path}'`)
+    this.code = code
+    this.syscall = syscall
+    this.path = path
+  }
+}
+
+const errnoError = (code: OverlayFsError["code"], syscall: string, path: string): NodeJS.ErrnoException =>
+  new OverlayFsError(code, syscall, path)
 
 const syntheticStats = (
   template: NodeFs.Stats | undefined,

@@ -6,6 +6,7 @@
  * @since 1.0.0
  */
 
+import * as Data from "effect/Data"
 import {
   type CobuildStore,
   decodeAnswer,
@@ -18,6 +19,10 @@ import {
   type StoreResult
 } from "./CobuildProtocol.ts"
 
+class CobuildEndpointInvalid
+  extends Data.TaggedError("smithers-build/CobuildEndpointInvalid")<{ readonly message: string }>
+{}
+
 const maximumResponseBytes = 64 * 1024
 const maximumResponseChunks = 1_024
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
@@ -25,18 +30,20 @@ const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
 const normalizeEndpoint = (value: string): string => {
   const trimmed = value.trim()
   if (trimmed === "" || trimmed.length > 8 * 1024 || !isWellFormedText(trimmed)) {
-    throw new Error("remote cobuild endpoint must be bounded well-formed text")
+    throw new CobuildEndpointInvalid({ message: "remote cobuild endpoint must be bounded well-formed text" })
   }
   const parsed = new URL(trimmed)
   const loopback = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]"
   if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) {
-    throw new Error("remote cobuild endpoint must use HTTPS (HTTP is allowed only on loopback)")
+    throw new CobuildEndpointInvalid({
+      message: "remote cobuild endpoint must use HTTPS (HTTP is allowed only on loopback)"
+    })
   }
   if (parsed.username !== "" || parsed.password !== "") {
-    throw new Error("remote cobuild endpoint must not contain credentials")
+    throw new CobuildEndpointInvalid({ message: "remote cobuild endpoint must not contain credentials" })
   }
   if (parsed.search !== "" || parsed.hash !== "") {
-    throw new Error("remote cobuild endpoint must not contain a query or fragment")
+    throw new CobuildEndpointInvalid({ message: "remote cobuild endpoint must not contain a query or fragment" })
   }
   return parsed.href.replace(/\/+$/, "")
 }
@@ -132,13 +139,17 @@ const redactTokens = (
   return clean.length > 300 ? `${clean.slice(0, 300)}...` : clean
 }
 
+class CobuildRequestError
+  extends Data.TaggedError("smithers-build/CobuildRequestError")<{ readonly message: string }>
+{}
+
 const withRequestDeadline = async <A>(
   milliseconds: number,
   parentSignal: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<A>
 ): Promise<A> => {
   if (parentSignal?.aborted) {
-    throw parentSignal.reason ?? new Error("cobuild request aborted")
+    throw parentSignal.reason ?? new CobuildRequestError({ message: "cobuild request aborted" })
   }
   const controller = new AbortController()
   // A custom transport or body stream can ignore AbortSignal. Wake the caller
@@ -156,7 +167,7 @@ const withRequestDeadline = async <A>(
   let timer: ReturnType<typeof setTimeout> | undefined
   const expiry = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const cause = new Error(`remote cobuild request timed out after ${milliseconds}ms`)
+      const cause = new CobuildRequestError({ message: `remote cobuild request timed out after ${milliseconds}ms` })
       controller.abort(cause)
       reject(cause)
     }, milliseconds)

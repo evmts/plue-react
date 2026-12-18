@@ -13,11 +13,14 @@
  * @private
  */
 
+import * as Data from "effect/Data"
 import { Minimatch } from "minimatch"
 import { createHash } from "node:crypto"
 import type * as Resolver from "../Resolver.ts"
 import type * as ModuleEvidence from "./ModuleEvidence.ts"
 import { byCodeUnit } from "./Text.ts"
+
+class MissingResolverRow extends Data.TaggedError("smithers-build/MissingResolverRow")<{ readonly message: string }> {}
 
 /**
  * Name a test file relative to its package, or from the workspace root
@@ -310,7 +313,9 @@ export const compileWalkedGraph = (
       if (edge.status === "resolved-file") {
         const targetId = pathToId.get(edge.resolved!)
         if (targetId === undefined) {
-          throw new Error(`resolver graph references missing row ${edge.resolved!} from ${row.path}`)
+          throw new MissingResolverRow({
+            message: `resolver graph references missing row ${edge.resolved!} from ${row.path}`
+          })
         }
         out.push(targetId)
       } else if (edge.status === "package") {
@@ -541,6 +546,14 @@ const visitNodes = (graph: CompiledUnitGraph, roots: ReadonlyArray<number>, visi
 const ordered = <A>(set: Set<number>, values: ReadonlyArray<A>): Array<A> =>
   [...set].sort((a, b) => a - b).map((id) => values[id]!)
 
+const entryScc = (graph: CompiledUnitGraph, entry: string): number => {
+  const node = graph.pathToId.get(entry)
+  if (node === undefined) {
+    throw new MissingResolverRow({ message: `entry ${entry} is absent from walked resolver rows` })
+  }
+  return graph.sccOf[node]!
+}
+
 /**
  * Returns the materialized closure reachable from `start`, memoized per SCC.
  *
@@ -548,9 +561,7 @@ const ordered = <A>(set: Set<number>, values: ReadonlyArray<A>): Array<A> =>
  * @private
  */
 export const reachFrom = (graph: CompiledUnitGraph, start: string): MaterializedReach => {
-  const nodeId = graph.pathToId.get(start)
-  if (nodeId === undefined) throw new Error(`entry ${start} is absent from walked resolver rows`)
-  const sccId = graph.sccOf[nodeId]!
+  const sccId = entryScc(graph, start)
   const cached = graph.reachCache.get(sccId)
   if (cached !== undefined) return cached
 
@@ -664,11 +675,7 @@ export const universeOfEntries = (
     const ids = new Set<number>()
     visitNodes(
       graph,
-      entries.map((entry) => {
-        const node = graph.pathToId.get(entry)
-        if (node === undefined) throw new Error(`entry ${entry} is absent from walked resolver rows`)
-        return graph.sccOf[node]!
-      }),
+      entries.map((entry) => entryScc(graph, entry)),
       (node) => {
         paths.add(graph.paths[node]!)
         for (const id of graph.directBuiltByNode[node]!) ids.add(id)
@@ -680,9 +687,7 @@ export const universeOfEntries = (
   const builtAcc = new Uint32Array(graph.builtWords)
   const seen = new Uint8Array(graph.sccCount)
   for (const entry of entries) {
-    const nodeId = graph.pathToId.get(entry)
-    if (nodeId === undefined) throw new Error(`entry ${entry} is absent from walked resolver rows`)
-    const sccId = graph.sccOf[nodeId]!
+    const sccId = entryScc(graph, entry)
     if (seen[sccId] === 1) continue
     seen[sccId] = 1
     orSlice(filesAcc, 0, graph.sccFiles, sccId * graph.fileWords, graph.fileWords)
