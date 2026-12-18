@@ -3,7 +3,7 @@ title: "Smithers Cloud"
 description: "Join the private waitlist for Smithers Cloud or configure an approved repository after you receive an invitation."
 ---
 
-**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](/invite) with your email and a public GitHub repository URL to join the private waitlist. We review each request. Joining the waitlist does not grant access.
+**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](https://ci.smithers.sh/invite) with your email and a public GitHub repository URL to join the private waitlist. We review each request. Joining the waitlist does not grant access.
 
 You can [run the local benchmark](getting-started/quickstart.md) without an account.
 
