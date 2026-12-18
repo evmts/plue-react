@@ -11,6 +11,11 @@ Check authenticated `/history?limit=1` for `configuredChannelCount` and
 The pending count covers the entire queue even when the response lists only
 one recent alert. It should reach zero after each destination accepts delivery.
 
+The deployed Worker defaults to two consecutive failures before an incident
+and two consecutive passes before a recovery. A single pass during a continuing
+outage does not send an all-clear. The latest probe results remain visible on
+each tick even while the notification threshold is pending.
+
 Worker transitions and their outbox commit together in Durable Object SQLite.
 Each channel records attempts, HTTP status, acceptance and attempt time separately.
 Failed and unconfigured batches remain pending across ticks and restarts. A tick reads the oldest eight pending alerts. A recovery waits for the incident on each failed channel. Retries

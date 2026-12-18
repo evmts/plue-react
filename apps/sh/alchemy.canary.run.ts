@@ -92,7 +92,7 @@ export default Alchemy.Stack(
       Effect.orDie,
     )
     const recoverThreshold = yield* Config.String("CANARY_RECOVER_THRESHOLD").pipe(
-      Config.withDefault("1"),
+      Config.withDefault("2"),
       Effect.orDie,
     )
     const repeatAlertAfterMs = yield* Config.String("CANARY_REPEAT_ALERT_AFTER_MS").pipe(

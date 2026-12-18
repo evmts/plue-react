@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { assess, canary, deployment, metrics, probes, record, latest } from "./cloud-health.mjs"
+import { assess, canary, deployment, metrics, probes, record, latest, providerRead } from "./cloud-health.mjs"
 
 const start = Date.parse("2026-12-18T05:00Z")
 const step = 300_000
@@ -283,4 +283,23 @@ test("unknown provider acceptance time does not label a verified active sender h
   assert.equal(flags["missing/acceptance"], true)
   assert.equal(flags["mail/held"], false)
   assert.equal(flags["mail/unverified"], false)
+})
+
+test("only provider startup exceptions retry once, without exposing credentials or masking failed probes", async () => {
+  let attempts = 0
+  let waits = 0
+  const wait = async () => { waits++ }
+  const partial = { observer: null, totals: { errors: 8 } }
+  const retried = await providerRead(async () => {
+    if (++attempts === 1) throw Error("private detail")
+    return partial
+  }, wait)
+  assert.deepEqual(retried, { provider: partial, providerReadAttempts: 2 })
+  assert.equal(waits, 1)
+  assert.deepEqual(await providerRead(async () => partial, wait), { provider: partial, providerReadAttempts: 1 })
+  assert.equal(waits, 1)
+  const missing = await providerRead(async () => { attempts++; throw Error("private detail") }, wait)
+  assert.deepEqual(missing, { provider: null, providerReadAttempts: 2 })
+  assert.equal(attempts, 4)
+  assert.equal(waits, 2)
 })

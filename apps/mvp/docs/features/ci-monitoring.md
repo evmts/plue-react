@@ -154,6 +154,9 @@ node apps/ci-site/ops/cloud-health.mjs --history
 ```
 
 The first command writes one SQLite observation per UTC five-minute interval.
+A provider setup exception gets one retry after 1.5 seconds. Check
+`providerReadAttempts` in history. The second failure preserves missing coverage.
+Individual probe failures and partial responses stand as observed.
 Exit 1 means open findings, including coverage gaps. A duplicate skips the
 write and preserves the previous verdict. A missing UTC slot opens a gap even
 when jitter makes the elapsed time shorter than ten minutes. A missing, future

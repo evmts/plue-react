@@ -195,15 +195,26 @@ export function canary(raw, now) {
     github: { sha: raw.sha, verdict: raw.verdict } }
 }
 
+// Retry a failed provider bootstrap once inside this slot. Never retry
+// individual probes to replace a real failure with a passing observation.
+export async function providerRead(read, wait = () => new Promise(resolve => setTimeout(resolve, 1500))) {
+  try {
+    return { provider: await read(), providerReadAttempts: 1 }
+  } catch {
+    await wait()
+    return { provider: await optional(read), providerReadAttempts: 2 }
+  }
+}
+
 export async function observe(dir) {
   const at = Date.now()
   const read = name => JSON.parse(readFileSync(join(dir, name + ".json"), "utf8"))
-  const [source, provider, checks, hosted] = await Promise.all([
-    optional(commits), optional(() => cloud(read("config"), dir, at)),
+  const [source, providerResult, checks, hosted] = await Promise.all([
+    optional(commits), providerRead(() => cloud(read("config"), dir, at)),
     Promise.all(Object.keys(endpoints).map(async name => [name, await optional(() => live(name))])),
     optional(() => canary(read("hosted"), at))
   ])
-  return { at, source, provider, checks: Object.fromEntries(checks), hosted }
+  return { at, source, ...providerResult, checks: Object.fromEntries(checks), hosted }
 }
 
 // Three-valued evidence. A failed probe stays open across missing samples.
@@ -350,8 +361,8 @@ if (import.meta.main) {
     } else if (process.argv[2] === "--history") {
       const rows = db.prepare("SELECT report FROM observations ORDER BY slot DESC LIMIT 24").all()
       for (const row of rows) {
-        const { at, source, open, recovered, changed, provider, checks, hosted, missedSlots, worsened } = JSON.parse(row.report)
-        console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, missedSlots, worsened, totals: provider?.totals,
+        const { at, source, open, recovered, changed, provider, checks, hosted, missedSlots, worsened, providerReadAttempts } = JSON.parse(row.report)
+        console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, missedSlots, worsened, providerReadAttempts, totals: provider?.totals,
           mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, cache: checks.cache, hosted }))
       }
     } else {

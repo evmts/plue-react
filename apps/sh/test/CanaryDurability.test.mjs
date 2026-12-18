@@ -134,3 +134,17 @@ test('email through the observer waits for provider acceptance and does not leak
   assert.ok(!JSON.stringify(notices).includes('private payload'))
   assert.equal((await next.history()).alerts[0].deliveryStatus, 'accepted')
 })
+
+test('a single passing sample between failures does not page a recovery', async () => {
+  const { evaluateTransitions } = await import('../src/canary/state.ts')
+  let states = new Map()
+  const events = []
+  for (const [index, ok] of [false, false, true, false, false, true, true].entries()) {
+    const report = { timestampMs: 1700000000000 + index * 300000, probes: [{ id: 'api', ok, durationMs: 10, status: ok ? 200 : 503 }],
+      counts: { total: 1, failed: Number(!ok), passed: Number(ok) }, overall: ok ? 'green' : 'red', vantage: 'fixture' }
+    const result = evaluateTransitions(states, report, { failThreshold: 2, recoverThreshold: 2 })
+    states = result.nextStates
+    for (const transition of result.transitions) events.push([index, transition.kind])
+  }
+  assert.deepEqual(events, [[1, 'green_to_red'], [6, 'red_to_green']])
+})
