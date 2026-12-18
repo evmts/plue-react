@@ -5,6 +5,133 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## 1.0.0 (2026-12-18)
+
+Smithers 1.0.0 brings the CLI, the workflow libraries and Smithers CI to the
+same stable version. Projects moving from 0.x should follow the
+[migration guide](https://smithers.sh/migration/1.0/) before opening a durable
+store. The 1.0 database refuses to open a 0.x `smithers.db`.
+
+Since RC.28, Studio can turn a description into an editable workflow, and CI
+replay keeps failure reasons visible above the test summary. On Node 26,
+use 26.15.1 or later.
+
+<!-- commits:1.0.0 -->
+
+98 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+
+### ✨ Features
+
+- **patterns:** edit, share, play and install skills in Studio ([5cf8c9f2b6](https://github.com/smithersai/smithers/commit/5cf8c9f2b60945dd6e6ea6a4ebc59d10c3522871))
+
+### 🐛 Bug fixes
+
+- keep the CI declaration compiler and VibeLang plugins on 0.0.13 ([21fb75b9c6](https://github.com/smithersai/smithers/commit/21fb75b9c6bd796233d779d1b486e4a0ca78a748))
+- require the patched Node 26.15.1 toolchain and release smoke runtime ([6a74b1dbad](https://github.com/smithersai/smithers/commit/6a74b1dbad9319ea82da04a38221e810f3099c5d))
+
+### 🧹 Chores
+
+- update Babel, trace adapters and the offline review renderer ([38c5bd21fc](https://github.com/smithersai/smithers/commit/38c5bd21fcf5fef6af75922118b299101d1513a7))
+- refresh 75 dependencies and the VibeLang and Bun toolchains ([ec536edc30](https://github.com/smithersai/smithers/commit/ec536edc3031a143941d8a4dcb0bf5dbe365bd92))
+
+### 📦 Other changes
+
+- Avoid eager workspace compilation before the fixture recovery writer signals readiness ([5cad8f3482](https://github.com/smithersai/smithers/commit/5cad8f3482712e38ca97d8b2c2dd6bfc650d1cfc))
+- Register the CI launcher, waitlist and replay checks under Node and Vitest ([4fd4450ed7](https://github.com/smithersai/smithers/commit/4fd4450ed79d702e29b9fbeed8d4ccef620b5911))
+- Launch offline model guard fixtures through Git Bash on Windows ([49fc877fc3](https://github.com/smithersai/smithers/commit/49fc877fc307c92347c67025170c0fda682acdb6))
+- Use literal imports for API documentation tests on Node and Vitest ([1ab9b43dc3](https://github.com/smithersai/smithers/commit/1ab9b43dc31ed048f74c0fade18d09bffd5d51fc))
+- Fold drive-letter case for absolute Windows declaration paths and file URLs ([43882476ee](https://github.com/smithersai/smithers/commit/43882476ee748bd096632e2e34bf4e4127513bd2))
+- Avoid eager workspace compilation in isolated package and discovery checks ([f9e66fecd7](https://github.com/smithersai/smithers/commit/f9e66fecd72252aa7eb294d70aa5b00452e9dbc5))
+- Regenerate the target index for the cache service test loader ([788a388547](https://github.com/smithersai/smithers/commit/788a388547b5d0f8ca09f15bb879e7e013b9f1d3))
+- Check proxy fixture DNS calls and release each listener once ([c393f02a69](https://github.com/smithersai/smithers/commit/c393f02a693817088f942fdc6af84b1e0ed950dd))
+- Verify raw file sync refusals and confined recovery on Windows ([625854b132](https://github.com/smithersai/smithers/commit/625854b13255ef540dbf86f0566e96833796055d))
+- Map Windows stack paths to retained flow declaration sites ([af32fe5e40](https://github.com/smithersai/smithers/commit/af32fe5e40b3d321d7cc7457f6ff9f95ef6ed724))
+- Provision FFmpeg and ffprobe before Windows terminal evidence tests ([77c9b49873](https://github.com/smithersai/smithers/commit/77c9b4987376a477cc90a97b52e5a59ddd01890e))
+- Exercise cumulative QuickJS transfers and typed diagnostic fallbacks ([edd7c657f4](https://github.com/smithersai/smithers/commit/edd7c657f433927385045f94650a2fe57cc1721e))
+- Resolve Windows compiler and Vitest paths in repo-targets checks ([201877b03d](https://github.com/smithersai/smithers/commit/201877b03ddc665546286919c7922734160554b9))
+- Use the current runtime for the portable Bun containment walkthrough test ([6b9f3f9ce6](https://github.com/smithersai/smithers/commit/6b9f3f9ce626045d35c189dba816f76d3a965e9a))
+- Load VibeLang for cache service tests from the build package ([b0c301db0b](https://github.com/smithersai/smithers/commit/b0c301db0b88f20e88d8a2d0ca2a57c5bfd3de71))
+- Cover proxy destination policy, pinned lookup and shutdown with isolated upstream fixtures ([8871d23db1](https://github.com/smithersai/smithers/commit/8871d23db17cf318be634fecd3fbb11f04c7861c))
+- Preload VibeLang for the TUI shutdown test's isolated child ([fbba611580](https://github.com/smithersai/smithers/commit/fbba611580d69e250ac4ae22c81e84cf83f8100f))
+- Record reviewed skill and inventory declarations and the private scheduler helper ([90d1404a48](https://github.com/smithersai/smithers/commit/90d1404a488cef701186f2d48136915577844169))
+- **ci:** use trusted npm publishing for the full Smithers release roster ([06064d66f1](https://github.com/smithersai/smithers/commit/06064d66f16518c37552a6ee9711d01502104765))
+- Regenerate the core API reference for the reviewed skill validation limits ([4af6726f78](https://github.com/smithersai/smithers/commit/4af6726f78bd2ca375718059b7ea5cd4313d85eb))
+- Check the free CI and waitlist offer on all four public access pages ([d4b82bdf62](https://github.com/smithersai/smithers/commit/d4b82bdf62761d71703732814922c2b7e4f33f28))
+- Verify target fuzz failure reasons and absolute link destinations ([94bb016fc8](https://github.com/smithersai/smithers/commit/94bb016fc8a31c4420bf70122077796b677a7022))
+- Crash the dedicated Playwright Chromium process group before reusing its profile on POSIX ([31908db401](https://github.com/smithersai/smithers/commit/31908db40196d59cd30199ab2610dcc81fb7d9f7))
+- Check generated link separators and launch target fuzz fixtures portably ([6825b2d65d](https://github.com/smithersai/smithers/commit/6825b2d65d7bc6f199bded0140b1b3b97665395d))
+- Close Chromium on failed restart setup and bound retries for locked profiles on Windows ([c3ed580647](https://github.com/smithersai/smithers/commit/c3ed580647207ef035cf5e0871c30ae49bf93d97))
+- Prove queued billing grants resume on the same durable execution after a pause ([e8fb44df1c](https://github.com/smithersai/smithers/commit/e8fb44df1c0a947ba45573af207527fe6041549c))
+- Isolate language server cancellation test from TypeScript library I/O ([1222c498d7](https://github.com/smithersai/smithers/commit/1222c498d75d649cb311841f7ebbac3be1134216))
+- Verify executable permissions independently and probe both the smthrs wrapper and its pinned CLI ([5f45235a49](https://github.com/smithersai/smithers/commit/5f45235a498fba8747057a3c0e19866ddec00a75))
+- Test sampler failures and redaction on every host and reserve POSIX controls for POSIX ([7b16d10583](https://github.com/smithersai/smithers/commit/7b16d10583bfc98004c50b1e7b22891f622eefe0))
+- Verify bundle resolution against Node's native path module on each platform ([e08a9c0ac7](https://github.com/smithersai/smithers/commit/e08a9c0ac7df5e84c57aae06fcf9735c46118c53))
+- Report waitlist coverage gaps independently of verified delivery recoveries ([e73c877a88](https://github.com/smithersai/smithers/commit/e73c877a88f069251e35a1aadad8e836d0480b8d))
+- Require the TUI smoke fixture to run and emit its intended failure ([f054a30d18](https://github.com/smithersai/smithers/commit/f054a30d18fccda9a4f0336a9a78f486f99c3a32))
+- Run the bundled npm CLI through Node on Windows when packing and installing ([bb4f0b1220](https://github.com/smithersai/smithers/commit/bb4f0b12203c21bf45f4ba20b3d251d6e16e2031))
+- Keep affected workspace graph keys in Git path syntax on Windows ([d5f5132964](https://github.com/smithersai/smithers/commit/d5f51329648022179434ba7d3e9f38b44b6bfd02))
+- Match Cloud access to invitations and preserve grant and hold retries across sales pauses ([8a319199b3](https://github.com/smithersai/smithers/commit/8a319199b3ca88fad19e6d7d0b576add2836f61d))
+- Use host paths, writable mode checks and Node child fixtures in TUI binary tests ([6aaf751399](https://github.com/smithersai/smithers/commit/6aaf751399d6b2aa88572ce789516a66f0e9bc13))
+- Limit waitlist deadlines to verifiable webhook receipts and preserve historical outcomes ([9cf529007a](https://github.com/smithersai/smithers/commit/9cf529007a3789526470bcddfc019d7a0010d488))
+- Use forward slashes in CommonJS executable imports on Windows ([da5797689a](https://github.com/smithersai/smithers/commit/da5797689a47f247051a2345e307f399c7a3894d))
+- Distinguish missing opt-in evidence from observed counts and mark partial UTC days ([3a184e0727](https://github.com/smithersai/smithers/commit/3a184e07276a362cac5f1d6ca93e479289fba6f8))
+- Check all published bin links and prove a killed final release gate fails closed ([991e72ce48](https://github.com/smithersai/smithers/commit/991e72ce48462a8e7cafdd72de6bfb75fe840bbc))
+- Pin predictive plans to pre-optimization fixtures and compare greedy scores across pick 64 ([5a29b05f2a](https://github.com/smithersai/smithers/commit/5a29b05f2a18c742f0cba9ac8b4ef08739e2e740))
+- Exercise absent plans and GitHub receipt boundaries in the Lean handoff test ([b56f0d29d5](https://github.com/smithersai/smithers/commit/b56f0d29d50618c745c213ec03b0c970968d910a))
+- Keep Vitest assertions and rejections visible above per-file and error totals ([09d0c64304](https://github.com/smithersai/smithers/commit/09d0c643048234de68946001f47fb2b70e7da194))
+- Exercise CLI workspace ownership boundaries on real directories without process spies ([a99e1e2941](https://github.com/smithersai/smithers/commit/a99e1e29414cfc17a985be52c8d81b157dd0c68d))
+- Finish predictive ranking within each family once co-failure discounts freeze ([92a72d09fe](https://github.com/smithersai/smithers/commit/92a72d09fe36ee723c75ef9e1b36f8c25859916a))
+- Check cutoff duration boundaries and document the calibration baseline ([aa2c5c7b44](https://github.com/smithersai/smithers/commit/aa2c5c7b44029e21b44140f7112e9c69ab5969d7))
+- Bind ShApi sales policy explicitly and refuse site-only sales launches ([2bbdaaa545](https://github.com/smithersai/smithers/commit/2bbdaaa545ae9f8628e1d65fa8fca3d8eec740df))
+- Bound Unicode length checks for skill descriptions and compatibility ([34ad46cfdc](https://github.com/smithersai/smithers/commit/34ad46cfdc3262815f64f417fcade3dde6e310dd))
+- Pause compute sales and paid provisioning by default and require explicit hosted invitations ([5a8e42fb31](https://github.com/smithersai/smithers/commit/5a8e42fb31eaf272ad73db7577e41de6b68cf576))
+- Keep consecutive dots in CI workspace names and exclusions ([99b80a2c95](https://github.com/smithersai/smithers/commit/99b80a2c95637a1c66e7612761f5e6fe71438076))
+- Reuse sorted CI calibration rows across cutoff candidates ([97efdc760a](https://github.com/smithersai/smithers/commit/97efdc760ab169680d6afde0432b8ed40a56eab9))
+- Prove CI receipt reduction preserves live success through GitHub reporting ([d80d796d97](https://github.com/smithersai/smithers/commit/d80d796d97e8467913affb2a3aba88cd5769a5d7))
+- Format the npm preflight and replay progress assertions ([5280cd9d21](https://github.com/smithersai/smithers/commit/5280cd9d21b7fba13a7966634f6bddc191927631))
+- Keep plain assertions visible above Vitest timing and type summaries ([14bbb6c8b1](https://github.com/smithersai/smithers/commit/14bbb6c8b182f8f03c71c97788ebb1277654731a))
+- Keep CI run sharing opt-in and export deduplicated daily coverage privately ([c85262ac42](https://github.com/smithersai/smithers/commit/c85262ac42b92286a62795dee5dad0be2e6afd6a))
+- Check installed CLI executables before moving npm tags and run focused release gates before the workspace sweep ([dc25d3919f](https://github.com/smithersai/smithers/commit/dc25d3919f5d4f7ccba77940cd4be1841e7a7045))
+- Default Smithers Cloud to the private waitlist and reject checkout and paid forks before forwarding ([426e1d6b0c](https://github.com/smithersai/smithers/commit/426e1d6b0ce32e11d60e2a417ff0fd34189789a8))
+- Keep CI replay failure reasons visible above Vitest summaries ([fa69220882](https://github.com/smithersai/smithers/commit/fa69220882d84cc3980e41c74c0e55f726a381fc))
+- Track signed waitlist notice outcomes and link to human support on CI status ([c048dda9b3](https://github.com/smithersai/smithers/commit/c048dda9b3ee80153cebbd1b71e520b17548d7f4))
+- Give existing customers a direct cancellation route when a billing portal is unavailable ([1a3c269b3d](https://github.com/smithersai/smithers/commit/1a3c269b3d92bf92b1ab5d27d23f59792a392ca3))
+- Keep the CI waitlist link usable from the package Markdown on GitHub ([fab39d107c](https://github.com/smithersai/smithers/commit/fab39d107cb1aebaa445afe1eefb47386084475d))
+- Start Smithers docs with free Linux CI replay and separate Cloud waitlist access ([17cd3cd1cc](https://github.com/smithersai/smithers/commit/17cd3cd1cc53f46dab027d4eb10877c0094ee80e))
+- Make Smithers CI Cloud waitlist-only and retire public prices from copy, prompts and media ([64d2c572e4](https://github.com/smithersai/smithers/commit/64d2c572e49cf58927e8ecf9042a8eee327d3e30))
+- Omit legacy browser measurement removed from public CI pages ([dd42dcffe2](https://github.com/smithersai/smithers/commit/dd42dcffe2f7f319316a4bb278455f1cf72eb2d8))
+- Describe CI waitlist data retention, withdrawal, measurement and alert processing ([c8d7a23f9a](https://github.com/smithersai/smithers/commit/c8d7a23f9af2ea039da26f8ce931df73601b06a3))
+- Replace Cloud price offers with waitlist terms while retaining existing account rights ([4f0da34c15](https://github.com/smithersai/smithers/commit/4f0da34c15517bcbc1276b04b8e61faa52ba1b1b))
+- Lead Smithers CI hero, smithers.sh, blog, and docs with self-optimizing CI copy ([97839d4b34](https://github.com/smithersai/smithers/commit/97839d4b34c500c579fcc420e6f5a9d2d9310b1d))
+- Exercise both poll read failures and distinguish fresh from compacted handoffs ([4e142ce9f6](https://github.com/smithersai/smithers/commit/4e142ce9f61d0fbc7d7175e1842ee7c0bdf230ff))
+- Remove the benchmark requirements from the Smithers CI homepage intro ([ce8098ad70](https://github.com/smithersai/smithers/commit/ce8098ad70437fa123175173e3756d3214bda2c2))
+- Wait for both namespace commands and budget Chromium lifecycle hooks in CI ([937602e450](https://github.com/smithersai/smithers/commit/937602e45000331bf576a7925fd3ee71bd04990f))
+- Verify signed Resend delivery events and reconcile alert receipts without broadening the sending key ([bbfcdc179b](https://github.com/smithersai/smithers/commit/bbfcdc179b7baf1aab8396f7ad0f8a057e1cd077))
+- Build the long-path replay fixture component by component and assert disk usage ([982cbf4280](https://github.com/smithersai/smithers/commit/982cbf4280b743cb28efac2184bec139721c70f8))
+- Serve the public CI viewer guide and pricing terms, and check their links in production probes ([820e675c0b](https://github.com/smithersai/smithers/commit/820e675c0b4ae40b880256d2ce7265b5600885bc))
+- Apply the pinned TypeScript formatter to preview status rendering ([2e40573994](https://github.com/smithersai/smithers/commit/2e40573994871af098698ba7dfaee001ba9ac933))
+- Require all four Lean suites on PRs and run the missing CI test targets ([08a0aa8112](https://github.com/smithersai/smithers/commit/08a0aa811271f0dfe8dfa706c6d19f239d9d555f))
+- Report pinned CI preview, default installation, site and Cloud checks independently ([0dc13c36d3](https://github.com/smithersai/smithers/commit/0dc13c36d31218c3800671a5ab7c3ca97011c732))
+- Restore release-cut fixture and FUSE pin register and advance lease timers deterministically ([7398ff54a8](https://github.com/smithersai/smithers/commit/7398ff54a8816ae7add593d6fdb19f5b343c3bdb))
+- Explain unrecordable directory listings without exposing paths or trusting stale descriptors ([0f551c2339](https://github.com/smithersai/smithers/commit/0f551c233934ac9b0082bea2585f1e68ba0e951b))
+- Verify actual replay homes, generated scripts, isolated parallel jobs and workspace targets ([6b037915ba](https://github.com/smithersai/smithers/commit/6b037915ba2bd31319bb5afb3c48fb93f05936aa))
+- Keep terminal outputs for workflow uploads on both early and late recorder hits ([da3c2aa6b4](https://github.com/smithersai/smithers/commit/da3c2aa6b443d3437411702fceb1365dbe5b90f9))
+- Document the CI report theme as a private renderer under the shared JSDoc rules ([b1082a9f44](https://github.com/smithersai/smithers/commit/b1082a9f44194003ee82e5e92cf9b8aa553f401a))
+- Validate the expanded CI and Cloud status page against the live canary contract ([f343f1cafa](https://github.com/smithersai/smithers/commit/f343f1cafa75dc6eeb92a31911d6dc1990ea8eff))
+- Check decoded workflow commands and cover parent segments in workspace fuzz tests ([ac47b4dd4d](https://github.com/smithersai/smithers/commit/ac47b4dd4d60eb15acf85bd8c445178ddc5ac877))
+- Generate editable workflows from descriptions and preview the proposed steps ([89937e5b27](https://github.com/smithersai/smithers/commit/89937e5b2755f1795447f5f50fdc58a3825abf9d))
+- Match Cloud API canary semantics and test signed-out billing failure responses ([6d4f807377](https://github.com/smithersai/smithers/commit/6d4f8073776eadce3cc4dd4ac1078ecb54812e90))
+- Pause new purchases on stale payment recovery and deliver durable operator alerts ([8442cf776e](https://github.com/smithersai/smithers/commit/8442cf776e1077c64257258df9178f435107bc32))
+- Run editable Patterns in the browser with Smithers and on-device inference ([7f1e0b373a](https://github.com/smithersai/smithers/commit/7f1e0b373a961b435b4e9bdc849ce4bef24a6555))
+- Monitor Cloud endpoints and billing sign-in alongside CI availability ([f0d23c1826](https://github.com/smithersai/smithers/commit/f0d23c18262191ce5e7fedbb36aed90a5b131364))
+- Wire agent outputs into downstream prompts and validate each connection ([7fdd2db8e4](https://github.com/smithersai/smithers/commit/7fdd2db8e4575f06483b4c999c7b9bed2a90c3ae))
+- Freeze cloud fork usage before checkpointing and recover failed Stop requests ([01a6991750](https://github.com/smithersai/smithers/commit/01a6991750456bbcef8c01fae159ae1e9d6b6573))
+- Open and compose all 156 Patterns as editable Smithers workflows ([e46e2c4d35](https://github.com/smithersai/smithers/commit/e46e2c4d354c12a236a9e863272e04579c79b501))
+- Verify incident and recovery email delivery independently of sender acceptance ([159de55975](https://github.com/smithersai/smithers/commit/159de55975fefa1b62dc483d8327a4c6162a3138))
+- Give cold declaration builds time to finish every per-commit drift check ([35dc5a36cc](https://github.com/smithersai/smithers/commit/35dc5a36cca8790c5038b04324f0302e4268d635))
+
+<!-- /commits:1.0.0 -->
+
 ## 1.0.0-rc.28 (2026-12-18)
 
 This candidate includes the changes from RC.26 and RC.27. Neither earlier

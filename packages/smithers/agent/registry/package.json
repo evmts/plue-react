@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/registry",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -248,10 +248,10 @@
   "dependencies": {
     "@babel/parser": "7.29.20",
     "@mdx-js/mdx": "3.1.1",
-    "@smthrs/artifacts": "1.0.0-rc.28",
-    "@smthrs/core": "1.0.0-rc.28",
-    "@smthrs/flow": "1.0.0-rc.28",
-    "@smthrs/plan": "1.0.0-rc.28",
+    "@smthrs/artifacts": "1.0.0",
+    "@smthrs/core": "1.0.0",
+    "@smthrs/flow": "1.0.0",
+    "@smthrs/plan": "1.0.0",
     "vibelang-runtime": "0.0.16",
     "yaml": "2.9.1"
   },
@@ -260,13 +260,13 @@
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/engine": "1.0.0-rc.28",
-    "@smthrs/engine-store": "1.0.0-rc.28",
+    "@smthrs/engine": "1.0.0",
+    "@smthrs/engine-store": "1.0.0",
     "@smthrs/fuzz": "workspace:*",
-    "@smthrs/journal": "1.0.0-rc.28",
-    "@smthrs/kernel": "1.0.0-rc.28",
-    "@smthrs/platform-node": "1.0.0-rc.28",
-    "@smthrs/run-store": "1.0.0-rc.28",
+    "@smthrs/journal": "1.0.0",
+    "@smthrs/kernel": "1.0.0",
+    "@smthrs/platform-node": "1.0.0",
+    "@smthrs/run-store": "1.0.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",

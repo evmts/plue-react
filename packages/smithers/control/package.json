@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/control",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -424,27 +424,27 @@
     "test:matrix": "node ../flows/database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/model": "1.0.0-rc.28",
-    "@smthrs/canonical": "1.0.0-rc.28",
-    "@smthrs/crypto": "1.0.0-rc.28",
-    "@smthrs/database": "1.0.0-rc.28",
-    "@smthrs/journal": "1.0.0-rc.28",
-    "@smthrs/notifications": "1.0.0-rc.28",
-    "@smthrs/plan": "1.0.0-rc.28",
-    "@smthrs/registry": "1.0.0-rc.28",
-    "@smthrs/run-store": "1.0.0-rc.28",
-    "@smthrs/flow": "1.0.0-rc.28"
+    "@smthrs/model": "1.0.0",
+    "@smthrs/canonical": "1.0.0",
+    "@smthrs/crypto": "1.0.0",
+    "@smthrs/database": "1.0.0",
+    "@smthrs/journal": "1.0.0",
+    "@smthrs/notifications": "1.0.0",
+    "@smthrs/plan": "1.0.0",
+    "@smthrs/registry": "1.0.0",
+    "@smthrs/run-store": "1.0.0",
+    "@smthrs/flow": "1.0.0"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/core": "1.0.0-rc.28",
-    "@smthrs/engine-store": "1.0.0-rc.28",
-    "@smthrs/jj": "1.0.0-rc.28",
-    "@smthrs/plan-store": "1.0.0-rc.28",
-    "@smthrs/step-cache": "1.0.0-rc.28",
-    "@smthrs/time-travel": "1.0.0-rc.28",
+    "@smthrs/core": "1.0.0",
+    "@smthrs/engine-store": "1.0.0",
+    "@smthrs/jj": "1.0.0",
+    "@smthrs/plan-store": "1.0.0",
+    "@smthrs/step-cache": "1.0.0",
+    "@smthrs/time-travel": "1.0.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",

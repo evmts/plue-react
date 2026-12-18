@@ -1,10 +1,14 @@
 # Library release and compatibility policy
 
-The public packages ship together as one release candidate, every package at
-the same version. An RC is not a stable 1.0 compatibility or long-term support
-commitment. Publish it to `next` only after the release workflow passes for the
-exact commit on `main`. Builds and tests from another revision, a dirty
-checkout, or another dependency graph do not certify that candidate.
+The next npm release targets **1.0.0** across all public packages. Use the
+[Release workflow](.smithers/flows/release/release-resume.md) on the exact
+commit on `main`. Stable releases require every release gate to pass. The
+publisher uploads to `staging`, verifies all package versions and tarball
+integrities, then promotes them to `latest` in dependency order.
+
+Prereleases use `next` and carry no stable compatibility or long-term support
+commitment. Keep the manifest default at `next` to guard against accidental
+promotion outside the workflow.
 
 ## Public API scope
 

@@ -1225,7 +1225,7 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
         ...(needs.apt.packages.includes("ffmpeg") &&
             (job.matrix?.some((row) => row.os.startsWith("windows-")) || job.runsOn?.startsWith("windows-"))
           ? [
-            'elif [ "$RUNNER_OS" = Windows ]; then',
+            "elif [ \"$RUNNER_OS\" = Windows ]; then",
             "  choco install ffmpeg --yes --no-progress",
             "  ffmpeg -version",
             "  ffprobe -version"

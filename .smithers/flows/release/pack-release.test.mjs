@@ -439,7 +439,7 @@ test("importing the release scripts reads no workspace tree", async () => {
   }
 })
 
-test("the packed set is exactly the 53 names the RC contract publishes", () => {
+test("the packed set matches all 54 names in the release roster", () => {
   // `publishedPackages` is the release decision; group membership is
   // only how it is enforced. Restating the roster here means a package that
   // joins or leaves the release has to change both files in one diff.
@@ -448,7 +448,7 @@ test("the packed set is exactly the 53 names the RC contract publishes", () => {
 
   assert.equal(publishedPackages.length, 54)
   assert.deepEqual([...packed].sort(), [...publishedPackages].sort())
-  assert.ok(publishedPackages.includes("smthrs"), "the unscoped deprecation notice publishes with the RC")
+  assert.ok(publishedPackages.includes("smthrs"), "the unscoped deprecation notice publishes with the CLI")
 })
 
 test("every packed manifest carries the candidate version and the safe default dist-tag", () => {
@@ -531,7 +531,8 @@ test("release.yml plans every packed package in promotion order, with smthrs las
   const tag = "v" + packages[0].version
   const lines = publishPlan({ source: { tag }, packages }, tag).trim().split("\n")
   const order = [...packages.filter(({ name }) => name !== "smthrs"), packages.find(({ name }) => name === "smthrs")]
-  assert.deepEqual(lines.map((line) => line.split(" -> ")[0]), order.map(({ name, version, filename }) => `${name}@${version} ${filename}`))
+  const channel = releaseVersion.includes("-") ? "next" : "latest"
+  assert.deepEqual(lines, order.map(({ name, version, filename }) => `${name}@${version} ${filename} -> ${channel}`))
   assert.deepEqual([...release.matchAll(/@smthrs\/[\w-]+/g)].map((match) => match[0]), [])
 })
 

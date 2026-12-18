@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/app-core",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "tooling"
@@ -42,8 +42,8 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.28",
-    "@smthrs/plugin": "1.0.0-rc.28"
+    "@smthrs/canonical": "1.0.0",
+    "@smthrs/plugin": "1.0.0"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

@@ -10,6 +10,7 @@ the [API reference](./api.md); this page is the lookup table.
 The root barrel `@smthrs/harness` exposes 37 namespaces.
 `QuickJSSandbox` and `QuickJSWorkerd` are imported only from their platform
 subpaths, `@smthrs/harness/QuickJSSandbox` and `@smthrs/harness/QuickJSWorkerd`.
+The same applies to `@smthrs/harness/ZembedSandbox` and `@smthrs/harness/ZembedWorkerd`.
 Every root namespace is also importable as `@smthrs/harness/<Module>`, except
 `DoneText`, `QuickJSVariant`, `QuickJSLifecycle` and `RealmFlow`, which are on
 the root only.
@@ -28,7 +29,7 @@ the root only.
 | `Notifications` | `Options`, `text`, `precedence`, `make`, `layer`, `layerForExecution` | Adapter from the durable notification queue to harness turn boundaries. |
 | `Cell` | `Language`, `Source`, `digestOf`, `source`, `Continue`, `Complete`, `Park`, `Transition`, `renderText`, `RejectionCode`, `Settled`, `Raised`, `Rejected`, `Outcome`, `FlowProjection`, `project`, `CallFailureCode`, `defaultCallFailureCode`, `FailureKind`, `failureKind`, `Failures`, `callFailureHint`, `TreeEpoch`, `LiveTree`, `CallIdentity`, `declarationDigest`, `Call`, `callOf`, `displayDescriptor`, `baseCheckpoint`, `checkpoint`, `checkpointOf`, `CallResult`, `CallSuccess`, `CallFailure`, `CallResultVariant`, `decodeCallResult`, `decodeOutcome`, `decodeTransition`, `callFailure`, `Extracted`, `extract` | The cell contract. |
 | `Sandbox` | `SandboxErrorCode`, `SandboxError`, `Invocation`, `Mint`, `Minter`, `mintUnavailable`, `Handler`, `Limits`, `EvaluationLimits`, `Capabilities`, `defaultLimits`, `minimumSteps`, `minimumTimeMs`, `minimumMemoryBytes`, `printFrameBytes`, `printRetainedBytes`, `printStatementFloor`, `withDefaults`, `evaluationLimits`, `Intent`, `replTransition`, `RealmEvaluation`, `FrameBoundary`, `RealmFrame`, `Realm`, `RealmOptions`, `Sandbox`, `make`, `layer`, `makeNoop`, `layerNoop`, `realmUnsupported`, `callTimedOut`, `callLimit`, `compile`, `PendingCall`, `driveCell`, `raisedOutcome` | The deterministic script sandbox port. |
-| `CellTurn` | `defaultMaxFrames`, `defaultReadOnlyFrames`, `defaultModelCallMs`, `modelCallMsFor`, `defaultRepeatFrames`, `defaultNarrowingDemands`, `defaultUnmovedDemands`, `defaultUnresolvedDemands`, `defaultClaimDemands`, `defaultRevalidations`, `defaultMaxCheckpoints`, `State`, `Input`, `OutputCheck`, `MemoryRow`, `Memory`, `memorySegment`, `instructionsSegment`, `make`, `Environment`, `Profile`, `teach`, `run` | The cell-first controller. |
+| `CellTurn` | `defaultMaxFrames`, `defaultReadOnlyFrames`, `defaultModelCallMs`, `modelCallMsFor`, `defaultRepeatFrames`, `defaultNarrowingDemands`, `defaultUnmovedDemands`, `defaultUnresolvedDemands`, `defaultClaimDemands`, `defaultRevalidations`, `defaultMaxCheckpoints`, `State`, `Input`, `OutputCheck`, `MemoryRow`, `Memory`, `memorySegment`, `instructionsSegment`, `make`, `Environment`, `Profile`, `workspacePlugin`, `teach`, `run` | The cell-first controller. |
 | `DoneText` | `project` | The answer text of a reply that is still streaming. |
 | `CellHistory` | `ExecutedCell`, `Service`, `CellHistory`, `make`, `makeCells`, `makeNoop`, `layer`, `layerCells`, `layerNoop` | The source of every cell the current turn executed. |
 | `CellCalls` | `Implementation`, `Prompt`, `PromptRunner`, `Options`, `Resolver`, `make` | Registry-backed resolution for the flow calls a cell makes. |
@@ -52,9 +53,11 @@ the root only.
 | `QuickJSSandbox` *(subpath)* | `cacheSuccessful`, `layerVariant`, `loadModule`, `Variant`, `VariantService`, `layerVariantLive`, `ComputeClockService`, `ComputeClock`, `layerClockLive`, `makeWithVariant`, `makeWithClock`, `make`, `layerWithVariant`, `layer` | The QuickJS-WASM sandbox binding. |
 | `QuickJSLifecycle` | `stackBytes`, `prelude`, `abandon`, `isQuarantined`, `interruptBudget`, `utf8Length` | Portable lifecycle primitives shared by cell and presentation realms. Security policy remains with each consumer: these helpers neither install a host bridge nor harden presentation objects. |
 | `RealmFlow` | `Request`, `Receipt`, `Input`, `Result`, `agentAction`, `AgentPayload`, `RealmFlowError`, `version`, `step`, `layerDefaultVariant` | Fresh, bounded execution of pinned Flow.make modules. Action requests, agent steps included, cross the realm as data; the caller journals their outcomes. |
-| `ExternalTranscript` | `AgentKind`, `EditedFile`, `Part`, `Entry`, `ExternalTranscriptErrorCode`, `ExternalTranscriptError`, `codexReleases`, `CodexState`, `CodexCall`, `codexStart`, `Decoded`, `decodeCodex`, `claudeReleases`, `ClaudeCall`, `ClaudeState`, `claudeStart`, `decodeClaude` | The conversations of agents a person runs beside Smithers, decoded from the agent's own transcript file into ordered, read-only entries (mvp.md M-38, ui-components.md T-UI-07 S2). |
+| `ExternalTranscript` | `AgentKind`, `EditedFile`, `Part`, `Entry`, `ExternalTranscriptErrorCode`, `ExternalTranscriptError`, `codexReleases`, `CodexState`, `CodexCall`, `codexStart`, `Decoded`, `Refused`, `decodeCodex`, `claudeReleases`, `ClaudeCall`, `ClaudeState`, `claudeStart`, `decodeClaude` | The conversations of agents a person runs beside Smithers, decoded from the agent's own transcript file into ordered, read-only entries (mvp.md M-38, ui-components.md T-UI-07 S2). |
 | `QuickJSVariant` | `cacheSuccessful`, `VariantService`, `Variant`, `layerVariant`, `loadModule`, `compiledModule` | The QuickJS build a host names, and its compiled WebAssembly module. |
 | `QuickJSWorkerd` *(subpath)* | `variantFrom`, `variant` | The QuickJS build on Cloudflare's workerd, for a Worker or Durable Object that runs an agent's cells. |
+| `ZembedSandbox` *(subpath)* | `makeWithModule`, `makeFromAsset`, `make`, `layer` | Persistent zembed sessions for agent cells. |
+| `ZembedWorkerd` *(subpath)* | `layerFrom`, `layer` | The compiled zembed module for a Cloudflare Worker. |
 
 ## HarnessError
 
@@ -473,6 +476,7 @@ Governing design: [durable cell loop](./concepts.md#durable-cell-loop).
 | `make` | const | constructors | Constructs an initial controller state. |
 | `Environment` | type | models | Host-measured container facts accepted by `teach`. |
 | `Profile` | type | models | The contract profile `teach` renders: `workspace`, the default, or `conversation`. |
+| `workspacePlugin` | const | constructors | The VibeLang plugin for workspace-v1 source outside a model fence. |
 | `teach` | const | constructors | Prepends the cell contract and the callable-flow catalog to a context window. |
 | `run` | const | streams | Runs the cell loop until it completes, parks, or exhausts its budget. |
 
@@ -1064,6 +1068,7 @@ The conversations of agents a person runs beside Smithers, decoded from the agen
 | `CodexCall` | interface | models | A Codex code-mode request waiting for its output: the tool's name and the script it was given. |
 | `codexStart` | const | constructors | The state before the first byte. |
 | `Decoded` | interface | models | A decoded chunk: the entries it completed and the state to pass with the next chunk. |
+| `Refused` | type | errors | A decoding error with the entries already read and the decoder state at the failure. |
 | `decodeCodex` | const | decoding | Decode the next chunk of a Codex rollout. Pass `codexStart` with the first chunk and the returned state with each following one; any partition of the same bytes yields the same entries. |
 | `claudeReleases` | const | constants | The Claude Code release lines whose transcript shape this module reads, by `major.minor`. |
 | `ClaudeCall` | interface | models | A Claude Code tool call waiting for its result: the tool's name, its input and when the agent asked. |
@@ -1096,3 +1101,23 @@ The QuickJS build on Cloudflare's workerd, for a Worker or Durable Object that r
 | --- | --- | --- | --- |
 | `variantFrom` | const | layers | The separate-file build over the compiled module `load` gives. A load that fails is the sandbox failing to build, `SandboxError` with code `runtime_failed`, and is tried again the next time the layer is built. |
 | `variant` | const | layers | The build on workerd: the `.wasm` module the Worker's bundle carries. |
+
+## ZembedSandbox
+
+`import * as ZembedSandbox from "@smthrs/harness/ZembedSandbox"`
+
+| Export | Kind | Category | Summary |
+| --- | --- | --- | --- |
+| `makeWithModule` | const | constructors | Creates a sandbox with an optional precompiled WebAssembly module. |
+| `makeFromAsset` | const | constructors | Fetches and compiles the browser host's trusted WebAssembly asset. |
+| `make` | const | constructors | Loads the default image when the host selects zembed. |
+| `layer` | const | layers | Provides the sandbox to every realm in the scope. |
+
+## ZembedWorkerd
+
+`import * as ZembedWorkerd from "@smthrs/harness/ZembedWorkerd"`
+
+| Export | Kind | Category | Summary |
+| --- | --- | --- | --- |
+| `layerFrom` | const | layers | Creates the sandbox from the compiled module returned by the supplied loader. |
+| `layer` | const | layers | Uses the WebAssembly module bundled by the Worker toolchain. |

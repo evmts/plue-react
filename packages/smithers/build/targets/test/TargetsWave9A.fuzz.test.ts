@@ -414,7 +414,9 @@ describe("@smthrs/targets Wave-9A: rule catalog, validators, declarations, notIm
             expect(Schema.is(CiToolchain.NodeVersionFile)(".nvmrc")).toBe(true)
             expect(Schema.is(CiToolchain.NodeVersionFile)("../.nvmrc")).toBe(false)
             expect(() => CiToolchain.Node({} as never)).toThrow(/exactly one/)
-            expect(() => CiToolchain.Node({ release: "26.15.1" as never, versionFile: ".nvmrc" })).toThrow(/exactly one/)
+            expect(() => CiToolchain.Node({ release: "26.15.1" as never, versionFile: ".nvmrc" })).toThrow(
+              /exactly one/
+            )
             expect(() => CiToolchain.Node({ versionFile: "../.nvmrc" })).toThrow(/workspace-relative/)
             expect(() => CiToolchain.Docker({ imageStore: "containerd", registryMirrors: ["http://insecure.local"] }))
               .toThrow(/https URL/)

@@ -66,7 +66,7 @@
   "devDependencies": {
     "@effect/language-service": "0.87.5",
     "@eslint/js": "9.39.5",
-    "@smthrs/flow": "1.0.0-rc.28",
+    "@smthrs/flow": "1.0.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",

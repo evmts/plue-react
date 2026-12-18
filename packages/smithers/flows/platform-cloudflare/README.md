@@ -138,7 +138,7 @@ parent object                 child object
          drive ─ reads the child's result, settles
 ```
 
-Transient failures retry after one second, doubling to a maximum of five seconds.
+Transient failures retry after one second. The delay doubles to at most five seconds.
 Unknown flows and invalid intents or admission payloads enter settlement retention.
 An alarm that dies in the middle of a drive leaves its attempt counted and its
 successor armed, so the next incarnation of the object takes the run over one

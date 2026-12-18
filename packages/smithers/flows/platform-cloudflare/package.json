@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/platform-cloudflare",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -83,17 +83,17 @@
   },
   "dependencies": {
     "@effect/sql-sqlite-do": "4.1.1",
-    "@smthrs/artifacts": "1.0.0-rc.28",
-    "@smthrs/canonical": "1.0.0-rc.28",
-    "@smthrs/crypto": "1.0.0-rc.28",
-    "@smthrs/database": "1.0.0-rc.28",
-    "@smthrs/engine-store": "1.0.0-rc.28",
-    "@smthrs/flow": "1.0.0-rc.28",
-    "@smthrs/flows": "1.0.0-rc.28",
-    "@smthrs/jj": "1.0.0-rc.28",
-    "@smthrs/journal": "1.0.0-rc.28",
-    "@smthrs/run-store": "1.0.0-rc.28",
-    "@smthrs/sandbox": "1.0.0-rc.28",
+    "@smthrs/artifacts": "1.0.0",
+    "@smthrs/canonical": "1.0.0",
+    "@smthrs/crypto": "1.0.0",
+    "@smthrs/database": "1.0.0",
+    "@smthrs/engine-store": "1.0.0",
+    "@smthrs/flow": "1.0.0",
+    "@smthrs/flows": "1.0.0",
+    "@smthrs/jj": "1.0.0",
+    "@smthrs/journal": "1.0.0",
+    "@smthrs/run-store": "1.0.0",
+    "@smthrs/sandbox": "1.0.0",
     "@smthrs/sync": "workspace:*"
   },
   "devDependencies": {
@@ -103,8 +103,8 @@
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
     "@smthrs/fuzz": "workspace:*",
-    "@smthrs/observability": "1.0.0-rc.28",
-    "@smthrs/plan": "1.0.0-rc.28",
+    "@smthrs/observability": "1.0.0",
+    "@smthrs/plan": "1.0.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",

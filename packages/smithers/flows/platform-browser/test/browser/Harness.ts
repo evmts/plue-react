@@ -160,14 +160,16 @@ export const serve = async (
 
 /** Antivirus and Chromium can briefly retain handles after browser exit. */
 export const removeProfile = (directory: string, remove = rm) =>
-  Effect.runPromise(Effect.tryPromise({
-    try: () => remove(directory, { recursive: true, force: true }),
-    catch: (error) => error as NodeJS.ErrnoException
-  }).pipe(Effect.retry({
-    while: (error) => ["EPERM", "EBUSY", "ENOTEMPTY"].includes(error?.code ?? ""),
-    schedule: Schedule.spaced("100 millis"),
-    times: 5
-  })))
+  Effect.runPromise(
+    Effect.tryPromise({
+      try: () => remove(directory, { recursive: true, force: true }),
+      catch: (error) => error as NodeJS.ErrnoException
+    }).pipe(Effect.retry({
+      while: (error) => ["EPERM", "EBUSY", "ENOTEMPTY"].includes(error?.code ?? ""),
+      schedule: Schedule.spaced("100 millis"),
+      times: 5
+    }))
+  )
 
 /** A Chromium profile directory that outlives every browser launched on it. */
 export const profile = (): { readonly directory: string; readonly remove: () => Promise<void> } => {

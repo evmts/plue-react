@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
+import { publicInstallVersion } from "../../../.smithers/flows/release/set-release-version.mjs"
+import { EXPECTED_EFFECT_VERSION, SUPPORTED_EFFECT_RANGE } from "../../../packages/repo-targets/contracts/check-single-effect-version.mjs"
 
 const read = (path) => {
   const url = new URL(`../../../${path}`, import.meta.url)
@@ -180,8 +182,8 @@ test("harness entry points distinguish root-only namespaces and platform subpath
 })
 
 test("harness inventory covers every public module and export from the source", () => {
-  const names = [...new Set([...harnessNamespaces(), ...Object.keys(harnessManifest().exports)
-    .filter((key) => /^\.\/[A-Z]\w*$/.test(key)).map((key) => key.slice(2))])]
+  const names = [...new Set([...harnessNamespaces(), ...Object.entries(harnessManifest().exports)
+    .filter(([key, target]) => target !== null && /^\.\/[A-Z]\w*$/.test(key)).map(([key]) => key.slice(2))])]
   const docs = read(`${harnessDir}/docs/reference.md`)
   for (const name of names) {
     const body = section(docs, name)
@@ -262,20 +264,23 @@ test("flows authoring lists cover every flat namespace", () => {
   }
 })
 
-test("flows setup docs use the current release and public platform imports", () => {
+test("flows setup docs pin the published release and use public platform imports", () => {
   const manifest = JSON.parse(read(`${flows}package.json`))
   const platform = JSON.parse(read(`${flows}platform-node/package.json`))
+  const published = publicInstallVersion()
+  assert.equal(platform.version, manifest.version)
+  assert.equal(manifest.peerDependencies.effect, SUPPORTED_EFFECT_RANGE)
   for (const path of ["docs/installation.md", "docs/quickstart.md"]) {
     const docs = read(`${flows}${path}`)
     for (const name of [manifest.name, platform.name]) {
       const pins = [...docs.matchAll(new RegExp(`${name}@([0-9][^\\s\`]*|next)`, "g"))].map((match) => match[1])
-      assert.ok(pins.includes(manifest.version), `${path}: pins the current release of ${name}`)
-      for (const version of pins) assert.ok(version === "next" || version === manifest.version, `${path}: stale ${name}@${version}`)
+      assert.ok(pins.includes(published), `${path}: pins the published release of ${name}`)
+      for (const version of pins) assert.ok(version === published, `${path}: stale ${name}@${version}`)
     }
     const effectPins = [...docs.matchAll(/\beffect@([0-9][^\s`]*|next)/g)]
     assert.ok(effectPins.length > 0, `${path}: pins the Effect peer version`)
     for (const pin of effectPins) {
-      assert.equal(pin[1], manifest.peerDependencies.effect, `${path}: Effect peer version`)
+      assert.equal(pin[1], EXPECTED_EFFECT_VERSION, `${path}: Effect peer version`)
     }
     assert.ok(/import \{[^}]*NodeRuntime[^}]*\} from "@smthrs\/platform-node"/.test(docs), `${path}: imports the public Node runtime`)
     assert.ok(!/@smthrs\/flows\/(?:NodeRuntime|SandboxedFlow)/.test(docs), `${path}: avoids blocked platform subpaths`)
@@ -488,7 +493,10 @@ test("cloudflare intent and sandbox wake reference preserve telemetry fields and
   const source = ts.createSourceFile("ExecutionObject.ts", read(cloudflareDir + "/src/ExecutionObject.ts"), ts.ScriptTarget.Latest, true)
   const intentStatement = source.statements.find((statement) => statement.declarationList?.declarations.some((declaration) => declaration.name.getText(source) === "Intent"))
   assert.ok(intentStatement?.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
-  const fields = intentStatement.declarationList.declarations[0].initializer.arguments[0].properties
+  const initializer = intentStatement.declarationList.declarations[0].initializer
+  const struct = initializer.expression.name?.text === "pipe" ? initializer.expression.expression : initializer
+  assert.equal(struct.expression.getText(source), "Schema.Struct")
+  const fields = struct.arguments[0].properties
   assert.ok(fields.length > 0)
   for (const field of fields) {
     const name = field.name.getText(source)

@@ -1861,7 +1861,7 @@ describe("a platform matrix", () => {
   it("prepares FFmpeg and ffprobe before Windows terminal tests only when declared", () => {
     const media = CiToolchain.Needs({ runtimes: [node], apt: CiToolchain.Apt({ packages: ["ffmpeg"] }) })
     const rendered = render(withMatrixJob({ ...matrixJob, toolchain: media }))
-    expect(rendered).toContain('elif [ "$RUNNER_OS" = Windows ]; then')
+    expect(rendered).toContain("elif [ \"$RUNNER_OS\" = Windows ]; then")
     expect(rendered).toContain("choco install ffmpeg --yes --no-progress")
     expect(rendered.indexOf("ffmpeg -version")).toBeGreaterThan(rendered.indexOf("choco install"))
     expect(rendered.indexOf("ffprobe -version")).toBeGreaterThan(rendered.indexOf("ffmpeg -version"))

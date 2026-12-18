@@ -1,7 +1,7 @@
 import Http, { type RequestOptions } from "node:http"
 import type * as Net from "node:net"
 import { afterEach, expect, it, vi } from "vitest"
-import { makeVault, startProxy, type Proxy, type StartProxyOptions } from "../src/SecretProxy.ts"
+import { makeVault, type Proxy, startProxy, type StartProxyOptions } from "../src/SecretProxy.ts"
 
 // Exercise the real loopback listener. Neither DNS nor the upstream request
 // leaves this fixture, even if the proxy unexpectedly accepts a destination.
@@ -60,14 +60,18 @@ it("rejects URL credentials and unlisted tunnel ports before DNS", async () => {
 
 it("rejects an incorrect bare authorization value before DNS", async () => {
   await start({ proxyToken: "fixture" })
-  expect(await request("http://service.invalid/", "GET", {
-    "proxy-authorization": "Basic " + Buffer.from("other").toString("base64")
-  })).toBe(407)
+  expect(
+    await request("http://service.invalid/", "GET", {
+      "proxy-authorization": "Basic " + Buffer.from("other").toString("base64")
+    })
+  ).toBe(407)
   expect(lookup).not.toHaveBeenCalled()
   lookup.mockResolvedValueOnce([])
-  expect(await request("http://service.invalid/", "GET", {
-    "proxy-authorization": "Basic " + Buffer.from("fixture").toString("base64")
-  })).toBe(403)
+  expect(
+    await request("http://service.invalid/", "GET", {
+      "proxy-authorization": "Basic " + Buffer.from("fixture").toString("base64")
+    })
+  ).toBe(403)
   expect(lookup).toHaveBeenCalledOnce()
 })
 
@@ -89,11 +93,13 @@ it("returns a gateway failure when lookup fails for a request or tunnel", async 
   expect(upstream).not.toHaveBeenCalled()
 })
 
-it.each([
-  ["http://service.invalid/", "127.0.0.1", 4],
-  ["http://service.invalid/", "::1", 6],
-  ["http://[::1]/", "::1", 6]
-] as const)("pins %s to %s for both Node lookup forms", async (url, address, family) => {
+it.each(
+  [
+    ["http://service.invalid/", "127.0.0.1", 4],
+    ["http://service.invalid/", "::1", 6],
+    ["http://[::1]/", "::1", 6]
+  ] as const
+)("pins %s to %s for both Node lookup forms", async (url, address, family) => {
   await start({ allowPrivateAddresses: true })
   lookup.mockResolvedValue([{ address, family }])
   expect(await request(url)).toBe(502)

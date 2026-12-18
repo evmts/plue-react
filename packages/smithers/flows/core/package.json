@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/core",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -190,10 +190,10 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.28",
-    "@smthrs/crypto": "1.0.0-rc.28",
-    "@smthrs/flow": "1.0.0-rc.28",
-    "@smthrs/plan": "1.0.0-rc.28",
+    "@smthrs/canonical": "1.0.0",
+    "@smthrs/crypto": "1.0.0",
+    "@smthrs/flow": "1.0.0",
+    "@smthrs/plan": "1.0.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {
@@ -201,7 +201,7 @@
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/engine": "1.0.0-rc.28",
+    "@smthrs/engine": "1.0.0",
     "@smthrs/fuzz": "workspace:*",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",

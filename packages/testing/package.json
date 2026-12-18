@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/testing",
   "type": "module",
-  "version": "1.0.0-rc.28",
+  "version": "1.0.0",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -466,17 +466,17 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/core": "1.0.0-rc.28",
-    "@smthrs/engine": "1.0.0-rc.28",
-    "@smthrs/flow": "1.0.0-rc.28",
-    "@smthrs/jj": "1.0.0-rc.28",
-    "@smthrs/journal": "1.0.0-rc.28",
-    "@smthrs/kernel": "1.0.0-rc.28",
-    "@smthrs/model": "1.0.0-rc.28",
-    "@smthrs/plan": "1.0.0-rc.28",
-    "@smthrs/platform-browser": "1.0.0-rc.28",
-    "@smthrs/scorers": "1.0.0-rc.28",
-    "@smthrs/canonical": "1.0.0-rc.28",
+    "@smthrs/core": "1.0.0",
+    "@smthrs/engine": "1.0.0",
+    "@smthrs/flow": "1.0.0",
+    "@smthrs/jj": "1.0.0",
+    "@smthrs/journal": "1.0.0",
+    "@smthrs/kernel": "1.0.0",
+    "@smthrs/model": "1.0.0",
+    "@smthrs/plan": "1.0.0",
+    "@smthrs/platform-browser": "1.0.0",
+    "@smthrs/scorers": "1.0.0",
+    "@smthrs/canonical": "1.0.0",
     "string-width": "9.0.0",
     "@smthrs/platform-node": "workspace:*",
     "@smthrs/fuzz": "workspace:*"
