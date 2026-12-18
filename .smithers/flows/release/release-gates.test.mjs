@@ -538,6 +538,16 @@ test("commandCovers matches exact targets, recursive selections and job bounds o
 
 
 
+test("the full workspace sweep cannot consume the reporting budget before the individual gates", () => {
+  for (const host of [{ platform: "linux", arch: "x64" }, { platform: "darwin", arch: "arm64" }]) {
+    const { inventory } = releaseGateSetForHost(host)
+    const sweeps = inventory.filter((gate) => gate.target === "//packages/..." && gate.verb === "ci")
+    assert.equal(sweeps.length, 1)
+    assert.equal(sweeps[0].jobs, 2)
+    assert.equal(inventory.at(-1), sweeps[0])
+  }
+})
+
 test("each host partitions every gate into exactly one run or justified exception", () => {
   const canonical = releaseGateSetForHost({ platform: "linux", arch: "x64" })
   assert.deepEqual(canonical.inventory, releaseGates)

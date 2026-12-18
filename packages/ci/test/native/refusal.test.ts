@@ -142,7 +142,14 @@ describe("smithers-ci on a repository with a build file it did not write", { tim
     }
     const replay = await run(["replay", "--commits", "1"], root)
     expect(replay.code).toBe(exitCodes.unsupported)
-    expect(replay.stderr).toBe(`smithers-ci: replay: ${kept}`)
+    expect(replay.stdout).toBe("")
+    // Slow runners can report preparation before the refusal. Require the
+    // exact final diagnostic and reject any other preceding output.
+    const lines = replay.stderr.split("\n")
+    expect(lines.slice(-2).join("\n")).toBe(`smithers-ci: replay: ${kept}`)
+    for (const line of lines.slice(0, -2)) {
+      expect(line).toMatch(/^smithers-ci: [1-9]\d+s elapsed · preparing replay · time remaining unknown · next update in 10s$/)
+    }
     expect(changed(before, snapshot(root))).toEqual([])
   })
 })

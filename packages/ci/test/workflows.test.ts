@@ -232,6 +232,21 @@ describe("npm-dist-tag.yml", () => {
   const runsRepositoryScript = (step: Step): boolean => /\.smithers\/|\.(mjs|js|ts|sh)\b/.test(step.run ?? "")
   const credential = /secrets\.|NPM_TOKEN|NODE_AUTH_TOKEN/
 
+  it("requires a separate read-only runner to exercise the installed CLI before a tag can move", () => {
+    const preflight = workflow("npm-dist-tag").jobs["preflight"] as Job
+    expect(move.needs).toBe("preflight")
+    expect(move).not.toHaveProperty("if")
+    expect(preflight.permissions).toEqual({ contents: "read" })
+    expect(preflight).not.toHaveProperty("environment")
+    expect(JSON.stringify(preflight)).not.toMatch(credential)
+    expect(preflight.steps[0]).toEqual(move.steps[0])
+    const probe = stepOf(preflight, "Install and verify the requested CLI")
+    expect(probe.run).toBe("node .smithers/flows/release/dist-tag-request.mjs --check-bins")
+    expect(probe.if).toBeUndefined()
+    expect(probe).not.toHaveProperty("continue-on-error")
+    expect(probe.env).toEqual({ PACKAGE: move.env?.["PACKAGE"], VERSION: move.env?.["VERSION"], TAG: move.env?.["TAG"] })
+  })
+
   // R2-Neon-D3-003: a dispatch from any branch ran that branch's copy of the workflow in the npm-publish environment.
   it("runs only as the repository's own copy on main, checked before anything is checked out", () => {
     const guard = move.steps[0] as Step

@@ -50,7 +50,7 @@ const shardCommands = (verb) => packageShards.map((shard) =>
 /**
  * Every release gate, in the order the release runs them.
  *
- * The first block combines the required CI `test`, `repository`, `scripts`,
+ * The first block combines the required CI `repository`, `scripts`,
  * and `docs` gates of the generated ci.yml, plus the root flows' own
  * typecheck and suite, which no CI job runs; then the `apps-e2e` gates the
  * release runs without the browser suite; then the exclusive fault matrix
@@ -61,13 +61,6 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  * @type {readonly ReleaseGate[]}
  */
 export const releaseGates = [
-  {
-    name: "Workspace targets",
-    verb: "ci",
-    target: "//packages/...",
-    jobs: 2,
-    ciCommands: [`pnpm exec smthrs ci ${packagePatterns.map((pattern) => `'${pattern}'`).join(" ")} --jobs 2 --verbose`]
-  },
   { name: "Verify Lean proofs (verify:lean)", verb: "build", target: "//:verifyLean" },
   { name: "Issue claims and check receipts", verb: "test", target: "//.smithers/flows:issueClaim" },
   { name: "Check bindings", verb: "test", target: "//.smithers/flows:evidenceBindings" },
@@ -134,7 +127,17 @@ export const releaseGates = [
   { name: "Disaster-recovery script test", verb: "test", target: "//packages/smithers/flows/engine-store:disasterRecovery" },
   { name: "Build-script unit tests", verb: "test", target: "//packages/smithers/flows/jj-wasm:buildScript" },
   // The committed flows_jj.wasm is rebuilt and byte-compared before packing.
-  { name: "Rebuild and byte-compare flows_jj.wasm", verb: "test", target: "//packages/smithers/flows/jj-wasm:wasmReproducibility" }
+  { name: "Rebuild and byte-compare flows_jj.wasm", verb: "test", target: "//packages/smithers/flows/jj-wasm:wasmReproducibility" },
+  // The recursive CI sweep can exhaust the entire reporting lane budget
+  // (rc.28). Collect the independent gate results first. A timeout or a red
+  // workspace still fails the same verdict, including on stable releases.
+  {
+    name: "Workspace targets",
+    verb: "ci",
+    target: "//packages/...",
+    jobs: 2,
+    ciCommands: [`pnpm exec smthrs ci ${packagePatterns.map((pattern) => `'${pattern}'`).join(" ")} --jobs 2 --verbose`]
+  }
 ]
 
 /**

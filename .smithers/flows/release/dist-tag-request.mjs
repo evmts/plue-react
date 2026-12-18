@@ -8,9 +8,13 @@
  * package the release publishes, such as `smithers-ci`, can have its tag moved,
  * and a name it does not publish, such as `smithers-orchestrator`, cannot.
  *
+ * Add --check-bins on a separate read-only Linux runner to test CLI installs.
  * usage: PACKAGE=<name> VERSION=<version> TAG=<tag> node .smithers/flows/release/dist-tag-request.mjs
  */
-import { realpathSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { publishedPackages } from "./published-packages.mjs"
 
@@ -24,10 +28,61 @@ export const refusal = ({ name, version, tag }) =>
     ? `tag must be a lowercase word such as latest or next; got '${tag}'.`
     : undefined
 
+const cliBins = new Map([
+  ["smithers-ci", ["smithers-ci"]],
+  ["@smthrs/cli", ["smthrs", "smithers"]]
+])
+
+// A transitive dependency or a global install can otherwise supply a missing
+// executable. Verify the direct package's declaration and npm's link to it.
+export const checkInstalledBins = (directory, name, version) => {
+  const modules = join(directory, "node_modules")
+  const root = realpathSync(join(modules, name))
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  if (manifest.name !== name || manifest.version !== version) throw new Error(`Expected ${name}@${version}`)
+  for (const binary of cliBins.get(name)) {
+    const target = manifest.bin?.[binary]
+    if (!target) throw new Error(`${name}@${version} does not declare ${binary}`)
+    const link = join(modules, ".bin", binary)
+    const file = realpathSync(link)
+    if (!file.startsWith(root + sep) || file !== realpathSync(join(root, target))) {
+      throw new Error(`${binary} is not supplied by ${name}@${version}`)
+    }
+    const run = (flag) => execFileSync(link, [flag], {
+      cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, encoding: "utf8", timeout: 30_000
+    })
+    if (!run("--version").trim().split(/[\s@]+/).includes(version)) {
+      throw new Error(`${binary} --version did not report ${version}`)
+    }
+    // Some launchers answer --version without loading the program.
+    if (!/\busage\b/i.test(run("--help"))) throw new Error(`${binary} --help did not print usage`)
+    console.log(`Verified ${name}@${version} executable ${binary}`)
+  }
+}
+
+const checkPublishedBins = (name, version) => {
+  if (!cliBins.has(name)) return
+  const directory = mkdtempSync(join(tmpdir(), "dist-tag-consumer-"))
+  try {
+    execFileSync("npm", [
+      "install", "--prefix", directory, "--registry=https://registry.npmjs.org", "--ignore-scripts",
+      "--strict-peer-deps", "--engine-strict", "--no-fund", "--no-audit", `${name}@${version}`
+    ], {
+      cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, stdio: "inherit", timeout: 480_000
+    })
+    checkInstalledBins(directory, name, version)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const reason = refusal({ name: process.env.PACKAGE ?? "", version: process.env.VERSION ?? "", tag: process.env.TAG ?? "" })
+  const { PACKAGE: name = "", VERSION: version = "", TAG: tag = "" } = process.env
+  const reason = refusal({ name, version, tag })
   if (reason !== undefined) {
     console.log(`::error::${reason}`)
     process.exitCode = 1
+  } else if (process.argv[2] === "--check-bins") {
+    checkPublishedBins(name, version)
   }
 }

@@ -21,6 +21,8 @@
 #   from. `smithers-orchestrator`, a 0.x name the release does not publish,
 #   is refused.
 # - `version` is an exact version, published under that package.
+# - the two CLI packages install and report the exact requested version on
+#   Linux, in a job with no publication credentials.
 # - `tag` is a lowercase word.
 # - `tag: latest` is refused while the package's current `latest` is a 0.x
 #   version, the same rule release.yml applies to prereleases, unless
@@ -62,7 +64,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Never execute a registry package on the runner that can move a tag.
+  preflight:
+    name: Check the published CLI before promotion
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Require the reviewed workflow on main
+        run: |
+          if [ "$GITHUB_REPOSITORY" != smithersai/smithers ] || [ "$GITHUB_REF" != refs/heads/main ] \
+            || [ "$GITHUB_WORKFLOW_REF" != "smithersai/smithers/.github/workflows/npm-dist-tag.yml@refs/heads/main" ]; then
+            echo "::error::A dist-tag moves only from smithersai/smithers' own npm-dist-tag.yml at refs/heads/main; this run is on $GITHUB_REF."
+            exit 1
+          fi
+        shell: bash
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: .smithers/flows/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.0
+      - name: Install and verify the requested CLI
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+        run: node .smithers/flows/release/dist-tag-request.mjs --check-bins
+        shell: bash
+
   move:
+    needs: preflight
     name: Move the dist-tag
     runs-on: ubuntu-latest
     timeout-minutes: 10

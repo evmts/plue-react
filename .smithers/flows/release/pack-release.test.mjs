@@ -10,6 +10,7 @@ import test from "node:test"
 import { gunzipSync } from "node:zlib"
 import { pathToFileURL } from "node:url"
 import { parse, stringify } from "yaml"
+import { checkInstalledBins } from "./dist-tag-request.mjs"
 import { assertBundle, assertExportTargets, assertPackedExportTargets, isLocalSecret } from "./packed-export-targets.mjs"
 import {
   assertEffectPins,
@@ -1740,6 +1741,38 @@ test("a dist-tag request may name any package a release publishes, and no other"
     assert.equal(refused.status, 1, name)
     assert.match(refused.stdout, /^::error::/)
     assert.match(refused.stdout, reason)
+  }
+})
+
+test("a promotion requires the exact CLI, both aliases and their own working binaries", { skip: process.platform === "win32" }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "dist-tag-test-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const modules = join(directory, "node_modules")
+  const links = join(modules, ".bin")
+  await mkdir(links, { recursive: true })
+  for (const [name, binaries] of [["smithers-ci", ["smithers-ci"]], ["@smthrs/cli", ["smthrs", "smithers"]]]) {
+    const root = join(modules, name)
+    const version = "1.0.0-rc.28"
+    const manifest = (bin) => writeFile(join(root, "package.json"), JSON.stringify({ name, version, bin }))
+    const check = () => checkInstalledBins(directory, name, version)
+    await mkdir(root, { recursive: true })
+    await manifest(undefined)
+    assert.throws(check, /does not declare/)
+    await manifest(Object.fromEntries(binaries.map((binary) => [binary, "./cli"])))
+    const cli = join(root, "cli")
+    await writeFile(cli, '#!/bin/sh\ntest "$1" = --version && echo 1.0.0-rc.280\n', { mode: 0o755 })
+    for (const binary of binaries) await symlink(cli, join(links, binary))
+    assert.throws(check, /did not report/)
+    await writeFile(cli, `#!/bin/sh\necho ${version}\n`)
+    assert.throws(check, /did not print usage/)
+    await writeFile(cli, `#!/bin/sh\nif test "$1" = --version; then echo ${version}; else echo USAGE; fi\n`)
+    check()
+    assert.throws(() => checkInstalledBins(directory, name, "1.0.0"), /Expected/)
+    const alias = join(links, binaries.at(-1))
+    await rm(alias)
+    assert.throws(check, /ENOENT/)
+    await symlink(process.execPath, alias)
+    assert.throws(check, /is not supplied by/)
   }
 })
 
