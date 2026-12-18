@@ -630,14 +630,11 @@ describe.runIf(process.platform === "linux")("what still runs when a job's end i
       `sleep ${seconds} & exec sleep ${seconds + 1}`
     ], { stdio: "ignore" })
     try {
-      let first: ReadonlyArray<number> = []
-      for (let waited = 0; waited < 5_000; waited += 20) {
-        first = JobKeeper.childrenOf(holder.pid!)
-        if (first.length > 0 && JobKeeper.stillIn(first).length >= 3) break
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      }
-      const commands = JobKeeper.stillIn(first).map((each) => each.command)
-      expect(commands).toEqual(expect.arrayContaining([`sleep ${seconds}`, `sleep ${seconds + 1}`]))
+      // The shell can still be between fork and exec when all three PIDs are present.
+      const commands = () => JobKeeper.stillIn(JobKeeper.childrenOf(holder.pid!)).map((each) => each.command)
+      await expect.poll(commands, { interval: 20, timeout: 5_000 }).toEqual(
+        expect.arrayContaining([`sleep ${seconds}`, `sleep ${seconds + 1}`])
+      )
     } finally {
       holder.kill("SIGKILL")
     }

@@ -8,6 +8,9 @@ import type { AddressInfo } from "node:net"
 import type { Browser } from "playwright"
 import { afterAll, beforeAll } from "vitest"
 
+// On busy Bun runners, starting and stopping Chromium can outlast Vitest's
+// default 10s hook limit. Keep this allowance local to the real browser fixture.
+const browserHookTimeout = 60_000
 let close: (() => Promise<void>) | undefined
 beforeAll(async () => {
   if (navigator.locks !== undefined) return
@@ -94,5 +97,5 @@ beforeAll(async () => {
     close = undefined
     throw error
   }
-})
-afterAll(() => close?.())
+}, browserHookTimeout)
+afterAll(() => close?.(), browserHookTimeout)
