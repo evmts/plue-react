@@ -1,7 +1,9 @@
 import { Action, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, Layer, Schema } from "effect"
-import type { SqlClient } from "effect/sql"
+import { BillingProvider, disabledLayer } from "./BillingProvider.ts"
+import * as Recovery from "./Recovery.vibe"
+import { SqlClient } from "effect/sql"
 import { COMPUTE_PACK_IDS } from "../../src/features/billing/contract.ts"
 import * as BillingStore from "./BillingStore.vibe"
 
@@ -95,6 +97,15 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
         checkoutSessionId: input.sessionId,
         stripeCustomerId: input.customerId,
       })
+      if (!outcome.applied) {
+        const sql = try SqlClient.SqlClient
+        const [posted] = try sql`SELECT 1 FROM compute_ledger WHERE person_id=${input.personId}::uuid
+          AND kind='topup' AND metadata->>'sessionId'=${input.sessionId} AND amount_micro_usd=${input.amountMicroUsd}`
+        if (!posted) {
+          try Effect.logError("billing.topup.unmatched")
+          throw new BillingStoreUnavailable()
+        }
+      }
       try Effect.logInfo("billing.topup").pipe(
         Effect.annotateLogs({
           applied: outcome.applied,
@@ -135,7 +146,31 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
   return { applyTopUp, applyGrant }
 }
 
-export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
+const work = {
+  payload: { operation: Schema.Literals(["create", "reconcile"]), id: Schema.String },
+  success: Schema.Boolean,
+  error: BillingStoreUnavailable,
+  capabilities: ["db:write:compute_accounts", "db:write:compute_ledger", "db:write:compute_orders", "net:stripe"],
+}
+const ProcessPayment = Action.make("billing/ProcessPayment", { ...work, retryPolicy: BILLING_RETRY })
+export const Payment = Flow.make("billing/Payment", {
+  ...work,
+  modelInvocable: false,
+  description: "Create or reconcile a compute payment from durable records.",
+  body: Node.capture({ process: ProcessPayment.name }, (input) => ProcessPayment.call(input)),
+})
+
+export const registration = <E, R>(
+  database: Layer.Layer<SqlClient.SqlClient, E, R>,
+  provider: Layer.Layer<BillingProvider> = disabledLayer,
+) => {
+  const payment = Interpreter.layerWithImplementations(Payment, ProcessPayment.toLayer(input =>
+    (input.operation === "create" ? Recovery.create(input.id) : Recovery.reconcile(input.id)).pipe(
+      Effect.provide(provider), Effect.provide(database), Effect.as(true),
+      Effect.tapError(() => Effect.logError("billing.payment.failed")),
+      Effect.mapError(() => new BillingStoreUnavailable()),
+    )
+  ))
   const s = steps(database)
   const topUpLayer = Interpreter.layerWithImplementations(
     CreditTopUp,
@@ -145,5 +180,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
     AdminGrant,
     ApplyGrant.toLayer(s.applyGrant),
   )
-  return Layer.mergeAll(topUpLayer, grantLayer).pipe(Layer.provideMerge(Action.layerImplementations))
+  return Layer.mergeAll(topUpLayer, grantLayer, payment).pipe(Layer.provideMerge(Action.layerImplementations))
 }

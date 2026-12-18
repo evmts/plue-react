@@ -7,9 +7,13 @@ import { useBillingOptional } from "./BillingContext"
 import "./billing.css"
 
 const CHECKOUT_ERROR_COPY: Readonly<Record<string, string>> = {
-  not_configured: "Stripe checkout isn't configured on this deployment yet.",
+  not_configured: "Checkout is unavailable for this account.",
   person_only: "Only a signed-in person can purchase compute credits.",
-  unavailable: "Couldn't start checkout. Try again.",
+  unavailable: "Refresh your balance before retrying the same pack.",
+  preparing: "Preparing checkout. Select the same pack again to continue.",
+  order_closed: "This order is closed. Refresh your balance before starting a new purchase.",
+  order_conflict: "This order belongs to another checkout. Refresh before starting again.",
+  payment_review: "Payment under review. Contact support before buying again.",
 }
 
 export function BillingSettings({ admin }: { readonly admin: boolean }) {
@@ -66,10 +70,12 @@ function BillingSettingsInner({
         </div>
       </div>
 
-      {billingFlag === "success" ? (
-        <p className="billing-note" role="status">Payment received — credits apply automatically within seconds.</p>
-      ) : billingFlag === "canceled" ? (
-        <p className="billing-note" role="status">Checkout canceled. No charge was made.</p>
+      {billingFlag ? (
+        <p className="billing-note" role="status">
+          {account?.receipt && account.receipt.order === searchParams.get("order")
+            ? `Order ${account.receipt.order} · ${account.receipt.status}`
+            : "Checkout returned. Refresh to check your balance before buying again."}
+        </p>
       ) : null}
 
       <div className="billing-balance-row">
@@ -96,20 +102,21 @@ function BillingSettingsInner({
         </div>
       </div>
 
+      <p className="billing-note">One-time compute credit. Team CI access is separate. <a href="/terms/">Terms</a> · <a href="/refunds/">Refunds</a></p>
       <div className="billing-packs" aria-label="Top up compute credits">
         {(account?.packs ?? COMPUTE_PACKS).map((pack) => (
           <Button
             key={pack.id}
             size="sm"
             variant="solid"
-            disabled={checkoutPackId !== null || (account !== null && !account.stripeConfigured)}
+            disabled={checkoutPackId !== null || !account?.stripeConfigured}
             onClick={() => void actions.checkout(pack.id)}
           >
             {checkoutPackId === pack.id ? "Opening checkout…" : `Add ${pack.label}`}
           </Button>
         ))}
         {account !== null && !account.stripeConfigured ? (
-          <span className="billing-note" role="status">Stripe checkout isn't configured on this deployment yet.</span>
+          <span className="billing-note" role="status">Checkout is unavailable for this account.</span>
         ) : null}
       </div>
 

@@ -21,8 +21,9 @@ import * as Budget from "../branch/Budget.vibe"
 import * as Flows from "../Flows.vibe"
 import { runFlow } from "../test/flowHost.ts"
 import * as BillingApi from "./BillingApi.vibe"
+import * as Recovery from "./Recovery.vibe"
 import * as BillingFlows from "./BillingFlows.vibe"
-import { BillingProvider, BillingProviderError, disabledLayer } from "./BillingProvider.ts"
+import { BillingProvider, disabledLayer } from "./BillingProvider.ts"
 import * as BillingStore from "./BillingStore.vibe"
 import * as ComputeAccess from "./ComputeAccess.vibe"
 import { computeStripeHmacHex, parseStripeSignature, randomUuid, timingSafeEqualHex } from "./StripeCrypto.ts"
@@ -71,7 +72,7 @@ describe("StripeCrypto & BillingProvider disabledLayer", () => {
       Effect.flatMap(BillingProvider, (p) =>
         p.createCheckoutSession({
           personId: "11111111-1111-1111-1111-111111111111",
-          login: "alice",
+          login: "alice", orderId: "order-test", automaticTax: false,
           packId: "pack_10",
           packLabel: "$10",
           amountCents: 1000,
@@ -134,7 +135,7 @@ describe("StripeProvider", () => {
         await Effect.runPromiseExit(
           uncfgProv.createCheckoutSession({
             personId: "11111111-1111-1111-1111-111111111111",
-            login: "a",
+            login: "a", orderId: "order-test", automaticTax: false,
             packId: "pack_10",
             packLabel: "$10",
             amountCents: 1000,
@@ -168,6 +169,8 @@ describe("StripeProvider", () => {
     const fakeHttp = HttpClient.make((req) => {
       seenUrl = req.url
       seenAuth = req.headers.authorization ?? ""
+      expect(req.headers["content-type"]).toBe("application/x-www-form-urlencoded")
+      expect(req.headers["idempotency-key"]).toBe("compute:" + checkoutReq.orderId)
       seenBody = req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : ""
       if (httpMode === "net") {
         return Effect.fail(
@@ -200,7 +203,7 @@ describe("StripeProvider", () => {
 
     const checkoutReq = {
       personId: "11111111-1111-1111-1111-111111111111",
-      login: "alice",
+      login: "alice", orderId: "order-test", automaticTax: false,
       packId: "pack_10" as const,
       packLabel: "$10",
       amountCents: 1000,
@@ -232,6 +235,10 @@ describe("StripeProvider", () => {
         expect(seenUrl).toBe("https://api.stripe.test/v1/checkout/sessions")
         expect(seenAuth).toBe("Bearer sk_test_key")
         expect(seenBody).toContain("unit_amount%5D=1000")
+        const fields = new URLSearchParams(seenBody)
+        expect(fields.get("automatic_tax[enabled]")).toBe("false")
+        expect(fields.get("metadata[order_id]")).toBe(checkoutReq.orderId)
+        expect(fields.get("metadata[login]")).toBeNull()
         expect(session).toEqual({ sessionId: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123" })
 
         // Checkout error paths
@@ -809,7 +816,7 @@ describe("BillingApi routes", () => {
 
           const leaseKey = "a".repeat(64)
           const api = yield* BillingApi.make(sharedDb).pipe(
-            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey, COMPUTE_OWNER_GITHUB_ID: "78005" })),
+            Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CLOUD_LEASE_KEY: leaseKey, COMPUTE_OWNER_GITHUB_ID: "78005", COMPUTE_TAX_MODE: "manual", COMPUTE_BUYER_GITHUB_IDS: "78001" })),
           )
           const brokenApi = yield* BillingApi.make(brokenSqlLayer)
 
@@ -896,7 +903,7 @@ describe("BillingApi routes", () => {
 
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 0 WHERE person_id = ${personId}::uuid`
 
-          // Checkout: 405, 401, 403 agent, 503 disabled provider, 413 too large, 400 bad body, 502 upstream, 200 ok (origin, host+http, fallback)
+          // Admission, validation, durable creation, crash recovery and replay.
           expect((yield* call(contribActor, new Request(`https://smithers.sh${BILLING_CHECKOUT_ROUTE}`))).status).toBe(
             405,
           )
@@ -950,59 +957,28 @@ describe("BillingApi routes", () => {
             ).status,
           ).toBe(400)
 
+          const id = randomUuid()
+          const checkout = (packId = "pack_10", key = id) => call(contribActor, new Request(
+            "https://smithers.sh" + BILLING_CHECKOUT_ROUTE, {
+              method: "POST", headers: { "idempotency-key": key }, body: JSON.stringify({ packId }),
+            },
+          ))
+          expect((yield* checkout("pack_10", "invalid")).status).toBe(400)
+          starterMode = "unavailable"
+          expect((yield* checkout()).status).toBe(503)
+          starterMode = "ok"
+          expect((yield* checkout("pack_10", id.toUpperCase())).status).toBe(202)
+          expect((yield* checkout("pack_25")).status).toBe(409)
+          expect(started.at(-1)?.payload).toEqual({ operation: "create", id })
           stripeFail = true
-          expect(
-            (
-              yield* call(
-                contribActor,
-                new Request(`https://smithers.sh${BILLING_CHECKOUT_ROUTE}`, {
-                  method: "POST",
-                  body: JSON.stringify({ packId: "pack_10" }),
-                }),
-              )
-            ).status,
-          ).toBe(502)
+          expect((yield* Recovery.create(id).pipe(Effect.provide(providerLayer), Effect.result))._tag).toBe("Failure")
           stripeFail = false
-
-          // Origin header, host+x-forwarded-proto, and fallback origin
-          for (const headers of [
-            { origin: "https://custom.smithers.sh" },
-            { host: "localhost:1337", "x-forwarded-proto": "http" },
-            { host: "smithers.sh" },
-            {},
-          ] as ReadonlyArray<Record<string, string>>) {
-            const okRes = yield* call(
-              contribActor,
-              new Request(`https://smithers.sh${BILLING_CHECKOUT_ROUTE}`, {
-                method: "POST",
-                headers: { "content-type": "application/json", ...headers },
-                body: JSON.stringify({ packId: "pack_10" }),
-              }),
-            )
-            expect(okRes.status).toBe(200)
-          }
-
-          // Provider returns not_configured error during createCheckoutSession -> 503
-          const notCfgErrProvider = Layer.succeed(
-            BillingProvider,
-            BillingProvider.of({
-              configured: true,
-              createCheckoutSession: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
-              verifyWebhook: () => Effect.fail({ _tag: "@smthrs/mvp/billing/BillingWebhookError", code: "not_configured" } as never),
-            }),
-          )
-          expect(
-            (
-              yield* call(
-                contribActor,
-                new Request(`https://smithers.sh${BILLING_CHECKOUT_ROUTE}`, {
-                  method: "POST",
-                  body: JSON.stringify({ packId: "pack_10" }),
-                }),
-                { provider: notCfgErrProvider },
-              )
-            ).status,
-          ).toBe(503)
+          const created = yield* Effect.promise(() => runFlow(BillingFlows.Payment, { operation: "create", id },
+            BillingFlows.registration(sharedDb, providerLayer)))
+          expect(created.exit).toEqual(Exit.succeed(true))
+          expect((yield* checkout()).status).toBe(200)
+          expect((yield* checkout()).status).toBe(200)
+          expect(yield* sql`SELECT id FROM compute_checkout_sessions`).toEqual([{ id: "cs_api_1" }])
 
           // Webhook: 405, 503 disabled, 413 too large, 400 missing/bad sig, 200 ignored, 202 accepted, 200 conflict, 503 unavailable
           expect((yield* call(undefined, new Request(`https://smithers.sh${BILLING_WEBHOOK_ROUTE}`))).status).toBe(405)
@@ -1092,7 +1068,7 @@ describe("BillingApi routes", () => {
               )
             ).status,
           ).toBe(200)
-          expect(started.some((s) => s.flow === BillingFlows.CreditTopUp)).toBe(true)
+          expect(started.some((s) => s.flow === BillingFlows.Payment)).toBe(true)
 
           starterMode = "conflict"
           expect(
@@ -1137,6 +1113,7 @@ describe("BillingApi routes", () => {
                 contribActor,
                 new Request(`https://smithers.sh${BILLING_ADMIN_GRANT_ROUTE}`, {
                   method: "POST",
+                  headers: { "idempotency-key": randomUuid() },
                   body: JSON.stringify({ login: "contrib-sam", amountUsd: 10 }),
                 }),
               )
@@ -1148,6 +1125,7 @@ describe("BillingApi routes", () => {
                 agentAdmin,
                 new Request(`https://smithers.sh${BILLING_ADMIN_GRANT_ROUTE}`, {
                   method: "POST",
+                  headers: { "idempotency-key": randomUuid() },
                   body: JSON.stringify({ login: "contrib-sam", amountUsd: 10 }),
                 }),
               )
@@ -1197,6 +1175,7 @@ describe("BillingApi routes", () => {
                 adminActor,
                 new Request(`https://smithers.sh${BILLING_ADMIN_GRANT_ROUTE}`, {
                   method: "POST",
+                  headers: { "idempotency-key": randomUuid() },
                   body: JSON.stringify({ login: "contrib-sam", amountUsd: 10 }),
                 }),
                 { useBrokenDb: true },
@@ -1211,6 +1190,7 @@ describe("BillingApi routes", () => {
                 adminActor,
                 new Request(`https://smithers.sh${BILLING_ADMIN_GRANT_ROUTE}`, {
                   method: "POST",
+                  headers: { "idempotency-key": randomUuid() },
                   body: JSON.stringify({ login: "contrib-sam", amountUsd: 10 }),
                 }),
               )
@@ -1222,6 +1202,7 @@ describe("BillingApi routes", () => {
             adminActor,
             new Request(`https://smithers.sh${BILLING_ADMIN_GRANT_ROUTE}`, {
               method: "POST",
+              headers: { "idempotency-key": randomUuid() },
               body: JSON.stringify({ login: "contrib-sam", amountUsd: 15, note: "Great PR" }),
             }),
           )

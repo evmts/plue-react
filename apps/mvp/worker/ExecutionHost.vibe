@@ -30,6 +30,7 @@ import * as RevokeGitHubToken from "./flows/RevokeGitHubToken.vibe"
 import * as SandboxCall from "./flows/SandboxCall.vibe"
 import * as SandboxCommand from "./flows/SandboxCommand.vibe"
 import * as SandboxKeep from "./flows/SandboxKeep.vibe"
+import { type BillingProvider, disabledLayer as billingDisabled } from "./billing/BillingProvider.ts"
 import * as BillingFlows from "./billing/BillingFlows.vibe"
 import * as DomainFlows from "./domains/DomainFlows.vibe"
 import type { DomainProvider } from "./domains/Provider.vibe"
@@ -410,9 +411,10 @@ export const withRepoFork = <ROut, E, R, SE, SR, DE, DR>(
 export const withBilling = <ROut, E, R, DE, DR>(
   flows: Flows<ROut, E, R>,
   database: Layer.Layer<SqlClient.SqlClient, DE, DR>,
+  provider: Layer.Layer<BillingProvider> = billingDisabled,
 ) => ({
-  flows: [...flows.flows, BillingFlows.CreditTopUp, BillingFlows.AdminGrant],
-  registration: Layer.merge(flows.registration, BillingFlows.registration(database)),
+  flows: [...flows.flows, BillingFlows.CreditTopUp, BillingFlows.AdminGrant, BillingFlows.Payment],
+  registration: Layer.merge(flows.registration, BillingFlows.registration(database, provider)),
 })
 
 export const withDomains = <ROut, E, R, DE, DR>(

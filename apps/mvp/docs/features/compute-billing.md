@@ -1,6 +1,6 @@
 # Cloud Compute Billing & Prepaid Credits
 
-Third-party contributors can either bring their own agent for free over MCP ([0173](../decisions/0173-byoa-only-mcp-attach-and-jev-config.md)) or purchase prepaid compute credits to run Cloudflare branch sandboxes, terminals, sandbox tools, TODO runs, and CI jobs on repositories and forks where they hold Member+ permission ([0175](../decisions/0175-third-party-contributors-paid-compute-and-forks.md)).
+Hosted team CI is invite-only. There is no self-serve team subscription or automatic trial conversion here. Approved contributors can either bring their own agent for free over MCP ([0173](../decisions/0173-byoa-only-mcp-attach-and-jev-config.md)) or purchase prepaid compute credits to run Cloudflare branch sandboxes, terminals, sandbox tools, TODO runs, and CI jobs on repositories and forks where they hold Member+ permission ([0175](../decisions/0175-third-party-contributors-paid-compute-and-forks.md)).
 
 ## Deployment branch pricing and metering
 
@@ -16,7 +16,7 @@ The public Cloud page uses the same Postgres balance as ChatApi. Preview access 
 For activation, configure the following in the deployment environments.
 
 1. Bind the same high-entropy `CLOUD_LEASE_KEY` (at least 32 characters) to ShApi and ChatApi. Only the service binding calls `POST /api/billing/cloud-lease`. Keep this key available until all outstanding sessions have settled.
-2. Configure Stripe Checkout and the signing secret on ChatApi. Register `https://smithers.sh/api/billing/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Verify the signed event matches the paid USD amount and the pending checkout. Use Stripe test mode before enabling real payments.
+2. Apply migration 0144 before the billing workers start. Configure a separate test merchant environment with both Stripe secrets and the event list below. Start with no eligible buyers, then approve one test account.
 3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
 4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
 
@@ -38,42 +38,42 @@ The owner starts without a minimum balance. A zero-value cloud hold records the 
 
 Before enabling traffic, check the signed-in account response for `sponsored: true`, then verify a short test session increases `sponsoredUsageMicroUsd` and leaves lifetime spending and credit unchanged. Roll out the binding and both services together.
 
-## Routes
+## Enabling a compute purchase
 
-| Route | Auth | Description |
-|---|---|---|
-| `GET /api/billing/account` | Signed in | Balance, lifetime totals, compute access mode, packs, hourly rates, Stripe status, recent ledger |
-| `POST /api/billing/checkout` | Signed in (person-only) | Creates a Stripe Checkout session for `{ packId }` and returns `{ url, sessionId }` |
-| `POST /api/billing/webhook` | Stripe `Stripe-Signature` | Verifies HMAC-SHA256 signature and starts idempotent `billing/CreditTopUp` |
-| `POST /api/billing/admin/grant` | Deployment Admin (person-only) | Starts durable `billing/AdminGrant` to grant compute credits by GitHub login |
+Checkout starts disabled. Use distinct databases, Stripe credentials, webhook secrets and return origins per environment. Set these values in the ChatApi deployment plan, including the durable execution worker. Use the production API endpoint except in isolated tests.
 
-## Configuration
+| Variable | Purpose |
+|---|---|
+| `STRIPE_SECRET_KEY` | Create and retrieve Checkout Sessions, read expanded charges and list disputes |
+| `STRIPE_WEBHOOK_SECRET` | Verify callbacks at `https://smithers.sh/api/billing/webhook` |
+| `COMPUTE_BUYER_GITHUB_IDS` | Comma-separated numeric GitHub account IDs approved to buy compute. Empty pauses new checkout requests |
+| `COMPUTE_TAX_MODE` | Set `automatic` after configuring Stripe Tax or `manual` only after finance approves collecting no tax in Checkout. Other values close sales |
+| `COMPUTE_CHECKOUT_ORIGIN` | Trusted HTTPS origin without a trailing slash. Defaults to `https://smithers.sh` |
+| `COMPUTE_PRICE_MULTIPLIER` | Deployment sandbox multiplier. Defaults to 2 |
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `STRIPE_SECRET_KEY` | none | Stripe secret API key; unset disables Checkout (`503 not_configured`) |
-| `STRIPE_WEBHOOK_SECRET` | none | Stripe webhook signing secret (`whsec_...`) |
-| `STRIPE_API_URL` | `https://api.stripe.com` | Stripe API base URL (overridable for tests) |
-| `COMPUTE_PRICE_MULTIPLIER` | `2` | Multiplier over Cloudflare Containers base rate |
+Before inviting a buyer, confirm usable workspace access, seller identity, payment and payout eligibility, approval for prepaid credit, permitted territories, tax treatment, published terms, refunds and support ownership. Record the approved terms version in the order writer whenever the offer changes. The recorded version identifies the quote. It does not establish consent to renew.
 
-## Subscription tiers & bundled decision models (Cloudflare Clef)
+Register Checkout events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. Include `charge.refunded`, `charge.refund.updated`, `refund.created`, `refund.updated`, `refund.failed` and the `charge.dispute.` events `created`, `updated`, `closed`, `funds_withdrawn` and `funds_reinstated`. Verify a signed delivery using Stripe test mode.
 
-Target self-serve subscription tiers align with coding-agent subscriptions while bundling generous decision-model usage (powered by Cloudflare Workers AI `@cf/cloudflare/clef-flash` and `@cf/cloudflare/clef`) for structured `yes`/`no` workflow gates, PR review triggers, and test triage without requiring a separate Jev subscription.
+## Payment lifecycle
 
-### Unit economics (official Cloudflare Workers AI rates, Dec 2026)
+1. A signed-in person sends `POST /api/billing/checkout` with `{ "packId": "pack_10" }` and a UUID `Idempotency-Key`. Keep that UUID across retries. The database binds it to the buyer, pack, amount, tax mode and return destination before `billing/Payment` starts. A successful response includes the Stripe URL. On 202, repeat the same request. On 409, check the existing order before starting another. Deployment admins must also supply a fresh UUID per intended `POST /api/billing/admin/grant` and keep it across retries.
+2. Stripe receives a stable key per order. Never recreate an unresolved order after the 20-hour cutoff. Check the original in Stripe using its order metadata. If a payment exists, match it to the order and recover that session under review.
+3. Signed callbacks store event references before waking reconciliation. The five-minute cron recovers missed starts and missed callbacks, checking up to three outstanding orders and ten due sessions per run. Completed sessions are checked daily subject to backlog. Monitor the oldest due check and increase capacity before expanding the pilot.
+4. Reconciliation retrieves current Stripe state. Paid USD subtotal must match the pack. Tax is tracked separately. A transaction with a locked wallet posts one top-up per session. A revision check rejects stale concurrent reads. A signed-in `GET /api/billing/account` with `x-smithers-order` returns the buyer's receipt. A return URL alone proves nothing.
+5. Authorized operators initiate approved refunds through Stripe against the original charge. The wallet tracks cumulative refunds and disputes, capped at the pack value and prorated for tax. Reinstated funds can restore credit. Spent shortfalls block new paid consumption and purchases while existing reservations settle. Do not use admin grants to simulate refunds.
 
-| Model | Input / 1M tokens | Output | Notes |
-|---|---:|---:|---|
-| `@cf/cloudflare/clef-flash` | `$0.038` | `$0` | Fast decision model; ~250 decisions per 1M tokens at 4k tokens/decision (`$0.15` per 1,000 decisions) |
-| `@cf/cloudflare/clef` | `$0.240` | `$0` | 65k context, vision-capable, zero data retention; `$0.96` per 1,000 decisions at 4k tokens/decision |
+## Reconciliation and incident response
 
-### Tier caps (bounded at <= 12% max decision-model COGS)
+- Route `billing.reconciliation.start_failed`, `billing.payment.failed`, `billing.inspect.failed` and `billing.reconciliation.review` logs to an on-call operator. Alert on a missing cron heartbeat. Check the following at least daily and after an outage.
 
-| Tier | Monthly price | Included `clef-flash` cap | Max `clef-flash` COGS | Included `clef` cap | Max `clef` COGS |
-|---|---:|---:|---:|---:|---:|
-| **Free** | `$0` | Bring your own | `$0.00` | Bring your own | `$0.00` |
-| **Starter** | `$20 / mo` | `50M` input tokens (~12.5k decisions) | `$1.90` (9.5%) | `10M` input tokens (~2.5k decisions) | `$2.40` (12.0%) |
-| **Pro** | `$200 / mo` | `500M` input tokens (~125k decisions) | `$19.00` (9.5%) | `100M` input tokens (~25k decisions) | `$24.00` (12.0%) |
-| **Enterprise** | `Custom` | Custom volume | Custom | Custom volume | Custom |
+```sql
+SELECT source, reference, reason FROM compute_payment_review ORDER BY source, reference;
+SELECT count(*) AS due, min(next_check) AS oldest_due
+FROM compute_checkout_sessions WHERE next_check <= now() AND person_id IS NOT NULL;
+```
 
-*Implementation status:* Public pricing tables (`ci.smithers.sh`) show Free / Starter (`$20/mo`) / Pro (`$200/mo`) / Enterprise. Recurring Stripe subscription prices (`$20` and `$200`) and the Workers AI Clef adapter + monthly token meter in `ChatApi` still need to be wired before migrating off the current `$0.006/min` top-up packs.
+- For unmatched events or missing ledger evidence, compare the Stripe event, order metadata, payment intent, charge, currency and totals with the order, session and wallet journal. Preserve the original references. Correct the underlying association under review, then reconcile using the original session. For a failed refund, verify the refund and payment in Stripe, record the resolution and clear the event problem only after finance confirms the outcome.
+- Investigate overdue reservations in the Hub. Confirm stop and replay settlement for the original lease. Check that there is one hold and one settlement. For a $10 top-up and 15-minute hold, available credit is $9.91 during the hold and $9.94 after 600 billable seconds.
+- Compare provider payments, tax, refunds, disputes, fees and bank payouts against the journal, outstanding credits and usage. Review shortfalls and dispute deadlines with finance. Limit access to financial records. Settle open orders and unused balances before account closure. Deletion removes the profile link and checkout URL while retaining transaction records and identifiers for investigation under the approved retention policy.
+- To pause, empty the buyer list and redeploy. Already issued links can still be paid. Expire open sessions in Stripe when required. Keep credentials, callbacks, scheduled recovery and settlement running. Preserve the migrated journal on rollback and keep sales closed until recovery is verified.

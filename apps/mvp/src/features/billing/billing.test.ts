@@ -153,7 +153,7 @@ describe("Billing browser store", () => {
     expect(redirected).toEqual(["https://checkout.stripe.com/c/pay/cs_1"])
 
     await view.actions.grant({ login: "octocat", amountUsd: 25, note: "Thank you" })
-    expect(view.queries.state.get(BILLING)?.grantStatus).toContain("Granted $25")
+    expect(view.queries.state.get(BILLING)?.grantStatus).toContain("Submitted $25")
   })
 
   test("handles load 401, non-2xx, invalid json, and network failures", async () => {

@@ -1,0 +1,234 @@
+import { SqlClient } from "effect/sql"
+import { packById, type ComputePackId } from "../../src/features/billing/contract.ts"
+import { BillingProvider } from "./BillingProvider.ts"
+import * as Store from "./BillingStore.vibe"
+import type { Receipt, Settlement } from "./PaymentFacts.ts"
+
+export const eligible = effect (personId: string, buyers: string) => {
+  const sql = try SqlClient.SqlClient
+  const [person] = try sql<{ id: string }>`SELECT github_id::text AS id FROM people
+    WHERE id = ${personId}::uuid AND NOT EXISTS (SELECT 1 FROM compute_checkout_sessions
+      WHERE person_id = ${personId}::uuid AND shortfall_micro_usd > 0)`
+  return !!person && /^[1-9][0-9]*$/.test(person.id) && buyers.split(",").some(id => id.trim() === person.id)
+}
+
+// The immutable order exists before the first external side effect. Bind retries to this buyer and quote.
+export const order = effect (id: string, person: string, pack: ComputePackId, returnUrl: string, tax: boolean) => {
+  const sql = try SqlClient.SqlClient
+  const amount = packById(pack)!.amountMicroUsd
+  try sql`INSERT INTO compute_orders (id,person_id,pack_id,amount_micro_usd,return_url,automatic_tax,terms_version)
+    VALUES (${id}::uuid,${person}::uuid,${pack},${amount},${returnUrl},${tax},'compute-2026-12-17')
+    ON CONFLICT (id) DO NOTHING`
+  const [row] = try sql<{ session: string | null; url: string | null; status: string | null; problem: string | null }>`
+    SELECT o.session_id AS session, o.checkout_url AS url, s.status, coalesce(o.problem,s.problem) AS problem
+    FROM compute_orders o LEFT JOIN compute_checkout_sessions s ON s.id = o.session_id
+    WHERE o.id = ${id}::uuid AND o.person_id = ${person}::uuid AND o.pack_id = ${pack}
+      AND o.amount_micro_usd = ${amount} AND o.return_url = ${returnUrl}`
+  return row
+}
+
+export const readySession = effect (id: string, person: string) => {
+  const sql = try SqlClient.SqlClient
+  const [session] = try sql<{ sessionId: string; url: string }>`
+    SELECT s.id AS "sessionId",o.checkout_url AS url FROM compute_orders o
+    JOIN compute_checkout_sessions s ON s.id=o.session_id AND s.person_id=o.person_id
+    WHERE o.id=${id}::uuid AND o.person_id=${person}::uuid AND o.checkout_url IS NOT NULL
+      AND o.problem IS NULL AND s.problem IS NULL AND s.status='pending'`
+  return session
+}
+
+export const create = effect (id: string) => {
+  const sql = try SqlClient.SqlClient
+  const provider = try BillingProvider
+  const [row] = try sql<{ person: string; pack: string; amount: string; url: string; tax: boolean; stale: boolean }>`
+    SELECT person_id::text AS person, pack_id AS pack, amount_micro_usd::text AS amount, return_url AS url,
+      automatic_tax AS tax, created_at < now() - interval '20 hours' AS stale
+    FROM compute_orders WHERE id = ${id}::uuid AND person_id IS NOT NULL AND session_id IS NULL`
+  if (!row) return
+  const pack = packById(row.pack)
+  // Never blindly recreate an order beyond Stripe's idempotency window.
+  if (row.stale || !pack || pack.amountMicroUsd !== Number(row.amount)) {
+    try sql`UPDATE compute_orders SET problem='verify_original_order',next_check=NULL WHERE id=${id}::uuid AND session_id IS NULL`
+    try Effect.logError("billing.order.review")
+    return
+  }
+  const session = try provider.createCheckoutSession({
+    orderId: id, personId: row.person, login: "", packId: pack.id, packLabel: pack.label, automaticTax: row.tax,
+    amountCents: pack.amountCents, amountMicroUsd: pack.amountMicroUsd,
+    successUrl: row.url + "?billing=success&order=" + id, cancelUrl: row.url + "?billing=canceled&order=" + id,
+  }).pipe(Effect.timeout("12 seconds"))
+  try sql.withTransaction(effect {
+    const [active] = try sql`SELECT id FROM compute_orders WHERE id=${id}::uuid AND person_id IS NOT NULL
+      AND session_id IS NULL FOR UPDATE`
+    if (!active) return
+    try sql`INSERT INTO compute_checkout_sessions (id,person_id,pack_id,amount_micro_usd,status)
+      VALUES (${session.sessionId},${row.person}::uuid,${pack.id},${pack.amountMicroUsd},'pending')`
+    try sql`UPDATE compute_orders SET session_id=${session.sessionId},checkout_url=${session.url},next_check=NULL,problem=NULL
+      WHERE id=${id}::uuid`
+  })
+}
+
+export const receive = effect (event: Receipt) => {
+  const sql = try SqlClient.SqlClient
+  const [stored] = try sql`INSERT INTO compute_receipts AS r (event_id,event_type,object_id,session_id,payment_intent,charge)
+    VALUES (${event.eventId},${event.type},${event.objectId},${event.sessionId},${event.intent},${event.charge})
+    ON CONFLICT(event_id) DO UPDATE SET event_id=excluded.event_id
+      WHERE r.event_type=excluded.event_type AND r.object_id=excluded.object_id
+        AND r.payment_intent IS NOT DISTINCT FROM excluded.payment_intent
+        AND r.charge IS NOT DISTINCT FROM excluded.charge
+        AND r.session_id IS NOT DISTINCT FROM excluded.session_id
+    RETURNING event_id`
+  return !!stored
+}
+
+type Ticket = { person: string | null; id: string; pack: string; amount: string; revision: string; observed: string; orderId: string | null }
+
+// Fence stale reads without holding a database connection open across provider I/O.
+export const claim = effect (id: string) => {
+  const sql = try SqlClient.SqlClient
+  const [ticket] = try sql<Ticket>`UPDATE compute_checkout_sessions s SET revision=revision+1,
+      next_check=now()+interval '5 minutes'
+    WHERE id=${id} AND person_id IS NOT NULL
+    RETURNING statement_timestamp()::text AS observed,id,person_id::text AS person,pack_id AS pack,amount_micro_usd::text AS amount,
+      revision::text AS revision,(SELECT id::text FROM compute_orders WHERE session_id=s.id) AS "orderId"`
+  return ticket
+}
+
+export const apply = effect (ticket: Ticket, facts: Settlement) => {
+  const sql = try SqlClient.SqlClient
+  const { person, id, revision } = ticket
+  return try sql.withTransaction(effect {
+    // Same lock order as top-ups, holds and settlements.
+    if (person) try Store.lockAccount(sql, person)
+    const [row] = try sql<{ status: string; reversed: string; intent: string | null; charge: string | null }>`
+      UPDATE compute_checkout_sessions SET revision=revision+1
+      WHERE id=${id} AND revision=${revision}::bigint AND person_id=${person}::uuid
+      RETURNING status,reversed_micro_usd::text AS reversed,payment_intent AS intent,charge`
+    if (!row) return
+    const review = effect (reason: string) => {
+      try sql`UPDATE compute_checkout_sessions SET problem=${reason},next_check=now()+interval '1 hour' WHERE id=${id}`
+      try Effect.logError("billing.session.review").pipe(Effect.annotateLogs({ reason }))
+    }
+    if (!person || facts.state === "review") return try review("verify_payment")
+    if (facts.state !== "paid") {
+      if (row.status === "completed") return try review("provider_state_conflict")
+      const [failure] = try sql`SELECT 1 FROM compute_receipts WHERE session_id=${id}
+        AND event_type='checkout.session.async_payment_failed'`
+      if (facts.state === "expired" || (facts.state === "processing" && failure)) {
+        const next = facts.state === "expired" ? "expired" : "canceled"
+        try sql`UPDATE compute_checkout_sessions SET status=${next},next_check=NULL,problem=NULL WHERE id=${id}`
+        try sql`UPDATE compute_orders SET checkout_url=NULL WHERE session_id=${id}`
+        try sql`UPDATE compute_receipts SET handled_at=now() WHERE session_id=${id} AND handled_at IS NULL
+          AND received_at<=${ticket.observed}::timestamptz AND event_type IN ('checkout.session.expired','checkout.session.async_payment_failed')`
+      } else if (facts.state === "processing") {
+        try sql`UPDATE compute_orders SET checkout_url=NULL WHERE session_id=${id}`
+        try sql`UPDATE compute_checkout_sessions SET problem='payment_processing',
+          next_check=now()+interval '15 minutes' WHERE id=${id}`
+      }
+      if (facts.state === "open") {
+        try sql`UPDATE compute_checkout_sessions SET problem=NULL WHERE id=${id} AND problem='provider_unavailable'`
+      }
+      return
+    }
+    if (facts.personId !== person || facts.packId !== ticket.pack || facts.amountMicroUsd !== Number(ticket.amount) ||
+        facts.orderId !== ticket.orderId || (row.intent && row.intent !== facts.intent) || (row.charge && row.charge !== facts.charge)) {
+      return try review("order_mismatch")
+    }
+    if (row.status === "pending") {
+      const result = try Store.credit({
+        personId: person, kind: "topup", amountMicroUsd: facts.amountMicroUsd, checkoutSessionId: id,
+        stripeCustomerId: facts.customerId, idempotencyKey: "stripe-session:" + id,
+        metadata: { sessionId: id, packId: ticket.pack, paymentIntent: facts.intent },
+        description: "Cloud credit top-up (" + ticket.pack.replace("pack_", "$") + ")",
+      })
+      if (!result.applied) return try review("credit_conflict")
+    } else if (row.status !== "completed") return try review("paid_closed_order")
+    const [evidence] = try sql`SELECT 1 FROM compute_ledger WHERE person_id=${person}::uuid AND kind='topup'
+      AND metadata->>'sessionId'=${id} AND amount_micro_usd=${facts.amountMicroUsd}`
+    if (!evidence) return try review("missing_ledger_entry")
+    const account = try Store.lockAccount(sql, person)
+    const reversed = Number(row.reversed)
+    const delta = Math.max(-account.balance, reversed - facts.reversal)
+    const shortfall = facts.reversal - (reversed - delta)
+    if (delta !== 0) {
+      const balance = account.balance + delta
+      try sql`UPDATE compute_accounts SET balance_micro_usd=${balance},updated_at=now() WHERE person_id=${person}::uuid`
+      try sql`INSERT INTO compute_ledger (person_id,kind,amount_micro_usd,balance_after_micro_usd,
+        idempotency_key,description,metadata) VALUES (${person}::uuid,'adjustment',${delta},${balance},
+        ${"adjust:" + id + ":" + revision},${delta < 0 ? "Refund or dispute" : "Payment reinstated"},
+        jsonb_build_object('sessionId',${id}::text,'charge',${facts.charge}::text))`
+    }
+    try sql`UPDATE compute_checkout_sessions SET payment_intent=${facts.intent},charge=${facts.charge},
+      total_cents=${facts.total},tax_cents=${facts.tax},reversed_micro_usd=${reversed - delta},
+      shortfall_micro_usd=${shortfall},problem=${shortfall ? "spent_credit" : null},
+      next_check=now()+CASE WHEN ${shortfall > 0} THEN interval '5 minutes' ELSE interval '24 hours' END WHERE id=${id}`
+    try sql`UPDATE compute_orders SET checkout_url=NULL WHERE session_id=${id}`
+    if (shortfall) try Effect.logError("billing.adjustment.shortfall")
+    try sql`UPDATE compute_receipts SET handled_at=now(),
+      problem=CASE WHEN event_type='refund.failed' THEN 'refund_failed' ELSE NULL END
+      WHERE handled_at IS NULL AND received_at <= ${ticket.observed}::timestamptz AND
+      (session_id=${id} OR payment_intent=${facts.intent} OR charge=${facts.charge})`
+  })
+}
+
+export const reconcile = effect (event: string) => {
+  const sql = try SqlClient.SqlClient
+  const provider = try BillingProvider
+  // A direct delivery wakes exactly its session. Scheduled checks also catch lost notifications,
+  // abandoned order starts, and adjustments delivered before their payment.
+  if (!event) {
+    try sql`UPDATE compute_checkout_sessions s SET next_check=now()
+      WHERE coalesce(next_check,'infinity')>now() AND person_id IS NOT NULL AND EXISTS (SELECT 1 FROM compute_receipts r WHERE r.handled_at IS NULL
+        AND (s.id=r.session_id OR s.payment_intent=r.payment_intent OR s.charge=r.charge))`
+  }
+  const targets = event === "" ? try sql<{ id: string }>`
+    SELECT id FROM compute_checkout_sessions WHERE next_check <= now() AND person_id IS NOT NULL
+    ORDER BY next_check,id LIMIT 10` : try sql<{ id: string }>`
+    SELECT s.id FROM compute_receipts r JOIN compute_checkout_sessions s
+      ON s.id=r.session_id OR s.payment_intent=r.payment_intent OR s.charge=r.charge
+    WHERE r.event_id=${event} AND r.handled_at IS NULL AND s.person_id IS NOT NULL`
+  if (event && !targets.length) {
+    const pending = try sql`UPDATE compute_receipts SET problem='unmatched'
+      WHERE event_id=${event} AND handled_at IS NULL RETURNING event_id`
+    if (pending.length) try Effect.logError("billing.receipt.unmatched")
+  }
+  try Effect.forEach(targets, ({ id }) => effect {
+    const ticket = try claim(id)
+    if (ticket) {
+      const result = try provider.inspect(id).pipe(Effect.timeout("10 seconds"), Effect.result)
+      if (result._tag === "Failure") {
+        try sql`UPDATE compute_checkout_sessions SET problem=coalesce(problem,'provider_unavailable')
+          WHERE id=${id} AND revision=${ticket.revision}::bigint`
+        try Effect.logError("billing.inspect.failed")
+        if (event) throw result.failure
+        return
+      }
+      try apply(ticket, result.success)
+    }
+  }, { concurrency: 2, discard: true })
+  if (event === "") {
+    const orders = try sql<{ id: string }>`UPDATE compute_orders SET next_check=now()+interval '5 minutes'
+      WHERE id IN (SELECT id FROM compute_orders WHERE next_check<=now() AND session_id IS NULL
+        AND person_id IS NOT NULL ORDER BY next_check LIMIT 3) RETURNING id::text`
+    try Effect.forEach(orders, row => create(row.id).pipe(
+      Effect.catch(() => Effect.logError("billing.order.retry_failed")),
+    ), { discard: true })
+    const [count] = try sql<{ n: number }>`SELECT count(*)::int AS n FROM compute_payment_review`
+    if (count && count.n > 0) try Effect.logError("billing.reconciliation.review").pipe(Effect.annotateLogs({ cases: count.n }))
+  }
+}
+
+
+export const receiptStatus = effect (id: string, person: string) => {
+  const sql = try SqlClient.SqlClient
+  const [receipt] = try sql<{ order: string; status: string }>`
+    SELECT o.id::text AS "order", CASE
+      WHEN o.problem IS NOT NULL OR s.problem IS NOT NULL THEN 'review'
+      WHEN s.reversed_micro_usd>0 THEN 'adjusted'
+      WHEN s.status='completed' THEN 'credited'
+      WHEN s.status IN ('expired','canceled') THEN 'closed'
+      ELSE 'pending' END AS status
+    FROM compute_orders o LEFT JOIN compute_checkout_sessions s ON s.id=o.session_id
+    WHERE o.id=${id}::uuid AND o.person_id=${person}::uuid`
+  return receipt
+}

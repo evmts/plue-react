@@ -1,3 +1,4 @@
+import type { Receipt, Settlement } from "./PaymentFacts.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { ComputePackId } from "../../src/features/billing/contract.ts"
 
@@ -21,6 +22,8 @@ export class BillingWebhookError extends Schema.TaggedError<BillingWebhookError>
 ) {}
 
 export interface CheckoutRequest {
+  readonly orderId: string
+  readonly automaticTax: boolean
   readonly personId: string
   readonly login: string
   readonly packId: ComputePackId
@@ -36,7 +39,7 @@ export interface CheckoutSession {
   readonly url: string
 }
 
-export interface TopUpWebhookEvent {
+export interface TopUpWebhookEvent extends Receipt {
   readonly kind: "checkout.completed"
   readonly eventId: string
   readonly sessionId: string
@@ -52,10 +55,11 @@ export interface IgnoredWebhookEvent {
   readonly type: string
 }
 
-export type VerifiedWebhookEvent = TopUpWebhookEvent | IgnoredWebhookEvent
+export type VerifiedWebhookEvent = TopUpWebhookEvent | IgnoredWebhookEvent | (Receipt & { kind: "lifecycle" })
 
 export interface BillingProviderService {
   readonly configured: boolean
+  readonly inspect: (id: string) => Effect.Effect<Settlement, BillingProviderError>
   readonly createCheckoutSession: (
     request: CheckoutRequest,
   ) => Effect.Effect<CheckoutSession, BillingProviderError>
@@ -75,6 +79,7 @@ export const disabledLayer: Layer.Layer<BillingProvider> = Layer.succeed(
   BillingProvider,
   BillingProvider.of({
     configured: false,
+    inspect: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
     createCheckoutSession: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
     verifyWebhook: () => Effect.fail(new BillingWebhookError({ code: "not_configured" })),
   }),

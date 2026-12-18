@@ -50,16 +50,22 @@ export const meteredOwner = effect (personId: string, boundId?: string) => {
   return match !== undefined
 }
 
+const available = effect (sql: SqlClient.SqlClient, id: string) => {
+  const [frozen] = try sql`SELECT 1 FROM compute_checkout_sessions
+    WHERE person_id=${id}::uuid AND shortfall_micro_usd>0 LIMIT 1`
+  return !frozen
+}
+
 export const balanceOf = effect (personId: string) => {
   if (!UUID_RE.test(personId)) return 0
   const sql = try SqlClient.SqlClient
   const [row] = try sql<{ readonly balance: string }>`
     SELECT balance_micro_usd::text AS balance FROM compute_accounts WHERE person_id = ${personId}::uuid`
-  return row === undefined ? 0 : Number(row.balance)
+  return row === undefined || !(try available(sql, personId)) ? 0 : Number(row.balance)
 }
 
 /** Ensures a compute_accounts row exists for `personId` and locks it FOR UPDATE inside an open transaction. */
-const lockAccount = effect (sql: SqlClient.SqlClient, personId: string) => {
+export const lockAccount = effect (sql: SqlClient.SqlClient, personId: string) => {
   try sql`
     INSERT INTO compute_accounts (person_id)
     VALUES (${personId}::uuid)
@@ -219,6 +225,7 @@ export const settleGeneration = effect (
       }
     }
     const acct = try lockAccount(sql, gen.personId)
+    const frozen = !owner && !(try available(sql, gen.personId))
     const targetSeconds = Math.max(gen.billedSeconds, gen.elapsedSeconds)
     const deltaSeconds = targetSeconds - gen.billedSeconds
     if (deltaSeconds <= 0) {
@@ -227,13 +234,13 @@ export const settleGeneration = effect (
           paid: !owner,
           chargedMicroUsd: 0,
           balanceMicroUsd: acct.balance,
-          exhausted: !owner && acct.balance <= 0,
+          exhausted: frozen || (!owner && acct.balance <= 0),
         } satisfies ChargeOutcome,
         instance: gen.instance,
       }
     }
     const rawCost = chargeMicroUsd(gen.instance, deltaSeconds, multiplier)
-    const deducted = owner ? 0 : Math.min(acct.balance, rawCost)
+    const deducted = owner || frozen ? 0 : Math.min(acct.balance, rawCost)
     const nextBalance = acct.balance - deducted
     const idempotencyKey = `sandbox:${gen.id}:sec:${targetSeconds}`
     if (owner) {
@@ -273,7 +280,7 @@ export const settleGeneration = effect (
         paid: !owner,
         chargedMicroUsd: deducted,
         balanceMicroUsd: nextBalance,
-        exhausted: !owner && nextBalance <= 0,
+        exhausted: frozen || (!owner && nextBalance <= 0),
       } satisfies ChargeOutcome,
       instance: gen.instance,
     }
@@ -318,7 +325,7 @@ export const accountState = effect (input: {
            lifetime_spent_micro_usd::text AS spent
     FROM compute_accounts
     WHERE person_id = ${input.personId}::uuid`
-  const balanceMicroUsd = acct === undefined ? 0 : Number(acct.balance)
+  const balanceMicroUsd = acct === undefined || !(try available(sql, input.personId)) ? 0 : Number(acct.balance)
   const lifetimePurchasedMicroUsd = acct === undefined ? 0 : Number(acct.purchased)
   const lifetimeSpentMicroUsd = acct === undefined ? 0 : Number(acct.spent)
   const sponsored = try meteredOwner(input.personId, input.ownerGithubId)
@@ -415,7 +422,7 @@ export const cloudLease = effect (personId: string, lease: string, seconds: numb
           jsonb_build_object('sponsoredQuote', ${reserved}::bigint, 'listMicroUsd', ${cost}::bigint))`
       return 200
     }
-    if (used === null && account.balance < Math.max(reserved, MIN_ADMIT_MICRO_USD)) return 402
+    if (used === null && (account.balance < Math.max(reserved, MIN_ADMIT_MICRO_USD) || !(try available(sql, personId)))) return 402
     const delta = used === null ? -reserved : held ? reserved - Math.ceil(reserved * used / seconds) : 0
     const balance = account.balance + delta
     try sql`UPDATE compute_accounts SET balance_micro_usd = ${balance}::bigint,

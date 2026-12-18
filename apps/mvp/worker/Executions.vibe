@@ -26,6 +26,7 @@ import * as DomainsConfig from "./domains/Config.vibe"
 import { DomainProvider } from "./domains/Provider.vibe"
 import { recorded } from "./DurableObjectFailure.vibe"
 import { codeOf } from "./ErrorCode.ts"
+import * as StripeProvider from "./billing/StripeProvider.vibe"
 import * as ExecutionHost from "./ExecutionHost.vibe"
 import * as Flows from "./Flows.vibe"
 import * as CiCompute from "./flows/CiCompute.vibe"
@@ -280,6 +281,7 @@ const object = <E, R>(
       // (docs/features/spend-alerts.md#channels).
       const alertChannels = try AlertChannels.channelsConfig(options).pipe(Effect.orDie)
       // `ops/DatabaseLoad` reads Hyperdrive's pools too when the deployment has an analytics token (decision 0150).
+      const billing = StripeProvider.fromOption(try StripeProvider.configFromEnv.pipe(Effect.orDie))
       const poolOptions = try HyperdrivePool.fromConfig.pipe(Effect.orDie)
       const pool = Option.isSome(poolOptions)
         ? try HyperdrivePool.make(poolOptions.value).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
@@ -448,7 +450,7 @@ const object = <E, R>(
             alertChannels
           ),
           appDatabase
-        ), appDatabase), appDatabase)
+        ), appDatabase), appDatabase, billing)
         // Use the deployment's metered seat only. This never looks up a
         // customer's model or sends a checkout or run log to the judge.
         const base = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>

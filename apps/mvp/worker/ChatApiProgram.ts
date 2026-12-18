@@ -55,6 +55,7 @@ import { Directory } from "./branch/People.vibe"
 import { TerminalSockets } from "./branch/Sandboxes.vibe"
 import * as BranchRooms from "./BranchRooms.vibe"
 import * as BranchSandboxes from "./BranchSandboxes.vibe"
+import * as BillingFlows from "./billing/BillingFlows.vibe"
 import * as BillingApi from "./billing/BillingApi.vibe"
 import * as StripeProvider from "./billing/StripeProvider.vibe"
 import * as BugsApi from "./bugs/Api.vibe"
@@ -593,7 +594,13 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, 
     const wakeOnCron = yield* Cron.scheduledWake({ repoFlows, appConfigured: Option.isSome(app) })
     yield* Cloudflare.Workers.cron(CRON_TICK_SCHEDULE, (controller) =>
       Effect.flatMap(flowStarter, (started) =>
-        wakeOnCron(controller).pipe(Effect.provideService(Flows.FlowStarter, started))
+        Effect.all([
+          wakeOnCron(controller).pipe(Effect.provideService(Flows.FlowStarter, started)),
+          Option.isNone(billingConfig) ? Effect.void : started.start(BillingFlows.Payment, {
+            executionId: "billing-reconcile:" + controller.scheduledTime,
+            payload: { operation: "reconcile", id: "" },
+          }).pipe(Effect.catch(() => Effect.logError("billing.reconciliation.start_failed"))),
+        ], { concurrency: 2, discard: true })
       ).pipe(Effect.provide(logs))
     )
     /** Where a person's answer reaches a remote run parked on it (worker/Flows.vibe `TaskAnswers`): its own object. */

@@ -1,4 +1,5 @@
-import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "@smthrs/mvp/contracts/billing"
+import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
+import { purchaseKeys } from "../../../mvp/src/features/billing/browserNav.ts"
 import { giftActivatePath, giftForkPath, redeemGiftPath, type CloudGift, type CloudGiftCheck } from "../protocol/CloudGift.ts"
 import { canonicalSlug, isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
@@ -14,6 +15,7 @@ const workspace = (sandbox: Sandbox) => {
 
 export async function mountCloud(root: HTMLElement) {
   document.title = "Smithers Cloud"
+  const keys = purchaseKeys()
   const params = new URLSearchParams(location.search)
   const giftPage = params.get("gift") === "1"
   const source = params.get("source") ?? (params.has("billing") ? sessionStorage.getItem("cloud-source") : null)
@@ -58,7 +60,10 @@ export async function mountCloud(root: HTMLElement) {
     return b
   }
   try {
-    const result = await fetch(giftPage ? "/api/cloud" : "/api/billing/account", { cache: "no-store" })
+    const order = params.get("order")
+    const result = await fetch(giftPage ? "/api/cloud" : "/api/billing/account", {
+      cache: "no-store", headers: !giftPage && order ? { "x-smithers-order": order } : {},
+    })
     if (result.status === 401) {
       message.textContent = giftPage ? "Sign in with your invited GitHub account." : "Sign in to see your balance and workspaces."
       link(main, "Sign in with GitHub", "/api/auth/sign-in?return=" + encodeURIComponent(location.pathname + location.search))
@@ -191,18 +196,34 @@ export async function mountCloud(root: HTMLElement) {
     }
     if (giftPage) return
     const account: BillingAccountState = await result.json()
+    if (account.receipt && account.receipt.order === order) {
+      message.textContent = "Order " + order + " · " + account.receipt.status
+    }
     const balance = section("Available credit")
     node(balance, "strong", money(account.balanceMicroUsd))
     if (account.sponsored) {
       terms.textContent = "Sponsored compute. No credit is reserved or charged. Model usage is separate."
       node(balance, "p", "Usage at list price " + money(account.sponsoredUsageMicroUsd ?? 0) + " · Charged $0")
-    } else node(balance, "p", "One-time purchases · No automatic renewal")
-    for (const pack of account.sponsored ? [] : account.packs) {
+    } else node(balance, "p", "One-time purchases · No automatic renewal · Team CI access is separate")
+    const ready = selected && selected.status === "ready" && !selected.id.startsWith("cloud-")
+    if (!account.sponsored && !ready) node(balance, "p", "Choose a ready workspace before adding credit.")
+    for (const pack of account.sponsored || !ready ? [] : account.packs) {
       const buy = button(balance, "Add " + pack.label, async () => {
         const checkout = await fetch("/api/billing/checkout", {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: pack.id }),
+          method: "POST", headers: { "content-type": "application/json", "idempotency-key": keys.current(pack.id) },
+          body: JSON.stringify({ packId: pack.id }),
         })
-        if (!checkout.ok) { message.textContent = "Checkout unavailable. Please try again later."; return }
+        if (checkout.status === 202) {
+          message.textContent = "Preparing checkout. Select the same pack again to continue."
+          buy.textContent = "Continue " + pack.label + " checkout"
+          return
+        }
+        if (!checkout.ok) {
+          const error = await checkout.json()
+          if (error.code === "order_closed" || error.code === "order_conflict") keys.forget(pack.id)
+          message.textContent = "Check your balance and contact support before starting another purchase."
+          return
+        }
         const url = new URL((await checkout.json()).url)
         if (url.origin !== "https://checkout.stripe.com") throw new Error()
         if (source) sessionStorage.setItem("cloud-source", source)

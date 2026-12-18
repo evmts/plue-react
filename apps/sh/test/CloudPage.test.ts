@@ -76,3 +76,33 @@ it("renders pending_activation readiness and confirmation actions on the gift pa
   expect(labels).toContain("Confirm hosted GitHub checks work")
   expect(labels).not.toContain("Confirm local agent checks work")
 })
+
+it.each([true,false])("binds checkout retries to one order and requires a ready workspace, ready=%s", async ready => {
+  history.replaceState({}, "", "/cloud?source=example&billing=success&order=" + crypto.randomUUID())
+  const attempts: string[] = []
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/cloud") return Response.json({ sessions: [] })
+    if (path === "/api/sandboxes") return Response.json({ sandboxes: ready ? [
+      { id: "example", branch: "main", status: "ready" },
+    ] : [] })
+    if (path === "/api/billing/checkout") {
+      attempts.push(new Headers(init?.headers).get("idempotency-key")!)
+      return Response.json({}, { status: 202 })
+    }
+    expect(path).toBe("/api/billing/account")
+    expect(new Headers(init?.headers).get("x-smithers-order")).toBe(new URLSearchParams(location.search).get("order"))
+    return Response.json({ balanceMicroUsd: 0, minAdmitMicroUsd: 90000, packs: [{ id: "pack_10", label: "$10" }],
+      ledger: [], stripeConfigured: true })
+  })
+  const root = document.createElement("div")
+  await mountCloud(root)
+  expect(root.textContent).not.toContain("credited")
+  const buy = [...root.querySelectorAll("button")].find(b => b.textContent === "Add $10")
+  if (!ready) return expect(buy).toBeUndefined()
+  buy!.click()
+  await vi.waitFor(() => expect(buy!.textContent).toContain("Continue"))
+  buy!.click()
+  await vi.waitFor(() => expect(attempts).toHaveLength(2))
+  expect(attempts[0]).toMatch(/^[a-f0-9-]{36}$/)
+  expect(attempts[1]).toBe(attempts[0])
+})

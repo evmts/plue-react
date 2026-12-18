@@ -25,12 +25,13 @@ import * as Flows from "../Flows.vibe"
 import * as BillingFlows from "./BillingFlows.vibe"
 import { BillingProvider } from "./BillingProvider.ts"
 import * as BillingStore from "./BillingStore.vibe"
-import { timingSafeEqualHex, randomUuid } from "./StripeCrypto.ts"
+import * as Recovery from "./Recovery.vibe"
+import { timingSafeEqualHex } from "./StripeCrypto.ts"
 
 // Cloud compute billing HTTP routes (decision 0175, docs/features/compute-billing.md):
 // - GET  /api/billing/account      : signed-in person's balance, rates, packs, ledger
 // - POST /api/billing/checkout     : person-only Stripe Checkout session creation
-// - POST /api/billing/webhook      : signature-verified Stripe webhook -> durable billing/CreditTopUp
+// - POST /api/billing/webhook      : signature-verified Stripe webhook -> durable billing/Payment
 // - POST /api/billing/admin/grant  : Deployment Admin person-only credit grant -> durable billing/AdminGrant
 
 export const requests = Metric.counter("smithers_compute_billing_requests", {
@@ -70,20 +71,16 @@ export const handles = (path: string): boolean =>
   path === BILLING_ADMIN_GRANT_ROUTE ||
   path === BILLING_ROUTE
 
-const originOf = (request: HttpServerRequest.HttpServerRequest): string => {
-  const originHeader = request.headers.origin
-  if (typeof originHeader === "string" && /^https?:\/\/[^/\s]+$/i.test(originHeader)) {
-    return originHeader
-  }
-  const host = request.headers.host
-  if (typeof host === "string" && host.trim() !== "") {
-    const proto = request.headers["x-forwarded-proto"] === "http" ? "http" : "https"
-    return `${proto}://${host.trim()}`
-  }
-  return "https://smithers.sh"
-}
+const uuid = Schema.is(Schema.String.check(Schema.isUUID()))
 
 export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
+  const buyers = try Config.withDefault(Config.String("COMPUTE_BUYER_GITHUB_IDS"), "")
+  const checkoutOrigin = try Config.withDefault(Config.String("COMPUTE_CHECKOUT_ORIGIN"), "https://smithers.sh")
+  const taxMode = try Config.withDefault(Config.String("COMPUTE_TAX_MODE"), "")
+  const sales = (taxMode === "automatic" || taxMode === "manual") && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/i.test(checkoutOrigin)
+  const allowed = (id: string) => sales ? Recovery.eligible(id, buyers).pipe(
+    Effect.provide(database), Effect.orElseSucceed(() => false),
+  ) : Effect.succeed(false)
   const leaseKey = try Config.option(Config.Redacted("CLOUD_LEASE_KEY"))
   // Read during the Alchemy plan so the runtime and durable job settlements see the same binding.
   const ownerGithubId = try BillingStore.configuredOwner
@@ -155,17 +152,13 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(200, { received: true, ignored: true })
       }
       const ev = verified.success
+      const received = try Recovery.receive(ev).pipe(Effect.provide(database), Effect.result)
+      if (received._tag === "Failure") return json(503, { code: "unavailable" })
+      if (!received.success) return json(409, { code: "event_conflict" })
       const starter = try Flows.FlowStarter
-      const started = try starter.start(BillingFlows.CreditTopUp, {
-        executionId: BillingFlows.topUpExecutionId(ev.eventId),
-        payload: {
-          eventId: ev.eventId,
-          sessionId: ev.sessionId,
-          personId: ev.personId,
-          packId: ev.packId,
-          amountMicroUsd: ev.amountMicroUsd,
-          customerId: ev.customerId,
-        },
+      const started = try starter.start(BillingFlows.Payment, {
+        executionId: "billing-event:" + ev.eventId,
+        payload: { operation: "reconcile", id: ev.eventId },
       }).pipe(Effect.result)
       if (started._tag === "Failure") {
         if (started.failure instanceof Flows.StartConflict) {
@@ -206,7 +199,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         personId: actor.subject.id,
         ownerGithubId,
         isDeploymentMember: canAsk(actor),
-        stripeConfigured: provider.configured,
+        stripeConfigured: provider.configured && (try allowed(actor.subject.id)),
         multiplier,
         defaultInstance,
       }).pipe(Effect.provide(database), Effect.result)
@@ -214,11 +207,15 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("account", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
       }
+      const orderId = request.headers["x-smithers-order"]
+      const receipt = uuid(orderId) ? try Recovery.receiptStatus(orderId, actor.subject.id).pipe(
+        Effect.provide(database), Effect.orElseSucceed(() => undefined),
+      ) : undefined
       try record("account", "ok", startedAt)
       if (request.headers["x-smithers-cloud"] === "1") {
         const minAdmitMicroUsd = cloudForkChargeMicroUsd(900)
         return json(200, {
-          ...state.success,
+          ...state.success, receipt,
           defaultInstance: "cloud-fork",
           minAdmitMicroUsd: state.success.sponsored ? 0 : minAdmitMicroUsd,
           computeAccess: state.success.sponsored ? "deployment" : state.success.balanceMicroUsd >= minAdmitMicroUsd ? "paid" : "none",
@@ -228,7 +225,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           }],
         })
       }
-      return json(200, state.success)
+      return json(200, { ...state.success, receipt })
     }
 
     if (path === BILLING_CHECKOUT_ROUTE) {
@@ -260,32 +257,35 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("checkout", "invalid", startedAt)
         return json(400, { code: "invalid" })
       }
-      const origin = try Effect.sync(() => originOf(request))
-      const returnPath = request.headers["x-smithers-cloud"] === "1" ? "/cloud" : "/app/settings"
-      const sessionRes = try provider.createCheckoutSession({
-        personId: actor.subject.id,
-        login: actor.login ?? "",
-        packId: pack.id,
-        packLabel: pack.label,
-        amountCents: pack.amountCents,
-        amountMicroUsd: pack.amountMicroUsd,
-        successUrl: `${origin}${returnPath}?billing=success`,
-        cancelUrl: `${origin}${returnPath}?billing=canceled`,
-      }).pipe(Effect.result)
-      if (sessionRes._tag === "Failure") {
-        const code = sessionRes.failure.code
-        try record("checkout", code, startedAt)
-        return json(code === "not_configured" ? 503 : 502, { code })
+      if (!(try allowed(actor.subject.id))) return json(403, { code: "unavailable" })
+      const id = request.headers["idempotency-key"]?.toLowerCase()
+      if (!uuid(id)) return json(400, { code: "order_required" })
+      const url = checkoutOrigin + (request.headers["x-smithers-cloud"] === "1" ? "/cloud" : "/app/settings")
+      const order = try Recovery.order(id, actor.subject.id, pack.id, url, taxMode === "automatic")
+        .pipe(Effect.provide(database), Effect.result)
+      if (order._tag === "Failure") return json(503, { code: "unavailable" })
+      const row = order.success
+      if (!row) return json(409, { code: "order_conflict" })
+      if (row.problem) return json(409, { code: "payment_review" })
+      if (row.session) {
+        if (row.status !== "pending" || !row.url) return json(409, { code: "order_closed" })
+        return json(200, { sessionId: row.session, url: row.url })
       }
-      const recorded = try BillingStore.recordCheckoutPending({
-        sessionId: sessionRes.success.sessionId,
-        personId: actor.subject.id,
-        packId: pack.id,
-        amountMicroUsd: pack.amountMicroUsd,
-      }).pipe(Effect.provide(database), Effect.result)
-      if (recorded._tag === "Failure") return json(503, { code: "unavailable" })
-      try record("checkout", "created", startedAt)
-      return json(200, { sessionId: sessionRes.success.sessionId, url: sessionRes.success.url })
+      const starter = try Flows.FlowStarter
+      const started = try starter.start(BillingFlows.Payment, {
+        executionId: "billing-order:" + id, payload: { operation: "create", id },
+      }).pipe(Effect.result)
+      if (started._tag === "Failure" && !(started.failure instanceof Flows.StartConflict)) {
+        return json(503, { code: "unavailable" })
+      }
+      // Give the durable start a short head start. The browser can resume the same order after any timeout.
+      try Effect.sleep("1200 millis")
+      const session = try Recovery.readySession(id, actor.subject.id).pipe(
+        Effect.provide(database), Effect.orElseSucceed(() => undefined),
+      )
+      try record("checkout", "accepted", startedAt)
+      if (session) return json(200, session)
+      return json(202, { code: "preparing", orderId: id })
     }
 
     if (path === BILLING_ADMIN_GRANT_ROUTE) {
@@ -329,7 +329,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("grant", "not_found", startedAt)
         return json(404, { code: "not_found" })
       }
-      const grantId = randomUuid()
+      const key = request.headers["idempotency-key"]?.toLowerCase()
+      if (!uuid(key)) return json(400, { code: "grant_id_required" })
+      const grantId = actor.subject.id + ":" + key
       const starter = try Flows.FlowStarter
       const started = try starter.start(BillingFlows.AdminGrant, {
         executionId: BillingFlows.grantExecutionId(grantId),
@@ -342,6 +344,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         },
       }).pipe(Effect.result)
       if (started._tag === "Failure") {
+        if (started.failure instanceof Flows.StartConflict) return json(409, { code: "grant_conflict" })
         try record("grant", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
       }

@@ -123,9 +123,7 @@ export const admit = effect (slot: Slot) => {
     }
     const billingMode = slot.billingMode ?? (try resolveBillingMode(sql, slot.personId))
     if (billingMode === "paid" && slot.personId !== null && PERSON_UUID_RE.test(slot.personId) && !(try BillingStore.meteredOwner(slot.personId))) {
-      const [acct] = try sql<{ readonly balance: string }>`
-        SELECT balance_micro_usd::text AS balance FROM compute_accounts WHERE person_id = ${slot.personId}::uuid`
-      const balance = acct === undefined ? 0 : Number(acct.balance)
+      const balance = try BillingStore.balanceOf(slot.personId)
       if (balance < MIN_ADMIT_MICRO_USD) {
         return { _tag: "Waiting", scope: "person", awake: counted.awake, limit: 0 } satisfies Admission
       }

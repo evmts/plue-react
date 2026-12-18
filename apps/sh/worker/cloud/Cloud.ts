@@ -122,11 +122,13 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
   const route = (request: Request) => Effect.gen(function* () {
     const url = new URL(request.url)
     const path = url.pathname
-    if (!enabled || !auth.chatApi) return response(503, { code: "not_configured" })
+    // Billing callbacks and outstanding payments must survive a pause in new machine admission.
+    if (!auth.chatApi) return response(503, { code: "not_configured" })
     const api = auth.chatApi
     if (path === "/api/billing/webhook" && request.method === "POST") {
       return yield* Effect.promise(() => api.fetch(request))
     }
+    if (!enabled) return response(503, { code: "not_configured" })
     const read = request.method === "GET"
     if (request.headers.has("authorization") || url.searchParams.has("token")) return response(403)
     const person = yield* (read ? authenticateRequest(request, auth) : authenticatePersonMergeRequest(request, auth))

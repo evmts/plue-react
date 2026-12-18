@@ -45,7 +45,7 @@ export const SANDBOX_BILLING_MODES = ["deployment", "paid"] as const
 export type SandboxBillingMode = (typeof SANDBOX_BILLING_MODES)[number]
 
 /** Ledger entry kinds. */
-export const LEDGER_KINDS = ["topup", "sandbox_usage", "admin_grant", "refund"] as const
+export const LEDGER_KINDS = ["topup", "sandbox_usage", "admin_grant", "refund", "adjustment"] as const
 export type ComputeLedgerKind = (typeof LEDGER_KINDS)[number]
 
 /** Prepaid top-up packs offered via Stripe Checkout. */
@@ -146,6 +146,7 @@ export interface ComputeRateSummary {
 }
 
 export interface BillingAccountState {
+  readonly receipt?: { readonly order: string; readonly status: string }
   readonly balanceMicroUsd: number
   readonly lifetimePurchasedMicroUsd: number
   readonly lifetimeSpentMicroUsd: number

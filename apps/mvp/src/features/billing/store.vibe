@@ -2,7 +2,7 @@ import { Collection, LiveQuery } from "@smthrs/effect-tanstack-db"
 import { Context, type Duration, Effect, Layer, Metric, Option, Schema, type Scope } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { runners } from "../../boundary.vibe"
-import { redirectBrowser } from "./browserNav"
+import { checkoutDestination, purchaseKeys, redirectBrowser, returnedOrder } from "./browserNav"
 import {
   BILLING_ACCOUNT_ROUTE,
   BILLING_ADMIN_GRANT_ROUTE,
@@ -47,6 +47,7 @@ export const AccountStateSchema = Schema.Struct({
   isDeploymentMember: Schema.Boolean,
   minAdmitMicroUsd: Schema.Number,
   stripeConfigured: Schema.Boolean,
+  receipt: Schema.optionalKey(Schema.Struct({ order: Schema.String, status: Schema.String })),
   priceMultiplier: Schema.Number,
   defaultInstance: Schema.String,
   rates: Schema.Array(RateSummarySchema),
@@ -125,11 +126,14 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
           col.update(BILLING, (draft) => void Object.assign(draft, next)).pipe(Effect.orDie, Effect.asVoid)
 
         const base = options.origin.replace(/\/+$/, "")
+        const keys = try Effect.sync(purchaseKeys)
         const go = options.redirect ?? redirectBrowser
 
         const loadEffect = effect {
           try patch({ status: "loading", error: null })
-          const res = try http.execute(HttpClientRequest.get(`${base}${BILLING_ACCOUNT_ROUTE}`)).pipe(
+          const order = try Effect.sync(returnedOrder)
+          const request = HttpClientRequest.get(`${base}${BILLING_ACCOUNT_ROUTE}`)
+          const res = try http.execute(order ? HttpClientRequest.setHeader(request, "x-smithers-order", order) : request).pipe(
             Effect.timeout(options.within),
             Effect.result,
           )
@@ -164,9 +168,10 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
           effect {
             try patch({ checkoutPackId: packId, checkoutError: null })
             const payload = try Effect.sync(() => JSON.stringify({ packId }))
+            const key = try Effect.sync(() => keys.current(packId))
             const req = HttpClientRequest.post(`${base}${BILLING_CHECKOUT_ROUTE}`).pipe(
-              HttpClientRequest.setHeader("content-type", "application/json"),
-              HttpClientRequest.bodyText(payload),
+              HttpClientRequest.setHeader("idempotency-key", key),
+              HttpClientRequest.bodyText(payload, "application/json"),
             )
             const res = try http.execute(req).pipe(Effect.timeout(options.within), Effect.result)
             if (res._tag === "Failure") {
@@ -176,18 +181,23 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
               return
             }
             const body = try res.success.json.pipe(Effect.result)
+            if (res.success.status === 202) {
+              try patch({ checkoutPackId: null, checkoutError: "preparing" })
+              return
+            }
             if (res.success.status < 200 || res.success.status >= 300) {
               const code =
                 body._tag === "Success"
                   ? Option.getOrElse(decodeCode(body.success), () => ({ code: "unavailable" })).code
                   : "unavailable"
+              if (code === "order_closed" || code === "order_conflict") try Effect.sync(() => keys.forget(packId))
               try Metric.update(Metric.withAttributes(checkoutCounter, { outcome: code }), 1)
               try Effect.logWarning("billing.checkout.start").pipe(Effect.annotateLogs({ outcome: code, packId, status: res.success.status }))
               try patch({ checkoutPackId: null, checkoutError: code })
               return
             }
             const decoded = body._tag === "Success" ? decodeCheckout(body.success) : Option.none()
-            if (Option.isNone(decoded)) {
+            if (Option.isNone(decoded) || !(try Effect.sync(() => checkoutDestination(decoded.value.url)))) {
               try patch({ checkoutPackId: null, checkoutError: "invalid" })
               return
             }
@@ -200,9 +210,10 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
           effect {
             try patch({ grantSaving: true, grantStatus: null })
             const payload = try Effect.sync(() => JSON.stringify(input))
+            const key = try Effect.sync(() => keys.current("grant"))
             const req = HttpClientRequest.post(`${base}${BILLING_ADMIN_GRANT_ROUTE}`).pipe(
-              HttpClientRequest.setHeader("content-type", "application/json"),
-              HttpClientRequest.bodyText(payload),
+              HttpClientRequest.setHeader("idempotency-key", key),
+              HttpClientRequest.bodyText(payload, "application/json"),
             )
             const res = try http.execute(req).pipe(Effect.timeout(options.within), Effect.result)
             if (res._tag === "Failure") {
@@ -221,7 +232,8 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
               try patch({ grantSaving: false, grantStatus: msg })
               return
             }
-            try patch({ grantSaving: false, grantStatus: `Granted $${input.amountUsd.toFixed(2)} to ${input.login}.` })
+            try Effect.sync(() => keys.forget("grant"))
+            try patch({ grantSaving: false, grantStatus: `Submitted $${input.amountUsd.toFixed(2)} to ${input.login}.` })
             try loadEffect
           }
 

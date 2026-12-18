@@ -1,6 +1,6 @@
 import { Clock, Config, Effect, Layer, Option, Redacted } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { packById } from "../../src/features/billing/contract.ts"
+import { lifecycle, paidFacts, receipt, record, reference, settlement, type Settlement } from "./PaymentFacts.ts"
 import {
   BillingProvider,
   BillingProviderError,
@@ -64,14 +64,16 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
         ["line_items[0][price_data][product_data][description]", "Prepaid Smithers Cloud compute credits"],
         ["line_items[0][quantity]", "1"],
         ["metadata[person_id]", req.personId],
-        ["metadata[login]", req.login],
+        ["metadata[order_id]", req.orderId],
+        ["automatic_tax[enabled]", String(req.automaticTax)],
+        ["line_items[0][price_data][tax_behavior]", "exclusive"],
         ["metadata[pack_id]", req.packId],
         ["metadata[amount_micro_usd]", String(req.amountMicroUsd)],
       ])
       const request = HttpClientRequest.post(`${cfg.apiUrl}/v1/checkout/sessions`).pipe(
         HttpClientRequest.setHeader("authorization", `Bearer ${Redacted.value(cfg.secretKey)}`),
-        HttpClientRequest.setHeader("content-type", "application/x-www-form-urlencoded"),
-        HttpClientRequest.bodyText(body),
+        HttpClientRequest.setHeader("idempotency-key", "compute:" + req.orderId),
+        HttpClientRequest.bodyText(body, "application/x-www-form-urlencoded"),
       )
       const response = try client.execute(request).pipe(
         Effect.mapError(() => new BillingProviderError({ code: "upstream_error" })),
@@ -83,10 +85,32 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
         Effect.mapError(() => new BillingProviderError({ code: "invalid_response" })),
       )
       const obj = parsed as { readonly id?: unknown; readonly url?: unknown }
-      if (typeof obj?.id !== "string" || typeof obj?.url !== "string" || obj.id === "" || obj.url === "") {
+      if (typeof obj?.id !== "string" || typeof obj?.url !== "string" || !reference(obj.id) || !obj.url.startsWith("https://checkout.stripe.com/")) {
         throw new BillingProviderError({ code: "invalid_response" })
       }
       return { sessionId: obj.id, url: obj.url } satisfies CheckoutSession
+    } |> runHttp(%)
+
+  const get = effect (path: string) => {
+    const client = try HttpClient.HttpClient
+    const request = HttpClientRequest.get(cfg.apiUrl + path).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${Redacted.value(cfg.secretKey)}`),
+    )
+    const response = try client.execute(request).pipe(
+      Effect.mapError(() => new BillingProviderError({ code: "upstream_error" })),
+    )
+    if (response.status !== 200) throw new BillingProviderError({ code: "upstream_error", status: response.status })
+    return try response.json.pipe(Effect.mapError(() => new BillingProviderError({ code: "invalid_response" })))
+  }
+
+  const inspect = (id: string): Effect.Effect<Settlement, BillingProviderError> =>
+    effect {
+      if (!reference(id)) throw new BillingProviderError({ code: "invalid_response" })
+      const session = record(try get("/v1/checkout/sessions/" + id + "?expand[]=payment_intent.latest_charge"))
+      const charge = record(record(session.payment_intent).latest_charge)
+      const chargeId = reference(charge)
+      const disputes = charge.disputed === true && chargeId ? try get("/v1/disputes?limit=100&charge=" + chargeId) : undefined
+      return settlement(id, session, disputes)
     } |> runHttp(%)
 
   const verifyWebhook = (
@@ -116,40 +140,32 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
       const payload = try Effect.try(() => JSON.parse(rawBody) as Record<string, unknown>).pipe(
         Effect.mapError(() => new BillingWebhookError({ code: "invalid_payload" })),
       )
+      if (!payload) throw new BillingWebhookError({ code: "invalid_payload" })
       const eventId = typeof payload.id === "string" ? payload.id : ""
       const eventType = typeof payload.type === "string" ? payload.type : ""
       if (eventId === "" || eventType === "") {
         throw new BillingWebhookError({ code: "invalid_payload" })
       }
+      const obj = record(record(payload.data).object)
+      if (lifecycle.has(eventType)) {
+        const facts = receipt(eventId, eventType, obj)
+        if (!facts) throw new BillingWebhookError({ code: "invalid_payload" })
+        return { kind: "lifecycle", ...facts } satisfies VerifiedWebhookEvent
+      }
       if (eventType !== "checkout.session.completed" && eventType !== "checkout.session.async_payment_succeeded") {
         return { kind: "ignored", eventId, type: eventType } satisfies VerifiedWebhookEvent
       }
-      const dataObj = (payload.data as { readonly object?: Record<string, unknown> } | undefined)?.object
-      if (dataObj === undefined || typeof dataObj !== "object") {
-        throw new BillingWebhookError({ code: "invalid_payload" })
+      if (Object.keys(obj).length === 0) throw new BillingWebhookError({ code: "invalid_payload" })
+      if (obj.payment_status !== "paid") {
+        return { kind: "ignored", eventId, type: eventType + ":" + String(obj.payment_status) } satisfies VerifiedWebhookEvent
       }
-      const paymentStatus = dataObj.payment_status
-      if (paymentStatus !== "paid") {
-        return { kind: "ignored", eventId, type: `${eventType}:${String(paymentStatus)}` } satisfies VerifiedWebhookEvent
-      }
-      const sessionId = typeof dataObj.id === "string" ? dataObj.id : ""
-      const metadata = (dataObj.metadata as Record<string, unknown> | undefined) ?? {}
-      const personId = typeof metadata.person_id === "string" ? metadata.person_id : ""
-      const packIdRaw = typeof metadata.pack_id === "string" ? metadata.pack_id : ""
-      const pack = packById(packIdRaw)
-      if (sessionId === "" || personId === "" || pack === undefined ||
-          dataObj.currency !== "usd" || dataObj.amount_total !== pack.amountCents || dataObj.mode !== "payment") {
-        throw new BillingWebhookError({ code: "invalid_payload" })
-      }
-      const customerId = typeof dataObj.customer === "string" ? dataObj.customer : null
+      const payment = paidFacts(obj)
+      const facts = receipt(eventId, eventType, obj)
+      if (!payment || !facts?.sessionId) throw new BillingWebhookError({ code: "invalid_payload" })
       return {
-        kind: "checkout.completed",
-        eventId,
-        sessionId,
-        personId,
-        packId: pack.id,
-        amountMicroUsd: pack.amountMicroUsd,
-        customerId,
+        kind: "checkout.completed", ...facts, sessionId: facts.sessionId,
+        personId: payment.personId, packId: payment.packId,
+        amountMicroUsd: payment.amountMicroUsd, customerId: payment.customerId,
       } satisfies VerifiedWebhookEvent
     }
 
@@ -157,6 +173,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
     BillingProvider,
     BillingProvider.of({
       configured: Option.isSome(cfg.webhookSecret),
+      inspect,
       createCheckoutSession,
       verifyWebhook,
     }),
@@ -173,6 +190,7 @@ export const fromOption = (
       BillingProvider,
       BillingProvider.of({
         configured: false,
+        inspect: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
         createCheckoutSession: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
         verifyWebhook: () => Effect.fail(new BillingWebhookError({ code: "not_configured" })),
       }),

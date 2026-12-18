@@ -23,12 +23,17 @@ async function setup({ failBoot = false, hold = 200, failSettlement = false } = 
   const alarms: number[] = []
   const secret = "a".repeat(64)
   const sql = database()
-  const restart = () => cloudSessions({
-    hub, sql, secret, now: () => time, schedule: async at => { alarms.push(at) },
+  const restart = (leaseKey = secret) => cloudSessions({
+    hub, sql, secret: leaseKey, now: () => time, schedule: async at => { alarms.push(at) },
     auth: { allowDevLogin: false, sessionSecret: secret, maintainerLogins: new Set(),
       chatApi: { async fetch(input) {
         const req = input as Request
         if (req.url.endsWith("/api/auth/session")) return Response.json({ ...user, signedIn: true })
+        if (req.url.endsWith("/api/billing/webhook")) {
+          expect(req.headers.get("stripe-signature")).toBe("test")
+          expect(await req.text()).toBe("unaltered")
+          return new Response(null, { status: 204 })
+        }
         expect(req.url).toBe("https://smithers.sh/api/billing/cloud-lease")
         expect(req.headers.get("x-smithers-hourly-micro-usd")).toBe("360000")
         expect(req.headers.get("x-smithers-lease")).toBe(secret)
@@ -142,4 +147,13 @@ it("can shut down an expired paid fork after hosting approval is withdrawn witho
   }, lease))
   expect(stopped.status).toBe("stopped")
   expect((await Effect.runPromise(Effect.result(closed.getSandbox(fork.id))))._tag).toBe("Failure")
+})
+
+it("keeps signed webhook forwarding available while lease admission is disabled", async () => {
+  const cloud = (await setup()).restart("")
+  const route = (path: string) => Effect.runPromise(cloud.route(new Request("https://smithers.sh/api/billing/" + path, {
+    method: "POST", headers: { "stripe-signature": "test" }, body: "unaltered",
+  })))
+  expect((await route("checkout")).status).toBe(503)
+  expect((await route("webhook")).status).toBe(204)
 })
