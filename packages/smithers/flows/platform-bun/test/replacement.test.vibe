@@ -3,6 +3,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { expect, it } from "@effect/vitest"
 import { FileSystem as Confined } from "@smthrs/kernel"
 import { BunFileSystem, BunHost } from "../src/index.ts"
+import { windows } from "./fixtures/windows.ts"
 
 it.effect("atomically replaces existing content, preserves mode and accepts a completed replay", () => (effect {
   const host = try FileSystem.FileSystem
@@ -10,6 +11,7 @@ it.effect("atomically replaces existing content, preserves mode and accepts a co
   const root = try host.makeTempDirectoryScoped()
   try host.writeFileString(path.join(root, "file"), "before", { mode: 0o640 })
   const fs = try Confined.confined(host, root)
+  const originalMode = (try fs.stat("file")).mode & 0o777
   try BunFileSystem.replaceFileString(fs, "file", "before", "after")
   try BunFileSystem.replaceFileString(fs, "file", "before", "after")
   const content = try fs.readFileString("file")
@@ -19,7 +21,7 @@ it.effect("atomically replaces existing content, preserves mode and accepts a co
   try fs.writeFileString(longName, "long-before")
   try BunFileSystem.replaceFileString(fs, longName, "long-before", "long-after")
   const longContent = try fs.readFileString(longName)
-  try Effect.try(() => { expect(longContent).toBe("long-after"); expect(content).toBe("after"); expect(stat.mode & 0o777).toBe(0o640); expect(entries).toEqual(["file"]) })
+  try Effect.try(() => { expect(longContent).toBe("long-after"); expect(content).toBe("after"); expect(stat.mode & 0o777).toBe(windows ? originalMode : 0o640); expect(entries).toEqual(["file"]) })
 }).pipe(Effect.provide(BunHost.layer), Effect.scoped))
 
 it.effect("a partial temporary write cannot truncate the original; a concurrent edit is preserved", () => (effect {
@@ -50,7 +52,37 @@ it.effect("refuses a stale original before creating a temporary file", () => (ef
   try Effect.try(() => { expect(Exit.isFailure(result)).toBe(true); expect(current).toBe("person's edit"); expect(entries).toEqual(["file"]) })
 }).pipe(Effect.provide(BunHost.layer), Effect.scoped))
 
-it.effect("flushes a raw filesystem replacement and its completed replay without changing permissions", () => (effect {
+// The raw Windows adapter refuses fsync on a read-only handle. A replacement must fail
+// before rename, and a replay must not claim durability just because the bytes match.
+for (const mode of [0o640, 0o444]) {
+  it.effect.runIf(windows)(`refuses a raw Windows sync without changing content or mode ${mode}`, () => (effect {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const root = try fs.makeTempDirectoryScoped()
+    for (const content of ["before", "after"]) {
+      const name = path.join(root, content)
+      try fs.writeFileString(name, content, { mode })
+      const initial = try fs.stat(name)
+      const result = try exit(BunFileSystem.replaceFileString(fs, name, "before", "after"))
+      const current = try fs.readFileString(name)
+      const stat = try fs.stat(name)
+      try Effect.try(() => {
+        expect(Exit.isFailure(result)).toBe(true)
+        if (Exit.isFailure(result)) {
+          expect(Cause.squash(result.cause)).toMatchObject({
+            reason: { _tag: "PermissionDenied", module: "FileSystem", method: "sync" }
+          })
+        }
+        expect(current).toBe(content)
+        expect(stat.mode & 0o777).toBe(initial.mode & 0o777)
+      })
+    }
+    const entries = try fs.readDirectory(root)
+    try Effect.try(() => expect(entries.sort()).toEqual(["after", "before"]))
+  }).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
+}
+
+it.effect.skipIf(windows)("flushes a raw filesystem replacement and its completed replay without changing permissions", () => (effect {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const root = try fs.makeTempDirectoryScoped()
@@ -69,7 +101,8 @@ it.effect("flushes a raw filesystem replacement and its completed replay without
 }).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
 
 for (const stage of ["file", "directory"] as const) {
-  it.effect(`refuses success when the raw ${stage} sync fails, including a replay`, () => (effect {
+  // A failed file barrier never reaches the directory barrier.
+  it.effect.skipIf(windows && stage === "directory")(`refuses success when the raw ${stage} sync fails, including a replay`, () => (effect {
     const fs = try FileSystem.FileSystem
     const path = try Path.Path
     const root = try fs.makeTempDirectoryScoped()
@@ -92,7 +125,13 @@ for (const stage of ["file", "directory"] as const) {
         expect(entries).toEqual(["file"])
       })
     }
-    try BunFileSystem.replaceFileString(fs, name, "before", "after")
+    // Recover through the confined host on Windows, where the raw file barrier cannot succeed.
+    if (windows) {
+      provide BunHost.layer {
+        const confined = try Confined.confined(try FileSystem.FileSystem, root)
+        try BunFileSystem.replaceFileString(confined, "file", "before", "after")
+      }
+    } else try BunFileSystem.replaceFileString(fs, name, "before", "after")
     const recovered = try fs.readFileString(name)
     try Effect.try(() => expect(recovered).toBe("after"))
     const replay = try exit(BunFileSystem.replaceFileString(faulty, name, "before", "after"))
@@ -104,7 +143,7 @@ for (const stage of ["file", "directory"] as const) {
 }
 
 
-it.effect("replaces and replays a read-only raw file without requiring write access to its inode", () => (effect {
+it.effect.skipIf(windows)("replaces and replays a read-only raw file without requiring write access to its inode", () => (effect {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const root = try fs.makeTempDirectoryScoped()
