@@ -323,6 +323,9 @@ export const Package = S.Package({ targets: { ${targets} } })
   NodeChildProcess.execFileSync("git", ["-C", root, "init", "-q"])
 }
 
+const canConfine = process.platform === "darwin" ||
+  (process.platform === "linux" && NodeChildProcess.spawnSync("sh", ["-c", "command -v bwrap"]).status === 0)
+
 describe("a running tool's lease", () => {
   it("is taken by a Go rule always and by any other tool once the workspace compiles Go", async () => {
     const root = await temporary()
@@ -352,12 +355,27 @@ describe("a running tool's lease", () => {
     expect(await Fs.readdir(NodePath.join(root, ".flows/go-build/smthrs-leases"))).toEqual([])
   }, 120_000)
 
-  it("adds no compile cache directory to a workspace that never runs go", async () => {
+  it("adds no compile cache directory when an unconfined tool never runs go", async () => {
     const root = await temporary()
-    await workspace(root, `plain: S.Shell.Test({ shell: "test -n \\"$GOCACHE\\" && test ! -e \\"$GOCACHE\\"" })`)
-    const plain = await serve(root, ["//:plain"])
+    await workspace(
+      root,
+      `plain: S.Shell.Test({ sandbox: "none", shell: "test -n \\"$GOCACHE\\" && test ! -e \\"$GOCACHE\\"" })`
+    )
+    const plain = await serve(root, ["//:plain"], { environment: { ...process.env, SMITHERS_GO_CACHE: "" } })
     expect(plain.exitCode, plain.logs + plain.output).toBe(0)
     await expect(Fs.stat(NodePath.join(root, ".flows/go-build"))).rejects.toMatchObject({ code: "ENOENT" })
+  }, 120_000)
+
+  it.runIf(canConfine)("prepares an empty mount without a lease for the first confined tool", async () => {
+    const root = await temporary()
+    // Confinement creates the writable directory before the shell starts, after the lease decision.
+    await workspace(
+      root,
+      `plain: S.Shell.Test({ sandbox: {}, shell: "test -d \\"$GOCACHE\\" && test ! -e \\"$GOCACHE/smthrs-leases\\"" })`
+    )
+    const plain = await serve(root, ["//:plain"])
+    expect(plain.exitCode, plain.logs + plain.output).toBe(0)
+    expect(await Fs.readdir(NodePath.join(root, ".flows/go-build"))).toEqual([])
   }, 120_000)
 })
 
