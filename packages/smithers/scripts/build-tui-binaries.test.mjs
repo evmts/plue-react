@@ -222,8 +222,8 @@ test("shouldSmoke and smoke validate host print-mode replay from an isolated dir
     assert.doesNotThrow(() => smoke(okBin, options))
 
     const badBin = join(dir, "bad tui.cjs")
-    writeFileSync(badBin, "process.stderr.write('missing wasm\\n'); process.exit(1)\\n")
-    assert.throws(() => smoke(badBin, options), /Smoke test failed.*missing wasm/s)
+    writeFileSync(badBin, "process.stderr.write('missing wasm\\n'); process.exitCode = 73\n")
+    assert.throws(() => smoke(badBin, options), /Smoke test failed.*: status 73\r?\nmissing wasm\r?\n$/s)
   }))
 
 test("validateWasmBytes, validateWasmFile, and resolveZembed verify portable WASM and ESM entry resolution", () =>
