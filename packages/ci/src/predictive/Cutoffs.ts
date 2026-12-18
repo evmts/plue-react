@@ -133,6 +133,26 @@ export const evaluateCutoffs = (
   densityCutoff: number,
   countCutoff: number,
   densityExponent: number
+): SelectionEval => evaluateRanked(rankRuns(byRun, densityExponent), scoreCutoff, densityCutoff, countCutoff)
+
+// A cutoff sweep changes the thresholds, never the exponent. Keep the ranked
+// rows local to that sweep so every candidate sees exactly the same order.
+const rankRuns = (byRun: ReadonlyMap<string, ReadonlyArray<CalibrationSample>>, densityExponent: number) =>
+  Array.from(byRun.values(), (entries) =>
+    entries.map((entry) => ({
+      entry,
+      density: riskDensityOf(entry.probability, entry.estimatedDurationMs, densityExponent)
+    })).sort((a, b) =>
+      b.density - a.density ||
+      b.entry.probability - a.entry.probability ||
+      compareText(a.entry.target, b.entry.target)
+    ))
+
+const evaluateRanked = (
+  runs: ReturnType<typeof rankRuns>,
+  scoreCutoff: number,
+  densityCutoff: number,
+  countCutoff: number
 ): SelectionEval => {
   let total = 0
   let selected = 0
@@ -143,23 +163,15 @@ export const evaluateCutoffs = (
   let failedChanges = 0
   let caughtChanges = 0
 
-  for (const entries of byRun.values()) {
-    const ranked = [...entries].sort((a, b) =>
-      riskDensityOf(b.probability, b.estimatedDurationMs, densityExponent) -
-        riskDensityOf(a.probability, a.estimatedDurationMs, densityExponent) ||
-      b.probability - a.probability ||
-      compareText(a.target, b.target)
-    )
+  for (const ranked of runs) {
     let commitHasFailure = false
     let commitCaught = false
     let nonMandatoryRank = 0
     for (let i = 0; i < ranked.length; i++) {
-      const entry = ranked[i]!
-      const estDur = Math.max(1, entry.estimatedDurationMs)
+      const { density, entry } = ranked[i]!
       const actDur = Math.max(1, entry.actualDurationMs)
       total += 1
       totalDuration += actDur
-      const density = riskDensityOf(entry.probability, estDur, densityExponent)
       const byScore = scoreCutoff <= 1 && entry.probability >= scoreCutoff
       const byDensity = densityCutoff > 0 && density >= densityCutoff
       const inTopK = !entry.mandatory && nonMandatoryRank < countCutoff
@@ -209,7 +221,8 @@ export const searchCutoffs = (
   targetTestRecall: number,
   densityExponent: number
 ): { readonly scoreCutoff: number; readonly densityCutoff: number; readonly countCutoff: number } => {
-  const full = evaluateCutoffs(byRun, 0, 0, 0, densityExponent)
+  const ranked = rankRuns(byRun, densityExponent)
+  const full = evaluateRanked(ranked, 0, 0, 0)
   if (full.failures === 0) return { scoreCutoff: 0, densityCutoff: 0, countCutoff: 0 }
 
   const failedItems = samples.filter((entry) => entry.failed)
@@ -245,7 +258,7 @@ export const searchCutoffs = (
 
   for (const scoreCutoff of scoreCutoffs) {
     for (const countCutoff of COUNT_CUTOFF_GRID) {
-      const stats = evaluateCutoffs(byRun, scoreCutoff, 0, countCutoff, densityExponent)
+      const stats = evaluateRanked(ranked, scoreCutoff, 0, countCutoff)
       if (stats.changeRecall >= targetChangeRecall && stats.testRecall >= bufferedTestRecall) {
         consider(scoreCutoff, 0, countCutoff, stats)
         break
@@ -254,7 +267,7 @@ export const searchCutoffs = (
   }
   for (const densityCutoff of densityCutoffs) {
     for (const countCutoff of COUNT_CUTOFF_GRID) {
-      const stats = evaluateCutoffs(byRun, 1.01, densityCutoff, countCutoff, densityExponent)
+      const stats = evaluateRanked(ranked, 1.01, densityCutoff, countCutoff)
       if (stats.changeRecall >= targetChangeRecall && stats.testRecall >= bufferedTestRecall) {
         consider(1, densityCutoff, countCutoff, stats)
         break
@@ -285,11 +298,12 @@ export const freezePolicyCutoffs = (calSamples: ReadonlyArray<CalibrationSample>
   const failProbs = calSamples.filter((entry) => entry.failed).map((entry) => entry.probability).sort((a, b) => b - a)
   const cutoffs = [...new Set([...SCORE_GRID, ...failProbs.map((p) => Number(p.toFixed(6)))])].sort((a, b) => b - a)
 
+  const ranked = failProbs.length > 0 ? rankRuns(byRun, 0) : []
   let weeklyScoreCutoff = 0
   if (failProbs.length > 0) {
     const weeklyTarget = Math.min(1, paperBars.weeklyTestRecall + Math.min(0.02, 0.4 / Math.sqrt(failProbs.length)))
     for (const cutoff of cutoffs) {
-      const stats = evaluateCutoffs(byRun, cutoff, 0, 0, 0)
+      const stats = evaluateRanked(ranked, cutoff, 0, 0)
       if (stats.testRecall >= weeklyTarget) {
         weeklyScoreCutoff = Number((cutoff * 0.85).toFixed(6))
         break
@@ -303,7 +317,7 @@ export const freezePolicyCutoffs = (calSamples: ReadonlyArray<CalibrationSample>
   if (failProbs.length > 0) {
     for (const cutoff of cutoffs) {
       for (const topK of COUNT_CUTOFF_GRID) {
-        const stats = evaluateCutoffs(byRun, cutoff, 0, topK, 0)
+        const stats = evaluateRanked(ranked, cutoff, 0, topK)
         if (
           stats.testRecall > paperBars.facebookTestRecall &&
           stats.changeRecall > paperBars.facebookChangeRecall &&

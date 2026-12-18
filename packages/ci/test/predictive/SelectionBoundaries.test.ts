@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 import { calibrateStage, evaluateEvidenceGate } from "../../src/predictive/Calibrate.ts"
 import type { FrozenPolicyCutoffs } from "../../src/predictive/Contract.ts"
 import { evaluateFrozenCurveAndBars } from "../../src/predictive/Curve.ts"
-import { type CalibrationSample, evaluateCutoffs, groupSamplesByRun } from "../../src/predictive/Cutoffs.ts"
+import {
+  type CalibrationSample,
+  evaluateCutoffs,
+  freezePolicyCutoffs,
+  groupSamplesByRun
+} from "../../src/predictive/Cutoffs.ts"
 
 const sample = (target: string, extra: Partial<CalibrationSample> = {}): CalibrationSample => ({
   runKey: "first",
@@ -18,6 +23,37 @@ const sample = (target: string, extra: Partial<CalibrationSample> = {}): Calibra
 })
 
 describe("predictive selection on historical runs", () => {
+  it("preserves the separate score and density sweeps across reruns and ties", () => {
+    const checks = [
+      sample("unit", { probability: 0.2, estimatedDurationMs: 500, failed: true }),
+      sample("e2e", { probability: 0.6, estimatedDurationMs: 90000 }),
+      sample("required", { probability: 0.9, estimatedDurationMs: 900, mandatory: true }),
+      sample("test", { probability: 0.2, estimatedDurationMs: 500 }),
+      sample("slow", { estimatedDurationMs: 5000 }),
+      sample("extra", { probability: 0.5, estimatedDurationMs: 90000 })
+    ]
+    const rerun = checks.map((check) => ({
+      ...check,
+      runKey: "rerun",
+      failed: false,
+      estimatedDurationMs: check.target === "extra" ? 300 : 90000
+    }))
+    // Frozen with the original per-candidate sort. The failing unit check ranks
+    // behind e2e by probability but ahead of it by risk density.
+    for (const rows of [[...checks, ...rerun], [...rerun, ...checks].reverse()]) {
+      const policy = freezePolicyCutoffs(rows)
+      expect(policy).toMatchObject({ weeklyScoreCutoff: 0.17, facebookScoreCutoff: 0.17, facebookCountCutoff: 0 })
+      expect(policy.curveCutoffs[0]).toEqual({
+        targetRecall: 0.9,
+        maxComputeGoal: 0.05,
+        scoreCutoff: 1,
+        densityCutoff: 0.121395,
+        countCutoff: 0,
+        densityExponent: 0.4
+      })
+    }
+  })
+
   it("resets the safety floor for reruns of one commit, excluding mandatory checks from its quota", () => {
     const checks = [
       sample("required", { probability: 0.7, mandatory: true }),
