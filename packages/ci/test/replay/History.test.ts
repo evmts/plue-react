@@ -16,6 +16,7 @@ import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Par
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { cannotFetch, fetchMissing, noRemote, readyHistory, shallow } from "../../src/replay/History.vibe"
 import { Progress, run } from "../../src/replay/index.vibe"
+import { read } from "../docFiles.ts"
 import { job, makeSmallRepository } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
 
@@ -236,6 +237,25 @@ describe("a replay of a shallow clone", () => {
       "this shallow clone holds 2 commits of the 3 asked for: replaying what it holds; `git fetch --deepen=2` gets the rest"
     ])
   }, 120_000)
+
+  it("lists the quickstart warmup and ten measured revisions in order across a merge", async () => {
+    const root = upstream()
+    for (let i = 0; i < 8; i++) git(root, "commit", "-q", "--allow-empty", "-m", `main ${i}`)
+    const branch = git(root, "branch", "--show-current")
+    git(root, "switch", "-q", "-c", "side")
+    git(root, "commit", "-q", "--allow-empty", "-m", "side commit")
+    git(root, "switch", "-q", branch)
+    git(root, "merge", "--no-ff", "-q", "-m", "merge", "side")
+    const args = ["rev-list", "--first-parent", "--max-count=11", "--reverse", "HEAD"]
+    expect(read("docs/getting-started/quickstart.md")).toContain(`git ${args.join(" ")}`)
+    const clone = cloneOf(root, "--depth", "11")
+    expect(git(clone, "rev-parse", "--is-shallow-repository")).toBe("true")
+    const commits = git(clone, ...args).split("\n")
+    expect(commits).toEqual(Array.from({ length: 11 }, (_, i) => git(root, "rev-parse", `HEAD~${10 - i}`)))
+    const { report } = await replay(clone, 10)
+    expect(report.firstRun?.commit).toBe(commits[0])
+    expect(report.commits.map((c) => c.commit)).toEqual(commits.slice(1))
+  }, 600_000)
 
   it("asks for one more commit only when a shallow clone lacks just the warmup", async () => {
     const root = upstream()

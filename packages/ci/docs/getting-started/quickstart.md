@@ -59,6 +59,22 @@ without warning. The `1.0.0-rc.24` preview warns when the shallow boundary
 hides the warmup commit. If the full repository has too little history, report the
 shortfall and give raw times only.
 
+Once you have 11 commits, list them in replay order.
+
+```sh
+git rev-list --first-parent --max-count=11 --reverse HEAD
+```
+
+The first line is the warmup. Compare it with `firstRun.commit` in the report.
+The next ten lines should match `commits[].commit` in order, ending at `HEAD`.
+
+For each revision, find the original CI run for that commit, job and matrix
+variant. Check the Node and package manager versions in its setup logs.
+A selector like `24.x` can resolve to different patch versions across those
+commits. Checking only the latest run can miss a change. If a log is missing,
+mark the version unverified. If versions differ or you cannot verify them,
+report raw times only.
+
 The default replay uses Linux with bubblewrap. On macOS or Windows, use a
 Linux VM or runner. Before downloading the CLI, run this in the same environment
 and as the same user that will run the replay.
