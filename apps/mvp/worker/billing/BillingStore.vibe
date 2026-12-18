@@ -103,6 +103,9 @@ export const credit = effect (input: CreditInput): CreditOutcome!unknown!SqlClie
   const sql = try SqlClient.SqlClient
   const outcome = try sql.withTransaction(effect {
     const acct = try lockAccount(sql, input.personId)
+    if (!Number.isSafeInteger(input.amountMicroUsd) || input.amountMicroUsd <= 0) {
+      return { applied: false, balanceMicroUsd: acct.balance } satisfies CreditOutcome
+    }
     const [existing] = try sql<{ readonly balanceAfter: string }>`
       SELECT balance_after_micro_usd::text AS "balanceAfter"
       FROM compute_ledger WHERE idempotency_key = ${input.idempotencyKey}`
@@ -382,6 +385,9 @@ export const accountState = effect (input: {
 // lock also serializes this with purchases, other workspaces and generation charges.
 // A settlement is a terminal fence, even when cancellation beat the original hold.
 export const cloudLease = effect (personId: string, lease: string, seconds: number, used: number | null, ownerGithubId?: string) => {
+  if ((seconds !== 900 && seconds !== 3600) || (used !== null && (!Number.isInteger(used) || used < 0 || used > seconds))) {
+    return 400
+  }
   const sql = try SqlClient.SqlClient
   return try sql.withTransaction(effect {
     const account = try lockAccount(sql, personId)

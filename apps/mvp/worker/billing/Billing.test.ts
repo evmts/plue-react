@@ -542,6 +542,30 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           )
           expect(topUp2.exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD }))
 
+          // Non-positive / non-safe-integer credit amounts and invalid cloudLease args are rejected cleanly
+          expect(
+            yield* BillingStore.credit({
+              personId,
+              kind: "admin_grant",
+              amountMicroUsd: 0,
+              idempotencyKey: "zero-grant",
+              description: "Zero",
+            }),
+          ).toEqual({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD })
+          expect(
+            yield* BillingStore.credit({
+              personId,
+              kind: "admin_grant",
+              amountMicroUsd: 1.5,
+              idempotencyKey: "float-grant",
+              description: "Float",
+            }),
+          ).toEqual({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD })
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 1800, null)).toBe(400)
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, -1)).toBe(400)
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, 901)).toBe(400)
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, 1.5)).toBe(400)
+
           const lease = crypto.randomUUID()
           const hold = BillingStore.cloudLease(personId, lease, 3600, null)
           expect(yield* hold).toBe(200)
@@ -1144,6 +1168,7 @@ describe("BillingApi routes", () => {
             "{bad",
             JSON.stringify({ login: "   ", amountUsd: 10 }),
             JSON.stringify({ login: "contrib-sam", amountUsd: 0 }),
+            JSON.stringify({ login: "contrib-sam", amountUsd: 1e-7 }),
             JSON.stringify({ login: "contrib-sam", amountUsd: 2000 }),
           ]) {
             expect(

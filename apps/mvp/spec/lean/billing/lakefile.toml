@@ -1,0 +1,11 @@
+name = "billing"
+version = "0.1.0"
+defaultTargets = ["BillingSpec", "billing-spec"]
+
+[[lean_lib]]
+name = "BillingSpec"
+roots = ["Pricing", "BillingLedger"]
+
+[[lean_exe]]
+name = "billing-spec"
+root = "Main"

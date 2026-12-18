@@ -315,7 +315,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(400, { code: "invalid" })
       }
       const { login, amountUsd, note = "" } = decoded.value
-      if (login.trim() === "" || !Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 1000) {
+      const amountMicroUsd = Math.round(amountUsd * MICRO_USD_PER_USD)
+      if (login.trim() === "" || !Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 1000 || amountMicroUsd <= 0) {
         try record("grant", "invalid", startedAt)
         return json(400, { code: "invalid" })
       }
@@ -328,7 +329,6 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("grant", "not_found", startedAt)
         return json(404, { code: "not_found" })
       }
-      const amountMicroUsd = Math.round(amountUsd * MICRO_USD_PER_USD)
       const grantId = randomUuid()
       const starter = try Flows.FlowStarter
       const started = try starter.start(BillingFlows.AdminGrant, {
