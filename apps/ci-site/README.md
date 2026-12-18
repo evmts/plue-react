@@ -118,3 +118,7 @@ cd apps/ci-site
 ../bug-worker/node_modules/.bin/alchemy deploy --dry-run --stage "${ALCHEMY_STAGE:?set ALCHEMY_STAGE}"
 ../bug-worker/node_modules/.bin/alchemy deploy --stage "${ALCHEMY_STAGE:?set ALCHEMY_STAGE}"
 ```
+
+The [five-minute Cloud health review](../mvp/docs/features/ci-monitoring.md#five-minute-cloud-health-review)
+combines independent Cloud checks, hosted canary results, Worker deployments,
+errors and the private heartbeat. Its history and findings stay on the operator host.
