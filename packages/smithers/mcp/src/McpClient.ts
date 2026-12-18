@@ -291,7 +291,7 @@ export const HttpConnectOptionsSchema = Schema.Struct({
  */
 export const clientInfo: { readonly name: string; readonly version: string } = Object.freeze({
   name: "smithers",
-  version: "1.0.0-rc.24"
+  version: "1.0.0-rc.25"
 })
 
 /**

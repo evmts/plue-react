@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/engine",
   "type": "module",
-  "version": "1.0.0-rc.24",
+  "version": "1.0.0-rc.25",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -151,13 +151,13 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.24",
-    "@smthrs/capability": "1.0.0-rc.24",
-    "@smthrs/crypto": "1.0.0-rc.24",
-    "@smthrs/flow": "1.0.0-rc.24",
-    "@smthrs/journal": "1.0.0-rc.24",
-    "@smthrs/keys": "1.0.0-rc.24",
-    "@smthrs/plan": "1.0.0-rc.24",
+    "@smthrs/canonical": "1.0.0-rc.25",
+    "@smthrs/capability": "1.0.0-rc.25",
+    "@smthrs/crypto": "1.0.0-rc.25",
+    "@smthrs/flow": "1.0.0-rc.25",
+    "@smthrs/journal": "1.0.0-rc.25",
+    "@smthrs/keys": "1.0.0-rc.25",
+    "@smthrs/plan": "1.0.0-rc.25",
     "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {

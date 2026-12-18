@@ -5,6 +5,34 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## 1.0.0-rc.25 (2026-12-17)
+
+<!-- commits:1.0.0-rc.25 -->
+
+17 commits since [v1.0.0-rc.24](https://github.com/smithersai/smithers/commit/7cdda72a02).
+
+### 📦 Other changes
+
+- Remove smithers.bun.json preview and configure Bun via Smithers.Bun in .smithers/PACKAGE.ts (#5472) ([186c2567e9](https://github.com/smithersai/smithers/commit/186c2567e9776f2aca79180c93edd4d298357915))
+- Keep the installed CI worker on its warm cache across temporary directory resets ([c00b89b281](https://github.com/smithersai/smithers/commit/c00b89b28178156eaad981d8b3319ec2c0471111))
+- Distinguish matching failures from passing pairs in the CI quickstart ([894554a1fe](https://github.com/smithersai/smithers/commit/894554a1fe70feddacfa66a3ffbecfecff2ad5ea))
+- Check ten CI revisions and their warmup against the original jobs ([661fa2ec6c](https://github.com/smithersai/smithers/commit/661fa2ec6c60f7d928a00ed2cd7c024c7cb9897a))
+- Require a public GitHub repository URL for Smithers Cloud invite requests ([87b11327d6](https://github.com/smithersai/smithers/commit/87b11327d66758923f73345b83eb688509408350))
+- Keep moved Vibe declarations out of releases and test process observation across hosts ([6b1b75e1c7](https://github.com/smithersai/smithers/commit/6b1b75e1c7dc76c66af3f143229d7dc0a773612c))
+- Use typed build failures and preserve cache, filesystem and merge diagnostics ([d8009252c2](https://github.com/smithersai/smithers/commit/d8009252c23388e07abf921afeb998a5fa1ae403))
+- Verify global coverage floors and both imports in the build dependency guide ([347a5d4143](https://github.com/smithersai/smithers/commit/347a5d4143c8ca7b97c8402f59207f93b8fe1fcd))
+- Share build sessions, execution records, scheduling, analysis and host services with Smithers CI ([0b04fa547f](https://github.com/smithersai/smithers/commit/0b04fa547fa4d0402ff6545becacc07c94198884))
+- Distinguish an empty confined Go cache mount from a compile cache in use ([42d7243b21](https://github.com/smithersai/smithers/commit/42d7243b210e21c4e5b36848069caff2a32b592b))
+- Profile Bun onboarding, verify warm SDK checks and measure edit recovery ([cb00599d1d](https://github.com/smithersai/smithers/commit/cb00599d1d15080aab3b6fe8a2dbdffdbfdd0771))
+- Ask about trust for all eleven revisions and explain zero hits in CI onboarding ([6b797a197a](https://github.com/smithersai/smithers/commit/6b797a197ae1d86e77da4054750a8d5fcd6d5672))
+- Format generated first-failure pairs for the CI drift check ([391811cfac](https://github.com/smithersai/smithers/commit/391811cfacaf8b25339c43d4c5bc0a002dce2792))
+- Preserve existing CI status KV names in Alchemy site deployments ([d38006527f](https://github.com/smithersai/smithers/commit/d38006527fb4dedf55576959484b33a97b81a9a2))
+- Show average CI wait by repository and remove Nix from the public CI guide ([84e1f14c0d](https://github.com/smithersai/smithers/commit/84e1f14c0d30cc38deb07f9166f543c0b1bb2535))
+- Strip only recognized runner notes from the missing-recorder warning and preserve JSON evidence ([45b8cb00b4](https://github.com/smithersai/smithers/commit/45b8cb00b4c5a750c91f11de8f164fe7b268d88e))
+- Sync the Build CLI cacheHost reference into site and agent docs ([a88bf25fb6](https://github.com/smithersai/smithers/commit/a88bf25fb6ed0e1cbae1b7b3545194a959061624))
+
+<!-- /commits:1.0.0-rc.25 -->
+
 ## 1.0.0-rc.24 (2026-12-16)
 
 <!-- commits:1.0.0-rc.24 -->

@@ -18,8 +18,8 @@ directly. Use matching versions of the CLI and target library.
 ```json
 {
   "devDependencies": {
-    "@smthrs/build-cli": "1.0.0-rc.24",
-    "@smthrs/targets": "1.0.0-rc.24",
+    "@smthrs/build-cli": "1.0.0-rc.25",
+    "@smthrs/targets": "1.0.0-rc.25",
     "effect": "4.1.1"
   }
 }
