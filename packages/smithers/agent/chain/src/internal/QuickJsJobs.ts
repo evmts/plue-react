@@ -6,8 +6,8 @@
 
 import * as Effect from "effect/Effect"
 import type { ExecutePendingJobsResult } from "quickjs-emscripten-core"
-import * as JsonBoundary from "../JsonBoundary.ts"
 import * as ScriptRunner from "../ScriptRunner.ts"
+import { readFailureMessage } from "./QuickJsValue.ts"
 
 /**
  * Disposes a pending-job result and translates its live error handle before
@@ -21,12 +21,12 @@ export const check = (jobs: ExecutePendingJobsResult): Effect.Effect<void, Scrip
     jobs.dispose()
     return Effect.void
   }
-  const dumped = jobs.error.context.dump(jobs.error)
+  const message = readFailureMessage(jobs.error.context, jobs.error)
   jobs.dispose()
   return Effect.fail(
     new ScriptRunner.ScriptFailure({
       code: "runtime",
-      message: JsonBoundary.failureMessage(dumped)
+      message
     })
   )
 }

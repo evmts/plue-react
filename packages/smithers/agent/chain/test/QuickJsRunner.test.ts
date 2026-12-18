@@ -4,6 +4,7 @@ import type { ExecutePendingJobsResult, QuickJSWASMModule } from "quickjs-emscri
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core"
 import { describe, expect, it } from "vitest"
 import * as QuickJsJobs from "../src/internal/QuickJsJobs.ts"
+import * as JsonBoundary from "../src/JsonBoundary.ts"
 import * as QuickJsRunner from "../src/QuickJsRunner.ts"
 import * as Script from "../src/Script.ts"
 import type * as ScriptRunner from "../src/ScriptRunner.ts"
@@ -44,8 +45,22 @@ describe("QuickJsRunner load machinery", () => {
 describe("QuickJS pending jobs", () => {
   it("dumps and disposes a failed job result", () => {
     let disposed = false
+    const messageHandle = {
+      kind: "string",
+      value: "job interrupted",
+      consume: <A>(fn: (h: unknown) => A) => fn(messageHandle)
+    }
+    const lengthHandle = { kind: "number", value: 15, consume: <A>(fn: (h: unknown) => A) => fn(lengthHandle) }
     const error = {
-      context: { dump: () => ({ message: "job interrupted" }) }
+      context: {
+        typeof: (h: { kind?: string }) => h.kind ?? "object",
+        getProp: (_h: unknown, key: string) => (key === "message" ? messageHandle : lengthHandle),
+        getNumber: (h: { value?: number }) => h.value ?? 0,
+        getString: (h: { value?: string }) => h.value ?? "",
+        dump: () => {
+          throw new Error("context.dump must not be called on realm errors")
+        }
+      }
     }
     const result = {
       error,
@@ -145,5 +160,87 @@ describe("QuickJsRunner limits", () => {
       Effect.flip(runner.run(busyLoop, () => Effect.succeed(null)))
     ) as ScriptRunner.ScriptFailure
     expect(error.code).toBe("runtime")
+  })
+})
+
+describe("QuickJsRunner bounded host reads (P1-4)", () => {
+  it("never calls context.dump or copies oversized thrown error objects/strings into host memory", async () => {
+    const runner = await Effect.runPromise(QuickJsRunner.make())
+    const proxyError = await Effect.runPromise(
+      Effect.flip(
+        runner.run(
+          Script.make(`
+            const err = new Proxy({ name: "ProxyBoom" }, {
+              get(_t, prop) {
+                if (prop === "message") return "x".repeat(500_000);
+                return err;
+              },
+              ownKeys() { throw new Error("ownKeys must never be inspected by host dump") }
+            });
+            throw err;
+          `),
+          () => Effect.succeed(null)
+        )
+      )
+    ) as ScriptRunner.ScriptFailure
+    expect(proxyError.code).toBe("runtime")
+    expect(proxyError.message).toContain("[truncated]")
+    expect(proxyError.message.length).toBeLessThan(256)
+
+    const giantStringError = await Effect.runPromise(
+      Effect.flip(runner.run(Script.make(`throw "y".repeat(500_000)`), () => Effect.succeed(null)))
+    ) as ScriptRunner.ScriptFailure
+    expect(giantStringError.code).toBe("runtime")
+    expect(giantStringError.message).toContain("[truncated]")
+    expect(giantStringError.message.length).toBeLessThan(256)
+  })
+
+  it("enforces string transfer budgets across repeated calls without exhausting host memory", async () => {
+    const runner = await Effect.runPromise(QuickJsRunner.make({ memoryBytes: 512 * 1024, steps: 50_000 }))
+    const failure = await Effect.runPromise(
+      Effect.flip(
+        runner.run(
+          Script.make(`
+            const chunk = "a".repeat(200_000);
+            await ctx.call("echo", chunk);
+            await ctx.call("echo", chunk);
+            await ctx.call("echo", chunk);
+            return done("ok");
+          `),
+          () => Effect.succeed("ok")
+        )
+      )
+    ) as ScriptRunner.ScriptFailure
+    expect(failure.code).toBe("runtime")
+    expect(failure.message).toBe("out of memory")
+  })
+
+  it("refuses oversized ctx.call payloads and oversized returned outcomes before copying them", async () => {
+    const runner = await Effect.runPromise(QuickJsRunner.make())
+    const outcomeFailure = await Effect.runPromise(
+      Effect.flip(
+        runner.run(
+          Script.make(`return done("z".repeat(9_000_000))`),
+          () => Effect.succeed(null)
+        )
+      )
+    ) as ScriptRunner.ScriptFailure
+    expect(outcomeFailure.code).toBe("invalid_outcome")
+    expect(outcomeFailure.message).toBe(JsonBoundary.unserializableOutcome)
+
+    const callFailure = await Effect.runPromise(
+      runner.run(
+        Script.make(`
+          try {
+            await ctx.call("echo", "w".repeat(9_000_000));
+            return done("unexpected");
+          } catch (e) {
+            return done(String(e && e.message));
+          }
+        `),
+        () => Effect.succeed(null)
+      )
+    )
+    expect(callFailure).toEqual({ _tag: "Done", value: JsonBoundary.unserializableInput })
   })
 })

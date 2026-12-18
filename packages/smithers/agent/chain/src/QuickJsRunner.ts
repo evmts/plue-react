@@ -19,6 +19,7 @@ import { Cause, Effect, Layer } from "effect"
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSRuntime, QuickJSWASMModule } from "quickjs-emscripten-core"
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core"
 import * as QuickJsJobs from "./internal/QuickJsJobs.ts"
+import * as QuickJsValue from "./internal/QuickJsValue.ts"
 import * as JsonBoundary from "./JsonBoundary.ts"
 import type * as Outcome from "./Outcome.ts"
 import type * as Script from "./Script.ts"
@@ -156,6 +157,7 @@ const prelude = `(function () {
   // through source concatenation a second time.
   var expectedBody = "async () => {\\n" + globalThis.__source + "\\n}"
   var maxDepth = ${JsonBoundary.maxJsonDepth}
+  var maxSize = ${JsonBoundary.maxJsonSize}
   // The in-realm twin of JsonBoundary.jsonBoundary, and it must stay a
   // twin: whatever the two bindings disagree about is a value that behaves
   // one way in production and another in every in-process test. It BUILDS a
@@ -175,9 +177,15 @@ const prelude = `(function () {
     }
     return text
   }
-  var copyJson = function (value, depth, seen) {
+  var copyJson = function (value, depth, seen, state) {
+    state = state || { budget: maxSize }
+    if (--state.budget < 0) throw new IntrinsicTypeError("not JSON-serializable")
     if (depth > maxDepth) throw new IntrinsicTypeError("not JSON-serializable")
-    if (typeof value === "string") return assertWellFormed(value)
+    if (typeof value === "string") {
+      state.budget -= value.length
+      if (state.budget < 0) throw new IntrinsicTypeError("not JSON-serializable")
+      return assertWellFormed(value)
+    }
     if (value === null || typeof value === "boolean") return value
     if (typeof value === "number") {
       if (!intrinsicIsFinite(value)) throw new IntrinsicTypeError("not JSON-serializable")
@@ -206,7 +214,7 @@ const prelude = `(function () {
       intrinsicSetPrototypeOf(copied, null)
       var length = value.length
       for (var index = 0; index < length; index++) {
-        copied[copied.length] = copyJson(value[index], depth + 1, seen)
+        copied[copied.length] = copyJson(value[index], depth + 1, seen, state)
       }
     } else {
       copied = intrinsicCreate(null)
@@ -215,11 +223,13 @@ const prelude = `(function () {
         // Defined, not assigned. The prototype-less copy above already
         // denies "__proto__" its inherited setter, and defining rather than
         // assigning keeps that true of any container this walk ever builds.
+        state.budget -= keys[k].length
+        if (state.budget < 0) throw new IntrinsicTypeError("not JSON-serializable")
         assertWellFormed(keys[k])
         intrinsicDefineProperty(copied, keys[k], {
           configurable: true,
           enumerable: true,
-          value: copyJson(value[keys[k]], depth + 1, seen),
+          value: copyJson(value[keys[k]], depth + 1, seen, state),
           writable: true
         })
       }
@@ -275,7 +285,7 @@ const prelude = `(function () {
       if (!sealed) {
         return intrinsicPromiseReject(new IntrinsicError(${JSON.stringify(escapedWrapper)}))
       }
-      if (typeof name !== "string") {
+      if (typeof name !== "string" || name.length > ${QuickJsValue.maxCallNameUnits}) {
         return intrinsicPromiseReject(new IntrinsicTypeError(${JSON.stringify(JsonBoundary.missingCallName)}))
       }
       try {
@@ -288,6 +298,9 @@ const prelude = `(function () {
         encoded = encodeInput(input === undefined ? null : input)
       } catch (error) {
         return intrinsicPromiseReject(error)
+      }
+      if (encoded.length > ${QuickJsValue.maxEncodedJsonUnits}) {
+        return intrinsicPromiseReject(new IntrinsicTypeError(${JSON.stringify(JsonBoundary.unserializableInput)}))
       }
       return bridge(name, encoded).then(function (encoded) {
         var settled = intrinsicParse(encoded)
@@ -521,20 +534,79 @@ const evaluate = <E>(
       })
     )
 
+    const memoryCeiling = limits.memoryBytes === undefined
+      ? undefined
+      : Math.max(limits.memoryBytes, memoryFloor)
+    const stringTransferCeiling = memoryCeiling === undefined
+      ? QuickJsValue.maxEncodedJsonUnits * 2
+      : memoryCeiling
+    let transferredStringBytes = 0
+    let stringBudgetExceeded = false
+
+    const heapUsed = (): number =>
+      runtime.computeMemoryUsage().consume((snapshot) =>
+        context.getProp(snapshot, "memory_used_size").consume((used) =>
+          context.typeof(used) === "number" ? context.getNumber(used) : Number.POSITIVE_INFINITY
+        )
+      )
+
+    const consumeTransferredString = (
+      handle: Parameters<typeof QuickJsValue.stringOf>[1],
+      maxUnits: number
+    ): string | undefined => {
+      const remainingUnits = Math.floor((stringTransferCeiling - transferredStringBytes) / 2)
+      if (remainingUnits < 0) {
+        stringBudgetExceeded = true
+        return undefined
+      }
+      const allowed = Math.min(maxUnits, remainingUnits)
+      const text = QuickJsValue.stringOf(context, handle, allowed)
+      if (text === undefined) {
+        if (QuickJsValue.stringLengthWithin(context, handle, maxUnits) !== undefined) {
+          stringBudgetExceeded = true
+        }
+        return undefined
+      }
+      transferredStringBytes += text.length * 2
+      return text
+    }
+
     const bridge = context.newFunction("__call", (nameHandle, inputHandle) => {
-      const name = context.getString(nameHandle)
-      const encoded = context.getString(inputHandle)
       const deferred = context.newPromise()
       deferreds.add(deferred)
+      const name = consumeTransferredString(nameHandle, QuickJsValue.maxCallNameUnits)
+      const encoded = name === undefined
+        ? undefined
+        : consumeTransferredString(inputHandle, QuickJsValue.maxEncodedJsonUnits)
       const settle = (payload: unknown): void => {
         try {
-          const handle = context.newString(encodeSettlement(name, payload))
+          if (stringBudgetExceeded) {
+            deferred.resolve(context.undefined)
+            return
+          }
+          const replyText = encodeSettlement(name ?? "", payload)
+          const replyBytes = replyText.length * 2
+          if (memoryCeiling !== undefined && heapUsed() + transferredStringBytes + replyBytes > memoryCeiling) {
+            stringBudgetExceeded = true
+            deferred.resolve(context.undefined)
+            return
+          }
+          transferredStringBytes += replyBytes
+          const handle = context.newString(replyText)
           deferred.resolve(handle)
           handle.dispose()
         } finally {
           deferred.dispose()
           deferreds.delete(deferred)
         }
+      }
+      if (name === undefined) {
+        pending.push({ name: "", payload: null, refusal: JsonBoundary.missingCallName, settle })
+        return deferred.handle
+      }
+      if (encoded === undefined) {
+        pending.push({ name, payload: null, refusal: JsonBoundary.unserializableInput, settle })
+        return deferred.handle
       }
       const input = decodeCallInput(encoded)
       pending.push({ name, payload: input.payload, refusal: input.refusal, settle })
@@ -559,24 +631,22 @@ const evaluate = <E>(
     const wrapped = wrap(script.text)
     const parsed = context.evalCode(wrapped, "script.js", { compileOnly: true })
     if (parsed.error !== undefined) {
-      const failure = context.dump(parsed.error)
-      parsed.error.dispose()
+      const message = parsed.error.consume((error) => QuickJsValue.readFailureMessage(context, error))
       return yield* new ScriptRunner.ScriptFailure({
         code: "compile",
-        message: JsonBoundary.failureMessage(failure)
+        message
       })
     }
     parsed.value.dispose()
 
     const started = context.evalCode(wrapped)
     if (started.error !== undefined) {
-      const failure = context.dump(started.error)
-      started.error.dispose()
+      const message = started.error.consume((error) => QuickJsValue.readFailureMessage(context, error))
       // The source parsed, so anything here — an interrupt from the step
       // budget, a memory-limit throw, a wrapper escape — is runtime.
       return yield* new ScriptRunner.ScriptFailure({
         code: "runtime",
-        message: JsonBoundary.failureMessage(failure)
+        message
       })
     }
     const scriptHandle = started.value
@@ -585,18 +655,39 @@ const evaluate = <E>(
     while (true) {
       const jobs = runtime.executePendingJobs()
       yield* QuickJsJobs.check(jobs)
+      if (stringBudgetExceeded) {
+        return yield* new ScriptRunner.ScriptFailure({
+          code: "runtime",
+          message: "out of memory"
+        })
+      }
       // Drain issued calls before consulting the script's promise: a call
       // that was issued settles durably even when the script no longer
       // awaits it (a race loser), and its bridge handle is disposed.
       const next = pending.shift()
       if (next !== undefined) {
         yield* dispatchBridgeCall(next, pending, handler)
+        if (stringBudgetExceeded) {
+          return yield* new ScriptRunner.ScriptFailure({
+            code: "runtime",
+            message: "out of memory"
+          })
+        }
         continue
       }
       const state = context.getPromiseState(scriptHandle)
       if (state.type === "fulfilled") {
-        const value = context.dump(state.value)
-        state.value.dispose()
+        const value = state.value.consume((handle) =>
+          context.typeof(handle) === "string"
+            ? consumeTransferredString(handle, QuickJsValue.maxEncodedJsonUnits)
+            : undefined
+        )
+        if (stringBudgetExceeded) {
+          return yield* new ScriptRunner.ScriptFailure({
+            code: "runtime",
+            message: "out of memory"
+          })
+        }
         // The in-realm encoder answers null for a value JSON.stringify would
         // rewrite. A non-string or malformed result is the same refusal the
         // in-process binding makes.
@@ -629,11 +720,10 @@ const evaluate = <E>(
         return outcome.value
       }
       if (state.type === "rejected") {
-        const failure = context.dump(state.error)
-        state.error.dispose()
+        const message = state.error.consume((error) => QuickJsValue.readFailureMessage(context, error))
         return yield* new ScriptRunner.ScriptFailure({
           code: "runtime",
-          message: JsonBoundary.failureMessage(failure)
+          message
         })
       }
       // Nothing is queued and no VM job can advance the script: it
