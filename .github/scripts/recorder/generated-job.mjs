@@ -20,6 +20,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { source, sourceCheck, verifySourceCheck, workflow } from "./source-check.mjs"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const yaml = createRequire(join(root, "package.json"))("yaml")
@@ -100,11 +101,17 @@ const step = (script, env) =>
 
 const major = process.versions.node.split(".")[0]
 const counts = []
+const blobs = commits.map((commit) => git("rev-parse", "--verify", `${commit}:${source}`).trim())
+if (blobs[0] !== blobs[1]) fail(`${source} changed between the two commits`)
+let sourceLabel
 let before = "0".repeat(40)
 for (const [index, commit] of commits.entries()) {
   git("checkout", "-q", "--detach", commit)
   git("clean", "-fdxq")
+  const tests = readFileSync(join(repository, ".github/workflows/tests.yml"), "utf8")
+  writeFileSync(join(repository, workflow), sourceCheck(tests), { flag: "wx" })
   const runnerTemp = mkdtempSync(join(work, "runner-temp-"))
+  const events = join(runnerTemp, "targets.ndjson")
   if (index > 0) renameSync(cache, join(runnerTemp, "smithers-ci"))
   console.log(`== commit ${commit}: smithers-ci apply`)
   const applied = await step(`${smithersCi} apply`, {})
@@ -203,7 +210,8 @@ for (const [index, commit] of commits.entries()) {
       GITHUB_RUN_NUMBER: values["github.run_id"],
       GITHUB_RUN_ATTEMPT: "1",
       SMITHERS_RECORDER_CLI: join(root, "packages/smithers/bin/smithers.mjs"),
-      ...env
+      ...env,
+      ...(env.SMITHERS_COBUILD_CONTEXT === "" ? { SMITHERS_CI_RUN_FILE: events } : {})
     })
     if (ran.code !== 0) fail(`"${name}" exited ${ran.code} at ${commit}`)
     const hit = /^\s*hit: (\d+)$/m.exec(ran.output)
@@ -217,6 +225,8 @@ for (const [index, commit] of commits.entries()) {
     }
   }
   if (counts[index] === undefined) fail(`no step of the generated job ran smthrs ci at ${commit}`)
+  sourceLabel = verifySourceCheck(readFileSync(events, "utf8"), leg, sourceLabel)
+  console.log(`== ${commit}: ${sourceLabel} ${index === 0 ? "ran" : "hit"} (${source})`)
   before = sha
   if (index === 0) renameSync(join(runnerTemp, "smithers-ci"), cache)
   console.log(`== ${commit}: leg ${leg.leg} (${leg.os}, node ${leg["version-node"]}): ${JSON.stringify(counts[index])}`)
