@@ -2,6 +2,9 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { readFileSync } from "node:fs"
+import { readCatalog } from "./catalog.mjs"
+import { patternFlow } from "./site/patterns.mjs"
 import { block, caption, exportSkill, insert, problem, readDraft, skillName, templates, types, walk } from "./site/flow.mjs"
 import { draw } from "./site/canvas.mjs"
 import { settings } from "./site/panels.mjs"
@@ -135,4 +138,87 @@ test("the CLI emits the same files as the editor", () => {
   assert.equal(run(), markdown)
   assert.deepEqual(JSON.parse(run("--trigger")), trigger)
   for (const kind of Object.keys(types)) assert.ok(caption(block(kind)).length)
+})
+
+const catalog = readCatalog(readFileSync(new URL("./site/index.html", import.meta.url), "utf8"))
+const cards = catalog.sections.flatMap(section => section.items)
+const pattern = name => patternFlow(cards.find(card => card.name === name))
+
+test("every catalog card opens an independent editable draft with a complete skill export", () => {
+  assert.deepEqual(catalog.sections.map(section => section.items.length), [26, 53, 77])
+  for (const card of cards) {
+    const source = JSON.stringify(card)
+    const flow = patternFlow(card)
+    const fresh = patternFlow(card)
+    assert.equal(flow.name, card.name)
+    assert.deepEqual(flow, fresh, card.name)
+    assert.notEqual(flow.steps, fresh.steps)
+    assert.notEqual(flow.trigger, fresh.trigger)
+    const restored = roundtrip(flow)
+    assert.equal(problem(restored), undefined, card.name)
+    const { markdown, trigger } = exportSkill(restored)
+    assert.equal(markdown, exportSkill(fresh).markdown, card.name)
+    assert.equal(trigger.title, card.name)
+    const nodes = draw(restored).nodes
+    assert.deepEqual(nodes.map(node => node.step), [restored.trigger, ...walk(restored.steps)])
+    for (const step of walk(restored.steps)) {
+      assert.ok(markdown.includes(step.name), card.name + ": " + step.name)
+      assert.ok(step.text.trim())
+    }
+    const steps = [...walk(flow.steps)]
+    const freshSteps = [...walk(fresh.steps)]
+    steps.forEach((step, index) => {
+      assert.notEqual(step, freshSteps[index])
+      assert.notEqual(step.lists, freshSteps[index].lists)
+      step.lists.forEach((list, lane) => assert.notEqual(list, freshSteps[index].lists[lane]))
+    })
+    steps[0].text = "Edited only in this draft."
+    assert.notEqual(steps[0].text, freshSteps[0].text)
+    assert.equal(JSON.stringify(card), source)
+  }
+})
+
+test("real patterns retain their schedule, parallel sources, choices and bounded revision", () => {
+  const friday = roundtrip(pattern("Friday update bot"))
+  assert.equal(friday.trigger.kind, "schedule")
+  assert.equal(friday.trigger.days, "5")
+  assert.match(exportSkill(friday).trigger.cron, / \* \* 5$/)
+  for (const [name, kind, count] of [["Friday update bot", "parallel", 3], ["Check suite", "parallel", 3], ["Classifier switchboard", "branch", 4]]) {
+    const flow = roundtrip(pattern(name))
+    const group = [...walk(flow.steps)].find(step => step.kind === kind && step.lists.length === count)
+    assert.ok(group, name)
+    assert.equal(group.labels.length, count)
+    const { markdown } = exportSkill(flow)
+    for (const label of group.labels) {
+      assert.ok(markdown.includes(label), label)
+      assert.ok(draw(flow).html.includes(label), label)
+    }
+    if (name === "Friday update bot") {
+      for (const source of ["GitHub", "Linear", "Slack"]) assert.ok(JSON.stringify(group).includes(source), source)
+    }
+    assert.doesNotMatch(markdown, /undefined/)
+    if (kind === "parallel") assert.doesNotMatch(markdown, /both paths/)
+  }
+  const revise = roundtrip(pattern("Review / revise loop"))
+  assert.ok([...walk(revise.steps)].some(step => step.kind === "repeat" && step.lists[0].length))
+  assert.match(exportSkill(revise).markdown, /up to \d+ times/)
+})
+
+test("custom lane labels round-trip, escape HTML, and reject malformed draft shapes", () => {
+  const flow = pattern("Friday update bot")
+  const group = [...walk(flow.steps)].find(step => step.kind === "parallel" && step.lists.length === 3)
+  const label = '\"><img src=x onerror=alert(1)> & "quoted"'
+  group.labels[0] = label
+  const restored = roundtrip(flow)
+  assert.ok(exportSkill(restored).markdown.includes(label))
+  assert.doesNotMatch(draw(restored).html, /<img/)
+  assert.doesNotMatch(settings([...walk(restored.steps)].find(step => step.kind === "parallel")), /<img/)
+  for (const labels of [null, "ABC", [], ["one"], ["one", "two", 3], ["one", "two", " "], ["one", "two", "bad\nlabel"]]) {
+    group.labels = labels
+    assert.throws(() => roundtrip(flow), JSON.stringify(labels))
+  }
+  const ordinary = templates.research()
+  assert.doesNotThrow(() => roundtrip(ordinary))
+  ordinary.steps[0].lists.push([block("agent")])
+  assert.throws(() => roundtrip(ordinary))
 })

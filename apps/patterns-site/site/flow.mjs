@@ -9,11 +9,12 @@ export const types = {
   tool: { label: "Use tool", group: "Actions", color: "violet", field: "Instructions", role: "Search", text: "Search the project for relevant examples and return their paths." },
   approve: { label: "Human approval", group: "Actions", color: "amber", field: "Approval request", text: "Present the proposed changes and ask whether to proceed." },
   branch: { label: "If / else", group: "Logic", color: "blue", field: "Condition", text: "Does the result need revision?", lanes: ["Yes", "No"] },
-  parallel: { label: "Parallel", group: "Logic", color: "blue", field: "How to combine results", text: "Combine both results and note disagreements.", lanes: ["A", "B"] },
+  parallel: { label: "Parallel", group: "Logic", color: "blue", field: "How to combine results", text: "Combine the results and note disagreements.", lanes: ["A", "B"] },
   repeat: { label: "Repeat", group: "Logic", color: "blue", field: "Stop when", text: "All checks pass.", limit: "3", lanes: ["Do"] },
   output: { label: "Output", group: "Results", color: "green", field: "Output format", text: "Return a concise summary with supporting evidence." }
 }
 
+export const lanes = step => step.labels ?? types[step.kind].lanes ?? []
 export const isTrigger = kind => types[kind].group === "Triggers"
 
 export function block(kind, name = types[kind].label, fields = {}) {
@@ -93,6 +94,7 @@ export function caption(step) {
     case "push": return `GitHub · Push → ${step.text}`
     case "schedule": return `${days[step.days]} · ${step.time} UTC`
     case "manual": return "Manual trigger"
+    case "branch": return step.lists.length > 2 ? `Switch · ${step.lists.length} paths` : types.branch.label
     case "repeat": return `Repeat · Up to ${step.limit} times`
     default: return [types[step.kind].label, step.role].filter(Boolean).join(" · ")
   }
@@ -113,7 +115,12 @@ export function readDraft(raw) {
     for (const key of Object.keys(sample)) {
       if (key !== "lists" && typeof step[key] !== typeof sample[key]) invalid()
     }
-    if (!Array.isArray(step.lists) || step.lists.length !== sample.lists.length) invalid()
+    if (step.labels !== undefined) {
+      if (!["parallel", "branch"].includes(step.kind) || !Array.isArray(step.labels) ||
+        step.labels.length < 2 || step.labels.length > 6 ||
+        step.labels.some(label => !word(label) || label.length > 48 || /[\r\n]/.test(label))) invalid()
+    }
+    if (!Array.isArray(step.lists) || step.lists.length !== lanes(step).length) invalid()
     for (const list of step.lists) {
       if (!Array.isArray(list)) invalid()
       for (const inner of list) check(inner, depth + 1)
@@ -136,8 +143,10 @@ export function problem(flow) {
     if (!word(step.text)) return `Fill in “${types[step.kind].field}” for ${step.name}.`
     if (step.role !== undefined && !word(step.role)) return `Choose a role or tool for ${step.name}.`
     if (step.kind === "repeat" && !/^([1-9]|1\d|20)$/.test(step.limit)) return "Set a repeat limit between 1 and 20."
+    const names = lanes(step).map(label => label.trim().toLowerCase())
+    if (new Set(names).size !== names.length) return `Give each path in ${step.name} a distinct name.`
     for (const [i, list] of step.lists.entries()) {
-      if (!list.length) return `Add a step to “${types[step.kind].lanes[i]}” in ${step.name}.`
+      if (!list.length) return `Add a step to “${lanes(step)[i]}” in ${step.name}.`
     }
   }
 }
@@ -183,16 +192,16 @@ function instructions(list, indent = "") {
       case "approve": write(`Ask a person for approval. ${text} Stop here unless they explicitly approve.`); break
       case "output": write(`Produce this output. ${text}`); break
       case "branch": write(`Evaluate this condition and follow only the matching path. ${text}`); break
-      case "parallel": write("Run both paths independently on the same input, concurrently when available."); break
+      case "parallel": write("Run all paths independently on the same input, concurrently when available."); break
       case "repeat": write(`Run the following steps up to ${limit} times. Stop early when this is true — ${text}`); break
     }
     step.lists.forEach((children, i) => {
-      if (kind !== "repeat") write(`- **${types[kind].lanes[i]}**`)
+      if (kind !== "repeat") write(`- **${lanes(step)[i]}**`)
       lines.push(...instructions(children, pad + (kind === "repeat" ? "" : "  ")))
     })
     if (kind === "parallel") {
       lines.push("")
-      write(`Wait for both paths. ${text}`)
+      write(`Wait for ${step.lists.length === 2 ? "both" : "all"} paths. ${text}`)
     }
   })
   return lines

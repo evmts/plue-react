@@ -1,4 +1,4 @@
-import { days, events, isTrigger, templates, types } from "./flow.mjs"
+import { days, events, isTrigger, lanes, templates, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
 import { esc, icon } from "./icons.mjs"
 
@@ -38,7 +38,13 @@ export function settings(step) {
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
       ${isTrigger(kind) && kind !== "manual" ? '<p class="muted">Connect this trigger on your Smithers host after export.</p>' : ""}
-      ${type.lanes ? type.lanes.map((label, i) => button("lane-" + i, "plus", "Add to " + label)).join("") : ""}
+      <div class="paths">${lanes(step).map((label, i) => `<div>
+        ${kind === "repeat" ? button("lane-0", "plus", "Add inside repeat") :
+          `<input aria-label="Path ${i+1} name" data-lane="${i}" maxlength="48" value="${esc(label)}">
+           <button data-action="lane-${i}" title="Append step to path ${i+1}">${icon("plus")}</button>
+           ${step.lists.length > 2 && !step.lists[i].length ? `<button data-action="drop-${i}" title="Remove empty path">${icon("delete")}</button>` : ""}`}
+      </div>`).join("")}
+      ${type.lanes?.length === 2 && step.lists.length < 6 ? button("extend", "plus", "Add path") : ""}</div>
     </div>
     <div class="config-actions">
       ${button("after", "plus", "Add step after")}
@@ -48,11 +54,11 @@ export function settings(step) {
 }
 
 export function picker() {
-  return heading("Insert step") + `<div class="choices">${palette("", true)}</div>`
+  return heading("Insert step") + button("patterns", "book", "Insert pattern") + `<div class="choices">${palette("", true)}</div>`
 }
 
 export function templatePanel() {
-  return heading("Templates and drafts") + `<div class="options">${Object.entries(templates).map(([key, make]) =>
+  return heading("Templates and drafts") + button("guide", "book", "Browse all patterns") + `<div class="options">${Object.entries(templates).map(([key, make]) =>
     button("template-" + key, make().trigger.kind, key === "blank" ? "Blank flow" : make().name)
   ).join("")}</div><div class="foot">${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
 }

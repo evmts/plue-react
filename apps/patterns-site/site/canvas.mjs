@@ -1,4 +1,4 @@
-import { caption, types } from "./flow.mjs"
+import { caption, lanes, types } from "./flow.mjs"
 import { esc, icon } from "./icons.mjs"
 
 const height = 82, gap = 68
@@ -46,7 +46,7 @@ export function draw(flow, selected, compact = false) {
   function slot(list, index, x, y, label = "") {
     const id = slots.push({ list, index, x, y }) - 1
     pieces.push(`<button class="slot ${label ? "route" : ""}" data-slot="${id}" style="left:${x}px;top:${y}px"
-      title="Insert step${label ? " · " + label : ""}">${label}${icon("plus", label ? 13 : 16)}</button>`)
+      title="Insert step${label ? " · " + esc(label) : ""}"><span>${esc(label)}</span>${icon("plus", label ? 13 : 16)}</button>`)
   }
   function sequence(list, x, y) {
     for (const [index, step] of list.entries()) {
@@ -58,7 +58,7 @@ export function draw(flow, selected, compact = false) {
           const center = left + spans.get(sub) / 2
           left += spans.get(sub)
           wire(x, y, center, y + 96)
-          slot(sub, 0, center, y + 70, types[step.kind].lanes[i])
+          slot(sub, 0, center, y + 70, lanes(step)[i])
           return { x: center, y: sub.length ? sequence(sub, center, y + 96) : y + 96 }
         })
         const bottom = Math.max(...ends.map(end => end.y))

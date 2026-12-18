@@ -97,12 +97,13 @@
       <div class="heading"><h2>Block library</h2><button class="narrow" data-action="close-library" data-icon="close" title="Close library"></button></div>
       <label class="lookup"><i data-icon="search"></i><input type="search" placeholder="Search blocks…" id="find" aria-label="Search blocks"><kbd>/</kbd></label>
       <div id="palette"></div>
-      <button id="browse" data-action="guide" data-icon="book">Pattern guide<i data-icon="arrow"></i></button>
+
     </aside>
     <main id="canvas" aria-label="Flow canvas">
       <div id="world"></div>
       <div class="tools">
         <button class="btn narrow" data-action="library" data-icon="blocks">Blocks</button>
+        <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
         <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
         <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
       </div>
@@ -119,13 +120,13 @@
   </div>
   <input type="file" accept=".json,application/json" id="import" hidden>
   <dialog id="popup"></dialog>
-  <dialog id="guide" aria-label="Pattern guide">
-    <div class="heading"><h2>Pattern guide</h2><button data-action="close" data-icon="close" title="Close guide"></button></div>
+  <dialog id="guide" aria-label="Pattern library">
+    <div class="heading"><h2>Pattern library</h2><button data-action="close" data-icon="close" title="Close guide"></button></div>
   <nav class="toolbar" aria-label="Pattern filters">
     <div class="shell toolbar-inner">
       <label class="search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="search" type="search" placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
+        <input id="search" type="search" autofocus placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
       </label>
       <span class="count" id="visible-count" role="status"></span>
       <div class="filters" role="group" aria-label="Filter by category">
@@ -430,6 +431,7 @@
     };
 
     const catalog = document.querySelector("#catalog");
+    document.querySelector("#total").textContent = sections.reduce((total, section) => total + section.items.length, 0)
     let serial = 0;
     catalog.innerHTML = sections.map(section => `
       <section class="section" data-section="${section.key}">
@@ -437,9 +439,9 @@
         <div class="grid">${section.items.map(({ name, description: desc, diagram: type, sources }) => {
           const source = sourceText(sources);
           serial++;
-          return `<article class="card ${section.key}" data-kind="${section.key}" data-search="${esc((name+" "+desc+" "+source).toLowerCase())}">
+          return `<article class="card ${section.key}" data-index="${serial-1}" data-kind="${section.key}" data-search="${esc((name+" "+desc+" "+source).toLowerCase())}">
             <div class="diagram">${diagram(type)}</div>
-            <div class="card-body"><div class="meta"><span class="kind">${section.key === "recipe" ? "use case" : section.key}</span><span class="number">${String(serial).padStart(2,"0")}</span></div><h3>${name}</h3><p>${desc}</p><span class="source" title="${esc(source)}">↳ ${sourceHtml(sources)}</span><button class="btn" data-pattern>+ Add as agent step</button></div>
+            <div class="card-body"><div class="meta"><span class="kind">${section.key === "recipe" ? "use case" : section.key}</span><span class="number">${String(serial).padStart(2,"0")}</span></div><h3>${name}</h3><p>${desc}</p><span class="source" title="${esc(source)}">↳ ${sourceHtml(sources)}</span><div class="pattern-actions"><button class="btn primary" data-pattern="open">Open flow</button><button class="btn" data-pattern="insert">+ Insert steps</button></div></div>
           </article>`;
         }).join("")}</div>
       </section>`).join("");

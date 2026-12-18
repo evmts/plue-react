@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
+import { exportSkill, readDraft, walk } from "./site/flow.mjs"
 
 const types = { html: "text/html", css: "text/css", mjs: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2" }
 const server = createServer((req, res) => {
@@ -136,15 +137,95 @@ test("small touch screen supports block insertion, the pattern guide and zoom", 
   await page.locator("#popup [data-kind=approve]").tap()
   await action(page, "deselect")
   assert.equal(await page.locator(".node").count(), 6)
-  await action(page, "library")
-  await action(page, "guide")
-  await page.locator("#search").fill("human approval")
-  await page.locator("[data-pattern]:visible").first().tap()
-  assert.equal(await page.locator(".node").count(), 7)
+  await page.locator('button[data-action="guide"]:visible').first().tap()
+  await page.locator("#search").fill("Friday update bot")
+  await page.locator('.card:visible button[data-pattern="open"]').tap()
+  assert.equal(await page.locator("#name").inputValue(), "Friday update bot")
+  assert.equal(await page.locator(".route").count(), 3)
+  await page.locator('[data-node="0"]').tap()
+  assert.equal(await page.getByLabel("Time (UTC)").count(), 1)
   await action(page, "deselect")
   const zoom = await page.locator("#percent").textContent()
   await action(page, "in")
   assert.notEqual(await page.locator("#percent").textContent(), zoom)
   await action(page, "fit")
   assert.equal(await page.locator("#percent").textContent(), zoom)
+})
+
+const draft = async page => {
+  await action(page, "templates")
+  const file = await download(page, "save")
+  await page.keyboard.press("Escape")
+  return readDraft(file.contents)
+}
+
+const choosePattern = async (page, name, use) => {
+  await page.locator("#search").fill(name)
+  const card = page.locator(".card:visible").filter({ has: page.getByRole("heading", { name, exact: true }) })
+  await card.locator(`button[data-pattern="${use}"]`).click()
+  await page.waitForSelector("#guide", { state: "hidden" })
+}
+
+test("open a real scheduled pattern, edit it, export it and undo the replacement", async t => {
+  const page = await open(t)
+  const original = await draft(page)
+  await page.locator('button[data-action="guide"]:visible').first().click()
+  await choosePattern(page, "Friday update bot", "open")
+  const friday = await draft(page)
+  assert.equal(friday.name, "Friday update bot")
+  assert.equal(friday.trigger.kind, "schedule")
+  assert.equal(friday.trigger.days, "5")
+  const parallel = [...walk(friday.steps)].find(step => step.kind === "parallel")
+  assert.equal(parallel.lists.length, 3)
+  for (const source of ["GitHub", "Linear", "Slack"]) assert.ok(JSON.stringify(parallel).includes(source))
+  assert.equal((await page.locator(".node").count()), 1 + [...walk(friday.steps)].length)
+  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(friday).markdown })
+  await page.keyboard.press("Escape")
+  await action(page, "undo")
+  assert.deepEqual(await draft(page), original)
+  await action(page, "redo")
+  assert.deepEqual(await draft(page), friday)
+  await page.locator('[data-node="1"]').click()
+  const field = page.locator('#inspector textarea').first()
+  await field.fill('Use "quoted" input <safely> and preserve it.')
+  const edited = await draft(page)
+  assert.equal(edited.steps[0].text, 'Use "quoted" input <safely> and preserve it.')
+  await page.reload()
+  await page.waitForSelector("#world .node")
+  assert.deepEqual(await draft(page), edited)
+})
+
+test("insert all pattern steps at the chosen slot and undo them together", async t => {
+  const page = await open(t)
+  const original = await draft(page)
+  // Slot zero is immediately after the trigger, before the existing review.
+  await page.locator('[data-slot="0"]').click()
+  await page.locator('#popup [data-action="patterns"]').click()
+  await choosePattern(page, "Check suite", "insert")
+  const inserted = await draft(page)
+  assert.equal(inserted.name, original.name)
+  assert.deepEqual(inserted.trigger, original.trigger)
+  const added = inserted.steps.length - original.steps.length
+  assert.ok(added > 0)
+  assert.deepEqual(inserted.steps.slice(added), original.steps)
+  const parallel = [...walk(inserted.steps.slice(0, added))].find(step => step.kind === "parallel")
+  assert.equal(parallel.lists.length, 3)
+  assert.equal(await page.locator(".node").count(), 1 + [...walk(inserted.steps)].length)
+  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
+  await page.keyboard.press("Escape")
+  await action(page, "undo")
+  assert.deepEqual(await draft(page), original)
+  await action(page, "redo")
+  assert.deepEqual(await draft(page), inserted)
+})
+
+test("adding a path after deleting a middle path keeps names distinct", async t => {
+  const page = await open(t)
+  await page.locator('[data-node="2"]').click()
+  await action(page, "extend")
+  await action(page, "extend")
+  await action(page, "drop-2")
+  await action(page, "extend")
+  assert.deepEqual(await page.locator("[data-lane]").evaluateAll(rows => rows.map(el => el.value)),
+    ["Yes", "No", "Path 4", "Path 3"])
 })

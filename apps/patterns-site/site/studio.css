@@ -100,11 +100,6 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .tile:not(:disabled):hover { background: var(--tint); border-color: var(--tone) }
 .tile svg:first-child { color: var(--tone) }
 .tile svg:last-child, .node > .ico { margin-left: auto; opacity: .46 }
-#browse {
-  margin-inline: -20px; padding: 18px 21px; border-top: 1px solid var(--line); gap: 10px;
-  border-radius: 0; justify-content: flex-start; font-size: 13px;
-}
-#browse i { margin-left: auto }
 #canvas {
   flex: 1; position: relative; overflow: hidden; isolation: isolate; touch-action: none; cursor: grab;
   background: var(--paper) radial-gradient(circle, var(--dots) 1px, transparent 1.25px) 0 0 / 20px 20px;
@@ -146,6 +141,8 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
   position: absolute; transform: translate(-50%, -50%); border: 1px solid #b9c2b9;
   border-radius: 50%; width: 25px; height: 25px; color: var(--muted); background: var(--surface); box-shadow: var(--shadow);
 }
+.slot:not(.route) span, .paths:empty { display: none }
+.route span { overflow: hidden; text-overflow: ellipsis; max-width: 132px }
 .route { border-radius: 6px; width: auto; padding: 0 7px 0 10px; gap: 4px; color: var(--ink); font-size: 12px }
 .slot:not(:disabled):hover, .moving .slot, .empty-step:hover { color: var(--accent); border-color: var(--accent) }
 .empty-step { transform: translateX(-50%); border-radius: 10px; width: 230px; height: 54px; border-style: dashed }
@@ -184,7 +181,16 @@ dialog.picker { width: 330px }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 15px; border-radius: 10px; font: 13px/1.6 ui-monospace, monospace; max-height: 48dvh; overflow: auto }
 #guide { width: 1300px; max-width: 96vw; background: #f4f1e8; padding: 0; color-scheme: light }
 #guide > .heading { padding: 18px 24px 6px }
-#guide .btn { margin-top: 18px; background: #fffef9; border-color: #dedfd8 }
+#guide .btn:not(.primary) { background: #fffef9; border-color: #dedfd8 }
+#guide .pattern-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap }
+#guide.insert-only [data-pattern=open] { display: none }
+#total { color: var(--muted); font-variant-numeric: tabular-nums }
+.paths { display: grid; gap: 8px }
+.paths div { display: flex; gap: 4px }
+#popup > [data-action=patterns], #popup > [data-action=guide] { width: 100%; margin-top: 15px }
+@media (max-width: 600px) {
+  .tools [data-action=templates] :is(span, i), #total { display: none }
+}
 #guide .card button:hover { border-color: #176b4b }
 #guide .source, #guide .source a { color: #52635a }
 @media (max-height: 850px) {
@@ -266,5 +272,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #palette section { margin-top: 12px; gap: 6px }
   #palette .tile { height: 33px }
   #palette { padding-bottom: 14px }
-  #browse { padding-block: 14px }
 }

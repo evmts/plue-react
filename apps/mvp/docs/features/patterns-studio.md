@@ -4,8 +4,12 @@ Open [Patterns](https://patterns.smithers.sh), choose **New flow** or a template
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
 Dropping on a block inserts after it. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
-duplicate it or remove it. **Pattern guide** searches the catalog and can add
-a pattern description as an editable agent step.
+duplicate it or remove it. Search **Patterns** for any of the 156 examples.
+**Open flow** replaces the whole draft, including the trigger. **Insert steps**
+keeps your trigger and inserts the example after the selection. To choose an
+exact location, including inside a path, use **+ → Insert pattern**. Each copy
+is independent. Rename paths, add up to six and remove empty extra paths in
+block settings. Undo reverses each insertion as a unit.
 
 The browser keeps one local draft. **Templates → Save draft** and **Open draft**
 transfer editable JSON. Undo restores a replaced draft during the current

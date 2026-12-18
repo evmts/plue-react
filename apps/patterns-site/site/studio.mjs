@@ -1,10 +1,12 @@
-import { block, exportSkill, insert, isTrigger, readDraft, skillName, templates } from "./flow.mjs"
+import { patternFlow } from "./patterns.mjs"
+import { block, exportSkill, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
 import { palette, picker, preview, settings, templatePanel } from "./panels.mjs"
 
 const $ = selector => document.querySelector(selector)
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
+const cards = JSON.parse($("#catalog-data").textContent).sections.flatMap(section => section.items)
 const compact = matchMedia("(max-width: 1100px)")
 const key = "smithers.patterns.draft.v1"
 let flow = templates.review(), restored = false
@@ -127,12 +129,13 @@ function after(step) {
 }
 
 function add(step, slot = after(selected), from) {
-  if (isTrigger(step.kind)) {
+  if (!Array.isArray(step) && isTrigger(step.kind)) {
     checkpoint()
     flow.trigger = step
   } else {
     const before = JSON.stringify(flow)
-    if (!insert(step, slot, from)) return notify("A block can’t go inside itself.")
+    if (Array.isArray(step)) slot.list.splice(slot.index, 0, ...step)
+    else if (!insert(step, slot, from)) return notify("A block can’t go inside itself.")
     try {
       readDraft(JSON.stringify(flow))
     } catch {
@@ -142,7 +145,7 @@ function add(step, slot = after(selected), from) {
     }
     checkpoint(null, before)
   }
-  update(step)
+  update(Array.isArray(step) ? null : step)
 }
 
 function changeTrigger(kind) {
@@ -184,6 +187,15 @@ function cancelMove() {
   $("#notice").hidden = true
 }
 
+function browse(slot, insertOnly = false) {
+  popup.close()
+  target = slot
+  $("#guide").classList.toggle("insert-only", insertOnly)
+  $("#guide").showModal()
+  $("#guide").scrollTop = 0
+  $("#search").select()
+}
+
 const actions = {
   undo: () => history(past, future),
   redo: () => history(future, past),
@@ -194,7 +206,17 @@ const actions = {
   fit,
   new: () => load(templates.blank()),
   templates: () => modal(templatePanel()),
-  guide: () => $("#guide").showModal(),
+  guide: () => browse(after(selected)),
+  patterns: () => browse(target, true),
+  extend: () => {
+    checkpoint()
+    const labels = lanes(selected)
+    let next = 3
+    while (labels.some(label => label.trim().toLowerCase() === "path " + next)) next++
+    selected.labels = [...labels, "Path " + next]
+    selected.lists.push([])
+    update(selected)
+  },
   close: () => $("dialog[open]")?.close(),
   deselect: () => select(null),
   library: () => { select(null); $("#library").classList.add("open") },
@@ -245,9 +267,10 @@ document.addEventListener("click", event => {
   if (node !== undefined) return select(view.nodes[node].step)
   if (slot !== undefined) return choose(view.slots[slot])
   if (pattern !== undefined) {
-    const card = el.closest("article")
+    const draft = patternFlow(cards[el.closest("article").dataset.index])
     $("#guide").close()
-    return add(block("agent", card.querySelector("h3").textContent, { text: card.querySelector("p").textContent }))
+    if (pattern === "open") return load(draft)
+    return add(draft.steps, target)
   }
   if (kind) {
     if (isTrigger(kind)) return changeTrigger(kind)
@@ -256,6 +279,16 @@ document.addEventListener("click", event => {
     return add(block(kind), slot)
   }
   if (!action) return
+  if (action.startsWith("drop-")) {
+    const i = Number(action.slice(5))
+    if (!selected.lists[i].length && selected.lists.length > 2) {
+      checkpoint()
+      selected.labels.splice(i, 1)
+      selected.lists.splice(i, 1)
+      update(selected)
+    }
+    return
+  }
   if (action.startsWith("lane-")) {
     const list = selected.lists[Number(action.slice(5))]
     return choose({ list, index: list.length })
@@ -283,6 +316,13 @@ $("#import").onchange = async event => {
 
 document.addEventListener("input", ({ target: el }) => {
   if (el.id === "find") $("#palette").innerHTML = palette(el.value)
+  if (el.hasAttribute("data-lane") && el.value.trim()) {
+    checkpoint(el)
+    selected.labels = [...lanes(selected)]
+    selected.labels[Number(el.dataset.lane)] = el.value
+    paint()
+    persist()
+  }
   const field = el.dataset.field
   if (field === "kind") return changeTrigger(el.value)
   if (el.id === "name" || field) {
@@ -293,7 +333,10 @@ document.addEventListener("input", ({ target: el }) => {
     persist()
   }
 })
-document.addEventListener("focusout", () => { lastField = null })
+document.addEventListener("focusout", ({target: el}) => {
+  if (el.hasAttribute("data-lane") && !el.value.trim() && selected) el.value = lanes(selected)[Number(el.dataset.lane)]
+  lastField = null
+})
 
 document.addEventListener("keydown", event => {
   if ($("dialog[open]")) return
