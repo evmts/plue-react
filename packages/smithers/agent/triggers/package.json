@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/triggers",
   "type": "module",
-  "version": "1.0.0-rc.27",
+  "version": "1.0.0-rc.28",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -248,10 +248,10 @@
     "test:matrix": "node ../../flows/database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/control": "1.0.0-rc.27",
-    "@smthrs/database": "1.0.0-rc.27",
-    "@smthrs/flow": "1.0.0-rc.27",
-    "@smthrs/plan": "1.0.0-rc.27"
+    "@smthrs/control": "1.0.0-rc.28",
+    "@smthrs/database": "1.0.0-rc.28",
+    "@smthrs/flow": "1.0.0-rc.28",
+    "@smthrs/plan": "1.0.0-rc.28"
   },
   "peerDependencies": {
     "effect": "^4.1.1"
@@ -261,7 +261,7 @@
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/engine": "1.0.0-rc.27",
+    "@smthrs/engine": "1.0.0-rc.28",
     "@types/node": "26.4.1",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.57.1",

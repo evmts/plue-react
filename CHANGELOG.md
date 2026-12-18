@@ -5,9 +5,33 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## 1.0.0-rc.28 (2026-12-18)
+
+This candidate includes the changes from RC.26 and RC.27. Neither earlier
+candidate was published to npm.
+
+Linux replay now keeps the coordinator's mount points between commits, so
+documentation changes can reuse an unchanged check. When Bun is installed
+under a hidden home directory, the job keeper uses a read-only copy of the
+running interpreter. The rest of that home stays hidden.
+
+<!-- commits:1.0.0-rc.28 -->
+
+5 commits since [v1.0.0-rc.27](https://github.com/smithersai/smithers/commit/e27aa02479).
+
+### 📦 Other changes
+
+- Refuse recorder reuse when a path mutation races with name replacement ([333313ceee](https://github.com/smithersai/smithers/commit/333313ceeef44e22c64efe064d9d22832b727868))
+- Prove recorder reuse of unchanged source alongside all original Commander checks ([3905c2f5f3](https://github.com/smithersai/smithers/commit/3905c2f5f30e7e9468ab4696e45e882e073b5d6a))
+- Check on-disk producer metadata as well as virtual records in warm workspaces ([3d0b09815b](https://github.com/smithersai/smithers/commit/3d0b09815b7f99440532d0c41be80a0f2acfa1fe))
+- Verify recorded permissions and link counts before reusing downstream results ([3de5a3d72c](https://github.com/smithersai/smithers/commit/3de5a3d72c5ba5441186c1e08438682589b1e736))
+- **test(bench):** add scaling, contention and leak benchmarks for SQLite, RPC, streams, sandboxes and capabilities ([3e1c6192a3](https://github.com/smithersai/smithers/commit/3e1c6192a33c7d578ed1e486218c83ac82c23838))
+
+<!-- /commits:1.0.0-rc.28 -->
+
 ## 1.0.0-rc.27 (2026-12-18)
 
-This release includes the unpublished RC.26 changes. Bun setup now pins the
+This candidate did not reach npm. It includes the RC.26 changes. Bun setup now pins the
 build CLI and targets to the same version as Smithers CI.
 
 The existing one-argument `startProxy(vault)` call still works. The proxy now
@@ -42,7 +66,7 @@ before running them and uses the persistent coordinator only when isolated.
 
 ## 1.0.0-rc.26 (2026-12-17)
 
-This candidate was tagged but never published to npm. Its changes are included in 1.0.0-rc.27.
+This candidate was tagged but never published to npm. Its changes are included in 1.0.0-rc.28.
 
 <!-- commits:1.0.0-rc.26 -->
 

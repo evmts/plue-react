@@ -19,7 +19,7 @@ engine, database, or jj: planning reads declarations only. They import
 add both at the version of `@smthrs/flows` you have:
 
 ```bash
-npm install @smthrs/flow@1.0.0-rc.27 @smthrs/plan@1.0.0-rc.27
+npm install @smthrs/flow@1.0.0-rc.28 @smthrs/plan@1.0.0-rc.28
 ```
 
 `@smthrs/flows` re-exports the same modules, so `import { Graph } from "@smthrs/flows"`

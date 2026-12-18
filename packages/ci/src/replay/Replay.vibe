@@ -841,6 +841,13 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     try orFail(fs.makeDirectory(plannerMachines), "could not make a directory")
     const normal = try siteAt("normal", "HEAD")
     const normalCopy = normal.copy
+    // Reset the temporary tree using the actual site's bind targets, including
+    // the writable mounts. Removing their mount points disconnects a live
+    // coordinator. This list is only used for cleanup, never to grant access.
+    const renewPlanner = (site: Site) => renew(withVisible(site.place, [
+      site.place.home, normalCopy, records, site.cache, plannerMachines, machines,
+      ...(runtime !== undefined && runtime.mounts.length > 0 ? [runtimeDir] : [])
+    ]))
     const checkoutPath = try orFail(fs.realPath(normalCopy), "could not read a directory")
 
     /**
@@ -1909,7 +1916,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         const names = stepNames(own.units)
         try progress.say(`${at} normal`)
         // A mode starts each commit as a CI run starts: with a home and a temporary directory nothing wrote to.
-        try orFail(renew(places.normal), "could not empty the home of normal mode")
+        try orFail(renewPlanner(normal), "could not empty the home of normal mode")
         const spent: Spent = {}
         const ran = try measure(
           checkout(normalCopy, commit, normal.place),
@@ -1940,7 +1947,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
             const steps = new Set(own.labels)
             const labels = ran.results.map((result) => result.label).filter((label) => steps.has(label) && !choice.skipped.has(label))
             try progress.say(`${at} fast`)
-            try orFail(renew(places.fast), "could not empty the home of fast mode")
+            try orFail(renewPlanner(fast), "could not empty the home of fast mode")
             const sped = try atCheckout(fast, (site) =>
               measure(
                 checkout(site.copy, commit, site.place),

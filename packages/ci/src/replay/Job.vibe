@@ -59,7 +59,7 @@ export effect function keeperIn(
       try say(`smithers-ci: replay left a keeper directory it could not remove: ${directory}`)
     }
   })
-  const [program, ...args] = held(place, [...writable, directory], keeper(nodePath()))
+  const [program, ...args] = held(place, [...writable, directory], keeper(place.keeperRuntime ?? nodePath()))
   const handle = try spawner.spawn(
     ChildProcess.make(program, args, {
       cwd: directory,

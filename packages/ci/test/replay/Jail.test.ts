@@ -26,6 +26,7 @@ import {
   readlinkSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from "node:fs"
@@ -725,6 +726,21 @@ describe("confine", () => {
     tmp: realpathSync("/var/tmp"),
     caches: [],
     tools: { reads, links: [], homes: [] }
+  })
+
+  it.skipIf(process.platform !== "linux")("stages just the running keeper when its install is masked", async () => {
+    const work = directory("masked-runtime")
+    const home = directory("home")
+    const install = dirname(process.execPath)
+    const asked = () => ({ ...temporaryJail(home)(), hidden: [install] })
+    const places = await scoped(confine(work, asked, () => Effect.void, [], false, {}))
+    const staged = join(places.baseline.guard, ".keeper-runtime")
+    expect(places.baseline).toHaveProperty("keeperRuntime", staged)
+    expect(places.trial).toHaveProperty("keeperRuntime", staged)
+    expect(statSync(staged).mode & 0o777).toBe(0o555)
+    expect(execFileSync(staged, ["--version"], { encoding: "utf8" }).trim()).toBe(process.version)
+    expect(places.baseline.jail?.masks).toContainEqual({ path: realpathSync(install), directory: true })
+    expect(places.baseline.jail?.visible).not.toContain(install)
   })
 
   it("requires a working jail unless the operator explicitly trusts the repository", async () => {

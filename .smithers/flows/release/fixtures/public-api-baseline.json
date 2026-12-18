@@ -13473,7 +13473,7 @@
         "predictive/index.d.ts": "cc3e3c07e8a44703e07c570aac871942fc86dcf17e8edc4166c9c2bb2323d1c0",
         "replay/Activity.d.ts": "e55218fbc712faedaab1fa28035a42eebb39afbe8c0fc46b2a7ffc40b429cb71",
         "replay/Asked.d.ts": "4d214fe62e5244e7249299cfaf7e2d0b5e6201d87ec056283aeace40a38071d0",
-        "replay/Confine.d.ts": "6271617c04e13e52ba348d3f9d376cd023453d54fbf97ffcd37942ae60d5e769",
+        "replay/Confine.d.ts": "58be1cd869b267866912d167b7a17bdd18bd090f9b23707906ed4edb624335b5",
         "replay/Coordinator.d.ts": "2f016fe3afcda8a7e9c2733b3fd1d360420bdd1af186fb2d8919a8a726dc6592",
         "replay/CoordinatorProtocol.d.ts": "d5947c250b9d0ab6ea67637a510cdcf25932f992e0a380d0daccf3f72703035c",
         "replay/CoordinatorTrust.d.ts": "407df2aedcb2b26bd54e816d2319ca45d2eba3dbf8f2a5f5272eb2122b57b642",

@@ -15,7 +15,7 @@ Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
 Smithers finds the repository root and works on the whole project.
 
 - **Inspect CI** with `smithers-ci inventory`.
-- **Compare ten commits** with `bunx smithers-ci@1.0.0-rc.27 --commits 10`.
+- **Compare ten commits** with `bunx smithers-ci@1.0.0-rc.28 --commits 10`.
   Check the [requirements](../getting-started/quickstart.md) first.
 - **Prioritize live checks** with [Predictive CI](../predictive-ci.md).
   Check for `predict` in your build's help before using those examples.

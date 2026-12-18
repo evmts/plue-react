@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/sync",
   "type": "module",
-  "version": "1.0.0-rc.27",
+  "version": "1.0.0-rc.28",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -345,8 +345,8 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/flow": "1.0.0-rc.27",
-    "@smthrs/journal": "1.0.0-rc.27",
+    "@smthrs/flow": "1.0.0-rc.28",
+    "@smthrs/journal": "1.0.0-rc.28",
     "yjs": "13.6.32"
   },
   "devDependencies": {
@@ -354,8 +354,8 @@
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/database": "1.0.0-rc.27",
-    "@smthrs/engine-store": "1.0.0-rc.27",
+    "@smthrs/database": "1.0.0-rc.28",
+    "@smthrs/engine-store": "1.0.0-rc.28",
     "@types/node": "26.4.1",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.57.1",
@@ -372,7 +372,7 @@
     "vibelang": "0.0.13",
     "vibelang-vite": "0.0.13",
     "vitest": "5.0.0",
-    "@smthrs/time-travel": "1.0.0-rc.27",
+    "@smthrs/time-travel": "1.0.0-rc.28",
     "fast-check": "4.9.0",
     "@smthrs/fuzz": "workspace:*"
   },

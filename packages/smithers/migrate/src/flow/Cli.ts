@@ -90,7 +90,7 @@ const flags = {
  * @category models
  * @since 1.0.0-rc.0
  */
-export const version = "1.0.0-rc.27"
+export const version = "1.0.0-rc.28"
 
 /**
  * The command: one migration, one report, one exit code.

@@ -27,14 +27,14 @@
 
 1. Before installing project dependencies, run:
    ```sh
-   npx --yes smithers-ci@1.0.0-rc.27 inventory
+   npx --yes smithers-ci@1.0.0-rc.28 inventory
    ```
    - If the repo enforces `pnpm` or `npx` reports `EBADDEVENGINES`, use `pnpm dlx` instead.
-   - If `dlx` fails on a workspace override or a job needs a different Node version, install into an outside temp dir (`npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.27`) and invoke `"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"` directly with Node 26.4+ (putting the job's Node first on `PATH` when one version fits all selected jobs).
+   - If `dlx` fails on a workspace override or a job needs a different Node version, install into an outside temp dir (`npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.28`) and invoke `"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"` directly with Node 26.4+ (putting the job's Node first on `PATH` when one version fits all selected jobs).
 2. Check every CI job and dependency. Unsupported `uses` lines block that job; unsupported host-action lines alone do not. Do not replace blocked workflow jobs with standalone package scripts. If nothing can run and there are no Smithers workspace targets, stop and explain why.
 3. Install only missing tools and prerequisites not installed by the workflow, then run:
    ```sh
-   npx --yes smithers-ci@1.0.0-rc.27 --commits 10 --json
+   npx --yes smithers-ci@1.0.0-rc.28 --commits 10 --json
    ```
    - Save raw JSON in a private temporary file outside the checkout.
    - If `smthrs-observe` stops early, retry once with `SMTHRS_OBSERVE_WITH=strace` if available, keeping attempts separate and identifying the recorder.

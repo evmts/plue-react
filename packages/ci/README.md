@@ -16,10 +16,10 @@ Smithers CI specializes in TypeScript projects and works with any CI—starting 
 For a local benchmark, use a trusted TypeScript repository on Linux with working bubblewrap and Node.js 26.4+. Fetch at least 11 first-parent commits for one warmup and ten measured commits.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.27 --commits 10
+bunx smithers-ci@1.0.0-rc.28 --commits 10
 ```
 
-With npm, run `npx smithers-ci@1.0.0-rc.27 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable.
+With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable.
 
 ---
 
@@ -40,7 +40,7 @@ Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows),
 ### 1. Inventory your CI
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.27 inventory
+npx --yes smithers-ci@1.0.0-rc.28 inventory
 ```
 
 Use `pnpm dlx` if your repo enforces pnpm.
@@ -51,7 +51,7 @@ Ensure at least 11 first-parent commits are fetched (1 warmup + 10 measured):
 
 ```sh
 git rev-list --first-parent --count --max-count=11 HEAD
-npx --yes smithers-ci@1.0.0-rc.27 --commits 10
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
 ```
 
 Smithers runs each commit twice in disposable copies—baseline vs. cached—and reports coverage, cache hits, timing, and mismatches (exits `1` if results disagree).

@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/memory",
   "type": "module",
-  "version": "1.0.0-rc.27",
+  "version": "1.0.0-rc.28",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -303,10 +303,10 @@
     "test:matrix": "node ../../flows/database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/core": "1.0.0-rc.27",
-    "@smthrs/database": "1.0.0-rc.27",
-    "@smthrs/flow": "1.0.0-rc.27",
-    "@smthrs/patterns": "1.0.0-rc.27"
+    "@smthrs/core": "1.0.0-rc.28",
+    "@smthrs/database": "1.0.0-rc.28",
+    "@smthrs/flow": "1.0.0-rc.28",
+    "@smthrs/patterns": "1.0.0-rc.28"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.2",

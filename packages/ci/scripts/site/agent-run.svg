@@ -20,12 +20,12 @@
     </g>
     <g class="ar-step-3" transform="translate(18 110)">
       <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
-      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.27 inventory</text>
+      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.28 inventory</text>
       <text x="474" y="15" text-anchor="end" fill="var(--muted)">4 jobs mapped</text>
     </g>
     <g class="ar-step-4" transform="translate(18 136)">
       <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
-      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.27 --commits 10 --json</text>
+      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.28 --commits 10 --json</text>
       <text x="474" y="15" text-anchor="end" fill="var(--green)">10/10 matched</text>
     </g>
     <g class="ar-bar-wrap" transform="translate(18 164)">

@@ -15,6 +15,8 @@ import { gitArguments } from "./Git.vibe"
 import {
   ambientEnvironment,
   launcherEnvironment,
+  nodePath,
+  thisHost,
   withEnvironment,
   daemonEnvironment,
   gitConfig,
@@ -67,6 +69,8 @@ export interface Confined extends Place {
   readonly hooks: string
   readonly daemon: Readonly<Record<string, string>>
   readonly jail: Jail | undefined
+  /** The running interpreter staged for a keeper when its installation is hidden. */
+  readonly keeperRuntime?: string | undefined
   readonly mac?: ReadonlyArray<string> | undefined
   readonly macPlanner?: { readonly paths: ReadonlyArray<string>; readonly tmp: string } | undefined
   /**
@@ -523,6 +527,16 @@ export effect function confine(
   // The filter that refuses a step the keys of the person's session, where bubblewrap reads it and no step writes it.
   const filter = path.join(work, "keyring-filter")
   try fs.writeFile(filter, keyringFilter())
+  // bunx can start under a temporary HOME while Bun lives under a different,
+  // masked home. Copy only the running image into the read-only guard once.
+  // Neither PATH nor a checkout can choose the file we copy.
+  const runtime = nodePath()
+  let keeperRuntime: string | undefined
+  if (thisHost() === "linux" && masks.some((mask) => within(mask.path, runtime))) {
+    keeperRuntime = path.join(guard, ".keeper-runtime")
+    try fs.copyFile("/proc/self/exe", keeperRuntime)
+    try fs.chmod(keeperRuntime, 0o555)
+  }
   const jailOf = (tmp: string): Jail => ({
     bwrap: found.bwrap,
     masks,
@@ -533,10 +547,10 @@ export effect function confine(
     ...(found.scope === undefined ? {} : { scope: found.scope })
   })
   return {
-    baseline: { ...made.baseline, jail: jailOf(made.baseline.tmp), caches },
+    baseline: { ...made.baseline, jail: jailOf(made.baseline.tmp), caches, keeperRuntime },
     normal: { ...made.normal, jail: jailOf(made.normal.tmp), caches },
     fast: { ...made.fast, jail: jailOf(made.fast.tmp), caches },
-    trial: { ...made.trial, jail: jailOf(made.trial.tmp), caches }
+    trial: { ...made.trial, jail: jailOf(made.trial.tmp), caches, keeperRuntime }
   } satisfies Places
 }
 
