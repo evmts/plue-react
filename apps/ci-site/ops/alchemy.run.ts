@@ -13,6 +13,7 @@ export default Stack(
     const name = yield* physicalName("CI_OBSERVER_NAME", "smithers-ci-observe").pipe(Effect.orDie)
     const stream = yield* physicalName("CI_OBSERVER_EVENTS_NAME", name + "-events").pipe(Effect.orDie)
     const mail = yield* Config.Boolean("CI_OBSERVER_MAIL").pipe(Config.withDefault(false), Effect.orDie)
+    const receipts = yield* Config.Boolean("CI_OBSERVER_RESEND_WEBHOOK").pipe(Config.withDefault(false), Effect.orDie)
     const extra = yield* Config.String("CI_OBSERVER_PACKAGES").pipe(Config.withDefault(""), Effect.orDie)
     const more = yield* Config.String("CI_OBSERVER_PACKAGES_2").pipe(Config.withDefault(""), Effect.orDie)
     return yield* Cloudflare.Worker("ci-observe", {
@@ -29,6 +30,7 @@ export default Stack(
         INQUIRIES: yield* Cloudflare.KV.Namespace.ref("ci-inquiries", { stack: "smithers-ci-site" }),
         BUGS: yield* Cloudflare.KV.Namespace.ref("bug-reports", { stack: "smithers-bug-worker" }),
         STREAM: Cloudflare.KV.Namespace("observations", { title: stream }),
+        ...(receipts ? { ALERT_RECEIPT_SOURCE: "webhook" } : {}),
         EXTRA_PACKAGES: extra,
         EXTRA_PACKAGES_2: more,
         ...(mail

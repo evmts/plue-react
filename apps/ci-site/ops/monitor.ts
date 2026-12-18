@@ -1,3 +1,4 @@
+import { receiptId, receiptKey } from "../receipt.ts"
 import { cloudChecks, probes } from "../checks.ts"
 import type { Mail } from "./flow.ts"
 import { publishedPackages } from "../../../.smithers/flows/release/published-packages.mjs"
@@ -21,7 +22,8 @@ export type Sql = {
 export interface Sources extends FunnelStorage, Mail {
   INQUIRIES: Input
   BUGS: Input
-  CI_STATUS: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  ALERT_RECEIPT_SOURCE?: string
+  CI_STATUS: { get?(key: string): Promise<string | null>; put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   STREAM: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   ALERT_EMAIL_MODE?: string
   EXTRA_PACKAGES?: string
@@ -30,7 +32,30 @@ export interface Sources extends FunnelStorage, Mail {
 export type Letter = { id: string; subject: string; text: string }
 type EventRow = { id: string; at: number; kind: string; detail: string }
 type Sender = (letter: Letter) => Promise<string | { providerId: string }>
-const receiptId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Read only evidence for accepted alert IDs. Missing evidence stays unknown,
+// and a failure supersedes delivery even if notifications arrive out of order.
+async function reconcileWebhooks(sql: Sql, env: Sources, now: number) {
+  if (!env.CI_STATUS.get || !env.ALERT_EMAIL_TO) return
+  const rows = sql.exec<{ batch: string; provider: string; state: string }>(
+    `SELECT batch,provider,state FROM ci_alert_receipts
+     WHERE state!='failed' AND provider!='' AND due<=? AND accepted>? ORDER BY due,rowid LIMIT 4`,
+    now, now - day
+  ).toArray()
+  for (const row of rows) {
+    if (!receiptId.test(row.provider)) continue
+    const key = await receiptKey(row.provider, env.ALERT_EMAIL_TO)
+    let state = row.state
+    try {
+      if (await env.CI_STATUS.get(key + ":failed") === "1") state = "failed"
+      else if (row.state === "unknown" && await env.CI_STATUS.get(key + ":delivered") === "1") state = "delivered"
+    } catch {
+      // A transient KV failure must not interrupt the heartbeat or trigger a send.
+    }
+    const next = now + (state === "unknown" ? 2 : 15) * minute
+    sql.exec(`UPDATE ci_alert_receipts SET checked=CASE WHEN state!=? THEN ? ELSE checked END,
+      state=?,due=? WHERE batch=?`, state, now, state, next, row.batch)
+  }
+}
 
 // Poll only our own accepted incident and recovery IDs. No listing, redirects,
 // message data in telemetry, or retries of the original send on read failures.
@@ -495,7 +520,10 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     // Give sends priority. One lookup per idle tick, for at most a day.
     // A sending-only key is normal. Stop polling for a day on access denial.
     const blockedUntil = () => Number(read("receipt-denied-until") ?? 0)
-    if (enabled && due.length === 0 && blockedUntil() <= now) {
+    const webhook = env.ALERT_RECEIPT_SOURCE === "webhook"
+    if (enabled && webhook) {
+      await reconcileWebhooks(sql, env, now)
+    } else if (enabled && due.length === 0 && blockedUntil() <= now) {
       const row = sql.exec<{ batch: string; provider: string; accepted: number }>(
         `SELECT batch,provider,accepted FROM ci_alert_receipts
           WHERE state='unknown' AND provider!='' AND due<=? AND accepted>? ORDER BY due,rowid LIMIT 1`,
@@ -537,7 +565,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const writes = JSON.parse(read("write-errors") ?? "null")
     const heartbeat = {
       sender,
-      alertReceipts: { ...alertReceipts, readDenied: blockedUntil() > now },
+      alertReceipts: { ...alertReceipts, source: webhook ? "webhook" : "api", readDenied: blockedUntil() > now },
       writeErrors: writes?.at === now ? writes : null,
       browserMeasurement: "disabled",
       at: now,

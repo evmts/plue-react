@@ -3,10 +3,12 @@ import { repositoryUrl } from "../../packages/ci/scripts/site/inquiry.mjs"
 import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
 import { statusResponse, type StatusBinding } from "./status.ts"
 import { funnel } from "./funnel.ts"
+import { receiveResend } from "./resend.ts"
 export { FunnelStore } from "./funnel-store.ts"
 
 type Bindings = Parameters<typeof funnel>[1] & {
-  CI_STATUS?: StatusBinding
+  RESEND_WEBHOOK_SECRET?: string
+  CI_STATUS?: StatusBinding & { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   INQUIRIES: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
   INQUIRY_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
@@ -87,6 +89,7 @@ async function recordFailure(env: Bindings, route: "inquiry" | "invitation" | "m
 export default {
   async fetch(request: Request, env: Bindings, context: Background) {
     const { pathname } = new URL(request.url)
+    if (pathname === "/api/resend") return receiveResend(request, env.RESEND_WEBHOOK_SECRET, env.CI_STATUS)
     if (pathname === "/status" || pathname === "/api/status") return statusResponse(request, env.CI_STATUS)
     if (pathname === "/api/funnel") {
       const response = await funnel(request, env)

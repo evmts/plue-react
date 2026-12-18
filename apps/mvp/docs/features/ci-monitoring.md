@@ -114,8 +114,39 @@ and provider delivery. Record time to receipt and acknowledgement separately.
    the recipient and record the two acknowledgement times in the private incident
    record. Never infer acknowledgement from opens, clicks or HTTP success.
 
+### Signed Resend delivery events
+
+Keep the outbound key restricted to sending. The default receipt source is
+the Resend API. For environments that use a sending-only key, use the
+[Resend webhook dashboard](https://resend.com/webhooks) and the following
+sequence. Test in staging before changing the live sender’s monitoring.
+
+1. Register `https://ci.smithers.sh/api/resend` on the production domain, or
+   the corresponding staging origin for a test. Select `email.delivered`,
+   `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`.
+   Limit delivery to the alert domain where available. Store the endpoint’s
+   signing secret as `RESEND_WEBHOOK_SECRET` on the **site** Worker. Set
+   `CI_SITE_RESEND_WEBHOOK=true` for that deployment. Never put the secret
+   in source, logs, chat, CLI arguments or the sender configuration.
+2. The endpoint returns 404 without the secret. It verifies the
+   [signed payload and timestamp](https://resend.com/docs/webhooks/verify-webhooks-requests)
+   before processing a single-recipient Smithers CI incident or recovery.
+   The site stores a delivery or failure marker for 48 hours in a separate
+   `resend:` key under `CI_STATUS`. The key uses a digest of provider ID and
+   recipient. The status route still reads only `health`.
+3. After validating a signed event, set `CI_OBSERVER_RESEND_WEBHOOK=true`
+   for the **observer** deployment. Verify `alertReceipts.source` is
+   `webhook` in the private heartbeat. The observer checks up to four due
+   receipts per tick for 24 hours. Delayed failures override deliveries.
+   A missing event remains unconfirmed. Previous API denials remain visible
+   during their original cooldown. Changing the source does not replay mail.
+4. Match a consented incident and recovery with provider events and the
+   intended inbox. Older batches require individual reconciliation. To
+   roll back, restore the API receipt source, disable the endpoint in
+   Resend and then remove the site flag and signing secret.
+
 The observer stores the provider reference only in its private SQLite ledger.
-It checks one receipt per idle minute, defers reads after access denial for a
+In API mode it checks one receipt per idle minute, defers reads after access denial for a
 day and stops polling after 24 hours or a definite result. It never resends
 on a failed read. A delayed, missing or unrecognized event stays unconfirmed.
 The counts cover retained records, not historical mail sent before tracking.

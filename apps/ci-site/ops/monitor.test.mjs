@@ -547,3 +547,39 @@ test("untrusted mail references never become URLs or appear in heartbeat data", 
   assert.equal(stream.get("heartbeat").alertReceipts.unconfirmed, 1)
   assert.doesNotMatch(JSON.stringify([...stream.values()]), /private-message/)
 })
+
+test("signed webhook facts match only accepted alerts for the configured recipient and never cause resends", async t => {
+  const { receiptKey } = await import("../receipt.ts")
+  const { tick, db, env, stream } = fixture(t)
+  const provider = "00000000-aaaa-4444-bbbb-000000000001"
+  const key = await receiptKey(provider, "ONCALL@example.com")
+  const other = await receiptKey(provider, "other@example.com")
+  const facts = new Map([[other + ":delivered", "1"]])
+  env.ALERT_RECEIPT_SOURCE = "webhook"
+  env.CI_STATUS.get = async name => facts.get(name) ?? null
+  let sends = 0, reads = 0
+  const run = time => tick(time, async () => { sends++; return { providerId: provider } }, async () => {
+    reads++
+    return new Response(null, { status: 403 })
+  })
+  run(now)
+  db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,'incident','offline')").run("event", now)
+  const receipts = () => stream.get("heartbeat").alertReceipts
+  for (const i of [0, 1]) await run(now + i * minute).delivery()
+  assert.equal(receipts().source, "webhook")
+  assert.equal(receipts().unconfirmed, 1)
+  facts.set(key + ":delivered", "1")
+  await run(now + 3 * minute).delivery()
+  assert.equal(receipts().delivered, 1)
+  const observed = receipts().lastDeliveryObservedAt
+  await run(now + 18 * minute).delivery()
+  assert.equal(receipts().lastDeliveryObservedAt, observed)
+  facts.set(key + ":failed", "1")
+  await run(now + 33 * minute).delivery()
+  await run(now + 48 * minute).delivery()
+  assert.equal(receipts().failed, 1)
+  assert.equal(receipts().delivered, 0)
+  assert.equal(sends, 1)
+  assert.equal(reads, 0)
+  assert.doesNotMatch(JSON.stringify([...stream.values()]), /00000000-aaaa|example.com|resend:/)
+})
