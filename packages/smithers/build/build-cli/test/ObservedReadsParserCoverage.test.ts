@@ -235,7 +235,8 @@ it("reports the real paths written by an observed step", () => {
   ], dir)
   const observed = ObservedReads.observe(trace, { root: dir, ignore: [], startedMs })
   expect(observed).not.toHaveProperty("refusal")
-  expect(ObservedReads.wrote(observed)).toEqual({ made: new Set([output]), touched: new Set([output]) })
+  const real = Fs.realpathSync(output)
+  expect(ObservedReads.wrote(observed)).toEqual({ made: new Set([real]), touched: new Set([real]) })
 })
 
 it("recognizes frozen lockfile installs through manager aliases", () => {

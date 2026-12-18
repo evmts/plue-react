@@ -103,8 +103,8 @@ describe("the tracer command", () => {
   it.skipIf(process.platform === "win32")("exits as the tracer exits when the command never ran", async () => {
     const { trace, tracer } = await tracing("exit 9")
     expect(run(ObservedReads.command(tracer, trace, ["/bin/sh", "-c", "exit 0"])).status).toBe(9)
-    expect(run(ObservedReads.command(Path.join(tracer, "missing"), trace, ["/bin/sh", "-c", "exit 0"])).status)
-      .toBe(127)
+    const missing = Path.join(Path.dirname(tracer), "missing")
+    expect(run(ObservedReads.command(missing, trace, ["/bin/sh", "-c", "exit 0"])).status).toBe(127)
   })
 
   it.skipIf(process.platform === "win32")("ends when the command ends, even while the tracer goes on", async () => {
@@ -3149,17 +3149,21 @@ describe("a path a record cannot hold as the run found it", () => {
 
   it("holds no count for a directory whose file system counts none", async () => {
     const { root } = await fixture()
-    const flat: ObservedReads.Io = {
+    const src = Path.join(root, "src")
+    const withLinks = (nlink: number): ObservedReads.Io => ({
       ...ObservedReads.defaultIo,
       lstat: (path) => {
         const stats = ObservedReads.defaultIo.lstat(path)
         return stats.isDirectory()
-          ? Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { nlink: 1 })
+          ? Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { nlink })
           : stats
       }
-    }
-    expect(ObservedReads.dirLinks(Path.join(root, "src"), [])).toBe(2)
-    expect(ObservedReads.dirLinks(Path.join(root, "src"), [], flat)).toBeUndefined()
+    })
+    // Some file systems count the two regular files in src as links too.
+    const actual = (await Fs.lstat(src)).nlink
+    expect(ObservedReads.dirLinks(src, [])).toBe(actual < 2 ? undefined : actual)
+    expect(ObservedReads.dirLinks(src, [], withLinks(2))).toBe(2)
+    expect(ObservedReads.dirLinks(src, [], withLinks(1))).toBeUndefined()
   })
 
   it("puts back no name in a repository's store, under any spelling or at any depth", () => {
