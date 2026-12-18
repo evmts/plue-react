@@ -195,7 +195,7 @@ export const saveExecutionSummary = (options: {
     const command = redact(summary.verb || "ci")
     const id = randomUUID().replaceAll("-", "")
 
-    const targets = summary.results.slice(0, maxTargets).map((row) => ({
+    const savedTarget = (row: Executor.TargetReport) => ({
       label: redact(row.label),
       status: row.status,
       durationMs: Math.max(0, Math.round(row.durationMs)),
@@ -205,11 +205,14 @@ export const saveExecutionSummary = (options: {
       ...(row.notStored === undefined ? {} : { notStored: boundText(redact, row.notStored, 1024) }),
       ...(row.error === undefined ? {} : { error: boundText(redact, row.error, 4096) }),
       ...(row.status === "failed" ? { fix: `Retry with smthrs ci ${redact(row.label)}` } : {})
-    }))
+    })
 
-    const failures = targets
+    // A failed target can fall outside the first page of target details.
+    const targets = summary.results.slice(0, maxTargets).map(savedTarget)
+    const failures = summary.results
       .filter((row) => row.status === "failed")
       .slice(0, maxFailures)
+      .map(savedTarget)
       .map((row) => ({
         label: row.label,
         durationMs: row.durationMs,

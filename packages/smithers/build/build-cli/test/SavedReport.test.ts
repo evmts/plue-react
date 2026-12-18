@@ -157,6 +157,43 @@ describe("build-cli SavedReport persistence", () => {
     expect(report.failures[0]!.fix).toBe("Retry with smthrs ci //pkg:lint")
   })
 
+  it.each([1, 51])("keeps late failures separate from the 500-target detail cap (failed = %i)", (failed) => {
+    const repo = makeTemp("build-cli-saved-repo-")
+    const state = makeTemp("build-cli-saved-state-")
+    git(repo, "init", "-q", "--initial-branch=main")
+    const secret = "private-token-value"
+    const hit = sampleSummary().results[0]!
+    const id = saveExecutionSummary({
+      workspaceRoot: repo,
+      environment: { PATH: process.env["PATH"], XDG_STATE_HOME: state, BUILD_API_TOKEN: secret },
+      summary: sampleSummary({
+        ok: false,
+        counts: { hit: 500, ran: 0, failed, skipped: 0 },
+        results: [
+          ...Array.from({ length: 500 }, (_, i) => ({ ...hit, label: `//pkg:hit${i}` })),
+          ...Array.from({ length: failed }, (_, i) => ({
+            ...hit,
+            label: `//pkg:failed${i}`,
+            status: "failed" as const,
+            error: `failure ${secret}`
+          }))
+        ]
+      })
+    })!
+    const base = join(state, "smithers-ci", "runs", createHash("sha256").update(realpathSync(repo)).digest("hex"))
+    const bytes = readFileSync(join(base, id, "1", "report.json"), "utf8")
+    expect(bytes).not.toContain(secret)
+    const saved = JSON.parse(bytes)
+    expect(saved.counts).toMatchObject({ total: 500 + failed, hit: 500, failed })
+    expect(saved.targets).toHaveLength(500)
+    expect(saved.failures).toHaveLength(Math.min(failed, 50))
+    expect(saved.failures[0]).toMatchObject({
+      label: "//pkg:failed0",
+      error: "failure [REDACTED]",
+      fix: "Retry with smthrs ci //pkg:failed0"
+    })
+  })
+
   it("enforces path confinement, suppression flags, non-git refusal, and pruning", () => {
     const repo = makeTemp("build-cli-guard-repo-")
     const home = makeTemp("build-cli-guard-home-")

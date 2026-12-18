@@ -177,6 +177,43 @@ describe("LocalReport redaction, decoding, and rendering", () => {
 })
 
 describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integration", () => {
+  it.each([1, 51])("counts every target and redacts late diagnostics (failed = %i)", async (failed) => {
+    const { root, env } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const secret = "private-token-value"
+    const id = saveLocalRunReport(root, { ...env, BUILD_API_TOKEN: secret }, {
+      runner: "smithers-ci",
+      command: "check",
+      ok: false,
+      startedAt: 0,
+      finishedAt: 1000,
+      targets: [
+        ...Array.from({ length: 500 }, (_, i) => ({ label: `//pkg:hit${i}`, status: "hit" as const, durationMs: 0 })),
+        ...Array.from({ length: failed }, (_, i) => ({
+          label: `//pkg:failed${i}`,
+          status: "failed" as const,
+          durationMs: 42,
+          exitCode: 2,
+          error: `failure ${secret}`
+        }))
+      ]
+    })!
+    const report = await runSavedController(["report", id, "--json"], root, env)
+    expect(report.code).toBe(1)
+    expect(report.out).not.toContain(secret)
+    const saved = decodeLocalReport(report.out)!
+    expect(saved.counts).toMatchObject({ total: 500 + failed, hit: 500, failed })
+    expect(saved.targets).toHaveLength(500)
+    expect(saved.failures).toHaveLength(Math.min(failed, 50))
+    expect(saved.failures[0]).toMatchObject({ label: "//pkg:failed0", error: "failure [withheld]", exitCode: 2 })
+    const status = await runSavedController(["status", id, "--json"], root, env)
+    expect(JSON.parse(status.out)).toMatchObject({
+      state: "failed",
+      counts: saved.counts,
+      failedTargets: expect.arrayContaining(["//pkg:failed0"])
+    })
+  })
+
   it("persists local CI runs, enforces privacy/guards, prunes oldest runs, and serves status/report/list", async () => {
     const { root, state, env } = makeEnv()
 

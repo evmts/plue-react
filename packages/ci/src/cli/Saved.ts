@@ -389,8 +389,10 @@ export function saveLocalRunReport(
       ...(target.error === undefined ? {} : { error: boundDiagnostic(target.error, env, 4096) }),
       ...(target.fix === undefined ? {} : { fix: boundDiagnostic(target.fix, env, 1024) })
     }))
-    const rawFailures = input.failures ?? targets
+    // Limit target details and failure diagnostics independently of the full run counts.
+    const rawFailures = input.failures?.slice(0, 50) ?? input.targets
       .filter((target) => target.status === "failed")
+      .slice(0, 50)
       .map((target): LocalRunFailure => ({
         label: target.label,
         durationMs: target.durationMs,
@@ -398,7 +400,7 @@ export function saveLocalRunReport(
         error: target.error || `${target.label} failed`,
         ...(target.fix === undefined ? {} : { fix: target.fix })
       }))
-    const failures: Array<LocalRunFailure> = rawFailures.slice(0, 50).map((failure) => ({
+    const failures: Array<LocalRunFailure> = rawFailures.map((failure) => ({
       label: redactLocalText(failure.label, env),
       durationMs: Math.max(0, Math.round(failure.durationMs)),
       ...(failure.exitCode === undefined ? {} : { exitCode: failure.exitCode }),
@@ -432,7 +434,7 @@ export function saveLocalRunReport(
         branch: context.branch,
         dirty: context.dirty
       },
-      counts: countsOf(targets),
+      counts: countsOf(input.targets),
       targets,
       failures
     })
