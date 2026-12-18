@@ -35,4 +35,4 @@ for (const entry of corpus) {
   times[entry.repo] = Object.fromEntries(raw.allChecks.map(({ workers, controlMs, priorityMs }) =>
     [workers, controlMs.map((ms, i) => [Math.round(ms / 1000), Math.round(priorityMs[i] / 1000)])]))
 }
-writeFileSync(new URL("./failure-times.json", import.meta.url), JSON.stringify(times) + "\n")
+writeFileSync(new URL("./failure-times.json", import.meta.url), JSON.stringify(times, null, 2) + "\n")
