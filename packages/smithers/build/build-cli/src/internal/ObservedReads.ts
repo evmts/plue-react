@@ -2574,8 +2574,18 @@ const readTrace = (
       case "getdents":
       case "getdents64": {
         const path = baseOf(args[0])
-        if (path === undefined) refusals.add("its trace does not name a directory it listed")
-        else if (!own(path) && !hushed.has(pid)) first(listed, path, entered)
+        if (path === undefined) {
+          // A descriptor may have been reused. Never substitute an earlier path, or log unparsed trace text.
+          const descriptor = /^\d+$/.test(args[0] ?? "") ? "descriptor without a path" : "unreadable descriptor"
+          const outcome = failed
+            ? "failed"
+            : !ok
+            ? "no answer"
+            : result === "0"
+            ? "end of directory"
+            : "returned entries"
+          refusals.add(`its trace does not name a directory it listed (${name}, ${descriptor}, ${outcome})`)
+        } else if (!own(path) && !hushed.has(pid)) first(listed, path, entered)
         return
       }
       case "execve":

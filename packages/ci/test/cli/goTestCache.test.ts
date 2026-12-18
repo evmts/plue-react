@@ -154,7 +154,7 @@ const runner = (base: string, source: string) => {
       }
     })
     const record = JSON.parse(readFileSync(results, "utf8")) as {
-      readonly recorder?: { readonly name: string }
+      readonly recorder?: ReplayReport["recorder"]
       readonly results: ReadonlyArray<{
         readonly label: string
         readonly status: string
@@ -166,7 +166,7 @@ const runner = (base: string, source: string) => {
       code: ran.status,
       statuses: Object.fromEntries(record.results.map((result) => [result.label, result.status])),
       cache: {
-        recorder: record.recorder?.name,
+        recorder: record.recorder,
         reasons: record.results.map(({ label, status, notReused, notStored }) => ({
           label,
           status,
@@ -201,13 +201,14 @@ describe.skipIf(!hasGo)("a Go test that reads a file through a child process", (
     if (observes) {
       expect(
         docs!.normal.counts,
-        JSON.stringify(
-          docs!.normal.notReused?.map(({ step, reason, kept }) => ({
+        JSON.stringify({
+          recorder: report.recorder,
+          reasons: docs!.normal.notReused?.map(({ step, reason, kept }) => ({
             step,
             reason,
             kept
           }))
-        )
+        })
       ).toMatchObject({ hit: 1, ran: 0 })
     }
   }, 540_000)
@@ -268,7 +269,7 @@ describe.skipIf(!hasGo)("a Go test that reads a file through a child process", (
       // and no archive holds a result of a test.
       const archives = filesUnder(state).filter((name) => name.endsWith(".tar"))
       const ofHome = archives.filter((name) => name.endsWith(".machine.tar"))
-      expect(ofHome).toHaveLength(1)
+      expect(ofHome, JSON.stringify(first.cache)).toHaveLength(1)
       const listed = spawnSync("tar", ["-tf", join(state, ofHome[0]!)], {
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024

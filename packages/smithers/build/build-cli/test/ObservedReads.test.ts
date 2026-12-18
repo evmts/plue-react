@@ -557,7 +557,21 @@ describe("reading a trace", () => {
     expect(trace.refusals).toEqual([])
     expect(paths(trace.listed)).toEqual(["/w/dir", "/w/old"])
     expect(read("100 getdents64(3, 0x55d0 /* 3 entries */, 32768) = 80").refusals)
-      .toEqual(["its trace does not name a directory it listed"])
+      .toEqual([
+        "its trace does not name a directory it listed (getdents64, descriptor without a path, returned entries)"
+      ])
+    expect(read("100 getdents64() = 0").refusals)
+      .toEqual(["its trace does not name a directory it listed (getdents64, unreadable descriptor, end of directory)"])
+    for (
+      const [answer, outcome] of [
+        ["0", "end of directory"],
+        ["-1 EBADF (Bad file descriptor)", "failed"],
+        ["? ERESTARTSYS", "no answer"]
+      ]
+    ) {
+      expect(read(`100 getdents(7, 0x55d0, 32768) = ${answer}`).refusals)
+        .toEqual([`its trace does not name a directory it listed (getdents, descriptor without a path, ${outcome})`])
+    }
   })
 
   // click's tests make a directory named with a newline. strace -y escapes a descriptor's path as it does a quoted
@@ -571,7 +585,7 @@ describe("reading a trace", () => {
     expect(paths(trace.listed)).toEqual(["/w/a\nb\"c<d>e\\f", "/w/g<h>\ti"])
     // An escape no tracer writes names no path.
     expect(read("100 getdents64(3</w/bad\\q>, 0x55d0 /* 2 entries */, 32768) = 48").refusals)
-      .toEqual(["its trace does not name a directory it listed"])
+      .toEqual(["its trace does not name a directory it listed (getdents64, unreadable descriptor, returned entries)"])
   })
 
   it("notes each program a run starts and each one it looks for", () => {
