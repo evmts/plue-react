@@ -143,31 +143,71 @@ describe("Cloudflare R2 publisher and agent lookup CLI", () => {
   })
 
   it("looks up flows by exact id, demo id, and keyword with R2 URLs and text summary", async () => {
-    const matrix = generateVerificationMatrix({ repoRoot: REPO_ROOT })
-    const r2Manifest = await syncDemosToR2({
-      repoRoot: REPO_ROOT,
-      config: {
-        bucketName: "smithers-release-demos",
-        prefix: "release-review",
-        publicBaseUrl: "https://demos.smithers.sh",
-        region: "auto",
-        dryRun: true,
-        includeReviewApp: false
-      }
-    })
+    const tmp = mkdtempSync(join(tmpdir(), "smithers-lookup-test-"))
+    try {
+      const catalogPath = join(tmp, "catalog.json")
+      writeFileSync(
+        catalogPath,
+        JSON.stringify({
+          schemaVersion: 1,
+          generatedAt: "2026-12-18T00:00:00.000Z",
+          gitSha: "deadbeef",
+          demos: [
+            {
+              schemaVersion: 1,
+              id: "ci-cli-walkthrough",
+              title: "Smithers CI CLI Code Walkthrough",
+              summary: "Walkthrough of smithers-ci CLI",
+              lane: "ci",
+              category: "code-walkthrough",
+              adapter: "code-walkthrough",
+              featureSrcs: ["packages/ci/bin/smithers-ci.mjs"],
+              narration: [],
+              artifacts: {
+                mp4: "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.mp4",
+                gif: "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.gif",
+                vtt: "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.vtt",
+                posterPng: "demos/out/ci-cli-walkthrough/ci-cli-walkthrough.poster.png"
+              },
+              durationSeconds: 30,
+              resolution: { width: 1920, height: 1080 },
+              fps: 30,
+              streams: { videoCodec: "h264", audioCodec: "aac", hasAudio: true, sampleRateHz: 48000 },
+              generatedAt: "2026-12-18T00:00:00.000Z",
+              gitSha: "deadbeef",
+              contentHash: "0000000000000000"
+            }
+          ]
+        })
+      )
+      const matrix = generateVerificationMatrix({ repoRoot: REPO_ROOT, catalogPath })
+      const r2Manifest = await syncDemosToR2({
+        repoRoot: REPO_ROOT,
+        config: {
+          bucketName: "smithers-release-demos",
+          prefix: "release-review",
+          publicBaseUrl: "https://demos.smithers.sh",
+          region: "auto",
+          dryRun: true,
+          includeReviewApp: false
+        }
+      })
 
-    const byDemo = lookupFlows({ query: "ci-cli-walkthrough", matrix, r2Manifest })
-    assert.equal(byDemo.totalMatches, 1)
-    assert.equal(byDemo.matches[0]?.flowId, "ci-inventory-apply")
-    const text = formatLookupText(byDemo)
-    assert.ok(text.includes("ci-inventory-apply"))
-    assert.ok(text.includes("A:PASS"))
+      const byDemo = lookupFlows({ query: "ci-cli-walkthrough", matrix, r2Manifest })
+      assert.equal(byDemo.totalMatches, 1)
+      assert.equal(byDemo.matches[0]?.flowId, "ci-inventory-apply")
+      const text = formatLookupText(byDemo)
+      assert.ok(text.includes("ci-inventory-apply"))
+      assert.ok(text.includes("A:PASS"))
 
-    const byStripe = lookupFlows({ query: "stripe", matrix, r2Manifest })
-    assert.ok(byStripe.totalMatches >= 1)
-    assert.ok(byStripe.matches.some((m) => m.flowId === "billing-stripe-ledger"))
+      const byStripe = lookupFlows({ query: "stripe", matrix, r2Manifest })
+      assert.ok(byStripe.totalMatches >= 1)
+      assert.ok(byStripe.matches.some((m) => m.flowId === "billing-stripe-ledger"))
 
-    const all = lookupFlows({ query: "all", matrix, r2Manifest })
-    assert.equal(all.totalMatches, 11)
+      const all = lookupFlows({ query: "all", matrix, r2Manifest })
+      assert.equal(all.totalMatches, 11)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })
