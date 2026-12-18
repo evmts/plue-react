@@ -19,4 +19,10 @@ exact version for the five direct declarations and the Alchemy extension.
 This keeps a single copy without overriding an upstream requirement.
 
 The workspace boundary check, both lockfile checks and 17 Cloud tests
-passed locally. A clean install and full application builds remain CI checks.
+passed locally. GitHub passed the frozen install with scripts disabled.
+Full application builds remain CI checks.
+
+The infrastructure target `//packages/smithers/build/infra:bench` now depends
+on a generated source group for the fuzz package. Regenerating the target
+index added that group and its single dependent edge. The eight target index tests and the drift check
+passed against all 2,851 entries.

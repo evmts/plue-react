@@ -103535,6 +103535,7 @@
     "outputs": [],
     "dependencies": [
       "//packages/smithers/build/build-cli:sourceFiles",
+      "//packages/smithers/build/infra:sources-packages-fuzz",
       "//packages/smithers/build/infra:sources-packages-smithers-agent-harness",
       "//packages/smithers/build/infra:sources-packages-smithers-agent-model",
       "//packages/smithers/build/infra:sources-packages-smithers-agent-registry",
@@ -104148,6 +104149,35 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/src/vibelang-eslint.d.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/build/infra/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/build/infra:sources-packages-fuzz",
+    "package": "packages/smithers/build/infra",
+    "name": "sources-packages-fuzz",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/fuzz/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/fuzz/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/fuzz/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
       }
     ],
     "outputs": [],
