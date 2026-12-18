@@ -94,3 +94,27 @@ export function settlement(id: string, session: Record<string, unknown>, dispute
   const reversal = Math.ceil(facts.amountMicroUsd * Math.min(loss, facts.total) / facts.total)
   return { ...facts, state: "paid", intent: intentId, charge: chargeId, reversal }
 }
+
+export interface InventoryPage {
+  next: string | null
+  paid: { id: string; intent: string | null; amount: number | null }[]
+}
+
+// Paginate over every session, including unrelated products. Only retain paid compute references.
+/** @throws {never} */
+export function inventory(value: unknown, after: string | null): InventoryPage | undefined {
+  const page = record(value)
+  if (typeof page.has_more !== "boolean" || !Array.isArray(page.data)) return
+  const paid: InventoryPage["paid"] = []
+  let last: string | null = null
+  for (const item of page.data) {
+    const obj = record(item)
+    last = reference(obj.id)
+    if (!last || last === after) return
+    const meta = record(obj.metadata)
+    if (obj.payment_status !== "paid" || !meta.pack_id || !meta.person_id) continue
+    paid.push({ id: last, intent: reference(obj.payment_intent), amount: paidFacts(obj)?.amountMicroUsd ?? null })
+  }
+  if (page.has_more && !last) return
+  return { next: page.has_more ? last : null, paid }
+}

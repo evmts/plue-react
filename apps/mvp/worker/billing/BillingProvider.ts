@@ -1,4 +1,4 @@
-import type { Receipt, Settlement } from "./PaymentFacts.ts"
+import type { InventoryPage, Receipt, Settlement } from "./PaymentFacts.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { ComputePackId } from "../../src/features/billing/contract.ts"
 
@@ -59,6 +59,7 @@ export type VerifiedWebhookEvent = TopUpWebhookEvent | IgnoredWebhookEvent | (Re
 
 export interface BillingProviderService {
   readonly configured: boolean
+  readonly inventory: (after: string | null) => Effect.Effect<InventoryPage, BillingProviderError>
   readonly inspect: (id: string) => Effect.Effect<Settlement, BillingProviderError>
   readonly createCheckoutSession: (
     request: CheckoutRequest,
@@ -79,6 +80,7 @@ export const disabledLayer: Layer.Layer<BillingProvider> = Layer.succeed(
   BillingProvider,
   BillingProvider.of({
     configured: false,
+    inventory: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
     inspect: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
     createCheckoutSession: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
     verifyWebhook: () => Effect.fail(new BillingWebhookError({ code: "not_configured" })),

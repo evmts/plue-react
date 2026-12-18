@@ -171,6 +171,32 @@ export const apply = effect (ticket: Ticket, facts: Settlement) => {
   })
 }
 
+// Independent provider inventory catches even a database restore that lost both the order and callback.
+// Persist the page with its cursor. Never infer the beneficiary of an unmatched charge.
+export const audit = effect {
+  const sql = try SqlClient.SqlClient
+  const provider = try BillingProvider
+  const [cursor] = try sql<{ after: string | null; revision: string }>`
+    SELECT after_id AS "after", revision::text AS revision FROM compute_audit_progress WHERE next_check<=now()`
+  if (!cursor) return
+  const page = try provider.inventory(cursor.after).pipe(Effect.timeout("10 seconds"))
+  try sql.withTransaction(effect {
+    const [won] = try sql`UPDATE compute_audit_progress SET revision=revision+1,after_id=${page.next},
+      started_at=CASE WHEN ${page.next}::text IS NULL THEN NULL ELSE coalesce(started_at,now()) END,
+      last_page=now(),last_complete=CASE WHEN ${page.next}::text IS NULL THEN now() ELSE last_complete END,
+      next_check=CASE WHEN ${page.next}::text IS NULL THEN now()+interval '1 hour' ELSE now() END
+      WHERE revision=${cursor.revision}::bigint RETURNING singleton`
+    if (!won || !page.paid.length) return
+    const rows = try Effect.sync(() => JSON.stringify(page.paid))
+    try sql`INSERT INTO compute_paid_inventory (session_id,payment_intent,amount_micro_usd)
+      SELECT id,intent,amount FROM jsonb_to_recordset(${rows}::jsonb) AS p(id text,intent text,amount bigint)
+      ON CONFLICT(session_id) DO NOTHING`
+    try sql`UPDATE compute_checkout_sessions SET next_check=now() WHERE person_id IS NOT NULL
+      AND (status='pending' OR payment_intent IS NULL)
+      AND id IN (SELECT id FROM jsonb_to_recordset(${rows}::jsonb) AS p(id text))`
+  })
+}
+
 export const reconcile = effect (event: string) => {
   const sql = try SqlClient.SqlClient
   const provider = try BillingProvider
@@ -213,11 +239,12 @@ export const reconcile = effect (event: string) => {
     try Effect.forEach(orders, row => create(row.id).pipe(
       Effect.catch(() => Effect.logError("billing.order.retry_failed")),
     ), { discard: true })
+    try audit.pipe(Effect.catch(() => Effect.logError("billing.inventory.failed")))
     const [count] = try sql<{ n: number }>`SELECT count(*)::int AS n FROM compute_payment_review`
+    try Effect.logInfo("billing.reconciliation.complete")
     if (count && count.n > 0) try Effect.logError("billing.reconciliation.review").pipe(Effect.annotateLogs({ cases: count.n }))
   }
 }
-
 
 export const receiptStatus = effect (id: string, person: string) => {
   const sql = try SqlClient.SqlClient

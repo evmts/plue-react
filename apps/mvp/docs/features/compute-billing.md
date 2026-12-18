@@ -16,7 +16,7 @@ The public Cloud page uses the same Postgres balance as ChatApi. Preview access 
 For activation, configure the following in the deployment environments.
 
 1. Bind the same high-entropy `CLOUD_LEASE_KEY` (at least 32 characters) to ShApi and ChatApi. Only the service binding calls `POST /api/billing/cloud-lease`. Keep this key available until all outstanding sessions have settled.
-2. Apply migration 0144 before the billing workers start. Configure a separate test merchant environment with both Stripe secrets and the event list below. Start with no eligible buyers, then approve one test account.
+2. Apply migrations 0144 and 0145 before the billing workers start. Configure a separate test merchant environment with both Stripe secrets and the event list below. Start with no eligible buyers, then approve one test account.
 3. Deploy ChatApi and the matching ShApi, sandbox image and site. Check the production `CHAT_API_SERVICE` binding, session cookies and approved repository list. Set an R2 expiration policy scoped to `cloud-cache/` only. Other prefixes hold durable workspace data.
 4. Verify a test top-up and duplicate delivery, start a paid fork from a ready preview, run a cacheable build and stop early. Confirm the credit returned in recent activity and a cache hit on a second fork of the same source. Let the second session expire with the browser closed and check the container has stopped and the total charge is capped.
 
@@ -44,7 +44,7 @@ Checkout starts disabled. Use distinct databases, Stripe credentials, webhook se
 
 | Variable | Purpose |
 |---|---|
-| `STRIPE_SECRET_KEY` | Create and retrieve Checkout Sessions, read expanded charges and list disputes |
+| `STRIPE_SECRET_KEY` | Create, list and retrieve Checkout Sessions, read expanded charges and list disputes |
 | `STRIPE_WEBHOOK_SECRET` | Verify callbacks at `https://smithers.sh/api/billing/webhook` |
 | `COMPUTE_BUYER_GITHUB_IDS` | Comma-separated numeric GitHub account IDs approved to buy compute. Empty pauses new checkout requests |
 | `COMPUTE_TAX_MODE` | Set `automatic` after configuring Stripe Tax or `manual` only after finance approves collecting no tax in Checkout. Other values close sales |
@@ -65,7 +65,8 @@ Register Checkout events `checkout.session.completed`, `checkout.session.async_p
 
 ## Reconciliation and incident response
 
-- Route `billing.reconciliation.start_failed`, `billing.payment.failed`, `billing.inspect.failed` and `billing.reconciliation.review` logs to an on-call operator. Alert on a missing cron heartbeat. Check the following at least daily and after an outage.
+- An independent [Stripe session inventory](https://docs.stripe.com/api/checkout/sessions/list) scans 50 sessions per scheduled run, saves its cursor atomically and starts over an hour after reaching the end. This catches restored databases and missed events even if the original local order is missing. Only references and quoted credit for paid compute persist. An unmatched payment creates a review item and never grants credit by itself. Track `last_page` and `last_complete` in `compute_audit_progress`. An initial scan that never starts needs an external monitor.
+- Route `billing.inventory.failed`, `billing.reconciliation.start_failed`, `billing.payment.failed`, `billing.inspect.failed` and `billing.reconciliation.review` logs to an on-call operator. Alert if `billing.reconciliation.complete` is absent for 15 minutes while Stripe is configured. Check the following at least daily and after an outage.
 
 ```sql
 SELECT source, reference, reason FROM compute_payment_review ORDER BY source, reference;

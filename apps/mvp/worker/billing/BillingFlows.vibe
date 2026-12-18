@@ -150,7 +150,9 @@ const work = {
   payload: { operation: Schema.Literals(["create", "reconcile"]), id: Schema.String },
   success: Schema.Boolean,
   error: BillingStoreUnavailable,
-  capabilities: ["db:write:compute_accounts", "db:write:compute_ledger", "db:write:compute_orders", "net:stripe"],
+  capabilities: ["db:write:compute_accounts", "db:write:compute_ledger", "db:write:compute_orders",
+    "db:write:compute_checkout_sessions", "db:write:compute_receipts", "db:write:compute_audit_progress",
+    "db:write:compute_paid_inventory", "net:stripe"],
 }
 const ProcessPayment = Action.make("billing/ProcessPayment", { ...work, retryPolicy: BILLING_RETRY })
 export const Payment = Flow.make("billing/Payment", {

@@ -190,6 +190,24 @@ describe("Billing browser store", () => {
     expect(view.queries.state.get(BILLING)?.status).toBe("failed")
   })
 
+  test("a grant reuses its key on interruption and releases it after a confirmed conflict", async () => {
+    const keys: string[] = []
+    const view = await makeStore(req => {
+      keys.push(req.headers["idempotency-key"]!)
+      return Effect.succeed(HttpClientResponse.fromWeb(req, keys.length === 2
+        ? Response.json({ code: "grant_conflict" }, { status: 409 }) : new Response(null, { status: 503 })))
+    })
+    await view.queries.state.preload()
+    const request = { login: "octocat", amountUsd: 10, note: "" }
+    await view.actions.grant(request)
+    await view.actions.grant({ ...request, amountUsd: 25 })
+    expect(view.queries.state.get(BILLING)?.grantStatus).toContain("Check its ledger entry")
+    await view.actions.grant(request)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
   test("handles checkout and grant error paths cleanly", async () => {
     let mode: "503" | "500plain" | "500empty" | "400" | "404" | "403" | "badjson" | "badschema" | "net" = "503"
     const view = await makeStore((req) => {

@@ -9,7 +9,7 @@ import * as Store from "./BillingStore.vibe"
 import * as Flows from "./BillingFlows.vibe"
 import * as Recovery from "./Recovery.vibe"
 import { BillingProvider } from "./BillingProvider.ts"
-import { settlement } from "./PaymentFacts.ts"
+import { inventory, settlement } from "./PaymentFacts.ts"
 import * as Stripe from "./StripeProvider.vibe"
 import { computeStripeHmacHex } from "./StripeCrypto.ts"
 
@@ -53,7 +53,7 @@ test("verified lifecycle events persist only normalized references", async () =>
 })
 
 test("lost delivery, duplicate events, stale reads, spent funds, refunds, restoration and account closure", async () => {
-  const stripe = provider(() => paid())
+  const stripe = provider(url => url.includes("/sessions?") ? { has_more:false, data:[paid()] } : paid())
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const db = Layer.succeed(SqlClient.SqlClient, sql)
@@ -75,6 +75,7 @@ test("lost delivery, duplicate events, stale reads, spent funds, refunds, restor
     expect(yield* Store.balanceOf(person)).toBe(10_000_000)
     expect(yield* sql`SELECT total_cents,tax_cents FROM compute_checkout_sessions`).toEqual([{total_cents:1080,tax_cents:80}])
     expect(yield* sql`SELECT * FROM compute_payment_review`).toEqual([])
+    expect(yield* sql`SELECT session_id FROM compute_paid_inventory`).toEqual([{session_id:"cs_checkout"}])
     yield* Recovery.receive({ ...event,eventId:"evt_2" })
     yield* Recovery.reconcile("evt_2")
     expect(yield* Store.balanceOf(person)).toBe(10_000_000)
@@ -108,10 +109,17 @@ test("lost delivery, duplicate events, stale reads, spent funds, refunds, restor
     expect(yield* Store.balanceOf(person)).toBe(0)
     yield* change(0)
     expect(yield* Store.balanceOf(person)).toBe(10_000_000)
+    const usage = crypto.randomUUID()
+    expect(yield* Store.cloudLease(person,usage,900,null)).toBe(200)
+    expect(yield* Store.balanceOf(person)).toBe(9_910_000)
+    expect(yield* Store.cloudLease(person,usage,900,600)).toBe(200)
+    expect(yield* Store.cloudLease(person,usage,900,600)).toBe(200)
+    expect(yield* Store.balanceOf(person)).toBe(9_940_000)
     yield* sql`DELETE FROM people WHERE id=${person}::uuid`
+    expect(yield* sql`SELECT * FROM compute_payment_review`).toEqual([])
     expect(yield* sql`SELECT person_id, checkout_url FROM compute_orders`).toEqual([{person_id:null,checkout_url:null}])
     expect(yield* sql`SELECT person_id,status FROM compute_checkout_sessions`).toEqual([{person_id:null,status:"completed"}])
-    expect(yield* sql`SELECT sum(amount_micro_usd)::int AS sum FROM compute_ledger WHERE person_id IS NULL`).toEqual([{sum:10_000_000}])
+    expect(yield* sql`SELECT sum(amount_micro_usd)::int AS sum FROM compute_ledger WHERE person_id IS NULL`).toEqual([{sum:9_940_000}])
   })).pipe(Effect.provide(stripe), Effect.provide(Db.layer("payment-recovery"))))
 }, 60000)
 
@@ -140,4 +148,38 @@ test("a failed read cannot starve expiry or restart a stale order", async () => 
       { reason: "provider_unavailable" }, { reason: "verify_original_order" },
     ])
   })).pipe(Effect.provide(api),Effect.provide(Db.layer("payment-outage"))))
+}, 60000)
+
+test("independent inventory resumes after failure and flags lost local history without minting credit", async () => {
+  const requested: string[] = []
+  let fail = true
+  const stripe = provider(url => {
+    requested.push(url)
+    if (!url.includes("starting_after")) return { has_more:true, data:[
+      { id:"cs_other_product", payment_status:"paid", metadata:{}, customer_email:"discard" },
+      { ...paid(),id:"cs_open",payment_status:"unpaid" },
+    ] }
+    if (fail) return { has_more:true, data:[] }
+    return { has_more:false, data:[paid()] }
+  })
+  expect(inventory({has_more:true,data:[paid()]}, "cs_checkout")).toBeUndefined()
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* Recovery.audit
+    expect(yield* sql`SELECT * FROM compute_paid_inventory`).toEqual([])
+    expect((yield* Effect.result(Recovery.audit))._tag).toBe("Failure")
+    expect(yield* sql`SELECT after_id FROM compute_audit_progress`).toEqual([{after_id:"cs_open"}])
+    fail = false
+    yield* Recovery.audit
+    yield* Recovery.audit
+    expect(requested).toHaveLength(3)
+    expect(requested[1]).toContain("starting_after=cs_open")
+    expect(requested[1]).toBe(requested[2])
+    expect(yield* sql`SELECT after_id,last_complete IS NOT NULL AS done FROM compute_audit_progress`)
+      .toEqual([{after_id:null,done:true}])
+    expect(yield* sql`SELECT * FROM compute_payment_review`).toEqual([
+      {source:"provider",reference:"cs_checkout",reason:"verify_paid_session"},
+    ])
+    expect(yield* sql`SELECT * FROM compute_ledger`).toEqual([])
+  })).pipe(Effect.provide(stripe),Effect.provide(Db.layer("payment-inventory"))))
 }, 60000)

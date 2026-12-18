@@ -227,6 +227,11 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
                 body._tag === "Success"
                   ? Option.getOrElse(decodeCode(body.success), () => ({ code: "failed" })).code
                   : "failed"
+              if (code === "grant_conflict") {
+                try Effect.sync(() => keys.forget("grant"))
+                try patch({ grantSaving: false, grantStatus: "The earlier grant differs. Check its ledger entry before submitting a new grant." })
+                return
+              }
               const msg = code === "not_found" ? "User not found (they must sign in once first)." : `Refused (${code}).`
               try Effect.logWarning("billing.grant.start").pipe(Effect.annotateLogs({ outcome: code, status: res.success.status }))
               try patch({ grantSaving: false, grantStatus: msg })

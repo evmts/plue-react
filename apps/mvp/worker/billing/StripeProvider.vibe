@@ -1,6 +1,6 @@
 import { Clock, Config, Effect, Layer, Option, Redacted } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { lifecycle, paidFacts, receipt, record, reference, settlement, type Settlement } from "./PaymentFacts.ts"
+import { inventory, lifecycle, paidFacts, receipt, record, reference, settlement, type Settlement } from "./PaymentFacts.ts"
 import {
   BillingProvider,
   BillingProviderError,
@@ -103,6 +103,14 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
     return try response.json.pipe(Effect.mapError(() => new BillingProviderError({ code: "invalid_response" })))
   }
 
+  const listPaid = effect (after: string | null) => {
+    if (after !== null && !reference(after)) throw new BillingProviderError({ code: "invalid_response" })
+    const suffix = after ? "&starting_after=" + after : ""
+    const page = inventory(try get("/v1/checkout/sessions?limit=50" + suffix), after)
+    if (!page) throw new BillingProviderError({ code: "invalid_response" })
+    return page
+  }
+
   const inspect = (id: string): Effect.Effect<Settlement, BillingProviderError> =>
     effect {
       if (!reference(id)) throw new BillingProviderError({ code: "invalid_response" })
@@ -173,6 +181,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
     BillingProvider,
     BillingProvider.of({
       configured: Option.isSome(cfg.webhookSecret),
+      inventory: after => runHttp(listPaid(after)),
       inspect,
       createCheckoutSession,
       verifyWebhook,
@@ -190,6 +199,7 @@ export const fromOption = (
       BillingProvider,
       BillingProvider.of({
         configured: false,
+        inventory: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
         inspect: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
         createCheckoutSession: () => Effect.fail(new BillingProviderError({ code: "not_configured" })),
         verifyWebhook: () => Effect.fail(new BillingWebhookError({ code: "not_configured" })),
