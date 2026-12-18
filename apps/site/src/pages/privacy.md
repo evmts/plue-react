@@ -24,8 +24,6 @@ updated: December 18, 2026
 
 We use your email and public GitHub repository URL to review your [Cloud invitation request](https://ci.smithers.sh/invite) and contact you about it. For consulting inquiries, we use your name, email, service selection and message to respond. Cloudflare stores these forms privately for 90 days after each record was last saved. Email [support@smithers.sh](mailto:support@smithers.sh) to withdraw a request.
 
-To measure how people use the CI site, we count steps such as requesting an invitation using a daily hash of a random browser identifier. The site skips this measurement when your browser sends Do Not Track or Global Privacy Control. When processing activity, we remove records older than the current day and the preceding 30 days.
-
 ## How your code is handled
 
 Cloud forks use a workspace that loads repository files on demand and keeps fork edits separately. We store build results and output files to reuse them across your paid forks of the same source workspace. We record session times, credit reservations, payment references, taxes, refunds, disputes and adjustments to calculate your balance and resolve billing issues. Stripe processes card payments.
