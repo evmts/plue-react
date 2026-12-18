@@ -84,12 +84,14 @@ const location = (frame: string): string | undefined => {
 
 /** A `file://` url reported as a frame path, as an ordinary path. @private */
 const normalize = (path: string): string =>
-  path.startsWith("file://") ? decodeURIComponent(path.slice("file://".length)) : path
+  path.startsWith("file://")
+    ? decodeURIComponent(path.slice("file://".length)).replace(/^\/(?=[A-Za-z]:[\\/])/, "")
+    : path
 
-// Windows loaders record native paths, while V8 frames may use a file URL
-// (/D:/...) or forward slashes. Keep the author's path spelling for display.
+// Normalize drive-letter case and separators only on absolute Windows paths.
+// Preserve the spelling of the author's path for display and the case of every directory.
 const sourceKey = (path: string): string =>
-  /^\/?[A-Za-z]:[\\/]/.test(path) ? path.replace(/^\//, "").replaceAll("\\", "/") : path
+  /^[A-Za-z]:[\\/]/.test(path) ? path.charAt(0).toUpperCase() + path.slice(1).replaceAll("\\", "/") : path
 
 /**
  * Where bytes a host evaluated from one file were read from. @private

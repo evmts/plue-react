@@ -167,13 +167,33 @@ describe("declaration provenance parsing", () => {
     })
   })
 
-  it("maps Windows file URL and slash frames to the retained declaration", () => {
+  it("matches drive letters and separators across Windows paths and file URLs", () => {
     const entry = "D:\\approved\\flow.ts"
-    const release = Graph.evaluatedFrom("D:\\work space\\scratch.ts", entry)
-    try {
-      for (const path of ["file:///D:/work%20space/scratch.ts", "D:/work space/scratch.ts"]) {
-        expect(DeclarationSite.parseFrame(`    at declare (${path}:9:3)`)).toEqual({ path: entry, line: 9 })
+    const frames = ["file:///D:/work%20space/scratch.ts", "d:/work space/scratch.ts", "d:\\work space\\scratch.ts"]
+    for (const evaluated of frames) {
+      const release = Graph.evaluatedFrom(evaluated, entry)
+      try {
+        for (const path of frames) {
+          expect(DeclarationSite.parseFrame(`    at declare (${path}:9:3)`)).toEqual({ path: entry, line: 9 })
+        }
+      } finally {
+        release()
       }
+      expect(DeclarationSite.parseFrame(`at ${evaluated}:9:3`)?.path).toBe(
+        evaluated.startsWith("file:") ? "D:/work space/scratch.ts" : evaluated
+      )
+    }
+  })
+
+  it.each([
+    ["D:/Case/File.ts", "d:/case/File.ts"],
+    ["D:/Case/File.ts", "/D:/Case/File.ts"],
+    ["/D:/Case/File.ts", "/d:/Case/File.ts"],
+    ["D:relative.ts", "d:relative.ts"]
+  ])("keeps %s distinct from %s", (evaluated, other) => {
+    const release = Graph.evaluatedFrom(evaluated, "D:/approved/flow.ts")
+    try {
+      expect(DeclarationSite.parseFrame(`at ${other}:2:1`)?.path).toBe(other)
     } finally {
       release()
     }
