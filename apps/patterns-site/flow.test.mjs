@@ -150,7 +150,7 @@ const cards = catalog.sections.flatMap(section => section.items)
 const pattern = name => patternFlow(cards.find(card => card.name === name))
 
 test("every catalog card opens an independent editable draft with a complete skill export", () => {
-  assert.deepEqual(catalog.sections.map(section => section.items.length), [26, 53, 77])
+  assert.deepEqual(catalog.sections.map(section => section.items.length), [46, 67, 95])
   for (const card of cards) {
     const source = JSON.stringify(card)
     const flow = patternFlow(card)
@@ -462,7 +462,7 @@ test("skill frontmatter, named trigger inputs, and structured output formats rou
   assert.equal(exportSkill(reimported).markdown, exported.markdown)
 })
 
-test("all 156 patterns round-trip through SKILL.md import, Smithers TS codegen, install commands, ZIP, and tags", () => {
+test("all catalog patterns round-trip through SKILL.md import, Smithers TS codegen, install commands, ZIP, and tags", () => {
   for (const section of catalog.sections) {
     for (const card of section.items) {
       const flow = patternFlow(card)

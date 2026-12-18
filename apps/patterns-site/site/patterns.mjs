@@ -92,7 +92,91 @@ const primitives = {
     result("Typed output", "Validate the result against the supplied schema and return it as JSON.")),
   "Workflow-owned UI": input("Live run state and controls to expose.",
     task("Describe panel", "Choose status fields and allowed controls for this run."),
-    result("Browser view", "Produce the run's read-only HTML status panel and control declarations."))
+    result("Browser view", "Produce the run's read-only HTML status panel and control declarations.")),
+  "Race (first to settle)": input("A task with three competing execution strategies.",
+    parallelWork("Race branches", ["Branch A", "Branch B", "Branch C"], "Attempt the task independently so the first branch to settle wins."),
+    result("Winner", "Keep the first settled branch's recorded outcome and note cancelled contenders.")),
+  "Hedging (first to succeed)": input("A latency-sensitive request and backup routes.",
+    parallelWork("Hedged attempts", ["Primary", "Hedge A", "Hedge B"], "Attempt the request independently and report success or transient error."),
+    result("First success", "Return the first successful result and ignore transient losing failures.")),
+  "Quorum (k-of-n join)": input("A decision requiring k-of-n independent confirmations.",
+    parallelWork("Quorum lanes", ["Lane 1", "Lane 2", "Lane 3"], "Evaluate the request independently and return a typed verdict."),
+    result("Quorum result", "Proceed once two of three lanes succeed; fail early if quorum becomes impossible.")),
+  "Priority & concurrency scheduling": input("Ready work items with priorities and concurrency caps.",
+    task("Schedule", "Order items by lexical priority while capping concurrent step and agent slots."),
+    parallelWork("Scheduled lanes", ["High", "Normal"], "Execute only the items assigned to your priority lane within the concurrency cap."), report()),
+  "Durable deferred": input("Work that must wait for an asynchronous external completion.",
+    use("Mint token", "Create a typed durable deferred token and share it with the external responder."),
+    use("Wait deferred", "Park durably until the token is completed or failed."),
+    result("Resume", "Continue with the validated payload delivered to the deferred token.")),
+  "Durable queue": input("Typed jobs to process asynchronously on background workers.",
+    use("Enqueue", "Offer the jobs to the persisted queue and record their deferred tokens."),
+    parallelWork("Workers", ["Worker A", "Worker B"], "Drain claimed queue items with crash-safe redelivery."),
+    result("Replies", "Collect each job's completed result from its deferred token.")),
+  "External job": input("A long-running external build or remote job specification.",
+    use("Start job", "Start the external process and record its durable job handle."),
+    loop("Probe job", "The external job reports completed or failed.", [use("Probe status", "Check job status once under exponential backoff.")], 5),
+    use("Collect", "Fetch the finished job's artifacts and exit summary."), report()),
+  "Structured cancellation & OnCancel": input("An active run with attached children and external resources.",
+    use("Cancel tree", "Propagate cancellation to attached child runs and reap spawned process groups."),
+    use("OnCancel", "Execute durable cleanup and rollback handlers across restarts."),
+    result("Cancelled", "Report every cancelled child, reaped process and completed cleanup.")),
+  "Detached child flow": input("A background child workflow that should outlive its parent.",
+    use("Spawn detached", "Launch the child flow with a detach policy and record its run ID."),
+    result("Parent handoff", "Return the child run ID so a later step or restart can collect its typed result.")),
+  "Retry from step": input("A settled run ID and the target step to re-run.",
+    use("Replay prefix", "Load recorded outputs for every step before the target step without mutating the source run."),
+    task("Re-execute step", "Run from the target step onward with updated inputs or fixes."), report()),
+  "Time-travel rewind": input("A parked run ID and target checkpoint frame.",
+    use("Assess effects", "Inspect recorded effects after the target frame across the effect boundary."),
+    use("Compensate", "Run compensating handlers in reverse order and restore workspace state."),
+    result("Rewound", "Archive the discarded suffix and report the clean resume point.")),
+  "Exactly-once external write": input("An external mutation and deterministic content identity.",
+    use("Find effect", "Look up whether an effect with the derived key already exists upstream."),
+    choose("Already applied?", "Was a matching upstream record found?", {
+      Yes: result("Adopt receipt", "Adopt the existing upstream receipt without re-running the mutation."),
+      No: [use("Perform write", "Execute the mutation once under the derived key and store its receipt."), report()]
+    })),
+  "Stall breaker": input("An iterative goal and progress fingerprint criteria.",
+    loop("Make progress", "The goal passes or consecutive rounds stop changing the fingerprint.", [
+      task("Advance", "Apply one focused change toward the goal."),
+      task("Check progress", "Compare workspace diff, failing checks and output hash against the prior round.")
+    ], 5),
+    choose("Stalled?", "Did consecutive rounds fail to move the progress fingerprint?", {
+      Yes: ask("The loop stalled without progress. Approve a new direction or stop."),
+      No: verdict()
+    })),
+  "Quota-aware parking": input("A model task and provider quota policy.",
+    loop("Wait for quota", "The model call succeeds or hits a non-quota error.", [
+      use("Model call", "Invoke the model seat and capture any rate-limit reset timestamp."),
+      use("Quota park", "On 429 or quota refusal, sleep durably until reset without spending retry budget.")
+    ], 5), report()),
+  "Live run steering": input("An active mission and human steering inbox.",
+    use("Drain inbox", "Read queued human steering messages at the current turn boundary."),
+    task("Apply guidance", "Incorporate the latest human guidance into the next step without redoing completed work."), report()),
+  "Trigger overlap & catch-up": input("A recurring trigger, overlap rule and catch-up limit.",
+    use("Check active", "Inspect whether a prior run from this trigger is still active and count missed schedules."),
+    choose("Run now?", "Does the overlap and catch-up policy admit this firing?", {
+      Yes: [task("Execute", "Process the admitted trigger payload."), report()],
+      No: result("Deferred", "Skip, buffer or supersede according to the configured trigger policy.")
+    })),
+  "Execution placement & secret isolation": input("A release payload and remote vault host target.",
+    task("Prepare locally", "Build and validate the payload without access to production secrets."),
+    use("FlowProxy", "Dispatch only the secret-bearing step to the placed vault host over authenticated RPC."),
+    result("Receipt", "Return the signed receipt without exposing credentials to the caller.")),
+  "Capability ceilings & effect envelopes": input("A task, file globs and resource capability ceiling.",
+    task("Narrow scope", "Attenuate the parent capability ceiling to the minimum read/write globs needed."),
+    choose("Within ceiling?", "Do all planned effects fit inside the narrowed ceiling?", {
+      Yes: [task("Execute", "Perform the work strictly inside the authorized effect envelope."), report()],
+      No: result("Blocked", "Refuse execution and list every effect that exceeded the capability ceiling.")
+    })),
+  "Static plan inspection & diff": input("Two versions of a workflow plan.",
+    use("Compile plans", "Compile both workflow bodies into inert keyed DAGs without executing side effects."),
+    task("Diff plans", "Identify added, removed and re-keyed steps and any new entries in the effect envelope."),
+    result("Plan diff", "Summarize replay impact and newly required capabilities.")),
+  "Content-addressed artifacts": input("Large binary or log outputs to pass across steps.",
+    use("Publish artifact", "Hash the payload with SHA-256 and store it in the tiered artifact store."),
+    result("Artifact ref", "Return the verified digest reference for downstream steps to fetch on demand."))
 }
 
 const revise = () => loop("Review and revise", "The independent review passes.", [
@@ -247,7 +331,79 @@ const composites = {
     Safe: use("Runbook", "Perform only the approved safe step."), Risky: [ask("Review the proposed step and risks."), use("Runbook", "Perform the explicitly approved step.")]
   }), report()),
   "Context handoff": input("A long session and outstanding goal.", task("Compact", "Preserve key decisions, evidence, open constraints and next steps in a short brief."),
-    use("Fresh session", "Resume the task with only the brief and approved references."), report())
+    use("Fresh session", "Resume the task with only the brief and approved references."), report()),
+  "Bounded-concurrency fan-out": input("A priority-ranked worklist and concurrency cap.",
+    task("Rank work", "Order items by priority and partition into bounded waves."),
+    parallelWork("Bounded wave", ["Wave A", "Wave B"], "Process your assigned items within the configured concurrency limit."),
+    result("Joined results", "Aggregate completed waves in priority order and note any remaining backlog.")),
+  "Quarantine bulkhead": input("Independent tasks where partial failure must not abort siblings.",
+    parallelWork("Isolated lanes", ["Lane A", "Lane B", "Lane C"], "Run independently and return either a typed success or a quarantined error."),
+    result("Bulkhead summary", "Separate succeeded lanes from quarantined failures with next actions for each.")),
+  "Propose-approve-apply": input("A target resource and desired change.",
+    use("Read state", "Inspect the current state before proposing any mutation."),
+    task("Propose diff", "Draft the exact minimal change, dry-run checks and rollback steps."),
+    ask("Approve this exact proposed change?"),
+    use("Apply", "Execute only the approved change and collect its receipt."), report()),
+  "Envelope-bounded recursion": input("A decomposable problem and shared fuel, depth and fanout limits.",
+    task("Check budget", "Verify remaining depth, fuel and capability ceiling before expanding."),
+    choose("Base case?", "Can this node be solved directly or has the depth budget been reached?", {
+      Yes: result("Leaf answer", "Solve directly within the current capability envelope."),
+      No: [parallelWork("Recurse", ["Child A", "Child B"], "Solve your subproblem under a narrowed fuel and capability envelope."),
+        result("Fold", "Combine child answers and report total fuel consumed.")]
+    })),
+  "Typed fault ladder": input("A failed operation and its structured error tag.",
+    choose("Fault class", "Classify the error and pick the deterministic ladder response.", {
+      Retry: use("Retry seat", "Retry with backoff or switch to a healthy backup seat."),
+      Replan: task("Replan", "Adjust the approach around the dependency or bug failure."),
+      Park: ask("Pause for operator guidance on this policy or unrecoverable fault.")
+    }), report()),
+  "Runaway & stuck guard": input("A long-running workflow and spend, token or duration ceilings.",
+    task("Check limits", "Compare live spend, tokens and elapsed time against the configured guardrails."),
+    choose("Ceiling tripped?", "Did any budget or stuck-step guardrail fire?", {
+      Yes: [task("Freeze facts", "Capture current progress, spend and open steps."),
+        ask("Budget or timeout tripped. Approve extra allowance to continue or stop cleanly."), report()],
+      No: result("Healthy", "Continue within the active guardrails.")
+    })),
+  "Code-execution cell loop": input("A complex analytical or engineering task and typed flow catalog.",
+    loop("Cell loop", "The completion claim is verified.", [
+      task("Author cell", "Write a concise JavaScript cell that invokes declared flows via ctx.call."),
+      use("Sandbox REPL", "Execute the cell in the persistent sandbox and record each keyed ctx.call."),
+      review()
+    ], 5), verdict()),
+  "Journaled script chain": input("An open-ended request and authorized flow catalog.",
+    loop("Script chain", "The final link reports done.", [
+      task("Author link", "Emit one fenced flow script using settled journal results and any steering notes."),
+      use("QuickJS runner", "Execute the link with keyed call replay and capability authorization.")
+    ], 5), report()),
+  "External coding agent delegation": input("A repository task and target coding agent (Claude Code, Codex or ACP).",
+    use("Launch agent", "Start the external coding agent as a durable ExternalJob in an isolated workspace."),
+    loop("Probe session", "The external agent finishes or parks for input.", [
+      use("ACP probe", "Check session heartbeat, checkpoint state and progress.")
+    ], 5),
+    task("Inspect diff", "Review the produced patch and test output."), report()),
+  "Self-crystallizing flows": input("A proven exploratory agent session transcript.",
+    task("Extract flow", "Turn the successful cell history into a typed, deterministic workflow definition."),
+    use("Write flow", "Commit the generated flow file and refresh the flow registry."),
+    review(), verdict()),
+  "Fails-before verification": input("A bug fix patch and new regression test.",
+    together("Dual-tree check", {
+      "Pre-edit tree": use("Pinned base", "Run the new test against the pinned pre-edit tree and confirm it fails."),
+      "Patched tree": use("Patched workspace", "Run the same test against the patched tree and confirm it passes.")
+    }, "Accept the proof only if the test fails before the fix and passes after."), verdict()),
+  "Sandbox fleet fan-out": input("A warmed base sandbox and parallel verification tasks.",
+    parallelWork("Forked sandboxes", ["Fork A", "Fork B", "Fork C"], "Run your task inside a forked sandbox under heartbeat supervision."),
+    result("Fleet report", "Collect outputs, retry any silently lost sandbox and summarize results.")),
+  "Stateful alert probes & inbox": input("A monitored invariant and operator inbox.",
+    use("Run probe", "Evaluate the invariant and record a failing or ok probe transition."),
+    choose("Failing?", "Is the probe currently failing?", {
+      Yes: result("Page once", "Publish or update one deduplicated inbox alert with the first-seen timestamp."),
+      No: result("Resolve", "Record ok and clear any active alert for this probe key.")
+    })),
+  "Prompt optimization & score gate": input("A workflow prompt, eval suite and release thresholds.",
+    loop("Optimize prompt", "ScoreGate passes mean, minimum and per-case thresholds.", [
+      use("Eval suite", "Run the fixed eval cases against the candidate prompt."),
+      task("Refine prompt", "Diagnose the lowest-scoring cases and propose a targeted prompt edit.")
+    ], 5), verdict())
 }
 
 export function patternFlow(card) {

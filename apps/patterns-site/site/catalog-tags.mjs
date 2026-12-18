@@ -1,4 +1,4 @@
-// Job-to-be-done topic and trigger classification for the 156 Patterns catalog.
+// Job-to-be-done topic and trigger classification for the Patterns catalog.
 import { walk } from "./flow.mjs"
 import { patternFlow } from "./patterns.mjs"
 
@@ -23,16 +23,16 @@ export const TRIGGER_FILTERS = [
 function inferTopic(card, sectionKey) {
   if (sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
   const text = `${card.name} ${card.description}`.toLowerCase()
-  if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger)\b/.test(text)) {
+  if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger|reconciliation|due diligence|contract|redline)\b/.test(text)) {
     return "data"
   }
-  if (/\b(lead|revenue|sales|support|service-desk|rfp|social inbox|meeting|calendar|feedback|tweet|customer|crm)\b/.test(text)) {
+  if (/\b(lead|revenue|sales|support|service-desk|rfp|social inbox|meeting|calendar|feedback|tweet|customer|crm|onboarding|competitor|pricing|repurposing)\b/.test(text)) {
     return "business"
   }
-  if (/\b(incident|slo|canary|rollback|alert|ransomware|threat|log digest|trace|error cluster|watchdog|benchmark|probe|mcp|config diff|dstack|smoketest|trust & safety|security)\b/.test(text)) {
+  if (/\b(incident|postmortem|slo|canary|rollback|alert|ransomware|threat|log digest|trace|error cluster|watchdog|benchmark|probe|mcp|config diff|dstack|smoketest|trust & safety|security|secret-isolated|deploy|migration safety)\b/.test(text)) {
     return "ops"
   }
-  if (/\b(doc|blog|changelog|friday update|intent extractor|visual diff|research|wiki|digest)\b/.test(text)) {
+  if (/\b(doc|blog|changelog|friday update|morning brief|chief of staff|learning miner|intent extractor|visual diff|research|wiki|digest)\b/.test(text)) {
     return "research"
   }
   return "code"

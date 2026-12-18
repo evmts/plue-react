@@ -219,5 +219,119 @@ export const recipes = {
     parallelWork("Prepare pack", ["Flows", "Views"], "Adapt the selected examples for this area."), report()),
   "Bun port pack": input("A source module and porting constraints.", task("Classify ownership", "Group files by subsystem and dependency tier."),
     parallelWork("Port subsystems", ["Subsystem A", "Subsystem B"], "Prepare a Rust port of the assigned Zig files with behavior checks."),
-    use("Compiler", "Compile by crate tier and run compatibility checks."), verdict())
+    use("Compiler", "Compile by crate tier and run compatibility checks."), verdict()),
+  "Production error auto-fixer": input("A Sentry or Datadog error alert, stack trace and recent deploys.",
+    use("Observability", "Pull the stack trace, breadcrumbs and suspect commits."),
+    task("Write failing test", "Author the smallest regression test that reproduces the stack trace."),
+    loop("Fix and verify", "The regression test and affected suite both pass.", [changes(), test()], 4), pr()),
+  "CI failure doctor": push(
+    use("CI logs", "Fetch failing job logs, exit codes and the triggering commit diff."),
+    choose("Infra flake?", "Is the failure caused by transient infrastructure rather than the diff?", {
+      Yes: result("Recommend rerun", "Explain the flake signature and recommend a safe rerun."),
+      No: [changes(), test(), pr()]
+    })),
+  "Feature flag cleanup bot": scheduled("Find expired feature flags at 100% rollout and prepare cleanup PRs.", [
+    use("Flag inventory", "List feature flags that have been fully rolled out past their expiry date."),
+    task("Remove dead paths", "Delete the stale flag checks, unreachable branches and obsolete flag tests."),
+    checks(), pr()
+  ], "1"),
+  "Incident postmortem writer": input("A resolved incident ID and time window.",
+    together("Gather context", {
+      Logs: use("Observability", "Pull alert firing times, error spikes and recovery timestamps."),
+      Deploys: use("GitHub", "Collect deployments and config changes around the incident window."),
+      Chat: use("Slack", "Summarize key decisions and timestamps from the incident channel.")
+    }),
+    task("Draft postmortem", "Write a blameless timeline, root cause, contributing factors and follow-up actions.", "Incident scribe"),
+    ask("Review and approve the postmortem before publishing."), report()),
+  "Chief of staff morning brief": scheduled("Prepare a prioritized read-only morning briefing.", [
+    together("Gather context", {
+      Slack: use("Slack", "Read unread mentions, urgent threads and team updates since yesterday."),
+      Calendar: use("Calendar", "List today's meetings, attendees and prep gaps."),
+      GitHub: use("GitHub", "List assigned PRs, review requests and failing checks.")
+    }),
+    task("Prioritize", "Rank what needs attention today, flag conflicts and separate urgent from FYI.", "Chief of staff"),
+    result("Morning brief", "Return a concise read-only brief. Do not send messages or modify any external system.")
+  ], "1-5"),
+  "Meeting notes to action items": input("A meeting transcript and attendee list.",
+    task("Extract actions", "Extract decisions, action items, owners and due dates backed by quotes from the transcript."),
+    ask("Confirm the extracted action items, owners and target tracker before creating tickets."),
+    use("Issue tracker", "Create the approved action items and link them to the meeting summary."), report()),
+  "Database migration safety reviewer": pull(
+    use("GitHub", "Read SQL and ORM migration files from the pull request diff."),
+    task("Audit DDL", "Check for table locks, destructive column or table drops, missing indexes and rollback safety.", "Database reviewer"),
+    choose("High risk?", "Does the migration risk downtime, data loss or long locks?", {
+      Yes: [ask("DBA or maintainer sign-off required for this risky migration."), report()],
+      No: result("Safe migration", "Report checks performed and confirm zero-downtime migration safety.")
+    })),
+  "Localization & i18n pipeline": push(
+    use("Diff strings", "Extract newly added or changed UI strings and their developer context."),
+    parallelWork("Translate locales", ["Spanish", "French", "Japanese"], "Translate into your locale using the glossary while preserving placeholders and ICU syntax."),
+    checks(), pr()),
+  "Test coverage improver": input("Recent changes or uncovered critical paths.",
+    use("Coverage report", "Identify high-impact uncovered branches and edge cases."),
+    loop("Author tests", "New tests pass and cover the targeted edge cases.", [
+      task("Write tests", "Add focused unit tests without weakening existing assertions."), test(), review()
+    ], 3), pr()),
+  "Contract & vendor redline reviewer": input("An incoming vendor agreement or terms diff and legal playbook.",
+    task("Compare playbook", "Map each clause against standard company terms and flag deviations.", "Contract analyst"),
+    choose("High risk?", "Do any clauses exceed standard liability, IP or data-processing thresholds?", {
+      Yes: [task("Draft redlines", "Prepare fallback wording and citations to the playbook."), ask("Escalate high-risk clauses and redlines to legal counsel."), report()],
+      No: result("Standard review", "Return the clause summary and minor wording suggestions.")
+    })),
+  "Competitor & pricing monitor": scheduled("Check competitor pricing, changelogs and docs for material changes.", [
+    together("Fetch sources", {
+      Pricing: use("Web fetch", "Capture current public pricing tiers and limits."),
+      Docs: use("Web fetch", "Capture recent changelog entries and product announcements.")
+    }),
+    task("Diff baseline", "Compare against the stored snapshot and isolate concrete product or pricing changes."),
+    alert("Did any competitor make a material pricing, packaging or feature change?")
+  ], "1"),
+  "Content repurposing pipeline": input("A long-form launch post, talk or webinar transcript and brand guide.",
+    task("Extract themes", "Identify core claims, quotes, metrics and audience takeaways."),
+    together("Draft formats", {
+      Social: task("Social thread", "Draft concise platform-native posts grounded in the source."),
+      Newsletter: task("Newsletter", "Draft a reader-focused newsletter section with a clear takeaway."),
+      Changelog: task("Changelog", "Draft a factual product update highlighting user impact.")
+    }),
+    ask("Review all drafted formats for brand voice and accuracy before scheduling."),
+    result("Asset pack", "Return the approved multi-channel content bundle.")),
+  "Due diligence evidence memo": input("A target company, scope and diligence checklist.",
+    together("Gather evidence", {
+      Filings: use("Filings", "Collect financial statements, corporate filings and key disclosures."),
+      News: use("Search", "Gather adverse media, litigation and market coverage with links."),
+      Checklist: use("Checklist", "Map internal compliance and risk requirements for this review.")
+    }),
+    task("Draft memo", "Synthesize findings into a cited evidence memo separating verified facts from open questions.", "Diligence analyst"),
+    ask("Risk officer sign-off on the completed diligence evidence memo."), report()),
+  "Multi-day onboarding coordinator": input("A new customer or employee onboarding checklist and SLA.",
+    use("Kickoff", "Send welcome instructions and record required milestones."),
+    loop("Track milestones", "All required onboarding steps are verified complete.", [
+      use("Wait signal", "Wait durably for completion webhooks or the next follow-up timer."),
+      choose("Stalled?", "Has a required milestone passed its SLA without progress?", {
+        Yes: ask("Escalate stalled onboarding step to the owner or manager."),
+        No: task("Follow up", "Prepare the next gentle reminder for remaining items.")
+      })
+    ], 5), report()),
+  "Financial & ledger reconciliation": input("Bank statement exports, invoices, ledger entries and variance tolerance.",
+    task("Match entries", "Reconcile transactions across sources using IDs, amounts, dates and counterparties."),
+    choose("Within tolerance?", "Are all discrepancies within the configured auto-clear tolerance?", {
+      Yes: result("Reconciled", "Auto-clear matched entries and emit the reconciliation summary."),
+      No: [task("Explain variance", "Group unmatched items and probable causes such as fees or timing."), ask("Route exceptions to an accountant for review."), report()]
+    })),
+  "Split-privilege triage publisher": input("An incoming GitHub issue or pull request event.",
+    use("Prepare context", "Read issue or PR context in a privileged step and strip secrets before handoff."),
+    task("Untrusted triage", "Classify, reproduce and draft labels and a reply using zero write tokens."),
+    task("Validate schema", "Verify every proposed label and reply text against strict allowlists."),
+    use("Scoped publisher", "Apply only the validated labels and approved comment.")),
+  "Secret-isolated release deploy": input("A release tag and verification plan.",
+    checks(),
+    task("Rehearse release", "Run a dry-run package and smoke check inside an untrusted sandbox."),
+    ask("Approve the verified release artifact for production publication."),
+    use("Placed vault host", "Sign and publish the approved artifact exclusively on the remote vault-holding engine."), report()),
+  "Post-merge learning miner": scheduled("Mine completed run journals and merged PRs for reusable lessons.", [
+    use("Read journals", "Collect recent run outcomes, retries and failure signatures read-only."),
+    task("Extract lessons", "Identify recurring root causes and concrete guardrail improvements.", "Learning analyst"),
+    ask("Review proposed lessons before updating team playbooks or memory thresholds."),
+    result("Playbook updates", "Return the ratified lessons and threshold adjustments.")
+  ], "5")
 }

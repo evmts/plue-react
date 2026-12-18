@@ -6,101 +6,8 @@
   <meta name="description" content="Build Smithers agent flows with visual blocks, explore orchestration patterns and export a runnable skill.">
   <title>Patterns · Smithers flow builder</title>
   <link rel="icon" href="./favicon.svg">
-  <script type="module" src="./studio.mjs"></script>
-  <style>
-    #guide {
-      --ink: #17231d;
-      --muted: #65736b;
-      --paper: #f4f1e8;
-      --card: #fffef9;
-      --line: #d7d8ce;
-      --orange: #ff6d2e;
-      --orange-soft: #fff0e7;
-      --green: #176b4b;
-      --green-soft: #e4f4ec;
-      --blue: #3767c8;
-      --blue-soft: #e8eefc;
-      --purple: #7753b4;
-      --purple-soft: #f0eafd;
-      --shadow: 0 14px 34px rgba(30, 43, 36, .07);
-
-    .shell { width: min(1440px, calc(100% - 40px)); margin: 0 auto; }
-    .count { flex: none; color: var(--muted); font-size: 13px; text-align: right; }
-    .toolbar { position: sticky; z-index: 20; top: 56px; padding: 12px 0; background: color-mix(in srgb, var(--paper) 95%, transparent); border-block: 1px solid var(--line); backdrop-filter: blur(14px); }
-    .toolbar-inner { display: flex; align-items: center; gap: 12px; }
-    .search { position: relative; flex: 1; min-width: 190px; }
-    .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
-    .search input { width: 100%; height: 44px; padding: 0 14px 0 42px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; outline: none; }
-    .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
-    .filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-    .filters::-webkit-scrollbar { display: none; }
-    .filter { height: 38px; padding: 0 15px; white-space: nowrap; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 999px; cursor: pointer; }
-    .filter:hover { color: var(--ink); background: var(--card); }
-    .filter.active { color: var(--card); background: var(--ink); }
-    #catalog { padding: 42px 0 100px; }
-    .section { margin-bottom: 56px; }
-    .section-head { display: grid; grid-template-columns: 120px 1fr auto; align-items: baseline; gap: 20px; margin-bottom: 20px; }
-    .section-index { color: var(--orange); font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; }
-    .section h2 { margin: 0; font: 500 clamp(28px, 4vw, 42px)/1 Georgia, serif; letter-spacing: -.035em; }
-    .section-note { max-width: 430px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: right; }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .card { min-width: 0; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.8) inset; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
-    .card:hover { transform: translateY(-3px); border-color: #c7c9bb; box-shadow: var(--shadow); }
-    .diagram { position: relative; height: 180px; padding: 12px; overflow: hidden; background: #faf9f3; border-bottom: 1px solid #e4e3d9; }
-    .diagram::before { content: ""; position: absolute; inset: 0; opacity: .45; background-image: radial-gradient(#c7cbc2 1px, transparent 1px); background-size: 14px 14px; }
-    .diagram svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
-    .card-body { padding: 20px 20px 18px; }
-    .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-    .kind { padding: 5px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
-    .primitive .kind { color: var(--green); background: var(--green-soft); }
-    .composite .kind { color: var(--purple); background: var(--purple-soft); }
-    .recipe .kind { color: var(--blue); background: var(--blue-soft); }
-    .number { color: #9aa39d; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .card h3 { margin: 0 0 8px; font-size: 19px; line-height: 1.15; letter-spacing: -.02em; }
-    .card p { min-height: 63px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-    .source { display: block; margin-top: 14px; padding-top: 12px; overflow: hidden; color: #89938d; border-top: 1px solid #ecebe3; font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
-    .source a { color: inherit; text-decoration: none; border-bottom: 1px dotted #b6bdb2; }
-    .source a:hover { color: var(--blue); border-bottom-color: var(--blue); }
-    .empty { display: none; padding: 70px 20px; color: var(--muted); text-align: center; }
-    @media (prefers-color-scheme: dark) {
-      --paper: #151c19;
-      --card: #1d2522;
-      --ink: #edf3ea;
-      --muted: #abb8ae;
-      --line: #3a4540;
-      --orange: #ffab77;
-      --green: #99dbba;
-      --green-soft: #18392c;
-      --purple: #d2baff;
-      --purple-soft: #332947;
-      --blue: #a8ccff;
-      --blue-soft: #1c304a;
-      .card { box-shadow: none; }
-      .card:hover { border-color: var(--green); }
-      .diagram { background: var(--paper); border-color: var(--line); }
-      .diagram::before { opacity: .18; }
-      .diagram svg [fill="#fff0e7"] { fill: #402b1d; }
-      .diagram svg [fill="#e4f4ec"] { fill: #18392c; }
-      .diagram svg [fill="#e8eefc"] { fill: #1c304a; }
-      .diagram svg [fill="#f0eafd"] { fill: #332947; }
-      .diagram svg [fill="#fff7d6"] { fill: #3c3218; }
-      .diagram svg text { fill: var(--ink); }
-      .source { border-color: var(--line); }
-    }
-    @media (max-width: 1050px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 720px) {
-      .shell { width: min(100% - 24px, 1440px); }
-      .count { text-align: left; }
-      .toolbar-inner { align-items: stretch; flex-direction: column; }
-      .filters { margin-inline: -12px; padding-inline: 12px; }
-      .section-head { grid-template-columns: 54px 1fr; }
-      .section-note { display: none; }
-      .grid { grid-template-columns: 1fr; }
-      .diagram { height: 168px; }
-    }
-    }
-  </style>
   <link rel="stylesheet" href="./studio.css">
+  <script type="module" src="./studio.mjs"></script>
 </head>
 <body>
   <header id="top">
@@ -152,30 +59,35 @@
   <dialog id="playback" aria-label="Run flow"></dialog>
   <dialog id="popup"></dialog>
   <dialog id="guide" aria-label="Pattern library">
-    <div class="heading"><h2>Pattern library</h2><button data-action="close" data-icon="close" title="Close guide"></button></div>
-  <nav class="toolbar" aria-label="Pattern filters">
-    <div class="shell toolbar-inner">
-      <label class="search">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="search" type="search" autofocus placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
-      </label>
-      <span class="count" id="visible-count" role="status"></span>
-      <div class="filters" role="group" aria-label="Filter by category">
-        <button class="filter active" data-filter="all" aria-pressed="true">All</button>
-        <button class="filter" data-filter="primitive" aria-pressed="false">Primitives</button>
-        <button class="filter" data-filter="composite" aria-pressed="false">Composites</button>
-        <button class="filter" data-filter="recipe" aria-pressed="false">Use cases</button>
+    <div class="guide-head">
+      <div class="heading">
+        <div class="guide-title">
+          <h2>Pattern library</h2>
+          <span class="count" id="visible-count" role="status"></span>
+        </div>
+        <button data-action="close" data-icon="close" title="Close guide"></button>
+      </div>
+      <nav class="toolbar" aria-label="Pattern filters">
+        <label class="lookup guide-search">
+          <i data-icon="search"></i>
+          <input id="search" type="search" autofocus placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
+        </label>
+        <div class="filters" role="group" aria-label="Filter by category">
+          <button class="filter active" data-filter="all" aria-pressed="true">All</button>
+          <button class="filter" data-filter="primitive" aria-pressed="false">Primitives</button>
+          <button class="filter" data-filter="composite" aria-pressed="false">Composites</button>
+          <button class="filter" data-filter="recipe" aria-pressed="false">Use cases</button>
+        </div>
+      </nav>
+      <div class="facets">
+        <div class="pills" role="group" aria-label="Topics" id="topics"></div>
+        <div class="pills" role="group" aria-label="Triggers" id="triggers"></div>
       </div>
     </div>
-    <div class="shell facets">
-      <div class="pills" role="group" aria-label="Topics" id="topics"></div>
-      <div class="pills" role="group" aria-label="Triggers" id="triggers"></div>
+    <div class="guide-body">
+      <div id="catalog"></div>
+      <div class="empty" id="empty">No patterns match that search.</div>
     </div>
-  </nav>
-
-  <div class="shell" id="catalog"></div>
-  <div class="empty shell" id="empty">No patterns match that search.</div>
-
   </dialog>
   <script type="application/json" id="catalog-data">
 {"sections": [
@@ -205,7 +117,27 @@
     {"name":"Checkpoint fork & replay","description":"Fork a run from any recorded frame, optionally restoring VCS state, to explore an alternative path without disturbing the original.","diagram":{"c":[[["Run","data"]],[["Frame 5","decision","diamond","checkpoint"]],[["Replay A"],["Replay B"]],[["Compare","action"]]]},"sources":[{"label":"packages/smithers/flows/examples/05-time-travel-fork.ts","path":"packages/smithers/flows/examples/05-time-travel-fork.ts"},{"label":"TimeTravel.fork","url":"https://smithers.sh/docs/reference/api/time-travel/#timetravel"},{"label":"smthrs runs fork|replay|rewind","path":"packages/smithers/docs/reference/cli/README.md#history-and-stored-state"}]},
     {"name":"Workflow","description":"The root declaration: Flow.make names a flow and types its payload, success, and body; the durable engine replays recorded steps so an interrupted run resumes instead of restarting.","diagram":{"c":[[["<Workflow>","decision","rect","root"]],[["Step 1"]],[["Step 2"]],[["Outputs","data"]]]},"sources":[{"label":"packages/smithers/flows/engine/examples/01-define-and-run.ts","path":"packages/smithers/flows/engine/examples/01-define-and-run.ts"},{"label":"Flow.make","url":"https://smithers.sh/docs/reference/api/flow/#flowmake"},{"label":"packages/smithers/flows/examples/03-crash-and-resume.ts","path":"packages/smithers/flows/examples/03-crash-and-resume.ts"}]},
     {"name":"Task","description":"The executable node: an Action with a typed payload and success, or an AgentAction for a model step, whose result downstream steps receive as a planned value.","diagram":{"c":[[["Prompt","data"]],[["Agent","agent","rect","or compute"]],[["Typed output","action"]]]},"sources":[{"label":"packages/smithers/flows/engine/examples/01-define-and-run.ts","path":"packages/smithers/flows/engine/examples/01-define-and-run.ts"},{"label":"Action.make","url":"https://smithers.sh/docs/reference/api/flow/#actionmake"},{"label":"AgentAction.make","url":"https://smithers.sh/docs/reference/api/agent/#agentactionmake"}]},
-    {"name":"Workflow-owned UI","description":"Declare terminal keys and a status item in a flow's frontmatter, publish live panels while it runs, and return an HTML `ui` the app renders in the run card.","diagram":{"c":[[["Run"]],[["<UI>","decision","rect","gateway"]],[["Browser","human"]]]},"sources":[{"label":"TUI extensions","path":"apps/tui/README.md#extensions"},{"label":"Runtime UI and delegation","path":"apps/tui/README.md#runtime-ui-and-delegation"},{"label":"Result ui (review flow)","path":".smithers/flows/review/README.md"}]}
+    {"name":"Workflow-owned UI","description":"Declare terminal keys and a status item in a flow's frontmatter, publish live panels while it runs, and return an HTML `ui` the app renders in the run card.","diagram":{"c":[[["Run"]],[["<UI>","decision","rect","gateway"]],[["Browser","human"]]]},"sources":[{"label":"TUI extensions","path":"apps/tui/README.md#extensions"},{"label":"Runtime UI and delegation","path":"apps/tui/README.md#runtime-ui-and-delegation"},{"label":"Result ui (review flow)","path":".smithers/flows/review/README.md"}]},
+    {"name":"Race (first to settle)","description":"Run competing branches in parallel and settle with whichever finishes first, cancelling losing branches and journaling the winner for deterministic replay.","diagram":{"c":[[["Start","data","circle"]],[["Branch A"],["Branch B"],["Branch C"]],[["Winner","decision","diamond","first"]],[["Result","action"]]]},"sources":[{"label":"Node.race","url":"https://smithers.sh/docs/reference/api/plan/#noderace-nodeany-and-nodequorum"},{"label":"Action.raceAll","url":"https://smithers.sh/docs/reference/api/flow/#actionraceall"},{"label":"Node.ts","path":"packages/smithers/flows/plan/src/Node.ts"}]},
+    {"name":"Hedging (first to succeed)","description":"Launch redundant attempts in parallel and accept the first success while ignoring transient losing failures, failing only if every contender fails.","diagram":{"c":[[["Request","data"]],[["Primary"],["Hedge A"],["Hedge B"]],[["First OK","decision","diamond"]],[["Result","action"]]]},"sources":[{"label":"Node.any","url":"https://smithers.sh/docs/reference/api/plan/#noderace-nodeany-and-nodequorum"},{"label":"Action.raceAll","url":"https://smithers.sh/docs/reference/api/flow/#actionraceall"},{"label":"raceAll.ts","path":"packages/smithers/flows/flow/src/Action/raceAll.ts"}]},
+    {"name":"Quorum (k-of-n join)","description":"Settle as soon as k of n parallel branches succeed and interrupt the stragglers, or fail early once fewer than k can still succeed.","diagram":{"c":[[["Input","data"]],[["Lane 1"],["Lane 2"],["Lane 3"]],[["k of n","decision","diamond","2 of 3"]],[["Proceed","action"]]]},"sources":[{"label":"Node.quorum","url":"https://smithers.sh/docs/reference/api/plan/#noderace-nodeany-and-nodequorum"},{"label":"Node.ts","path":"packages/smithers/flows/plan/src/Node.ts"}]},
+    {"name":"Priority & concurrency scheduling","description":"Attach lexical scheduling priorities to branches and enforce separate step and agent concurrency caps with starvation-free priority aging.","diagram":{"c":[[["Ready","data"]],[["Priority","decision","rect","steps / agents"]],[["High"],["Normal"]],[["Done","action"]]]},"sources":[{"label":"Node.priority","url":"https://smithers.sh/docs/reference/api/plan/#nodepriority"},{"label":"Scheduling","url":"https://smithers.sh/docs/reference/api/plan/#scheduling"},{"label":"Scheduling.ts","path":"packages/smithers/flows/plan/src/Scheduling.ts"}]},
+    {"name":"Durable deferred","description":"Create a typed durable promise with an addressable completion token so any external worker, webhook, or callback can resolve a parked run later.","diagram":{"c":[[["Mint token","data"]],[["Park","human","circle","deferred"]],[["Complete","action","rect","token"]],[["Resume","action"]]]},"sources":[{"label":"DurableDeferred","url":"https://smithers.sh/docs/reference/api/flow/#durabledeferred"},{"label":"DurableDeferred.ts","path":"packages/smithers/flows/flow/src/DurableDeferred.ts"}]},
+    {"name":"Durable queue","description":"Offer typed payloads to a persisted queue, park the caller on a durable deferred, and drain work on bounded background workers with crash-safe redelivery.","diagram":{"c":[[["Offer","data"]],[["Queue","decision","rect","persisted"]],[["Worker A"],["Worker B"]],[["Reply","action"]]]},"sources":[{"label":"DurableQueue","url":"https://smithers.sh/docs/reference/api/flow/#durablequeue"},{"label":"Queue work to a worker","path":"packages/smithers/flows/flow/docs/guides/queue-work-to-a-worker.md"},{"label":"DurableQueue.ts","path":"packages/smithers/flows/flow/src/DurableQueue.ts"}]},
+    {"name":"External job","description":"Model long-running remote processes (CI builds, GPU runs, coding agents) with durable Start, Status, Collect, and Cancel actions and exponential probe backoff.","diagram":{"c":[[["Start","data"]],[["Probe","decision","diamond"]],[["Collect","action","rect","done"]]],"loop":[1,1,"backoff"]},"sources":[{"label":"ExternalJob","url":"https://smithers.sh/docs/reference/api/flow/#externaljob"},{"label":"Run an external job","path":"packages/smithers/flows/flow/docs/guides/run-an-external-job.md"},{"label":"ExternalJob.ts","path":"packages/smithers/flows/flow/src/ExternalJob.ts"}]},
+    {"name":"Structured cancellation & OnCancel","description":"Propagate cancellation through attached child flows, reap spawned OS process groups, and run durable Flow.OnCancel cleanup even across host restarts.","diagram":{"c":[[["Cancel","data"]],[["Reap child"],["Rollback"]],[["OnCancel","action","rect","durable"]]]},"sources":[{"label":"packages/smithers/flows/examples/19-cancel-and-child-cleanup.ts","path":"packages/smithers/flows/examples/19-cancel-and-child-cleanup.ts"},{"label":"Flow.OnCancel","url":"https://smithers.sh/docs/reference/api/flow/#flowoncancel"},{"label":"Cancel and roll back","path":"packages/smithers/flows/flow/docs/guides/cancel-and-roll-back.md"}]},
+    {"name":"Detached child flow","description":"Launch a child workflow with a recorded detach policy so it outlives its parent's exit and its typed result can be collected after a restart.","diagram":{"c":[[["Parent"]],[["Spawn","decision","rect","detach"]],[["Child run"],["Parent exit","action"]],[["Collect","action"]]]},"sources":[{"label":"packages/smithers/agent/examples/36-detached-children.ts","path":"packages/smithers/agent/examples/36-detached-children.ts"},{"label":"ChildFlows","url":"https://smithers.sh/docs/reference/api/agent/#childflows"}]},
+    {"name":"Retry from step","description":"Start a fresh execution from any step of a settled run, replaying every earlier recorded output without mutating the original run history.","diagram":{"c":[[["Step 1","data","rect","replayed"]],[["Step 2","decision","diamond","retry from"]],[["Step 3"]],[["New run","action"]]]},"sources":[{"label":"Retry from a step","path":"packages/smithers/flows/flow/docs/guides/retry-from-a-step.md"},{"label":"RetryFromRefused","url":"https://smithers.sh/docs/reference/api/flow/#flowruntimeretryfromrefused"}]},
+    {"name":"Time-travel rewind","description":"Rewind a parked run to an earlier frame, execute compensating handlers across the effect boundary, restore workspace state, and archive the discarded suffix.","diagram":{"c":[[["Frame 8","data"]],[["Compensate","human","rect","undo effects"]],[["Frame 4","decision"]],[["Resume","action"]]]},"sources":[{"label":"packages/smithers/flows/examples/06-time-travel-rewind.ts","path":"packages/smithers/flows/examples/06-time-travel-rewind.ts"},{"label":"Rewind a run","path":"packages/smithers/flows/time-travel/docs/guides/rewind-a-run.md"},{"label":"EffectBoundary","url":"https://smithers.sh/docs/reference/api/time-travel/#effectboundary"}]},
+    {"name":"Exactly-once external write","description":"Derive a deterministic content key per dispatch and run find, perform, then adopt-on-failure so crashed or timed-out mutations are adopted instead of duplicated.","diagram":{"c":[[["Find key","decision","diamond"]],[["Adopt","action","rect","exists"],["Perform","agent","rect","new"]],[["Receipt","action"]]]},"sources":[{"label":"Action.once","url":"https://smithers.sh/docs/reference/api/flow/#actiononce"},{"label":"once.ts","path":"packages/smithers/flows/flow/src/Action/once.ts"}]},
+    {"name":"Stall breaker","description":"Fingerprint workspace diffs, failing checks, and outputs each round and settle with stop, park, or escalate once consecutive rounds stop making progress.","diagram":{"c":[[["Round"]],[["Moved?","decision","diamond"]],[["Continue","action","rect","yes"],["Break","human","rect","stalled"]]]},"sources":[{"label":"Stall","url":"https://smithers.sh/docs/reference/api/flow/#stall"},{"label":"Stall.ts","path":"packages/smithers/flows/flow/src/Stall.ts"}]},
+    {"name":"Quota-aware parking","description":"Convert provider rate-limit and quota refusals into durable sleeps until the reset timestamp without spending the step's retry budget.","diagram":{"c":[[["Model call"]],[["429?","decision","diamond"]],[["Park","human","circle","until reset"],["Done","action","rect","ok"]]],"loop":[2,0,"wake"]},"sources":[{"label":"QuotaPolicy","url":"https://smithers.sh/docs/reference/api/agent/#quotapolicy"},{"label":"QuotaPolicy.ts","path":"packages/smithers/agent/src/QuotaPolicy.ts"}]},
+    {"name":"Live run steering","description":"Enqueue durable human steering notes into an active run and drain them deterministically at safe turn boundaries without interrupting work mid-step.","diagram":{"c":[[["Human note","human"]],[["Inbox","data","rect","durable"]],[["Turn gate","decision"]],[["Steered step","action"]]]},"sources":[{"label":"Steer a run","path":"packages/smithers/control/docs/guides/steer-a-run.md"},{"label":"NotificationQueue","url":"https://smithers.sh/docs/reference/api/notifications/#notificationqueue"},{"label":"Steering","url":"https://smithers.sh/docs/reference/api/control/#steering-1"}]},
+    {"name":"Trigger overlap & catch-up","description":"Control concurrent trigger firings (fire, skip, buffer, supersede) and bounded recovery for missed schedules (none, one, all) declaratively.","diagram":{"c":[[["Trigger","data","circle"]],[["Active?","decision","diamond"]],[["Skip / buffer","human","rect","overlap"],["Run","action","rect","clear"]]]},"sources":[{"label":"Overlap","url":"https://smithers.sh/docs/reference/api/triggers/#overlap"},{"label":"CatchUp","url":"https://smithers.sh/docs/reference/api/triggers/#catchup"},{"label":"Overlap.ts","path":"packages/smithers/agent/triggers/src/Overlap.ts"}]},
+    {"name":"Execution placement & secret isolation","description":"Pin nodes to local, client, sandbox, or remote engines so secret-bearing steps execute only on the vault-holding host over authenticated FlowProxy RPC.","diagram":{"c":[[["Untrusted"]],[["FlowProxy","decision","rect","RPC"]],[["Vault host","human","rect","placed"]],[["Receipt","action"]]]},"sources":[{"label":"packages/smithers/flows/examples/42-placed-deploy.ts","path":"packages/smithers/flows/examples/42-placed-deploy.ts"},{"label":"Placement","url":"https://smithers.sh/docs/reference/api/plan/#placement"},{"label":"FlowProxy","url":"https://smithers.sh/docs/reference/api/engine/#flowproxy"}]},
+    {"name":"Capability ceilings & effect envelopes","description":"Declare read/write file globs, reversibility tiers, and resource ceilings that monotonically narrow across nested subflows and fail closed before execution.","diagram":{"c":[[["Ceiling","decision","rect","policy"]],[["Subflow","agent","rect","narrower"]],[["Check","decision","diamond"]],[["Allow","action"]]]},"sources":[{"label":"Capability ceilings","path":"packages/smithers/flows/engine/docs/concepts/capability-ceilings.md"},{"label":"CapabilityCeiling","url":"https://smithers.sh/docs/reference/api/capability/#capability-ceilings"},{"label":"Effects","url":"https://smithers.sh/docs/reference/api/plan/#effects"}]},
+    {"name":"Static plan inspection & diff","description":"Compile a workflow body into an inert keyed DAG before executing anything and diff two plans to see which steps re-keyed and what entered the effect envelope.","diagram":{"c":[[["Plan A","data"],["Plan B","data"]],[["PlanDiff","decision"]],[["Key changes","action"]]]},"sources":[{"label":"Inspect the plan","path":"packages/smithers/flows/flow/docs/guides/inspect-the-plan.md"},{"label":"PlanDiff","url":"https://smithers.sh/docs/reference/api/plan/#plandiff"},{"label":"PlanDiff.ts","path":"packages/smithers/flows/plan/src/PlanDiff.ts"}]},
+    {"name":"Content-addressed artifacts","description":"Publish large byte outputs under verified SHA-256 digests across local and remote stores so flows pass compact references instead of bloating journals.","diagram":{"c":[[["Output","data"]],[["SHA-256","decision","rect","digest"]],[["Store","action","rect","tiered"]],[["Ref","action"]]]},"sources":[{"label":"ArtifactStore","url":"https://smithers.sh/docs/reference/api/artifacts/#artifactstore"},{"label":"CombinedArtifacts","url":"https://smithers.sh/docs/reference/api/artifacts/#combinedartifacts"},{"label":"Artifacts README","path":"packages/smithers/flows/artifacts/docs/README.md"}]}
   ]},
   {"key":"composite","index":"02 / 03","title":"Composite patterns","note":"Reusable arrangements made by combining primitives into a recognizable strategy.", "items": [
     {"name":"Oneshot","description":"Hand one clear goal to a single strong agent running durably in the background; most single-goal asks need no graph at all.","diagram":{"c":[[["Goal","data"]],[["Strong agent"]],[["Review","decision"]],[["Done","action"]]]},"sources":[{"label":".smithers/flows/wrapped (Claude Code or Codex on one task)","path":".smithers/flows/wrapped/flow.ts"},{"label":"Launch a detached run","path":"packages/smithers/docs/guides/launch-a-detached-run.md"},{"label":"AgentSession","url":"https://smithers.sh/docs/reference/api/agent/#agentsession"}]},
@@ -260,7 +192,21 @@
     {"name":"Scorers / LLM judge","description":"Attach non-blocking scorers (schema adherence, latency, a sampled LLM judge) to any task so quality telemetry never slows the run.","diagram":{"c":[[["Task"]],[["Schema","decision"],["Latency","decision"],["Judge","decision"]],[["Scores","data"]]]},"sources":[{"label":"Attach a scorer to a flow","path":"packages/smithers/agent/scorers/docs/guides/attach-a-scorer-to-a-flow.md"},{"label":"Rubric (LLM judge)","url":"https://smithers.sh/docs/reference/api/scorers/#rubric"},{"label":"Sampling","url":"https://smithers.sh/docs/reference/api/scorers/#sampling"}]},
     {"name":"Eval suite","description":"Re-run a flow over fixed cases with `smthrs eval run` and compare scores with a committed baseline, so the flow itself has regression tests.","diagram":{"c":[[["cases.jsonl","data"]],[["Run WF"]],[["Assert","decision"]],[["Report","action"]]]},"sources":[{"label":"packages/smithers/agent/regression/agent.eval.ts","path":"packages/smithers/agent/regression/agent.eval.ts"},{"label":"Author a suite","path":"packages/smithers/agent/evals/docs/guides/author-a-suite.md"},{"label":"Suite","url":"https://smithers.sh/docs/reference/api/evals/#suite"}]},
     {"name":"Risk-classified runbook","description":"Classify each step's risk so safe steps auto-run while risky and critical ones gate on human approval.","diagram":{"c":[[["Step","action"]],[["Risk?","decision","diamond"]],[["Auto-run","action","rect","safe"],["Approve","human","rect","risky"]]]},"sources":[{"label":"Runbook.make","path":"packages/smithers/flows/patterns/src/Runbook.vibe"},{"label":"Runbook","path":"packages/smithers/flows/patterns/docs/teams.md#runbook"}]},
-    {"name":"Context handoff","description":"Compact an agent's transcript into a sealed summary once it grows too large, or hand a brief to a fresh round, so long missions shed context residue before quality degrades.","diagram":{"c":[[["Run A","agent","rect","context heavy"]],[["Brief","data","rect","bank"]],[["Run B","agent","rect","fresh"]],[["Continue","action"]]]},"sources":[{"label":"Compaction","url":"https://smithers.sh/docs/reference/api/harness/#compaction"},{"label":"Trampoline rounds","path":"packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"}]}
+    {"name":"Context handoff","description":"Compact an agent's transcript into a sealed summary once it grows too large, or hand a brief to a fresh round, so long missions shed context residue before quality degrades.","diagram":{"c":[[["Run A","agent","rect","context heavy"]],[["Brief","data","rect","bank"]],[["Run B","agent","rect","fresh"]],[["Continue","action"]]]},"sources":[{"label":"Compaction","url":"https://smithers.sh/docs/reference/api/harness/#compaction"},{"label":"Trampoline rounds","path":"packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"}]},
+    {"name":"Bounded-concurrency fan-out","description":"Fan out over a priority-ranked worklist with a fixed concurrency cap so parallel waves saturate capacity without overwhelming hosts or downstream APIs.","diagram":{"c":[[["Worklist","data"]],[["Cap N","decision","rect","bounded"]],[["Wave A"],["Wave B"]],[["Join","action"]]]},"sources":[{"label":"Bounded.make","path":"packages/smithers/flows/patterns/src/Bounded.vibe"},{"label":"Bounded","url":"https://smithers.sh/docs/reference/api/patterns/#bounded"}]},
+    {"name":"Quarantine bulkhead","description":"Isolate parallel lanes behind a bulkhead so individual failures settle as typed quarantined results instead of aborting healthy siblings.","diagram":{"c":[[["Input","data"]],[["Lane A"],["Lane B"],["Lane C"]],[["Settle","decision","rect","ok / quarantined"]],[["Summary","action"]]]},"sources":[{"label":"Quarantine.all","path":"packages/smithers/flows/patterns/src/Quarantine.vibe"},{"label":"Quarantine","url":"https://smithers.sh/docs/reference/api/patterns/#quarantine"}]},
+    {"name":"Propose-approve-apply","description":"Read current state, propose an exact diff, dry-run or pause for human approval, apply the approved mutation, and return a receipt.","diagram":{"c":[[["Read","data"]],[["Propose"]],[["Approve?","human","diamond"]],[["Apply","action","rect","yes"]]]},"sources":[{"label":"Intervene.make","path":"packages/smithers/flows/patterns/src/Intervene.vibe"},{"label":"packages/smithers/agent/std/examples/32-intervene.ts","path":"packages/smithers/agent/std/examples/32-intervene.ts"},{"label":"Intervene","path":"packages/smithers/flows/patterns/docs/teams.md#intervene"}]},
+    {"name":"Envelope-bounded recursion","description":"Expand recursive divide-and-conquer trees under shared fuel, depth, and fanout budgets with monotonic capability attenuation at every level.","diagram":{"c":[[["Root"]],[["Fuel?","decision","diamond"]],[["Child A"],["Child B"]],[["Fold","action"]]]},"sources":[{"label":"Recursion.ts","path":"packages/smithers/flows/patterns/src/Recursion.ts"},{"label":"Recursion","url":"https://smithers.sh/docs/reference/api/patterns/#recursion"}]},
+    {"name":"Typed fault ladder","description":"Classify errors into structured fault classes and route each fault deterministically through retry, backup seat, park, replan, or operator escalation.","diagram":{"c":[[["Error","data"]],[["Classify","decision","diamond"]],[["Retry / backup"],["Park / help","human"]],[["Recover","action"]]]},"sources":[{"label":"Fault","url":"https://smithers.sh/docs/reference/api/flow/#fault"},{"label":"Fault.respond","url":"https://smithers.sh/docs/reference/api/flow/#faultrespond"},{"label":"Fault.ts","path":"packages/smithers/flows/flow/src/Fault.ts"}]},
+    {"name":"Runaway & stuck guard","description":"Freeze incident facts when spend, token, or timeout limits trip and park on an operator gate that either grants extra allowance or stops cleanly.","diagram":{"c":[[["Running"]],[["Limit hit?","decision","diamond"]],[["Operator","human","rect","continue / stop"]],[["Settle","action"]]]},"sources":[{"label":"RunawayGuard","url":"https://smithers.sh/docs/reference/api/agent/#runawayguard"},{"label":"RunawayGuard.ts","path":"packages/smithers/agent/src/RunawayGuard.ts"}]},
+    {"name":"Code-execution cell loop","description":"Let a model emit short JavaScript cells inside a persistent sandboxed REPL where every external call crosses a durable keyed flow boundary.","diagram":{"c":[[["Model"]],[["REPL cell","decision","rect","sandbox"]],[["ctx.call","action","rect","keyed"]],[["Claim","action"]]],"loop":[2,0,"next cell"]},"sources":[{"label":"packages/smithers/agent/examples/25-agent-tools-in-sandbox.ts","path":"packages/smithers/agent/examples/25-agent-tools-in-sandbox.ts"},{"label":"Harness concepts","path":"packages/smithers/agent/harness/docs/concepts.md"},{"label":"CellTurn","url":"https://smithers.sh/docs/reference/api/harness/#cellturn"}]},
+    {"name":"Journaled script chain","description":"Author and replay fenced workflow scripts link by link with keyed call memoization, turn-boundary steering, authorization, and recursive sub-chains.","diagram":{"c":[[["Author"]],[["Script","decision","rect","QuickJS"]],[["Sub-chain"]],[["Journal","action"]]],"loop":[2,0,"next link"]},"sources":[{"label":"packages/smithers/agent/chain/examples/run-a-chain.ts","path":"packages/smithers/agent/chain/examples/run-a-chain.ts"},{"label":"Sub-chains","path":"packages/smithers/agent/chain/docs/guides/sub-chains.md"},{"label":"Chain","url":"https://smithers.sh/docs/reference/api/chain/#chain"}]},
+    {"name":"External coding agent delegation","description":"Run Claude Code, Codex, or any ACP stdio agent as a durable external job with parked probing, runner-side session checkpoints, and generation restarts.","diagram":{"c":[[["Task","data"]],[["ACP / CLI","decision","rect","ExternalJob"]],[["Probe"]],[["Patch","action"]]]},"sources":[{"label":"External agents","path":"packages/smithers/agent/docs/guides/external-agents.md"},{"label":"ExternalAgent","url":"https://smithers.sh/docs/reference/api/agent/#externalagent"},{"label":"Acp","url":"https://smithers.sh/docs/reference/api/agent/#acp"}]},
+    {"name":"Self-crystallizing flows","description":"Promote a proven exploratory agent session into a committed, schema-typed flow file and hot-refresh the registry so future runs execute deterministically.","diagram":{"c":[[["Explore"]],[["Promote","decision","rect","write-flow"]],[["Registry","data"]],[["Typed run","action"]]]},"sources":[{"label":"Promote flows","path":"packages/smithers/agent/docs/guides/promote-flows.md"},{"label":"PromoteFlows","url":"https://smithers.sh/docs/reference/api/agent/#promoteflows"}]},
+    {"name":"Fails-before verification","description":"Run a new regression test against both the pinned pre-edit tree and the patched tree so an agent proves the test failed before the fix and passes after.","diagram":{"c":[[["Test + fix","data"]],[["Pre-edit","agent","rect","must fail"],["Patched","action","rect","must pass"]],[["Proof","decision"]]]},"sources":[{"label":"Checkpointed","url":"https://smithers.sh/docs/reference/api/agent/#checkpointed"},{"label":"Checkpointed.ts","path":"packages/smithers/agent/src/Checkpointed.ts"}]},
+    {"name":"Sandbox fleet fan-out","description":"Fork isolated child sandboxes from one warmed base session with bounded fork concurrency and heartbeat supervision so silent VM deaths retry cleanly.","diagram":{"c":[[["Base VM","data"]],[["Fork A"],["Fork B"],["Fork C"]],[["Supervise","decision"]],[["Collect","action"]]]},"sources":[{"label":"fanOut.ts","path":"packages/smithers/flows/sandbox/src/Sandbox/fanOut.ts"},{"label":"SandboxSupervision","url":"https://smithers.sh/docs/reference/api/sandbox/#sandboxsupervision"},{"label":"CiJob","url":"https://smithers.sh/docs/reference/api/sandbox/#cijob"}]},
+    {"name":"Stateful alert probes & inbox","description":"Emit stateful failing or ok probes from workflow steps so recurring outages page once with first-seen timestamps and deduplicate across operator devices.","diagram":{"c":[[["Step"]],[["Probe","decision","diamond"]],[["Page once","human","rect","failing"],["Clear","action","rect","ok"]]]},"sources":[{"label":"Raise an alert","path":"packages/smithers/notifications/docs/guides/raise-an-alert-from-a-step.md"},{"label":"Probes","url":"https://smithers.sh/docs/reference/api/notifications/#probes"},{"label":"Inbox","url":"https://smithers.sh/docs/reference/api/notifications/#inbox"}]},
+    {"name":"Prompt optimization & score gate","description":"Iteratively refine a workflow's prompt against a fixed evaluation suite and enforce mean, minimum, and per-case score thresholds before shipping.","diagram":{"c":[[["Prompt","data"]],[["Eval suite"]],[["ScoreGate","decision","diamond"]],[["Ship","action","rect","pass"]]],"loop":[2,0,"tune prompt"]},"sources":[{"label":"Optimize","url":"https://smithers.sh/docs/reference/api/evals/#optimize"},{"label":"ScoreGate","url":"https://smithers.sh/docs/reference/api/scorers/#scoregate"},{"label":"Optimize.ts","path":"packages/smithers/agent/evals/src/Optimize.ts"}]}
   ]},
   {"key":"recipe","index":"03 / 03","title":"Specific use cases","note":"Every runnable example that applies the patterns above to one concrete job, kept deliberately last.", "items": [
     {"name":"Friday update bot","description":"Pick the reporting period, collect GitHub, Linear and Slack activity in parallel, summarize it, and publish one team update.","diagram":"friday","sources":[{"label":"packages/smithers/agent/examples/use-cases/friday-bot.ts","path":"packages/smithers/agent/examples/use-cases/friday-bot.ts"},{"label":"Cron","url":"https://smithers.sh/docs/reference/api/triggers/#cron"},{"label":"Node.all","url":"https://smithers.sh/docs/reference/api/plan/#nodeall"}]},
@@ -339,7 +285,25 @@
     {"name":"Kimi agent demo","description":"Run an agent step on Kimi through the `kimi` seat, or on any provider through an OpenAI-compatible route; the graph does not change.","diagram":{"c":[[["Prompt","data"]],[["Kimi K2"]],[["Output","action"]]]},"sources":[{"label":"SeatRouter.seats (kimi)","url":"https://smithers.sh/docs/reference/api/agent/#seatrouterseats-seatrouterphases"},{"label":"packages/smithers/agent/examples/14-agent-live-smoke-gemini.ts","path":"packages/smithers/agent/examples/14-agent-live-smoke-gemini.ts"}]},
     {"name":"dstack GPU serving","description":"Point Smithers agents at a Kimi K2 endpoint you serve with dstack, then review a snippet and propose a patch through it.","diagram":{"c":[[["dstack","data"]],[["GPU VM","action"]],[["Kimi K2"]],[["Agents","action"]]]},"sources":[{"label":"packages/smithers/agent/examples/use-cases/dstack.ts","path":"packages/smithers/agent/examples/use-cases/dstack.ts"},{"label":"packages/smithers/agent/examples/13-agent-live-smoke-local.ts","path":"packages/smithers/agent/examples/13-agent-live-smoke-local.ts"},{"label":"Built-in routes","url":"https://smithers.sh/docs/reference/api/model/#built-in-routes"}]},
     {"name":"Former init pack","description":"The workflows smithers init used to install, kept as copyable examples: audit, backpressure plan, context doctor, and friends.","diagram":{"c":[[["smithers init","action"]],[["Pack","data"]],[["Workflows"],["UIs"]]]},"sources":[{"label":"smthrs migrate (durable flow)","path":"packages/smithers/migrate/docs/guides/run-as-a-durable-flow.md"},{"label":".smithers/flows/create-flow","path":".smithers/flows/create-flow/flow.mdx"}]},
-    {"name":"Bun port pack","description":"A production pack that runs Bun's Zig-to-Rust port pipeline: classify ownership, port files, compile by crate tier, probe behavior, and swarm subsystems.","diagram":{"c":[[["Checkout","data"]],[["Classify"]],[["Port"],["Compile","action"]],[["Swarms","action"]]]},"sources":[{"label":"packages/smithers/agent/examples/use-cases/bun-port-smithers.ts","path":"packages/smithers/agent/examples/use-cases/bun-port-smithers.ts"},{"label":"Kanban.make","path":"packages/smithers/flows/patterns/src/Kanban.vibe"},{"label":"MergeQueue.make","path":"packages/smithers/flows/patterns/src/MergeQueue.vibe"}]}
+    {"name":"Bun port pack","description":"A production pack that runs Bun's Zig-to-Rust port pipeline: classify ownership, port files, compile by crate tier, probe behavior, and swarm subsystems.","diagram":{"c":[[["Checkout","data"]],[["Classify"]],[["Port"],["Compile","action"]],[["Swarms","action"]]]},"sources":[{"label":"packages/smithers/agent/examples/use-cases/bun-port-smithers.ts","path":"packages/smithers/agent/examples/use-cases/bun-port-smithers.ts"},{"label":"Kanban.make","path":"packages/smithers/flows/patterns/src/Kanban.vibe"},{"label":"MergeQueue.make","path":"packages/smithers/flows/patterns/src/MergeQueue.vibe"}]},
+    {"name":"Production error auto-fixer","description":"When a production exception spikes in Sentry or Datadog, pull the stack trace, write a failing regression test, iterate on a fix in a sandbox, and open a PR for review.","diagram":{"c":[[["Error","data"]],[["Repro test"]],[["Fix & check"]],[["PR","human"]]],"loop":[2,1,"red"]},"sources":[{"label":"Checkpointed","url":"https://smithers.sh/docs/reference/api/agent/#checkpointed"},{"label":"ReviewLoop.make","path":"packages/smithers/flows/patterns/src/ReviewLoop.vibe"},{"label":"Webhook","url":"https://smithers.sh/docs/reference/api/triggers/#webhook"}]},
+    {"name":"CI failure doctor","description":"Trigger on a failed CI run, inspect failing logs and the triggering diff, separate infra flakes from real regressions, and propose either a safe rerun or a fix PR.","diagram":{"c":[[["CI fail","data"]],[["Diagnose","decision","diamond"]],[["Rerun","action","rect","flake"],["Fix PR","human","rect","bug"]]]},"sources":[{"label":".smithers/flows/coding/verify","path":".smithers/flows/coding/verify/flow.ts"},{"label":"Fault","url":"https://smithers.sh/docs/reference/api/flow/#fault"},{"label":"Node.branch","url":"https://smithers.sh/docs/reference/api/plan/#nodebranch"}]},
+    {"name":"Feature flag cleanup bot","description":"Detect feature flags stuck at 100% rollout past expiry, remove dead conditional branches and stale tests, run checks, and open a small cleanup PR for human merge.","diagram":{"c":[[["Stale flags","data"]],[["Remove code"]],[["Checks","decision"]],[["Cleanup PR","action"]]]},"sources":[{"label":"ScanFixVerify.make","path":"packages/smithers/flows/patterns/src/ScanFixVerify.ts"},{"label":"CheckSuite.make","path":"packages/smithers/flows/patterns/src/CheckSuite.vibe"},{"label":"Cron","url":"https://smithers.sh/docs/reference/api/triggers/#cron"}]},
+    {"name":"Incident postmortem writer","description":"After an outage resolves, pull alerts, deploys, logs, and channel threads in parallel, draft a chronological timeline and contributing factors, and pause for lead sign-off.","diagram":{"c":[[["Resolved","data"]],[["Logs","action"],["Deploys","action"],["Chat","action"]],[["Timeline"]],[["Approve","human"]]]},"sources":[{"label":"Node.all","url":"https://smithers.sh/docs/reference/api/plan/#nodeall"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"},{"label":"incident-runbook-memory.ts","path":"packages/smithers/agent/examples/use-cases/incident-runbook-memory.ts"}]},
+    {"name":"Chief of staff morning brief","description":"Run every weekday morning to read Slack, email, calendar, and GitHub activity in parallel and deliver one prioritized read-only brief without taking autonomous actions.","diagram":{"c":[[["8am Cron","data","circle"]],[["Slack"],["Calendar"],["GitHub"]],[["Prioritize"]],[["Brief","action"]]]},"sources":[{"label":"Cron","url":"https://smithers.sh/docs/reference/api/triggers/#cron"},{"label":"Node.all","url":"https://smithers.sh/docs/reference/api/plan/#nodeall"},{"label":"Overlap","url":"https://smithers.sh/docs/reference/api/triggers/#overlap"}]},
+    {"name":"Meeting notes to action items","description":"Ingest a meeting transcript, extract decisions, owners, and due dates, pause for quick human confirmation, and create linked tracker issues and a recap.","diagram":{"c":[[["Transcript","data"]],[["Extract"]],[["Confirm","human","diamond"]],[["Tasks","action","rect","yes"]]]},"sources":[{"label":"HumanTask","url":"https://smithers.sh/docs/reference/api/flow/#humantask"},{"label":"Structured output","path":"packages/smithers/agent/docs/guides/structured-output.md"},{"label":"Intervene.make","path":"packages/smithers/flows/patterns/src/Intervene.vibe"}]},
+    {"name":"Database migration safety reviewer","description":"Inspect SQL and ORM migrations on pull requests for locking DDL, destructive drops, and missing backfills, gating risky changes on DBA or maintainer approval.","diagram":{"c":[[["Migration","data"]],[["Risk check","decision","diamond"]],[["Approve","human","rect","risky"],["Pass","action","rect","safe"]]]},"sources":[{"label":"Runbook.make","path":"packages/smithers/flows/patterns/src/Runbook.vibe"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"},{"label":"Node.branch","url":"https://smithers.sh/docs/reference/api/plan/#nodebranch"}]},
+    {"name":"Localization & i18n pipeline","description":"Detect new UI strings on push, translate target locales in parallel against a glossary while preserving placeholders, verify lint checks, and open a localization PR.","diagram":{"c":[[["Strings","data"]],[["ES"],["FR"],["JA"]],[["Verify","decision"]],[["i18n PR","action"]]]},"sources":[{"label":"MapReduce.make","path":"packages/smithers/flows/patterns/src/MapReduce.vibe"},{"label":"CheckSuite.make","path":"packages/smithers/flows/patterns/src/CheckSuite.vibe"},{"label":"On","url":"https://smithers.sh/docs/reference/api/triggers/#on"}]},
+    {"name":"Test coverage improver","description":"Scan recent diffs and coverage gaps, author focused unit tests for uncovered edge cases, verify they pass without weakening assertions, and open a PR.","diagram":{"c":[[["Coverage","data"]],[["Author tests"]],[["Run suite","decision"]],[["PR","action"]]],"loop":[2,1,"refine"]},"sources":[{"label":".smithers/flows/bench/mutations","path":".smithers/flows/bench/mutations/flow.ts"},{"label":"ReviewLoop.make","path":"packages/smithers/flows/patterns/src/ReviewLoop.vibe"},{"label":"TestRunner","url":"https://smithers.sh/docs/reference/api/std/#testrunner"}]},
+    {"name":"Contract & vendor redline reviewer","description":"Compare incoming vendor agreements or terms diffs against a legal playbook, classify non-standard clauses by risk, draft redlines, and escalate high-risk items to counsel.","diagram":{"c":[[["Contract","data"]],[["Playbook"]],[["Risk?","decision","diamond"]],[["Counsel","human","rect","high"],["Redline","action","rect","low"]]]},"sources":[{"label":"Classifier","url":"https://smithers.sh/docs/reference/api/model/#classifier"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"},{"label":"Node.branch","url":"https://smithers.sh/docs/reference/api/plan/#nodebranch"}]},
+    {"name":"Competitor & pricing monitor","description":"Periodically check competitor pricing pages, changelogs, and docs in parallel, diff against a stored baseline, and emit battlecard updates only on material changes.","diagram":{"c":[[["Cron","data","circle"]],[["Pricing"],["Docs"]],[["Drift?","decision","diamond"]],[["Update","action","rect","yes"],["Quiet","data","rect","no"]]]},"sources":[{"label":"DriftDetector.run","path":"packages/smithers/flows/patterns/src/DriftDetector.vibe"},{"label":"Cron","url":"https://smithers.sh/docs/reference/api/triggers/#cron"},{"label":"Node.all","url":"https://smithers.sh/docs/reference/api/plan/#nodeall"}]},
+    {"name":"Content repurposing pipeline","description":"Ingest one launch post, talk, or webinar transcript, fan out in parallel into social threads, newsletter copy, and changelog highlights, and gate on editor approval.","diagram":{"c":[[["Source","data"]],[["Social"],["Newsletter"],["Changelog"]],[["Approve","human"]],[["Publish","action"]]]},"sources":[{"label":"Node.all","url":"https://smithers.sh/docs/reference/api/plan/#nodeall"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"},{"label":"AgentAction.make","url":"https://smithers.sh/docs/reference/api/agent/#agentactionmake"}]},
+    {"name":"Due diligence evidence memo","description":"Fan out across filings, public records, news, and internal checklists for a target company, verify citations, synthesize a risk memo, and pause for officer sign-off.","diagram":{"c":[[["Target","data"]],[["Filings"],["News"],["Checklist"]],[["Memo"]],[["Sign-off","human"]]]},"sources":[{"label":"MapReduce.make","path":"packages/smithers/flows/patterns/src/MapReduce.vibe"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"},{"label":"ReviewLoop.make","path":"packages/smithers/flows/patterns/src/ReviewLoop.vibe"}]},
+    {"name":"Multi-day onboarding coordinator","description":"Orchestrate provisioning, document collection, and check-ins across days with durable timers and external signals, escalating stalled tasks to a manager.","diagram":{"c":[[["Onboard","data"]],[["Wait","human","circle","signal / timer"]],[["Done?","decision","diamond"]],[["Complete","action","rect","yes"],["Escalate","human","rect","stalled"]]]},"sources":[{"label":".smithers/flows/evals/customer-onboarding","path":".smithers/flows/evals/customer-onboarding/flow.ts"},{"label":"Sleep","url":"https://smithers.sh/docs/reference/api/flow/#sleep"},{"label":"WaitFor","url":"https://smithers.sh/docs/reference/api/flow/#waitfor"}]},
+    {"name":"Financial & ledger reconciliation","description":"Match bank statements, invoices, and ledger entries, auto-clear matches within variance tolerance, and route unmatched discrepancies into an accountant exception queue.","diagram":{"c":[[["Ledgers","data"]],[["Match"]],[["Within tol?","decision","diamond"]],[["Clear","action","rect","yes"],["Queue","human","rect","no"]]]},"sources":[{"label":"Quarantine.all","path":"packages/smithers/flows/patterns/src/Quarantine.vibe"},{"label":"Node.branch","url":"https://smithers.sh/docs/reference/api/plan/#nodebranch"},{"label":"HumanTask","path":"packages/smithers/flows/flow/src/HumanTask.ts"}]},
+    {"name":"Split-privilege triage publisher","description":"Read issue or PR context in a privileged step, run the untrusted LLM triage agent with zero write tokens, validate the output, and apply labels in a narrow publisher.","diagram":{"c":[[["Prepare","data"]],[["Untrusted AI","agent","rect","no tokens"]],[["Validate","decision"]],[["Publish","action","rect","scoped"]]]},"sources":[{"label":".smithers/flows/triage-publish","path":".smithers/flows/triage-publish/flow.ts"},{"label":"Capability ceilings","path":"packages/smithers/flows/engine/docs/concepts/capability-ceilings.md"},{"label":"Placement","url":"https://smithers.sh/docs/reference/api/plan/#placement"}]},
+    {"name":"Secret-isolated release deploy","description":"Build, verify, and rehearse a release in untrusted sandboxes, gate on human approval, and place only the final signing and publish step onto a remote vault engine.","diagram":{"c":[[["Build & test"]],[["Approve","human","diamond"]],[["Vault host","decision","rect","placed"]],[["Published","action"]]]},"sources":[{"label":"packages/smithers/flows/examples/42-placed-deploy.ts","path":"packages/smithers/flows/examples/42-placed-deploy.ts"},{"label":".smithers/flows/release","path":".smithers/flows/release/flow.ts"},{"label":"FlowProxy","url":"https://smithers.sh/docs/reference/api/engine/#flowproxy"}]},
+    {"name":"Post-merge learning miner","description":"Mine completed run journals and merged PRs in a read-only pass to extract recurring failure signatures and ratified lessons, updating playbooks only after review.","diagram":{"c":[[["Journals","data"]],[["Mine lessons","agent","rect","read-only"]],[["Review","human"]],[["Playbook","action"]]]},"sources":[{"label":".smithers/flows/learning","path":".smithers/flows/learning/flow.ts"},{"label":".smithers/flows/memory/calibrate","path":".smithers/flows/memory/calibrate/flow.ts"},{"label":"WithMemory","url":"https://smithers.sh/docs/reference/api/memory/#smthrsmemorywithmemory"}]}
   ]}
 ]}
   </script>
@@ -350,10 +314,10 @@
        Adjacent columns connect automatically (fan-out/fan-in or lane-wise). */
     const sections = JSON.parse(document.getElementById("catalog-data").textContent).sections;
 
-    const palette = {
-      agent: ["#fff0e7", "#ff6d2e"], action: ["#e4f4ec", "#176b4b"],
-      decision: ["#f0eafd", "#7753b4"], data: ["#e8eefc", "#3767c8"], human: ["#fff7d6", "#a47708"]
-    };
+    /* Map diagram node roles onto the studio block tones so previews match
+       the canvas palette in both light and dark color schemes. */
+    const tones = { data: "orange", agent: "violet", human: "amber", decision: "blue", action: "green" };
+    const sectionTone = { primitive: "green", composite: "violet", recipe: "blue" };
     const esc = (s) => s.replace(/[&<>\"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
     /* A source is a repository path (a trailing slash marks a directory) or a full URL. */
@@ -364,18 +328,19 @@
     const sourceHtml = (sources) => sources.map(source =>
       `<a href="${esc(href(source))}" target="_blank" rel="noopener">${esc(source.label)}</a>`).join(" · ");
     const sourceText = (sources) => sources.map(source => source.label).join(" · ");
-    const node = (x, y, label, type = "agent", w = 74, shape = "rect", h = 50) => {
-      const [fill, stroke] = palette[type];
+    const node = (x, y, label, type = "agent", w = 74, shape = "rect", h = 48) => {
+      const tone = tones[type] || "violet";
       const words = label.split(" ");
       const lines = words.length > 1 && label.length > 9 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [label];
       const body = shape === "diamond"
-        ? `<path d="M${x},${y - 29} L${x + w/2},${y} L${x},${y + 29} L${x - w/2},${y} Z" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`
+        ? `<path class="d-shape" d="M${x},${y - 28} L${x + w/2},${y} L${x},${y + 28} L${x - w/2},${y} Z"/>`
         : shape === "circle"
-        ? `<circle cx="${x}" cy="${y}" r="${Math.min(29, w/2)}" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`
-        : `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="11" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`;
-      return `${body}<text x="${x}" y="${y - (lines.length-1)*7}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="10.5" font-weight="650" fill="#25342c">${lines.map((l,i)=>`<tspan x="${x}" dy="${i ? 14 : 0}">${esc(l)}</tspan>`).join("")}</text>`;
+        ? `<circle class="d-shape" cx="${x}" cy="${y}" r="${Math.min(28, w/2)}"/>`
+        : `<rect class="d-shape" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="9"/>`;
+      const startY = lines.length > 1 ? y - 6.5 : y;
+      return `<g class="d-node ${tone}">${body}<text class="d-label" x="${x}" y="${startY}" text-anchor="middle" dominant-baseline="central">${lines.map((l,i)=>`<tspan x="${x}" dy="${i ? 13 : 0}">${esc(l)}</tspan>`).join("")}</text></g>`;
     };
-    const edge = (x1,y1,x2,y2,label="", dashed=false) => `<path d="M${x1} ${y1} C${(x1+x2)/2} ${y1}, ${(x1+x2)/2} ${y2}, ${x2} ${y2}" fill="none" stroke="#768078" stroke-width="1.6" ${dashed?'stroke-dasharray="4 4"':''} marker-end="url(#arrow)"/>${label?`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-5}" text-anchor="middle" font-family="Inter,system-ui" font-size="8.5" fill="#77827b">${esc(label)}</text>`:""}`;
+    const edge = (x1,y1,x2,y2,label="", dashed=false) => `<path class="d-edge" d="M${x1} ${y1} C${(x1+x2)/2} ${y1}, ${(x1+x2)/2} ${y2}, ${x2} ${y2}" ${dashed?'stroke-dasharray="4 4"':''} marker-end="url(#arrow)"/>${label?`<text class="d-edge-label" x="${(x1+x2)/2}" y="${(y1+y2)/2-5}" text-anchor="middle">${esc(label)}</text>`:""}`;
 
     /* Auto-layout for spec diagrams: evenly spaced columns, fan/lane wiring, optional loop-back. */
     const auto = (spec) => {
@@ -389,7 +354,7 @@
         return col.map((nd, j) => {
           const [label, type = "agent", shape = "rect", elab] = nd;
           const w = shape === "circle" ? 56 : Math.max(48, Math.min(80, Math.round(gap - 22)));
-          const h = col.length >= 3 ? 42 : 50;
+          const h = col.length >= 3 ? 40 : 48;
           return { x: xs(i), y: yy[j], label, type, shape, elab, w, h };
         });
       });
@@ -411,10 +376,10 @@
         const [fi, ti, lab] = spec.loop;
         const mid = col => col.reduce((a, b) => Math.abs(b.y - 78) < Math.abs(a.y - 78) ? b : a);
         const f = mid(pos[fi]), t = mid(pos[ti]);
-        const fy = f.y + (f.shape === "diamond" ? 29 : f.h / 2) + 2;
-        const ty = t.y + (t.shape === "diamond" ? 29 : t.h / 2) + 2;
-        s += `<path d="M${f.x} ${fy} C${f.x} 142, ${t.x} 142, ${t.x} ${ty}" fill="none" stroke="#768078" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arrow)"/>`;
-        if (lab) s += `<text x="${Math.round((f.x + t.x) / 2)}" y="150" text-anchor="middle" font-size="8.5" fill="#77827b">${esc(lab)}</text>`;
+        const fy = f.y + (f.shape === "diamond" ? 28 : f.h / 2) + 2;
+        const ty = t.y + (t.shape === "diamond" ? 28 : t.h / 2) + 2;
+        s += `<path class="d-edge" d="M${f.x} ${fy} C${f.x} 142, ${t.x} 142, ${t.x} ${ty}" stroke-dasharray="4 4" marker-end="url(#arrow)"/>`;
+        if (lab) s += `<text class="d-edge-label" x="${Math.round((f.x + t.x) / 2)}" y="150" text-anchor="middle">${esc(lab)}</text>`;
       }
       pos.flat().forEach(p => { s += node(p.x, p.y, p.label, p.type, p.w, p.shape, p.h); });
       return s;
@@ -428,28 +393,28 @@
         sequence: () => e(72,78,142,78)+e(220,78,290,78)+n(35,78,"Start","data",60,"circle")+n(181,78,"Work")+n(329,78,"Finish","action"),
         parallel: () => n(46,78,"Start","data",58,"circle")+e(76,78,136,38)+e(76,78,136,78)+e(76,78,136,118)+n(175,38,"Worker A")+n(175,78,"Worker B")+n(175,118,"Worker C")+e(214,38,292,78)+e(214,78,292,78)+e(214,118,292,78)+n(330,78,"Done","action"),
         branch: () => n(56,78,"Input","data")+e(94,78,142,78)+n(180,78,"Choose","decision",80,"diamond")+e(220,68,284,38,"A")+e(220,88,284,118,"B")+n(325,38,"Path A","action")+n(325,118,"Path B","agent"),
-        loop: () => n(73,78,"Work")+e(112,78,161,78)+n(199,78,"Done?","decision",76,"diamond")+e(238,78,286,78,"yes")+n(326,78,"Exit","action")+`<path d="M199 107 C199 145,73 145,73 107" fill="none" stroke="#768078" stroke-width="1.6" marker-end="url(#arrow)"/><text x="136" y="146" text-anchor="middle" font-size="8.5" fill="#77827b">no · next iteration</text>`,
+        loop: () => n(73,78,"Work")+e(112,78,161,78)+n(199,78,"Done?","decision",76,"diamond")+e(238,78,286,78,"yes")+n(326,78,"Exit","action")+`<path class="d-edge" d="M199 107 C199 145,73 145,73 107" marker-end="url(#arrow)"/><text class="d-edge-label" x="136" y="146" text-anchor="middle">no · next iteration</text>`,
         approval: () => n(55,78,"Prepare")+e(94,78,142,78)+n(181,78,"Approve?","human",82,"diamond")+e(222,68,280,38,"yes")+e(222,88,280,118,"no")+n(322,38,"Execute","action")+n(322,118,"Stop","decision"),
         signal: () => n(55,78,"Pause","agent")+e(94,78,143,78,"durable")+n(182,78,"Wait","human",62,"circle")+e(214,78,282,78,"event")+n(324,78,"Resume","action"),
-        retry: () => n(63,78,"Attempt")+e(102,78,154,78)+n(193,78,"Passed?","decision",78,"diamond")+e(232,68,286,42,"yes")+n(326,42,"Done","action")+`<path d="M193 107 C193 143,63 143,63 107" fill="none" stroke="#768078" stroke-width="1.6" marker-end="url(#arrow)"/><text x="128" y="147" text-anchor="middle" font-size="8.5" fill="#77827b">no · backoff</text>`,
+        retry: () => n(63,78,"Attempt")+e(102,78,154,78)+n(193,78,"Passed?","decision",78,"diamond")+e(232,68,286,42,"yes")+n(326,42,"Done","action")+`<path class="d-edge" d="M193 107 C193 143,63 143,63 107" marker-end="url(#arrow)"/><text class="d-edge-label" x="128" y="147" text-anchor="middle">no · backoff</text>`,
         fallback: () => n(50,78,"Start","data")+e(88,78,130,78)+n(169,78,"Primary")+e(208,67,278,38,"success")+e(208,89,278,118,"timeout")+n(319,38,"Result","action")+n(319,118,"Fallback","decision"),
         event: () => n(52,78,"Webhook","data",62,"circle")+e(84,78,139,78)+n(179,78,"Workflow")+e(218,78,282,78)+n(322,78,"Action","action"),
         schedule: () => n(52,78,"Cron","human",62,"circle")+e(84,78,139,78,"Friday")+n(179,78,"Workflow")+e(218,78,282,78)+n(322,78,"Send","action"),
-        subflow: () => n(45,78,"Parent")+e(84,78,120,78)+`<rect x="130" y="40" width="148" height="76" rx="14" fill="none" stroke="#7753b4" stroke-width="1.4" stroke-dasharray="5 4"/><text x="204" y="32" text-anchor="middle" font-size="8.5" fill="#7753b4">child run · own retries</text>`+n(168,78,"Step A","agent",54)+e(195,78,212,78)+n(244,78,"Step B","agent",54)+e(280,78,312,78)+n(346,78,"Resume","action",62),
-        worktree: () => n(40,78,"Plan","decision",56)+e(68,78,112,36)+e(68,78,112,78)+e(68,78,112,120)+`<text x="164" y="12" text-anchor="middle" font-size="8.5" fill="#176b4b">isolated worktrees</text><rect x="122" y="18" width="84" height="36" rx="10" fill="none" stroke="#176b4b" stroke-width="1.2" stroke-dasharray="4 4"/><rect x="122" y="60" width="84" height="36" rx="10" fill="none" stroke="#176b4b" stroke-width="1.2" stroke-dasharray="4 4"/><rect x="122" y="102" width="84" height="36" rx="10" fill="none" stroke="#176b4b" stroke-width="1.2" stroke-dasharray="4 4"/>`+n(164,36,"Lane A","agent",56,"rect",30)+n(164,78,"Lane B","agent",56,"rect",30)+n(164,120,"Lane C","agent",56,"rect",30)+e(210,36,288,78)+e(210,78,288,78)+e(210,120,288,78)+n(327,78,"Merge","action",60),
-        ralph: () => n(50,68,"Start","data",56,"circle")+e(78,68,130,68)+n(180,68,"Check & fix","agent",96)+`<path d="M228 93 C268 138, 92 138, 132 93" fill="none" stroke="#768078" stroke-width="1.6" marker-end="url(#arrow)"/><text x="180" y="146" text-anchor="middle" font-size="8.5" fill="#77827b">forever · until={false}</text>`,
+        subflow: () => n(45,78,"Parent")+e(84,78,120,78)+`<g class="blue"><rect class="d-group" x="130" y="40" width="148" height="76" rx="12"/><text class="d-group-label" x="204" y="32" text-anchor="middle">child run · own retries</text></g>`+n(168,78,"Step A","agent",54)+e(195,78,212,78)+n(244,78,"Step B","agent",54)+e(280,78,312,78)+n(346,78,"Resume","action",62),
+        worktree: () => n(40,78,"Plan","decision",56)+e(68,78,112,36)+e(68,78,112,78)+e(68,78,112,120)+`<g class="green"><text class="d-group-label" x="164" y="12" text-anchor="middle">isolated worktrees</text><rect class="d-group" x="122" y="18" width="84" height="36" rx="9"/><rect class="d-group" x="122" y="60" width="84" height="36" rx="9"/><rect class="d-group" x="122" y="102" width="84" height="36" rx="9"/></g>`+n(164,36,"Lane A","agent",56,"rect",28)+n(164,78,"Lane B","agent",56,"rect",28)+n(164,120,"Lane C","agent",56,"rect",28)+e(210,36,288,78)+e(210,78,288,78)+e(210,120,288,78)+n(327,78,"Merge","action",60),
+        ralph: () => n(50,68,"Start","data",56,"circle")+e(78,68,130,68)+n(180,68,"Check & fix","agent",96)+`<path class="d-edge" d="M228 93 C268 138, 92 138, 132 93" marker-end="url(#arrow)"/><text class="d-edge-label" x="180" y="146" text-anchor="middle">forever · until={false}</text>`,
         fan: () => n(42,78,"Split","data")+e(81,78,120,36)+e(81,78,120,78)+e(81,78,120,120)+n(157,36,"A")+n(157,78,"B")+n(157,120,"C")+e(194,36,276,78)+e(194,78,276,78)+e(194,120,276,78)+n(317,78,"Merge","action"),
         mapreduce: () => n(38,78,"Items","data",60)+e(68,78,105,40)+e(68,78,105,78)+e(68,78,105,116)+n(142,40,"Map")+n(142,78,"Map")+n(142,116,"Map")+e(179,40,271,78)+e(179,78,271,78)+e(179,116,271,78)+n(313,78,"Reduce","action",80),
         router: () => n(43,78,"Inbox","data",64)+e(76,78,119,78)+n(159,78,"Classify","decision",80,"diamond")+e(200,65,276,34,"bug")+e(200,78,276,78,"sales")+e(200,91,276,122,"other")+n(318,34,"Fix")+n(318,78,"Reply","action")+n(318,122,"Queue","human"),
         planner: () => n(56,78,"Goal","data")+e(95,78,131,78)+n(170,78,"Plan","decision")+e(209,78,244,78)+n(283,78,"Execute")+e(322,78,348,78)+n(368,78,"Result","action",48),
         supervisor: () => n(49,78,"Supervisor","decision",82)+e(90,65,141,34)+e(90,78,141,78)+e(90,91,141,122)+n(180,34,"Worker A")+n(180,78,"Worker B")+n(180,122,"Worker C")+e(219,34,290,78)+e(219,78,290,78)+e(219,122,290,78)+n(330,78,"Inspect","action"),
         debate: () => n(45,78,"Question","data",66)+e(78,78,120,48)+e(78,78,120,108)+n(159,48,"Position A")+n(159,108,"Position B")+e(198,48,271,78)+e(198,108,271,78)+n(312,78,"Judge","decision",78,"diamond"),
-        review: () => n(72,78,"Implement")+e(111,78,157,78)+n(196,78,"Review","decision")+e(235,78,289,78,"pass")+n(328,78,"Ship","action")+`<path d="M196 107 C196 142,72 142,72 107" fill="none" stroke="#768078" stroke-width="1.6" marker-end="url(#arrow)"/><text x="134" y="146" text-anchor="middle" font-size="8.5" fill="#77827b">revise</text>`,
+        review: () => n(72,78,"Implement")+e(111,78,157,78)+n(196,78,"Review","decision")+e(235,78,289,78,"pass")+n(328,78,"Ship","action")+`<path class="d-edge" d="M196 107 C196 142,72 142,72 107" marker-end="url(#arrow)"/><text class="d-edge-label" x="134" y="146" text-anchor="middle">revise</text>`,
         research: () => n(38,78,"Question","data",62)+e(70,78,110,38)+e(70,78,110,78)+e(70,78,110,118)+n(149,38,"Source A")+n(149,78,"Source B")+n(149,118,"Source C")+e(188,38,273,78)+e(188,78,273,78)+e(188,118,273,78)+n(316,78,"Synthesize","action",86),
-        poll: () => n(62,78,"Check")+e(101,78,148,78)+n(187,78,"Ready?","decision",78,"diamond")+e(226,78,281,78,"yes")+n(323,78,"Proceed","action")+`<path d="M187 107 C187 143,62 143,62 107" fill="none" stroke="#768078" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arrow)"/><text x="125" y="146" text-anchor="middle" font-size="8.5" fill="#77827b">wait · no</text>`,
-        saga: () => n(38,54,"A","action",50)+e(64,54,105,54)+n(132,54,"B","action",50)+e(158,54,199,54)+n(226,54,"C","action",50)+e(252,54,293,54)+n(322,54,"Fail","decision",58)+`<path d="M322 84 C322 132,226 132,226 84" fill="none" stroke="#a47708" stroke-width="1.6" marker-end="url(#arrow)"/>`+`<path d="M201 116 L157 116" stroke="#a47708" stroke-width="1.6" marker-end="url(#arrow)"/>`+n(132,116,"Undo B","human",58)+n(226,116,"Undo C","human",58),
+        poll: () => n(62,78,"Check")+e(101,78,148,78)+n(187,78,"Ready?","decision",78,"diamond")+e(226,78,281,78,"yes")+n(323,78,"Proceed","action")+`<path class="d-edge" d="M187 107 C187 143,62 143,62 107" stroke-dasharray="4 4" marker-end="url(#arrow)"/><text class="d-edge-label" x="125" y="146" text-anchor="middle">wait · no</text>`,
+        saga: () => n(38,54,"A","action",50)+e(64,54,105,54)+n(132,54,"B","action",50)+e(158,54,199,54)+n(226,54,"C","action",50)+e(252,54,293,54)+n(322,54,"Fail","decision",58)+`<path class="d-edge amber" d="M322 84 C322 132,226 132,226 84" marker-end="url(#arrow)"/><path class="d-edge amber" d="M201 116 L157 116" marker-end="url(#arrow)"/>`+n(132,116,"Undo B","human",58)+n(226,116,"Undo C","human",58),
         friday: () => n(35,78,"Friday","human",56,"circle")+e(65,78,106,36)+e(65,78,106,78)+e(65,78,106,120)+n(144,36,"GitHub")+n(144,78,"Linear")+n(144,120,"Slack")+e(183,36,262,78)+e(183,78,262,78)+e(183,120,262,78)+n(303,78,"Digest","action"),
-        pr: () => n(35,78,"Diff","data",54)+e(63,78,96,78)+n(134,78,"Review")+e(173,78,207,78)+n(245,78,"Tests","action")+e(284,78,316,78)+n(352,78,"PR","human",48)+`<path d="M245 107 C245 139,134 139,134 107" fill="none" stroke="#768078" stroke-width="1.5" marker-end="url(#arrow)"/><text x="190" y="143" text-anchor="middle" font-size="8.5" fill="#77827b">fixes</text>`,
+        pr: () => n(35,78,"Diff","data",54)+e(63,78,96,78)+n(134,78,"Review")+e(173,78,207,78)+n(245,78,"Tests","action")+e(284,78,316,78)+n(352,78,"PR","human",48)+`<path class="d-edge" d="M245 107 C245 139,134 139,134 107" marker-end="url(#arrow)"/><text class="d-edge-label" x="190" y="143" text-anchor="middle">fixes</text>`,
         triage: () => flows.router(),
         dependency: () => n(40,78,"Scan","data",58)+e(70,78,108,40)+e(70,78,108,78)+e(70,78,108,116)+n(147,40,"Update A")+n(147,78,"Update B")+n(147,116,"Update C")+e(186,40,266,78)+e(186,78,266,78)+e(186,116,266,78)+n(307,78,"Verify","decision"),
         incident: () => n(40,78,"Alert","data",58)+e(70,78,108,78)+n(147,78,"Run safe","action")+e(186,78,225,78)+n(264,78,"Approve?","human",78,"diamond")+e(303,78,338,78)+n(367,78,"Risky","decision",54),
@@ -461,7 +426,7 @@
       };
       s = typeof type === "object" ? auto(type) : (flows[type] || flows.sequence)();
       const uid = "arrow-" + (++markerSerial);
-      const svg = `<svg viewBox="0 0 390 156" role="img" aria-label="workflow diagram"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#768078"/></marker></defs>${s}</svg>`;
+      const svg = `<svg viewBox="0 0 390 156" role="img" aria-label="workflow diagram"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="d-arrow" d="M0 0 L10 5 L0 10 z"/></marker></defs>${s}</svg>`;
       return svg.split('id="arrow"').join(`id="${uid}"`).split("url(#arrow)").join(`url(#${uid})`);
     };
 
@@ -470,13 +435,14 @@
     let serial = 0;
     catalog.innerHTML = sections.map(section => `
       <section class="section" data-section="${section.key}">
-        <div class="section-head"><span class="section-index">${section.index}</span><h2>${section.title}</h2><span class="section-note">${section.note}</span></div>
+        <div class="section-head"><div class="section-title"><span class="section-index">${section.index}</span><h2>${section.title}</h2></div><span class="section-note">${section.note}</span></div>
         <div class="grid">${section.items.map(({ name, description: desc, diagram: type, sources }) => {
           const source = sourceText(sources);
           serial++;
+          const badgeTone = sectionTone[section.key] || "blue";
           return `<article class="card ${section.key}" data-index="${serial-1}" data-kind="${section.key}" data-search="${esc((name+" "+desc+" "+source).toLowerCase())}">
             <div class="diagram">${diagram(type)}</div>
-            <div class="card-body"><div class="meta"><span class="kind">${section.key === "recipe" ? "use case" : section.key}</span><span class="number">${String(serial).padStart(2,"0")}</span></div><h3>${name}</h3><p>${desc}</p><div class="badges"></div><span class="source" title="${esc(source)}">↳ ${sourceHtml(sources)}</span><div class="pattern-actions"><button class="btn primary" data-pattern="open">Open flow</button><button class="btn" data-pattern="insert">+ Insert steps</button><button data-pattern="link" title="Copy link" aria-live="polite"></button></div></div>
+            <div class="card-body"><div class="meta"><span class="kind ${badgeTone}">${section.key === "recipe" ? "use case" : section.key}</span><span class="number">${String(serial).padStart(2,"0")}</span></div><h3>${name}</h3><p>${desc}</p><div class="badges"></div><span class="source" title="${esc(source)}">↳ ${sourceHtml(sources)}</span><div class="pattern-actions"><button class="btn primary" data-pattern="open">Open flow</button><button class="btn" data-pattern="insert">+ Insert steps</button><button data-pattern="link" title="Copy link" aria-live="polite"></button></div></div>
           </article>`;
         }).join("")}</div>
       </section>`).join("");
