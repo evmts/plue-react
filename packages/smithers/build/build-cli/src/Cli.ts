@@ -1705,13 +1705,14 @@ const executeWithResults = async <A extends Outcome>(
     const benchTable = BenchReport.format(judged.results, palette, baseline)
     if (benchTable !== undefined) stderr.write(`\n${benchTable}\n`)
   }
+  const execution = executions.get(outcome)!
   if (results !== undefined) {
-    const failed = await writeResults(results, judged, config, executions.get(outcome)!)
+    const failed = await writeResults(results, judged, config, execution)
     if (failed !== undefined) return context.error({ code, exitCode: 1, message: failed })
   }
   SavedReport.saveExecutionSummary({
-    workspaceRoot: index.root,
-    workspaceName: index.workspace.name,
+    workspaceRoot: execution.index.root,
+    workspaceName: execution.index.workspace.name,
     summary: judged,
     environment: environmentOf(config)
   })
