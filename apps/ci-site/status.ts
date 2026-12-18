@@ -1,4 +1,4 @@
-import { probes } from "./checks.ts"
+import { components, probes } from "./checks.ts"
 import { renderStatus } from "../../packages/ci/scripts/site/status.ts"
 
 export type StatusBinding = { get(key: string, type: "json"): Promise<unknown> }
@@ -24,9 +24,20 @@ export function snapshot(value: unknown, now: number) {
     }
     return { name, ok: null, ms: null }
   })
-  const overall = checks.some(row => row.ok === 0) ? "degraded" as const
-    : checks.every(row => row.ok === 1) ? "passing" as const : "unknown" as const
-  return { overall, at, checks }
+  function verdict(names: readonly string[]) {
+    const results = names.map(name => checks.find(check => check.name === name)?.ok)
+    return results.includes(0) ? "degraded" as const
+      : results.length && results.every(ok => ok === 1) ? "passing" as const : "unknown" as const
+  }
+  return {
+    overall: verdict(probes), at, checks,
+    components: {
+      preview: verdict(components.preview),
+      defaultInstall: verdict(components.defaultInstall),
+      site: verdict(components.site),
+      cloud: verdict(components.cloud)
+    }
+  }
 }
 
 export async function statusResponse(request: Request, store?: StatusBinding) {

@@ -31,6 +31,25 @@ test("every probe is required for a fresh passing result", () => {
   }
 })
 
+test("a Cloud outage and missing npm default do not disable the pinned preview", () => {
+  const at = Date.now()
+  const mixed = checks.map(row =>
+    row.name === "cloud API" || row.name === "default npm executable" ? { ...row, ok: 0 } : row)
+  const report = snapshot({ at, checks: mixed }, at)
+  assert.equal(report.overall, "degraded")
+  assert.deepEqual(report.components, {
+    preview: "passing", defaultInstall: "degraded", cloud: "degraded", site: "passing"
+  })
+  assert.equal(snapshot({ at, checks: mixed.slice(1) }, at).components.preview, "unknown")
+  assert.equal(snapshot({ at, checks: [...mixed, checks[2]] }, at).components.preview, "unknown")
+  assert.equal(snapshot({ at, checks: mixed }, at + 300_000).components.cloud, "unknown")
+  for (const [i, row] of checks.entries()) {
+    const result = snapshot({ at, checks: checks.map(r => r === row ? { ...r, ok: 0 } : r) }, at)
+    const group = i >= 9 ? "cloud" : i >= 4 ? "site" : i === 1 ? "defaultInstall" : "preview"
+    assert.deepEqual(Object.keys(result.components).filter(k => result.components[k] !== "passing"), [group])
+  }
+})
+
 test("the status reader works without a binding and cannot write", async t => {
   const { origin } = await start(t, false)
   for (const path of ["/api/status", "/status"]) {
@@ -54,7 +73,9 @@ test("a reader can check CI from the guides without scripts or exposing operator
   const privateValue = "<b>private</b>"
   const raw = [...checks.map(row => ({ ...row, detail: privateValue })), { name: privateValue, ok: 0, ms: 12 }]
   await store.put("health", JSON.stringify({ at, checks: raw, error: privateValue }))
-  assert.deepEqual(await api(), { at, checks, overall: "passing" })
+  assert.deepEqual(await api(), { at, checks, overall: "passing",
+    components: { preview: "passing", defaultInstall: "passing", cloud: "passing", site: "passing" }
+  })
 
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
   t.after(() => browser.close())
@@ -75,11 +96,24 @@ test("a reader can check CI from the guides without scripts or exposing operator
   assert.equal(await page.getByRole("cell", { name: "Passed" }).count(), checks.length)
   assert.doesNotMatch(await page.content(), /private/)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  raw[1].ok = raw[10].ok = 0
+  await store.put("health", JSON.stringify({ at, checks: raw }))
+  await page.reload()
+  assert.equal(await page.getByRole("cell", { name: "Failed" }).count(), 2)
+  const summary = await page.locator("main").innerText()
+  assert.match(summary, /Pinned preview checks passed/)
+  assert.match(summary, /Cloud checks failed/)
+  assert.match(summary, /Default npm install failed/)
+  assert.match(summary, /npx --yes smithers-ci@\d+\.\d+\.\d+[^ ]* --commits 10 --json/)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  raw[1].ok = raw[10].ok = 1
   raw[0].ok = 0
   await store.put("health", JSON.stringify({ at, checks: raw }))
   assert.equal((await api()).overall, "degraded")
   await page.reload()
   assert.equal(await page.getByRole("cell", { name: "Failed" }).count(), 1)
+  assert.match(await page.locator("main").innerText(), /Pinned preview checks failed/)
+  assert.doesNotMatch(await page.locator("main").innerText(), /npx --yes/)
   await store.put("health", JSON.stringify({ at: at - 300_000, checks: raw }))
   assert.equal((await api()).overall, "unknown")
   await page.reload()

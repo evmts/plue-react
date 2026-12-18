@@ -45,6 +45,12 @@ distinguish `passing`, `degraded` and `unknown` results.
 The preview check requires the same version on `smithers-ci@next`, `smthrs@next`
 and `@smthrs/cli@next`, their executable entries and both exact CLI dependencies.
 The homepage pin and default npm executable are checked separately.
+The API also reports four independent verdicts under `components`. The pinned
+`preview` includes the homepage, preview executables and quickstart.
+`defaultInstall` checks npm latest. `site` covers contact, validation,
+bug intake, measurement and registry scanning. `cloud` covers all five Cloud
+checks. Only a passing preview displays the versioned local command.
+All four components use the same timestamp and failure precedence as `overall`.
 
 All fourteen probes must pass in a snapshot less than five minutes old
 to show a passing result. A fresh failure takes precedence over missing

@@ -5,6 +5,8 @@ import { bringYourOwnAgent, cloudSection, copyPrompt, editExample, packageExampl
 import { comparisons, earlyPercent, repositoryStyles, schedules } from "./measurements.mjs"
 import { inquiry, invitation } from "./inquiry.mjs"
 import { renderStatus } from "./status.ts"
+import { probes } from "../../../../apps/ci-site/checks.ts"
+import { snapshot } from "../../../../apps/ci-site/status.ts"
 import { field, submit } from "./controls.mjs"
 
 const source = "https://github.com/smithersai/smithers/blob/main/"
@@ -108,11 +110,11 @@ async function sample(item, value) {
     return { document: html(report) }
   }
   if (item.id === "status") {
-    const checks = ["homepage and pinned CLI", "quickstart", "contact form"].map((name, i) => ({
-      name, ok: value === "unknown" ? null : Number(value === "passing" || i !== 1),
-      ms: value === "unknown" ? null : 32 + 17 * i
+    const at = Date.UTC(2026, 11, 17)
+    const checks = probes.map((name, i) => ({
+      name, ok: Number(value === "passing" || name !== "cloud API"), ms: 32 + 17 * i
     }))
-    return { document: await renderStatus({ overall: value, at: value === "unknown" ? null : Date.UTC(2026, 11, 17), checks }) }
+    return { document: await renderStatus(snapshot(value === "unknown" ? null : { at, checks }, at)) }
   }
   const html = await renderView("CISample", h => {
     const content = item.view(h, value)

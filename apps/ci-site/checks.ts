@@ -7,8 +7,15 @@ export const cloudChecks = [
   { name: "billing sign-in required", url: "https://smithers.sh/api/billing/account", signedOut: true }
 ] as const
 
+export const components = {
+  preview: ["homepage and pinned CLI", "npm preview executables", "quickstart"],
+  defaultInstall: ["default npm executable"],
+  site: ["contact form", "inquiry validation", "bug intake", "measurement", "registry scan"],
+  cloud: cloudChecks.map(({ name }) => name)
+} as const
+
+// Preserve the public order used by the monitor and existing API readers.
 export const probes: readonly string[] = [
-  "homepage and pinned CLI", "default npm executable", "npm preview executables", "quickstart", "contact form",
-  "inquiry validation", "bug intake", "measurement", "registry scan",
-  ...cloudChecks.map(({ name }) => name)
+  components.preview[0], ...components.defaultInstall, ...components.preview.slice(1),
+  ...components.site, ...components.cloud
 ]

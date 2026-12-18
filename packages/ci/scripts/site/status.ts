@@ -1,9 +1,12 @@
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
+import manifest from "../../package.json" with { type: "json" }
 import { responseStyles } from "./theme.ts"
 
+type Verdict = "passing" | "degraded" | "unknown"
 type Snapshot = {
-  overall: "passing" | "degraded" | "unknown"
+  overall: Verdict
+  components: Record<"preview" | "defaultInstall" | "site" | "cloud", Verdict>
   at: number | null
   checks: Array<{ name: string; ok: number | null; ms: number | null }>
 }
@@ -17,6 +20,8 @@ const headline = {
 // Like the static guides, use the catalog's Effect UI renderer. No browser JS
 // or call to a second host is required to read the most recent probe results.
 export async function renderStatus(report: Snapshot) {
+  const { preview, defaultInstall, site, cloud } = report.components
+  const result = { passing: "passed", degraded: "failed", unknown: "unknown" }
   const page = Html.component({ name: "CIStatus", model: Schema.Struct({}), message: Schema.Never }).make({
     init: () => ({}),
     update: ($) => $.model,
@@ -24,6 +29,18 @@ export async function renderStatus(report: Snapshot) {
       h.main.children(
         h.a.attr("href", "/").children("← Smithers CI"),
         h.h1.children("Smithers CI and Cloud status"),
+        h.h2.class("component-" + preview).children("Pinned preview checks " + result[preview]),
+        ...(preview === "passing" ? [
+          h.p.children(
+            h.a.attr("href", "/docs/getting-started/quickstart").children("Run locally on Linux with bubblewrap"),
+            h.code.children("npx --yes smithers-ci@" + manifest.version + " --commits 10 --json")
+          )
+        ] : []),
+        h.ul.children(
+          h.li.class("component-" + defaultInstall).children("Default npm install " + result[defaultInstall]),
+          h.li.class("component-" + cloud).children("Cloud checks " + result[cloud]),
+          h.li.class("component-" + site).children("Site checks " + result[site])
+        ),
         h.h2.class(report.overall).children(headline[report.overall]),
         h.p.children(
           report.at === null ?
@@ -64,8 +81,9 @@ export async function renderStatus(report: Snapshot) {
 <style>
 ${responseStyles}
 h2 { font-size: 1.2rem; margin: 0; color: var(--warning) }
-.passing { color: var(--green) }
-.degraded { color: var(--bad) }
+.passing, .component-passing { color: var(--green) }
+.degraded, .component-degraded { color: var(--bad) }
+code { display: block; margin-top: .35rem; font-size: .9rem; overflow-wrap: anywhere }
 table { border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums }
 th, td { padding: .65rem .25rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
 tbody th { font-weight: 400 }
