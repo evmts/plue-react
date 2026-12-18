@@ -2,7 +2,7 @@
 layout: ../layouts/Legal.astro
 title: Privacy Policy
 description: What Smithers collects, why, and who processes it.
-updated: December 16, 2026
+updated: December 18, 2026
 ---
 
 <!-- COUNSEL REVIEW PENDING: draft by Tevm Inc., 2026-09-25. Not reviewed by a lawyer. -->
@@ -20,6 +20,12 @@ updated: December 16, 2026
 | Usage: model calls, credit used, sandbox time | The Service | Metering, limits and billing |
 | Technical logs: IP address, browser, errors | Your browser and our servers | Security and debugging |
 
+## Smithers CI invitations and inquiries
+
+We use your email and public GitHub repository URL to review your [Cloud invitation request](https://ci.smithers.sh/invite) and contact you about it. For consulting inquiries, we use your name, email, service selection and message to respond. Cloudflare stores these forms privately for 90 days after each record was last saved. Email [support@smithers.sh](mailto:support@smithers.sh) to withdraw a request.
+
+To measure how people use the CI site, we count steps such as requesting an invitation using a daily hash of a random browser identifier. The site skips this measurement when your browser sends Do Not Track or Global Privacy Control. When processing activity, we remove records older than the current day and the preceding 30 days.
+
 ## How your code is handled
 
 Cloud forks use a workspace that loads repository files on demand and keeps fork edits separately. We store build results and output files to reuse them across your paid forks of the same source workspace. We record session times, credit reservations, payment references, taxes, refunds, disputes and adjustments to calculate your balance and resolve billing issues. Stripe processes card payments.
@@ -33,6 +39,7 @@ When you connect a repository, Smithers keeps a copy of it with Code Storage, ou
 | Anthropic | Runs AI models on prompts and code |
 | OpenAI | Runs AI models on prompts and code |
 | Stripe | Payments and subscriptions |
+| Resend | Delivers internal CI notification emails. Inquiry alerts contain receipt references and exclude submitted form content. |
 | Cloudflare | Website, edge network, request routing, application servers and the sandboxes that run your code |
 | Neon | Databases: accounts, conversations and run records |
 | Code Storage (Pierre) | Git hosting for the copies of the repositories you connect |
