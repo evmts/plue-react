@@ -2129,7 +2129,8 @@ describe("a job of observed steps", () => {
           "/bin/cat seed.txt > out/impl.txt",
           "printf 'second\\n' > out/shared.txt",
           "printf '#!/bin/sh\\necho ok\\n' > out/tool.sh",
-          "if [ \"$flag\" = nox ]; then /bin/chmod 0644 out/tool.sh; else /bin/chmod 0755 out/tool.sh; fi",
+          "case \"$flag\" in nox) mode=0644 ;; owner) mode=0700 ;; *) mode=0755 ;; esac",
+          "/bin/chmod \"$mode\" out/tool.sh",
           "if [ \"$flag\" = relink ]; then /bin/ln -s impl.txt out/link; else /bin/ln -s iface.txt out/link; fi",
           "if [ \"$flag\" = extra ]; then printf 'extra\\n' > out/extra.txt; fi"
         ].join("\n"),
@@ -2143,6 +2144,8 @@ describe("a job of observed steps", () => {
           "test ! -e stale.txt",
           "test ! -e out/extra.txt",
           "test -x out/tool.sh",
+          "test \"$(stat -c %a out/tool.sh)\" = 755",
+          "test -L out/link",
           "test \"$(readlink out/link)\" = iface.txt",
           "ls out > /dev/null"
         ].join("\n"),
@@ -2203,8 +2206,8 @@ describe("a job of observed steps", () => {
       expect(await ran()).toEqual([])
       expect(NodeFs.existsSync(Path.join(root, "out"))).toBe(false)
 
-      // Negative read + listing change (`extra`), symlink change (`relink`), and mode change (`nox`) all miss and fail.
-      for (const flag of ["extra", "relink", "nox"]) {
+      // Changing just permissions (`owner`) keeps the bytes and the executable bit but must still miss.
+      for (const flag of ["extra", "relink", "nox", "owner"]) {
         await write("flag.txt", `${flag}\n`)
         await checkout()
         expect(await run(["second"])).toEqual({ first: "hit", second: "ran" })

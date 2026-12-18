@@ -153,6 +153,7 @@ describe("ObservedManifest capture, storage and untrusted CAS validation", () =>
     expect(loaded).toBeDefined()
     expect(loaded!.archive).toBe(archiveA)
     expect(loaded!.gone).toEqual(["stale.txt"])
+    expect(loaded!.stats?.get("dist/cli.sh")).toEqual([0o755, 1])
     expect(loaded!.omitted).toEqual(["/outside/cache/a", "/outside/cache/b"])
     expect([...loaded!.entries]).toEqual([
       ["dist", "d"],
@@ -346,6 +347,13 @@ describe("ObservedManifest capture, storage and untrusted CAS validation", () =>
       [`${head()}\n${JSON.stringify(["dist/x", "?"])}\n`, 1],
       [`${head()}\n${JSON.stringify(["dist/x", "!EIO"])}\n`, 1],
       [`${head()}\n${JSON.stringify(["dist/x", "o:4096"])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist", "d", 0o755])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist", "d", 0o755, 2])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist", "d", 0o10000, -1])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist/x", validFile, 0o644, 0])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist/x", validFile, 0o644, 1.5])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist/x", validFile, 0o755, 1])}\n`, 1],
+      [`${head()}\n${JSON.stringify(["dist/x", validFile + ":x", 0o644, 1])}\n`, 1],
       [`${head({ entries: 2 })}\n${JSON.stringify(["dist", validFile])}\n${JSON.stringify(["dist/x", validFile])}\n`, 2]
     ]
     for (const [text, count] of badPayloads) {
@@ -620,6 +628,7 @@ describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => 
     })
     if ("refusal" in obsList || "refusal" in obsLinkBase || "refusal" in obsLinkProd) throw new Error("refusal")
     expect(obsLinkProd.record.links).toEqual([["dist", 2, []]])
+    const distMode = (await Fs.lstat(Path.join(root, "dist"))).mode & 0o7777
 
     // Remove producer outputs to simulate fresh checkout.
     await Fs.rm(Path.join(root, "dist"), { recursive: true })
@@ -632,12 +641,15 @@ describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => 
       ["dist/index.js", `f:${digestOf("j1\n")}`],
       ["src/gen.js", `f:${digestOf("v1\n")}`]
     ])
-    const build2SameShape = buildManifest(archiveB, [
-      ["dist", "d"],
-      ["dist/index.d.ts", `f:${digestOf("d1\n")}`],
-      ["dist/index.js", `f:${digestOf("j2-different\n")}`],
-      ["src/gen.js", `f:${digestOf("v2-different\n")}`]
-    ])
+    const build2SameShape: ObservedManifest.Manifest = {
+      ...buildManifest(archiveB, [
+        ["dist", "d"],
+        ["dist/index.d.ts", `f:${digestOf("d1\n")}`],
+        ["dist/index.js", `f:${digestOf("j2-different\n")}`],
+        ["src/gen.js", `f:${digestOf("v2-different\n")}`]
+      ]),
+      stats: new Map([["dist", [distMode, -1] as const]])
+    }
     const prevMap = new Map<string, ObservedManifest.Manifest>([["//:build\0build-1", build1Manifest]])
 
     const sameShapeOverlay = ObservedOverlay.composeOverlay(
@@ -715,6 +727,65 @@ describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => 
     expect(changedWith(ownListRecord, root, ownCollisionOverlay, { io: posixIo, answered })).toBe(
       "src gained or lost an entry"
     )
+  })
+
+  it("checks producer permissions, symlink status and link counts with the final manifest after a checkout", async () => {
+    const base = await tempDir()
+    const root = Path.join(base, "ws")
+    const cas = Path.join(base, "cas")
+    const tool = await writeFileAt(root, "out/tool", "run", 0o755)
+    const link = Path.join(root, "out/link")
+    await Fs.symlink("tool", link)
+    await Fs.chmod(Path.join(root, "out"), 0o700)
+    const keep = ["out", "out/link", "out/tool"]
+    const options = {
+      archive: archiveA,
+      keep,
+      gone: [],
+      resolveHostPath: (name: string) => Path.join(root, name),
+      measure: ObservedReads.measure,
+      allowPath: (name: string) => ObservedReads.keptName(name, [])
+    }
+    const saved = async (): Promise<ObservedManifest.Manifest> => {
+      const capture = ObservedManifest.capture(options)!
+      const ref = await ObservedManifest.write(cas, capture.draft)
+      return (await ObservedManifest.read(cas, ref, options))!
+    }
+    const initial = await saved()
+    const record: ObservedReads.Record = {
+      reads: [],
+      lists: [],
+      from: [["//:build", "before"]],
+      given: keep.map((path) => [path, initial.entries.get(path)!, 0]),
+      stats: [["out", 0o700, -1], ["out/link", (await Fs.lstat(link)).mode & 0o7777, 1], ["out/tool", 0o755, 1]]
+    }
+    await Fs.chmod(tool, 0o700)
+    const restricted = await saved()
+    await Fs.chmod(tool, 0o755)
+    await Fs.link(tool, Path.join(root, "alias"))
+    const linked = await saved()
+    expect(linked.stats?.get("out/tool")).toEqual([0o755, 2])
+    const legacyRef = await ObservedManifest.write(cas, { archive: archiveA, entries: [...initial.entries], gone: [] })
+    const legacy = (await ObservedManifest.read(cas, legacyRef, options))!
+    expect(legacy.entries).toEqual(initial.entries)
+    await Fs.rm(Path.join(root, "out"), { recursive: true })
+    const check = (consumer: ObservedReads.Record, ...layers: Array<ObservedManifest.Manifest>) =>
+      changedWith(
+        consumer,
+        root,
+        ObservedOverlay.composeOverlay(
+          layers.map((manifest) => ({ label: "//:build", ids: new Set(["after"]), manifest }))
+        ),
+        { answered: () => new Set(["after"]) }
+      )
+    expect(check(record, restricted, initial)).toBeUndefined()
+    expect(check(record, initial, restricted)).toBe("out/tool changed")
+    expect(check(record, linked)).toBe("out/tool cannot be verified")
+    // The producer only archives one of the links. Even a matching count requires a restore.
+    expect(check({ ...record, stats: [["out/tool", 0o755, 2]] }, linked)).toBe("out/tool cannot be verified")
+    expect(check(record, initial, legacy)).toBe("out cannot be verified")
+    expect(check(record, legacy, initial)).toBeUndefined()
+    expect(NodeFs.existsSync(Path.join(root, "out"))).toBe(false)
   })
 
   it("enforces symlinks, metadata, deletions, overlaps, prior, omitted, served, made, and incomplete", async () => {

@@ -56,7 +56,7 @@ export const readLimits: { readonly bytes: number; readonly line: number } = {
 export interface Reference {
   /** SHA-256 hex digest of the compressed manifest bytes (its CAS filename). */
   readonly digest: string
-  /** Number of `[path, state]` entry lines following the manifest header. */
+  /** Number of entry lines following the manifest header. */
   readonly entries: number
   /** Exact size in bytes of the compressed manifest file in CAS. */
   readonly bytes: number
@@ -71,6 +71,8 @@ export interface Reference {
 export interface Draft {
   readonly archive: string
   readonly entries: ReadonlyArray<readonly [path: string, state: string]>
+  /** Measured permissions and link counts. Directory counts are computed from the composed tree. */
+  readonly stats?: ReadonlyMap<string, readonly [mode: number, nlink: number]>
   readonly gone: ReadonlyArray<string>
   readonly omitted?: ReadonlyArray<string> | undefined
 }
@@ -84,6 +86,8 @@ export interface Draft {
 export interface Manifest {
   readonly archive: string
   readonly entries: ReadonlyMap<string, string>
+  /** Earlier two-column rows carry no proof for a consumer that inspected metadata. */
+  readonly stats?: Draft["stats"]
   readonly gone: ReadonlyArray<string>
   readonly omitted: ReadonlyArray<string>
 }
@@ -186,7 +190,7 @@ export const ancestorsOf = (path: string): ReadonlyArray<string> => {
 }
 
 const statIdentity = (stat: NodeFs.BigIntStats): string =>
-  `${stat.dev}:${stat.ino}:${stat.size}:${stat.mode}:${stat.mtimeNs}:${stat.ctimeNs}`
+  `${stat.dev}:${stat.ino}:${stat.size}:${stat.mode}:${stat.nlink}:${stat.mtimeNs}:${stat.ctimeNs}`
 
 const tap = (hash: ReturnType<typeof createHash>, count: { bytes: number }): Transform =>
   new Transform({
@@ -247,6 +251,7 @@ export const capture = (options: {
   if (omittedSet.size > maximumEntries) return undefined
   const sortedKeep = [...options.keep].sort(byCodeUnit)
   const entries: Array<readonly [string, string]> = []
+  const stats = new Map<string, readonly [number, number]>()
   const byPath = new Map<string, string>()
   const snapshots: Array<readonly [hostPath: string, identity: string]> = []
   for (let index = 0; index < sortedKeep.length; index += 1) {
@@ -268,6 +273,7 @@ export const capture = (options: {
     const after = lstat(hostPath)
     if (after === undefined || statIdentity(after) !== beforeId) return undefined
     entries.push([name, state])
+    stats.set(name, [Number(before.mode & 0o7777n), before.isDirectory() ? -1 : Number(before.nlink)])
     byPath.set(name, state)
     snapshots.push([hostPath, beforeId])
   }
@@ -275,6 +281,7 @@ export const capture = (options: {
   const draft: Draft = {
     archive: options.archive,
     entries,
+    stats,
     gone: [...options.gone],
     ...(omitted.length === 0 ? {} : { omitted })
   }
@@ -299,7 +306,8 @@ function* linesOf(draft: Draft): Generator<string> {
   }
   yield `${JSON.stringify(head)}\n`
   for (const row of [...draft.entries].sort((left, right) => byCodeUnit(left[0], right[0]))) {
-    yield `${JSON.stringify(row)}\n`
+    const stat = draft.stats?.get(row[0])
+    yield `${JSON.stringify(stat === undefined ? row : [...row, ...stat])}\n`
   }
 }
 
@@ -396,6 +404,7 @@ export const read = async (
     let head: Head | undefined
     let goneSet: ReadonlySet<string> = new Set()
     const entries = new Map<string, string>()
+    const metadata = new Map<string, readonly [number, number]>()
     let previousPath: string | undefined
     const take = (line: string): boolean => {
       const value: unknown = JSON.parse(line)
@@ -406,10 +415,18 @@ export const read = async (
         return true
       }
       if (entries.size >= head.entries) return false
-      if (!Array.isArray(value) || value.length !== 2) return false
-      const [path, state]: ReadonlyArray<unknown> = value
+      if (!Array.isArray(value) || (value.length !== 2 && value.length !== 4)) return false
+      const [path, state, mode, nlink]: ReadonlyArray<unknown> = value
       if (typeof path !== "string" || typeof state !== "string") return false
       if (!expected.allowPath(path) || !isConcreteState(state)) return false
+      if (value.length === 4) {
+        if (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > 0o7777) return false
+        if (typeof nlink !== "number" || !Number.isSafeInteger(nlink) || (state === "d" ? nlink !== -1 : nlink < 1)) {
+          return false
+        }
+        if (state.startsWith("f:") && state.endsWith(":x") !== ((mode & 0o111) !== 0)) return false
+        metadata.set(path, [mode, nlink])
+      }
       if (previousPath !== undefined && byCodeUnit(previousPath, path) >= 0) return false
       if (goneSet.has(path)) return false
       for (const anc of ancestorsOf(path)) {
@@ -458,7 +475,13 @@ export const read = async (
       head === undefined || hash.digest("hex") !== reference.digest || count.bytes !== reference.bytes ||
       entries.size !== reference.entries
     ) return undefined
-    return { archive: head.archive, entries, gone: head.gone, omitted: head.omitted ?? [] }
+    return {
+      archive: head.archive,
+      entries,
+      ...(metadata.size > 0 ? { stats: metadata } : {}),
+      gone: head.gone,
+      omitted: head.omitted ?? []
+    }
   } catch {
     return undefined
   }

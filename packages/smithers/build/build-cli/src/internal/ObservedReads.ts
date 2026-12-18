@@ -6049,13 +6049,10 @@ export const changed = (
       return `${path} cannot be inspected`
     }
     if (view.hasEntry(path)) {
-      if ((mode & 0o7000) !== 0 || (nlink >= 0 && nlink !== 1)) return `${path} cannot be verified`
-      if (virtualStats.isSymbolicLink()) return `${path} cannot be verified`
-      const reprMode = virtualStats.isDirectory() ? 0o755 : (mode & 0o111) !== 0 ? 0o755 : 0o644
-      if ((mode & 0o777) !== reprMode) return `${path} cannot be verified`
-      if ((virtualStats.mode & 0o7777) !== mode) return `${path} changed`
-      if (nlink >= 0 && !virtualStats.isDirectory() && virtualStats.nlink !== nlink) return `${path} changed`
-      continue
+      // Legacy rows lack stat evidence. An archive may contain only some hard links
+      // or restore a file without its special permission bits. Check those on disk.
+      const stat = overlay?.stats?.get(path)
+      if (stat === undefined || stat[1] > 1 || (stat[0] & 0o7000) !== 0) return `${path} cannot be verified`
     }
     if ((virtualStats.mode & 0o7777) !== mode) return `${path} changed`
     if (nlink >= 0 && !virtualStats.isDirectory() && virtualStats.nlink !== nlink) return `${path} changed`

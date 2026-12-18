@@ -61,6 +61,8 @@ export interface FileSystemView {
 export interface Overlay {
   readonly coveredLabels: ReadonlySet<string>
   readonly entries: ReadonlyMap<string, string>
+  /** Metadata belongs to the last producer that supplied an entry, just like its bytes. */
+  readonly stats?: ObservedManifest.Manifest["stats"]
   readonly owners: ReadonlyMap<string, readonly [label: string, ids: ReadonlySet<string>]>
   readonly childrenByDir: ReadonlyMap<string, ReadonlySet<string>>
   readonly subpathsByDir: ReadonlyMap<string, ReadonlySet<string>>
@@ -125,6 +127,7 @@ export const composeOverlay = (
 ): Overlay | undefined => {
   const coveredLabels = new Set<string>()
   const entries = new Map<string, string>()
+  const stats = new Map<string, readonly [number, number]>()
   const owners = new Map<string, readonly [string, ReadonlySet<string>]>()
   const childrenByDir = new Map<string, Set<string>>()
   const subpathsByDir = new Map<string, Set<string>>()
@@ -141,6 +144,7 @@ export const composeOverlay = (
     for (let index = 0; index < stack.length; index += 1) {
       const current = stack[index]!
       entries.delete(current)
+      stats.delete(current)
       owners.delete(current)
       const parent = ObservedManifest.parentOf(current)
       if (parent !== undefined) {
@@ -197,6 +201,9 @@ export const composeOverlay = (
       const existing = entries.get(path)
       if (existing !== undefined && (existing === "d") !== (state === "d")) return undefined
       entries.set(path, state)
+      const stat = layer.manifest.stats?.get(path)
+      if (stat === undefined) stats.delete(path)
+      else stats.set(path, stat)
       owners.set(path, [layer.label, layer.ids])
       const parent = ObservedManifest.parentOf(path)
       if (parent !== undefined) addIndex(childrenByDir, parent, ObservedManifest.baseOf(path))
@@ -206,6 +213,7 @@ export const composeOverlay = (
   return {
     coveredLabels,
     entries,
+    stats,
     owners,
     childrenByDir,
     subpathsByDir,
@@ -411,22 +419,23 @@ export const createVirtualView = (
             if (bs.isDirectory()) baseDir = bs
           }
         }
+        const stat = overlay.stats?.get(recPath)
         if (overlayState === "d") {
           if (hasOmittedChild(recPath)) failUnverified(absPath)
           const nlink = virtualDirNlink(recPath, absPath, baseDir)
-          return syntheticStats(baseDir ?? template(), "d", NodeFs.constants.S_IFDIR | 0o755, nlink, 0)
+          return syntheticStats(baseDir ?? template(), "d", NodeFs.constants.S_IFDIR | (stat?.[0] ?? 0o755), nlink, 0)
         }
         if (overlayState.startsWith("l:")) {
           return syntheticStats(
             template(),
             "l",
-            NodeFs.constants.S_IFLNK | 0o777,
-            1,
+            NodeFs.constants.S_IFLNK | (stat?.[0] ?? 0o777),
+            stat?.[1] ?? 1,
             Buffer.byteLength(overlayState.slice(2))
           )
         }
-        const mode = NodeFs.constants.S_IFREG | (overlayState.endsWith(":x") ? 0o755 : 0o644)
-        return syntheticStats(template(), "f", mode, 1, 0)
+        const mode = stat?.[0] ?? (overlayState.endsWith(":x") ? 0o755 : 0o644)
+        return syntheticStats(template(), "f", NodeFs.constants.S_IFREG | mode, stat?.[1] ?? 1, 0)
       }
       if (deleted) throw errnoError("ENOENT", "lstat", absPath)
       const bs = baseStat(absPath)
