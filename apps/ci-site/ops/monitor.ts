@@ -28,7 +28,33 @@ export interface Sources extends FunnelStorage, Mail {
 }
 export type Letter = { id: string; subject: string; text: string }
 type EventRow = { id: string; at: number; kind: string; detail: string }
-type Sender = (letter: Letter) => Promise<string>
+type Sender = (letter: Letter) => Promise<string | { providerId: string }>
+const receiptId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Poll only our own accepted incident and recovery IDs. No listing, redirects,
+// message data in telemetry, or retries of the original send on read failures.
+async function readReceipt(request: typeof fetch, env: Mail, id: string) {
+  try {
+    const response = await request("https://api.resend.com/emails/" + id, {
+      headers: { authorization: "Bearer " + env.ALERT_EMAIL_API_KEY },
+      redirect: "manual",
+      signal: AbortSignal.timeout(3000)
+    })
+    if (!response.ok) {
+      await response.body?.cancel()
+      return response.status === 401 || response.status === 403 ? "denied" : "unknown"
+    }
+    const row = (await response.json()) as { id?: string; to?: unknown; last_event?: string }
+    if (row.id !== id || !Array.isArray(row.to) || row.to.length !== 1 ||
+        typeof row.to[0] !== "string" || row.to[0].trim().toLowerCase() !== env.ALERT_EMAIL_TO?.trim().toLowerCase())
+      return "unknown"
+    if (row.last_event === "delivered") return "delivered"
+    if (["bounced", "failed", "complained", "suppressed"].includes(row.last_event ?? "")) return "failed"
+    return "unknown"
+  } catch {
+    return "unknown"
+  }
+}
 
 // Preserve valid pre-upgrade keys. Hash only new batches whose human-readable
 // event identity cannot pass the channel schema. Never rekey a stored attempt.
@@ -51,6 +77,8 @@ function init(sql: Sql) {
     mirrored INTEGER DEFAULT 0, batch TEXT DEFAULT '')`)
   sql.exec(`CREATE TABLE IF NOT EXISTS ci_mail(id TEXT PRIMARY KEY, subject TEXT, body TEXT,
     status TEXT, started INTEGER DEFAULT 0, due INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0)`)
+  sql.exec(`CREATE TABLE IF NOT EXISTS ci_alert_receipts(batch TEXT PRIMARY KEY, provider TEXT NOT NULL,
+    accepted INTEGER NOT NULL, due INTEGER NOT NULL, state TEXT DEFAULT 'unknown', checked INTEGER DEFAULT 0)`)
   sql.exec("CREATE INDEX IF NOT EXISTS ci_recent ON ci_events(at DESC, id DESC)")
   sql.exec("CREATE INDEX IF NOT EXISTS ci_batches ON ci_events(batch, kind, at)")
   sql.exec("CREATE INDEX IF NOT EXISTS ci_mirror ON ci_events(mirrored,at)")
@@ -355,11 +383,12 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     if (action === "verify") {
       if (previous) return previous
       save(key, "review")
-      const result = await send({
+      const check = await send({
         id: "ci/check/" + id,
         subject: "Smithers CI · delivery check " + id,
         text: "One internal delivery check. Normal alerts remain paused until the operator confirms receipt."
       }).catch(() => "review")
+      const result = typeof check === "string" ? check : "accepted"
       if (result === "unconfigured") sql.exec("DELETE FROM ci_state WHERE k=?", key)
       else save(key, result)
       return result
@@ -430,9 +459,17 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       }
       sql.exec("UPDATE ci_mail SET started=? WHERE id=?", row.started || now, row.id)
       save("last-attempt", String(now))
-      const result = await send({ id: row.id, subject: row.subject, text: row.body }).catch(() => "unavailable")
+      const receipt = await send({ id: row.id, subject: row.subject, text: row.body }).catch(() => "unavailable")
+      const result = typeof receipt === "string" ? receipt : "accepted"
       const status = result === "invalid_message" || result === "unauthorized" ? "rejected" : result
-      if (status === "accepted") save("last-accepted", String(now))
+      if (status === "accepted") {
+        save("last-accepted", String(now))
+        if (count("ci_events WHERE batch=? AND kind IN ('incident','recovery')", row.id)) {
+          const provider = typeof receipt !== "string" && receiptId.test(receipt.providerId) ? receipt.providerId : ""
+          sql.exec("INSERT OR IGNORE INTO ci_alert_receipts(batch,provider,accepted,due) VALUES(?,?,?,?)",
+            row.id, provider, now, now + minute)
+        }
+      }
       if (status === "rejected") save("last-refusal", result)
       const next = status === "unconfigured" ? 5 * minute : Math.min(60, 2 ** Math.min(row.attempts, 6)) * minute
       sql.exec(
@@ -444,6 +481,29 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       )
       console.info("ci.observe.mail", { status, code: result, attempt: row.attempts + 1 })
     }
+    // Give sends priority. One lookup per idle tick, for at most a day.
+    // A sending-only key is normal. Stop polling for a day on access denial.
+    const blockedUntil = () => Number(read("receipt-denied-until") ?? 0)
+    if (enabled && due.length === 0 && blockedUntil() <= now) {
+      const row = sql.exec<{ batch: string; provider: string; accepted: number }>(
+        `SELECT batch,provider,accepted FROM ci_alert_receipts
+          WHERE state='unknown' AND provider!='' AND due<=? AND accepted>? ORDER BY due,rowid LIMIT 1`,
+        now, now - day
+      ).toArray()[0]
+      if (row && receiptId.test(row.provider)) {
+        const state = await readReceipt(request, env, row.provider)
+        if (state === "denied") save("receipt-denied-until", String(now + day))
+        const interval = now - row.accepted < 10 * minute ? 2 * minute : 60 * minute
+        sql.exec("UPDATE ci_alert_receipts SET state=?,checked=?,due=? WHERE batch=?",
+          state === "denied" ? "unknown" : state, now, now + interval, row.batch)
+      }
+    }
+    const alertReceipts = sql.exec(
+      `SELECT count(*) tracked, count(*) FILTER (WHERE state='delivered') delivered,
+        count(*) FILTER (WHERE state='failed') failed, count(*) FILTER (WHERE state='unknown') unconfirmed,
+        min(accepted) FILTER (WHERE state='unknown') oldestUnconfirmedAt,
+        max(checked) FILTER (WHERE state='delivered') lastDeliveryObservedAt FROM ci_alert_receipts`
+    ).toArray()[0]
     const queued = count("ci_mail WHERE status!='accepted'")
     const review = count("ci_mail WHERE status='review'")
     const failed = sql
@@ -466,6 +526,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const writes = JSON.parse(read("write-errors") ?? "null")
     const heartbeat = {
       sender,
+      alertReceipts: { ...alertReceipts, readDenied: blockedUntil() > now },
       writeErrors: writes?.at === now ? writes : null,
       browserMeasurement: "disabled",
       at: now,
@@ -522,6 +583,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       "DELETE FROM ci_mail WHERE status='accepted' AND started<? AND id NOT IN (SELECT batch FROM ci_events)",
       now - 91 * day
     )
+    sql.exec("DELETE FROM ci_alert_receipts WHERE batch NOT IN (SELECT id FROM ci_mail)")
     return queued ? "pending" : "ok"
   }
   return {

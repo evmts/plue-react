@@ -14,6 +14,8 @@ test("sender verification sends only the synthetic check through the real adapte
 
 async function runObserver(t, verify) {
   const messages = []
+  const lookups = []
+  const receipt = (n) => "aabbccdd-1234-4321-8888-" + String(n).padStart(12, "0")
   let broken = false
   // The real notification adapter talks only to this test transport.
   const worker = new Miniflare({
@@ -25,8 +27,13 @@ async function runObserver(t, verify) {
             handler: async (request) => {
               const url = new URL(request.url)
               if (url.hostname === "api.resend.com") {
+                if (request.method === "GET") {
+                  const id = url.pathname.slice("/emails/".length)
+                  lookups.push(id)
+                  return Response.json({ id, to: ["oncall@example.com"], last_event: "delivered", text: "private-body" })
+                }
                 messages.push({ id: request.headers.get("Idempotency-Key"), body: await request.json() })
-                return Response.json({ id: "test-receipt" })
+                return Response.json({ id: receipt(messages.length) })
               }
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
               if (broken && url.pathname === "/smithers-ci/latest") return Response.json({})
@@ -153,5 +160,11 @@ async function runObserver(t, verify) {
   assert.match(transitions[0].body.text, /failed two checks/)
   assert.match(transitions[1].body.text, /recovered/)
   assert.notEqual(transitions[0].id, transitions[1].id)
+  await worker.dispatchFetch("https://observe/" + (at + 60000 * 7))
+  const result = await output.get("heartbeat", "json")
+  assert.equal(result.alertReceipts.delivered, 3)
+  assert.equal(result.alertReceipts.unconfirmed, 0)
+  assert.deepEqual(lookups, [receipt(2), receipt(3), receipt(4)])
+  assert.doesNotMatch(JSON.stringify(result), /aabbccdd|private-body|oncall@example/)
   for (const m of transitions) assert.match(m.id, /^ci\/batch\/[a-f0-9]{64}$/)
 }

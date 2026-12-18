@@ -449,3 +449,66 @@ test("private canary mail requires the intended live sender and returns true onl
   assert.equal(emails.size, 3)
   assert.match(emails.get("ci/canary:" + recovery.at).text, /Recovered: status:ci-json/)
 })
+
+test("a provider denial pauses receipt reads without retrying a send or exposing a reference", async t => {
+  const { tick, db, stream } = fixture(t)
+  const providerId = "00000000-aaaa-4444-bbbb-000000000001"
+  let sends = 0, reads = 0
+  const run = time => tick(time, async () => { sends++; return { providerId } }, async () => {
+    reads++
+    return new Response(null, { status: 403 })
+  })
+  run(now)
+  db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,'incident','failure')").run("event", now)
+  for (const i of [0, 1, 2, 20, 60]) await run(now + i * minute).delivery()
+  assert.equal(sends, 1)
+  assert.equal(reads, 1)
+  assert.equal(db.prepare("SELECT provider FROM ci_alert_receipts").get().provider, providerId)
+  assert.doesNotMatch(JSON.stringify([...stream.values()]), /00000000-aaaa|example.com/)
+  const heartbeat = stream.get("heartbeat")
+  assert.equal(heartbeat.sender.accepted, 1)
+  assert.equal(heartbeat.alertReceipts.readDenied, true)
+  assert.equal(heartbeat.alertReceipts.unconfirmed, 1)
+  assert.equal(heartbeat.alertReceipts.delivered, 0)
+  assert.equal(heartbeat.queued, 0)
+})
+
+test("only a matching provider receipt and recipient establish an alert outcome", async t => {
+  const { tick, db, stream } = fixture(t)
+  const providerId = "00000000-bbbb-4444-bbbb-000000000002"
+  const sent = { id: providerId, to: ["oncall@example.com"], last_event: "delivered" }
+  const replies = [null, { ...sent, id: "other" }, { ...sent, to: ["other@example.com"] },
+    { ...sent, last_event: "opened" }, { ...sent, last_event: "bounced" }]
+  const requests = []
+  let sends = 0
+  const run = time => tick(time, async () => { sends++; return { providerId } }, async (url, init) => {
+    requests.push([url, init.redirect])
+    const value = replies.shift()
+    if (!value) throw Error("private failure")
+    return Response.json(value)
+  })
+  run(now)
+  db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,'recovery','recovered')").run("event", now)
+  for (const i of [0, 1, 3, 5, 7, 9, 12]) {
+    await run(now + i * minute).delivery()
+    const r = stream.get("heartbeat").alertReceipts
+    assert.equal(r.delivered, 0)
+    assert.equal(r.failed, i >= 9 ? 1 : 0)
+    assert.equal(r.unconfirmed, i >= 9 ? 0 : 1)
+  }
+  assert.equal(sends, 1)
+  assert.deepEqual(requests, Array(5).fill(["https://api.resend.com/emails/" + providerId, "manual"]))
+})
+
+test("untrusted mail references never become URLs or appear in heartbeat data", async t => {
+  const { tick, db, stream } = fixture(t)
+  let reads = 0
+  const run = time => tick(time, async () => ({ providerId: "../../private-message" }), async () => { reads++ })
+  run(now)
+  db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,'incident','failure')").run("event", now)
+  await run(now).delivery()
+  await run(now + minute).delivery()
+  assert.equal(reads, 0)
+  assert.equal(stream.get("heartbeat").alertReceipts.unconfirmed, 1)
+  assert.doesNotMatch(JSON.stringify([...stream.values()]), /private-message/)
+})

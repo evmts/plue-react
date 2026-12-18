@@ -49,7 +49,15 @@ export function probes(raw, now, internal = false) {
     const validSender = sender && [sender.configured, sender.held, sender.verified].every(v => typeof v === "boolean") &&
       [sender.attempted, sender.accepted].every(count) && sender.accepted <= sender.attempted &&
       [sender.lastAttemptAt, sender.lastAcceptedAt, sender.oldestOutstandingAt].every(v => v === null || count(v) && v <= now)
+    const r = raw.alertReceipts
+    const validReceipts = r && validSender && [r.tracked, r.delivered, r.failed, r.unconfirmed].every(count) &&
+      r.tracked === r.delivered + r.failed + r.unconfirmed && r.tracked <= sender.accepted &&
+      typeof r.readDenied === "boolean" &&
+      (r.unconfirmed ? count(r.oldestUnconfirmedAt) && r.oldestUnconfirmedAt <= raw.at : r.oldestUnconfirmedAt === null) &&
+      (r.delivered ? count(r.lastDeliveryObservedAt) && r.lastDeliveryObservedAt <= raw.at : r.lastDeliveryObservedAt === null)
     report.mail = { queued, review, rejected, unmirrored,
+      alertReceipts: validReceipts ? { tracked: r.tracked, delivered: r.delivered, failed: r.failed, unconfirmed: r.unconfirmed,
+        oldestUnconfirmedAt: r.oldestUnconfirmedAt, lastDeliveryObservedAt: r.lastDeliveryObservedAt, readDenied: r.readDenied } : null,
       live: Boolean(validSender && sender.configured && !sender.held && sender.verified && sender.accepted > 0 && sender.lastAcceptedAt !== null),
       sender: validSender ? { configured: sender.configured, held: sender.held, verified: sender.verified,
         attempted: sender.attempted, accepted: sender.accepted, lastAttemptAt: sender.lastAttemptAt,
@@ -264,6 +272,13 @@ export function assess(sample, previous = []) {
       flags["mail/unverified"] = !mail.sender.verified
       flags["missing/acceptance"] = mail.sender.accepted === 0 || mail.sender.lastAcceptedAt == null
     }
+    const receipts = mail.alertReceipts
+    flags["missing/alert-receipts"] = !receipts
+    if (receipts) {
+      flags["mail/delivery-failed"] = receipts.failed > 0
+      flags["mail/read-denied"] = receipts.readDenied
+      flags["mail/unconfirmed"] = receipts.unconfirmed > 0 && sample.at - receipts.oldestUnconfirmedAt >= 2 * interval
+    }
     flags["mail/review"] = mail.review > 0
     flags["mail/rejected"] = mail.rejected > 0
     flags["mail/unmirrored"] = mail.unmirrored > 0
@@ -327,6 +342,9 @@ export function record(db, sample) {
       const before = previous?.provider?.observer?.mail?.[key]
       return count(before) && sample.provider?.observer?.mail?.[key] > before
     }).map(key => "mail/" + key)
+    const priorFailures = previous?.provider?.observer?.mail?.alertReceipts?.failed
+    if (count(priorFailures) && sample.provider?.observer?.mail?.alertReceipts?.failed > priorFailures)
+      worsened.push("mail/delivery-failed")
     const report = { ...sample, gapMs, missedSlots, open, opened, recovered, worsened, changed, lastDeploy }
     db.prepare("INSERT INTO observations VALUES (?,?)").run(slot, JSON.stringify(report))
     db.prepare("DELETE FROM observations WHERE slot <= ?").run(slot - 2016)

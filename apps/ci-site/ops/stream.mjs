@@ -9,6 +9,10 @@ export function render(data, now = Date.now()) {
     "Smithers CI  |  " + new Date(data.at).toISOString() + (stale ? "  STALE — check the scheduled Worker" : ""),
     "Sender gate  " + (data.mailMode ?? "unknown") + (data.sender?.verified ? " · verified" : " · unverified"),
     "Last provider acceptance  " + (data.sender?.lastAcceptedAt ? new Date(data.sender.lastAcceptedAt).toISOString() : "unknown"),
+    "Alert delivery  " + (data.alertReceipts
+      ? data.alertReceipts.delivered + " delivered, " + data.alertReceipts.failed + " failed, " +
+        data.alertReceipts.unconfirmed + " unconfirmed" + (data.alertReceipts.readDenied ? " · read access denied" : "")
+      : "unknown") + " · verify human receipt separately",
     "Write failures in overlapping 15-minute buckets  " + (data.writeErrors?.at === data.at
       ? data.writeErrors.routes.map((r) => r.route + " " + r.count).join(", ") : "unavailable"),
     "Mail batches pending " + data.queued + ", including " + data.review + " needing manual reconciliation",

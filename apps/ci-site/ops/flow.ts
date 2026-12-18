@@ -31,7 +31,7 @@ export function deliver(env: Mail, message: Channels.Message) {
               console.warn("ci.observe.refusal", { code, httpStatus: error.status ?? null })
               return code
             },
-            onSuccess: (receipt) => (receipt.providerId ? "accepted" : "unknown")
+            onSuccess: (receipt) => (receipt.providerId ? { providerId: receipt.providerId } : "unknown")
           })
         )
     }).pipe(Effect.provide(Channels.layer({ email: { from, apiKey: Redacted.make(key) } })))

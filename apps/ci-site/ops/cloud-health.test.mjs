@@ -22,6 +22,8 @@ function sample(i = 0) {
   const at = start + i * step
   const reply = { at, checks, overall: "passing", mailMode: "live", queued: 0, review: 0, unmirrored: 0, statuses: [], sender: { configured: true, held: false, verified: true, attempted: 1, accepted: 1,
     lastAttemptAt: at, lastAcceptedAt: at, oldestOutstandingAt: null },
+    alertReceipts: { tracked: 0, delivered: 0, failed: 0, unconfirmed: 0,
+      oldestUnconfirmedAt: null, lastDeliveryObservedAt: null, readDenied: false },
     writeErrors: { at, routes: ["inquiry", "invitation", "measurement"].map(route => ({ route, count: 0, lastFailureAt: null })) } }
   return {
     at, source: { head: "a".repeat(40) }, hosted: canary(receipt(at), at),
@@ -302,4 +304,30 @@ test("only provider startup exceptions retry once, without exposing credentials 
   assert.deepEqual(missing, { provider: null, providerReadAttempts: 2 })
   assert.equal(attempts, 4)
   assert.equal(waits, 2)
+})
+
+test("alert receipts keep unknown reads open and expose fresh delivery failures without provider identifiers", t => {
+  const db = memory(t)
+  const r = { tracked: 1, delivered: 0, failed: 0, unconfirmed: 1, readDenied: true,
+    oldestUnconfirmedAt: start, lastDeliveryObservedAt: null, provider: "private" }
+  const raw = { at: start, checks, ...sample().provider.observer.mail, statuses: [], mailMode: "live", alertReceipts: r }
+  assert.doesNotMatch(JSON.stringify(probes(raw, start, true).mail), /private/)
+  for (const bad of [{ delivered: 1 }, { tracked: 0 }, { oldestUnconfirmedAt: start + 1 }, { readDenied: 1 }]) {
+    assert.equal(probes({ ...raw, alertReceipts: { ...r, ...bad } }, start, true).mail.alertReceipts, null)
+  }
+  const current = sample(2)
+  current.provider.observer.mail.alertReceipts = r
+  assert.equal(assess(current)["mail/unconfirmed"], true)
+  assert.equal(assess(current)["mail/read-denied"], true)
+  for (const i of [1, 2]) {
+    const next = sample(i)
+    next.provider.observer.mail.alertReceipts = { ...r, failed: i, tracked: i, unconfirmed: 0, oldestUnconfirmedAt: null }
+    record(db, next)
+  }
+  const blind = sample(3)
+  assert.deepEqual(latest(db, sample(2).at).worsened, ["mail/delivery-failed"])
+  blind.provider.observer.mail.alertReceipts = null
+  const report = record(db, blind)
+  assert.ok(report.open["missing/alert-receipts"])
+  assert.ok(report.open["mail/delivery-failed"])
 })

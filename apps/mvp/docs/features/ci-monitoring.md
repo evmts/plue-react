@@ -97,6 +97,32 @@ latency. After deployment verify two advancing timestamps, both inbox checks,
 every check listed at `/api/status`, registry rotation, a real operator-approved receipt
 and provider delivery. Record time to receipt and acknowledgement separately.
 
+### Check incident and recovery delivery
+
+1. Read the private heartbeat. Compare `sender.lastAcceptedAt` with
+   `alertReceipts.lastDeliveryObservedAt`. The first records a send response.
+   The second records when the observer saw an explicit matching
+   [Resend delivery event](https://resend.com/docs/api-reference/emails/retrieve-email).
+   Times can refer to different batches. Neither proves human receipt.
+2. Check `tracked`, `delivered`, `failed`, `unconfirmed` and `readDenied` under
+   `alertReceipts`. Coverage starts with new incident and recovery batches only.
+   Zero tracked batches means no evidence. A send-only key can return 403.
+   Keep that key restricted. Use the provider dashboard for manual reconciliation.
+3. Escalate a failure or denied read immediately through an independent channel.
+   After ten minutes, also escalate an unconfirmed alert. Match the batch and
+   intended recipient privately. Confirm both an incident and a recovery with
+   the recipient and record the two acknowledgement times in the private incident
+   record. Never infer acknowledgement from opens, clicks or HTTP success.
+
+The observer stores the provider reference only in its private SQLite ledger.
+It checks one receipt per idle minute, defers reads after access denial for a
+day and stops polling after 24 hours or a definite result. It never resends
+on a failed read. A delayed, missing or unrecognized event stays unconfirmed.
+The counts cover retained records, not historical mail sent before tracking.
+A first delivery observation does not detect later changes at the provider.
+
+### Verify installation paths
+
 Verify each of the three install paths separately. The homepage pins a
 version with a `smithers-ci` executable. The default path checks that
 `smithers-ci@latest` exposes that executable. The preview check requires
